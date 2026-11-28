@@ -270,7 +270,7 @@ console.log('\n== 8. Step 2: the calendar fields\' rows (193) ==')
     ['alerts', 'showAs', 'url', 'travelMinutes'].every(k => form.includes(`withCalendarField(form, '${k}'`)) && time.includes("withCalendarField(form, 'repeatEnd'"))
   check('Travel Time, Alert, Second Alert, Show As and URL show only where a slot or a repeat keeps them; End Repeat only under a repeat',
     (form.match(/\{slotFields && \(/g) || []).length === 3 && /\{repeating && \(\s*<EndRepeatRows/.test(time))
-  check('the choices and words are itemCalendarFields\' (Apple\'s lists)', /alertChoices\(allDay\)/.test(rows) && /TRAVEL_CHOICES\.map/.test(rows) && /alertsOf\(next\)/.test(rows) && /repeatEndLabel\(end\)/.test(end))
+  check('the choices and words are itemCalendarFields\' (Apple\'s lists)', /alertChoices\(allDay\)/.test(rows) && /TRAVEL_CHOICES\.map/.test(rows) && /alertsOf\(\{/.test(rows) && /repeatEndLabel\(end\)/.test(end))
   check('the link opened is only openableUrl\'s, in a new tab without the opener or referrer, after its address shows',
     /const href = openableUrl\(url\)/.test(rows) && /<a href=\{href\} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/.test(rows)
     && rows.indexOf('hostOf(href)') < rows.indexOf('<a href={href}') && (rows.match(/<a /g) || []).length === 1)
@@ -426,7 +426,9 @@ console.log('\n== 10. Step 3: one screen for everything ==')
   check('the List row opens only where the screen shows it: a task on Google Tasks, Google here',
     R.opensListRow({ google_target: 'tasks' }, true) && R.opensListRow({ google_target: 'both' }, true) && R.opensListRow({ google_target: null, google_sync_enabled: true }, true)
     && !R.opensListRow({ google_target: 'tasks' }, false) && !R.opensListRow({ google_target: 'calendar' }, true) && !R.opensListRow({ google_target: 'none' }, true))
-  check('the screen opens at the row it was asked for (config.openRow)', /useState<PanelKey \| null>\(config\?\.openRow \?\? null\)/.test(src('src/shared/components/plan-modal/ItemForm.tsx')))
+  check('the screen opens at the row it was asked for (config.openRow: an editor, or the List row\'s own list)',
+    /useState<PanelKey \| null>\(config\?\.openRow && config\.openRow !== 'list' \? config\.openRow : null\)/.test(src('src/shared/components/plan-modal/ItemForm.tsx'))
+    && /openOnMount=\{config\?\.openRow === 'list'\}/.test(src('src/shared/components/plan-modal/ItemForm.tsx')))
 
   // The Google event editor went with Google Calendar (25.11.2026): nothing opens or edits a Google Calendar event.
   check('no Google Calendar event editor is left', !require('fs').existsSync(require('path').join(__dirname, '../src/features/calendar/components/EditCalendarEventModal.tsx'))
@@ -448,8 +450,9 @@ console.log('\n== 11. The category at the top and its add-on fields (owner, 27.1
     && /const showCategory = !isScheduleFieldHidden\('category', config\)/.test(form) && !/const showCategory = !!form\.time/.test(form))
   check('…and only there: Planning has no Category of its own (moved, never copied)',
     !/Category/.test(planning.replace(/\/\/.*$/gm, '')) && (form.match(/<CategoryRow /g) || []).length === 1)
-  check('…one line: a TapRow with its choices opened under it (8 categories)',
-    /<TapRow label="Category" mark=\{mark\} value=\{CATEGORY_LABELS\[form\.category\]\}/.test(det) && /CATEGORIES\.map\(c => <ChoiceRow/.test(det))
+  check('…one line: a row whose 8 categories open in the shared field list under it (owner, 28.11.2026)',
+    /<SelectRow<TimeBlockCategory> label="Category" mark=\{mark\} value=\{form\.category\} options=\{CATEGORY_CHOICES\}/.test(det)
+    && /const CATEGORY_CHOICES = CATEGORIES\.map\(c => \(\{ value: c, label: CATEGORY_LABELS\[c\] \}\)\)/.test(det))
   check('the category\'s add-on fields come right after it (the next card), from the registry, never for a repeat\'s rule',
     form.indexOf('{details && (') > titleEnd && form.indexOf('{details && (') < form.indexOf('{slotFields && (')
     && /const details = showCategory && !\(repeating && !day\) \? detailsOf\(form\.category\) : null/.test(form))
@@ -552,7 +555,7 @@ console.log('\n== 12. The screen\'s look on a phone (owner, 27.11.2026: "Things 
 
   // A field's list: under its field, sized to what the keyboard leaves; above only when even three rows don't fit.
   const vis = { top: 0, bottom: 520, safeTop: 59 }
-  const fo = src('src/shared/components/FieldOptions.tsx')
+  const fo = src('src/shared/components/FieldOptions.tsx') + src('src/shared/components/useOptionsRoom.ts')
   check('a list under a field with room for three rows stays under it, sized to the room above the keyboard',
     O.optionsMaxHeight({ top: 300, bottom: 340 }, vis, 8) === 520 - 12 - 348 - 4 && O.optionsMaxHeight({ top: 100, bottom: 140 }, vis, 8) === O.OPTIONS_CAP)
   check('…with less room under it than three rows, the larger side — above it, never into the status bar',
@@ -561,11 +564,14 @@ console.log('\n== 12. The screen\'s look on a phone (owner, 27.11.2026: "Things 
   check('…with too little room under it the field is scrolled up just enough for three rows, never past the status bar',
     O.optionsLift({ top: 300, bottom: 340 }, { ...vis, bottom: 400 }, 8) === 340 + 8 + O.OPTIONS_FLOOR + 12 + 4 - 400
     && O.optionsLift({ top: 100, bottom: 140 }, vis, 8) === 0 && O.optionsLift({ top: 80, bottom: 120 }, { ...vis, bottom: 200 }, 8) === 80 - 59 - 12)
-  check('…FieldOptions scrolls the field up (at most twice) before it sizes the list', /const lift = optionsLift\(/.test(fo) && /lift > 0 && lifted < 2 \? scrollerOf\(el\) : null/.test(fo))
+  check('…FieldOptions scrolls the field up (at most twice) before it sizes the list', /const lift = optionsLift\(\{ top: r\.top, bottom: r\.bottom \}, visible, gap, want, cap\)/.test(fo) && /lift > 0 && lifted < 2 \? scrollerOf\(el\) : null/.test(fo))
+  check('…a list that wants more (a select\'s choices) moves its row up enough for them, still at most OPTIONS_CAP',
+    O.optionsLift({ top: 300, bottom: 340 }, { ...vis, bottom: 600 }, 8, 260) === 340 + 8 + 260 + 12 + 4 - 600
+    && O.optionsLift({ top: 300, bottom: 340 }, { ...vis, bottom: 600 }, 8, 9999) === 340 + 8 + O.OPTIONS_CAP + 12 + 4 - 600)
   const listSites = ['DetailsSection.tsx', 'PlaceRow.tsx', 'LabelsRow.tsx'].map(f => src(`src/shared/components/plan-modal/${f}`)).join('\n')
   check('…every list on the screen is a FieldOptions (no anchored ComboboxOptions of its own); it sets --anchor-max-height and its own max-height (Headless UI freezes the var into px) and reads the safe area at each measure',
     !/<ComboboxOptions/.test(listSites) && (listSites.match(/<FieldOptions field=\{field\}/g) || []).length === 5
-    && /\{ \['--anchor-max-height' as string\]: `\$\{room\}px`, maxHeight: `\$\{room\}px` \}/.test(fo)
+    && /\{ \['--anchor-max-height' as string\]: `\$\{room\}px`, maxHeight: `\$\{room\}px` \}/.test(fo) && /style=\{roomStyle\(room\)\}/.test(fo)
     && !/let safeTop/.test(fo) && /safeTop: readSafeTop\(\)/.test(fo))
 
   // The phone's typing hints: no contact AutoFill on any typed field of the screen.
@@ -606,6 +612,79 @@ console.log('\n== 12. The screen\'s look on a phone (owner, 27.11.2026: "Things 
   check('…its browser audit exists (clipped, overlapping, covered, cut placeholders, outside the screen, the wheel)',
     fs.existsSync(path.join(__dirname, 'audit-item-screen.mjs')) && /function inspect\(\)/.test(src('scripts/audit-item-screen.mjs')) && /function wheels\(\)/.test(src('scripts/audit-item-screen.mjs'))
     && /function keyboardList\(/.test(src('scripts/audit-item-screen.mjs')))
+}
+
+
+console.log('\n== 13. Every dropdown on the item screen is the shared field list (owner, 28.11.2026: "apply that to all dropdowns in task screen") ==')
+{
+  const pm = n => src(`src/shared/components/plan-modal/${n}`)
+  const fs_ = require('fs')
+  const screenFiles = fs_.readdirSync(path.join(__dirname, '../src/shared/components/plan-modal')).filter(f => f.endsWith('.tsx'))
+    .map(f => [`plan-modal/${f}`, pm(f)]).concat([['todo/components/ParentPicker.tsx', src('src/features/todo/components/ParentPicker.tsx')]])
+  const raw = screenFiles.filter(([f, c]) => f !== 'plan-modal/fields.tsx' && /<(ComboboxOptions|ListboxOptions|MenuItems|Listbox|Menu|select)\b|ChoiceRow|<ChipSelect\b/.test(c)).map(([f]) => f)
+  check('no item-screen file draws a list of its own: no raw ComboboxOptions / ListboxOptions / Menu / native select / in-group choice rows', raw.length === 0, raw.join(', '))
+  const fields = pm('fields.tsx')
+  check('…RecurrenceField\'s chips are the field list on the item screen (lists), a native select only on other screens',
+    /lists \? <SelectChip<T> \{\.\.\.props\} \/> : <ChipSelect<T> \{\.\.\.props\} \/>/.test(fields) && (fields.match(/<ChoiceSelect lists=\{lists\}/g) || []).length === 2
+    && /alwaysPreview end=\{form\.repeatEnd\} lists/.test(pm('TimeSection.tsx')))
+  const rowsOf = [['Category', 'DetailsSection.tsx'], ['Travel Time', 'CalendarFieldRows.tsx'], ['Alert', 'CalendarFieldRows.tsx'], ['Second Alert', 'CalendarFieldRows.tsx'],
+    ['Calendar', 'OptionsSection.tsx'], ['List', 'OptionsSection.tsx'], ['Time Zone', 'TimeSection.tsx'], ['Repeat', 'TimeSection.tsx'], ['End Repeat', 'EndRepeatRows.tsx']]
+  const missing = rowsOf.filter(([l, f]) => !new RegExp(`<SelectRow(<[A-Za-z]+>)? label="${l}"`).test(pm(f))).map(([l]) => l)
+  check('…Category, Travel Time, Alert, Second Alert, Calendar, List, Time Zone, Repeat and End Repeat are SelectRows', missing.length === 0, missing.join(', '))
+  const time = pm('TimeSection.tsx'), end = pm('EndRepeatRows.tsx'), opts = pm('OptionsSection.tsx')
+  check('…Repeat\'s kind is its row (one tap, ⇕); the days, Custom and the next dates show under it only for Weekly, Monthly and Custom (no kind chip there)',
+    /const REPEAT_EDITED: ReadonlySet<RecurrenceMode> = new Set\(\['weekly', 'monthly', 'custom'\]\)/.test(time)
+    && /\{repeating && REPEAT_EDITED\.has\(form\.recurrence\) && \(/.test(time) && /lists kind=\{false\}/.test(time) && !/TapRow label="Repeat"/.test(time)
+    && /\{kind && \(\n\s*<ChoiceSelect lists=\{lists\}/.test(fields))
+  check('…End Repeat is one row: its kind, and an end\'s value beside it (the date pill, or − count + said once), then the next dates and the last, or the problem',
+    /after=\{until !== null \? \(/.test(end) && /<TimesField count=\{count\}/.test(end) && /shown=\{kind === 'never' \? undefined : null\}/.test(end)
+    && /`Next \$\{preview\.next\.map/.test(end) && /\{problem \? <NoteRow tone="danger">\{problem\}<\/NoteRow> : preview && \(/.test(end) && !/<Row label="Times">|<Row label="Last day">/.test(end))
+  check('…a row\'s spoken value says what the eye reads: the List row "Pick one" when empty, the Calendar row its refused or warned state',
+    /spoken=\{name \? `\$\{name\}\$\{isNew \? ', new' : ''\}` : 'Pick one'\}/.test(opts) && /refused && `not sent — \$\{refused\}`/.test(opts)
+    && /aria-label=\{`\$\{label\}: \$\{spoken \?\? shown\?\.label \?\? value\}`\}/.test(src('src/shared/components/FieldSelect.tsx')))
+  check('…a cost\'s currency is a SelectChip; the Parent search\'s matches a FieldOptions', /<SelectChip<DetailCurrency> label="Currency"/.test(pm('DetailsSection.tsx'))
+    && /<FieldOptions field=\{field\} align="start"/.test(src('src/features/todo/components/ParentPicker.tsx')))
+  const fsel = src('src/shared/components/FieldSelect.tsx'), rows = pm('ItemRows.tsx')
+  check('FieldSelect is a Headless UI Listbox in the shared list: the same room (useOptionsRoom), look (FIELD_LIST) and anchor as FieldOptions',
+    /<Listbox value=\{value\} onChange=\{onChange\}/.test(fsel) && /<ListboxOptions static modal=\{false\} aria-label=\{label\} anchor=\{\{ to: `bottom \$\{align\}`, gap: 6, padding: OPTIONS_MARGIN \}\}/.test(fsel)
+    && /ref=\{list\} data-field-list="" style=\{roomStyle\(height\)\} className=\{cx\(FIELD_LIST/.test(fsel) && /data-field-list="" style=\{roomStyle\(room\)\} className=\{cx\(FIELD_LIST, className\)\}/.test(src('src/shared/components/FieldOptions.tsx'))
+    && /const room = useOptionsRoom\(button, 6, want, Number\.POSITIVE_INFINITY\)/.test(fsel))
+  // Owner-critic, 28.11.2026: Category showed 6 of 8 and Alert 6 of 12, cut on a row's edge at 288px with no sign of more.
+  const O2 = require('../src/shared/components/fieldOptionsRoom')
+  const rowsAt = Array.from({ length: 8 }, (_, i) => ({ top: 7 + i * 44, height: 44 }))
+  check('…a plain choice\'s list grows to the room on the screen (no 18rem cap); one still too tall is cut in the middle of a row',
+    O2.optionsMaxHeight({ top: 100, bottom: 140 }, { top: 0, bottom: 874, safeTop: 0 }, 6, Number.POSITIVE_INFINITY) > O2.OPTIONS_CAP
+    && O2.midRowCut(400, rowsAt, 366) === 400 && O2.midRowCut(271, rowsAt, 366) === 7 + 5 * 44 + 22 && O2.midRowCut(290, rowsAt, 366) === 290
+    && O2.midRowCut(10, rowsAt, 366) === 29)
+  check('…a row\'s list says it is a list (⇕) and opens from the whole row; "Move to list…" opens the List row\'s list',
+    /<ChevronsUpDown aria-hidden/.test(rows) && /export function SelectRow</.test(rows) && /openOnMount=\{config\?\.openRow === 'list'\}/.test(pm('ItemForm.tsx')))
+
+  check('…the app-wide rule (no new raw list or native select anywhere) is verify-dropdowns\' own', fs.existsSync(path.join(__dirname, 'verify-dropdowns.cjs')))
+}
+
+console.log('\n== 14. A picked show\'s next episode by default (owner, 28.11.2026: "when I select the tv serie it should by default bring next episode") ==')
+{
+  const E = require('../src/features/items/episodeDefault')
+  const next = { caughtUp: false, season: 2, episode: 6, episodeTitle: 'x', airDate: '2024-01-01', released: true, watchedCount: 13, totalEpisodes: 24, lastWatched: { season: 2, episode: 5 } }
+  check('the next episode fills in when it is one: not all watched, aired, TMDB\'s data there', same(E.episodeDefault(next), { season: 2, episode: 6 }))
+  check('…never when all is watched, nothing has aired, TMDB\'s data is missing, or there is no answer',
+    E.episodeDefault({ ...next, caughtUp: true, season: null, episode: null }) === null && E.episodeDefault({ ...next, released: false }) === null
+    && E.episodeDefault({ ...next, airDate: null }) === null && E.episodeDefault(undefined) === null && E.episodeDefault(null) === null)
+  const det = src('src/shared/components/plan-modal/DetailsSection.tsx')
+  check('…only after a pick in the Show search on this visit — of a library show, or of a TMDB title (its first aired episode, kept on the pick, put on the link the save makes); an item that opens with a show and no episode stays a whole-show plan',
+    /if \(p\.link\.kind === 'tv' && 'id' in p\.link\) setPicked\(/.test(det) && /if \(p\.pending\.kind === 'tv'\) setPicked\(/.test(det)
+    && /const eligible = !!picked && \(picked\.id === link\.id \|\| \(picked\.tmdbId != null && entry\?\.tv_series\.tmdb_id === picked\.tmdbId\)\)/.test(det)
+    && /useNextEpisodeOfNewShow\(picked && !hasEpisode \? pending\.tmdbId : null\)/.test(det)
+    && /p\.kind === 'tv' && p\.season != null && p\.episode != null \? \{ kind: 'tv', id, season: p\.season, episode: p\.episode \}/.test(src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')))
+  check('…from the app\'s one rule (useNextEpisode; for a show not in the library yet the same rule with nothing watched), once per pick, never over an episode the owner set or cleared',
+    /useNextEpisode\(eligible && !hasEpisode && !asked \? link\.id : null/.test(det) && /queryFn: {2}\(\) => computeNextEpisode\(null, tmdbId!, null\)/.test(src('src/features/media/hooks/useNextEpisode.ts'))
+    && /const fill = eligible && !decided \? episodeDefault\(next\) : null/.test(det) && /const \[decided, setDecided\] = useState\(hasEpisode\)/.test(det))
+  check('…filled, it is saved as a picked episode (the link\'s season and episode: the plan becomes that episode\'s)',
+    /usePickedEpisode\(eligible, hasEpisode, nextQ\.data, ep => onChange\(\{ kind: 'tv', id: link\.id, \.\.\.ep \}\)\)/.test(det))
+  check('…no device memory any more (nothing per item kept, nothing for sign-out to clear)',
+    !/localStorage|episodeCleared/.test(src('src/features/items/episodeDefault.ts')) && !/episodeCleared/.test(src('src/security/accountState.ts')) && !/itemKey/.test(det))
+  check('…the audit opens a whole-show plan and fails on any save it sends, then picks the show and wants S2 E6 saved',
+    /async function showDefault\(/.test(src('scripts/audit-item-screen.mjs')) && /SHOW opening a whole-show plan sent/.test(src('scripts/audit-item-screen.mjs')))
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)
