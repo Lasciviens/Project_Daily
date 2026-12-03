@@ -145,15 +145,16 @@ check('§2 a section that could not be read says so; one with no figures and no 
   const v = F.reportView({ unreadable: ['food'], training: { has_data: false } }, '**Health**\nFine.', WEEK)
   return J(v.map(s => s.key)) === J(['health', 'food']) && /could not be read/i.test(v[1].note) && v[0].note === null
 })())
-check('§2 Coming up (owner, 03.12.2026): its own card after Tasks & time and before Next week, the films in the order code saved them, each with its DD.MM.YYYY date and where it came from, the undated as "No date yet"; what did not fit as a line; no words, no tiles', (() => {
-  const coming_up = { has_data: true, window_days: 60, left_out: 2, later: 1, films: [
-    { title: 'Dune: Part Three', date: '18.12.2026', source: 'cinema' }, { title: 'Quiet Film', date: '08.01.2027', source: 'release' }, { title: 'Some Day', date: null, source: null },
+check('§2 Coming up (owner, 03.12.2026): its own card after Tasks & time and before Next week, the films in the order code saved them, each with its DD.MM.YYYY date and where it came from, "Norway date not known" for a passed catalogue date, "No date yet" for none; "+N more" as a line; no words, no tiles', (() => {
+  const coming_up = { has_data: true, left_out: 2, films: [
+    { title: 'Dune: Part Three', date: '18.12.2026', source: 'cinema' }, { title: 'Quiet Film', date: '15.04.2027', source: 'release' },
+    { title: 'US Out', date: null, source: 'norway_unknown' }, { title: 'Some Day', date: null, source: null },
   ] }
   const v = F.reportView({ ...FULL, coming_up }, TEXT, WEEK)
   const c = v.find(s => s.key === 'coming')
   return J(v.map(s => s.key)) === J(['training', 'health', 'food', 'tasks', 'coming', 'next']) && c.title === 'Coming up' && c.rowsLabel === 'Bookmarked films'
-    && J(c.rows) === J([{ label: 'Dune: Part Three', value: '18.12.2026', badge: 'Cinema', tone: 'neutral' }, { label: 'Quiet Film', value: '08.01.2027', badge: 'Release', tone: 'neutral' }, { label: 'Some Day', value: 'No date yet', badge: null, tone: 'neutral' }])
-    && J(c.lines) === J(['Also bookmarked: 2 more not listed · 1 out later than 60 days']) && c.text.length === 0 && c.tiles.length === 0
+    && J(c.rows) === J([{ label: 'Dune: Part Three', value: '18.12.2026', badge: 'Cinema', tone: 'neutral' }, { label: 'Quiet Film', value: '15.04.2027', badge: 'Release', tone: 'neutral' }, { label: 'US Out', value: 'Norway date not known', badge: null, tone: 'neutral' }, { label: 'Some Day', value: 'No date yet', badge: null, tone: 'neutral' }])
+    && J(c.lines) === J(['+2 more bookmarked']) && c.text.length === 0 && c.tiles.length === 0
 })())
 check('§2 Coming up is input too: a date that is not DD.MM.YYYY is "No date yet", a title is cut text, at most eight rows; no films (or an older report) is no card; unreadable says so', (() => {
   const films = [{ title: '<b>x</b>\u0007', date: '2026-12-18', source: 'cinema' }, { title: 5, date: '18.12.2026' }, ...Array.from({ length: 12 }, (_, i) => ({ title: `F${i}`, date: '01.01.2027', source: 'release' }))]
