@@ -105,6 +105,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const movie = isMovie ? (detail as TMDBMovieFull) : null
   const tv = !isMovie ? (detail as TMDBTVFull) : null
   // The weekly report's bookmark (films only; shown while the film isn't out yet).
+  // The release reminder's bell, in and out of the library (218 keeps a library show's premiere reminder; it shows here).
+  const bell = <ReleaseReminderButton type={isMovie ? 'movie' : 'tv'} tmdbId={detail.id} title={isMovie ? movie!.title : tv!.name} posterPath={detail.poster_path ?? null} tmdbDate={(isMovie ? movie!.release_date : tv!.first_air_date) || null} />
   const bookmark = movie && <BookmarkToggle look="button" film={{ tmdbId: movie.id, title: movie.title, posterPath: movie.poster_path ?? null, releaseDate: movie.release_date || null, status: movie.status }} />
   const statuses = isMovie ? MOVIE_STATUSES : TV_STATUSES
 
@@ -371,7 +373,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           {isMovie && <PlanThisButton entryId={null} title={movie!.title} runtimeMinutes={movie!.runtime} />}
           <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
           {bookmark}
-          <ReleaseReminderButton type={isMovie ? 'movie' : 'tv'} tmdbId={detail.id} title={isMovie ? movie!.title : tv!.name} posterPath={detail.poster_path ?? null} releaseDate={(isMovie ? movie!.release_date : tv!.first_air_date) || null} />
+          {bell}
           <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         </div>
       </div>
@@ -495,6 +497,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         )}
         <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         {bookmark}
+        {bell}
         <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         {/* Icon-only on phones so the row fits one line at 393px. */}
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-danger max-sm:px-2.5" onClick={handleRemove}
