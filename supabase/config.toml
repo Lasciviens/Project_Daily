@@ -100,7 +100,8 @@ verify_jwt = false
 verify_jwt = false
 
 # media-watch (218): the daily look at TMDB for the library's new seasons, trailers, Norwegian cinema dates and
-# streaming arrivals. Called only by the pg_cron job with x-cron-secret === PUSH_CRON_SECRET (constant time, acts as
-# HEVY_USER_ID); that is not a Supabase JWT, so platform verification is off and the secret is checked in code.
+# streaming arrivals. Called only by the pg_cron job with x-cron-secret = PUSH_CRON_SECRET, checked with sameSecret
+# (constant time; acts as HEVY_USER_ID); that is not a Supabase JWT, so platform verification is off and the secret is
+# checked in code.
 [functions.media-watch]
 verify_jwt = false

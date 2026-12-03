@@ -33,7 +33,7 @@ const fail = msg => { console.error(`verify-db-media-alerts: ${msg}`); process.e
     if (!/set search_path = ''/.test(body)) problems.push(`${f[1]} without search_path ''`)
     if (!flat.includes(`revoke all on function ${f[1]}(${args})`)) problems.push(`no revoke for ${f[1]}(${args})`)
     const grant = sql.match(new RegExp(`grant execute on function ${f[1].replace('.', '\\.')}\\([^)]*\\) to ([^;]+);`))
-    if (/^public\.(media_watch_(apply|targets|int|day|list|title)|notifications_claim)$/.test(f[1]) && (!grant || grant[1].trim() !== 'service_role')) {
+    if (/^public\.(media_watch_(apply|targets|int|day|list|title|known_day|news_today)|notifications_claim)$/.test(f[1]) && (!grant || grant[1].trim() !== 'service_role')) {
       problems.push(`${f[1]} should be the service role's only`)
     }
   }
