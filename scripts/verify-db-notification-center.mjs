@@ -40,7 +40,7 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
     }
   }
   if (!/drop function if exists public\.notification_feed\(integer, timestamptz, boolean, text\[\]\);/.test(sql)
-    || !/grant execute on function public\.notification_feed\(integer, timestamptz, boolean, text\[\], boolean, uuid\) to authenticated, service_role;/.test(sql)) {
+    || !/grant execute on function public\.notification_feed\(integer, timestamptz, boolean, text\[\], boolean, uuid, uuid\[\]\) to authenticated, service_role;/.test(sql)) {
     problems.push('the feed is not made again with one signature and its rights')
   }
   if (!/\(jpg\|jpeg\|png\|webp\)\$' then m\.poster_path end/.test(sql)) problems.push('the poster path is not checked against its pattern')

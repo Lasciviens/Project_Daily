@@ -44,8 +44,10 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     upcoming, a wish highlight, a Shop check info; `NOTICE_KINDS[].tone`). A film or show shows its TMDB poster in the
     icon's place (hidden if it fails to load), so every row's text starts at the same line. A dose shows its time and
     amount ("Kreatin not taken yet · 08:00 · 5 g · dose of 03.12.2026").
-  - A **morning summary** or a **weekly digest** opens on what its push said (its title and lines, plain text, from
-    `notification_deliveries`), under the row; a morning summary also has **Home** (today as it is now).
+  - A **morning summary** or a **weekly digest** shows its push's first line as its detail, and opens on what its push
+    said (its title and lines, plain text, from `notification_deliveries`), under the row; a morning summary also has
+    **Home** (today as it is now), a digest lists the notices it carried (read-only rows that open the usual way). A
+    wish period's row has no second line (its title says it all).
   - **Swipe left** on touch to archive (in the Archive: back to Unread); past a third of the row it is armed and turns
     green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button.
   - **Read all** (with "N archived · Undo") — of the type the filter shows, or all; on the Archive tab it keeps its place
@@ -141,7 +143,9 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
   character, bounded) and the ids of the notices they carried, keyed by the notice. Written only by `notify_delivery`
   (service role); the browser reads its own (row level security, owner lock); never shown as a link.
 - **The morning push's lines (217):** `notification_morning_lines` (account → tasks, training, supplements; audited,
-  owner lock). No row = every line, as before.
+  owner lock). No row = every line, as before. A switch moves at once (the cached choice is patched, put back if the
+  save fails) and writes only its own column. With nothing to say (every line off, no Morning notice) no morning push
+  goes and nothing is recorded; the Now notices still go.
 - **Nothing is deleted behind the owner's back (217).** No retention job. A removed follow event archives its notice
   (before: deleted it). The one delete left is 211's Undo of a plan tick, which takes back the notice that tick made.
 

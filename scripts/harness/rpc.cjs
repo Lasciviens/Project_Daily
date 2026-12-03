@@ -239,6 +239,7 @@ const RPCS = {
         const c = f ? store.rows('wish_items').filter(w => w.period_start === f.period_start && w.period_label === f.period_label && ['idea', 'planned'].includes(w.status)).length : 0
         return c ? `${c} ${c === 1 ? 'thing' : 'things'} on your list` : null
       }
+      if (n.kind === 'morning_summary' || n.kind === 'weekly_digest') return store.rows('notification_deliveries').find(d => d.notice_id === n.id)?.lines?.[0] ?? null
       return null
     }
     const media = n => n.link_kind === 'media_follow_event' ? (r => r && { tmdb: r.tmdb_id, type: 'movie', poster: r.poster_path })(find('media_follow_events', n.link_id))
@@ -246,7 +247,8 @@ const RPCS = {
     const POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
     return store.rows('notifications')
       .filter(n => (a.p_before_id ? (Date.parse(n.created_at) < before || (Date.parse(n.created_at) === before && n.id < a.p_before_id)) : Date.parse(n.created_at) < before)
-        && (!a.p_unread_only || !n.read_at) && (!a.p_archived || !!n.read_at) && (!Array.isArray(a.p_kinds) || a.p_kinds.includes(n.kind)))
+        && (!a.p_unread_only || !n.read_at) && (!a.p_archived || !!n.read_at) && (!Array.isArray(a.p_kinds) || a.p_kinds.includes(n.kind))
+        && (!Array.isArray(a.p_ids) || a.p_ids.includes(n.id)))
       .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id)).slice(0, limit)
       .map(n => {
         const m = media(n)

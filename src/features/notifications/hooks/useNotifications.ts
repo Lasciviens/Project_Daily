@@ -6,10 +6,10 @@ import { qk } from '../../../shared/query/keys'
 import { removeRowsFromCache, removeRowsFromPagedCache } from '../../../shared/query/cachePatch'
 import { STALE } from '../../../shared/query/stale'
 import {
-  fetchDelivery, fetchMorningLines, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLines,
+  fetchDelivery, fetchMorningLines, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLine,
   saveNoticePref, setNoticeActed, setNoticesRead,
 } from '../api/notificationsApi'
-import type { MorningLines, NoticeCursor, NoticeTab } from '../api/notificationsApi'
+import { MORNING_LINES_DEFAULT, type MorningLines, type NoticeCursor, type NoticeTab } from '../api/notificationsApi'
 import { fetchClaudeKeyDates, saveClaudeKeyDates } from '../api/keyExpiryApi'
 import { NOTICE_KINDS, SHOP_NOTICE_KINDS, kindsOfGroup, type NoticeChannel, type NoticeGroup, type NoticeKind } from '../notificationKinds'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -130,6 +130,16 @@ export function useReadPushedNotices() {
   })
 }
 
+/** The notices a digest carried (its delivery record's ids), read or not, newest first. */
+export function useCarriedNotices(ids: readonly string[], enabled: boolean) {
+  return useQuery({
+    queryKey: [...qk.notifications.all, 'carried', ids.join(',')] as const,
+    queryFn: () => fetchNotices({ limit: 50, tab: 'any', ids }),
+    staleTime: STALE.short,
+    enabled: enabled && ids.length > 0,
+  })
+}
+
 /** What a morning summary's or a weekly digest's push said (only once its row is opened). */
 export function useNoticeDelivery(noticeId: string, enabled: boolean) {
   return useQuery({ queryKey: qk.notifications.delivery(noticeId), queryFn: () => fetchDelivery(noticeId), staleTime: STALE.default, enabled })
@@ -143,13 +153,26 @@ export function useMorningLines() {
 
 const MORNING_LINE_WORDS: Record<keyof MorningLines, string> = { tasks: 'Today’s tasks', training: 'Next training', supplements: 'Supplements' }
 
+/** One morning line on or off: the switch moves at once (the cached choice is patched) and goes back if the save fails;
+ *  only that line's column is written. */
 export function useSaveMorningLines() {
+  const qc = useQueryClient()
+  const key = qk.notifications.morningLines()
   return useMutationWithFeedback({
     action: 'morning_lines_save',
-    successMessage: (_r: void, v: { lines: MorningLines; changed: keyof MorningLines }) =>
-      `${MORNING_LINE_WORDS[v.changed]}: ${v.lines[v.changed] ? 'in' : 'not in'} the morning push`,
-    mutationFn: (v: { lines: MorningLines; changed: keyof MorningLines }) => saveMorningLines(v.lines),
-    invalidates: [qk.notifications.morningLines()],
+    successMessage: (_r: void, v: { line: keyof MorningLines; on: boolean }) =>
+      `${MORNING_LINE_WORDS[v.line]}: ${v.on ? 'in' : 'not in'} the morning push`,
+    mutationFn: (v: { line: keyof MorningLines; on: boolean }) => saveMorningLine(v.line, v.on),
+    onMutate: async (v: { line: keyof MorningLines; on: boolean }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<MorningLines>(key)
+      qc.setQueryData<MorningLines>(key, { ...(before ?? MORNING_LINES_DEFAULT), [v.line]: v.on })
+      return { before }
+    },
+    onError: (_e: unknown, _v: { line: keyof MorningLines; on: boolean }, ctx: { before?: MorningLines } | undefined) => {
+      qc.setQueryData(key, ctx?.before)
+    },
+    invalidates: [key],
   })
 }
 

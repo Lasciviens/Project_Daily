@@ -79,15 +79,22 @@ const clean = (rows: unknown): Notice[] =>
 
 /** The newest notices of a tab, a page at a time (older ones with `before`); `kinds` narrows them (the type filter,
  *  Shop's own kinds). */
-export async function fetchNotices(o: { limit: number; before?: NoticeCursor | null; tab: NoticeTab; kinds?: readonly NoticeKind[] }): Promise<Notice[]> {
+export async function fetchNotices(o: { limit: number; before?: NoticeCursor | null; tab: NoticeTab | 'any'; kinds?: readonly NoticeKind[]; ids?: readonly string[] }): Promise<Notice[]> {
+  const ids = o.ids?.filter(x => UUID.test(x)).slice(0, 50)
+  if (o.ids && !ids?.length) return []
   const archived = o.tab === 'archive'
   // `p_kinds`, `p_archived` and `p_before_id` only when asked for: a database before 214 / 217 has no such argument (its
   // feed answers the other reads).
+  const any = o.tab === 'any'
   const { data, error } = await supabase.rpc('notification_feed', {
-    p_limit: o.limit, p_before: o.before?.at ?? null, p_unread_only: !archived, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
-    ...(archived ? { p_archived: true } : {}), ...(o.before ? { p_before_id: o.before.id } : {}),
+    p_limit: o.limit, p_before: o.before?.at ?? null, p_unread_only: !archived && !any, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
+    ...(archived ? { p_archived: true } : {}), ...(o.before ? { p_before_id: o.before.id } : {}), ...(ids ? { p_ids: ids } : {}),
   })
-  if (!error) return clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (archived ? !!n.read_at : !n.read_at))
+  if (!error) {
+    return clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (!ids || ids.includes(n.id)) && (any || (archived ? !!n.read_at : !n.read_at)))
+  }
+  // A list by ids needs 217's feed: before it, none.
+  if (ids) return []
   if (isMissingTable(error)) return []
   if (!isMissingFunction(error)) throw error
   // Before 212 (or, asked for kinds, before 214; for the archive, before 217): 211's columns, no names. Remove once 217
@@ -95,7 +102,7 @@ export async function fetchNotices(o: { limit: number; before?: NoticeCursor | n
   let q = supabase.from('notifications').select('id, kind, link_kind, link_id, created_at, read_at')
     .order('created_at', { ascending: false }).limit(o.limit)
   if (o.before) q = q.lt('created_at', o.before.at)
-  q = archived ? q.not('read_at', 'is', null) : q.is('read_at', null)
+  if (!any) q = archived ? q.not('read_at', 'is', null) : q.is('read_at', null)
   if (o.kinds) q = q.in('kind', [...o.kinds])
   const old = await q
   if (old.error) {
@@ -212,10 +219,11 @@ export async function fetchMorningLines(): Promise<MorningLines> {
   return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false }
 }
 
-export async function saveMorningLines(lines: MorningLines): Promise<void> {
+/** One line on or off: only that column is written, so two quick switches never undo each other. */
+export async function saveMorningLine(line: keyof MorningLines, on: boolean): Promise<void> {
   const user = await requireUser()
   const { error } = await supabase.from('notification_morning_lines')
-    .upsert({ user_id: user.id, ...lines, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    .upsert({ user_id: user.id, [line]: on }, { onConflict: 'user_id' })
   if (error) {
     if (isMissingTable(error)) throw new Error('The morning push\'s lines need migration 217, which is not applied yet')
     throw error

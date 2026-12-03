@@ -17,7 +17,7 @@ import {
 import { groupNoticesByDay } from '../noticeDays'
 import { NOTICE_POSTER, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
-  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
+  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
   useUnreadNotices,
 } from '../hooks/useNotifications'
 
@@ -203,7 +203,11 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
   )
 }
 
-function NoticeRow({ n, today, mode, onDone }: { n: Notice; today: string; mode: NotificationListMode; onDone?: () => void }) {
+function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
+  n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
+  /** Listed under a digest: opens the usual way, without its own archive button or swipe. */
+  readOnly?: boolean
+}) {
   const modal = useEntityModal()
   const navigate = useNavigate()
   const act = useActOnNotice()
@@ -217,7 +221,8 @@ function NoticeRow({ n, today, mode, onDone }: { n: Notice; today: string; mode:
   const tone = KIND_TONE[n.kind]
   // A morning summary or a digest opens on what its push said (217, its delivery record), not on today's page.
   const delivery = n.kind === 'morning_summary' || n.kind === 'weekly_digest'
-  const swipe = useSwipeAction(() => toggle())
+  const swipe = useSwipeAction(() => toggle(), !readOnly)
+  const detail = noticeDetail(n)
   function toggle() { mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() }) }
   const poster = !posterGone && n.subject_poster && NOTICE_POSTER.test(n.subject_poster) ? posterUrl(n.subject_poster, 'w92') : null
 
@@ -260,22 +265,28 @@ function NoticeRow({ n, today, mode, onDone }: { n: Notice; today: string; mode:
               <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{noticeTitle(n, today)}</Truncate>
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
-            <Truncate className="text-meta text-fg-muted">{noticeDetail(n)}</Truncate>
+            {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
           </span>
         </button>
-        <IconButton size="sm" className="shrink-0" label={unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'} onClick={toggle}>
-          {unread ? <Archive /> : <Inbox />}
-        </IconButton>
+        {!readOnly && (
+          <IconButton size="sm" className="shrink-0" label={unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'} onClick={toggle}>
+            {unread ? <Archive /> : <Inbox />}
+          </IconButton>
+        )}
       </div>
-      {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} onDone={onDone} />}
+      {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
     </li>
   )
 }
 
 /** What a morning push or a digest said, as it was sent (217's delivery record): plain text only, never a link built
  *  from it. A morning summary keeps a way to today's Home. */
-function DeliveryText({ noticeId, home, onDone }: { noticeId: string; home: boolean; onDone?: () => void }) {
+function DeliveryText({ noticeId, home, today, mode, onDone }: {
+  noticeId: string; home: boolean; today: string; mode: NotificationListMode; onDone?: () => void
+}) {
   const q = useNoticeDelivery(noticeId, true)
+  // A digest also lists the notices it carried (its "+N more" among them), each opening the usual way.
+  const carried = useCarriedNotices(q.data?.noticeIds ?? [], !home)
   return (
     <div className="ml-[2.875rem] mr-2 flex flex-col gap-1 border-l-2 border-line pb-2 pl-3">
       {q.isLoading ? <Skeleton className="h-10 w-full rounded-row" />
@@ -287,6 +298,11 @@ function DeliveryText({ noticeId, home, onDone }: { noticeId: string; home: bool
             <ul className="flex flex-col gap-0.5">
               {q.data.lines.map((l, i) => <li key={i} className="text-meta text-fg-2 [overflow-wrap:anywhere]">{l}</li>)}
             </ul>
+            {!home && (carried.data?.length ?? 0) > 0 && (
+              <ul aria-label="The notifications it carried" className="-ml-2 flex flex-col">
+                {carried.data!.map(c => <NoticeRow key={c.id} n={c} today={today} mode={mode} onDone={onDone} readOnly />)}
+              </ul>
+            )}
           </>
         )}
       {home && (

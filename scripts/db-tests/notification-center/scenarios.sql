@@ -40,10 +40,10 @@ insert into public.wish_items (id, user_id, title, period_start, period_end, per
   ('54000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'Ice bathing', date '2026-12-03', date '2027-02-28', 'This winter', 'planned', '2026-11-05');
 
 -- ── The migration ────────────────────────────────────────────────────────────
-select public.t_ok(to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid)') is not null
+select public.t_ok(to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid, uuid[])') is not null
   and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[])') is null
-  and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean)') is null,
-  'two runs leave the feed with one signature (six arguments; the four-argument one is gone)');
+  and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid)') is null,
+  'two runs leave the feed with one signature (seven arguments; the four-argument one is gone)');
 select public.t_ok((select array_agg(public.notification_default_channel(k) order by k) from unnest(array['ai_rolled_back', 'release_reminder',
   'supplement_due', 'weekly_report_failed', 'weekly_report_ready', 'wish_period_start']) k)
   = array['push_now', 'push_now', 'push_now', 'push_now', 'push_now', 'push_morning'],
@@ -229,6 +229,11 @@ select public.t_ok(not exists (select 1 from public.notifications_claim('0000000
   'the Now timer never sends the morning summary or the digest again');
 set role authenticated;
 select public.t_ok((select count(*) from public.notification_deliveries) = 2, 'the owner reads what the pushes said');
+select public.t_ok((select subject_extra from public.notification_feed(200, null, false, array['morning_summary'], true) where due_on = date '2026-12-03') = '3 open tasks · Buy milk, Call Kari',
+  'a morning summary''s row shows its push''s first line');
+select public.t_ok((select count(*) from public.notification_feed(50, null, false, null, false, null,
+    (select d.notice_ids from public.notification_deliveries d join public.notifications n on n.id = d.notice_id where n.kind = 'weekly_digest'))) = 2,
+  'the feed reads the notices a digest carried (p_ids), the owner''s own');
 select public.t_ok(public.t_refused($q$insert into public.notification_deliveries (notice_id, title) select id, 'Forged' from public.notifications limit 1$q$) = '42501'
   and public.t_refused($q$update public.notification_deliveries set title = 'Changed'$q$) = '42501',
   'the browser can''t write or change a delivery record');

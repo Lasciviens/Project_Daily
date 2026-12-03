@@ -1230,12 +1230,14 @@ function buildTables(now = new Date()) {
     notice(8, 'ai_rolled_back', { dedupe_key: `ai_rolled_back:quick_guess:${day(-4)}`, created_at: at(-4, '21:05'), read_at: at(-4, '21:30') }),
     notice(10, 'morning_summary', { due_on: day(0), dedupe_key: `morning_summary:${day(0)}`, created_at: at(0, '08:00'), pushed_at: at(0, '08:00'), read_at: at(0, '08:00') }),
     notice(11, 'morning_summary', { due_on: day(-1), dedupe_key: `morning_summary:${day(-1)}`, created_at: at(-1, '08:00'), pushed_at: at(-1, '08:00'), read_at: at(0, '08:00') }),
+    notice(12, 'weekly_digest', { due_on: day(-3), dedupe_key: `weekly_digest:${day(-3)}`, created_at: at(-3, '08:00'), pushed_at: at(-3, '08:00'), read_at: at(-3, '08:00') }),
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
   )
   // 217: what the morning pushes said (their delivery records), read by the center when a summary is opened.
   tables.notification_deliveries = [
     { id: lid('a0760000', 1), user_id: owner, notice_id: lid('a0710000', 10), title: '🌅 Good morning', lines: ['4 open tasks · Return the library books, Call Kari', '💪 Upper A', '💊 Creatine 08:00', '🔔 Trakt needs you to sign in again'], notice_ids: [lid('a0710000', 1)], created_at: at(0, '08:00') },
     { id: lid('a0760000', 2), user_id: owner, notice_id: lid('a0710000', 11), title: '🌅 Good morning', lines: ['3 open tasks · Book the dentist, Water the plants', '💊 Creatine 08:00'], notice_ids: [], created_at: at(-1, '08:00') },
+    { id: lid('a0760000', 3), user_id: owner, notice_id: lid('a0710000', 12), title: '🔔 This week: 2 notifications', lines: ['New film from a follow: The Long Night Over Jernbanetorget', 'Bought through a plan: check the purchase: Laptop'], notice_ids: [lid('a0710000', 3), lid('a0710000', 4)], created_at: at(-3, '08:00') },
   ]
   tables.notification_prefs = [{ id: lid('a0720000', 1), user_id: owner, kind: 'follow_new_title', channel: 'push_morning', created_at: at(-5, '10:00'), updated_at: at(-5, '10:00') }]
   tables.integration_expiry = [{ id: lid('a0730000', 1), user_id: owner, service: 'anthropic', starts_on: day(-300), duration_count: 12, duration_unit: 'months', ends_on: addDays(day(-300), 365), key_hint: 'Xy9_', created_at: at(-300, '10:00'), updated_at: at(-300, '10:00') }]

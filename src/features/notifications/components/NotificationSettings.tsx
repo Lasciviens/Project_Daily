@@ -102,7 +102,7 @@ function MorningPushLines() {
             {q.isLoading
               ? <Skeleton className="h-7 w-12 rounded-full" />
               : <Switch on={lines[l.key]} label={`${l.label}: in the morning push`}
-                  onChange={on => save.mutate({ lines: { ...lines, [l.key]: on }, changed: l.key })} />}
+                  onChange={on => save.mutate({ line: l.key, on })} />}
           </li>
         ))}
       </ul>

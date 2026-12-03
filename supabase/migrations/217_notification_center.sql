@@ -40,7 +40,7 @@
 -- 4. notification_feed gets p_archived (the Archive tab) and p_before_id (pages by created_at and id together, so two
 --    notices made in the same instant are never skipped), and returns the thing's media type, a TMDB poster path checked
 --    against an allow-list pattern (a path, never a URL; the screen builds the address) and a short extra (a dose's time
---    and amount, a wish period's count). One signature, as 214: the four-argument function is dropped and made again
+--    and amount, a wish period's count, a summary's first line); p_ids reads chosen notices (the ones a digest carried). One signature, as 214: the four-argument function is dropped and made again
 --    with the same rights; the website before this sends neither and is answered by the defaults. notifications_claim
 --    is made again the same way with the extra (a change of its result columns).
 --
@@ -124,6 +124,61 @@ $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
 grant execute on function public.notification_default_channel(text) to authenticated, service_role;
 
+-- ── 1b. What a morning push or a digest said, and 1c. the morning push's lines ─
+
+create table if not exists public.notification_deliveries (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  notice_id  uuid not null references public.notifications(id) on delete cascade,
+  title      text not null check (char_length(title) between 1 and 120 and title ~ '\S'),
+  lines      text[] not null default '{}' check (cardinality(lines) <= 12 and char_length(array_to_string(lines, '')) <= 3600),
+  notice_ids uuid[] not null default '{}' check (cardinality(notice_ids) <= 50),
+  created_at timestamptz not null default now(),
+  constraint notification_deliveries_once unique (notice_id)
+);
+alter table public.notification_deliveries enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_deliveries' and policyname = 'notification_deliveries_read_own') then
+    create policy notification_deliveries_read_own on public.notification_deliveries for select to authenticated
+      using ((select auth.uid()) = user_id);
+  end if;
+end $$;
+create index if not exists notification_deliveries_user on public.notification_deliveries (user_id, notice_id);
+revoke all on public.notification_deliveries from anon, authenticated;
+grant select on public.notification_deliveries to authenticated;
+grant select, insert, update, delete on public.notification_deliveries to service_role;
+comment on table public.notification_deliveries is
+  '217: what a morning push or a weekly digest said, exactly as sent (title, lines, the notices a digest carried), keyed by its notice. Written only by notify_delivery (service role); the browser reads its own. Plain text, never a link.';
+
+create table if not exists public.notification_morning_lines (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tasks       boolean not null default true,
+  training    boolean not null default true,
+  supplements boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint notification_morning_lines_once unique (user_id)
+);
+alter table public.notification_morning_lines enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_morning_lines' and policyname = 'notification_morning_lines_own') then
+    create policy notification_morning_lines_own on public.notification_morning_lines for all to authenticated
+      using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+  end if;
+end $$;
+revoke all on public.notification_morning_lines from anon, authenticated;
+grant select, insert, update, delete on public.notification_morning_lines to authenticated;
+grant select, insert, update, delete on public.notification_morning_lines to service_role;
+comment on table public.notification_morning_lines is
+  '217: which of the morning push''s own lines the owner wants (today''s tasks, the next training, supplements not taken). No row = all of them, as before.';
+drop trigger if exists trg_notification_morning_lines_updated_at on public.notification_morning_lines;
+create trigger trg_notification_morning_lines_updated_at before update on public.notification_morning_lines
+  for each row execute function public.update_updated_at();
+drop trigger if exists trg_audit on public.notification_morning_lines;
+create trigger trg_audit after insert or update or delete on public.notification_morning_lines
+  for each row execute function public.log_audit();
+
 -- ── The thing's name ─────────────────────────────────────────────────────────
 
 -- The thing's name (its own table, its own user's row; null when it is gone). A report has no name (its week is the
@@ -181,7 +236,8 @@ revoke all on function public.notification_label(uuid, text, text, uuid, text) f
 grant execute on function public.notification_label(uuid, text, text, uuid, text) to authenticated, service_role;
 
 -- A notice's short extra, from server data and the dedupe key the producer built: a dose's time and amount ("08:00 ·
--- 5 g"), a wish period's count ("3 things on your list"; none when nothing of it is left on the list).
+-- 5 g"), a wish period's count ("3 things on your list"; none when nothing of it is left on the list), a morning
+-- summary's or a digest's first line as it was sent (its delivery record, the caller's own by row level security).
 create or replace function public.notification_extra(p_user uuid, p_kind text, p_link_id uuid, p_dedupe text)
 returns text
 language sql
@@ -202,6 +258,12 @@ as $$
        where f.id = p_link_id and f.user_id = p_user and w.user_id = p_user and w.period_start = f.period_start
          and w.status in ('idea', 'planned')
          and public.wish_period_key(w.period_label, w.period_start, w.period_end) = public.wish_period_key(f.period_label, f.period_start, f.period_end))
+    when 'morning_summary' then (
+      select d.lines[1] from public.notification_deliveries d join public.notifications n on n.id = d.notice_id
+       where n.user_id = p_user and d.user_id = p_user and n.dedupe_key = p_dedupe)
+    when 'weekly_digest' then (
+      select d.lines[1] from public.notification_deliveries d join public.notifications n on n.id = d.notice_id
+       where n.user_id = p_user and d.user_id = p_user and n.dedupe_key = p_dedupe)
   end
 $$;
 revoke all on function public.notification_extra(uuid, text, uuid, text) from public, anon;
@@ -215,9 +277,11 @@ grant execute on function public.notification_extra(uuid, text, uuid, text) to a
 -- URL). SECURITY INVOKER: row level security decides what it reads (the name lookups too).
 drop function if exists public.notification_feed(integer, timestamptz, boolean, text[]);
 drop function if exists public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid);
+drop function if exists public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid, uuid[]);
 create or replace function public.notification_feed(p_limit integer default 30, p_before timestamptz default null,
                                                     p_unread_only boolean default false, p_kinds text[] default null,
-                                                    p_archived boolean default false, p_before_id uuid default null)
+                                                    p_archived boolean default false, p_before_id uuid default null,
+                                                    p_ids uuid[] default null)
 returns table (id uuid, kind text, link_kind text, link_id uuid, service text, due_on date, created_at timestamptz,
                read_at timestamptz, acted_at timestamptz, subject text, subject_tmdb integer, subject_media text,
                subject_poster text, subject_extra text)
@@ -249,11 +313,12 @@ as $$
      and (not coalesce(p_unread_only, false) or n.read_at is null)
      and (not coalesce(p_archived, false) or n.read_at is not null)
      and (p_kinds is null or n.kind = any (p_kinds))
+     and (p_ids is null or n.id = any (p_ids))
    order by n.created_at desc, n.id desc
    limit least(greatest(coalesce(p_limit, 30), 1), 200)
 $$;
-revoke all on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid) from public, anon;
-grant execute on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid) to authenticated, service_role;
+revoke all on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid, uuid[]) from public, anon;
+grant execute on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid, uuid[]) to authenticated, service_role;
 
 -- The archive's reads (newest read ones first) beside 212's unread index.
 create index if not exists notifications_user_read on public.notifications (user_id, created_at desc) where read_at is not null;
@@ -460,61 +525,6 @@ $$;
 revoke all on function public.notify_ai_rolled_back(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.notify_ai_rolled_back(uuid, text, timestamptz) to service_role;
 
--- ── 1b. What a morning push or a digest said, and 1c. the morning push's lines ─
-
-create table if not exists public.notification_deliveries (
-  id         uuid primary key default gen_random_uuid(),
-  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  notice_id  uuid not null references public.notifications(id) on delete cascade,
-  title      text not null check (char_length(title) between 1 and 120 and title ~ '\S'),
-  lines      text[] not null default '{}' check (cardinality(lines) <= 12 and char_length(array_to_string(lines, '')) <= 3600),
-  notice_ids uuid[] not null default '{}' check (cardinality(notice_ids) <= 50),
-  created_at timestamptz not null default now(),
-  constraint notification_deliveries_once unique (notice_id)
-);
-alter table public.notification_deliveries enable row level security;
-do $$ begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_deliveries' and policyname = 'notification_deliveries_read_own') then
-    create policy notification_deliveries_read_own on public.notification_deliveries for select to authenticated
-      using ((select auth.uid()) = user_id);
-  end if;
-end $$;
-create index if not exists notification_deliveries_user on public.notification_deliveries (user_id, notice_id);
-revoke all on public.notification_deliveries from anon, authenticated;
-grant select on public.notification_deliveries to authenticated;
-grant select, insert, update, delete on public.notification_deliveries to service_role;
-comment on table public.notification_deliveries is
-  '217: what a morning push or a weekly digest said, exactly as sent (title, lines, the notices a digest carried), keyed by its notice. Written only by notify_delivery (service role); the browser reads its own. Plain text, never a link.';
-
-create table if not exists public.notification_morning_lines (
-  id          uuid primary key default gen_random_uuid(),
-  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  tasks       boolean not null default true,
-  training    boolean not null default true,
-  supplements boolean not null default true,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now(),
-  constraint notification_morning_lines_once unique (user_id)
-);
-alter table public.notification_morning_lines enable row level security;
-do $$ begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_morning_lines' and policyname = 'notification_morning_lines_own') then
-    create policy notification_morning_lines_own on public.notification_morning_lines for all to authenticated
-      using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-  end if;
-end $$;
-revoke all on public.notification_morning_lines from anon, authenticated;
-grant select, insert, update, delete on public.notification_morning_lines to authenticated;
-grant select, insert, update, delete on public.notification_morning_lines to service_role;
-comment on table public.notification_morning_lines is
-  '217: which of the morning push''s own lines the owner wants (today''s tasks, the next training, supplements not taken). No row = all of them, as before.';
-drop trigger if exists trg_notification_morning_lines_updated_at on public.notification_morning_lines;
-create trigger trg_notification_morning_lines_updated_at before update on public.notification_morning_lines
-  for each row execute function public.update_updated_at();
-drop trigger if exists trg_audit on public.notification_morning_lines;
-create trigger trg_audit after insert or update or delete on public.notification_morning_lines
-  for each row execute function public.log_audit();
-
 -- The morning push and Monday's digest themselves (owner, 03.12.2026: "everything lives on notification! So I would always
 -- see my past notifications"): push-send calls this as it sends the push, with what the push says. One notice per Oslo day
 -- (the dedupe key holds the day), written read and pushed (the owner saw the push: no daily badge, and no timer sends
@@ -635,8 +645,8 @@ begin
                   and pg_get_constraintdef(oid) like '%wish_period_start%') then
     raise exception 'Migration 217 assertion failed: the notifications shape lacks the new kinds';
   end if;
-  if to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid)') is null
+  if to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid, uuid[])') is null
      or to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[])') is not null then
-    raise exception 'Migration 217 assertion failed: notification_feed should have one signature (six arguments)';
+    raise exception 'Migration 217 assertion failed: notification_feed should have one signature (seven arguments)';
   end if;
 end $$;

@@ -150,7 +150,7 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
     /readAll\.mutate\(group === 'all' \? undefined : kindsOfGroup\(group\)\)/.test(list), /\{mode === 'dropdown' && \(\n[\s\S]*?<Link to="\/notifications"[\s\S]*?\{settings\}/.test(list),
     /groupNoticesByDay\(rows,/.test(list), /<MoreNotices /.test(list), !/<select\b|ListboxOptions|ComboboxOptions/.test(list)], [true, true, true, true, true, true, true, true])
 check('every row: swipe to archive (touch, useSwipeAction — Reduce Motion respected there) and the same action as a button',
-  [/const swipe = useSwipeAction\(\(\) => toggle\(\)\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className="shrink-0" label=\{unread \? 'Archive: /.test(list) && /onClick=\{toggle\}/.test(list),
+  [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className="shrink-0" label=\{unread \? 'Archive: /.test(list) && /onClick=\{toggle\}/.test(list),
     /const motion = useMotion\(\)/.test(read('src/shared/hooks/useSwipeAction.ts')), /e\.pointerType === 'mouse'\) return/.test(read('src/shared/hooks/useSwipeAction.ts'))], [true, true, true, true, true])
 check('a poster only from a checked TMDB path on TMDB\'s fixed host (never a URL from a row), each kind its icon and tone',
   [/n\.subject_poster && NOTICE_POSTER\.test\(n\.subject_poster\)/.test(list), /posterUrl\(n\.subject_poster, 'w92'\)/.test(list), !/src=\{n\./.test(list),
@@ -171,6 +171,10 @@ check('Now: several notices are one push per run (212\'s behaviour, unchanged); 
 check('the morning push is itself a notice, recorded with its title and lines before it goes (morning_summary)',
   pushSend.indexOf("await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, morningNotices.map(n => n.id), morningStamp)") > 0
     && pushSend.indexOf("await recordDelivery(userId, 'morning_summary'") < pushSend.indexOf('const res = await sendToAll(userId, payload)'), true)
+check('no blank morning push: with no line to say, no push and no record — the Now notices still go',
+  /if \(morning\.lines\.length === 0\) \{\n\s+const now = await sendNotices\(userId, 'now'\)/.test(pushSend)
+    && pushSend.indexOf('if (morning.lines.length === 0)') < pushSend.indexOf("await recordDelivery(userId, 'morning_summary'")
+    && pushSend.indexOf('if (morning.lines.length === 0)') < pushSend.indexOf('const res = await sendToAll(userId, payload)'), true)
 check('the morning push is English and its lines are the owner\'s choice (217: notification_morning_lines)',
   [/title: '🌅 Good morning'/.test(pushSend), !/Günaydın/.test(pushSend), /from\('notification_morning_lines'\)/.test(pushSend), /if \(want\.tasks\)/.test(pushSend), /if \(want\.training\)/.test(pushSend), /if \(want\.supplements\)/.test(pushSend)],
   [true, true, true, true, true, true])
@@ -187,6 +191,9 @@ check('the morning summary and the weekly digest: no date in the title (the day 
     K.noticeRoute({ kind: 'morning_summary' }), K.NOTICE_KINDS.filter(k => k.fixed).map(k => k.kind),
     /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NotificationSettings.tsx'))],
   ['Morning summary', 'Weekly digest', '/home', ['morning_summary', 'weekly_digest'], true])
+check('a summary\'s second line is its push\'s first line (the delivery record); none when it was not kept',
+  [K.noticeDetail(f('morning_summary', { extra: '3 open tasks · Buy milk' })), K.noticeDetail(f('weekly_digest', {})), K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
+  ['3 open tasks · Buy milk', '', ''])
 check('a function that calls push-send sends only { trigger: notifications } (the notices are rows it wrote first)',
   callers.map(([d, src]) => [d, [...src.matchAll(/functions\/v1\/push-send`, \{[\s\S]*?body: JSON\.stringify\(([^)]*)\)/g)].map(m => m[1])]),
   [['claude', ["{ trigger: 'notifications' }"]]])
@@ -216,7 +223,7 @@ check('a dose, a report, a rollback, a wish',
     K.noticeTitle(f('wish_period_start', { subject: 'This winter', due_on: '2026-11-26', extra: '3 things on your list' }), today), K.noticeTitle(f('wish_period_start', { subject: 'This winter', due_on: '2026-11-20' }), today),
     K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
   ['Kreatin not taken yet', '08:00 · 5 g · dose of 26.11.2026', 'Weekly report is ready', 'Week 16.11.2026 – 22.11.2026', 'The weekly report could not be made',
-    'A change for quick guess made more corrections, so the earlier setup is back', 'This winter starts today — 3 things on your list', 'This winter started on 20.11.2026', 'Its wishes are in Wishes'])
+    'A change for quick guess made more corrections, so the earlier setup is back', 'This winter starts today — 3 things on your list', 'This winter started on 20.11.2026', ''])
 const rel = K.noticePush([f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' })], 'now', today)
 check('one release reminder: its own push, as before (the title in the push\'s first line)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/media'])
 check('the morning line counts a title that repeats once ("… (2)")',

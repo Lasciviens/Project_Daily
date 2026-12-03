@@ -102,9 +102,10 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
-    case 'wish_period_start': return 'Its wishes are in Wishes'
-    case 'morning_summary': return 'What the morning push said'
-    case 'weekly_digest': return 'What Monday’s digest said'
+    // The title says it all (its name and count): no second line.
+    case 'wish_period_start': return ''
+    // The push's first line as it was sent (its delivery record); none before the record was kept.
+    case 'morning_summary': case 'weekly_digest': return n.extra ?? ''
     default: break
   }
   if (n.subject) return n.subject

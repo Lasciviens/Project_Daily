@@ -437,9 +437,10 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
-    case 'wish_period_start': return 'Its wishes are in Wishes'
-    case 'morning_summary': return 'What the morning push said'
-    case 'weekly_digest': return 'What Monday’s digest said'
+    // The title says it all (its name and count): no second line.
+    case 'wish_period_start': return ''
+    // The push's first line as it was sent (its delivery record); none before the record was kept.
+    case 'morning_summary': case 'weekly_digest': return n.extra ?? ''
     default: break
   }
   if (n.subject) return n.subject
@@ -709,6 +710,11 @@ Deno.serve(async (req) => {
   // url is scope-relative — the service worker prepends registration.scope
   // (…/Project_Daily/), so the hash route resolves under the PWA base.
   const morning = await buildMorning(userId, noticeMorningLine(morningNotices, osloToday()))
+  // Nothing to say (every line switched off, no Morning notice): no blank "Good morning", no record. Now still goes.
+  if (morning.lines.length === 0) {
+    const now = await sendNotices(userId, 'now').catch(() => ({ sent: 0, notices: 0 }))
+    return json({ ok: true, sent: 0, morning: 'empty', releases, now })
+  }
   // Opening it reads the Morning notices it carried (their ids in the address, checked again by the app).
   const payload = { title: morning.title, body: morning.lines.join(' · '), url: `#${withNoticeIds('/home', morningNotices.map(n => n.id))}` }
   // The morning push is itself a notice (217): recorded with its words before it goes, so the center keeps every morning's.
