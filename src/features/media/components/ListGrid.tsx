@@ -28,6 +28,7 @@ function Tile({ row, onOpen, corner }: { row: ListRow; onOpen: () => void; corne
       dimmed={upcoming && !row.item}
       onOpen={onOpen}
       corner={corner}
+      bookmark={row.type === 'movie' ? { tmdbId: row.tmdbId, title: row.title, posterPath: poster ?? data?.poster_path ?? null, releaseDate: row.release ?? row.item?.releaseDate } : null}
     />
   )
 }

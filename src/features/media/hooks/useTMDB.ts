@@ -136,6 +136,23 @@ export function useTmdbBasic(type: 'movie' | 'tv', tmdbId: number | null, enable
   })
 }
 
+/** Several titles' basics at once (same cache as useTmdbBasic), by TMDB id. */
+export function useTmdbBasics(type: 'movie' | 'tv', tmdbIds: readonly number[], enabled = true) {
+  return useQueries({
+    queries: tmdbIds.map(id => ({
+      queryKey: key('basic', type, id),
+      queryFn: () => getBasic(type, id),
+      enabled,
+      staleTime: STALE.day,
+    })),
+    combine: results => ({
+      byId: new Map(results.flatMap((r, i) => (r.data ? [[tmdbIds[i], r.data] as const] : []))),
+      loading: results.some(r => r.isLoading),
+      failed: new Set(results.flatMap((r, i) => (r.isError ? [tmdbIds[i]] : []))),
+    }),
+  })
+}
+
 /** Every listed season's details at once (same cache as useSeasonDetails). */
 export function useAllSeasons(tvId: number, seasons: number[], enabled = true) {
   return useQueries({

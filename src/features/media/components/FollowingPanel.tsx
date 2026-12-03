@@ -6,6 +6,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { useCheckFollows, useFollowEvents, useFollows, useMarkFollowEventsSeen } from '../hooks/useFollows'
 import { isShowableFollowEvent } from '../trakt/followRules'
 import { FollowListNotice } from './FollowListNotice'
+import { BookmarkToggle } from './BookmarkToggle'
 
 /** What's new in what you follow (self-filling lists and Follows): new titles and new trailers, checked daily. */
 export function FollowingPanel() {
@@ -56,6 +57,7 @@ export function FollowingPanel() {
                   </span>
                 </span>
               </button>
+              <BookmarkToggle look="icon" film={{ tmdbId: e.tmdb_id, title: e.title, posterPath: e.poster_path, releaseDate: e.release_date }} />
               {e.video_key && (
                 <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(e.video_key)}`} target="_blank" rel="noopener noreferrer" className="icon-btn" aria-label={`Watch the trailer for ${e.title}`}>
                   <Play aria-hidden className="h-4 w-4" />

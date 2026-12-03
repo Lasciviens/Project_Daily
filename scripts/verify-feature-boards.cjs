@@ -52,7 +52,7 @@ for (const [name, layout, known] of [
 }
 
 console.log('Media')
-check('step 1: search card (with What to watch?, Continue watching, Coming soon) above Discover', eq(M.MEDIA_BOARD[1], ['library', 'discovery']))
+check('step 1: search card (with What to watch?, Continue watching, Coming soon), then Bookmarked, above Discover', eq(M.MEDIA_BOARD[1], ['library', 'bookmarks', 'discovery']))
 check('library sits above Discover in one column at every step', STEPS.every(s => {
   const c = columnOf(M.MEDIA_BOARD, s, 'library')
   const st = B.resolveBoardLayout(M.MEDIA_BOARD, s).columns[c]?.stack ?? []

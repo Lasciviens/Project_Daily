@@ -78,6 +78,7 @@ export function LibraryView({ items, mediaType, typeSwitch, bucket, onBucketChan
                 cinema={i.cinema}
                 language={i.language}
                 releaseDate={i.releaseDate}
+                bookmark={mediaType === 'movie' ? { tmdbId: i.tmdbId, title: i.title, posterPath: i.posterPath, releaseDate: i.releaseDate } : null}
                 onOpen={() => onOpenDetail(i.tmdbId, mediaType, sequence)}
               />
             </li>
