@@ -18,6 +18,11 @@
 --                           allow-listed code kept in the dedupe key, shown as its name). Default: Now.
 --    · wish_period_start    the morning push's "… starts today" line (the nightly job). Default: Morning (a line in
 --                           the morning push, as before).
+--    · morning_summary      the morning push itself (068), and
+--    · weekly_digest        Monday's digest push itself (212): push-send records each as it sends it (notify_delivery:
+--                           one per Oslo day, its day as due_on, stamped pushed — the push is the delivery itself, so
+--                           it has no channel to choose: notification_prefs refuses both). The next one archives the
+--                           last one; opening it archives it too. No text: the title is built from the kind and the day.
 -- 2. The archive is the read notices: Unread = read_at null, Archive = read_at set. One state, not two: every way a
 --    notice is dealt with (opened, Read all, a fresh sign-in, a taken dose, a seen film) already sets read_at, and a
 --    second "archived" flag would leave read-but-not-archived notices the owner never asked for.
@@ -45,7 +50,7 @@ alter table public.notifications drop constraint if exists notifications_kind_ch
 alter table public.notifications add constraint notifications_kind_check check (kind in (
   'shop_bought_draft', 'follow_new_title', 'follow_trailer', 'sign_in_expiring', 'sign_in_failed',
   'claude_key_expiring', 'claude_key_rejected', 'release_reminder', 'supplement_due', 'weekly_report_ready',
-  'weekly_report_failed', 'ai_rolled_back', 'wish_period_start'));
+  'weekly_report_failed', 'ai_rolled_back', 'wish_period_start', 'morning_summary', 'weekly_digest'));
 alter table public.notifications drop constraint if exists notifications_link_kind_check;
 alter table public.notifications add constraint notifications_link_kind_check check (link_kind in (
   'shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item'));
@@ -65,8 +70,11 @@ alter table public.notifications add constraint notifications_shape check (coale
   when 'weekly_report_failed' then link_kind = 'ai_report' and service is null and due_on is not null
   when 'ai_rolled_back'       then link_kind is null and service is null and due_on is null
   when 'wish_period_start'    then link_kind = 'wish_item' and service is null and due_on is not null
+  when 'morning_summary'      then link_kind is null and service is null and due_on is not null
+  when 'weekly_digest'        then link_kind is null and service is null and due_on is not null
   else false end, false));
 
+-- The morning summary and the weekly digest are the pushes themselves: no channel to choose, so no pref row.
 alter table public.notification_prefs drop constraint if exists notification_prefs_kind_check;
 alter table public.notification_prefs add constraint notification_prefs_kind_check check (kind in (
   'shop_bought_draft', 'follow_new_title', 'follow_trailer', 'sign_in_expiring', 'sign_in_failed',
@@ -97,6 +105,8 @@ as $$
     when 'weekly_report_failed' then 'push_now'
     when 'ai_rolled_back'       then 'push_now'
     when 'wish_period_start'    then 'push_morning'
+    when 'morning_summary'      then 'push_now'
+    when 'weekly_digest'        then 'push_now'
     else 'in_app' end
 $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
@@ -384,6 +394,35 @@ end
 $$;
 revoke all on function public.notify_ai_rolled_back(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.notify_ai_rolled_back(uuid, text, timestamptz) to service_role;
+
+-- The morning push and Monday's digest themselves (owner, 03.12.2026: "everything lives on notification"): push-send
+-- calls this as it builds the push. One row per Oslo day (the dedupe key holds the day), stamped as pushed — it IS the
+-- push, so no timer sends it again — and the last day's one archived (read). Answers the row's id (null on a second call
+-- the same day).
+create or replace function public.notify_delivery(p_user uuid, p_kind text, p_now timestamptz default now())
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_day date := (p_now at time zone 'Europe/Oslo')::date;
+  v_key text;
+  v_id  uuid;
+begin
+  if p_kind is null or p_kind not in ('morning_summary', 'weekly_digest') then
+    raise exception 'notify_delivery: unknown kind' using errcode = '22023';
+  end if;
+  v_key := p_kind || ':' || to_char(v_day, 'YYYY-MM-DD');
+  update public.notifications n set read_at = p_now
+   where n.user_id = p_user and n.kind = p_kind and n.read_at is null and n.due_on < v_day;
+  v_id := public.notify_row(p_user, p_kind, null, null, null, v_day, v_key);
+  update public.notifications n set pushed_at = p_now where n.user_id = p_user and n.dedupe_key = v_key and n.pushed_at is null;
+  return v_id;
+end
+$$;
+revoke all on function public.notify_delivery(uuid, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.notify_delivery(uuid, text, timestamptz) to service_role;
 
 -- The nightly job (212), now also a wish's period starting today (the morning push's line before: once, on the day
 -- period_start lands, for a wish still an idea or planned). 212's two loops are unchanged.

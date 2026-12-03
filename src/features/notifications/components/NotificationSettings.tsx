@@ -56,7 +56,10 @@ function NoticeKindsCard() {
                     <p className="text-body font-medium text-fg">{k.label}</p>
                     <p className="text-meta text-fg-muted">{k.hint}</p>
                   </div>
-                  {prefs.isLoading
+                  {k.fixed
+                    // The push itself (the morning push, Monday's digest): no channel to choose — its row records it.
+                    ? <p className="text-meta font-medium text-fg-2">Always: it is the push itself</p>
+                    : prefs.isLoading
                     ? <Skeleton className="h-9 w-64 rounded-control" />
                     : <div className="flex"><SegmentedControl size="sm" fit label={`${k.label}: where it goes`} value={value}
                         onChange={channel => save.mutate({ kind: k.kind, channel })}

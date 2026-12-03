@@ -1,6 +1,7 @@
 // Runs migration 217's scenarios (the notification center: every push is a notification row first — release reminders,
 // dose reminders, the weekly report, a learning rollback and a wish's period are kinds with their producers; read =
-// archived; a removed follow event archives its notice instead of deleting it; the feed's Archive tab, posters and
+// archived; the morning push and Monday's digest recorded as their own notices; a removed follow event archives its
+// notice instead of deleting it; the feed's Archive tab, posters and
 // media type) on a throwaway Postgres: scripts/db-tests/one-item/base.sql, notifications/seed.sql, the real 091/101
 // (psn_tokens) and 119 (media follows), 211's notifications section, the real 212 and 214, notification-center/seed.sql,
 // then the real 217 twice and notification-center/scenarios.sql.
@@ -55,7 +56,11 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
   const checkKinds = kinds(sql.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
   const prefKinds = kinds(sql.match(/notification_prefs_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
   const shapeKinds = kinds([...(sql.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
-  if (!tsKinds || checkKinds !== tsKinds || prefKinds !== tsKinds || shapeKinds !== tsKinds) {
+  // The pushes themselves (fixed: true — the morning summary, the weekly digest) have no channel to choose: no pref.
+  const fixed = [...ts.matchAll(/\{ kind: '(\w+)', [^\n]*fixed: true \}/g)].map(m => m[1])
+  const choosable = tsKinds?.split(',').filter(k => !fixed.includes(k)).join(',')
+  if (fixed.join(',') !== 'morning_summary,weekly_digest') problems.push(`the fixed kinds are ${fixed.join(',')}`)
+  if (!tsKinds || checkKinds !== tsKinds || prefKinds !== choosable || shapeKinds !== tsKinds) {
     problems.push(`the kinds differ: NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
   }
   if (problems.length) fail(`migration 217 has ${problems.join('; ')}`)

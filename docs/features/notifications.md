@@ -20,13 +20,15 @@ still comes by default (a new kind's default channel is today's behaviour); each
 
 | What | Before (file) | After |
 |---|---|---|
-| The morning push (07:00 UTC, `lascis-morning-push`, 068) | `push-send` `buildMorning`: tasks, next training, a wish period starting today, supplements not taken, and the Morning notices as one line | A **delivery of rows**: the summary lines are today's state (Home shows the same live); the Morning notices are its "🔔" line; the wish line is a row now (`wish_period_start`) |
+| The morning push (07:00 UTC, `lascis-morning-push`, 068) | `push-send` `buildMorning`: tasks, next training, a wish period starting today, supplements not taken, and the Morning notices as one line | A delivery of rows that is **itself a row**: kind `morning_summary`, one per Oslo day, recorded as the push is sent (`notify_delivery`). Its summary lines are today's state; the Morning notices are its "🔔" line; the wish line is a row (`wish_period_start`) |
+| Monday's digest (08:00 Oslo, `lascis-notifications-weekly`, 212) | `push-send`: the Weekly notices as one push | Still one push (that is the digest), **itself a row**: kind `weekly_digest`, recorded as it is sent |
 | Release reminders (122) | `push-send` `sendReleaseReminders`, one push per title at the morning run, `sent_offsets` marked after a push | Kind `release_reminder` (default **Now**): the morning run first calls `notifications_release_due` (the same rule, in SQL), then sends the Now notices at once — same time as before |
 | A wish period starting (069) | a line of the morning push, worked out in `push-send` | Kind `wish_period_start` (default **Morning**), written by the nightly job (05:40 UTC) |
 | Supplement reminders (160, every 15 minutes) | `push-send` `sendSupplementReminders`, its own push (💊, renotify, dose link) | Kind `supplement_due` (default **Now**): each claimed dose calls `notify_supplement_due`; Now keeps the reminder's own push (words, link, renotify) and stamps the row pushed; taking or skipping the dose archives it |
 | The weekly report's push (196) | `claude` `batch.ts` `pushPending` → `push-send` with free `{ title, body, url }` | Kinds `weekly_report_ready` / `weekly_report_failed` (default **Now**): `claude` calls `notify_weekly_report(report)` inside its 07:00–22:00 window, then asks `push-send` `{ trigger: 'notifications' }` to deliver at once |
 | A learning rollback (204) | `claude` `learn-save.ts` → `push-send` with free text | Kind `ai_rolled_back` (default **Now**) through `notify_ai_rolled_back(job)`, then the same nudge |
 | Sign-ins, the Claude key, Shop, followed films (212/214) | rows already | unchanged |
+| Several Now notices in one run (212) | one combined push ("🔔 3 notifications") | **One push per notice** (owner decision, 03.12.2026: today's behaviour is one push per notice; iOS groups them itself), each with its own tag so one never replaces another |
 | A browser-sent push (`push-send` with a user's token and `{ title, body }`) | possible, unused by the app | **removed**: `push-send` takes no title, body or address from anyone; it only delivers rows (cron secret only) |
 
 Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shortcuts' answers (asked for, shown at once).
@@ -104,6 +106,12 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `weekly_report_failed` | the same call when the report failed (a later ready one archives it) | Now | Developer → AI → Learn → Batches |
 | `ai_rolled_back` | 217: `notify_ai_rolled_back(user, job)` from `claude` when the tripwire rolls a learned change back; the job (a code, `^[a-z_]{1,40}$`) is kept in the dedupe key and shown as words | Now | Developer → AI → Learned |
 | `wish_period_start` | 217: the nightly job, for a wish (idea or planned) whose period starts today | Morning | Wishes |
+| `morning_summary` | 217: `notify_delivery(user, 'morning_summary')`, called by push-send's morning run as it sends the morning push: one per Oslo day, its day as `due_on`, stamped pushed. "Morning summary · 03.12.2026" | the push itself (no channel to choose) | Home |
+| `weekly_digest` | the same call from the weekly run, as it sends Monday's digest. "Weekly digest · 07.12.2026" | the push itself | the center |
+
+The morning summary and the weekly digest **are** the pushes, so Settings shows them as "Always: it is the push itself"
+and `notification_prefs` refuses a row for them. Each is **archived by the next one** (tomorrow's summary, next Monday's
+digest) or when it is opened — so the Unread tab holds only today's, and every past one stays in the Archive.
 
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
@@ -181,8 +189,8 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
 
 - `lascis-notifications-push` (every 15 minutes) calls `push-send` `{trigger: 'notifications'}` only when a `push_now`
   notice waits (`notifications_push_due`). `push-send` claims them (`notifications_claim`: unread, not pushed, made in
-  the last 2 days, `FOR UPDATE SKIP LOCKED`, stamped `pushed_at`) and sends **one** push: one notice → its own title,
-  second line and page; several → "🔔 3 notifications" with the first four, to `/notifications`.
+  the last 2 days, `FOR UPDATE SKIP LOCKED`, stamped `pushed_at`) and sends each its own push (217; before, several were
+  one "🔔 3 notifications" push): its title, second line and page.
 - `lascis-notifications-weekly` wakes at 06:00 and 07:00 UTC on Monday and goes on only in the hour that is 08 in Oslo
   (winter or summer time): `{trigger: 'notifications', digest: 'weekly'}` sends the `push_weekly` notices of the last
   8 days as one digest.
@@ -192,7 +200,9 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
   waiting Now notices (one push), so a release reminder still comes with the morning. The supplements run makes each
   claimed dose a `supplement_due` notice and pushes only the doses whose channel is Now (the reminder's own push, with
   its dose link and renotify; the row is stamped pushed so the notifications timer never sends it again). `claude`'s
-  report and rollback notices are followed by `{ trigger: 'notifications' }` so they go out at once. `push-send` has no
+  report and rollback notices are followed by `{ trigger: 'notifications' }` so they go out at once. **Now sends one push
+  per notice** (owner, 03.12.2026), each tagged with its notice so one never replaces another on the lock screen; the
+  morning push and Monday's digest are recorded as their own notices (`morning_summary`, `weekly_digest`) as they go. `push-send` has no
   other path: no title, body or address is ever taken from a request, and only the cron secret is accepted.
 - When the push services took no push, the stamps go back (`notifications_unclaim`) and the next run tries again; with
   no device at all the stamps stay (the bell has the notice). A notice read in the app before its push is never

@@ -1228,6 +1228,8 @@ function buildTables(now = new Date()) {
     notice(6, 'supplement_due', { link_kind: 'supplement_schedule', link_id: tables.supplement_schedules[0].id, due_on: day(-1), dedupe_key: `supplement_due:${tables.supplement_schedules[0].id}:${day(-1)}:0800`, created_at: at(-1, '08:15'), pushed_at: at(-1, '08:15') }),
     notice(7, 'weekly_report_ready', { link_kind: 'ai_report', link_id: report, due_on: day(-9), dedupe_key: `weekly_report_ready:${report}`, created_at: at(-2, '08:00'), read_at: at(-2, '09:10'), acted_at: at(-2, '09:10') }),
     notice(8, 'ai_rolled_back', { dedupe_key: `ai_rolled_back:quick_guess:${day(-4)}`, created_at: at(-4, '21:05'), read_at: at(-4, '21:30') }),
+    notice(10, 'morning_summary', { due_on: day(0), dedupe_key: `morning_summary:${day(0)}`, created_at: at(0, '08:00'), pushed_at: at(0, '08:00') }),
+    notice(11, 'morning_summary', { due_on: day(-1), dedupe_key: `morning_summary:${day(-1)}`, created_at: at(-1, '08:00'), pushed_at: at(-1, '08:00'), read_at: at(0, '08:00') }),
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${wish.id}:${day(-5)}`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
   )
   tables.notification_prefs = [{ id: lid('a0720000', 1), user_id: owner, kind: 'follow_new_title', channel: 'push_morning', created_at: at(-5, '10:00'), updated_at: at(-5, '10:00') }]

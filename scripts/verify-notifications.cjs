@@ -51,7 +51,8 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
   [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
-    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'], ['wish_period_start', '/wishes']])
+    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'], ['morning_summary', '/home'],
+    ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
 check('noticeRoute reads only the kind, a day and the report\'s uuid — each checked again: anything else falls back to the fixed page',
   [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
@@ -121,9 +122,9 @@ console.log('push-send')
 const block = s => (s.match(/\/\/ <notification-text>\n([\s\S]*?)\/\/ <\/notification-text>/) || [])[1]
 const pushSend = read('supabase/functions/push-send/index.ts')
 check('push-send carries notificationKinds.ts\'s block verbatim', !!block(pushSend) && block(pushSend) === block(read('src/features/notifications/notificationKinds.ts')), true)
-check('the notifications path is the cron\'s only (the whole function is: no browser path), claims, sends one push, puts the stamps back when no device took it',
+check('the notifications path is the cron\'s only (the whole function is: no browser path), claims, sends a push per notice (the digest one), puts a notice\'s stamp back when no device took it',
   [/const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null\n\s+if \(!userId\) return json\(\{ ok: false, error: 'Unauthorized' \}, 401\)/.test(pushSend) && !/auth\.getUser\(/.test(pushSend), /rpc\('notifications_claim'/.test(pushSend),
-    /res = await sendToAll\(userId, msg\)/.test(pushSend), /if \(res\.sent === 0 && res\.devices > 0\) await unclaimNotices\(userId, items, stamp\)/.test(pushSend)], [true, true, true, true])
+    /res = await sendToAll\(userId, p\.msg\)/.test(pushSend), /if \(res\.sent === 0 && res\.devices > 0\) await unclaimNotices\(userId, p\.items, stamp\)/.test(pushSend)], [true, true, true, true])
 check('push-send cuts every name a push carries (the claim\'s subject goes through noticePushSubject)',
   /subject: noticePushSubject\(typeof r\.subject === 'string' \? r\.subject : null\)/.test(pushSend) && !/r\.subject\.slice\(/.test(pushSend), true)
 check('the morning push: release reminders become notices first, carries the morning notices as one line, then sends the Now ones',
@@ -164,6 +165,17 @@ const fnSources = fs.readdirSync(fnDir).filter(d => fs.existsSync(path.join(fnDi
 check('only push-send signs a Web Push (web-push, sendNotification, VAPID): no other function sends one',
   fnSources.filter(([, src]) => /web-push|sendNotification\(|setVapidDetails/.test(src)).map(([d]) => d), ['push-send'])
 const callers = fnSources.filter(([d, src]) => d !== 'push-send' && /functions\/v1\/push-send/.test(src))
+check('Now: one push per notice (owner, 03.12.2026: "no combining"), each its own tag; the weekly digest is one push, recorded as its own notice first',
+  [/: items\.map\(n => \(\{ items: \[n\], msg: \(m => \(m \? \{ \.\.\.m, tag: `notice-\$\{n\.id\}` \} : m\)\)\(noticePush\(\[n\], 'now', today\)\) \}\)\)/.test(pushSend),
+    /if \(digest === 'weekly'\) await recordDelivery\(userId, 'weekly_digest', stamp\)/.test(pushSend)], [true, true])
+check('the morning push is itself a notice, recorded before it goes (morning_summary)',
+  pushSend.indexOf("await recordDelivery(userId, 'morning_summary', morningStamp)") > 0
+    && pushSend.indexOf("await recordDelivery(userId, 'morning_summary', morningStamp)") < pushSend.indexOf('const res = await sendToAll(userId, payload)'), true)
+check('the morning summary and the weekly digest: the day in the title (no text column), Home and the center; no channel to choose',
+  [K.noticeTitle(f('morning_summary', { due_on: '2026-12-03' }), today), K.noticeTitle(f('weekly_digest', { due_on: '2026-11-30' }), today),
+    K.noticeRoute({ kind: 'morning_summary' }), K.NOTICE_KINDS.filter(k => k.fixed).map(k => k.kind),
+    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NotificationSettings.tsx'))],
+  ['Morning summary · 03.12.2026', 'Weekly digest · 30.11.2026', '/home', ['morning_summary', 'weekly_digest'], true])
 check('a function that calls push-send sends only { trigger: notifications } (the notices are rows it wrote first)',
   callers.map(([d, src]) => [d, [...src.matchAll(/functions\/v1\/push-send`, \{[\s\S]*?body: JSON\.stringify\(([^)]*)\)/g)].map(m => m[1])]),
   [['claude', ["{ trigger: 'notifications' }"]]])

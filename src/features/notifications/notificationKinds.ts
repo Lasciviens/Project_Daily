@@ -13,7 +13,7 @@ export type NoticeKind =
   | 'shop_bought_draft' | 'follow_new_title' | 'follow_trailer' | 'sign_in_expiring' | 'sign_in_failed'
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
-  | 'wish_period_start'
+  | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -79,6 +79,8 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
       return left < 0 && n.due_on ? `Wish period started on ${noticeDate(n.due_on)}` : 'Wish period starts today'
     }
+    case 'morning_summary': return n.due_on ? `Morning summary · ${noticeDate(n.due_on)}` : 'Morning summary'
+    case 'weekly_digest': return n.due_on ? `Weekly digest · ${noticeDate(n.due_on)}` : 'Weekly digest'
     default: return 'Notification'
   }
 }
@@ -91,6 +93,8 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
+    case 'morning_summary': return 'The day’s tasks, training and supplements · open Home'
+    case 'weekly_digest': return 'The notifications you send to Weekly, in one push'
     default: break
   }
   if (n.subject) return n.subject
@@ -118,11 +122,14 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>)
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
     case 'ai_rolled_back': return '/developer?tab=ai&view=learned&mem=tuning'
     case 'wish_period_start': return '/wishes'
+    case 'morning_summary': return '/home'
+    case 'weekly_digest': return '/notifications'
     default: return '/settings?tab=subscriptions'
   }
 }
 
-/** One push for the notices a run claimed (now, or the weekly digest); null when there are none. */
+/** The push for the notices a run claimed: one notice (Now: push-send sends each its own, owner 03.12.2026 — iOS groups
+ *  them), or the weekly digest as one; null when there are none. */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   if (items.length === 1 && digest === 'now') {
@@ -173,7 +180,7 @@ export function noticeMorningLine(items: readonly NoticeFacts[], today: string):
 export type NoticeChannel = 'in_app' | NoticePush
 
 /** The type filter's groups (the center's "Type" list): a few the owner thinks in, each a fixed set of kinds. */
-export type NoticeGroup = 'accounts' | 'ai' | 'media' | 'food' | 'shop' | 'wishes'
+export type NoticeGroup = 'accounts' | 'ai' | 'media' | 'food' | 'shop' | 'wishes' | 'summaries'
 
 export interface NoticeKindInfo {
   kind: NoticeKind
@@ -186,6 +193,8 @@ export interface NoticeKindInfo {
   /** Its tone in the center (THEME §2.4: a status is a tone, never the accent): a failure danger, an end or a reminder
    *  warn, a ready report success, news from a film upcoming, a wish highlight, a Shop check info. */
   tone: NoticeTone
+  /** The push itself (the morning push, Monday's digest): its row records it, so it has no channel to choose. */
+  fixed?: true
 }
 
 /** The THEME tones a notice uses (shared/ui's Tone, written out: this file imports nothing). */
@@ -207,6 +216,8 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
   { kind: 'follow_trailer', label: 'New trailer from a follow', hint: 'A new trailer for a film from something you follow.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
+  { kind: 'morning_summary', label: 'Morning summary', hint: 'The morning push itself (tasks, training, supplements and the Morning notices): one a day, archived the next day or when opened.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
+  { kind: 'weekly_digest', label: 'Weekly digest', hint: 'Monday’s 08:00 push of the Weekly notices itself: one a week, archived by the next one or when opened.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
   { kind: 'wish_period_start', label: 'Wish period starts', hint: 'A wish’s period begins today (once, on its first day).', defaultChannel: 'push_morning', group: 'wishes', tone: 'highlight' },
 ]
 
@@ -218,6 +229,7 @@ export const NOTICE_GROUPS: readonly { group: NoticeGroup; label: string }[] = [
   { group: 'food', label: 'Supplements' },
   { group: 'shop', label: 'Shop' },
   { group: 'wishes', label: 'Wishes' },
+  { group: 'summaries', label: 'Summaries' },
 ]
 export const kindsOfGroup = (g: NoticeGroup): NoticeKind[] => NOTICE_KINDS.filter(k => k.group === g).map(k => k.kind)
 export const isNoticeGroup = (g: unknown): g is NoticeGroup => typeof g === 'string' && NOTICE_GROUPS.some(x => x.group === g)

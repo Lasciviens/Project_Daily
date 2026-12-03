@@ -6,16 +6,18 @@
 // the single user HEVY_USER_ID):
 //   • 'lascis-morning-push' { trigger: 'morning' } — the morning push: today's
 //     summary (tasks, next training, supplements; the Today screen's own facts)
-//     plus the push_morning notices as one line. It first asks the database to
+//     plus the push_morning notices as one line, itself recorded as a
+//     morning_summary notice (217). It first asks the database to
 //     turn due release reminders into notices (217) and then sends the push_now
 //     ones at once, so a release reminder still arrives with the morning.
 //   • 'lascis-supplement-reminders' { trigger: 'supplements' } (160) — each dose
 //     claimed becomes a supplement_due notice (217); the doses whose channel is
 //     Now go out as the reminder's own push.
 //   • 'lascis-notifications-push' and the `claude` function { trigger:
-//     'notifications' } (212) — the push_now notices as one push;
+//     'notifications' } (212) — the push_now notices, one push each;
 //     'lascis-notifications-weekly' ({ trigger: 'notifications', digest:
-//     'weekly' }, Monday 08:00 Oslo) the push_weekly digest.
+//     'weekly' }, Monday 08:00 Oslo) the push_weekly digest as one push,
+//     recorded as a weekly_digest notice.
 // verify_jwt = false (config.toml): the caller is checked by a shared secret, not a JWT.
 // Expired/gone subscriptions (404/410) are pruned automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
@@ -323,7 +325,7 @@ export type NoticeKind =
   | 'shop_bought_draft' | 'follow_new_title' | 'follow_trailer' | 'sign_in_expiring' | 'sign_in_failed'
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
-  | 'wish_period_start'
+  | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -389,6 +391,8 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
       return left < 0 && n.due_on ? `Wish period started on ${noticeDate(n.due_on)}` : 'Wish period starts today'
     }
+    case 'morning_summary': return n.due_on ? `Morning summary · ${noticeDate(n.due_on)}` : 'Morning summary'
+    case 'weekly_digest': return n.due_on ? `Weekly digest · ${noticeDate(n.due_on)}` : 'Weekly digest'
     default: return 'Notification'
   }
 }
@@ -401,6 +405,8 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
+    case 'morning_summary': return 'The day’s tasks, training and supplements · open Home'
+    case 'weekly_digest': return 'The notifications you send to Weekly, in one push'
     default: break
   }
   if (n.subject) return n.subject
@@ -428,11 +434,14 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>)
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
     case 'ai_rolled_back': return '/developer?tab=ai&view=learned&mem=tuning'
     case 'wish_period_start': return '/wishes'
+    case 'morning_summary': return '/home'
+    case 'weekly_digest': return '/notifications'
     default: return '/settings?tab=subscriptions'
   }
 }
 
-/** One push for the notices a run claimed (now, or the weekly digest); null when there are none. */
+/** The push for the notices a run claimed: one notice (Now: push-send sends each its own, owner 03.12.2026 — iOS groups
+ *  them), or the weekly digest as one; null when there are none. */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   if (items.length === 1 && digest === 'now') {
@@ -503,19 +512,37 @@ async function unclaimNotices(userId: string, items: ClaimedNotice[], stamp: str
   if (error) console.error(`push-send: notifications_unclaim failed (${error.code ?? 'error'})`)
 }
 
-/** The push_now notices (or the weekly digest) as ONE push. */
+/** Records a push that is itself the delivery (the morning push, Monday's digest) as its notice (217: one a day, stamped
+ *  pushed, the last one archived). Best effort: the push still goes when the record fails. */
+async function recordDelivery(userId: string, kind: 'morning_summary' | 'weekly_digest', stamp: string): Promise<void> {
+  const { error } = await supabase.rpc('notify_delivery', { p_user: userId, p_kind: kind, p_now: stamp })
+  if (error) console.error(`push-send: notify_delivery failed (${error.code ?? 'error'})`)
+}
+
+/** The push_now notices, one push each (owner, 03.12.2026: no combining — iOS groups them itself; each its own tag, so
+ *  one never replaces another), or the weekly digest as ONE push, recorded as its own notice first. A push no device
+ *  took puts that notice's stamp back. */
 async function sendNotices(userId: string, digest: 'now' | 'weekly'): Promise<{ sent: number; notices: number }> {
   const stamp = new Date().toISOString()
   const items = await claimNotices(userId, digest === 'weekly' ? 'push_weekly' : 'push_now', stamp)
-  const msg = noticePush(items, digest, osloToday())
-  if (!msg) return { sent: 0, notices: 0 }
-  let res = { sent: 0, pruned: 0, devices: 0 }
-  try {
-    res = await sendToAll(userId, msg)
-  } finally {
-    if (res.sent === 0 && res.devices > 0) await unclaimNotices(userId, items, stamp)
+  if (!items.length) return { sent: 0, notices: 0 }
+  const today = osloToday()
+  const pushes = digest === 'weekly'
+    ? [{ items, msg: noticePush(items, 'weekly', today) }]
+    : items.map(n => ({ items: [n], msg: (m => (m ? { ...m, tag: `notice-${n.id}` } : m))(noticePush([n], 'now', today)) }))
+  if (digest === 'weekly') await recordDelivery(userId, 'weekly_digest', stamp)
+  let sent = 0
+  for (const p of pushes) {
+    if (!p.msg) continue
+    let res = { sent: 0, pruned: 0, devices: 0 }
+    try {
+      res = await sendToAll(userId, p.msg)
+    } finally {
+      if (res.sent === 0 && res.devices > 0) await unclaimNotices(userId, p.items, stamp)
+    }
+    sent += res.sent
   }
-  return { sent: res.sent, notices: items.length }
+  return { sent, notices: items.length }
 }
 
 // ── Release reminders (122 → 217) ──────────────────────────────────────────
@@ -632,6 +659,8 @@ Deno.serve(async (req) => {
   // url is scope-relative — the service worker prepends registration.scope
   // (…/Project_Daily/), so the hash route resolves under the PWA base.
   const payload = { ...(await buildMorning(userId, noticeMorningLine(morningNotices, osloToday()))), url: '#/home' }
+  // The morning push is itself a notice (217): recorded before it goes, so the center keeps every morning's.
+  await recordDelivery(userId, 'morning_summary', morningStamp)
 
   try {
     const res = await sendToAll(userId, payload)

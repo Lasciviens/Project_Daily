@@ -192,3 +192,25 @@ select public.t_ok(exists (select 1 from public.notifications where link_id = '5
 delete from public.media_follow_events where id = '56000000-0000-0000-0000-000000000001';
 select public.t_ok(exists (select 1 from public.notifications where link_id = '56000000-0000-0000-0000-000000000001' and read_at is not null),
   'its event removed: the notice stays, archived (before 217 it was deleted)');
+
+-- ── The morning push and Monday's digest are notices themselves ──────────────
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-03 06:00+00') is not null,
+  'the morning push records itself: a morning summary for the day');
+select public.t_ok((select due_on = date '2026-12-03' and pushed_at = timestamptz '2026-12-03 06:00+00' and read_at is null and dedupe_key = 'morning_summary:2026-12-03'
+  from public.notifications where kind = 'morning_summary'),
+  '…its day is the row''s day (no text), stamped pushed (no timer sends it again), unread');
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-03 06:30+00') is null,
+  'a second morning run the same day adds nothing');
+select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-04 06:00+00');
+select public.t_ok((select read_at from public.notifications where dedupe_key = 'morning_summary:2026-12-03') = timestamptz '2026-12-04 06:00+00'
+  and (select read_at from public.notifications where dedupe_key = 'morning_summary:2026-12-04') is null,
+  'the next morning''s summary archives the last one');
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'weekly_digest', timestamptz '2026-12-07 07:00+00') is not null
+  and public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'sign_in_failed', now())$q$) = '22023',
+  'Monday''s digest records itself too; another kind is refused');
+select public.t_ok(public.t_refused($q$insert into public.notification_prefs (user_id, kind, channel) values ('00000000-0000-0000-0000-000000000001', 'morning_summary', 'in_app')$q$) = '23514'
+  and public.t_refused($q$insert into public.notification_prefs (user_id, kind, channel) values ('00000000-0000-0000-0000-000000000001', 'weekly_digest', 'push_weekly')$q$) = '23514',
+  'the pushes themselves have no channel to choose: no pref row for them');
+select public.t_ok(not has_function_privilege('authenticated', 'public.notify_delivery(uuid, text, timestamptz)', 'execute'), 'the browser cannot call notify_delivery');
+select public.t_ok(not exists (select 1 from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_now', now()) c where c.kind in ('morning_summary', 'weekly_digest')),
+  'the Now timer never sends the morning summary or the digest again');
