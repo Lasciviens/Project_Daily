@@ -29,6 +29,7 @@ board → `codex-shortcuts.md`.
 
 | File | Purpose | Last verified |
 |---|---|---|
+| [agent-setup.md](agent-setup.md) | `scripts/agent-worktree.sh <branch> [base]`: the one command for a ready worktree — the branch's worktree, its own `node_modules` (hard links into one `npm ci` per lockfile, 2–3 s), the test Postgres 16 on port 5460 started or made, and the `DEPLOY_TEST_DB_URL` to run the checks with. Why the bundle budget reads differently outside the PR check. | 03.12.2026 |
 | [deploy-setup.md](deploy-setup.md) | One-time setup of the automatic deploy (merge → migrations above 140 → edge functions → website): the two secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_URL` (Session pooler) in the GitHub environment `production`, the dry run, what to do when a run fails. Setup completed 12.10.2026. | 13.10.2026 |
 | [deploy-checklist.md](deploy-checklist.md) | The manual steps still open: secrets, dashboard switches and device steps a merge cannot do. | 13.10.2026 |
 | [termux-widgets.md](termux-widgets.md) | RP6 Termux widget setup/update, extension examples, installed-file map, ES-DE sync coverage (now also the ES-DE push notes from `scripts/esde-push-README.md`, which stays as a short pointer), troubleshooting and dated device evidence. | 16.09.2026 |
