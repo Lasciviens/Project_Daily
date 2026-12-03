@@ -29,9 +29,10 @@ export function BookmarkToggle({ film, look }: { film: BookmarkFilm; look: 'butt
 
   if (look === 'button') {
     return (
-      <Button size="sm" variant={row ? 'primary' : 'ghost'} icon={row ? <BookmarkCheck /> : <Bookmark />} aria-pressed={!!row}
+      // Icon-only on phones (as Remove), so it never pushes the row's next button to a second line.
+      <Button size="sm" variant={row ? 'primary' : 'ghost'} icon={row ? <BookmarkCheck /> : <Bookmark />} aria-pressed={!!row} className="max-sm:px-2.5"
         disabled={busy} loading={add.isPending} onClick={toggle} tip={row ? BOOKMARKED_TIP : BOOKMARK_TIP}>
-        {row ? 'Bookmarked' : 'Bookmark'}
+        <span className="max-sm:sr-only">{row ? 'Bookmarked' : 'Bookmark'}</span>
       </Button>
     )
   }
@@ -47,7 +48,7 @@ export function BookmarkToggle({ film, look }: { film: BookmarkFilm; look: 'butt
     <button type="button" aria-pressed={!!row} disabled={busy} onClick={toggle}
       aria-label={row ? BOOKMARKED_TIP : BOOKMARK_TIP} title={row ? BOOKMARKED_TIP : BOOKMARK_TIP}
       className={`press-feedback grid h-7 w-7 place-items-center rounded-full shadow transition-colors disabled:opacity-60 ${row ? 'bg-accent-500 text-on-accent' : 'bg-scrim/65 text-white hover:bg-scrim/80'}`}>
-      <Bookmark aria-hidden className={`h-3.5 w-3.5 ${row ? 'fill-current' : ''}`} />
+      {row ? <BookmarkCheck aria-hidden className="h-3.5 w-3.5" /> : <Bookmark aria-hidden className="h-3.5 w-3.5" />}
     </button>
   )
 }

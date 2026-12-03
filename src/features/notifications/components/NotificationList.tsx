@@ -10,7 +10,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
   NOTICE_GROUPS, NOTICE_KINDS, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind, type NoticeTone,
 } from '../notificationKinds'
@@ -35,6 +35,9 @@ import {
 // keyboard, Reduce Motion). A mode hides a part, never copies it.
 
 export type NotificationListMode = 'dropdown' | 'page' | 'shop'
+
+/** Kinds whose facts are someone else's data, with the credit their source requires (218's streaming_arrival: JustWatch via TMDB). */
+const DATA_CREDIT: Readonly<Record<string, string>> = { streaming_arrival: JUSTWATCH_CREDIT }
 
 const KIND_ICON: Record<NoticeKind, ReactNode> = {
   shop_bought_draft: <ShoppingBag />,
@@ -266,6 +269,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
+            {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (

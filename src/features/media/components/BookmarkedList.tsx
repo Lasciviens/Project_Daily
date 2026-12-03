@@ -13,6 +13,7 @@ import { CollapsibleCard } from './CollapsibleCard'
 /**
  * The films bookmarked for the weekly report (owner, 03.12.2026), nearest date first: poster, title, the Norwegian
  * cinema date the daily check found (else TMDB's release date), and Remove — which asks, then "Bookmark removed · Undo".
+ * The page shows it only while something is bookmarked or the read failed (`useBookmarkedCardShown`).
  */
 export function BookmarkedList({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
   const list = useBookmarks()
@@ -22,11 +23,9 @@ export function BookmarkedList({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
       badge={count > 0 ? <span className="count-badge">{count}</span> : undefined}>
       {list.isError ? (
         <p className="text-body text-fg-muted">
-          Couldn't load the bookmarks. <button type="button" className="font-semibold text-accent-600" onClick={() => { void list.refetch() }}>Try again</button>
+          Couldn't load the bookmarks: {(list.error as Error)?.message} <button type="button" className="font-semibold text-accent-600" onClick={() => { void list.refetch() }}>Try again</button>
         </p>
-      ) : count === 0 ? (
-        <p className="text-body text-fg-muted">Nothing bookmarked. Bookmark a film that isn't out yet (on its poster or page) and the weekly report follows its date.</p>
-      ) : (
+      ) : count === 0 ? null : (
         <BookmarkRows onOpenDetail={onOpenDetail} />
       )}
     </CollapsibleCard>
@@ -46,8 +45,8 @@ function BookmarkRows({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
     return sortBookmarks(bookmarks.map(b => {
       const when = bookmarkDate(norway.get(b.tmdb_id), tmdb.byId.get(b.tmdb_id)?.release_date)
       return { ...b, date: when?.date ?? null, norway: !!when?.norway }
-    }))
-  }, [bookmarks, states.data, tmdb.byId])
+    }), today)
+  }, [bookmarks, states.data, tmdb.byId, today])
   const sequence = rows.map(r => ({ tmdbId: r.tmdb_id, mediaType: 'movie' as const }))
 
   return (

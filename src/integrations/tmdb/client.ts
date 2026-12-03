@@ -17,6 +17,13 @@ export async function tmdbFetch<T>(path: string, params: Record<string, string> 
   return res.json() as Promise<T>
 }
 
+/**
+ * TMDB's watch-provider data (where to stream, the services list, "now on Netflix") is JustWatch's, and TMDB requires
+ * crediting it wherever it shows ("In order to use this data you must attribute the source of the data as JustWatch";
+ * docs/integrations/tmdb.md). Short, muted, no link (none is asked for).
+ */
+export const JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
+
 export const posterUrl = (path: string | null, size = 'w342'): string =>
   path ? `${IMAGE_BASE}/${size}${path}` : '/placeholder-poster.png'
 
