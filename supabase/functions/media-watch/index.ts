@@ -10,15 +10,19 @@
 //   2. Which titles to read from TMDB:
 //      • shows: the ones TMDB lists in /tv/changes since the last run (up to 13 days back), every show with no
 //        `media_title_state` row yet (the first snapshot is the baseline — the database makes no notice from it), and
-//        every show not read for 13 days (a safety net for a change a cut-short run missed). When reading the change
-//        list would cost more calls than reading the shows themselves, every show is read instead;
+//        every show not read for 7 days (TMDB's change list doesn't flag a new streaming service, and it is the safety
+//        net for a change a cut-short run missed). When reading the change list would cost more calls than reading the
+//        shows themselves, every show is read instead;
 //      • films: every one, every day, the never-read and longest-unread first (a run cut short goes on there tomorrow).
-//   3. `/tv/{id}?append_to_response=videos`, `/movie/{id}?append_to_response=release_dates,videos,watch/providers` —
+//   3. `/tv/{id}?append_to_response=videos,watch/providers`, `/movie/{id}?append_to_response=release_dates,videos,watch/providers` —
 //      only to TMDB's fixed host, the read token in the Authorization header, paths built from checked integers only.
 //   4. Each answer is cut down to the few checked fields of `media_watch_apply`'s items (<media-watch-parse>), and the
 //      items go to `media_watch_apply(user, items)` 25 at a time as they are ready — a run stopped by its deadline, its
 //      call budget or TMDB keeps every batch already written. A title TMDB answers 404 for goes as `{media_type, tmdb_id,
 //      gone: true}`: 218 marks it, and media_watch_targets leaves it out for 30 days.
+// Nothing fails silently: TMDB refusing the token (401), or a token missing or of the wrong shape, tells the owner through
+// notify_service_problem(user, 'tmdb') (212's sign-in notice, a service code only); a batch the database refuses is logged
+// by its error code.
 // The database compares, writes the events and their notices (218); `lascis-notifications-push` (212) delivers the Now
 // ones within 15 minutes, so this function never calls push-send.
 // TMDB facts this relies on: docs/integrations/tmdb.md → "Media alerts (media-watch)".
@@ -150,7 +154,7 @@ function norwayCinemaDayOf(releaseDates: unknown): string | null {
   return days.length ? days.sort()[0] : null
 }
 
-/** A show's answer (`/tv/{id}?append_to_response=videos`) → its item. */
+/** A show's answer (`/tv/{id}?append_to_response=videos,watch/providers`) → its item. */
 function tvItemOf(tmdbId: number, body: unknown): WatchItem {
   const b = rec(body) ?? {}
   const seasons = list(b.seasons)
@@ -169,7 +173,7 @@ function tvItemOf(tmdbId: number, body: unknown): WatchItem {
     next_air_date: next ? dayOf(next.air_date) : null,
     no_cinema_date: null,
     trailer_keys: trailerKeysOf(b.videos),
-    providers: null,
+    providers: norwayProvidersOf(b['watch/providers']),
   }
 }
 
@@ -227,7 +231,8 @@ const CALL_TIMEOUT_MS = 10_000
 const MAX_RETRY_WAIT_MS = 30_000
 const PARALLEL = 4
 const BATCH = 25
-const STALE_MS = CHANGES_DAYS * DAY_MS
+// A show is read at least once a week: /tv/changes doesn't flag a new streaming service (and a cut-short run can miss a change).
+const SHOW_REFRESH_MS = 7 * DAY_MS
 
 type StopReason = 'deadline' | 'budget' | 'rate_limited' | 'token_refused' | 'apply_failed'
 /** Ends the run: nothing more is read; every batch already written stays. */
@@ -333,9 +338,9 @@ async function watch(db: Db, userId: string) {
   const films = targets.filter(t => t.media_type === 'movie')
   out.targets = { tv: shows.length, movie: films.length }
 
-  // Shows: never read, not read for 13 days, or changed on TMDB since the last run.
+  // Shows: never read, not read for 7 days, or changed on TMDB since the last run (the longest-unread first, below).
   const now = Date.now()
-  const showDue = new Set(shows.filter(t => { const at = checkedAt.get(key(t)); return at === undefined || now - at > STALE_MS }).map(key))
+  const showDue = new Set(shows.filter(t => { const at = checkedAt.get(key(t)); return at === undefined || now - at > SHOW_REFRESH_MS }).map(key))
   const lastShowCheck = Math.max(-Infinity, ...shows.map(t => checkedAt.get(key(t)) ?? -Infinity))
   const window = changesWindowOf(Number.isFinite(lastShowCheck) ? new Date(lastShowCheck).toISOString() : null, now)
   const quiet = shows.filter(t => !showDue.has(key(t)))
@@ -420,7 +425,7 @@ async function watch(db: Db, userId: string) {
       const t = queue[next++]
       try {
         const body = t.media_type === 'tv'
-          ? await tmdbGet(run, `/tv/${t.tmdb_id}`, { append_to_response: 'videos', language: 'en-US' })
+          ? await tmdbGet(run, `/tv/${t.tmdb_id}`, { append_to_response: 'videos,watch/providers', language: 'en-US' })
           : await tmdbGet(run, `/movie/${t.tmdb_id}`, { append_to_response: 'release_dates,videos,watch/providers', language: 'en-US' })
         if (body === null) {
           pending.push({ media_type: t.media_type, tmdb_id: t.tmdb_id, gone: true })
@@ -452,6 +457,20 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0
 }
 
+// TMDB refused the token, or it is missing or misshaped: the owner hears of it (212's sign-in notice for the service 'tmdb';
+// the database builds it from the code alone and writes at most one a day while an unread one is there). Best effort: a
+// failure here never changes the answer.
+async function notifySignInFailed(db: Db, userId: string): Promise<void> {
+  try {
+    const { error } = await db.rpc('notify_service_problem', { p_user: userId, p_service: 'tmdb' })
+    if (error) console.error(`media-watch: the TMDB notice was not written (${(error as AnyRec).code ?? 'error'})`)
+  } catch {
+    console.error('media-watch: the TMDB notice was not written')
+  }
+}
+
+const TOKEN_REFUSED = 'TMDB rejected TMDB_READ_TOKEN on the media-watch function (401)'
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (req.method !== 'POST') return json({ ok: false, error: 'Method Not Allowed' }, 405)
@@ -463,18 +482,25 @@ Deno.serve(async (req: Request) => {
   if (!viaCron) return json({ ok: false, error: 'Unauthorized' }, 401)
   const userId = Deno.env.get('HEVY_USER_ID')
   if (!userId) return json({ ok: false, error: 'HEVY_USER_ID is not set' }, 500)
-  if (!TMDB_TOKEN()) return json({ ok: false, error: TMDB_TOKEN_MISSING }, 503)
-
   const db = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey())
+  if (!TMDB_TOKEN()) {
+    await notifySignInFailed(db, userId)
+    return json({ ok: false, error: TMDB_TOKEN_MISSING }, 503)
+  }
+
   try {
     const result = await watch(db, userId)
     if (result.stopped === 'token_refused') {
-      return json({ ok: false, error: 'TMDB rejected TMDB_READ_TOKEN on the media-watch function (401)', ...result }, 502)
+      await notifySignInFailed(db, userId)
+      return json({ ok: false, error: TOKEN_REFUSED, ...result }, 502)
     }
+    // The errors list holds only our own wording (the database's error code, never its message).
+    if (result.stopped === 'apply_failed') console.error(`media-watch: media_watch_apply stopped the run — ${result.errors.filter(m => m.startsWith('media_watch_apply')).join('; ')}`)
     return json({ ok: result.stopped !== 'apply_failed', ...result })
   } catch (e) {
     if (e instanceof Stop && e.reason === 'token_refused') {
-      return json({ ok: false, error: 'TMDB rejected TMDB_READ_TOKEN on the media-watch function (401)' }, 502)
+      await notifySignInFailed(db, userId)
+      return json({ ok: false, error: TOKEN_REFUSED }, 502)
     }
     // Only our own messages leave the function (a status and a path, or a database error code).
     const msg = e instanceof TmdbError || (e instanceof Error && /^database read failed \([A-Za-z0-9_]{1,20}\)$/.test(e.message)) ? e.message : 'unexpected error'

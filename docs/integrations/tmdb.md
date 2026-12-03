@@ -37,7 +37,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
-| `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
+| `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos,watch/providers`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
 | `https://image.tmdb.org/t/p/{size}{path}` | Media screens | pictures (no key) |
 
 ## Fields we read
@@ -77,7 +77,7 @@ moves"), and streaming arrivals in Norway, for every title in the library. Featu
 | Call | Why |
 |---|---|
 | `GET /3/tv/changes?start_date=&end_date=&page=` | The shows whose TMDB data changed: from the day before the newest show snapshot to today, at most 13 days back (TMDB: "up to 14 days at a time"; the list's default is the past 24 hours). Read page by page only while that costs fewer calls than reading the library's shows themselves. |
-| `GET /3/tv/{id}?append_to_response=videos&language=en-US` | One show: status, seasons, the next episode, videos. |
+| `GET /3/tv/{id}?append_to_response=videos,watch/providers&language=en-US` | One show: status, seasons, the next episode, videos, and where it streams in Norway (the owner's "Yes" to streaming arrivals covers TV series and movies). |
 | `GET /3/movie/{id}?append_to_response=release_dates,videos,watch/providers&language=en-US` | One film: every country's release dates, videos, and where it streams. One call instead of three. |
 
 Every call goes to `https://api.themoviedb.org/3` only: the path is built from integers the function checked (`/tv/{id}`, `/movie/{id}`,
@@ -93,7 +93,7 @@ Every call goes to `https://api.themoviedb.org/3` only: the path is built from i
 | tv `next_episode_to_air` | an object in the schema, `null` in the example (the show has ended); its fields are the episode shape shown for `last_episode_to_air`: `{id, name, overview, vote_average, vote_count, air_date: "2019-05-19", episode_number, production_code, runtime, season_number, show_id, still_path}` | `next_season`, `next_episode` (both whole numbers, or both null), `next_air_date` (a real day, or null) |
 | `videos.results[]` | `{iso_639_1, iso_3166_1, name, key: "O-b2VfmmbyA", site: "YouTube", size, type: "Trailer", official: false, published_at: "2016-03-05T02:03:14.000Z", id}` | `trailer_keys`: `key` of the videos with `site` = `YouTube`, `type` = `Trailer` or `Teaser`, `official` = true, and a key matching `^[A-Za-z0-9_-]{6,20}$`; newest `published_at` first, at most 30, each once |
 | movie `release_dates.results[]` | `{iso_3166_1, release_dates: [{certification, descriptors, iso_639_1, note, release_date: "2012-08-28T00:00:00.000Z", type}]}`; types 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV | `no_cinema_date`: the earliest type 3 day in the `NO` entry (the day part of `release_date`) |
-| movie `watch/providers.results.NO.flatrate[]` | `results` keyed by country, each `{link, flatrate, rent, buy, ads}`; a provider is `{logo_path, provider_id, provider_name, display_priority}` | `providers`: `provider_name` of Norway's `flatrate` (subscription streaming), by `display_priority`, as plain text (Latin-1 letters, so æ, ø and å stay, digits, spaces and `+ & . ' : ! ( ) -` inside; starting with a letter or digit and ending with one or `+ ! )`, 218's pattern), at most 40 characters, at most 20 names |
+| movie and tv `watch/providers.results.NO.flatrate[]` | `results` keyed by country, each `{link, flatrate, rent, buy, ads}`; a provider is `{logo_path, provider_id, provider_name, display_priority}` | `providers`: `provider_name` of Norway's `flatrate` (subscription streaming), by `display_priority`, as plain text (Latin-1 letters, so æ, ø and å stay, digits, spaces and `+ & . ' : ! ( ) -` inside; starting with a letter or digit and ending with one or `+ ! )`, 218's pattern), at most 40 characters, at most 20 names |
 | tv/changes `results[].id` | `{"results":[{"id":225591,"adult":false},…],"page":1,"total_pages":18,"total_results":1763}` | the ids (positive integers), `total_pages` |
 
 A part TMDB did not answer (no `videos`, no `release_dates`, no `watch/providers`) is sent as null, which the database never counts as a
@@ -113,10 +113,11 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
 ### Traps
 
 - **Attribution:** TMDB's watch provider data comes from JustWatch, and TMDB says it must be credited to JustWatch. A screen that shows a
-  streaming notice or provider list says so. On 03.12.2026 no screen shows that credit yet (Media's provider lists don't either): an open
-  point for the screens, not for this function.
-- **The change list is not a promise:** a show missed because a run was cut short (deadline, call budget, 429) is caught by the
-  13-day re-read of every show, so a missed change is late by at most 13 days, never lost. Shows are read before films for that reason.
+  streaming notice or provider list says so.
+- **The change list doesn't flag a new streaming service, and it is not a promise:** every show is also read once a week (a show whose
+  `media_title_state.checked_at` is more than 7 days old is read, the longest-unread first, within the call budget). So a new service on
+  a show, or a change missed because a run was cut short (deadline, call budget, 429), is late by about a week at most, never lost.
+  Shows are read before films for that reason.
 - **Dates are days:** `release_date` is a date-time at midnight UTC (`2012-08-28T00:00:00.000Z`); only its day part is used, never shifted by a time zone.
 - **A re-release** is another type 3 date in the same country (the example's `note` names one): the earliest is the cinema date.
 - **The example video is `official: false`:** a fan-uploaded trailer carries `false`; only `true` counts.
@@ -130,4 +131,6 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
 - **A `/tv/changes` page count that can't be read** (missing, or above TMDB's 500 pages) means every quiet show is read instead.
 - **A title TMDB no longer has (404)** goes to `media_watch_apply` as `{media_type, tmdb_id, gone: true}` and nothing else: 218 sets
   `media_title_state.gone_at`, and `media_watch_targets` leaves the title out for 30 days, so a removed id costs one call a month.
-- A 401 stops the whole run (the token is refused for every title).
+- A 401 stops the whole run (the token is refused for every title) and, like a missing or misshaped `TMDB_READ_TOKEN`, tells the owner:
+  `notify_service_problem(user, 'tmdb')` (212's sign-in notice; a service code only, best effort — a failed notice never changes the
+  answer). A batch `media_watch_apply` refuses is logged by its error code only, with no notice.

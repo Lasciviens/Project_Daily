@@ -178,6 +178,9 @@ check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! o
     [SQL_PROVIDER.test('Amazon Prime Video'), SQL_PROVIDER.test('NRK TV Barn æøå'), SQL_KEY.test('O-b2VfmmbyA'), SQL_PROVIDER.test('<b>')], [true, true, true, false])
 }
 
+check('TV: Norway\'s subscription services from the show\'s own watch/providers, like a film\'s (TV series and movies)',
+  [P.tvItemOf(95396, { ...RUNNING, 'watch/providers': FIGHT_CLUB_PROVIDERS }).providers, P.tvItemOf(95396, { ...RUNNING, 'watch/providers': { id: 1, results: {} } }).providers, P.tvItemOf(95396, RUNNING).providers],
+  [['Netflix', 'Viaplay', 'Apple TV+'], [], null])
 check('a film\'s item: the cinema day, trailers and providers from the three appended answers; the TV fields null',
   P.movieItemOf(550, { id: 550, title: 'Fight Club', release_dates: FIGHT_CLUB_RELEASES, videos: { results: [video({ key: 'O-b2VfmmbyA' })] }, 'watch/providers': FIGHT_CLUB_PROVIDERS }),
   { media_type: 'movie', tmdb_id: 550, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] })
@@ -229,7 +232,7 @@ function makeTmdb(answer) {
 const tmdbAnswers = (changes = []) => (u) => {
   if (u.pathname === '/3/tv/changes') return { results: changes.map(id => ({ id, adult: false })), page: 1, total_pages: 1, total_results: changes.length }
   const m = /^\/3\/(tv|movie)\/(\d+)$/.exec(u.pathname)
-  if (m && m[1] === 'tv') return { ...RUNNING, id: Number(m[2]), videos: { results: [video({ key: 'tvTrailer01' })] } }
+  if (m && m[1] === 'tv') return { ...RUNNING, id: Number(m[2]), videos: { results: [video({ key: 'tvTrailer01' })] }, 'watch/providers': { results: { NO: { link: 'x', flatrate: [prov('NRK TV', 1, 1)] } } } }
   if (m) return { id: Number(m[2]), release_dates: FIGHT_CLUB_RELEASES, videos: { results: [video()] }, 'watch/providers': FIGHT_CLUB_PROVIDERS }
   return new Response('{}', { status: 404 })
 }
@@ -269,7 +272,8 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
       const t2 = makeTmdb(tmdbAnswers())
       const db2 = makeDb({ targets: [{ media_type: 'movie', tmdb_id: 550 }] })
       const x = await call({ ...ENV, TMDB_READ_TOKEN: value }, db2, t2.fetchImpl)
-      check(`TMDB token ${label}: 503 with a plain message, nothing read or sent`, [x.status, /TMDB_READ_TOKEN is not set/.test(x.body?.error), t2.seen.length, db2.log.rpc.length], [503, true, 0, 0])
+      check(`TMDB token ${label}: 503 with a plain message, nothing read or sent to TMDB; the owner is told (notify_service_problem, 'tmdb')`,
+        [x.status, /TMDB_READ_TOKEN is not set/.test(x.body?.error), t2.seen.length, db2.log.rpc], [503, true, 0, [{ name: 'notify_service_problem', args: { p_user: OWNER, p_service: 'tmdb' } }]])
     }
     const noUser = await call({ ...ENV, HEVY_USER_ID: undefined }, db, t.fetchImpl)
     check('no HEVY_USER_ID: 500, nothing done', [noUser.status, t.seen.length], [500, 0])
@@ -299,16 +303,16 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
       [t.seen.every(s => new URL(s.url).origin === 'https://api.themoviedb.org' && /^\/3\/(tv|movie)\/\d+$/.test(new URL(s.url).pathname)),
         t.seen.every(s => s.init.headers.authorization === `Bearer ${TOKEN}`), t.seen.every(s => !s.url.includes(TOKEN) && !/api_key/.test(s.url)),
         t.seen.every(s => s.init.redirect === 'manual')], [true, true, true, true])
-    check('the appended parts asked: videos for a show; release_dates, videos, watch/providers for a film',
+    check('the appended parts asked: videos and watch/providers for a show; release_dates, videos, watch/providers for a film',
       [new URL(t.seen.find(s => s.url.includes('/tv/1399')).url).searchParams.get('append_to_response'), new URL(t.seen.find(s => s.url.includes('/movie/1000')).url).searchParams.get('append_to_response')],
-      ['videos', 'release_dates,videos,watch/providers'])
+      ['videos,watch/providers', 'release_dates,videos,watch/providers'])
     const items = applies.flatMap(a => a.args.p_items)
     check('a sent item has exactly the contract\'s fields',
       Object.keys(items.find(i => i.media_type === 'movie')).sort(), ['media_type', 'next_air_date', 'next_episode', 'next_season', 'no_cinema_date', 'providers', 'season_count', 'tmdb_id', 'trailer_keys', 'tv_status'])
     check('a film\'s item and a show\'s item as parsed',
       [items.find(i => i.tmdb_id === 1000), items.find(i => i.tmdb_id === 95396)],
       [{ media_type: 'movie', tmdb_id: 1000, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] },
-        { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, trailer_keys: ['tvTrailer01'], providers: null }])
+        { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, trailer_keys: ['tvTrailer01'], providers: ['NRK TV'] }])
     check('no key or URL in the answer', leaks(r.text), [])
   }
 
@@ -333,6 +337,13 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
     check('read: the changed show, the stale one and the new one — not the unchanged 1399 — then both films, the longest-unread first',
       read.filter(p => p !== '/3/tv/changes'), ['/3/tv/1403', '/3/tv/1402', '/3/tv/95396', '/3/movie/551', '/3/movie/550'])
     check('answer: mode changes, 5 read, 1 apply call', [r.body.mode, r.body.checked, r.body.changesRead, db.log.rpc.filter(x => x.name === 'media_watch_apply').length], ['changes', 5, 1, 1])
+
+    // A new streaming service isn't in TMDB's change list: a show unread for 7 days is read anyway, the longest-unread first.
+    const week = [{ media_type: 'tv', tmdb_id: 1399, checked_at: iso(6 * DAY) }, { media_type: 'tv', tmdb_id: 95396, checked_at: iso(8 * DAY) }, { media_type: 'tv', tmdb_id: 1402, checked_at: iso(9 * DAY) }, { media_type: 'tv', tmdb_id: 1403, checked_at: iso(DAY) }]
+    const tw = makeTmdb(tmdbAnswers([]))
+    await call(ENV, makeDb({ targets: shows, state: week }), tw.fetchImpl)
+    check('shows unread for more than 7 days are read without a change (oldest first); those read within the week are not',
+      tw.seen.map(s => new URL(s.url).pathname).filter(p => p !== '/3/tv/changes'), ['/3/tv/1402', '/3/tv/95396'])
 
     // When the change list is longer than the library's quiet shows, every show is read instead.
     const t2 = makeTmdb((u) => u.pathname === '/3/tv/changes' ? { results: [{ id: 1 }], page: 1, total_pages: 50, total_results: 5000 } : tmdbAnswers()(u))
@@ -399,6 +410,22 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
     const db6 = makeDb({ targets: films(10) })
     const r6 = await call(ENV, db6, t6.fetchImpl)
     check('a 401: the run stops at once with a plain message (502), nothing written, no key', [r6.status, r6.body.ok, t6.seen.length <= 4, db6.log.rpc.filter(x => x.name === 'media_watch_apply').length, leaks(r6.text)], [502, false, true, 0, []])
+    check('a 401: the owner is told once (notify_service_problem with the service code \'tmdb\' only)',
+      db6.log.rpc.filter(x => x.name === 'notify_service_problem'), [{ name: 'notify_service_problem', args: { p_user: OWNER, p_service: 'tmdb' } }])
+    // The notice failing (the database refuses, or throws) never changes the answer.
+    for (const [label, rpcFail] of [['refuses', async () => ({ data: null, error: { code: '22023', message: 'secret detail' } })], ['throws', async () => { throw new Error('secret detail') }]]) {
+      const dbF = makeDb({ targets: films(2) })
+      const realRpc = dbF.rpc.bind(dbF)
+      dbF.rpc = (name, args) => (name === 'notify_service_problem' ? rpcFail() : realRpc(name, args))
+      const logged = []
+      const realErr = console.error
+      console.error = (...a) => logged.push(a.join(' '))
+      const rF = await call(ENV, dbF, makeTmdb(() => new Response('', { status: 401 })).fetchImpl)
+      console.error = realErr
+      check(`a 401 whose notice the database ${label}: the same 502 answer; the log names the failure without the database's words`,
+        [rF.status, rF.body.error, logged.length === 1 && /the TMDB notice was not written/.test(logged[0]), logged.some(l => /secret detail/.test(l))],
+        [502, 'TMDB rejected TMDB_READ_TOKEN on the media-watch function (401)', true, false])
+    }
     // A network failure quotes the URL in Deno; ours never does.
     const t7 = makeTmdb((u) => { throw new TypeError(`error sending request for url (${u.href}): dns error ${TOKEN}`) })
     const r7 = await call(ENV, makeDb({ targets: films(2) }), t7.fetchImpl)
@@ -413,7 +440,13 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
       [t8.seen.length, r8.body.stopped, r8.body.checked, applied8.reduce((s, a) => s + a.args.p_items.length, 0), applied8.every(a => a.args.p_items.length <= 25), r8.body.left], [1200, 'budget', 1200, 1200, true, 100])
     // The database refuses a batch for something other than a value: the run stops; the error is its code only.
     const db9 = makeDb({ targets: films(60), applyError: { code: '42501', message: 'secret detail' } })
+    const logged9 = []
+    const realErr9 = console.error
+    console.error = (...a) => logged9.push(a.join(' '))
     const r9 = await call(ENV, db9, makeTmdb(tmdbAnswers()).fetchImpl)
+    console.error = realErr9
+    check('media_watch_apply fails: the run is logged by the error code only (no notice), never the database\'s words',
+      [logged9, db9.log.rpc.some(x => x.name === 'notify_service_problem')], [['media-watch: media_watch_apply stopped the run — media_watch_apply failed (42501)'], false])
     check('media_watch_apply fails (not 22023): the run stops (apply_failed, ok false), the error is its code only',
       [r9.body.stopped, r9.body.ok, r9.body.errors, /secret detail/.test(r9.text), db9.log.rpc.filter(x => x.name === 'media_watch_apply').length], ['apply_failed', false, ['media_watch_apply failed (42501)'], false, 1])
     // It refuses one title's value (22023): that batch goes one by one; only the refused title is left out, the run goes on.
