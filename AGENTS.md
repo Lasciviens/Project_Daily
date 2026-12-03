@@ -32,11 +32,11 @@ Codex reads this file by itself; `CLAUDE.md` imports it, so Claude and Codex fol
   - only what was asked: nothing the owner gets today changes by default, no redesign beyond the ask, no stored data written by just opening a screen;
   - every way in: each screen, hook, sync and server path that does this action (tick, untick, cancel, Undo, the phone, a sync);
   - the docs and rules the change touches are current, and every owner quote is copied word for word, with its date — a decision of the lead or a builder is never written as the owner's;
-  - the phone at 375×812 and 402×874: nothing that carries the message is cut, nothing wraps where it needn't;
+  - the phone at 402×874 and sideways 874×402 (Coding rules): nothing that carries the message is cut, nothing wraps where it needn't;
   - `npx eslint .` (CI runs it) plus the checks below;
   - the report's "not tested" list says plainly what ran nowhere real.
 - **Briefs state facts, not guesses:** before a brief says how something works today, the lead checks the code. A wrong brief is the lead's mistake, not the builder's.
-- Start a worktree with `scripts/agent-worktree.sh` (a ready node_modules and the test database). The full browser audit of a screen runs when its layout changes, not on every PR.
+- Start a worktree with `scripts/agent-worktree.sh` (a ready node_modules and the test database). A screen's multi-size audit script (every size and Display scale, e.g. `scripts/audit-item-screen.mjs`) runs when that screen's layout changes, not on every PR; a UI flow's Playwright run below still runs every time.
 - Before committing: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint .`, `npm run build`, `node scripts/run-all-verify.mjs`. A migration also gets database scenarios (`scripts/db-tests/<name>/` + `node scripts/verify-db-<name>.mjs` on a throwaway Postgres 16) and a step in `.github/workflows/pr-check.yml` with `DEPLOY_TEST_DB_URL` — without it the script skips and passes on every PR. A UI flow gets a Playwright run against a build.
 - There is no unit-test framework — don't add vitest/jest on the side. Logic is checked by `scripts/verify-*.cjs|mjs`, run through sucrase against the real modules; every one runs on each PR.
 - Docs change in the same PR as the code: a feature's description in `docs/features/<feature>.md`, its rules in `.claude/rules/<area>.md`. This file changes only when a rule or the map changes; history goes in git and the PR, never here.
