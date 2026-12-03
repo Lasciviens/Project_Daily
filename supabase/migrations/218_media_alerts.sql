@@ -836,14 +836,14 @@ begin
         tv_status = coalesce(v_status, s.tv_status), season_count = coalesce(v_count, s.season_count),
         next_season = coalesce(v_nseason, s.next_season), next_episode = coalesce(v_nep, s.next_episode),
         next_air_date = coalesce(v_nday, s.next_air_date), no_cinema_date = coalesce(v_cinema, s.no_cinema_date),
-        trailer_keys = case when v_keys is null then s.trailer_keys else (
+        trailer_keys = case when v_keys is null then s.trailer_keys else coalesce((
           select array_agg(k order by grp, o) from (
             select k, grp, o, row_number() over (order by grp, o) as n from (
               select k, 0 as grp, o from unnest(v_keys) with ordinality as a(k, o)
               union all
               select k, 1, o from unnest(coalesce(s.trailer_keys, '{}')) with ordinality as b(k, o) where not (k = any (v_keys))
             ) u
-          ) w where w.n <= 50) end,
+          ) w where w.n <= 50), '{}') end,
         providers = coalesce(v_provs, s.providers),
         checked_at = now(), gone_at = null, updated_at = now()
        where s.user_id = p_user and s.media_type = v_type and s.tmdb_id = v_tmdb;
