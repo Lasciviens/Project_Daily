@@ -232,7 +232,7 @@ const RPCS = {
     const before = a.p_before ? Date.parse(a.p_before) : Infinity
     const limit = Math.min(Math.max(Number(a.p_limit) || 30, 1), 200)
     const find = (t, id) => store.rows(t).find(r => r.id === id)
-    const TABLE = { shop_item: 'shop_items', media_follow_event: 'media_follow_events', media_release_reminder: 'media_release_reminders', supplement_schedule: 'supplement_schedules', wish_item: 'wish_items' }
+    const TABLE = { shop_item: 'shop_items', media_follow_event: 'media_follow_events', media_release_reminder: 'media_release_reminders', media_title_event: 'media_title_events', supplement_schedule: 'supplement_schedules', wish_item: 'wish_items' }
     const wishName = w => w && (String(w.period_label || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || `A new period (${w.period_start})`)
     const subject = n => n.kind === 'ai_rolled_back' ? ((n.dedupe_key || '').split(':')[1] || '').replace(/_/g, ' ') || null
       : n.kind === 'wish_period_start' ? wishName(find('wish_items', n.link_id)) ?? null
@@ -249,11 +249,15 @@ const RPCS = {
         const c = f ? store.rows('wish_items').filter(w => w.period_start === f.period_start && w.period_label === f.period_label && ['idea', 'planned'].includes(w.status)).length : 0
         return c ? `${c} ${c === 1 ? 'thing' : 'things'} on your list` : null
       }
+      // 218: a season's number, a streaming service's name.
+      if (n.kind === 'season_announced' || n.kind === 'season_premiere') return (e => e && e.season != null ? `Season ${e.season}` : null)(find('media_title_events', n.link_id))
+      if (n.kind === 'streaming_arrival') return find('media_title_events', n.link_id)?.provider ?? null
       if (n.kind === 'morning_summary' || n.kind === 'weekly_digest') return store.rows('notification_deliveries').find(d => d.notice_id === n.id)?.lines?.[0] ?? null
       return null
     }
     const media = n => n.link_kind === 'media_follow_event' ? (r => r && { tmdb: r.tmdb_id, type: 'movie', poster: r.poster_path })(find('media_follow_events', n.link_id))
-      : n.link_kind === 'media_release_reminder' ? (r => r && { tmdb: r.tmdb_id, type: r.media_type, poster: r.poster_path })(find('media_release_reminders', n.link_id)) : null
+      : n.link_kind === 'media_release_reminder' ? (r => r && { tmdb: r.tmdb_id, type: r.media_type, poster: r.poster_path })(find('media_release_reminders', n.link_id))
+      : n.link_kind === 'media_title_event' ? (r => r && { tmdb: r.tmdb_id, type: r.media_type, poster: r.poster_path })(find('media_title_events', n.link_id)) : null
     const POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
     return store.rows('notifications')
       .filter(n => (a.p_before_id ? (Date.parse(n.created_at) < before || (Date.parse(n.created_at) === before && n.id < a.p_before_id)) : Date.parse(n.created_at) < before)
