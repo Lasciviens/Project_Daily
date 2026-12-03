@@ -29,6 +29,12 @@ create or replace function public.t_events(p_kind text) returns integer language
   select count(*)::integer from public.media_title_events where user_id = '00000000-0000-0000-0000-000000000001' and kind = p_kind
 $$;
 grant execute on function public.t_events(text) to service_role;
+-- "A day later": every event so far moves one day back (the daily check runs once a day; news is at most one per title,
+-- kind and Oslo day).
+create or replace function public.t_next_day(p_days integer default 1) returns void language sql as $$
+  update public.media_title_events set created_at = created_at - make_interval(days => p_days)
+$$;
+grant execute on function public.t_next_day(integer) to service_role;
 
 -- The library: the owner's films and shows in every status (Dropped too), a catalogue name and poster that are input,
 -- another account's film. Film ids 1001…, show ids 2001…, bookmarks 3001….
@@ -245,9 +251,10 @@ set role service_role;
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
     'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(100)))) ->> 'events' = '0',
   'the same start day again: nothing');
+select public.t_next_day();
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
     'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(110)))) ->> 'events' = '1'
-  and public.t_events('season_premiere') = 2, 'the start day moves: news again');
+  and public.t_events('season_premiere') = 2, 'a day later the start day moves: news again');
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
     'season_count', null, 'next_season', null, 'next_episode', null, 'next_air_date', null))) ->> 'events' = '0',
   'a snapshot of nulls is no change');
@@ -296,8 +303,9 @@ select public.t_ok((select release_date = current_date + 30 and offsets = '{30,7
 set role service_role;
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 1001, 'no_cinema_date', public.t_d(30)))) ->> 'events' = '0',
   '…the repeat adds nothing');
+select public.t_next_day();
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 1001, 'no_cinema_date', public.t_d(44)))) ->> 'events' = '1'
-  and public.t_events('cinema_date') = 2, 'the date moves: news again');
+  and public.t_events('cinema_date') = 2, 'a day later the date moves: news again');
 select public.t_ok(public.t_apply('[{"media_type":"movie","tmdb_id":1001,"no_cinema_date":null}]') ->> 'events' = '0', 'a null date is no change');
 select public.t_ok((select no_cinema_date from public.media_title_state where tmdb_id = 1001) = current_date + 44, '…and the stored one stays');
 select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 1001, 'no_cinema_date', public.t_d(-30)))) ->> 'events' = '0',
@@ -332,6 +340,74 @@ select public.t_ok(public.t_apply('[{"media_type":"movie","tmdb_id":1006,"provid
   and public.t_apply('[{"media_type":"movie","tmdb_id":1006,"providers":["A1","B2","C3","D4","E5"]}]') ->> 'events' = '3',
   'at most three arrivals per title and run');
 reset role;
+
+-- ── An empty trailer list stays empty: the first key is news ─────────────────
+set role service_role;
+select public.t_ok(public.t_apply('[{"media_type":"movie","tmdb_id":1002,"trailer_keys":[]}]') ->> 'events' = '0', 'a title snapshotted with no trailers: no news');
+reset role;
+select public.t_ok((select trailer_keys from public.media_title_state where tmdb_id = 1002) = '{}', '…stored as an empty list (known: none), not as unknown');
+set role service_role;
+select public.t_ok(public.t_apply('[{"media_type":"movie","tmdb_id":1002,"trailer_keys":["hhhhhhhhhhh"]}]') ->> 'events' = '1', '…its first trailer is news');
+reset role;
+select public.t_ok((select count(*) from public.notifications n join public.media_title_events e on e.id = n.link_id
+                     where e.tmdb_id = 1002 and e.kind = 'title_trailer' and n.kind = 'title_trailer' and e.video_key = 'hhhhhhhhhhh') = 1,
+  '…a title_trailer notice');
+
+-- ── A date TMDB flips back and forth (A → B → A): news once a day at most, once per day named ──
+update public.media_release_reminders set sent_offsets = '{7}' where id = '63000000-0000-0000-0000-000000000002';
+select public.t_next_day();
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(50)))) ->> 'events' = '1',
+  'flip: the bookmarked film''s date moves to A: news');
+reset role;
+select public.t_ok((select release_date = current_date + 50 and sent_offsets = '{}' from public.media_release_reminders where id = '63000000-0000-0000-0000-000000000002'),
+  '…its reminder follows A and starts its marks again');
+update public.media_release_reminders set sent_offsets = '{7}' where id = '63000000-0000-0000-0000-000000000002';
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(60)))) ->> 'events' = '0',
+  'flip: the same day it moves on to B: no second notice that day');
+reset role;
+select public.t_ok((select no_cinema_date from public.media_title_state where tmdb_id = 3001) = current_date + 60
+  and (select release_date from public.media_release_reminders where id = '63000000-0000-0000-0000-000000000002') = current_date + 60,
+  '…the snapshot and the reminder still follow B');
+update public.media_release_reminders set sent_offsets = '{7}' where id = '63000000-0000-0000-0000-000000000002';
+select public.t_next_day();
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(50)))) ->> 'events' = '0',
+  'flip: a day later back to A, news within 7 days: no notice');
+reset role;
+select public.t_ok((select release_date = current_date + 50 and sent_offsets = '{7}' from public.media_release_reminders where id = '63000000-0000-0000-0000-000000000002'),
+  '…the reminder follows A and keeps its marks (not started again)');
+select public.t_next_day();
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(60)))) ->> 'events' = '1',
+  'flip: a day later B again, never news before: one notice');
+select public.t_next_day();
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(50)))) ->> 'events' = '0', 'flip: A again: nothing');
+select public.t_next_day();
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(60)))) ->> 'events' = '0', 'flip: B again: nothing');
+select public.t_next_day(8);
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3001, 'no_cinema_date', public.t_d(50)))) ->> 'events' = '1',
+  'flip: back to A more than 7 days after it was news: news again');
+reset role;
+select public.t_next_day();
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
+    'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(120)))) ->> 'events' = '1',
+  'flip: a show''s start day moves to a new day: news');
+select public.t_next_day();
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
+    'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(130)))) ->> 'events' = '1',
+  'flip: a day later it moves again, to a day never news: news');
+select public.t_next_day();
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
+    'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(120)))) ->> 'events' = '0'
+  and public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'tv', 'tmdb_id', 2001,
+    'season_count', 3, 'next_season', 3, 'next_episode', 1, 'next_air_date', public.t_d(130)))) ->> 'events' = '0',
+  'flip: back to a start day that was news within 7 days, and on again the same day: nothing');
+reset role;
+select public.t_ok(public.media_watch_title(E'Dune​ ‮Part⁦ Two﻿') = 'Dune Part Two',
+  'a name loses zero-width and bidi format characters and control characters');
 
 -- ── "Not found" on TMDB: a mark, no notice; the daily check skips it for 30 days ──
 set role service_role;
@@ -419,14 +495,14 @@ reset role;
 select public.t_ok(not exists (select 1 from public.media_title_events where kind = 'cinema_date' and seen_at is not null),
   '…made unread again, the event is new again');
 delete from public.media_title_events where kind = 'title_trailer' and video_key = 'eeeeeeeeeee';
-select public.t_ok((select count(*) from public.notifications where kind = 'title_trailer') = 2
+select public.t_ok((select count(*) from public.notifications where kind = 'title_trailer') = 3
   and (select count(*) from public.notifications where kind = 'title_trailer' and read_at is not null) = 1,
   'a removed event archives its notice (never deletes it)');
 
 set role service_role;
-select public.t_ok((select string_agg(kind || ':' || subject_tmdb || ':' || subject_media, ',' order by kind)
+select public.t_ok((select array_agg(distinct kind || ':' || subject_tmdb || ':' || subject_media)
                       from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_now', now())
-                     where kind in ('season_premiere', 'cinema_date')) like 'cinema_date:1001:movie,%season_premiere:2001:tv%',
+                     where kind in ('season_premiere', 'cinema_date')) @> array['cinema_date:1001:movie', 'season_premiere:2001:tv'],
   'push-send''s claim gives a title notice''s TMDB id and type (the push opens its popup)');
 reset role;
 

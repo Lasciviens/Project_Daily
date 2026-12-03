@@ -491,14 +491,17 @@ create trigger trg_notifications_title_seen
 
 -- ── 4. What the daily check watches, and what it found ───────────────────────
 
--- A name as stored with a title event: control characters become spaces, at most 300 characters, never blank.
+-- A name as stored with a title event: zero-width and bidi format characters (U+200B–U+200F, U+202A–U+202E,
+-- U+2066–U+2069, U+FEFF) go, control characters become spaces, at most 300 characters, never blank.
 create or replace function public.media_watch_title(p_title text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select coalesce(nullif(left(btrim(regexp_replace(coalesce(p_title, ''), '[[:cntrl:]]+', ' ', 'g')), 300), ''), 'Untitled')
+  select coalesce(nullif(left(btrim(regexp_replace(
+           regexp_replace(coalesce(p_title, ''), '[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]', '', 'g'),
+           '[[:cntrl:]]+', ' ', 'g')), 300), ''), 'Untitled')
 $$;
 revoke all on function public.media_watch_title(text) from public, anon, authenticated;
 grant execute on function public.media_watch_title(text) to service_role;
@@ -617,6 +620,41 @@ $$;
 revoke all on function public.media_watch_list(jsonb, text, text) from public, anon, authenticated;
 grant execute on function public.media_watch_list(jsonb, text, text) to service_role;
 
+-- Was this day already news for the title (a season's start day or a cinema date) — an event of the kind with the same
+-- day (and season) made before this transaction, within the last 7 days? A date TMDB flips back and forth (A → B → A)
+-- is then news once per day it names, and a reminder's marks are not started again for it.
+create or replace function public.media_watch_known_day(p_user uuid, p_type text, p_tmdb integer, p_kind text,
+                                                        p_day date, p_season integer)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.media_title_events e
+     where e.user_id = p_user and e.media_type = p_type and e.tmdb_id = p_tmdb and e.kind = p_kind
+       and e.air_date = p_day and e.season is not distinct from p_season
+       and e.created_at < now() and e.created_at > now() - interval '7 days')
+$$;
+revoke all on function public.media_watch_known_day(uuid, text, integer, text, date, integer) from public, anon, authenticated;
+grant execute on function public.media_watch_known_day(uuid, text, integer, text, date, integer) to service_role;
+
+-- Did the title already have news of this kind today (Oslo), before this transaction? At most one a day.
+create or replace function public.media_watch_news_today(p_user uuid, p_type text, p_tmdb integer, p_kind text)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.media_title_events e
+     where e.user_id = p_user and e.media_type = p_type and e.tmdb_id = p_tmdb and e.kind = p_kind
+       and e.created_at < now() and e.created_at > now() - interval '2 days'
+       and (e.created_at at time zone 'Europe/Oslo')::date = (now() at time zone 'Europe/Oslo')::date)
+$$;
+revoke all on function public.media_watch_news_today(uuid, text, integer, text) from public, anon, authenticated;
+grant execute on function public.media_watch_news_today(uuid, text, integer, text) to service_role;
+
 -- The daily check's answer for one account: a batch of TMDB snapshots (at most 200) compared with the stored ones.
 -- Per title (each locked while it is compared, so two runs never both see the same change):
 -- · the first snapshot is the baseline: stored, no news (an existing reminder still follows its date, below);
@@ -626,10 +664,13 @@ grant execute on function public.media_watch_list(jsonb, text, text) to service_
 -- · season_premiere   the next episode is a season's first, with a day from today on, and the season or the day is new;
 -- · title_trailer     a trailer key not seen before (one notice per title and run: the first new key in the batch's order);
 -- · cinema_date       a film's Norwegian cinema date appears or moves, to a day from today on;
+--   (season_premiere and cinema_date: at most one per title and Oslo day, and none for a day that was already news
+--   within 7 days — a date TMDB flips back and forth is not news every day; the snapshot still follows it);
 -- · streaming_arrival a service in Norway not listed before (each one, at most 3 per title and run); a list never known
 --                     before (null) is its baseline.
 -- Reminders (122): a season's start day puts the show's reminder on it (made "on the day" when the premiere is news
--- and there is none); a film's reminder follows its Norwegian cinema date. A moved reminder starts its marks again.
+-- and there is none); a film's reminder follows its Norwegian cinema date. A moved reminder starts its marks again —
+-- unless its new day was already news within 7 days (a flip back: its marks stay).
 -- An item {media_type, tmdb_id, gone: true} (TMDB answered "not found") only sets gone_at — no notice, nothing else
 -- (a title never snapshotted gets a row with no snapshot: its first real one is still its baseline); a snapshot clears it.
 -- Days are Oslo's. Answers {titles, events}: titles stored (snapshots and "gone" marks) and events written.
@@ -781,7 +822,9 @@ begin
         -- A season's start day, new or moved.
         if v_prem_day is not null
            and (v_old.next_season is distinct from v_nseason or v_old.next_episode is distinct from 1
-                or v_old.next_air_date is distinct from v_nday) then
+                or v_old.next_air_date is distinct from v_nday)
+           and not public.media_watch_news_today(p_user, 'tv', v_tmdb, 'season_premiere')
+           and not public.media_watch_known_day(p_user, 'tv', v_tmdb, 'season_premiere', v_nday, v_nseason) then
           insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, season, air_date)
           values (p_user, 'tv', v_tmdb, 'season_premiere', v_title, v_poster, v_nseason, v_nday);
           v_events := v_events + 1;
@@ -800,7 +843,9 @@ begin
       end if;
 
       -- A film's Norwegian cinema date, announced or moved.
-      if v_type = 'movie' and v_cinema is not null and v_cinema >= v_today and v_cinema is distinct from v_old.no_cinema_date then
+      if v_type = 'movie' and v_cinema is not null and v_cinema >= v_today and v_cinema is distinct from v_old.no_cinema_date
+         and not public.media_watch_news_today(p_user, 'movie', v_tmdb, 'cinema_date')
+         and not public.media_watch_known_day(p_user, 'movie', v_tmdb, 'cinema_date', v_cinema, null) then
         insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, air_date)
         values (p_user, 'movie', v_tmdb, 'cinema_date', v_title, v_poster, v_cinema);
         v_events := v_events + 1;
@@ -858,12 +903,16 @@ begin
           set release_date = excluded.release_date, sent_offsets = '{}'
           where r.release_date is distinct from excluded.release_date;
       else
-        update public.media_release_reminders r set release_date = v_prem_day, sent_offsets = '{}'
+        update public.media_release_reminders r set release_date = v_prem_day,
+               sent_offsets = case when public.media_watch_known_day(p_user, 'tv', v_tmdb, 'season_premiere', v_prem_day, v_nseason)
+                                   then r.sent_offsets else '{}' end
          where r.user_id = p_user and r.media_type = 'tv' and r.tmdb_id = v_tmdb and r.release_date is distinct from v_prem_day;
       end if;
     end if;
     if v_type = 'movie' and v_cinema is not null and v_cinema >= v_today then
-      update public.media_release_reminders r set release_date = v_cinema, sent_offsets = '{}'
+      update public.media_release_reminders r set release_date = v_cinema,
+             sent_offsets = case when public.media_watch_known_day(p_user, 'movie', v_tmdb, 'cinema_date', v_cinema, null)
+                                 then r.sent_offsets else '{}' end
        where r.user_id = p_user and r.media_type = 'movie' and r.tmdb_id = v_tmdb and r.release_date is distinct from v_cinema;
     end if;
   end loop;

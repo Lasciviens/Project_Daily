@@ -67,6 +67,10 @@ release date) — figures from code, never from the model. Films only; not Wishl
 - Trailer keys gather (newest first, at most 50): a key that drops out of TMDB's list and comes back is not news.
   Services are TMDB's list as it is now: a service that leaves and comes back is news again.
 - A day in the past is never news, and a reminder never follows one.
+- **A date that flips** (guardian, 03.12.2026): a season's start day or a cinema date is news at most once per title,
+  kind and Oslo day, and a day that was already news for the title within 7 days is not news again (TMDB going
+  A → B → A makes no notice for the return). The snapshot and the reminder still follow every move; a reminder's marks
+  start again only for a day that was not news within those 7 days (`media_watch_known_day`, `media_watch_news_today`).
 - **"Not found":** when TMDB answers 404 for a title, `media-watch` sends `{media_type, tmdb_id, gone: true}` (nothing
   else). That only sets `media_title_state.gone_at` — no notice, the snapshot stays — and `media_watch_targets` leaves the
   title out for 30 days, then it is asked again. Any snapshot clears the mark. A title never snapshotted gets a row with
@@ -118,7 +122,7 @@ the season ("Season 3") and the service's name come from the event (`notificatio
   credentials. A trailer key and a service name are shown as text; the screen builds a trailer's address on its fixed
   host from a checked key. The tables check the same shapes again (`media_watch_list_ok`), the last line.
 - **The title and poster** of an event come from the account's own library or bookmark — browser-written, so cleaned
-  (control characters out, at most 300 characters; a poster only with TMDB's path shape) — never from `p_items`.
+  (zero-width, bidi format and control characters out, at most 300 characters; a poster only with TMDB's path shape) — never from `p_items`.
 - **The browser** can't call `media_watch_apply`, `media_watch_targets` or the claim, can't write a snapshot or an event,
   and of an event changes only `seen_at`. The notice trigger acts only on the server's inserts (an allow-list of roles,
   212's rule). Both functions are SECURITY INVOKER, service role only, `search_path = ''`, every query scoped to
