@@ -132,6 +132,7 @@ export function MediaSearchResults({ query, pending, mediaType, onOpenDetail, on
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}
+                    bookmark={isMovie(h) ? { tmdbId: h.id, title: h.title, posterPath: h.poster_path, releaseDate: h.date } : null}
                     onOpen={() => onOpenDetail(h.id, mediaType, sequence)}
                   />
                 </li>

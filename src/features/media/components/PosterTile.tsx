@@ -5,6 +5,8 @@ import { Truncate } from '../../../shared/ui/Truncate'
 import { BUCKET_LABEL, BUCKET_TONE, type LibraryBucket } from '../libraryModel'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { coverLanguage } from '../discoverModel'
+import type { BookmarkFilm } from '../bookmarks/bookmarkRules'
+import { BookmarkToggle } from './BookmarkToggle'
 
 // Rotten Tomatoes' own identity colours (fresh tomato / rotten splat) — brand
 // literals like Strava orange, never theme tokens.
@@ -40,10 +42,12 @@ interface Props {
   language?: string | null
   /** Release date (yyyy-MM-dd) — printed under "Soon" on a coming-soon belt. */
   releaseDate?: string | null
+  /** A film: the weekly report's bookmark toggle in the top-right corner while it isn't out yet (BookmarkToggle). */
+  bookmark?: BookmarkFilm | null
 }
 
 /** One cover: status ribbon top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
-export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, releaseDate }: Props) {
+export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, releaseDate, bookmark }: Props) {
   const lang = compact ? null : coverLanguage(language)
   const showRt = rt != null && !compact
   const soonDate = bucket === 'coming' && releaseDate ? formatDate(releaseDate) : null
@@ -107,7 +111,12 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
           ? <Truncate className="px-0.5 text-micro text-fg-muted tabular-nums">{meta}</Truncate>
           : <span className="px-0.5 text-micro text-fg-muted tabular-nums">{meta}</span>)}
       </button>
-      {corner && <div className={`absolute ${cinema || favorite ? 'right-8' : 'right-1'} top-1`}>{corner}</div>}
+      {(corner || bookmark) && (
+        <div className={`absolute ${cinema || favorite ? 'right-8' : 'right-1'} top-1 flex items-start gap-1`}>
+          {bookmark && <BookmarkToggle film={bookmark} look="cover" />}
+          {corner}
+        </div>
+      )}
     </div>
   )
 }

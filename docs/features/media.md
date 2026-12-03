@@ -94,6 +94,15 @@ The owner: "“3 Thunderbolts* Movie · 2025 Wishlist” drag and drop." — the
 
 **Every ordered list has the shared drag** (owner decided 25.11.2026: "Yes, all lists"; the follow-up moved `media/dragReorder/` to `src/shared/ui/dragReorder/`): Books → Up next and the Kobo menu order, Food → Quick guesses, a project's phases, blocks and a table's columns, and the Games play queue. To-do items were left out: they have no order write to save to (THEME §5 lists them).
 
+## Bookmarks for the weekly report (media alerts, 03.12.2026, migration 218)
+
+**What the owner asked:** "a small thing like a bookmark on the movies that are upcoming or not released yet so it adds to batch api weekly report". A separate mark, not Wishlist: a bookmarked film is followed by the daily check (`media_watch_targets` takes bookmarked films besides the library) and listed in the weekly report's "Coming up".
+- **Where:** one shared toggle, `BookmarkToggle` (lucide Bookmark; tip and accessible name "Bookmark for the weekly report"), on every way to a film: the film's page (in the library or not; `look="button"`, "Bookmark" / "Bookmarked"), every cover (`PosterTile`'s `bookmark` prop: Discover with Upcoming, search, Library, More like this, a franchise strip, list grids; `look="cover"`, top right) and the film rows of Coming soon and Lists → What's new (`look="icon"`). Films only.
+- **Which films:** not out yet — TMDB's release date or the Norwegian cinema date the daily check stored (`media_title_state.no_cinema_date`) is after today, or no date yet and TMDB's status says it is still being made (Rumored, Planned, In Production, Post Production). A cancelled film never; a search hit without a date is not guessed at. A bookmarked film keeps its toggle whatever its date, so it can be taken off. The rule is `bookmarks/bookmarkRules.ts` (`verify-media-bookmarks`).
+- **The answer:** on → "Bookmarked · Undo" (Undo deletes the new row); off from the toggle → "Bookmark removed · Undo" without a question (a toggle, like a follow turned off); the write's answer patches the cached list.
+- **The Bookmarked list:** a collapsed card on the Media overview (its own PageBoard section between the search card's stack and Discover, hidden while searching): poster, title and the date — "Cinemas DD.MM.YYYY · Norway" when the daily check found the Norwegian date, else TMDB's "Release DD.MM.YYYY", "Out …" once passed, "No date yet" — nearest first. Remove asks, then "Bookmark removed · Undo" (`useRowsDelete`, the same row back).
+- **Data:** `media_bookmarks (id, user_id, tmdb_id, title, poster_path, created_at)`, unique per user and film, browser-owned under RLS and the owner lock. Only `bookmarks/bookmarksApi.ts` reads or writes it; a write is checked where it enters (`cleanBookmarkInput`: a positive int4 id, a title without control characters, at most 300, a poster only when it is a TMDB path). Before 218 is deployed the list reads as empty and a bookmark says so.
+
 ## TMDB images
 
 **TMDB images:** `https://image.tmdb.org/t/p/{size}{path}` (e.g. `w342`)

@@ -133,6 +133,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}
+                    bookmark={mediaType === 'movie' ? { tmdbId: item.id, title: item.title, posterPath: item.poster_path, releaseDate: item.release_date } : null}
                     onOpen={() => onOpenDetail(item.id, mediaType, items.map(x => ({ tmdbId: x.id, mediaType })))}
                   />
                 </li>

@@ -718,6 +718,15 @@ function buildTables(now = new Date()) {
   })
   tables.media_follows = []
   tables.media_release_reminders = []
+  // 218: films bookmarked for the weekly report — one in the library (Ice Road Nine), one not; the daily check's dates
+  // (media_title_state) give the second its Norwegian cinema date.
+  tables.media_bookmarks = [
+    { id: 'b00c0000-0000-4000-8000-000000000001', user_id: owner, tmdb_id: 990005, title: 'Ice Road Nine', poster_path: '/harness-movie-5.jpg', created_at: at(-6, '20:10') },
+    { id: 'b00c0000-0000-4000-8000-000000000002', user_id: owner, tmdb_id: 990021, title: 'Winter Harbour at Jernbanetorget', poster_path: null, created_at: at(-2, '21:40') },
+  ]
+  tables.media_title_state = [
+    { user_id: owner, media_type: 'movie', tmdb_id: 990021, title: 'Winter Harbour at Jernbanetorget', poster_path: null, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: day(23), trailer_keys: [], providers: [], checked_at: at(0, '05:30') },
+  ]
 
   // ── Shop: wishlist, quick list, owned ──────────────────────────────────────
   const shopCatId = idMaker('shop_categories'), shopId = idMaker('shop_items')

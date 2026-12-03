@@ -6,6 +6,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { Truncate } from '../../../shared/ui'
 import { useTraktCalendar } from '../trakt/useTraktExtras'
 import { showsEpisodes } from '../libraryModel'
+import { BookmarkToggle } from './BookmarkToggle'
 
 interface Props {
   movieEntries: UserMovieEntry[]
@@ -22,6 +23,8 @@ interface UpcomingItem {
   title:     string
   poster:    string | null
   date:      Date
+  /** A film's release date (yyyy-MM-dd): its row carries the weekly report's bookmark. */
+  release?:  string
   dateLabel: string
   daysAway:  number
 }
@@ -51,6 +54,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
         title:     e.movie.title,
         poster:    e.movie.poster_path,
         date:      d,
+        release:   e.movie.release_date!,
         dateLabel: formatDate(d),
         daysAway:  daysUntil(d),
       }
@@ -110,11 +114,11 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
       ) : (
         <ul className="-mx-2 space-y-0.5">
           {items.map(item => (
-            <li key={item.id}>
+            <li key={item.id} className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => onOpenDetail(item.tmdbId, item.type, items.map(x => ({ tmdbId: x.tmdbId, mediaType: x.type })))}
-                className="row row-interactive w-full py-1.5 text-left"
+                className="row row-interactive min-w-0 flex-1 py-1.5 text-left"
               >
                 <img src={posterUrl(item.poster, 'w92')} alt="" className="h-14 w-9 shrink-0 rounded-md bg-surface-2 object-cover" />
                 <span className="min-w-0 flex-1">
@@ -131,6 +135,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
                   {item.daysAway <= 0 ? 'Today' : item.daysAway === 1 ? 'Tomorrow' : `${item.daysAway}d`}
                 </span>
               </button>
+              {item.release && <BookmarkToggle look="icon" film={{ tmdbId: item.tmdbId, title: item.title, posterPath: item.poster, releaseDate: item.release }} />}
             </li>
           ))}
         </ul>

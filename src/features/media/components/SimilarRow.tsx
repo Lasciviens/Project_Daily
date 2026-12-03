@@ -39,6 +39,7 @@ export function SimilarRow({ tmdbId, mediaType, onOpenDetail }: Props) {
                     cinema={lib?.cinema}
                     language={lib?.language}
                     favorite={lib?.favorite}
+                    bookmark={'title' in item ? { tmdbId: item.id, title: item.title, posterPath: item.poster_path, releaseDate: item.release_date } : null}
                     onOpen={() => onOpenDetail(item.id, mediaType)}
                   />
                 </div>

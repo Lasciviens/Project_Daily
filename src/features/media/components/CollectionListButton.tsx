@@ -53,6 +53,7 @@ export function CollectionListButton({ movie, onOpenDetail }: { movie: TMDBMovie
                 cinema={lib?.cinema}
                     language={lib?.language}
                 favorite={lib?.favorite}
+                bookmark={{ tmdbId: p.id, title: p.title, posterPath: p.poster_path, releaseDate: p.release_date }}
                 onOpen={() => onOpenDetail?.(p.id, 'movie')}
               />
             </div>

@@ -177,6 +177,16 @@ const RPCS = {
     return { v: 1, root: a.p_table, deleted: rows.length, groups: [{ table: a.p_table, pk: 'id', rows }], links: [], touched: [], hidden: [] }
   },
 
+  // 144's Undo: the deleted rows back with their ids (nothing deleted with them is simulated).
+  app_restore_rows: (a, store) => {
+    let restored = 0
+    for (const g of a.p_snapshot?.groups ?? []) {
+      const all = store.tables[g.table] ?? (store.tables[g.table] = [])
+      for (const r of g.rows) if (!all.some(x => x.id === r.id)) { all.push({ ...r }); restored++ }
+    }
+    return { restored, relinked: 0, skipped: [] }
+  },
+
   // 156: the app's own run of the day's repeats. The made-up data already holds today's tasks.
   app_repeat_days_today: (args) => ({ missed: 0, created: 0, skipped: 0, failed: 0, today: args.p_today ?? null }),
 
