@@ -23,7 +23,7 @@ const COLS = 'id, tmdb_id, title, poster_path, created_at'
 
 export async function fetchBookmarks(): Promise<MediaBookmark[]> {
   const { data, error } = await supabase.from('media_bookmarks').select(COLS).order('created_at', { ascending: false })
-  if (missingTable(error)) return []
+  if (missingTable(error)) throw new Error(NOT_MIGRATED)
   if (error) throw error
   return (data ?? []) as MediaBookmark[]
 }

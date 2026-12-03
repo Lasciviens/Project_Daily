@@ -45,6 +45,14 @@ The ones the Media code types in `src/features/media/types.ts`. The Trakt match 
 `release_date` / `first_air_date`, `poster_path` and `overview` of a search result, shows them as text, and keeps only the `id` (a positive
 integer) when a pick is saved.
 
+## Watch providers: JustWatch attribution required
+
+Checked 03.12.2026 on TMDB's own reference page for `/movie/{id}/watch/providers` (section "JustWatch Attribution Required"):
+"In order to use this data you must attribute the source of the data as **JustWatch**. If we find any usage not complying with these
+terms we will revoke access to the API." No link is asked for. Every place that shows watch-provider data (the `watch/providers` append,
+`/watch/providers/{type}`, discover's `with_watch_providers`, the `streaming_arrival` notice) shows `JUSTWATCH_CREDIT`
+("Streaming data: JustWatch", `src/integrations/tmdb/client.ts`); `verify-media-bookmarks` checks the places.
+
 ## Traps
 
 - TMDB's search is by title and returns many titles of the same name: the picker lists the year Trakt gave first and shows the overview.

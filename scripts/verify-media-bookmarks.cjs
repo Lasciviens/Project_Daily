@@ -48,8 +48,10 @@ throws(() => R.cleanBookmarkInput({ tmdbId: 5, title: ' \n ', posterPath: null }
 ok(R.bookmarkDate('2026-12-26', '2026-11-20'), { date: '2026-12-26', norway: true }, 'the Norwegian cinema date first')
 ok(R.bookmarkDate(null, '2026-11-20'), { date: '2026-11-20', norway: false }, 'else TMDB\'s release date')
 ok(R.bookmarkDate(null, ''), null, 'no date')
-ok(R.sortBookmarks([{ title: 'B', date: null }, { title: 'C', date: '2027-01-01' }, { title: 'A', date: null }, { title: 'D', date: '2026-12-10' }]).map(r => r.title),
-  ['D', 'C', 'A', 'B'], 'nearest first, undated last by title')
+ok(R.sortBookmarks([{ title: 'B', date: null }, { title: 'C', date: '2027-01-01' }, { title: 'A', date: null }, { title: 'D', date: '2026-12-10' }], today).map(r => r.title),
+  ['D', 'C', 'A', 'B'], 'upcoming nearest first, then undated by title')
+ok(R.sortBookmarks([{ title: 'Old', date: '2026-10-01' }, { title: 'None', date: null }, { title: 'Today', date: today }, { title: 'Soon', date: '2026-12-20' }, { title: 'Recent', date: '2026-11-30' }], today).map(r => r.title),
+  ['Soon', 'None', 'Today', 'Recent', 'Old'], 'upcoming, then undated, then the ones out (newest out first; out today counts as out)')
 
 // 6. One shared toggle on every way to a film (AGENTS.md: same job, one component).
 const toggleUsers = {
@@ -66,4 +68,12 @@ const owners = media.filter(f => /from\('media_bookmarks'\)/.test(read(`src/feat
 ok(owners.map(f => f.replace(/\\/g, '/')), ['bookmarks/bookmarksApi.ts'], 'only the api reads or writes media_bookmarks')
 ok(/\.delete\(/.test(read('src/features/media/bookmarks/bookmarksApi.ts')), false, 'no raw delete: removing goes through the delete with Undo')
 ok(/useRowsDelete\(\{ table: 'media_bookmarks'/.test(read('src/features/media/bookmarks/useBookmarks.ts')), true, 'remove = useRowsDelete')
+ok(/missingTable\(error\)\) return \[\]/.test(read('src/features/media/bookmarks/bookmarksApi.ts').split('export async function fetchBookmarkStates')[0]), false,
+  'a missing media_bookmarks table is an error (NOT_MIGRATED), never an empty list')
+// 7. JustWatch's credit where its data shows (TMDB's watch-provider terms: docs/integrations/tmdb.md).
+const C = read('src/integrations/tmdb/client.ts')
+ok(/JUSTWATCH_CREDIT = 'Streaming data: JustWatch'/.test(C), true, 'one credit text')
+for (const f of ['src/features/media/components/MediaDetailInfo.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx'])
+  ok(/\{JUSTWATCH_CREDIT\}/.test(read(f)), true, `${f.split('/').pop()} credits JustWatch`)
+ok(/streaming_arrival: JUSTWATCH_CREDIT/.test(read('src/features/notifications/components/NotificationList.tsx')), true, 'a streaming_arrival notice credits JustWatch')
 console.log(`verify-media-bookmarks: ${n} assertions passed`)

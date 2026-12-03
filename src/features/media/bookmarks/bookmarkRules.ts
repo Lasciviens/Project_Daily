@@ -66,7 +66,10 @@ export function bookmarkDate(norwayDate: string | null | undefined, releaseDate:
   return release ? { date: release, norway: false } : null
 }
 
-/** The list's order: the nearest date first, films without a date after them, then by title. */
-export function sortBookmarks<T extends { title: string; date: string | null }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => (a.date ?? '9999-12-31').localeCompare(b.date ?? '9999-12-31') || a.title.localeCompare(b.title))
+/** The list's order: upcoming films nearest first, then films without a date, then the ones already out (newest out first). */
+export function sortBookmarks<T extends { title: string; date: string | null }>(rows: readonly T[], today: string): T[] {
+  const band = (r: T) => (r.date == null ? 1 : r.date > today ? 0 : 2)
+  return [...rows].sort((a, b) => band(a) - band(b)
+    || (band(a) === 0 ? a.date!.localeCompare(b.date!) : band(a) === 2 ? b.date!.localeCompare(a.date!) : 0)
+    || a.title.localeCompare(b.title))
 }

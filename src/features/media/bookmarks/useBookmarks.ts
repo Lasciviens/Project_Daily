@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
@@ -12,6 +13,13 @@ import { addBookmark, fetchBookmarkStates, fetchBookmarks, type MediaBookmark } 
 /** Every bookmarked film, newest first — one read shared by every toggle and the Bookmarked list. */
 export function useBookmarks() {
   return useQuery({ queryKey: qk.mediaBookmarks.list(), queryFn: fetchBookmarks, staleTime: STALE.default })
+}
+
+/** Whether the Media page shows the Bookmarked card: while something is bookmarked or the read failed; while it loads, as last time. */
+export function useBookmarkedCardShown() {
+  const q = useBookmarks()
+  const some = useRememberedFlag('media:bookmarks', (q.data?.length ?? 0) > 0, !q.isLoading && !q.isError)
+  return some || q.isError
 }
 
 /** The bookmark row per TMDB film id. */
