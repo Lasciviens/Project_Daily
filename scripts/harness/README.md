@@ -24,12 +24,15 @@ mock answers as the database does for the allowed owner.
 
 ## Run it
 
-1. A real `node_modules` in the project folder (`npm ci`). A **symlinked**
+1. A real `node_modules` in the project folder: `scripts/agent-worktree.sh <branch>`
+   makes one in seconds (`docs/agent-setup.md`), or `npm ci`. A **symlinked**
    `node_modules` (a git worktree pointing at another checkout) does not work:
    Vite serves nothing outside the project folder, so the Inter font answers 403 and
    every page renders in a fallback font — wrong for any text measurement. The
-   harness prints a warning when that happens. Use `npm ci`, or on Linux a
-   hard-linked copy: `cp -al <checkout>/node_modules node_modules`.
+   harness prints a warning when that happens. Don't `cp -al` another checkout's
+   `node_modules` either: it may hold a `node_modules/node_modules` self-link, which
+   loads a second React (the page stays blank: "Cannot read properties of null
+   (reading 'useEffect')"), and it shares that checkout's build caches.
 2. Start the app on the mock (leave it running):
 
    ```sh
