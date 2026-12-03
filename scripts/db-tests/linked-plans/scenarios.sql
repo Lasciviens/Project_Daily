@@ -164,6 +164,12 @@ select t_ok((select count(*) from public.task_link_effects where task_id = '7000
 -- ═══ Y. Synced kinds: the sync closes the plan; a hand tick writes no record ════
 set role authenticated;
 insert into public.t_keep values ('movie', public.app_save_item(public.t_item('Watch: Movie Two'), '{"kind":"movie","id":"10000000-0000-0000-0000-000000000002"}'));
+-- The plans are made "on 25.11.2026" like the item's `today`: 211 closes a plan only by a record made after the plan
+-- (`p_at >= created_at`), and the records below have fixed dates — with the real clock past them, a plan made now would
+-- (rightly) stay open. Before this pin the scenario passed only until 28.11.2026.
+reset role;
+update public.tasks set created_at = timestamptz '2026-11-25 09:00+01' where id = t_id('movie');
+set role authenticated;
 -- Y1 is 211's rule as it was; 216 (owner, 28.11.2026) makes a movie tick a watch — verify-db-media-tick runs these
 -- scenarios after 216 without Y1 and proves the new rule.
 select t_set(t_id('movie'), 'done');
@@ -182,6 +188,7 @@ reset role;
 insert into public.t_keep values ('movie2', jsonb_build_object('taskId', gen_random_uuid()));
 insert into public.tasks (id, user_id, title, movie_entry_id, due_date) values
   ((select t_id('movie2')), '00000000-0000-0000-0000-000000000001', 'Cinema: Movie Two', '10000000-0000-0000-0000-000000000002', '2026-11-29');
+update public.tasks set created_at = timestamptz '2026-11-25 09:00+01' where id = t_id('movie2');  -- the pin above
 set app.trakt_sync = 'on';
 insert into public.media_watches (user_id, kind, movie_entry_id, watched_at, source) values
   ('00000000-0000-0000-0000-000000000001', 'movie', '10000000-0000-0000-0000-000000000002', null, 'trakt');
@@ -193,6 +200,9 @@ select t_ok((t_task(t_id('movie2'))).status = 'done', 'Y3 a watch after the plan
 
 set role authenticated;
 insert into public.t_keep values ('book', public.app_save_item(public.t_item('Read Book One'), '{"kind":"book","id":"60000000-0000-0000-0000-000000000001"}'));
+reset role;
+update public.tasks set created_at = timestamptz '2026-11-25 09:00+01' where id = t_id('book');  -- the pin above
+set role authenticated;
 insert into public.reading_page_events (book_id, page, started_at) values ('60000000-0000-0000-0000-000000000001', 10, '2026-11-27 22:00+01');
 select t_ok((t_task(t_id('book'))).status = 'open', 'Y4 reading the day before leaves the book plan open');
 insert into public.reading_page_events (book_id, page, started_at) values ('60000000-0000-0000-0000-000000000001', 11, '2026-11-28 21:00+01'),
