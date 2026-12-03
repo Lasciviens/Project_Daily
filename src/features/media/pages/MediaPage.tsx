@@ -11,6 +11,7 @@ import { WhatToWatchButton } from '../components/TonightPicker'
 import { ReleaseCalendar } from '../components/ReleaseCalendar'
 import { BookmarkedList } from '../components/BookmarkedList'
 import { useBookmarkedCardShown } from '../bookmarks/useBookmarks'
+import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLanding'
 import { LibraryView } from '../components/LibraryView'
 import { ListsView } from '../components/ListsView'
 import { QUEUE_PART } from '../components/queuePart'
@@ -46,6 +47,8 @@ export function MediaPage() {
   const statusParam = params.get('status')
   const bucket: LibraryBucket | 'all' = isBucket(statusParam) ? statusParam : 'all'
   const modal = useEntityModal()
+  // A push about a film or show (218's media alerts) opens its popup here.
+  useNoticeTitleLanding()
   useIdlePreload(QUEUE_PART)
 
   const search = useMediaSearchSession()

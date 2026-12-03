@@ -20,6 +20,7 @@ import {
   DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
   useUnreadNotices,
 } from '../hooks/useNotifications'
+import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 
 // THE notification center (owner, 03.12.2026: "Every thing goes through notfications in the app … 2 tabs; 1 is unreaded,
 // one is archive. Make it look like a professional app notification center!!"; 12.11.2026: "same job, one component"):
@@ -220,6 +221,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
   readOnly?: boolean
 }) {
   const modal = useEntityModal()
+  const openTitle = useOpenNoticeTitle()
   const navigate = useNavigate()
   const act = useActOnNotice()
   const mark = useMarkNotice()
@@ -245,7 +247,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
     else if (MEDIA_POPUP_KINDS.has(n.kind) && n.subject_tmdb) {
-      modal.open({ kind: 'media', tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
+      openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
     } else navigate(noticeRoute(n))
   }
 

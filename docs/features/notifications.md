@@ -129,6 +129,13 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | the title's popup |
 | `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | the title's popup |
 
+**Opening a media alert (218):** a row in the center and a push both open the title's popup through one opener,
+`useOpenNoticeTitle` (`hooks/useNoticeLanding.ts`). A push lands on `/media?tmdb=<id>&type=<movie|tv>`: the Media page's
+`useNoticeTitleLanding` checks the two values with `noticeTitleFromSearch` (anything else opens nothing), opens the popup once
+and takes them out of the address; it waits while the address still carries notice ids, which the shell's `useNoticeLanding`
+takes out first, so the two never write the address over each other. A `streaming_arrival` row shows JustWatch's credit once,
+under its second line (`DATA_CREDIT`); the push carries its own (push-send).
+
 The morning summary and the weekly digest **are** the pushes, so Settings shows them as "Always: it is the push itself"
 and `notification_prefs` refuses a row for them. Each is **written already read**, straight into the Archive: the owner
 saw the push, so it adds no daily badge, and every past one stays readable there with what it said.

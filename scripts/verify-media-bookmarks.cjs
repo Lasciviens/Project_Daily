@@ -76,4 +76,9 @@ ok(/JUSTWATCH_CREDIT = 'Streaming data: JustWatch'/.test(C), true, 'one credit t
 for (const f of ['src/features/media/components/MediaDetailInfo.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx'])
   ok(/\{JUSTWATCH_CREDIT\}/.test(read(f)), true, `${f.split('/').pop()} credits JustWatch`)
 ok(/streaming_arrival: JUSTWATCH_CREDIT/.test(read('src/features/notifications/components/NotificationList.tsx')), true, 'a streaming_arrival notice credits JustWatch')
+// 8. A notice's title opens through one opener: a row in the center and a push's address (/media?tmdb=&type=).
+const NL = read('src/features/notifications/components/NotificationList.tsx')
+ok(/useOpenNoticeTitle\(\)/.test(NL) && !/kind: 'media'/.test(NL), true, 'the center\'s rows open a title through useOpenNoticeTitle')
+ok(/useNoticeTitleLanding\(\)/.test(read('src/features/media/pages/MediaPage.tsx')), true, 'the Media page opens a pushed title')
+ok(/noticeTitleFromSearch\(q\)/.test(read('src/features/notifications/hooks/useNoticeLanding.ts')), true, 'the address is checked by noticeTitleFromSearch')
 console.log(`verify-media-bookmarks: ${n} assertions passed`)

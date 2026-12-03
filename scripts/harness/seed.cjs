@@ -1242,6 +1242,19 @@ function buildTables(now = new Date()) {
     notice(12, 'weekly_digest', { due_on: day(-3), dedupe_key: `weekly_digest:${day(-3)}`, created_at: at(-3, '08:00'), pushed_at: at(-3, '08:00'), read_at: at(-3, '08:00') }),
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
   )
+  // 218: one media alert of each kind, each with its link row (media_title_events), all unread.
+  const titleEvent = (n, kind, extra) => ({ id: lid('a0780000', n), user_id: owner, kind, title: null, poster_path: null, season: null, air_date: null, provider: null, video_key: null, created_at: at(0, '06:20'), seen_at: null, ...extra })
+  tables.media_title_events = [
+    titleEvent(1, 'season_announced', { media_type: 'tv', tmdb_id: 990201, title: 'Fjord Patrol', season: 3 }),
+    titleEvent(2, 'season_premiere', { media_type: 'tv', tmdb_id: 990201, title: 'Fjord Patrol', season: 3, air_date: day(30) }),
+    titleEvent(3, 'title_trailer', { media_type: 'movie', tmdb_id: 990005, title: 'Ice Road Nine', poster_path: '/harness-movie-5.jpg', video_key: 'dQw4w9WgXcQ' }),
+    titleEvent(4, 'cinema_date', { media_type: 'movie', tmdb_id: 990010, title: 'Copper Coast', poster_path: '/harness-movie-10.jpg', air_date: day(13) }),
+    titleEvent(5, 'streaming_arrival', { media_type: 'movie', tmdb_id: 990002, title: 'Northern Signal', poster_path: '/harness-movie-2.jpg', provider: 'Netflix' }),
+  ]
+  tables.notifications.push(...tables.media_title_events.map((e, i) => notice(20 + i, e.kind, {
+    link_kind: 'media_title_event', link_id: e.id, due_on: e.air_date, dedupe_key: `${e.kind}:${e.id}`, created_at: at(0, `06:2${i}`), pushed_at: null,
+  })))
+
   // 217: what the morning pushes said (their delivery records), read by the center when a summary is opened.
   tables.notification_deliveries = [
     { id: lid('a0760000', 1), user_id: owner, notice_id: lid('a0710000', 10), title: '🌅 Good morning', lines: ['4 open tasks · Return the library books, Call Kari', '💪 Upper A', '💊 Creatine 08:00', '🔔 Trakt needs you to sign in again'], notice_ids: [lid('a0710000', 1)], created_at: at(0, '08:00') },
