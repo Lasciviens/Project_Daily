@@ -31,7 +31,7 @@ import {
 import { readGate, readSettingRows, reserveCall, writeCall, type CallRow } from './ledger.ts'
 import { buildRequest, gateScopeOf, type RunContext } from './run.ts'
 import { WEEKLY_REPORT_JOB, readWeeklyReport } from './job-weekly-report.ts'
-import { factsText, hasAnyData, lastFullWeek, manualReportPlan, pushWindowOpen, scheduledReportWeek } from './week-facts.ts'
+import { factsText, hasAnyData, lastFullWeek, manualReportPlan, osloDay, pushWindowOpen, scheduledReportWeek, WEEK_SECTIONS } from './week-facts.ts'
 import { readWeekFacts } from './week-data.ts'
 import {
   claimPush, claimReport, findReport, insertReport, patchCall, patchReport, pendingPushes, queuedReports, releaseClaim, releaseStaleClaims, requeueReport,
@@ -126,8 +126,9 @@ export async function makeWeeklyReport(ctx: RunContext): Promise<ReportMakeReply
   if (!ctx.provider) return stop('not_configured', 'AI is not set up yet: the server has no API key for it.', settings.model)
 
   // AI last: the figures come first, from the database, by code.
-  const facts = await readWeekFacts(ctx.adminDb, ctx.userId, week, kind === 'so_far')
-  if (facts.unreadable.length === 4) return stop('error', 'The week could not be read from the database, so nothing was queued.', settings.model)
+  // The Coming up list (bookmarked films) runs from the day the report is made, whichever week it reports on.
+  const facts = await readWeekFacts(ctx.adminDb, ctx.userId, week, kind === 'so_far', { comingUpFrom: osloDay(now) })
+  if (WEEK_SECTIONS.every(s => facts.unreadable.includes(s))) return stop('error', 'The week could not be read from the database, so nothing was queued.', settings.model)
   if (!hasAnyData(facts)) {
     if (scheduled) await recordFailedWeek(ctx, week.start, existing, 'There was no data to report on this week.')
     return { ok: true, queued: false, skipped: 'no_data', week_start: week.start }
