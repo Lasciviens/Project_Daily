@@ -5,6 +5,7 @@ import { useGoogleTasksBackgroundSync } from '../../features/todo/hooks/useGoogl
 import { useRepeatDaysOnOpen } from '../../features/items/useItems'
 import { useFootballSyncOnOpen } from '../../features/football/hooks/footballSync'
 import { refreshThisDevicePush } from '../../security/accountState'
+import { useNoticeLanding } from '../../features/notifications/hooks/useNoticeLanding'
 
 /**
  * App-wide side effects that must run on every shell route, whatever is on
@@ -22,6 +23,8 @@ export function useAppBootstrap() {
   useRepeatDaysOnOpen()
   // Football (163): a subscribed team's coming matches into the day; a moved kick-off moves its item.
   useFootballSyncOnOpen()
+  // A push opened the app: the notices it delivered are read (217; their ids ride in its address).
+  useNoticeLanding()
   // Keeps this device's morning brief tied to the current login (security audit).
   useEffect(() => { void refreshThisDevicePush() }, [])
 }

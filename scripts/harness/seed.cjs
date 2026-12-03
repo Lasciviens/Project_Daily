@@ -1216,6 +1216,29 @@ function buildTables(now = new Date()) {
     { id: lid('a0710000', 3), user_id: owner, kind: 'follow_new_title', link_kind: 'media_follow_event', link_id: followEvent.id, service: null, due_on: null, dedupe_key: `follow:${followEvent.id}`, created_at: at(-1, '06:10'), read_at: null, acted_at: null, pushed_at: null },
     { id: lid('a0710000', 4), user_id: owner, kind: 'shop_bought_draft', link_kind: 'shop_item', link_id: shopThing.id, service: null, due_on: null, dedupe_key: `shop_bought:${lid('a0710000', 99)}`, created_at: at(-3, '19:20'), read_at: at(-3, '20:00'), acted_at: null, pushed_at: null },
   ]
+  // 217: every push is a notice first — a release reminder (with a poster), a dose not taken, last week's report, a
+  // learning rollback and a wish period starting, some read (the Archive tab).
+  const release = { id: lid('a0740000', 1), user_id: owner, media_type: 'movie', tmdb_id: 990002, title: 'Midnight at Jernbanetorget', poster_path: '/mOck0Poster1.jpg', release_date: day(7), offsets: [7, 0], sent_offsets: [7], created_at: at(-20, '12:00'), updated_at: at(0, '08:00') }
+  tables.media_release_reminders = [...(tables.media_release_reminders || []), release]
+  const wish = tables.wish_items[0]
+  const report = lid('a0750000', 1)
+  const notice = (n, kind, extra) => ({ id: lid('a0710000', n), user_id: owner, link_kind: null, link_id: null, service: null, due_on: null, acted_at: null, pushed_at: null, read_at: null, ...extra, kind })
+  tables.notifications.push(
+    notice(5, 'release_reminder', { link_kind: 'media_release_reminder', link_id: release.id, due_on: release.release_date, dedupe_key: `release_reminder:${release.id}:${release.release_date}:7`, created_at: at(0, '08:00'), pushed_at: at(0, '08:00') }),
+    notice(6, 'supplement_due', { link_kind: 'supplement_schedule', link_id: tables.supplement_schedules[0].id, due_on: day(-1), dedupe_key: `supplement_due:${tables.supplement_schedules[0].id}:${day(-1)}:0800`, created_at: at(-1, '08:15'), pushed_at: at(-1, '08:15') }),
+    notice(7, 'weekly_report_ready', { link_kind: 'ai_report', link_id: report, due_on: day(-9), dedupe_key: `weekly_report_ready:${report}`, created_at: at(-2, '08:00'), read_at: at(-2, '09:10'), acted_at: at(-2, '09:10') }),
+    notice(8, 'ai_rolled_back', { dedupe_key: `ai_rolled_back:quick_guess:${day(-4)}`, created_at: at(-4, '21:05'), read_at: at(-4, '21:30') }),
+    notice(10, 'morning_summary', { due_on: day(0), dedupe_key: `morning_summary:${day(0)}`, created_at: at(0, '08:00'), pushed_at: at(0, '08:00'), read_at: at(0, '08:00') }),
+    notice(11, 'morning_summary', { due_on: day(-1), dedupe_key: `morning_summary:${day(-1)}`, created_at: at(-1, '08:00'), pushed_at: at(-1, '08:00'), read_at: at(0, '08:00') }),
+    notice(12, 'weekly_digest', { due_on: day(-3), dedupe_key: `weekly_digest:${day(-3)}`, created_at: at(-3, '08:00'), pushed_at: at(-3, '08:00'), read_at: at(-3, '08:00') }),
+    notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
+  )
+  // 217: what the morning pushes said (their delivery records), read by the center when a summary is opened.
+  tables.notification_deliveries = [
+    { id: lid('a0760000', 1), user_id: owner, notice_id: lid('a0710000', 10), title: '🌅 Good morning', lines: ['4 open tasks · Return the library books, Call Kari', '💪 Upper A', '💊 Creatine 08:00', '🔔 Trakt needs you to sign in again'], notice_ids: [lid('a0710000', 1)], created_at: at(0, '08:00') },
+    { id: lid('a0760000', 2), user_id: owner, notice_id: lid('a0710000', 11), title: '🌅 Good morning', lines: ['3 open tasks · Book the dentist, Water the plants', '💊 Creatine 08:00'], notice_ids: [], created_at: at(-1, '08:00') },
+    { id: lid('a0760000', 3), user_id: owner, notice_id: lid('a0710000', 12), title: '🔔 This week: 2 notifications', lines: ['New film from a follow: The Long Night Over Jernbanetorget', 'Bought through a plan: check the purchase: Laptop'], notice_ids: [lid('a0710000', 3), lid('a0710000', 4)], created_at: at(-3, '08:00') },
+  ]
   tables.notification_prefs = [{ id: lid('a0720000', 1), user_id: owner, kind: 'follow_new_title', channel: 'push_morning', created_at: at(-5, '10:00'), updated_at: at(-5, '10:00') }]
   tables.integration_expiry = [{ id: lid('a0730000', 1), user_id: owner, service: 'anthropic', starts_on: day(-300), duration_count: 12, duration_unit: 'months', ends_on: addDays(day(-300), 365), key_hint: 'Xy9_', created_at: at(-300, '10:00'), updated_at: at(-300, '10:00') }]
 

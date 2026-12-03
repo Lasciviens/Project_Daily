@@ -1,18 +1,24 @@
 // push-send — signs a VAPID Web Push to every stored subscription and delivers
-// it to the phone's lock screen even while the PWA is closed. Two callers:
-//   • the pg_cron 'lascis-morning-push' job (x-cron-secret === PUSH_CRON_SECRET,
-//     acts as the single user HEVY_USER_ID) — builds a short morning summary.
-//   • the pg_cron 'lascis-supplement-reminders' job (same secret, migration
-//     160, every 15 minutes and only when one is due) — { trigger: 'supplements' }
-//     sends the supplement doses not taken yet.
-//   • the pg_cron 'lascis-notifications-push' job (same secret, migration 212,
-//     every 15 minutes and only when one waits) — { trigger: 'notifications' }
-//     sends the push_now notifications as one push; 'lascis-notifications-weekly'
-//     ({ trigger: 'notifications', digest: 'weekly' }, Monday 08:00 Oslo) the
-//     push_weekly digest. The morning run carries the push_morning ones as one
-//     line of the morning push (no second push).
-//   • a browser (user JWT) with an explicit { title, body } — ad-hoc send.
-// verify_jwt = false (config.toml): the cron path is a shared secret, not a JWT.
+// it to the phone's lock screen even while the PWA is closed. Every push is a
+// notification row first (owner, 03.12.2026, migration 217): this function only
+// DELIVERS rows — it takes no title, body or address from its caller. Callers,
+// all pg_cron jobs or the server (x-cron-secret === PUSH_CRON_SECRET, acting as
+// the single user HEVY_USER_ID):
+//   • 'lascis-morning-push' { trigger: 'morning' } — the morning push: today's
+//     summary (tasks, next training, supplements; the Today screen's own facts)
+//     plus the push_morning notices as one line, itself recorded as a
+//     morning_summary notice (217). It first asks the database to
+//     turn due release reminders into notices (217) and then sends the push_now
+//     ones at once, so a release reminder still arrives with the morning.
+//   • 'lascis-supplement-reminders' { trigger: 'supplements' } (160) — each dose
+//     claimed becomes a supplement_due notice (217); the doses whose channel is
+//     Now go out as the reminder's own push.
+//   • 'lascis-notifications-push' and the `claude` function { trigger:
+//     'notifications' } (212) — the push_now notices as one push;
+//     'lascis-notifications-weekly' ({ trigger: 'notifications', digest:
+//     'weekly' }, Monday 08:00 Oslo) the push_weekly digest as one push,
+//     recorded as a weekly_digest notice with its words.
+// verify_jwt = false (config.toml): the caller is checked by a shared secret, not a JWT.
 // Expired/gone subscriptions (404/410) are pruned automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import webpush from 'npm:web-push@3.6.7'
@@ -34,17 +40,6 @@ const serviceKey = () => supabaseKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_R
 const publishableKey = () => supabaseKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
 // </supabase-keys>
 
-// Owner lock (security audit 10.10.2026, migration 139): this function serves
-// only the owner (HEVY_USER_ID) and accounts listed in app_allowed_users (for
-// example a test account). The owner never needs the table, so the check also
-// works before migration 139 is applied.
-async function isAppUser(userId: string): Promise<boolean> {
-  if (userId === Deno.env.get('HEVY_USER_ID')) return true
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey())
-  const { data, error } = await admin.from('app_allowed_users').select('user_id').eq('user_id', userId).maybeSingle()
-  return !error && !!data
-}
-
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type, x-cron-secret',
@@ -57,16 +52,6 @@ type AnyRecord = Record<string, unknown>
 const todayUTC = () => new Date().toISOString().slice(0, 10)
 const dateFromTodayUTC = (d: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10) }
 
-// en-GB day+month ("1 Dec"), used only when a wish carries no period_label.
-const dayMon = (d: string) =>
-  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-const periodRange = (a: string, b: string | null) => (b ? `${dayMon(a)} – ${dayMon(b)}` : `From ${dayMon(a)}`)
-const seasonEmoji = (d: string) =>
-  ['❄️', '❄️', '🌸', '🌸', '🌸', '☀️', '☀️', '☀️', '🍂', '🍂', '🍂', '❄️'][Number(d.slice(5, 7)) - 1] ?? '📅'
-// WindowChips writes period_label WITH its own season emoji ("❄️ This winter"),
-// so a stored label already carries one — strip any leading non-letter run before
-// prepending seasonEmoji or the line renders the emoji twice.
-const labelText = (s: string) => s.replace(/^[^\p{L}\p{N}]+/u, '').trim()
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey())
 
@@ -177,68 +162,62 @@ function trainingCandidatesFrom(input: {
 }
 // </training-next-rule>
 
-// Short, notification-sized morning summary (title + body). Deterministic — no
-// AI, so it's instant and reliable. User-scoped (service role bypasses RLS).
-async function buildMorning(userId: string, noticeLine = ''): Promise<{ title: string; body: string }> {
+// Short, notification-sized morning summary: a title and its lines (joined with " · " in the push, kept as they are in
+// the delivery record). Deterministic — no AI, so it's instant and reliable. User-scoped (service role bypasses RLS).
+// The summary lines are today's state (the Today screen shows the same); every announcement in the push is a notice
+// (`noticeLine`, the push_morning rows) — a wish period starting today is one since 217. Which summary lines go is the
+// owner's (217's notification_morning_lines: no row = all of them). Every title a browser wrote passes noticePlain
+// (guardian, 03.12.2026: printable only, cut) before it reaches the lock screen.
+async function buildMorning(userId: string, noticeLine = ''): Promise<{ title: string; lines: string[] }> {
   const today = todayUTC()
-  let tasksLine = 'no tasks planned today'
-  try {
-    const { data } = await supabase.from('tasks')
-      .select('title')
-      .eq('user_id', userId).or(`section.eq.today,due_date.eq.${today}`)
-      .neq('status', 'cancelled').neq('status', 'done')
-      .order('due_time', { ascending: true }).limit(3)
-    const n = data?.length ?? 0
-    if (n) tasksLine = `${n} open ${n === 1 ? 'task' : 'tasks'} · ${(data as AnyRecord[]).map(t => t.title).slice(0, 2).join(', ')}`
-  } catch { /* skip */ }
-  let trLine = ''
-  try {
-    // The app's "next" (training/plan/nextRule.ts, mirrored below): a missed session still counting before
-    // today's, then the later ones by day — within three days.
-    const next = await nextTrainingFor(userId, today)
-    if (next && next.date <= dateFromTodayUTC(3)) trLine = ` · 💪 ${next.title}`
-  } catch { /* skip */ }
-  // A wish period opening is announced ONCE, on the day period_start lands on
-  // today — a wish list is a memory, not a to-do, so repeating it every day of
-  // a three-month season would turn the morning push into a nag and get it
-  // muted. Purely additive: the tasks query above is untouched.
-  let wishLine = ''
-  try {
-    // Missing table (069 not applied) → { data: null, error } — never throws,
-    // so the null-check, not the catch, is what keeps the brief alive.
-    const { data } = await supabase.from('wish_items')
-      .select('period_label, period_start, period_end')
-      .eq('user_id', userId).eq('period_start', today)
-      .in('status', ['idea', 'planned']).limit(50)
-    // Two wishes sharing a period become ONE line, keyed by how the period is
-    // named. A row with no label of its own can only be described by its dates,
-    // which does not fit "<name> starts today" — hence the two phrasings.
-    const groups = new Map<string, { n: number; named: boolean }>()
-    for (const w of (data ?? []) as { period_label: string | null; period_start: string; period_end: string | null }[]) {
-      const named = !!labelText(w.period_label ?? '')
-      const key   = named ? labelText(w.period_label ?? '') : periodRange(w.period_start, w.period_end)
-      const prev  = groups.get(key)
-      groups.set(key, { n: (prev?.n ?? 0) + 1, named })
-    }
-    wishLine = [...groups].slice(0, 2)
-      .map(([key, { n, named }]) => {
-        const what = named ? `${key} starts today` : `A new period starts today (${key})`
-        return ` · ${seasonEmoji(today)} ${what} — ${n} thing${n === 1 ? '' : 's'} on your list`
-      })
-      .join('')
-  } catch { /* skip */ }
-  // Today's supplement doses not taken yet (migration 160; before it the RPC
-  // is missing and the line is left out).
-  let suppLine = ''
-  try {
-    const { data } = await supabase.rpc('supplement_doses', { p_user: userId, p_from: osloToday(), p_to: osloToday() })
-    const open = ((data ?? []) as AnyRecord[]).filter(d => d.status === 'due' || d.status === 'upcoming')
-    if (open.length) {
-      const names = open.slice(0, 3).map(d => `${d.title} ${String(d.dose_time).slice(0, 5)}`).join(', ')
-      suppLine = ` · 💊 ${names}${open.length > 3 ? ` +${open.length - 3}` : ''}`
-    }
-  } catch { /* skip */ }
-  return { title: '🌅 Günaydın', body: `${tasksLine}${trLine}${wishLine}${suppLine}${noticeLine}` }
+  const want = await morningLines(userId)
+  const lines: string[] = []
+  if (want.tasks) {
+    let tasksLine = 'no tasks planned today'
+    try {
+      const { data } = await supabase.from('tasks')
+        .select('title')
+        .eq('user_id', userId).or(`section.eq.today,due_date.eq.${today}`)
+        .neq('status', 'cancelled').neq('status', 'done')
+        .order('due_time', { ascending: true }).limit(3)
+      const n = data?.length ?? 0
+      const names = ((data ?? []) as AnyRecord[]).map(t => noticePlain(String(t.title ?? ''), 40)).filter(Boolean).slice(0, 2)
+      if (n) tasksLine = `${n} open ${n === 1 ? 'task' : 'tasks'}${names.length ? ` · ${names.join(', ')}` : ''}`
+    } catch { /* skip */ }
+    lines.push(tasksLine)
+  }
+  if (want.training) {
+    try {
+      // The app's "next" (training/plan/nextRule.ts, mirrored below): a missed session still counting before
+      // today's, then the later ones by day — within three days.
+      const next = await nextTrainingFor(userId, today)
+      const name = next ? noticePlain(next.title, 60) : null
+      if (next && name && next.date <= dateFromTodayUTC(3)) lines.push(`💪 ${name}`)
+    } catch { /* skip */ }
+  }
+  // Today's supplement doses not taken yet (migration 160; before it the RPC is missing and the line is left out).
+  if (want.supplements) {
+    try {
+      const { data } = await supabase.rpc('supplement_doses', { p_user: userId, p_from: osloToday(), p_to: osloToday() })
+      const open = ((data ?? []) as AnyRecord[]).filter(d => d.status === 'due' || d.status === 'upcoming')
+      if (open.length) {
+        const names = open.slice(0, 3).map(d => `${noticePlain(String(d.title ?? ''), 40) ?? 'A supplement'} ${String(d.dose_time).slice(0, 5)}`).join(', ')
+        lines.push(`💊 ${names}${open.length > 3 ? ` +${open.length - 3}` : ''}`)
+      }
+    } catch { /* skip */ }
+  }
+  const notices = noticeLine.replace(/^ · /, '')
+  if (notices) lines.push(notices)
+  return { title: '🌅 Good morning', lines: lines.map(l => noticePlain(l, 300)).filter((l): l is string => !!l) }
+}
+
+/** The owner's choice of the morning push's own lines (217); missing table or row → every line, as before. */
+async function morningLines(userId: string): Promise<{ tasks: boolean; training: boolean; supplements: boolean }> {
+  const all = { tasks: true, training: true, supplements: true }
+  const { data, error } = await supabase.from('notification_morning_lines').select('tasks, training, supplements').eq('user_id', userId).maybeSingle()
+  if (error || !data) return all
+  const r = data as AnyRecord
+  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false }
 }
 
 // ── Supplement reminders (migration 160) ───────────────────────────────────
@@ -303,7 +282,12 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
     console.error('supplement_reminders_claim failed:', error.message)
     return { sent: 0, doses: 0 }
   }
-  const doses = (data ?? []) as ReminderDose[]
+  // Every word of a dose reaches the lock screen: its title and dose label are the owner's typing (guardian, 03.12.2026).
+  const claimed = ((data ?? []) as ReminderDose[]).map(d => ({
+    ...d, title: noticePlain(d.title, 40) ?? 'A supplement', dose_label: noticePlain(d.dose_label, 30) ?? '',
+  }))
+  // Every dose is a notice first (217); only the doses whose channel is Now are pushed here, as the reminder's own push.
+  const doses = await pushNowDoses(userId, claimed, stamp)
   const msg = supplementReminder(doses)
   if (!msg) return { sent: 0, doses: 0 }
   let sent = 0
@@ -314,6 +298,20 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
     if (sent === 0 && before) await unclaimReminders(userId, doses, stamp, before)
   }
   return { sent, doses: doses.length }
+}
+
+/** Writes each claimed dose's supplement_due notice and keeps the doses whose channel is Now (the database stamps
+ *  those notices as pushed). A notice that could not be written is still reminded of (the push was the promise). */
+async function pushNowDoses(userId: string, doses: readonly ReminderDose[], stamp: string): Promise<ReminderDose[]> {
+  const out: ReminderDose[] = []
+  for (const d of doses) {
+    const { data, error } = await supabase.rpc('notify_supplement_due', {
+      p_user: userId, p_schedule: d.schedule_id, p_date: d.dose_date, p_time: String(d.dose_time).slice(0, 5), p_now: stamp,
+    })
+    if (error) console.error(`push-send: notify_supplement_due failed (${error.code ?? 'error'})`)
+    if (error || data === 'push_now') out.push(d)
+  }
+  return out
 }
 
 type DoseKey = { schedule_id: string; dose_date: string; dose_time: string }
@@ -349,6 +347,8 @@ async function unclaimReminders(userId: string, doses: ReminderDose[], stamp: st
 export type NoticeKind =
   | 'shop_bought_draft' | 'follow_new_title' | 'follow_trailer' | 'sign_in_expiring' | 'sign_in_failed'
   | 'claude_key_expiring' | 'claude_key_rejected'
+  | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
+  | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -356,10 +356,16 @@ export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
-  /** The day a sign-in or key ends (YYYY-MM-DD). */
+  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release, a dose's day, a report's week, a wish's start. */
   due_on: string | null
-  /** The thing's name, read from its own table (a Shop thing, a film); null when it is gone. */
+  /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
+  /** The thing's id (a uuid column, checked again where an address is built); only the weekly report's address uses it. */
+  link_id?: string | null
+  /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
+  id?: string | null
+  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count. */
+  extra?: string | null
 }
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
@@ -369,6 +375,9 @@ export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
 const noticeDays = (today: string, day: string) =>
   Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
 const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`
+const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -377,6 +386,15 @@ export function noticeWhen(today: string, day: string): string {
   if (left === 0) return 'today'
   if (left === 1) return 'tomorrow'
   return `in ${left} days`
+}
+
+/** A release's words (122's reminder wording): "comes out tomorrow", "in 2 weeks", "in about a month"; "is out today". */
+function releaseWords(today: string, day: string): string {
+  const left = noticeDays(today, day)
+  if (left < 0) return `came out on ${noticeDate(day)}`
+  if (left === 0) return 'is out today'
+  const weeks = Math.round(left / 7)
+  return `comes out ${left === 1 ? 'tomorrow' : left >= 28 ? 'in about a month' : left >= 7 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : `in ${left} days`}`
 }
 
 const serviceName = (s: NoticeService | null) => (s ? NOTICE_SERVICE_NAMES[s] ?? 'A service' : 'A service')
@@ -391,12 +409,40 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'sign_in_failed': return `${serviceName(n.service)} needs you to sign in again`
     case 'claude_key_expiring': return `Claude API key ends ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
     case 'claude_key_rejected': return 'Anthropic rejected the Claude API key'
+    case 'release_reminder': return `${n.subject ?? 'A title you follow'} ${n.due_on ? releaseWords(today, n.due_on) : 'comes out soon'}`
+    case 'supplement_due': return `${n.subject ?? 'A supplement'} not taken yet`
+    case 'weekly_report_ready': return 'Weekly report is ready'
+    case 'weekly_report_failed': return 'The weekly report could not be made'
+    case 'ai_rolled_back': return 'AI learning rolled back'
+    case 'wish_period_start': {
+      // The old morning line's words: "This winter starts today — 3 things on your list".
+      const left = n.due_on ? noticeDays(today, n.due_on) : 0
+      const name = n.subject ?? 'A wish period'
+      return left < 0 && n.due_on ? `${name} started on ${noticeDate(n.due_on)}` : `${name} starts today${n.extra ? ` — ${n.extra}` : ''}`
+    }
+    // The day is the center's day heading (the row holds only the day: no text).
+    case 'morning_summary': return 'Morning summary'
+    case 'weekly_digest': return 'Weekly digest'
     default: return 'Notification'
   }
 }
 
 /** The second line: the thing's name, else what to do. */
 export function noticeDetail(n: NoticeFacts): string {
+  switch (n.kind) {
+    case 'release_reminder': return n.due_on ? `Release date ${noticeDate(n.due_on)}` : 'Release date not known'
+    case 'supplement_due':
+      if (n.extra) return n.due_on ? `${n.extra} · dose of ${noticeDate(n.due_on)}` : n.extra
+      return n.due_on ? `Dose of ${noticeDate(n.due_on)} · take, skip or snooze it` : 'Take, skip or snooze it'
+    case 'weekly_report_ready': case 'weekly_report_failed':
+      return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
+    case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
+    // The title says it all (its name and count): no second line.
+    case 'wish_period_start': return ''
+    // The push's first line as it was sent (its delivery record); none before the record was kept.
+    case 'morning_summary': case 'weekly_digest': return n.extra ?? ''
+    default: break
+  }
   if (n.subject) return n.subject
   switch (n.kind) {
     case 'shop_bought_draft': return 'The thing is not on the list any more'
@@ -409,51 +455,89 @@ export function noticeDetail(n: NoticeFacts): string {
   }
 }
 
-/** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind'>): string {
+/** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
+ *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD) and the weekly report's uuid. */
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>): string {
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
     case 'follow_new_title': case 'follow_trailer': return '/media?view=lists'
+    case 'release_reminder': return '/media'
+    case 'supplement_due': return n.due_on && NOTICE_DAY.test(n.due_on) ? `/recipes?dose=due&day=${n.due_on}` : '/recipes'
+    case 'weekly_report_ready': return n.link_id && NOTICE_UUID.test(n.link_id) ? `/home?report=${n.link_id.toLowerCase()}` : '/home'
+    case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
+    case 'ai_rolled_back': return '/developer?tab=ai&view=learned&mem=tuning'
+    case 'wish_period_start': return '/wishes'
+    case 'morning_summary': return '/home'
+    case 'weekly_digest': return '/notifications'
     default: return '/settings?tab=subscriptions'
   }
 }
 
-/** One push for the notices a run claimed (now, or the weekly digest); null when there are none. */
+/** An address with the notices a push carries (`notice=<id>` for one, `notices=<id>,…` for several, at most 50): opening
+ *  the push reads them (the app checks each as a uuid again). An id that is not a uuid is left out. */
+export function withNoticeIds(address: string, ids: readonly (string | null | undefined)[]): string {
+  const ok = ids.filter((x): x is string => !!x && NOTICE_UUID.test(x)).slice(0, 50).map(x => x.toLowerCase())
+  if (!ok.length) return address
+  return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
+}
+
+/** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
+ *  are none. Its words are also the delivery record of a digest (noticePushLines). */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${noticeRoute(n)}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
   }
-  const lines = items.slice(0, 4).map(n => (n.subject ? `${noticeTitle(n, today)}: ${n.subject}` : noticeTitle(n, today)))
-  const more = items.length > 4 ? ` · +${items.length - 4} more` : ''
+  const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
-    body: `${lines.join(' · ')}${more}`,
-    url: '#/notifications',
+    body: lines.join(' · '),
+    url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
     tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
   }
+}
+
+/** A combined push's lines: the first four notices, then how many more. */
+export function noticePushLines(items: readonly NoticeFacts[], today: string): string[] {
+  const lines = items.slice(0, 4).map(n => noticeLine(n, today))
+  return items.length > 4 ? [...lines, `+${items.length - 4} more`] : lines
+}
+
+/** A notice as one line of a digest: its title, and the thing's name when the title doesn't carry it already. */
+export function noticeLine(n: NoticeFacts, today: string): string {
+  const title = noticeTitle(n, today)
+  return n.subject && !title.includes(n.subject) ? `${title}: ${n.subject}` : title
 }
 
 /** The most of a thing's name a push shows (the bell shows up to 300). */
 export const NOTICE_PUSH_SUBJECT_MAX = 60
 
-/** A thing's name as a push may carry it (guardian, 26.11.2026): printable characters only — no control, format or
- *  bidi characters, no line breaks —, spaces folded, at most NOTICE_PUSH_SUBJECT_MAX characters; null when nothing is left. */
-export function noticePushSubject(s: string | null): string | null {
+/** Text as a push may carry it (guardian, 26.11.2026): printable characters only — no control, format or bidi
+ *  characters, no line breaks —, spaces folded, at most `max` characters; null when nothing is left. Everything a
+ *  browser or a person wrote passes here before it reaches the lock screen (or a delivery record). */
+export function noticePlain(s: string | null | undefined, max: number): string | null {
   if (!s) return null
   // Line breaks and tabs become a space first; every other control, format (bidi) or private character goes.
   const t = s.replace(/[\t\n\v\f\r\u0085\p{Zl}\p{Zp}]/gu, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, '').replace(/\s+/g, ' ').trim()
   if (!t) return null
   const chars = [...t]
-  return chars.length > NOTICE_PUSH_SUBJECT_MAX ? `${chars.slice(0, NOTICE_PUSH_SUBJECT_MAX - 1).join('').trimEnd()}…` : t
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : t
 }
 
-/** The morning push's one line for the notices sent to the morning ('' when none). */
+/** A thing's name as a push may carry it: noticePlain, at most NOTICE_PUSH_SUBJECT_MAX characters. */
+export function noticePushSubject(s: string | null): string | null {
+  return noticePlain(s, NOTICE_PUSH_SUBJECT_MAX)
+}
+
+/** The morning push's one line for the notices sent to the morning ('' when none): the first two titles, a title that
+ *  repeats counted once ("Wish period starts today (3)"), then how many more. */
 export function noticeMorningLine(items: readonly NoticeFacts[], today: string): string {
   if (items.length === 0) return ''
-  const first = items.slice(0, 2).map(n => noticeTitle(n, today)).join(', ')
-  return ` · 🔔 ${first}${items.length > 2 ? ` +${items.length - 2}` : ''}`
+  const counts = new Map<string, number>()
+  for (const n of items) { const t = noticeTitle(n, today); counts.set(t, (counts.get(t) ?? 0) + 1) }
+  const titles = [...counts].map(([t, c]) => (c > 1 ? `${t} (${c})` : t))
+  return ` · 🔔 ${titles.slice(0, 2).join(', ')}${titles.length > 2 ? ` +${titles.length - 2}` : ''}`
 }
 // </notification-text>
 
@@ -469,6 +553,7 @@ async function claimNotices(userId: string, channel: NoticePush, stamp: string):
   return ((data ?? []) as AnyRecord[]).map(r => ({
     id: String(r.id), kind: r.kind as NoticeKind, service: (r.service ?? null) as NoticeService | null,
     due_on: typeof r.due_on === 'string' ? r.due_on : null, subject: noticePushSubject(typeof r.subject === 'string' ? r.subject : null),
+    link_id: typeof r.link_id === 'string' ? r.link_id : null, extra: noticePushSubject(typeof r.extra === 'string' ? r.extra : null),
   }))
 }
 
@@ -480,12 +565,28 @@ async function unclaimNotices(userId: string, items: ClaimedNotice[], stamp: str
   if (error) console.error(`push-send: notifications_unclaim failed (${error.code ?? 'error'})`)
 }
 
-/** The push_now notices (or the weekly digest) as ONE push. */
+/** Records a push that is itself the delivery (the morning push, Monday's digest) as its notice, with what it says
+ *  (217: one a day, written read, its words in notification_deliveries — every word already through noticePlain).
+ *  Best effort: the push still goes when the record fails. */
+async function recordDelivery(userId: string, kind: 'morning_summary' | 'weekly_digest', title: string, lines: readonly string[],
+  notices: readonly string[], stamp: string): Promise<void> {
+  const { error } = await supabase.rpc('notify_delivery', {
+    p_user: userId, p_kind: kind, p_title: noticePlain(title, 120) ?? 'Notification',
+    p_lines: lines.map(l => noticePlain(l, 300)).filter((l): l is string => !!l).slice(0, 12), p_notices: notices.slice(0, 50), p_now: stamp,
+  })
+  if (error) console.error(`push-send: notify_delivery failed (${error.code ?? 'error'})`)
+}
+
+/** The push_now notices (or the weekly digest) as ONE push (212: several Now notices are one "🔔 3 notifications" push;
+ *  the claim takes at most 50). The digest is recorded as its own notice first. Its address carries the ids, so opening
+ *  it reads them. No device took it: the stamps go back. */
 async function sendNotices(userId: string, digest: 'now' | 'weekly'): Promise<{ sent: number; notices: number }> {
   const stamp = new Date().toISOString()
   const items = await claimNotices(userId, digest === 'weekly' ? 'push_weekly' : 'push_now', stamp)
-  const msg = noticePush(items, digest, osloToday())
+  const today = osloToday()
+  const msg = noticePush(items, digest, today)
   if (!msg) return { sent: 0, notices: 0 }
+  if (digest === 'weekly') await recordDelivery(userId, 'weekly_digest', msg.title, noticePushLines(items, today), items.map(n => n.id), stamp)
   let res = { sent: 0, pruned: 0, devices: 0 }
   try {
     res = await sendToAll(userId, msg)
@@ -495,44 +596,13 @@ async function sendNotices(userId: string, digest: 'now' | 'weekly'): Promise<{ 
   return { sent: res.sent, notices: items.length }
 }
 
-// ── Release reminders (migration 122) ──────────────────────────────────────
-// Hand-mirrored from src/features/media/reminders/reminderRules.ts (Deno can't
-// import it; scripts/verify-media-reminders.cjs checks that file) — change both.
-const daysUntil = (today: string, release: string) =>
-  Math.round((Date.parse(`${release}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
-function dueReminder(r: AnyRecord, today: string): { daysLeft: number; marks: number[] } | null {
-  const left = daysUntil(today, String(r.release_date))
-  if (left < 0) return null
-  const offsets = (r.offsets ?? []) as number[], sent = (r.sent_offsets ?? []) as number[]
-  const passed = offsets.filter(o => left <= o && !sent.includes(o))
-  return passed.length ? { daysLeft: left, marks: passed } : null
-}
-const ddmmyyyy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`
-function reminderText(title: string, daysLeft: number, release: string): { title: string; body: string } {
-  if (daysLeft <= 0) return { title: `🎬 ${title} is out today`, body: `Released ${ddmmyyyy(release)}` }
-  const weeks = Math.round(daysLeft / 7)
-  const when = daysLeft === 1 ? 'tomorrow' : daysLeft >= 28 ? 'in about a month' : daysLeft >= 7 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : `in ${daysLeft} days`
-  return { title: `🎬 ${title} comes out ${when}`, body: `Release date ${ddmmyyyy(release)}` }
-}
-
-/** One push per title due today; marks what was sent so nothing repeats. Missing table → nothing. */
-async function sendReleaseReminders(userId: string): Promise<number> {
-  const today = todayUTC()
-  const { data } = await supabase.from('media_release_reminders')
-    .select('id, media_type, tmdb_id, title, release_date, offsets, sent_offsets')
-    .eq('user_id', userId).gte('release_date', today).lte('release_date', dateFromTodayUTC(31)).limit(200)
-  let n = 0
-  for (const r of (data ?? []) as AnyRecord[]) {
-    const due = dueReminder(r, today)
-    if (!due) continue
-    const msg = reminderText(String(r.title), due.daysLeft, String(r.release_date))
-    const res = await sendToAll(userId, { ...msg, url: '#/media' })
-    if (!res.sent) continue
-    n++
-    await supabase.from('media_release_reminders')
-      .update({ sent_offsets: [...new Set([...((r.sent_offsets ?? []) as number[]), ...due.marks])] }).eq('id', r.id)
-  }
-  return n
+// ── Release reminders (122 → 217) ──────────────────────────────────────────
+/** Due release reminders become release_reminder notices (217: the database keeps the rule and marks sent_offsets);
+ *  their channel delivers them. Missing function (before 217) → none. */
+async function makeReleaseNotices(userId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('notifications_release_due', { p_user: userId, p_now: new Date().toISOString() })
+  if (error) { console.error(`push-send: notifications_release_due failed (${error.code ?? 'error'})`); return 0 }
+  return typeof data === 'number' ? data : 0
 }
 
 // Only devices still signed in get the brief (security audit 10.10.2026): a
@@ -601,28 +671,17 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405)
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return json({ ok: false, error: 'VAPID keys not configured' }, 503)
 
-  // ── Auth: cron secret (single user) OR a browser JWT ──
+  // ── Auth: the cron secret only (every caller is a timer or the server; a push is a notice row first, 217) ──
   const cronSecret = Deno.env.get('PUSH_CRON_SECRET')
   const given = req.headers.get('x-cron-secret')
-  let userId: string | null = null
   const viaCron = !!cronSecret && await sameSecret(given ?? '', cronSecret)
-  if (viaCron) {
-    userId = Deno.env.get('HEVY_USER_ID') ?? null
-  } else {
-    const authHeader = req.headers.get('authorization')
-    if (authHeader) {
-      const { data } = await supabase.auth.getUser(authHeader.replace('Bearer ', ''))
-      userId = data?.user?.id ?? null
-      if (userId && !(await isAppUser(userId))) return json({ ok: false, error: 'forbidden' }, 403)
-    }
-  }
+  const userId = viaCron ? Deno.env.get('HEVY_USER_ID') ?? null : null
   if (!userId) return json({ ok: false, error: 'Unauthorized' }, 401)
 
   const body = await req.json().catch(() => ({})) as AnyRecord
 
   // The supplement reminder job (only the cron: a run stamps what it reminds of).
   if (body.trigger === 'supplements') {
-    if (!viaCron) return json({ ok: false, error: 'forbidden' }, 403)
     try {
       return json({ ok: true, ...(await sendSupplementReminders(userId)) })
     } catch (e) {
@@ -632,7 +691,6 @@ Deno.serve(async (req) => {
 
   // The notifications jobs (only the cron: a run stamps what it pushes).
   if (body.trigger === 'notifications') {
-    if (!viaCron) return json({ ok: false, error: 'forbidden' }, 403)
     try {
       return json({ ok: true, ...(await sendNotices(userId, body.digest === 'weekly' ? 'weekly' : 'now')) })
     } catch (e) {
@@ -640,22 +698,34 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Nothing else is sent: no title, body or address is ever taken from a request (217).
+  if (body.trigger !== 'morning') return json({ ok: false, error: 'unknown trigger' }, 400)
+
+  // Due release reminders become notices first, so this run can carry them (Morning) or push them at once (Now).
+  const releases = await makeReleaseNotices(userId).catch(() => 0)
   // The morning push carries the push_morning notifications as one line (claimed here, put back if no device took it).
   const morningStamp = new Date().toISOString()
-  const morningNotices = body.trigger === 'morning' && viaCron ? await claimNotices(userId, 'push_morning', morningStamp) : []
+  const morningNotices = await claimNotices(userId, 'push_morning', morningStamp)
 
   // url is scope-relative — the service worker prepends registration.scope
   // (…/Project_Daily/), so the hash route resolves under the PWA base.
-  const payload = body.trigger === 'morning'
-    ? { ...(await buildMorning(userId, noticeMorningLine(morningNotices, osloToday()))), url: '#/home' }
-    : { title: String(body.title ?? 'Lasci\'s Board'), body: String(body.body ?? ''), url: String(body.url ?? '#/home') }
+  const morning = await buildMorning(userId, noticeMorningLine(morningNotices, osloToday()))
+  // Nothing to say (every line switched off, no Morning notice): no blank "Good morning", no record. Now still goes.
+  if (morning.lines.length === 0) {
+    const now = await sendNotices(userId, 'now').catch(() => ({ sent: 0, notices: 0 }))
+    return json({ ok: true, sent: 0, morning: 'empty', releases, now })
+  }
+  // Opening it reads the Morning notices it carried (their ids in the address, checked again by the app).
+  const payload = { title: morning.title, body: morning.lines.join(' · '), url: `#${withNoticeIds('/home', morningNotices.map(n => n.id))}` }
+  // The morning push is itself a notice (217): recorded with its words before it goes, so the center keeps every morning's.
+  await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, morningNotices.map(n => n.id), morningStamp)
 
   try {
     const res = await sendToAll(userId, payload)
     if (res.sent === 0 && res.devices > 0) await unclaimNotices(userId, morningNotices, morningStamp)
-    // The morning run also delivers release reminders — each its own notification.
-    const reminders = body.trigger === 'morning' ? await sendReleaseReminders(userId).catch(() => 0) : 0
-    return json({ ok: true, ...res, reminders })
+    // The Now notices waiting (a release reminder made above among them) go out with the morning, each run's one push.
+    const now = await sendNotices(userId, 'now').catch(() => ({ sent: 0, notices: 0 }))
+    return json({ ok: true, ...res, releases, now })
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500)
   }

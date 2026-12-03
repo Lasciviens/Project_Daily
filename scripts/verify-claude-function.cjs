@@ -287,6 +287,11 @@ function fakeCreateClient(world) {
         if (name === 'ai_source_note') { (world.sourceNotes ??= []).push(structuredClone(args)); return { data: null, error: null } }
         if (name === 'ai_suggest_patterns') return world.patternsError ? { data: null, error: { code: '57014', message: 'boom' } } : { data: structuredClone(world.patterns), error: null }
         if (name === 'ai_suggestion_add') { world.added.push(structuredClone(args)); return { data: world.addAnswer, error: null } }
+        // 217: telling the owner is a notice the database writes from codes (the report's id, a job), then a nudge to push-send.
+        if (name === 'notify_weekly_report' || name === 'notify_ai_rolled_back') {
+          (world.notices ??= []).push({ name, args: structuredClone(args), report: name === 'notify_weekly_report' ? structuredClone((world.tables?.ai_reports ?? []).find(r => r.id === args.p_report) ?? null) : null })
+          return { data: crypto.randomUUID(), error: null }
+        }
         if (name !== 'ai_reserve') throw new Error(`unexpected admin rpc ${name}`)
         world.reserves.push(structuredClone(args))
         world.events.push('reserve')
@@ -2028,7 +2033,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     const r0 = reportsOf(mk)[0], c0 = mk.world.calls[0]
     check(`${label} when the batch is made: the report is failed with a plain sentence, the ledger row is closed as an error, and ${billed ? 'it keeps the worst case (it may have been billed)' : 'it costs nothing (Anthropic refused it)'}; a push is owed but not sent at 05:00`, mk.json?.ok === false && r0.status === 'failed' && r0.batch_id === null && r0.push_due === true && net.state.pushes.length === 0 && c0.outcome === 'error' && c0.stop_reason === 'batch_not_queued' && (billed ? near(c0.cost_usd, mk.world.reserves[0].p_worst_cost) : c0.cost_usd === 0) && !leaks(everything(mk)).length, [mk.json, c0 && [c0.outcome, c0.cost_usd]])
     await go(null, { request: schedReq({ action: 'report_check' }), world: mk.world, network: net, at: MAKE_AT + 4 * 3600_000 })
-    check(`${label}: the check from 07:00 sends the failure push once ("could not be made", fixed words), and a later check sends none`, net.state.pushes.length === 1 && /could not be made/.test(net.state.pushes[0].body.body) && typeof r0.pushed_at === 'string' && (await go(null, { request: schedReq({ action: 'report_check' }), world: mk.world, network: net, at: MAKE_AT + 6 * 3600_000 }), net.state.pushes.length === 1))
+    check(`${label}: the check from 07:00 writes the failure notice once (217: the report's id only — the database reads it failed) and nudges push-send to deliver it, and a later check does neither`, (mk.world.notices ?? []).length === 1 && mk.world.notices[0].name === 'notify_weekly_report' && mk.world.notices[0].args.p_report === r0.id && mk.world.notices[0].report?.status === 'failed' && net.state.pushes.length === 1 && same(net.state.pushes[0].body, { trigger: 'notifications' }) && typeof r0.pushed_at === 'string' && (await go(null, { request: schedReq({ action: 'report_check' }), world: mk.world, network: net, at: MAKE_AT + 6 * 3600_000 }), net.state.pushes.length === 1 && mk.world.notices.length === 1))
   }
   const WED = Date.parse('2026-11-18T10:00:00Z'), TUE = Date.parse('2026-11-24T10:00:00Z')
   const realReady = (week = '2026-11-09', over = {}) => ({ id: crypto.randomUUID(), user_id: OWNER, week_start: week, made_by: 'schedule', status: 'ready', failure: null, content: '**Training**\nReal report.', facts: {}, batch_id: 'msgbatch_old', call_id: crypto.randomUUID(), claimed_at: null, created_at: '2026-11-16T04:00:00.000Z', ready_at: '2026-11-16T04:40:00.000Z', pushed_at: '2026-11-16T06:00:00.000Z', push_due: true, ...over })
@@ -2093,7 +2098,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   const realLive = ck.fn.costOf({ inputTokens: 900, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, outputTokens: 400, thinkingTokens: 0 }, 'claude-haiku-5-5', 'live').costUsd
   const realBatch = ck.fn.costOf({ inputTokens: 900, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, outputTokens: 400, thinkingTokens: 0 }, 'claude-haiku-5-5', 'batch').costUsd
   check('the ledger row is corrected to the real cost at the BATCH price (half of the live price), with the real tokens, outcome ok, mode batch, the served model; the worst case is gone', led.outcome === 'ok' && near(led.cost_usd, realBatch) && near(realBatch * 2, realLive) && led.cost_usd < q.reserved && led.input_tokens === 900 && led.output_tokens === 400 && led.served_model === 'claude-haiku-5-5' && led.mode === 'batch' && led.response?.text === REPORT, [led.cost_usd, realBatch, q.reserved])
-  check('exactly one push, through push-send with the shared secret in x-cron-secret, only fixed words and the link to the report; none of the model\'s text', q.net.state.pushes.length === 1 && q.net.state.pushes[0].headers['x-cron-secret'] === PUSH && same(Object.keys(q.net.state.pushes[0].body).sort(), ['body', 'title', 'url']) && q.net.state.pushes[0].body.title === 'Weekly report' && q.net.state.pushes[0].body.body === 'Your report for 16.11.2026 – 22.11.2026 is ready.' && q.net.state.pushes[0].body.url === `#/home?report=${q.id}` && !JSON.stringify(q.net.state.pushes).includes('Three sessions') && typeof done.pushed_at === 'string', q.net.state.pushes)
+  check('exactly one notice (217: a row first — the database writes it from the report\'s id alone; its words and address are the app\'s registry) and one nudge to push-send with the shared secret in x-cron-secret and only { trigger: notifications }; none of the model\'s text', (q.world.notices ?? []).length === 1 && q.world.notices[0].name === 'notify_weekly_report' && same(q.world.notices[0].args, { p_user: OWNER, p_report: q.id }) && q.world.notices[0].report?.status === 'ready' && q.net.state.pushes.length === 1 && q.net.state.pushes[0].headers['x-cron-secret'] === PUSH && same(q.net.state.pushes[0].body, { trigger: 'notifications' }) && !JSON.stringify([q.net.state.pushes, q.world.notices.map(n => n.args)]).includes('Three sessions') && typeof done.pushed_at === 'string', [q.world.notices, q.net.state.pushes])
   ck = await checkAt(q, MAKE_AT + 7200_000)
   check('a later check finds nothing queued: no request, no second push', ck.json?.checked === 0 && q.net.state.pushes.length === 1 && q.net.state.resultsRead === 1)
   // Two checks at once: one owns the report.
@@ -2118,7 +2123,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     q = await queuedWorld(); q.net.state.status = 'ended'; q.net.state.lines = (id) => [{ custom_id: id, result: { type, ...extra } }]
     ck = await checkAt(q)
     const r1 = q.world.tables.ai_reports[0], l1 = q.world.calls[0]
-    check(`a batch request that ${type}: the report is failed with a plain sentence, the ledger keeps the worst case (outcome error, stop reason batch_${type}), one failure push, and no second push on a later check`, ck.json?.failed === 1 && r1.status === 'failed' && word.test(r1.failure) && l1.outcome === 'error' && l1.stop_reason === `batch_${type}` && near(l1.cost_usd, q.reserved) && q.net.state.pushes.length === 1 && /could not be made/.test(q.net.state.pushes[0].body.body) && !leaks(everything(ck)).length && !JSON.stringify(q.world.tables.ai_reports).includes('LEAKY'), [ck.json, r1, l1 && [l1.outcome, l1.cost_usd]])
+    check(`a batch request that ${type}: the report is failed with a plain sentence, the ledger keeps the worst case (outcome error, stop reason batch_${type}), one failure notice (the report's id; the database reads it failed) and its nudge, and no second on a later check`, ck.json?.failed === 1 && r1.status === 'failed' && word.test(r1.failure) && l1.outcome === 'error' && l1.stop_reason === `batch_${type}` && near(l1.cost_usd, q.reserved) && q.net.state.pushes.length === 1 && (q.world.notices ?? []).length === 1 && q.world.notices[0].report?.status === 'failed' && !leaks(everything(ck)).length && !JSON.stringify(q.world.tables.ai_reports).includes('LEAKY'), [ck.json, r1, l1 && [l1.outcome, l1.cost_usd]])
     await checkAt(q, MAKE_AT + 7200_000)
     check(`…${type}: nothing more happens later (no second push, no second read)`, q.net.state.pushes.length === 1 && q.net.state.resultsRead === 1)
   }
@@ -2168,7 +2173,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   ck = await checkAt(q, Date.parse('2026-11-23T05:59:00Z'))
   check('…a check at 06:59 Oslo still sends nothing (and calls nobody: no queued report)', ck.json?.pushed === 0 && q.net.state.pushes.length === 0 && q.net.state.resultsRead === 1)
   ck = await checkAt(q, Date.parse('2026-11-23T06:00:00Z'))
-  check('…the first check at 07:00 Oslo sends the push once, stamps it, and says how many went', ck.json?.pushed === 1 && q.net.state.pushes.length === 1 && q.net.state.pushes[0].body.url === `#/home?report=${held.id}` && typeof held.pushed_at === 'string', [ck.json, q.net.state.pushes])
+  check('…the first check at 07:00 Oslo writes the notice once (the report\'s id), nudges push-send, stamps it, and says how many went', ck.json?.pushed === 1 && q.net.state.pushes.length === 1 && (q.world.notices ?? []).length === 1 && q.world.notices[0].args.p_report === held.id && typeof held.pushed_at === 'string', [ck.json, q.net.state.pushes])
   await checkAt(q, Date.parse('2026-11-23T08:00:00Z'))
   check('…and no later check sends it again', q.net.state.pushes.length === 1)
   q = endedWith(await queuedWorld())
@@ -2230,7 +2235,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     const own = endedWith(await queuedWorld())
     ck = await checkAt(own, Date.parse('2026-11-23T08:00:00Z'))
     check('…while the owner\'s own real report is pushed (the difference is only the account)', ck.json?.ready === 1 && own.net.state.pushes.length === 1)
-    check('main.ts gives the run a push sender only when the verified account is HEVY_USER_ID', /push: userId === Deno\.env\.get\('HEVY_USER_ID'\) \? sendPush : null/.test(parts['main.ts']))
+    check('main.ts gives the run a way to tell the owner only when the verified account is HEVY_USER_ID (a notice row first, 217: notify_weekly_report / notify_ai_rolled_back, then push-send with only { trigger: notifications })', /push: userId === Deno\.env\.get\('HEVY_USER_ID'\) \? \(message: PushMessage\) => tellOwner\(adminDb, userId, message\) : null/.test(parts['main.ts']) && /rpc\('notify_weekly_report', \{ p_user: userId, p_report: message\.report \}\)/.test(parts['main.ts']) && /rpc\('notify_ai_rolled_back', \{ p_user: userId, p_job: message\.job \}\)/.test(parts['main.ts']) && /body: JSON\.stringify\(\{ trigger: 'notifications' \}\)/.test(parts['main.ts']) && !/title:/.test(parts['main.ts'].slice(parts['main.ts'].indexOf('async function tellOwner'), parts['main.ts'].indexOf('const ALLOWED_ORIGINS'))))
   }
 
   section('17 · the weekly report: pins, English, files')
@@ -3243,7 +3248,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     const s = await go({ action: 'learn_save', call_id: callId, saved: { title: 'Oatmeal', calories: '420' } }, { world: tw, network: batchNet() })
     const jl = s.world.tables.ai_job_learning[0]
     check('the 20th watched save, 6 of 20 corrected against a 10 % baseline: rolled back by itself to the earlier setup, and said why', s.json?.tripwire === 'roll_back' && jl.example_strategy === 'mmr' && jl.previous_strategy === 'knn' && jl.tripwire_left === 0 && /Rolled back by itself/.test(jl.last_event), [s.json, jl])
-    check('…and the owner is told (a push with fixed words built by code)', s.net.state.pushes.length === 1 && /AI learning rolled back/.test(s.net.state.pushes[0].body.title) && !/oatmeal|420/i.test(JSON.stringify(s.net.state.pushes[0].body)))
+    check('…and the owner is told (217: a notice from the job\'s code alone, then a nudge to push-send; none of the owner\'s text)', (s.world.notices ?? []).length === 1 && s.world.notices[0].name === 'notify_ai_rolled_back' && same(s.world.notices[0].args, { p_user: OWNER, p_job: 'quick_guess' }) && s.net.state.pushes.length === 1 && same(s.net.state.pushes[0].body, { trigger: 'notifications' }) && !/oatmeal|420/i.test(JSON.stringify([s.net.state.pushes, s.world.notices])))
   }
 
   console.log(`\n${ok} passed, ${bad} failed`)

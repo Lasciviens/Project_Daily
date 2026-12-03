@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Verification — notifications (migration 212, docs/features/notifications.md), the app's side: the registry's words
+/* Verification — notifications (migrations 212, 217, docs/features/notifications.md), the app's side — every push is a
+ * notification row first (217: only push-send signs a Web Push, and only from rows): the registry's words
  * and addresses (notificationKinds.ts, copied verbatim into push-send), the check every row passes before it shows
  * (notificationsApi.noticeFromRow), the Claude key's end day (keyExpiry.ts, the same days verify-db-notifications
  * checks in SQL), the producers in the sync functions, push-send's notifications path, and one shared list for the
@@ -45,9 +46,18 @@ check('PlayStation refusing its sign-in says what to do and where (owner, 27.11.
 check('the second line: the thing\'s name, else what to do', [K.noticeDetail(f('follow_new_title', { subject: 'Dune' })), K.noticeDetail(f('sign_in_failed', { service: 'trakt' })),
   K.noticeDetail(f('claude_key_expiring', { due_on: '2026-12-03' }))],
   ['Dune', 'Connect it again in Settings → Subscriptions', 'Ends 03.12.2026 · make a new key in the Anthropic Console'])
-check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => K.noticeRoute({ kind: k.kind })),
-  ['/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/shop', '/media?view=lists', '/media?view=lists'])
-check('noticeRoute reads only the kind', /export function noticeRoute\(n: Pick<NoticeFacts, 'kind'>\)/.test(read('src/features/notifications/notificationKinds.ts')), true)
+const REPORT = '33333333-3333-4333-8333-333333333333'
+check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => [k.kind, K.noticeRoute({ kind: k.kind, due_on: '2026-12-02', link_id: REPORT })]),
+  [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
+    ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
+    ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
+    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'], ['morning_summary', '/home'],
+    ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
+check('noticeRoute reads only the kind, a day and the report\'s uuid — each checked again: anything else falls back to the fixed page',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+    K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
+    K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
+  [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
 const one = K.noticePush([f('sign_in_failed', { service: 'strava' })], 'now', today)
 check('one notice: its own push, to its own page', one, { title: '🔔 Strava needs you to sign in again', body: 'Connect it again in Settings → Subscriptions', url: '#/settings?tab=subscriptions', tag: 'notifications' })
 const many = K.noticePush([f('follow_new_title', { subject: 'A' }), f('follow_trailer', { subject: 'B' }), f('sign_in_failed', { service: 'google' }),
@@ -72,6 +82,15 @@ check('an unknown kind, a service outside the list, a link without an id, a wron
     A.noticeFromRow({ ...row, due_on: '10.12.2026' }), A.noticeFromRow({ ...row, link_kind: 'url' })], [null, null, null, null, null])
 check('a long name is cut, a TMDB id must be a whole number', [A.noticeFromRow({ ...row, subject: 'x'.repeat(500) })?.subject.length, A.noticeFromRow({ ...row, subject_tmdb: '1;drop' })?.subject_tmdb],
   [300, null])
+check('217: a poster is a TMDB path only (a URL, a scheme, a parent step or a query are left out); the media type is movie or tv',
+  [A.noticeFromRow({ ...row, subject_poster: '/abc_D-1.jpg', subject_media: 'tv' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: 'https://evil.example/a.jpg' })?.subject_poster,
+    A.noticeFromRow({ ...row, subject_poster: '//evil.example/a.jpg' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: '/../a.jpg' })?.subject_poster,
+    A.noticeFromRow({ ...row, subject_poster: '/a.jpg?x=1' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: 'javascript:alert(1)' })?.subject_poster,
+    A.noticeFromRow({ ...row, subject_media: 'tv' })?.subject_media, A.noticeFromRow({ ...row, subject_media: 'game' })?.subject_media],
+  ['/abc_D-1.jpg', null, null, null, null, null, 'tv', null])
+check('217: the new link kinds show; an unknown one is left out',
+  [A.noticeFromRow({ ...row, kind: 'release_reminder', link_kind: 'media_release_reminder', due_on: '2026-12-03' })?.link_kind, A.noticeFromRow({ ...row, kind: 'weekly_report_ready', link_kind: 'ai_report', due_on: '2026-11-16' })?.link_kind,
+    A.noticeFromRow({ ...row, link_kind: 'push_url' })], ['media_release_reminder', 'ai_report', null])
 
 console.log('the Claude key\'s end day (the same days as the SQL scenarios)')
 check('31.01 + 1 month, + 90 days, a leap February', [E.keyEndDay('2026-01-31', 1, 'months'), E.keyEndDay('2026-01-31', 90, 'days'), E.keyEndDay('2028-01-31', 1, 'months'), E.keyEndDay('2026-11-01', 40, 'days')],
@@ -103,32 +122,123 @@ console.log('push-send')
 const block = s => (s.match(/\/\/ <notification-text>\n([\s\S]*?)\/\/ <\/notification-text>/) || [])[1]
 const pushSend = read('supabase/functions/push-send/index.ts')
 check('push-send carries notificationKinds.ts\'s block verbatim', !!block(pushSend) && block(pushSend) === block(read('src/features/notifications/notificationKinds.ts')), true)
-check('the notifications path is the cron\'s only, claims, sends one push, puts the stamps back when no device took it',
-  [/body\.trigger === 'notifications'\) \{\n\s+if \(!viaCron\) return json\(\{ ok: false, error: 'forbidden' \}, 403\)/.test(pushSend), /rpc\('notifications_claim'/.test(pushSend),
+check('the notifications path is the cron\'s only (the whole function is: no browser path), claims, sends one push per run (212: several Now notices are one push, as the digest is), puts the stamps back when no device took it',
+  [/const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null\n\s+if \(!userId\) return json\(\{ ok: false, error: 'Unauthorized' \}, 401\)/.test(pushSend) && !/auth\.getUser\(/.test(pushSend), /rpc\('notifications_claim'/.test(pushSend),
     /res = await sendToAll\(userId, msg\)/.test(pushSend), /if \(res\.sent === 0 && res\.devices > 0\) await unclaimNotices\(userId, items, stamp\)/.test(pushSend)], [true, true, true, true])
 check('push-send cuts every name a push carries (the claim\'s subject goes through noticePushSubject)',
   /subject: noticePushSubject\(typeof r\.subject === 'string' \? r\.subject : null\)/.test(pushSend) && !/r\.subject\.slice\(/.test(pushSend), true)
-check('the morning push carries the morning notices as one line (claimed only on the cron\'s run)',
-  [/body\.trigger === 'morning' && viaCron \? await claimNotices\(userId, 'push_morning', morningStamp\)/.test(pushSend), /buildMorning\(userId, noticeMorningLine\(morningNotices, osloToday\(\)\)\)/.test(pushSend),
-    /\$\{suppLine\}\$\{noticeLine\}/.test(pushSend)], [true, true, true])
+check('the morning push: release reminders become notices first, carries the morning notices as one line, then sends the Now ones',
+  [/const releases = await makeReleaseNotices\(userId\)/.test(pushSend), /const morningNotices = await claimNotices\(userId, 'push_morning', morningStamp\)/.test(pushSend),
+    /buildMorning\(userId, noticeMorningLine\(morningNotices, osloToday\(\)\)\)/.test(pushSend), /const notices = noticeLine\.replace\(\/\^ · \/, ''\)\n\s+if \(notices\) lines\.push\(notices\)/.test(pushSend),
+    pushSend.indexOf('makeReleaseNotices(userId)') < pushSend.indexOf("claimNotices(userId, 'push_morning'") && pushSend.indexOf("claimNotices(userId, 'push_morning'") < pushSend.indexOf("sendNotices(userId, 'now')")],
+  [true, true, true, true, true])
 
 console.log('one list, every way in')
 const list = read('src/features/notifications/components/NotificationList.tsx')
 check('the bell\'s drop-down, the page and Shop → Needs a look render the one NotificationList (Shop: its kinds, unread)',
   [/<NotificationList mode="dropdown"/.test(read('src/features/notifications/components/NotificationBell.tsx')), /<NotificationList mode="page"/.test(read('src/features/notifications/pages/NotificationsPage.tsx')),
     /<NotificationList mode="shop" onDone=\{onClose\} \/>/.test(read('src/features/shop/components/NeedsALookSheet.tsx')), /export function NotificationList\(/.test(list),
-    /fetchNotices\(\{ limit: SHOP_LIMIT, unreadOnly: true, kinds: SHOP_NOTICE_KINDS \}\)/.test(read('src/features/notifications/hooks/useNotifications.ts')),
+    /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(read('src/features/notifications/hooks/useNotifications.ts')),
     JSON.stringify(K.SHOP_NOTICE_KINDS), ['src/features/shop/api/noticesApi.ts', 'src/features/shop/hooks/useShopNotices.ts'].some(p => fs.existsSync(path.join(root, p)))],
   [true, true, true, true, true, '["shop_bought_draft"]', false])
 check('the bell sits next to the avatar in the top bar and the phone header',
   ['src/app/shell/AppTopBar.tsx', 'src/app/shell/MobileHeader.tsx'].map(p => /<NotificationBell look="(bar|header)" \/>\n\s+<SettingsMenu \/>/.test(read(p))), [true, true])
 check('/notifications is a page of the registry and a lazy page', [/path: '\/notifications'/.test(read('src/app/navigation.ts')), /NotificationsPage = lazyPage\(/.test(read('src/app/pages.ts')),
   /path="\/notifications"/.test(read('src/app/router.tsx'))], [true, true, true])
-check('the drop-down\'s See all sits in its header next to Read all; the page\'s and Shop\'s Read/Unread button shows the state (no dot there)',
-  [/\{!page && \(\n\s+<Link to="\/notifications"/.test(list), list.indexOf('Read all\n') < list.indexOf('to="/notifications"'), /const button = mode !== 'dropdown'/.test(list),
-    /\{unread && !button && /.test(list), !/CircleCheck/.test(list)], [true, true, true, true, true])
+check('the center (217): the tabs Unread | Archive, the type filter (the shared FieldSelect), Read all, See all and ⚙ in the drop-down\'s first line, day groups, More',
+  [/options=\{\[\n\s+\{ value: 'unread', label: <>Unread/.test(list), /\{ value: 'archive', label: 'Archive'/.test(list), /<FieldSelect label="Type"/.test(list),
+    /readAll\.mutate\(group === 'all' \? undefined : kindsOfGroup\(group\)\)/.test(list), /\{mode === 'dropdown' && \(\n[\s\S]*?<Link to="\/notifications"[\s\S]*?\{settings\}/.test(list),
+    /groupNoticesByDay\(rows,/.test(list), /<MoreNotices /.test(list), !/<select\b|ListboxOptions|ComboboxOptions/.test(list)], [true, true, true, true, true, true, true, true])
+check('every row: swipe to archive (touch, useSwipeAction — Reduce Motion respected there) and the same action as a button',
+  [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className="shrink-0" label=\{unread \? 'Archive: /.test(list) && /onClick=\{toggle\}/.test(list),
+    /const motion = useMotion\(\)/.test(read('src/shared/hooks/useSwipeAction.ts')), /e\.pointerType === 'mouse'\) return/.test(read('src/shared/hooks/useSwipeAction.ts'))], [true, true, true, true, true])
+check('a poster only from a checked TMDB path on TMDB\'s fixed host (never a URL from a row), each kind its icon and tone',
+  [/n\.subject_poster && NOTICE_POSTER\.test\(n\.subject_poster\)/.test(list), /posterUrl\(n\.subject_poster, 'w92'\)/.test(list), !/src=\{n\./.test(list),
+    K.NOTICE_KINDS.every(k => new RegExp(`\\b${k.kind}: <`).test(list)), K.NOTICE_KINDS.every(k => ['danger', 'warn', 'success', 'info', 'upcoming', 'highlight'].includes(k.tone))],
+  [true, true, true, true, true])
 check('a notice opens its thing by the kind\'s fixed way (a popup by id, else noticeRoute) — never an address from the row',
   [/navigate\(noticeRoute\(n\)\)/.test(list), !/href=\{n\./.test(list), !/navigate\(n\./.test(list)], [true, true, true])
+
+console.log('every push is a notification row first (owner, 03.12.2026)')
+const fnDir = path.join(root, 'supabase/functions')
+const fnSources = fs.readdirSync(fnDir).filter(d => fs.existsSync(path.join(fnDir, d, 'index.ts'))).map(d => [d, read(`supabase/functions/${d}/index.ts`)])
+check('only push-send signs a Web Push (web-push, sendNotification, VAPID): no other function sends one',
+  fnSources.filter(([, src]) => /web-push|sendNotification\(|setVapidDetails/.test(src)).map(([d]) => d), ['push-send'])
+const callers = fnSources.filter(([d, src]) => d !== 'push-send' && /functions\/v1\/push-send/.test(src))
+check('Now: several notices are one push per run (212\'s behaviour, unchanged); the weekly digest is recorded as its own notice with its words first',
+  [/const msg = noticePush\(items, digest, today\)/.test(pushSend), !/items\.map\(n => \(\{ items: \[n\]/.test(pushSend),
+    /if \(digest === 'weekly'\) await recordDelivery\(userId, 'weekly_digest', msg\.title, noticePushLines\(items, today\), items\.map\(n => n\.id\), stamp\)/.test(pushSend)], [true, true, true])
+check('the morning push is itself a notice, recorded with its title and lines before it goes (morning_summary)',
+  pushSend.indexOf("await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, morningNotices.map(n => n.id), morningStamp)") > 0
+    && pushSend.indexOf("await recordDelivery(userId, 'morning_summary'") < pushSend.indexOf('const res = await sendToAll(userId, payload)'), true)
+check('no blank morning push: with no line to say, no push and no record — the Now notices still go',
+  /if \(morning\.lines\.length === 0\) \{\n\s+const now = await sendNotices\(userId, 'now'\)/.test(pushSend)
+    && pushSend.indexOf('if (morning.lines.length === 0)') < pushSend.indexOf("await recordDelivery(userId, 'morning_summary'")
+    && pushSend.indexOf('if (morning.lines.length === 0)') < pushSend.indexOf('const res = await sendToAll(userId, payload)'), true)
+check('the morning push is English and its lines are the owner\'s choice (217: notification_morning_lines)',
+  [/title: '🌅 Good morning'/.test(pushSend), !/Günaydın/.test(pushSend), /from\('notification_morning_lines'\)/.test(pushSend), /if \(want\.tasks\)/.test(pushSend), /if \(want\.training\)/.test(pushSend), /if \(want\.supplements\)/.test(pushSend)],
+  [true, true, true, true, true, true])
+check('every text a browser wrote passes noticePlain before the lock screen: task, training and supplement titles, a dose\'s title and label (guardian G2)',
+  [/noticePlain\(String\(t\.title \?\? ''\), 40\)/.test(pushSend), /noticePlain\(next\.title, 60\)/.test(pushSend), /noticePlain\(String\(d\.title \?\? ''\), 40\)/.test(pushSend),
+    /title: noticePlain\(d\.title, 40\) \?\? 'A supplement', dose_label: noticePlain\(d\.dose_label, 30\) \?\? ''/.test(pushSend),
+    pushSend.indexOf('noticePlain(d.title, 40)') < pushSend.indexOf('const msg = supplementReminder(doses)')], [true, true, true, true, true])
+check('a push\'s address carries the notices it delivers (one: notice=<id>, several: notices=…), only uuids, at most 50',
+  [K.noticePush([f('sign_in_failed', { service: 'trakt', id: REPORT })], 'now', today).url, K.noticePush([f('sign_in_failed', { service: 'trakt', id: REPORT }), f('claude_key_rejected', { id: 'x;evil' })], 'now', today).url,
+    K.withNoticeIds('/home', []), K.withNoticeIds('/home', Array.from({ length: 60 }, () => REPORT)).split(',').length],
+  [`#/settings?tab=subscriptions&notice=${REPORT}`, `#/notifications?notice=${REPORT}`, '/home', 50])
+check('the morning summary and the weekly digest: no date in the title (the day heading says it), Home and the center; no channel to choose',
+  [K.noticeTitle(f('morning_summary', { due_on: '2026-12-03' }), today), K.noticeTitle(f('weekly_digest', { due_on: '2026-11-30' }), today),
+    K.noticeRoute({ kind: 'morning_summary' }), K.NOTICE_KINDS.filter(k => k.fixed).map(k => k.kind),
+    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NotificationSettings.tsx'))],
+  ['Morning summary', 'Weekly digest', '/home', ['morning_summary', 'weekly_digest'], true])
+check('a summary\'s second line is its push\'s first line (the delivery record); none when it was not kept',
+  [K.noticeDetail(f('morning_summary', { extra: '3 open tasks · Buy milk' })), K.noticeDetail(f('weekly_digest', {})), K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
+  ['3 open tasks · Buy milk', '', ''])
+check('a function that calls push-send sends only { trigger: notifications } (the notices are rows it wrote first)',
+  callers.map(([d, src]) => [d, [...src.matchAll(/functions\/v1\/push-send`, \{[\s\S]*?body: JSON\.stringify\(([^)]*)\)/g)].map(m => m[1])]),
+  [['claude', ["{ trigger: 'notifications' }"]]])
+const pushTriggers = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f))
+  .flatMap(f => [...read(`supabase/migrations/${f}`).matchAll(/functions\/v1\/push-send'[\s\S]*?body := jsonb_build_object\(([^;]*?)\)\n/g)].map(m => m[1].replace(/\s+/g, ' ')))
+check('the timers call push-send only with a trigger it delivers rows for (morning, supplements, notifications)',
+  [...new Set(pushTriggers)].sort(), ["'trigger', 'morning'", "'trigger', 'notifications'", "'trigger', 'notifications', 'digest', 'weekly'", "'trigger', 'supplements'"])
+check('push-send takes no title, body or address from a request; it sends only what it built from rows (three senders)',
+  [!/body\.(title|body|url)\b/.test(pushSend), (pushSend.match(/await sendToAll\(/g) || []).length, /if \(body\.trigger !== 'morning'\) return json\(\{ ok: false, error: 'unknown trigger' \}, 400\)/.test(pushSend),
+    /const doses = await pushNowDoses\(userId, claimed, stamp\)/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /rpc\('notifications_release_due'/.test(pushSend)],
+  [true, 3, true, true, true, true])
+const claudeParts = ['main.ts', 'batch.ts', 'learn-save.ts'].map(f => read(`supabase/claude-src/${f}`)).join('\n')
+check('claude tells the owner by a notice from codes (the report\'s id, a job), never words of its own',
+  [/rpc\('notify_weekly_report'/.test(claudeParts), /rpc\('notify_ai_rolled_back'/.test(claudeParts), /const message = \{ notice: 'weekly_report' as const, report: report\.id \}/.test(claudeParts),
+    /ctx\.push\?\.\(\{ notice: 'ai_rolled_back', job: spec\.job \}\)/.test(claudeParts), !/ctx\.push\?*\.?\(\{ title:/.test(claudeParts)], [true, true, true, true, true])
+
+console.log('the new kinds\' words (217)')
+check('a release reminder: the title and when, as 122 said it; the release date',
+  [K.noticeTitle(f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' }), today), K.noticeTitle(f('release_reminder', { subject: 'Dune', due_on: '2026-11-27' }), today),
+    K.noticeTitle(f('release_reminder', { subject: 'Dune', due_on: '2026-11-26' }), today), K.noticeTitle(f('release_reminder', { subject: 'Dune', due_on: '2026-12-26' }), today),
+    K.noticeTitle(f('release_reminder', { subject: 'Dune', due_on: '2026-11-20' }), today), K.noticeDetail(f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' }))],
+  ['Dune comes out in 1 week', 'Dune comes out tomorrow', 'Dune is out today', 'Dune comes out in about a month', 'Dune came out on 20.11.2026', 'Release date 03.12.2026'])
+check('a dose, a report, a rollback, a wish',
+  [K.noticeTitle(f('supplement_due', { subject: 'Kreatin', due_on: '2026-11-26' }), today), K.noticeDetail(f('supplement_due', { subject: 'Kreatin', due_on: '2026-11-26', extra: '08:00 · 5 g' })),
+    K.noticeTitle(f('weekly_report_ready', { due_on: '2026-11-16' }), today), K.noticeDetail(f('weekly_report_ready', { due_on: '2026-11-16' })),
+    K.noticeTitle(f('weekly_report_failed', { due_on: '2026-11-16' }), today), K.noticeDetail(f('ai_rolled_back', { subject: 'quick guess' })),
+    K.noticeTitle(f('wish_period_start', { subject: 'This winter', due_on: '2026-11-26', extra: '3 things on your list' }), today), K.noticeTitle(f('wish_period_start', { subject: 'This winter', due_on: '2026-11-20' }), today),
+    K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
+  ['Kreatin not taken yet', '08:00 · 5 g · dose of 26.11.2026', 'Weekly report is ready', 'Week 16.11.2026 – 22.11.2026', 'The weekly report could not be made',
+    'A change for quick guess made more corrections, so the earlier setup is back', 'This winter starts today — 3 things on your list', 'This winter started on 20.11.2026', ''])
+const rel = K.noticePush([f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' })], 'now', today)
+check('one release reminder: its own push, as before (the title in the push\'s first line)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/media'])
+check('the morning line counts a title that repeats once ("… (2)")',
+  K.noticeMorningLine([f('sign_in_failed', { service: 'trakt' }), f('sign_in_failed', { service: 'trakt' }), f('wish_period_start', { subject: 'This winter', due_on: today, extra: '2 things on your list' })], today),
+  ' · 🔔 Trakt needs you to sign in again (2), This winter starts today — 2 things on your list')
+check('a digest line names the thing once (a release title carries it already)', K.noticePush([f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' }), f('follow_new_title', { subject: 'Heat' })], 'now', today).body,
+  'Dune comes out in 1 week · New film from a follow: Heat')
+check('every kind is in one of the type filter\'s groups, and every group has a kind',
+  [K.NOTICE_KINDS.every(k => K.isNoticeGroup(k.group)), K.NOTICE_GROUPS.every(g => K.kindsOfGroup(g.group).length > 0)], [true, true])
+
+console.log('the day groups')
+const D = require('../src/features/notifications/noticeDays.ts')
+check('Today, Yesterday, else DD.MM.YYYY', [D.noticeDayLabel('2026-11-26', today), D.noticeDayLabel('2026-11-25', today), D.noticeDayLabel('2026-11-02', today)], ['Today', 'Yesterday', '02.11.2026'])
+check('rows keep their order, one group per day', D.groupNoticesByDay(['2026-11-26', '2026-11-26', '2026-11-25', '2026-11-20'], x => x, today).map(g => [g.label, g.rows.length]),
+  [['Today', 2], ['Yesterday', 1], ['20.11.2026', 1]])
 check('the Claude key\'s dates sit on the Anthropic card (connections live in one place)', /<ClaudeKeyDates \/>/.test(read('src/features/developer/components/ConnectionsTab.tsx')), true)
 
 console.log(`\n${ok} passed, ${bad} failed`)

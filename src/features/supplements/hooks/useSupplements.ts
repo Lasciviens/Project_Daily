@@ -233,7 +233,8 @@ export function useSkipDose() {
       patchFacts(qc, d.date, f => withState(f, refOf(d), { skipped_at: at }))
       toast.undo(`${d.title} skipped`, () => unskip.mutate(d))
     },
-    invalidates: [qk.supplements.all],
+    // A skipped dose archives its reminder notice (217's trigger): the bell refreshes too.
+    invalidates: [qk.supplements.all, qk.notifications.all],
   })
 }
 

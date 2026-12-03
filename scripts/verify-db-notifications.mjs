@@ -55,20 +55,10 @@ const lint = sql => {
   const vaultReads = [...sql.matchAll(/vault\.decrypted_secrets where name = 'PUSH_CRON_SECRET'/g)].length
   if (calls !== 2 || vaultReads !== 2) problems.push('net.http_post outside the two timers, or a timer without its Vault secret')
 
-  // The registry and the database list the same kinds, and the same default for each.
-  const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
-  const tsDefaults = Object.fromEntries([...ts.matchAll(/\{ kind: '(\w+)', label: [^\n]*defaultChannel: '(\w+)' \}/g)].map(m => [m[1], m[2]]))
-  const sqlDefaults = Object.fromEntries([...(sql.match(/function public\.notification_default_channel[\s\S]*?\$\$;/)?.[0] ?? '')
-    .matchAll(/when '(\w+)'\s+then '(\w+)'/g)].map(m => [m[1], m[2]]))
-  const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]))
-  if (!Object.keys(tsDefaults).length || sorted(tsDefaults) !== sorted(sqlDefaults)) {
-    problems.push(`the defaults differ: notificationKinds.ts ${sorted(tsDefaults)} vs notification_default_channel ${sorted(sqlDefaults)}`)
-  }
-  const kinds = s => (s.match(/\(([^()]*)\)/)?.[1] ?? '').match(/'(\w+)'/g)?.map(x => x.slice(1, -1)).sort().join(',')
-  const checkKinds = kinds(sql.match(/notifications_kind_check check \(kind in \([^)]*\)\)/)?.[0] ?? '')
-  const prefKinds = kinds(sql.match(/kind\s+text not null check \(kind in \([^)]*\)\)/)?.[0]?.replace(/^[^(]*\(/, '(') ?? '')
-  const tsKinds = (ts.match(/export type NoticeKind =([\s\S]*?)\nexport /)?.[1] ?? '').match(/'(\w+)'/g)?.map(x => x.slice(1, -1)).sort().join(',')
-  if (!tsKinds || checkKinds !== tsKinds || prefKinds !== tsKinds) problems.push(`the kinds differ: NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}`)
+  // The registry's kinds and defaults are compared with the newest migration that lists them (217:
+  // verify-db-notification-center.mjs); 212 named the first seven.
+  const firstKinds = (sql.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1] ?? '').match(/'(\w+)'/g)?.length
+  if (firstKinds !== 7) problems.push(`212 should name its seven kinds (found ${firstKinds})`)
   if (problems.length) fail(`migration 212 has ${problems.join('; ')}`)
 }
 

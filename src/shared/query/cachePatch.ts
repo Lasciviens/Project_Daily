@@ -49,3 +49,12 @@ export function removeRowsFromCache(qc: QueryClient, root: QueryKey, ids: Readon
     if (isRowList(data) && data.some(r => ids.has(r.id))) qc.setQueryData(key, data.filter(r => !ids.has(r.id)))
   }
 }
+
+/** Takes rows out of every cached paged list (an infinite query's `{ pages: Row[][] }`) under `root`. */
+export function removeRowsFromPagedCache(qc: QueryClient, root: QueryKey, ids: ReadonlySet<string>): void {
+  for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
+    const pages = (data as { pages?: unknown } | undefined)?.pages
+    if (!Array.isArray(pages) || !pages.every(isRowList) || !pages.some(p => p.some(r => ids.has(r.id)))) continue
+    qc.setQueryData(key, { ...(data as object), pages: pages.map(p => p.filter(r => !ids.has(r.id))) })
+  }
+}

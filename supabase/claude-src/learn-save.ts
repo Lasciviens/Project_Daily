@@ -131,7 +131,7 @@ async function countTripwire(ctx: RunContext, spec: LearnSpec, corrected: boolea
     last_event: `Rolled back by itself: ${fixed} of ${saves} saves needed fixes, more than before`, last_event_at: now,
   })
   try {
-    await ctx.push?.({ title: 'AI learning rolled back', body: `A change for ${spec.job.replace(/_/g, ' ')} made more corrections, so the earlier setup is back.`, url: '#/developer?tab=ai&view=learned&mem=tuning' })
+    await ctx.push?.({ notice: 'ai_rolled_back', job: spec.job })
   } catch { /* the Learn view shows it too */ }
   return 'roll_back'
 }

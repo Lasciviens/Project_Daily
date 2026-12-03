@@ -569,6 +569,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 217 (the notification center): every push is a notification row first — release reminders, dose
+      # reminders (taken or skipped archives them), the weekly report, a learning rollback and a wish's period are kinds
+      # with server-only producers; read = archived; a removed follow event archives its notice; the feed's Archive tab,
+      # posters (a checked TMDB path) and media type; the browser can't call a producer. 217 runs twice.
+      - name: Notification center database scenarios
+        run: node scripts/verify-db-notification-center.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each
