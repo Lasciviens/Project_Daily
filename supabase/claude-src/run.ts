@@ -25,12 +25,9 @@ import {
 import { findJob } from './jobs.ts'
 import { LEARN_RULE, LEARN_VERSION_SUFFIX, learnAfter, learnBefore, noteSourceRead, passesJobCheck } from './learn-run.ts'
 
-/** A notification: fixed words built by code, and where a tap opens (a hash route inside the app). */
-export interface PushMessage {
-  title: string
-  body: string
-  url: string
-}
+/** What the owner is told (217: every push is a notification row first). Codes only — the database writes the notice
+ *  from them and the app's registry gives it its words and its address; push-send delivers it by its channel. */
+export type PushMessage = { notice: 'weekly_report'; report: string } | { notice: 'ai_rolled_back'; job: string }
 
 /** Everything a run needs from outside, handed in by main.ts (or by a test). */
 export interface RunContext {
@@ -61,8 +58,8 @@ export interface RunContext {
   /** A longer limit for this run's request than the provider's 30 s: only Diagnose sets it. */
   timeoutMs?: number
   /**
-   * Sends one notification to the owner's phone (main.ts: push-send, with a secret this function holds), or null when
-   * there is no way to. The weekly report is the only caller; the text is built by code, never from the model.
+   * Tells the owner (main.ts: a notification row written by the database, then push-send asked to deliver it), or null
+   * when there is no way to. The weekly report and a learning rollback call it; never any of the model's text.
    */
   push?: ((message: PushMessage) => Promise<boolean>) | null
   /** One line for the server log. It never gets a secret or any of the owner's text. */

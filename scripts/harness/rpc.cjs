@@ -216,18 +216,29 @@ const RPCS = {
   },
 
   // 212: the bell's read — the owner's notices newest first, with the thing's name (and a film's TMDB id); 214: only
-  // `p_kinds` when given (Shop → Needs a look).
+  // `p_kinds` when given (Shop → Needs a look); 217: `p_archived` (the Archive tab: read ones), a film's or show's media
+  // type and its poster path (the same pattern as the database's), a rollback's job from its dedupe key.
   notification_feed: (a, store) => {
     const before = a.p_before ? Date.parse(a.p_before) : Infinity
     const limit = Math.min(Math.max(Number(a.p_limit) || 30, 1), 200)
-    const subject = n => n.link_kind === 'shop_item' ? store.rows('shop_items').find(r => r.id === n.link_id)?.title ?? null
-      : n.link_kind === 'media_follow_event' ? store.rows('media_follow_events').find(r => r.id === n.link_id)?.title ?? null : null
+    const find = (t, id) => store.rows(t).find(r => r.id === id)
+    const TABLE = { shop_item: 'shop_items', media_follow_event: 'media_follow_events', media_release_reminder: 'media_release_reminders', supplement_schedule: 'supplement_schedules', wish_item: 'wish_items' }
+    const subject = n => n.kind === 'ai_rolled_back' ? ((n.dedupe_key || '').split(':')[1] || '').replace(/_/g, ' ') || null
+      : TABLE[n.link_kind] ? find(TABLE[n.link_kind], n.link_id)?.title ?? null : null
+    const media = n => n.link_kind === 'media_follow_event' ? (r => r && { tmdb: r.tmdb_id, type: 'movie', poster: r.poster_path })(find('media_follow_events', n.link_id))
+      : n.link_kind === 'media_release_reminder' ? (r => r && { tmdb: r.tmdb_id, type: r.media_type, poster: r.poster_path })(find('media_release_reminders', n.link_id)) : null
+    const POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
     return store.rows('notifications')
-      .filter(n => Date.parse(n.created_at) < before && (!a.p_unread_only || !n.read_at) && (!Array.isArray(a.p_kinds) || a.p_kinds.includes(n.kind)))
+      .filter(n => Date.parse(n.created_at) < before && (!a.p_unread_only || !n.read_at) && (!a.p_archived || !!n.read_at) && (!Array.isArray(a.p_kinds) || a.p_kinds.includes(n.kind)))
       .sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, limit)
-      .map(n => ({ id: n.id, kind: n.kind, link_kind: n.link_kind, link_id: n.link_id, service: n.service, due_on: n.due_on, created_at: n.created_at,
-        read_at: n.read_at, acted_at: n.acted_at, subject: subject(n),
-        subject_tmdb: n.link_kind === 'media_follow_event' ? store.rows('media_follow_events').find(r => r.id === n.link_id)?.tmdb_id ?? null : null }))
+      .map(n => {
+        const m = media(n)
+        return {
+          id: n.id, kind: n.kind, link_kind: n.link_kind, link_id: n.link_id, service: n.service, due_on: n.due_on, created_at: n.created_at,
+          read_at: n.read_at, acted_at: n.acted_at, subject: subject(n),
+          subject_tmdb: m?.tmdb ?? null, subject_media: m?.type ?? null, subject_poster: m?.poster && POSTER.test(m.poster) ? m.poster : null,
+        }
+      })
   },
 
   // 180: the owner's own task labels, most used first.

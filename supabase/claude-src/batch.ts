@@ -50,7 +50,6 @@ export const FAILURE_MAX = 300
 // A failure that may have been billed (the request may have reached Anthropic) stays at the reserved worst case.
 export const MAY_BE_BILLED = ['network', 'timeout', 'overloaded', 'provider_fault', 'unknown']
 
-const PUSH_FAILED_BODY = "This week's report could not be made. Developer → AI → Learn → Batches says why."
 
 /** A ledger row for this job, with every column at "nothing happened yet" (the reservation writes the real one). */
 export function ledgerRow(ctx: RunContext, model: string, job: JobDefinition = WEEKLY_REPORT_JOB): CallRow {
@@ -407,9 +406,8 @@ async function pushPending(ctx: RunContext): Promise<number> {
   let sent = 0
   for (const report of due) {
     if (!(await claimPush(ctx.adminDb, ctx.userId, report.id, report.created_at, ctx.now().toISOString()))) continue
-    const message = report.status === 'ready'
-      ? { title: 'Weekly report', body: `Your report for ${dmy(report.week_start)} – ${dmy(shiftDay(report.week_start, 6))} is ready.`, url: `#/home?report=${report.id}` }
-      : { title: 'Weekly report', body: PUSH_FAILED_BODY, url: '#/developer?tab=ai&view=learn&learn=batches' }
+    // The notice's kind follows the report's own status (ready or failed): the database reads it (217).
+    const message = { notice: 'weekly_report' as const, report: report.id }
     let delivered = false
     try {
       delivered = await ctx.push(message)
@@ -417,7 +415,7 @@ async function pushPending(ctx: RunContext): Promise<number> {
       ctx.report(`the push threw: ${errorPlace(error)}`)
     }
     if (delivered) sent += 1
-    else ctx.report('a report push was not delivered (it is not repeated)')
+    else ctx.report('a report notice was not written (it is not repeated)')
   }
   return sent
 }

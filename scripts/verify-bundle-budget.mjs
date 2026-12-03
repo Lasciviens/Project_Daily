@@ -50,7 +50,10 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/wishes/pages/WishesPage.tsx': 355,         // [337]
   'src/features/football/pages/FootballPage.tsx': 350,     // [331]
   'src/features/projects/pages/ProjectsPage.tsx': 350,     // [331]
-  'src/features/notifications/pages/NotificationsPage.tsx': 325, // [303] new 26.11.2026: the bell's list page
+  'src/features/notifications/pages/NotificationsPage.tsx': 345, // [303] new 26.11.2026: the bell's list page; 325 → 345 on 03.12.2026 (+16 kB measured against main
+                                                           // the same day): the notification center (owner: "Make it look like a professional app notification
+                                                           // center") — tabs, the type field list (Headless Listbox 6 kB, FieldSelect 2), swipe, day groups.
+                                                           // The list left the shell for its own chunk (the bell preloads it when idle): the shell is unchanged
 }
 
 function skip(why) {

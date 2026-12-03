@@ -12,8 +12,9 @@ const groups = {
   taskGraph: [qk.tasks.all, qk.schedule.all, qk.shop.items(), qk.wishes.all, qk.football.plans(), qk.notifications.all, qk.projects.phases()],
   schedule: [qk.schedule.all],
   /** Anything in the food diary / plan / targets / water. A supplement dose is
-   *  taken while its diary line exists (160), so its doses refresh too. */
-  nutrition: [qk.foodLog.all, qk.mealPlan.all, qk.water.all, qk.dayTargets.all, qk.dayTargets.profiles, qk.health.cutDiaryAll, qk.supplements.all],
+   *  taken while its diary line exists (160), so its doses refresh too — and a
+   *  taken dose archives its reminder notice (217), so the bell does. */
+  nutrition: [qk.foodLog.all, qk.mealPlan.all, qk.water.all, qk.dayTargets.all, qk.dayTargets.profiles, qk.health.cutDiaryAll, qk.supplements.all, qk.notifications.all],
   recipes: [qk.recipes.all, qk.ingredients.all, qk.mealPlan.all],
   /** An episode was marked (un)watched: progress, next-up, planned blocks, recents. */
   // A watch closes its planned episode's or movie's task (155, 211): the task lists refresh too.

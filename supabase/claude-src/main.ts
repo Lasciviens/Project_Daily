@@ -42,7 +42,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { ANTHROPIC_INFO, anthropicProvider } from './provider-anthropic.ts'
 import { describeFunction } from './describe.ts'
 import { claudeDeviceCredential, claudeScheduleCredential, deviceCaller, errorPlace, LIMITS, ownValue, parseObject, readCapped, sameSecret, SCHEDULE_ACTIONS } from './guard.ts'
-import { countJob, runJob, type RunContext } from './run.ts'
+import { countJob, runJob, type PushMessage, type RunContext } from './run.ts'
+import type { Db } from './ledger.ts'
 import { runDiagnose, runDiagnoseChat } from './diagnose.ts'
 import { runPhoneAsk } from './phone-ask.ts'
 import { findJob } from './jobs.ts'
@@ -108,25 +109,27 @@ function sizeWords(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${Math.round(bytes / 104857.6) / 10} MB` : `${Math.round(bytes / 1024)} KB`
 }
 
-// The weekly report's push: the push-send function, with the secret the other timers already use. The words are built by
-// code (batch.ts), never by the model. A function address is this project's own, never one from a request. No secret,
-// or a refusal: false, said once in the log; nothing about the answer is logged.
-async function sendPush(message: { title: string; body: string; url: string }): Promise<boolean> {
+// Telling the owner (217: every push is a notification row first). The database writes the notice from codes alone (the
+// report's id, an allow-listed job) and the app's registry gives it its words; then push-send is asked to deliver the
+// Now notices at once (its 15-minute timer would otherwise), with the secret the other timers already use. A function
+// address is this project's own, never one from a request. true = the notice is there (its channel decides the push);
+// nothing about an answer is logged.
+async function tellOwner(db: Db, userId: string, message: PushMessage): Promise<boolean> {
+  const { error } = message.notice === 'weekly_report'
+    ? await db.rpc('notify_weekly_report', { p_user: userId, p_report: message.report })
+    : await db.rpc('notify_ai_rolled_back', { p_user: userId, p_job: message.job })
+  if (error) return false
   const secret = Deno.env.get('PUSH_CRON_SECRET') ?? ''
   const base = Deno.env.get('SUPABASE_URL') ?? ''
-  if (!secret || !base) return false
-  const res = await fetch(`${base.replace(/\/+$/, '')}/functions/v1/push-send`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-cron-secret': secret },
-    body: JSON.stringify(message),
-  })
-  if (!res.ok) return false
+  if (!secret || !base) return true
   try {
-    const answer = await res.json() as { ok?: boolean; sent?: number }
-    return answer.ok === true && typeof answer.sent === 'number' && answer.sent > 0
-  } catch {
-    return false
-  }
+    await fetch(`${base.replace(/\/+$/, '')}/functions/v1/push-send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-cron-secret': secret },
+      body: JSON.stringify({ trigger: 'notifications' }),
+    })
+  } catch { /* the timer delivers it */ }
+  return true
 }
 
 const ALLOWED_ORIGINS = ['https://lasciviens.github.io', 'http://localhost:5173']
@@ -297,7 +300,7 @@ Deno.serve(async (req) => {
       providerName: ANTHROPIC_INFO.name,
       page: { fetch, dnsLookup },
       // Only the owner's phone is ever pushed to: any other account's reports (a second allowed account) get no push.
-      push: userId === Deno.env.get('HEVY_USER_ID') ? sendPush : null,
+      push: userId === Deno.env.get('HEVY_USER_ID') ? (message: PushMessage) => tellOwner(adminDb, userId, message) : null,
       // Kassalapp's key (the same secret food-search reads): only Ask AI's find_food uses it, in a Bearer header.
       foodKey: Deno.env.get('KASSALAPP_API_KEY') ?? '',
       secrets: [apiKey, serviceKey(), publishableKey(), Deno.env.get('PUSH_CRON_SECRET'), Deno.env.get('KASSALAPP_API_KEY')],

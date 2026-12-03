@@ -50,9 +50,12 @@ function checkClaudeConfirm() {
   // database — never by a confirmed proposal, and the assistant's code names none of them (a tick would fire an effect:
   // a confirmed change never writes a task's status, below).
   const m211 = fs.readFileSync(`${migDir}/211_linked_plans.sql`, 'utf8')
-  const serverOnly = ['task_link_effects', 'notifications', "from('health_workouts')", 'notify(']
+  // 217: `claude` itself tells the owner (main.ts's tellOwner: a report's or a job's notice the database writes from a
+  // code, then push-send's { trigger: 'notifications' }) — never from a tool part, and never the table itself.
+  const serverOnly = ['task_link_effects', "from('notifications')", '.notifications', "from('health_workouts')", 'notify(']
   const claudeSrc = fs.readdirSync(`${REPO}/supabase/claude-src`).map(f => fs.readFileSync(`${REPO}/supabase/claude-src/${f}`, 'utf8')).join('\n')
   const named = serverOnly.filter(n => claudeSrc.includes(n))
+    .concat(fs.readdirSync(`${REPO}/supabase/claude-src`).filter(f => f !== 'main.ts' && /rpc\('notify_/.test(fs.readFileSync(`${REPO}/supabase/claude-src/${f}`, 'utf8'))))
   check('the assistant never writes a plan\'s effect, a notification or an Apple workout\'s Hevy link (211: database-written only)',
     /create table if not exists public\.task_link_effects/.test(m211) && /create table if not exists public\.notifications/.test(m211)
     && /revoke all on public\.task_link_effects from anon, authenticated/.test(m211) && /revoke all on public\.notifications from anon, authenticated/.test(m211)

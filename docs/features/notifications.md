@@ -1,35 +1,76 @@
-# Notifications (Phase 3 B1–B3, 26.11.2026)
+# Notifications (Phase 3 B1–B3, 26.11.2026; the notification center, 03.12.2026)
+
+> Owner, 03.12.2026: "Every single push, notification, alert every single one of them has to go through notifications on
+> the app. So we are changing how our push, notififcation works. Every thing goes through notfications in the app and then
+> settings decide what to be on the morning push, weekly report or immediate push. Still, everything lives on
+> notification! So I would always see my past notifications. 2 tabs; 1 is unreaded, one is archive. Make it look like a
+> professional app notification center!!"
+
+Step 1 of that plan (approved by the owner) is migration `217`: every push is a notification row first, read = archived,
+and the center below. Steps 2–4 (TV and film alerts, a bookmark) come later as new kinds in the same registry.
 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
 table itself is `211`'s. Migration `214` (27.11.2026) added PlayStation's refused sign-in and the feed's kinds for Shop.
 
+## The push inventory (03.12.2026: before → after)
+
+Every place that sent a push or a user-facing alert before 217, and what it is now. Each push the owner got by default
+still comes by default (a new kind's default channel is today's behaviour); each now also stays in the center.
+
+| What | Before (file) | After |
+|---|---|---|
+| The morning push (07:00 UTC, `lascis-morning-push`, 068) | `push-send` `buildMorning`: tasks, next training, a wish period starting today, supplements not taken, and the Morning notices as one line | A **delivery of rows**: the summary lines are today's state (Home shows the same live); the Morning notices are its "🔔" line; the wish line is a row now (`wish_period_start`) |
+| Release reminders (122) | `push-send` `sendReleaseReminders`, one push per title at the morning run, `sent_offsets` marked after a push | Kind `release_reminder` (default **Now**): the morning run first calls `notifications_release_due` (the same rule, in SQL), then sends the Now notices at once — same time as before |
+| A wish period starting (069) | a line of the morning push, worked out in `push-send` | Kind `wish_period_start` (default **Morning**), written by the nightly job (05:40 UTC) |
+| Supplement reminders (160, every 15 minutes) | `push-send` `sendSupplementReminders`, its own push (💊, renotify, dose link) | Kind `supplement_due` (default **Now**): each claimed dose calls `notify_supplement_due`; Now keeps the reminder's own push (words, link, renotify) and stamps the row pushed; taking or skipping the dose archives it |
+| The weekly report's push (196) | `claude` `batch.ts` `pushPending` → `push-send` with free `{ title, body, url }` | Kinds `weekly_report_ready` / `weekly_report_failed` (default **Now**): `claude` calls `notify_weekly_report(report)` inside its 07:00–22:00 window, then asks `push-send` `{ trigger: 'notifications' }` to deliver at once |
+| A learning rollback (204) | `claude` `learn-save.ts` → `push-send` with free text | Kind `ai_rolled_back` (default **Now**) through `notify_ai_rolled_back(job)`, then the same nudge |
+| Sign-ins, the Claude key, Shop, followed films (212/214) | rows already | unchanged |
+| A browser-sent push (`push-send` with a user's token and `{ title, body }`) | possible, unused by the app | **removed**: `push-send` takes no title, body or address from anyone; it only delivers rows (cron secret only) |
+
+Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shortcuts' answers (asked for, shown at once).
+
 ## What the owner sees
 
+- **The notification center** (217) — the bell's drop-down and `/notifications`, one component:
+  - **Unread | Archive** tabs (Unread shows its count). Read = archived: opening a notice, its Archive button, a swipe,
+    Read all, or the thing being dealt with elsewhere (a fresh sign-in, a taken or skipped dose, a film marked seen)
+    moves it to the Archive. **Unread** (a row's button in the Archive, or Undo) brings it back.
+  - Grouped by day — **Today**, **Yesterday**, then `DD.MM.YYYY` — newest first, each row with its time (`HH:MM`).
+  - Each kind has its icon and tone (a failure danger, an end or a reminder warn, a ready report success, film news
+    upcoming, a wish highlight, a Shop check info; `NOTICE_KINDS[].tone`). A film or show shows its TMDB poster.
+  - **Swipe left** on touch to archive (in the Archive: back to Unread); past a third of the row it is armed and turns
+    green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button.
+  - **Read all** (with "N archived · Undo") — of the type the filter shows, or all.
+  - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, AI, Films, Supplements, Shop, Wishes.
+  - Empty states ("You’re all caught up"; "No … notifications in the archive"); **More** for older ones (8 at a time in
+    the drop-down, 30 on the page, which also loads more as its end scrolls into view).
+  - The drop-down's list is its own download (`lazyPart`, preloaded when the app is idle): the shell carries only the bell.
 - **The bell** sits next to the avatar in the top bar and in the phone header (`NotificationBell`). A red count shows
   the unread notifications (99+ above 99); it is read again every 5 minutes and when the app comes back to the front.
-  Tapping it opens a drop-down (Headless UI Popover) with the newest 8; its header holds **Read all** (with Undo),
-  **See all** and a ⚙ link to Settings → Notifications, so they show however short the screen is. Each row is two lines:
-  the title, then the detail and when ("Laptop · 23.11.2026 19:20"); an unread one has a dot. The drop-down is at most the screen's height less the phone's bars and
-  scrolls inside (the phone held sideways). In the top bar the bell is bordered like Ask AI and Requests; in the phone
+  Tapping it opens a drop-down (Headless UI Popover) with the center: a first line with **See all** and a ⚙ link to
+  Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is.
+  The drop-down is at most the screen's height less the phone's bars and scrolls inside (the phone held sideways). In the top bar the bell is bordered like Ask AI and Requests; in the phone
   header it is a plain icon button like its neighbours.
-- **/notifications** (`NotificationsPage`, in `navigation.ts` and `pages.ts`; no nav row of its own) is the full list:
-  **All | Unread**, each row's **Read / Unread** button (with Undo; a filled dot while unread, an empty circle once read —
-  the page has no separate dot), **More** for older ones (30 at a time), in a card.
-  Both modes have **Read all** and a ⚙ link to Settings → Notifications.
+- **/notifications** (`NotificationsPage`, in `navigation.ts` and `pages.ts`; no nav row of its own) is the center in a
+  card, with ⚙ beside Read all.
 - The drop-down, the page and Shop's **Needs a look** are **one component**, `NotificationList`, with the modes
   `dropdown`, `page` and `shop` (owner, 12.11.2026: "same job, one component"; 27.11.2026: Needs a look should "show the
   same notices list as the bell, instead of its own" — "yes"). A mode hides a part (the header, the filter, the per-row
   button, More), never copies it. `shop` is the unread notices of the Shop's kinds (`SHOP_NOTICE_KINDS`, today
-  `shop_bought_draft`), compact: no header, each row's **Read** button (with Undo), nothing at all when there are none.
+  `shop_bought_draft`), compact: no header and no day groups, each row's **Archive** button and swipe (with Undo),
+  nothing at all when there are none.
 - **Opening a notice** marks it read and acted on, then opens the thing by the kind's fixed way: a Shop thing opens its
-  popup by id at its Purchase, a followed film its film popup by its TMDB id, everything else its page (`noticeRoute`).
-  Nothing is ever opened from an address stored in a row — there is none.
+  popup by id at its Purchase, a followed film or a release reminder its title popup by its TMDB id (film or show),
+  everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
+  ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
+  report's uuid, both typed columns checked again in `noticeRoute`.
 - **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): this device's push switch (moved
   here from Appearance; first on the phone) and **What the app tells you** — every kind with a picker: **In app** (only the bell),
   **Now** (a push within 15 minutes), **Morning** (one line in the morning push), **Weekly** (Monday's 08:00 digest).
-  The list is the code registry, so it is also how the owner sees what the app watches. A kind with no choice saved
-  goes where its default says.
+  The list is the code registry, grouped by the center's types, so it is also how the owner sees what the app watches.
+  A kind with no choice saved goes where its default says.
 - **The Claude API key's dates** are on the Anthropic card in Settings → Subscriptions (connections live in one place;
   `ClaudeKeyDates`): **Made on** (default today), **Lasts** (a number of days or months) and, optionally, the key's
   **Last 4** characters (to tell keys apart). The card shows the end day before the save ("Ends 26.11.2027 (in 365
@@ -57,13 +98,26 @@ table itself is `211`'s. Migration `214` (27.11.2026) added PlayStation's refuse
 | `shop_bought_draft` | 211's plan-effect trigger (a ticked Shop plan bought the thing) | In app | the Shop thing's popup |
 | `follow_new_title` | A follow's new film (`media_follow_events`, 119), written by the server | Weekly | the film's popup |
 | `follow_trailer` | A follow's new trailer, written by the server | In app | the film's popup |
+| `release_reminder` | 217: `notifications_release_due(user)`, called by push-send's morning run (122's reminders: the nearest mark of 30/7/1/0 days not sent yet; every passed mark written to `sent_offsets`). "Dune comes out in 1 week · Release date 10.12.2026" | Now | the title's popup (film or show) |
+| `supplement_due` | 217: `notify_supplement_due(user, schedule, day, time)`, called by push-send's supplements run for each claimed dose; one per dose. "Kreatin not taken yet · Dose of 03.12.2026 · take, skip or snooze it" | Now (the reminder's own push) | the day's dose sheet |
+| `weekly_report_ready` | 217: `notify_weekly_report(user, report)` from `claude` when a scheduled report is ready (inside 07:00–22:00 Oslo). "Weekly report is ready · Week 23.11.2026 – 29.11.2026" | Now | `/home?report=<id>` |
+| `weekly_report_failed` | the same call when the report failed (a later ready one archives it) | Now | Developer → AI → Learn → Batches |
+| `ai_rolled_back` | 217: `notify_ai_rolled_back(user, job)` from `claude` when the tripwire rolls a learned change back; the job (a code, `^[a-z_]{1,40}$`) is kept in the dedupe key and shown as words | Now | Developer → AI → Learned |
+| `wish_period_start` | 217: the nightly job, for a wish (idea or planned) whose period starts today | Morning | Wishes |
 
-The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default). Its text
+The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
+tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel`;
-`verify-db-notifications` compares them and the kind lists.
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 217);
+`verify-db-notification-center` compares them and the kind lists.
 
-## How it is stored (212)
+## How it is stored (212, 217)
+
+- **Read = archived (217).** Unread = `read_at` empty, Archive = `read_at` set. No separate `archived_at`: every way a
+  notice is dealt with already sets `read_at`, and a second state would leave "read but not archived" notices the owner
+  never asked for. `notification_feed(..., p_archived)` reads the Archive tab (index `notifications_user_read`).
+- **Nothing is deleted behind the owner's back (217).** No retention job. A removed follow event archives its notice
+  (before: deleted it). The one delete left is 211's Undo of a plan tick, which takes back the notice that tick made.
 
 - `notifications` (211) gets `service` (an allow-list code), `due_on` (the end day of a sign-in or key), `acted_at`
   (the owner opened the thing from it) and `pushed_at` (push-send's). Each kind has **one shape** (a check: what it
@@ -76,8 +130,12 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
 - `notification_feed(limit, before, unread_only, kinds)` (SECURITY INVOKER) is the screen's read: the caller's own rows,
   newest first, at most 200, with the thing's name (`notification_subject`) and a film's TMDB id; `kinds` (214, null =
   all) narrows them for Shop. 214 dropped the three-argument function and made it again with the fourth argument (two
-  would make PostgREST's call ambiguous); a call without kinds is answered by its default. Before 212 (or, asked for
-  kinds, before 214) the app reads 211's columns without names; before 211 it shows none.
+  would make PostgREST's call ambiguous); a call without kinds is answered by its default. 217 dropped that one and made
+  it again with a fifth argument, `p_archived`, and two more columns: the thing's media type (`movie`/`tv`) and its TMDB
+  poster path, only when it matches `^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$` (checked again in the app, which adds
+  TMDB's fixed image host). Its names come from `notification_label` (the thing's name; a rollback's job). Before 212
+  (or, asked for kinds, before 214; for the archive, before 217) the app reads 211's columns without names; before 211
+  it shows none.
 - `notification_prefs` (account, kind → channel; audited, owner lock). `notification_channel(user, kind)` = the
   owner's choice, else the default.
 - `integration_expiry` (account, service `anthropic` → start day, duration, `ends_on`, optional `key_hint`; audited,
@@ -130,6 +188,12 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
   8 days as one digest.
 - The morning push (068's `lascis-morning-push`, unchanged) carries the `push_morning` notices of the last 2 days as
   **one line** ("🔔 PlayStation sign-in ends in 7 days, … +1") — no second push.
+- **217:** the morning run first turns due release reminders into notices, then sends the morning push, then the
+  waiting Now notices (one push), so a release reminder still comes with the morning. The supplements run makes each
+  claimed dose a `supplement_due` notice and pushes only the doses whose channel is Now (the reminder's own push, with
+  its dose link and renotify; the row is stamped pushed so the notifications timer never sends it again). `claude`'s
+  report and rollback notices are followed by `{ trigger: 'notifications' }` so they go out at once. `push-send` has no
+  other path: no title, body or address is ever taken from a request, and only the cron secret is accepted.
 - When the push services took no push, the stamps go back (`notifications_unclaim`) and the next run tries again; with
   no device at all the stamps stay (the bell has the notice). A notice read in the app before its push is never
   pushed. The notifications path is the cron's only (`x-cron-secret`, `PUSH_CRON_SECRET` from Vault inside the job).
@@ -157,9 +221,26 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
   bidi or line-break characters) and 60 characters (`noticePushSubject`; the bell shows up to 300), and the address is
   a fixed hash route per kind, never data from a row.
 - **The Claude key** is never read or stored; only the owner's dates and an optional 4-character hint.
+- **217's producers** (`notifications_release_due`, `notify_supplement_due`, `notify_weekly_report`,
+  `notify_ai_rolled_back`) are the service role's only, take codes and ids, check the id is the account's own row and
+  build the dedupe key themselves; the report's kind is read from the report, never from the caller. Their tables
+  (release reminders, supplement schedules, wishes, the diary) are browser-writable: a forged row can at most name a
+  thing in the owner's own bell, as text. The dose settle triggers only archive the owner's own notice of that dose.
+- **The poster** is a path checked against TMDB's shape twice (SQL and `noticeFromRow`); the address is built on
+  TMDB's fixed host (`posterUrl`), never a URL from a row.
+- **push-send** lost its browser path (a signed-in browser could make the phone show any text with any link) and its
+  free-text cron path; every caller is a timer or `claude` with `{ trigger }` only.
 - Ask AI has no tool that reaches these tables.
 
 ## Checks
+
+`verify-notifications` also checks (217) that only `push-send` signs a Web Push, that every function calling it sends
+only `{ trigger: 'notifications' }`, that the timers call it only with `morning`, `supplements` or `notifications`, that
+it reads no title, body or address from a request, the new kinds' words and routes, the poster check, the center's
+parts (tabs, type filter, Read all, day groups, swipe with its button) and the day groups. `verify-db-notification-center`
+runs 217 twice and its scenarios (the shapes, each producer, the settle triggers, the feed's tabs and posters, the
+browser's rights, the archived follow notice). `verify-supplement-doses` runs the real push-send supplements path with
+its notices; `verify-claude-function` checks the report and rollback notices.
 
 `verify-notifications` (the registry's words and routes, the row check, the key's end day, the producers — PlayStation's
 refusal point too —, push-send's path and the verbatim block, one list for the bell, the page and Shop) and

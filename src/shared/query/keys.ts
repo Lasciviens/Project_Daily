@@ -42,8 +42,9 @@ export const qk = {
   /** Server-written notices (211/212's notifications): the bell, the Notifications page, Shop's Needs a look. */
   notifications: {
     all: ['notifications'] as const,
-    /** The newest notices: the bell's few, the page's list (all or unread only), or Shop's (its kinds, unread). */
-    feed: (mode: 'dropdown' | 'page' | 'shop', unreadOnly: boolean) => ['notifications', 'feed', mode, unreadOnly] as const,
+    /** The newest notices of a tab (unread or archive) and type: the center's list (the bell and the page), or Shop's
+     *  (its kinds, unread); `size` is the page size (the bell's first page is shorter). */
+    feed: (scope: 'list' | 'shop', tab: 'unread' | 'archive', group: string, size: number) => ['notifications', 'feed', scope, tab, group, size] as const,
     unread: () => ['notifications', 'unread'] as const,
     /** Where each kind goes (212's notification_prefs). */
     prefs: () => ['notifications', 'prefs'] as const,

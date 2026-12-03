@@ -212,9 +212,9 @@ check('not a dose link: null', [P.parseDoseLink(new URLSearchParams('tab=today')
 const block = s => (s.match(/\/\/ <supplement-reminders>\n([\s\S]*?)\/\/ <\/supplement-reminders>/) || [])[1]
 const pushSend = read('supabase/functions/push-send/index.ts')
 check('push-send carries supplementReminder.ts\'s block verbatim', !!block(pushSend) && block(pushSend) === block(read('src/features/supplements/supplementReminder.ts')), true)
-check('push-send: the supplements trigger claims, sends one push, and only for the cron',
-  [/body\.trigger === 'supplements'/.test(pushSend), /if \(!viaCron\) return json\(\{ ok: false, error: 'forbidden' \}, 403\)/.test(pushSend),
-    /rpc\('supplement_reminders_claim'/.test(pushSend), /sendToAll\(userId, msg\)/.test(pushSend)], [true, true, true, true])
+check('push-send: the supplements trigger claims, makes each dose a notice first (217), sends one push, and only for the cron',
+  [/body\.trigger === 'supplements'/.test(pushSend), /const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null/.test(pushSend),
+    /rpc\('supplement_reminders_claim'/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /sendToAll\(userId, msg\)/.test(pushSend)], [true, true, true, true, true])
 check('push-sw passes the payload\'s tag and renotify on (a newer reminder replaces the last and still alerts)',
   [/tag: d\.tag/.test(read('public/push-sw.js')), /renotify: d\.renotify === true/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
 
@@ -235,7 +235,7 @@ check('both popups are entity modal kinds', ['supplement-schedule', 'supplement-
 async function reminderRuns() {
   console.log('push-send: a reminder that reached no device is claimed again next run')
   const OWNER = 'owner', SECRET = 'cron-secret-123456'
-  let state, subs, sendImpl, claims
+  let state, subs, sendImpl, claims, notices, channel = 'push_now'
   // The claim hands out today's doses (Oslo), and push-send reads their state from yesterday on.
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
   const due = [{ schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: today, dose_time: '08:00:00' }]
@@ -261,6 +261,8 @@ async function reminderRuns() {
     },
     rpc: async (name, args) => {
       if (name === 'push_live_subscriptions') return { data: subs, error: null }
+      // 217: each claimed dose becomes a supplement_due notice; the answer is the kind's channel.
+      if (name === 'notify_supplement_due') { notices.push(args); return { data: channel, error: null } }
       if (name !== 'supplement_reminders_claim') return { data: null, error: { message: 'unexpected rpc' } }
       claims.push(args)
       for (const d of due) {
@@ -279,9 +281,9 @@ async function reminderRuns() {
   const webpush = { setVapidDetails: () => {}, sendNotification: (...a) => sendImpl(...a) }
   new Function('Deno', 'createClient', 'webpush', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush)
   const run = async (setup) => {
-    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []
+    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; notices = []; channel = setup.channel ?? 'push_now'
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify({ trigger: 'supplements' }) }))
-    return { body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now }
+    return { body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices] }
   }
   const phone = [{ id: 'p1', endpoint: 'https://web.push.apple.com/abc', p256dh: 'x', auth: 'y' }]
   const failing = async () => { throw Object.assign(new Error('push service 503'), { statusCode: 503 }) }
@@ -289,6 +291,11 @@ async function reminderRuns() {
 
   let r = await run({ state: [], subs: phone, send: ok })
   check('delivered: the claim\'s stamp stays (sent 1, reminders_sent 1)', [r.body.sent, r.row?.reminders_sent, r.row?.last_reminded_at === r.stamp && !!r.stamp], [1, 1, true])
+  check('217: the dose became a notice first (its schedule, day and HH:MM, the run\'s stamp), and Now pushed it',
+    [r.notices.length, r.notices[0]?.p_schedule, r.notices[0]?.p_date, r.notices[0]?.p_time, r.notices[0]?.p_now === r.stamp], [1, 's1', today, '08:00', true])
+  let pushes = 0
+  r = await run({ state: [], subs: phone, send: async () => { pushes++; return { statusCode: 201 } }, channel: 'in_app' })
+  check('217: a dose whose channel is In app (or Morning, Weekly) is a notice and no push here', [r.notices.length, pushes, r.body.sent], [1, 0, 0])
   r = await run({ state: [], subs: phone, send: failing })
   check('the push service fails: a first reminder is unstamped (claimed again next run)', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent], [0, null, 0])
   r = await run({ state: [], subs: [], send: ok })

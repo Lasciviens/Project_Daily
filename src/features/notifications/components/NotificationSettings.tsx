@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { Card, CardHeader, PageBoard, SegmentedControl, Skeleton, type BoardLayouts } from '../../../shared/ui'
 import { NotificationsControl } from '../../../shared/components/SettingsMenu'
-import { NOTICE_CHANNELS, NOTICE_KINDS, type NoticeChannel } from '../notificationKinds'
+import { NOTICE_CHANNELS, NOTICE_GROUPS, NOTICE_KINDS, type NoticeChannel } from '../notificationKinds'
 import { useNoticePrefs, useSaveNoticePref } from '../hooks/useNotifications'
 
-// Settings → Notifications (212): this device's push switch, and every kind the app tells the owner about with where
+// Settings → Notifications (212, 217): this device's push switch, and every kind the app tells the owner about with where
 // it goes — the list is the code registry (notificationKinds.ts), so this is also how the owner sees what the app
-// watches. A kind with no choice saved goes where its default says.
+// watches, by the center's types. Every push is one of these first (owner, 03.12.2026: "settings decide what to be on
+// the morning push, weekly report or immediate push"). A kind with no choice saved goes where its default says.
 
 type NotificationSettingsSection = 'device' | 'kinds'
 // Two bounded cards: on a phone the device's switch first (a push needs it), then the kinds; from the laptop the
@@ -40,27 +41,32 @@ function NoticeKindsCard() {
     <Card>
       <CardHeader title="What the app tells you" />
       <p className="text-meta text-fg-muted">
-        Every notification shows under the bell. Now: a push within 15 minutes. Morning: one line in the morning push.
-        Weekly: Monday’s 08:00 digest.
+        Every notification lands under the bell and stays in its Archive once read. In app: no push. Now: a push within
+        15 minutes. Morning: one line in the morning push. Weekly: Monday’s 08:00 digest.
       </p>
-      <ul className="mt-1 flex flex-col">
-        {NOTICE_KINDS.map(k => {
-          const value: NoticeChannel = prefs.data?.[k.kind] ?? k.defaultChannel
-          return (
-            <li key={k.kind} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-line py-3 first:border-t-0">
-              <div className="min-w-[14rem] flex-1">
-                <p className="text-body font-medium text-fg">{k.label}</p>
-                <p className="text-meta text-fg-muted">{k.hint}</p>
-              </div>
-              {prefs.isLoading
-                ? <Skeleton className="h-9 w-64 rounded-control" />
-                : <div className="flex"><SegmentedControl size="sm" fit label={`${k.label}: where it goes`} value={value}
-                    onChange={channel => save.mutate({ kind: k.kind, channel })}
-                    options={NOTICE_CHANNELS.map(c => ({ value: c.value, label: c.label, tip: c.tip }))} /></div>}
-            </li>
-          )
-        })}
-      </ul>
+      {NOTICE_GROUPS.map(g => (
+        <section key={g.group} aria-label={g.label} className="mt-2">
+          <h3 className="pt-1 text-micro font-semibold uppercase tracking-wide text-fg-muted">{g.label}</h3>
+          <ul className="flex flex-col">
+            {NOTICE_KINDS.filter(k => k.group === g.group).map(k => {
+              const value: NoticeChannel = prefs.data?.[k.kind] ?? k.defaultChannel
+              return (
+                <li key={k.kind} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-line py-3 first:border-t-0">
+                  <div className="min-w-[14rem] flex-1">
+                    <p className="text-body font-medium text-fg">{k.label}</p>
+                    <p className="text-meta text-fg-muted">{k.hint}</p>
+                  </div>
+                  {prefs.isLoading
+                    ? <Skeleton className="h-9 w-64 rounded-control" />
+                    : <div className="flex"><SegmentedControl size="sm" fit label={`${k.label}: where it goes`} value={value}
+                        onChange={channel => save.mutate({ kind: k.kind, channel })}
+                        options={NOTICE_CHANNELS.map(c => ({ value: c.value, label: c.label, tip: c.tip }))} /></div>}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
       {prefs.isError && <p role="alert" className="text-meta text-fg-muted">Your choices could not be read: the defaults show.</p>}
     </Card>
   )

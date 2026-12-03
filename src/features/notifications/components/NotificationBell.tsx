@@ -1,8 +1,15 @@
+import { Suspense } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { Bell } from 'lucide-react'
-import { cx } from '../../../shared/ui'
+import { Skeleton, cx } from '../../../shared/ui'
+import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
+import { lazyPart } from '../../../shared/utils/lazyPage'
 import { useUnreadNotices } from '../hooks/useNotifications'
-import { NotificationList } from './NotificationList'
+
+// The center's list is its own download (217 made it a full center: tabs, the type list, swipe): the shell carries only
+// the bell and its count, and the list loads at the first quiet moment after a page is drawn, so opening is instant.
+const NotificationList = lazyPart('NotificationList', () => import('./NotificationList').then(m => m.NotificationList))
+const LIST_PARTS = [NotificationList] as const
 
 /**
  * The bell next to the avatar (top bar and phone header): the unread count, and a drop-down with the newest
@@ -11,6 +18,7 @@ import { NotificationList } from './NotificationList'
  */
 export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
   const unread = useUnreadNotices().data ?? 0
+  useIdlePreload(LIST_PARTS)
   const label = unread ? `Notifications: ${unread} unread` : 'Notifications'
   const count = unread > 99 ? '99+' : String(unread)
   return (
@@ -32,7 +40,11 @@ export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
         transition
         className="menu [--anchor-max-height:calc(100dvh-9rem)] w-[min(24rem,calc(100vw-24px))] origin-top-right overscroll-contain transition duration-150 ease-out data-[closed]:-translate-y-1 data-[closed]:opacity-0"
       >
-        {({ close }) => <NotificationList mode="dropdown" onDone={close} />}
+        {({ close }) => (
+          <Suspense fallback={<div aria-busy="true" className="flex flex-col gap-1 p-1"><Skeleton className="h-9 w-full rounded-row" /><Skeleton className="h-14 w-full rounded-row" /></div>}>
+            <NotificationList mode="dropdown" onDone={close} />
+          </Suspense>
+        )}
       </PopoverPanel>
     </Popover>
   )

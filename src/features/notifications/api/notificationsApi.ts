@@ -5,12 +5,16 @@ import {
   type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
-// The notifications (211/212, docs/features/notifications.md). Rows are the server's: the browser reads them and sets
-// read_at and acted_at, nothing else. Every field of an answer is checked here (a row is input too): an unknown kind or
+// The notifications (211/212/217, docs/features/notifications.md). Rows are the server's: the browser reads them and sets
+// read_at (read = archived, 217) and acted_at, nothing else. Every field of an answer is checked here (a row is input too): an unknown kind or
 // a field of the wrong shape is left out, never shown. A database before 212 has no feed function: the plain 211 read
 // (no names); before 211 no table: none (missing-table guards, never an error). Remove the fallbacks once 212 is live.
 
-export type NoticeLinkKind = 'shop_item' | 'media_follow_event'
+export type NoticeLinkKind = 'shop_item' | 'media_follow_event' | 'media_release_reminder' | 'supplement_schedule' | 'ai_report' | 'wish_item'
+const LINK_KINDS: ReadonlySet<string> = new Set<NoticeLinkKind>(['shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item'])
+
+/** Which tab: Unread (read_at empty) or Archive (read). */
+export type NoticeTab = 'unread' | 'archive'
 
 export interface Notice extends NoticeFacts {
   id: string
@@ -19,9 +23,16 @@ export interface Notice extends NoticeFacts {
   created_at: string
   read_at: string | null
   acted_at: string | null
-  /** A followed film's TMDB id (opens its popup). */
+  /** A film's or show's TMDB id (opens its popup). */
   subject_tmdb: number | null
+  /** Whether that TMDB id is a film or a show (217). */
+  subject_media: 'movie' | 'tv' | null
+  /** Its TMDB poster path ("/abc.jpg"), checked here again; the screen adds TMDB's fixed image host (217). */
+  subject_poster: string | null
 }
+
+/** A TMDB poster path as TMDB gives it — a path, never a URL (the database checks the same pattern). */
+export const NOTICE_POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -37,7 +48,7 @@ const stamp = (v: unknown): string | null => (typeof v === 'string' && !Number.i
 export function noticeFromRow(r: Record<string, unknown>): Notice | null {
   const id = str(r.id), created = stamp(r.created_at)
   if (!id || !UUID.test(id) || !created || !isNoticeKind(r.kind)) return null
-  const linkKind = r.link_kind === 'shop_item' || r.link_kind === 'media_follow_event' ? r.link_kind : null
+  const linkKind = typeof r.link_kind === 'string' && LINK_KINDS.has(r.link_kind) ? (r.link_kind as NoticeLinkKind) : null
   const linkId = str(r.link_id)
   if ((linkKind === null) !== (r.link_kind == null) || (linkKind && !(linkId && UUID.test(linkId)))) return null
   const service = r.service == null ? null : NOTICE_SERVICE_SET.has(String(r.service)) ? (r.service as NoticeService) : undefined
@@ -46,30 +57,37 @@ export function noticeFromRow(r: Record<string, unknown>): Notice | null {
   if (due === undefined) return null
   const subject = str(r.subject)
   const tmdb = typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null
+  const media = r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null
+  const poster = typeof r.subject_poster === 'string' && NOTICE_POSTER.test(r.subject_poster) ? r.subject_poster : null
   return {
     id, kind: r.kind as NoticeKind, link_kind: linkKind, link_id: linkKind ? linkId : null, service, due_on: due,
     created_at: created, read_at: stamp(r.read_at), acted_at: stamp(r.acted_at),
-    subject: subject ? subject.slice(0, SUBJECT_MAX) : null, subject_tmdb: tmdb,
+    subject: subject ? subject.slice(0, SUBJECT_MAX) : null, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
   }
 }
 
 const clean = (rows: unknown): Notice[] =>
   (Array.isArray(rows) ? rows : []).map(r => noticeFromRow(r as Record<string, unknown>)).filter((n): n is Notice => n !== null)
 
-/** The newest notices (the bell: a few; the page: a page of them, older ones with `before`; Shop: only its `kinds`). */
-export async function fetchNotices(o: { limit: number; before?: string | null; unreadOnly?: boolean; kinds?: readonly NoticeKind[] }): Promise<Notice[]> {
-  // `p_kinds` only when asked for: a database before 214 has no such argument (its feed answers the other reads).
+/** The newest notices of a tab, a page at a time (older ones with `before`); `kinds` narrows them (the type filter,
+ *  Shop's own kinds). */
+export async function fetchNotices(o: { limit: number; before?: string | null; tab: NoticeTab; kinds?: readonly NoticeKind[] }): Promise<Notice[]> {
+  const archived = o.tab === 'archive'
+  // `p_kinds` and `p_archived` only when asked for: a database before 214 / 217 has no such argument (its feed answers
+  // the other reads).
   const { data, error } = await supabase.rpc('notification_feed', {
-    p_limit: o.limit, p_before: o.before ?? null, p_unread_only: !!o.unreadOnly, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
+    p_limit: o.limit, p_before: o.before ?? null, p_unread_only: !archived, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
+    ...(archived ? { p_archived: true } : {}),
   })
-  if (!error) return clean(data).filter(n => !o.kinds || o.kinds.includes(n.kind))
+  if (!error) return clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (archived ? !!n.read_at : !n.read_at))
   if (isMissingTable(error)) return []
   if (!isMissingFunction(error)) throw error
-  // Before 212 (or, asked for kinds, before 214): 211's columns, no names. Remove once 214 is live.
+  // Before 212 (or, asked for kinds, before 214; for the archive, before 217): 211's columns, no names. Remove once 217
+  // is live.
   let q = supabase.from('notifications').select('id, kind, link_kind, link_id, created_at, read_at')
     .order('created_at', { ascending: false }).limit(o.limit)
   if (o.before) q = q.lt('created_at', o.before)
-  if (o.unreadOnly) q = q.is('read_at', null)
+  q = archived ? q.not('read_at', 'is', null) : q.is('read_at', null)
   if (o.kinds) q = q.in('kind', [...o.kinds])
   const old = await q
   if (old.error) {
@@ -89,7 +107,7 @@ export async function fetchUnreadCount(): Promise<number> {
   return count ?? 0
 }
 
-/** Read or unread again (its Undo). */
+/** Archived (read) or back in Unread (its Undo). */
 export async function setNoticesRead(ids: readonly string[], read: boolean): Promise<void> {
   if (ids.length === 0) return
   const user = await requireUser()
@@ -98,11 +116,14 @@ export async function setNoticesRead(ids: readonly string[], read: boolean): Pro
   if (error) throw error
 }
 
-/** Every unread notice read; answers which ones, so Undo makes exactly those unread again. */
-export async function markAllNoticesRead(): Promise<string[]> {
+/** Every unread notice (of the `kinds` the filter shows, or all) read; answers which ones, so Undo makes exactly those
+ *  unread again. */
+export async function markAllNoticesRead(kinds?: readonly NoticeKind[]): Promise<string[]> {
   const user = await requireUser()
-  const { data, error } = await supabase.from('notifications')
-    .update({ read_at: new Date().toISOString() }).eq('user_id', user.id).is('read_at', null).select('id')
+  let q = supabase.from('notifications')
+    .update({ read_at: new Date().toISOString() }).eq('user_id', user.id).is('read_at', null)
+  if (kinds) q = q.in('kind', [...kinds])
+  const { data, error } = await q.select('id')
   if (error) throw error
   return ((data ?? []) as { id: unknown }[]).map(r => String(r.id))
 }
