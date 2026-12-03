@@ -8,7 +8,7 @@
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-notification-center.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -54,23 +54,28 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
   }
   if (!/create trigger trg_audit after insert or update or delete on public\.notification_morning_lines/.test(sql)) problems.push('notification_morning_lines is not audited')
 
+  // The registry is compared with the newest migration that lists the kinds (218 since media alerts; this file's own
+  // lists were 217's): a later migration that adds kinds changes the lists, the registry and that comparison together.
+  const newest = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
+    .filter(f => /notifications_kind_check check \(kind in/.test(readFileSync(mig(f), 'utf8'))).at(-1)
+  const listsSql = readFileSync(mig(newest), 'utf8').replace(/--.*$/gm, '')
   const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
   const tsDefaults = Object.fromEntries([...ts.matchAll(/\{ kind: '(\w+)', label: [^\n]*defaultChannel: '(\w+)'/g)].map(m => [m[1], m[2]]))
-  const sqlDefaults = Object.fromEntries([...(sql.match(/function public\.notification_default_channel[\s\S]*?\$\$;/)?.[0] ?? '')
+  const sqlDefaults = Object.fromEntries([...(listsSql.match(/function public\.notification_default_channel[\s\S]*?\$\$;/)?.[0] ?? '')
     .matchAll(/when '(\w+)'\s+then '(\w+)'/g)].map(m => [m[1], m[2]]))
   const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]))
   if (!Object.keys(tsDefaults).length || sorted(tsDefaults) !== sorted(sqlDefaults)) problems.push(`the defaults differ: ${sorted(tsDefaults)} vs ${sorted(sqlDefaults)}`)
   const kinds = s => (s ?? '').match(/'(\w+)'/g)?.map(x => x.slice(1, -1)).sort().join(',')
   const tsKinds = kinds(ts.match(/export type NoticeKind =([\s\S]*?)\nexport /)?.[1])
-  const checkKinds = kinds(sql.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
-  const prefKinds = kinds(sql.match(/notification_prefs_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
-  const shapeKinds = kinds([...(sql.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
+  const checkKinds = kinds(listsSql.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
+  const prefKinds = kinds(listsSql.match(/notification_prefs_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
+  const shapeKinds = kinds([...(listsSql.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
   // The pushes themselves (fixed: true — the morning summary, the weekly digest) have no channel to choose: no pref.
   const fixed = [...ts.matchAll(/\{ kind: '(\w+)', [^\n]*fixed: true \}/g)].map(m => m[1])
   const choosable = tsKinds?.split(',').filter(k => !fixed.includes(k)).join(',')
   if (fixed.join(',') !== 'morning_summary,weekly_digest') problems.push(`the fixed kinds are ${fixed.join(',')}`)
   if (!tsKinds || checkKinds !== tsKinds || prefKinds !== choosable || shapeKinds !== tsKinds) {
-    problems.push(`the kinds differ: NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
+    problems.push(`the kinds differ (registry vs ${newest}): NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
   }
   if (problems.length) fail(`migration 217 has ${problems.join('; ')}`)
 }

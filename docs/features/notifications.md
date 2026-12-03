@@ -7,7 +7,8 @@
 > professional app notification center!!"
 
 Step 1 of that plan (approved by the owner) is migration `217`: every push is a notification row first, read = archived,
-and the center below. Steps 2–4 (TV and film alerts, a bookmark) come later as new kinds in the same registry.
+and the center below. Steps 2–4 (TV and film alerts, a bookmark) are migration `218`: five new kinds in the same
+registry (`docs/features/media-alerts.md`).
 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
@@ -52,7 +53,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button.
   - **Read all** (with "N archived · Undo") — of the type the filter shows, or all; on the Archive tab it keeps its place
     but is hidden.
-  - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, AI, Films, Supplements, Shop, Wishes, Summaries.
+  - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, AI, Films & TV, Supplements, Shop, Wishes, Summaries.
   - Empty states ("You’re all caught up"; "No … notifications in the archive"); **More** for older ones (8 at a time in
     the drop-down, 30 on the page, which also loads more as its end scrolls into view; pages follow `created_at` and the
     id together, so notices made in the same instant are never skipped).
@@ -122,6 +123,11 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `wish_period_start` | 217: the nightly job, one per period (wishes sharing a name, or unnamed the same dates; ideas or planned) starting today, linked to its first wish. "This winter starts today — 3 things on your list" (name and count read at read time) | Morning | Wishes |
 | `morning_summary` | 217: `notify_delivery(user, 'morning_summary', title, lines, notice ids)`, called by push-send's morning run as it sends the morning push: one per Oslo day, its day as `due_on` (the day heading shows it), written read and pushed; its words in `notification_deliveries`. "Morning summary" | the push itself (no channel to choose) | opens on what it said; Home |
 | `weekly_digest` | the same call from the weekly run, as it sends Monday's digest (its words and the ids it carried). "Weekly digest" | the push itself | opens on what it said |
+| `season_announced` | 218: the daily check (`media_watch_apply`) — a library show's season number grows. "Severance: Season 3 announced" | Now | the title's popup (`/media?tmdb=…&type=tv` from a push) |
+| `season_premiere` | 218: a season's start day, new or moved; the show's reminder follows it. "Severance Season 3 starts 14.03.2027" | Now | the title's popup |
+| `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | the title's popup |
+| `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | the title's popup |
+| `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | the title's popup |
 
 The morning summary and the weekly digest **are** the pushes, so Settings shows them as "Always: it is the push itself"
 and `notification_prefs` refuses a row for them. Each is **written already read**, straight into the Archive: the owner
@@ -130,8 +136,8 @@ saw the push, so it adds no daily badge, and every past one stays readable there
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 217);
-`verify-db-notification-center` compares them and the kind lists.
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 218);
+`verify-db-notification-center` and `verify-db-media-alerts` compare them and the kind lists.
 
 ## How it is stored (212, 217)
 

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Archive, Bell, CalendarClock, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, ListFilter, Pill, Settings2, ShoppingBag, Sparkles, Star, Sunrise, Undo2,
+  Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
+  CalendarRange, ListFilter, MonitorPlay, Pill, Play, Settings2, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
 import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -52,7 +52,15 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   wish_period_start: <Star />,
   morning_summary: <Sunrise />,
   weekly_digest: <CalendarRange />,
+  season_announced: <Tv />,
+  season_premiere: <CalendarPlus />,
+  title_trailer: <Play />,
+  cinema_date: <Ticket />,
+  streaming_arrival: <MonitorPlay />,
 }
+// The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
+const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',
+  'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival'])
 const KIND_TONE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.tone])) as Record<NoticeKind, NoticeTone>
 
 const TYPE_CHOICES: readonly FieldChoice<NoticeGroup | 'all'>[] = [
@@ -233,7 +241,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
-    else if ((n.kind === 'follow_new_title' || n.kind === 'follow_trailer' || n.kind === 'release_reminder') && n.subject_tmdb) {
+    else if (MEDIA_POPUP_KINDS.has(n.kind) && n.subject_tmdb) {
       modal.open({ kind: 'media', tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
     } else navigate(noticeRoute(n))
   }

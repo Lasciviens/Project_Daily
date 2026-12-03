@@ -578,6 +578,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 218 (media alerts): the daily check's first snapshot is a baseline, then each of the five kinds fires
+      # once (a moved date again, a null field never), bad input is refused, the browser can't call the functions or
+      # write the snapshots and events, a bookmark is its owner's only, release reminders follow a season's start day
+      # and a film's Norwegian cinema date. 218 runs twice.
+      - name: Media alerts database scenarios
+        run: node scripts/verify-db-media-alerts.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each
