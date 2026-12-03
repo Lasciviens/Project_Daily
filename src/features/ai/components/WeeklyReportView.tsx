@@ -36,7 +36,7 @@ const tileGrid = (tiles: ReportTile[]) => {
 function SectionCard({ section }: { section: ReportSectionView }) {
   const words = section.key === 'next' ? null : section.text.join(' ')
   const figures = section.tiles.length > 0 || section.charts.length > 0
-  // Lines sit under the tiles; a list with no tiles (Coming up) has its line at the end ("Also bookmarked: …").
+  // Lines sit under the tiles; a list with no tiles (Coming up) has its line at the end ("+2 more bookmarked").
   const linesLast = section.tiles.length === 0 && section.rows.length > 0
   const lines = section.lines.length > 0 && (
     <div className={cx('flex flex-col', !linesLast && '-mt-1')}>

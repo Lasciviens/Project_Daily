@@ -202,10 +202,10 @@ function reportFacts(weekStart) {
       slipped: 2, slipped_titles: ['Renew passport', 'Book dentist'], carried_over_open: 4, created: 9,
       scheduled_hours_by_area: [{ area: 'work', hours: 14 }, { area: 'training', hours: 4.5 }, { area: 'personal', hours: 2 }],
     },
-    // Coming up: the bookmarked films (made-up titles), dated from the Monday after the week.
+    // Coming up: the bookmarked films not out in Norway yet (made-up titles).
     coming_up: {
-      has_data: true, window_days: 60, left_out: 0, later: 1,
-      films: [{ title: 'The Long Winter', date: dmyOf(addDays(weekStart, 18)), source: 'cinema' }, { title: 'Harbour Lights', date: dmyOf(addDays(weekStart, 39)), source: 'release' }, { title: 'Untitled Sequel', date: null, source: null }],
+      has_data: true, left_out: 1,
+      films: [{ title: 'The Long Winter', date: dmyOf(addDays(weekStart, 18)), source: 'cinema' }, { title: 'Harbour Lights', date: dmyOf(addDays(weekStart, 139)), source: 'release' }, { title: 'Late Arrival', date: null, source: 'norway_unknown' }, { title: 'Untitled Sequel', date: null, source: null }],
     },
     sent_text: `<week>${dmyOf(weekStart)} to ${day(6)}</week>\n<training>\nSessions: 3 (the week before: 2.3 a week on average; change: +0.7, +30 %)\nSession ${day(2)}: Push A, 14 working sets, 3 950 kg\n</training>\n<health>\nSleep: 7 nights recorded, average 6 h 47 min, best 8 h, worst 5 h 30 min, 1 under 6 h (the week before: 6 h; change: +47 min, +13 %)\nSteps: average 9 286 a day over 7 days, best day 12 400 (the week before: 6 000 a day; change: +3 286 steps a day, +55 %)\n</health>\n<food>\nDays with food logged: 5 of 7\n</food>\n<tasks>\nTasks done: 11 (work 6, personal 3, home 2)\n</tasks>\n<coming_up>\nFilm "The Long Winter": in Norwegian cinemas ${dmyOf(addDays(weekStart, 18))}\n</coming_up>`,
   }

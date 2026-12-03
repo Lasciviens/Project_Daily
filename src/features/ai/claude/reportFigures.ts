@@ -213,8 +213,9 @@ const COMING_UP_MAX = 8
 const DMY = /^\d{2}\.\d{2}\.\d{4}$/
 
 /**
- * Coming up (owner, 03.12.2026): the bookmarked films code listed, in the order code saved them (by date, then the
- * undated), each with its date as code wrote it (DD.MM.YYYY) and where it came from. The model writes nothing here.
+ * Coming up (owner, 03.12.2026): the bookmarked films not out in Norway yet, in the order code saved them (the nearest
+ * first, then the undated), each with its date as code wrote it (DD.MM.YYYY) and where it came from. The model writes
+ * nothing here.
  */
 export function comingUp(c: Rec): Omit<ReportSectionView, 'key' | 'title' | 'text' | 'note' | 'against'> {
   const rows: ReportRow[] = list(c.films, COMING_UP_MAX).flatMap(f => {
@@ -222,14 +223,11 @@ export function comingUp(c: Rec): Omit<ReportSectionView, 'key' | 'title' | 'tex
     if (!label) return []
     const date = typeof f.date === 'string' && DMY.test(f.date) ? f.date : null
     const badge = date === null ? null : f.source === 'cinema' ? 'Cinema' : f.source === 'release' ? 'Release' : null
-    return [{ label, value: date ?? 'No date yet', badge, tone: 'neutral' as const }]
+    const value = date ?? (f.source === 'norway_unknown' ? 'Norway date not known' : 'No date yet')
+    return [{ label, value, badge, tone: 'neutral' as const }]
   })
-  const leftOut = num(c.left_out), later = num(c.later), days = num(c.window_days)
-  const more = [
-    ...(leftOut !== null && leftOut > 0 ? [`${figure(leftOut)} more not listed`] : []),
-    ...(later !== null && later > 0 && days !== null ? [`${figure(later)} out later than ${figure(days)} days`] : []),
-  ]
-  return { tiles: [], charts: [], rows, rowsLabel: 'Bookmarked films', lines: more.length ? [`Also bookmarked: ${more.join(' · ')}`] : [] }
+  const leftOut = num(c.left_out)
+  return { tiles: [], charts: [], rows, rowsLabel: 'Bookmarked films', lines: leftOut !== null && leftOut > 0 ? [`+${figure(leftOut)} more bookmarked`] : [] }
 }
 
 const SECTION_TITLE: Record<Exclude<ReportSectionKey, 'intro' | 'other'>, string> = { training: 'Training', health: 'Health', food: 'Food', tasks: 'Tasks & time', coming: 'Coming up', next: 'Next week' }
