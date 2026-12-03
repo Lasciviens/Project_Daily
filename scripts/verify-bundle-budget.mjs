@@ -53,7 +53,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/work/pages/WorkPage.tsx': 415,             // [392]
   'src/features/books/pages/BooksPage.tsx': 395,           // [376]
   'src/features/wishes/pages/WishesPage.tsx': 385,         // [362]
-  'src/features/notifications/pages/NotificationsPage.tsx': 380, // [362] the notification center (owner, 03.12.2026); the bell's list is its own chunk, not the shell's
+  'src/features/notifications/pages/NotificationsPage.tsx': 380, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's
   'src/features/football/pages/FootballPage.tsx': 380,     // [359]
   'src/features/projects/pages/ProjectsPage.tsx': 375,     // [357]
 }
