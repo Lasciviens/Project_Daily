@@ -342,9 +342,10 @@ async function watch(db: Db, userId: string) {
       const library = new Set(quiet.map(t => t.tmdb_id))
       const first = await tmdbGet(run, '/tv/changes', { ...window, page: '1' })
       out.changesRead++
-      const pages = intIn(first?.total_pages, 1, 500) ?? 1
-      // Reading the rest of the list would cost more calls than reading the quiet shows themselves.
-      if (pages - 1 >= quiet.length) readAllShows = true
+      const pages = intIn(first?.total_pages, 0, 500)
+      // A page count we can't read (missing, or past TMDB's 500): the list can't be trusted, so every quiet show is read.
+      // Reading the rest of the list would cost more calls than reading the quiet shows themselves: the same.
+      if (pages === null || pages - 1 >= quiet.length) readAllShows = true
       else {
         const changed = new Set(changedIdsOf(first))
         for (let p = 2; p <= pages; p++) {
