@@ -66,8 +66,10 @@ The cloud environment sets `VITE_SUPABASE_URL`. A build made with it bundles sup
 the PR check builds with no `VITE_*` values, so `src/integrations/supabase/client.ts` throws
 at load and the bundler leaves supabase-js out, about 37 kB of gzip on every page. That is
 why `verify-bundle-budget` failed locally by 5–36 kB a page on a main that passed CI. Outside
-the PR check it now reports such a build's sizes without judging them and prints the command
-that measures what CI measures:
+the PR check it now judges such a build without the chunks that hold supabase-js (found by
+the `X-Client-Info` header text, not a fixed number): a row still over its budget fails as
+"would fail in CI". That estimate ran 3–4 kB under CI's own build on 03.12.2026 (the
+chunking differs a little), so for a page near its budget run the exact measurement:
 
 ```sh
 env -u VITE_SUPABASE_URL -u VITE_SUPABASE_PUBLISHABLE_KEY -u VITE_SUPABASE_ANON_KEY npx vite build --outDir /tmp/dist-ci --emptyOutDir

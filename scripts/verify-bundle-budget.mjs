@@ -17,8 +17,9 @@
 // The PR check builds with no VITE_* values, so src/integrations/supabase/client.ts
 // throws at load and the bundler leaves supabase-js out (~37 kB gzip on every page,
 // 03.12.2026). A build made with VITE_SUPABASE_URL set (the deploy, a cloud session)
-// has it: outside the PR check its sizes are reported, not judged, with the command
-// that measures what CI measures (docs/agent-setup.md).
+// has it: outside the PR check each row is judged without the chunks that hold
+// supabase-js (an estimate of CI's number), with the command that measures exactly
+// what CI measures (docs/agent-setup.md).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { dirname, join } from 'node:path'
@@ -116,37 +117,44 @@ check('index.html loads exactly the entry\'s static imports',
   `html ${shell.size} files, manifest ${fromManifest.size}`)
 
 // supabase-js sends this header; a build without VITE_SUPABASE_URL drops supabase-js.
-const withSupabase = [...shell].some(f => f.endsWith('.js') && readFileSync(join(dist, f), 'utf8').includes('X-Client-Info'))
-const judged = required || !withSupabase
+// Outside the PR check, such a build is judged without those chunks: CI's number, estimated.
+const supabaseChunks = new Set(Object.values(manifest).map(e => e.file)
+  .filter(f => f.endsWith('.js') && readFileSync(join(dist, f), 'utf8').includes('X-Client-Info')))
+const estimate = !required && [...shell].some(f => supabaseChunks.has(f))
+const ciKb = files => sumKb(files) - sumKb([...files].filter(f => supabaseChunks.has(f)))
+const judge = (name, files, budget) => {
+  const kb = sumKb(files), ci = estimate ? ciKb(files) : kb
+  rows.push([name, kb, ci, budget])
+  check(estimate ? `${name} ~${ci.toFixed(0)} kB without supabase-js ≤ ${budget} kB: would fail in CI` : `${name} ${kb.toFixed(0)} kB ≤ ${budget} kB`, ci <= budget)
+}
 
 const rows = []
-const shellKb = sumKb(shell)
-rows.push(['shell (every page)', shellKb, SHELL_KB])
-if (judged) check(`shell ${shellKb.toFixed(0)} kB ≤ ${SHELL_KB} kB`, shellKb <= SHELL_KB)
+judge('shell (every page)', shell, SHELL_KB)
 
 const pageKeys = Object.keys(manifest).filter(k => /^src\/features\/.+\/(pages\/\w+Page|test-game\/TestGamePage)\.tsx$/.test(k))
 for (const key of Object.keys(PAGE_KB)) check(`${key} is still a page of the build`, pageKeys.includes(key))
 for (const key of pageKeys) {
-  const own = [...closure(key)].filter(f => !shell.has(f))
-  const kb = shellKb + sumKb(own)
+  const files = new Set([...shell, ...closure(key)])
   const budget = PAGE_KB[key]
   const name = key.replace(/^.*\//, '').replace(/\.tsx$/, '')
-  if (budget == null) { check(`${name} has its own budget in PAGE_KB (measured: ${kb.toFixed(0)} kB)`, false); continue }
-  rows.push([name, kb, budget])
-  if (judged) check(`${name} ${kb.toFixed(0)} kB ≤ ${budget} kB`, kb <= budget)
+  if (budget == null) { check(`${name} has its own budget in PAGE_KB (measured: ${sumKb(files).toFixed(0)} kB)`, false); continue }
+  judge(name, files, budget)
 }
 
-console.log('verify-bundle-budget: first download, kB of gzip (JS + CSS) / budget')
-for (const [name, kb, budget] of rows) {
-  console.log(`  ${!judged ? '·' : kb <= budget ? '✓' : '✗'} ${name.padEnd(20)} ${kb.toFixed(0).padStart(4)} / ${budget}`)
+console.log(`verify-bundle-budget: first download, kB of gzip (JS + CSS)${estimate ? ', this build → without supabase-js' : ''} / budget`)
+for (const [name, kb, ci, budget] of rows) {
+  const size = estimate ? `${kb.toFixed(0).padStart(4)} → ${ci.toFixed(0).padStart(4)}` : kb.toFixed(0).padStart(4)
+  console.log(`  ${ci <= budget ? '✓' : '✗'} ${name.padEnd(20)} ${size} / ${budget}`)
 }
 for (const p of problems) console.log(`  ✗ ${p}`)
-if (!withSupabase) console.log('\nThis build has no Supabase client (built without VITE_SUPABASE_URL): the deployed pages are ~37 kB larger.')
-if (!judged) {
+if (![...shell].some(f => supabaseChunks.has(f))) console.log('\nThis build has no Supabase client (built without VITE_SUPABASE_URL): the deployed pages are larger by supabase-js.')
+if (estimate) {
   console.log([
     '',
-    'Reported, not judged: this build has the Supabase client (VITE_SUPABASE_URL was set when it was built).',
-    'The PR check builds without VITE_* values, which leaves supabase-js out of every page. To measure what CI measures:',
+    'This build has the Supabase client (VITE_SUPABASE_URL was set when it was built); the PR check builds without',
+    'VITE_* values, which leaves supabase-js out. Each row is judged without the chunks that hold it, an estimate',
+    `of CI's number (${[...supabaseChunks].join(', ')}); on 03.12.2026 it ran 3–4 kB under CI's own build.`,
+    'To measure exactly what CI measures:',
     '  env -u VITE_SUPABASE_URL -u VITE_SUPABASE_PUBLISHABLE_KEY -u VITE_SUPABASE_ANON_KEY npx vite build --outDir /tmp/dist-ci --emptyOutDir',
     '  node scripts/verify-bundle-budget.mjs --dist /tmp/dist-ci',
   ].join('\n'))

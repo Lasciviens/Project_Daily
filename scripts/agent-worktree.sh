@@ -134,14 +134,18 @@ else
     mkdir -p /var/run/postgresql && chown postgres:postgres /var/run/postgresql
   fi
   if [ ! -f "$pg_data/PG_VERSION" ]; then
-    mkdir -p "$(dirname "$pg_data")"
-    [ "$(id -u)" = 0 ] && chown postgres:postgres "$(dirname "$pg_data")"
+    # Only the data folder changes owner, never a parent such as /home/user.
+    mkdir -p "$pg_data"
+    if [ "$(id -u)" = 0 ]; then chown postgres:postgres "$pg_data"; fi
     as_pg "$pg_bin/initdb" -D "$pg_data" -U postgres --auth=trust -E UTF8 --locale=C.UTF-8 >/dev/null
     say "made a new cluster with initdb"
   fi
   # A postmaster.pid left by a restart is handled by pg_ctl itself (tested 03.12.2026).
-  as_pg "$pg_bin/pg_ctl" -D "$pg_data" -o "-p $pg_port" -l "$pg_data.log" -w -t 30 start >/dev/null 2>&1 \
-    || die "Postgres did not start; see $pg_data.log"
+  # The log sits next to the data folder (test-5460.log) where postgres may write, else inside it.
+  pg_log="$pg_data.log"
+  as_pg test -w "$(dirname "$pg_data")" || pg_log="$pg_data/server.log"
+  as_pg "$pg_bin/pg_ctl" -D "$pg_data" -o "-p $pg_port" -l "$pg_log" -w -t 30 start >/dev/null 2>&1 \
+    || die "Postgres did not start; see $pg_log"
   say "started"
 fi
 psql_pg() { psql "postgresql://postgres@localhost:$pg_port/postgres" -v ON_ERROR_STOP=1 -tAq "$@"; }
@@ -167,7 +171,7 @@ if [ -n "${VITE_SUPABASE_URL:-}" ]; then
   cat <<'EOF'
 
 Note: VITE_SUPABASE_URL is set here, so `npm run build` bundles supabase-js, which the PR
-check's build (no VITE_* values) leaves out: verify-bundle-budget reports this build's sizes
-without judging them, and prints the command that measures what CI measures.
+check's build (no VITE_* values) leaves out: verify-bundle-budget judges this build without
+supabase-js's chunks (an estimate of CI's numbers) and prints the command for the exact ones.
 EOF
 fi
