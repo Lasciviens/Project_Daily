@@ -5,8 +5,8 @@
 //
 // The block between the markers is copied verbatim into supabase/functions/push-send/index.ts (Deno can't import it;
 // scripts/verify-notifications.cjs compares the two) — change both. The kinds and defaults are also SQL's
-// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 217;
-// scripts/verify-db-notifications.mjs compares them).
+// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 218;
+// scripts/verify-db-media-alerts.mjs and verify-db-notification-center.mjs compare them).
 
 // <notification-text>
 export type NoticeKind =
@@ -14,6 +14,7 @@ export type NoticeKind =
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
+  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -29,8 +30,13 @@ export interface NoticeFacts {
   link_id?: string | null
   /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
   id?: string | null
-  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count. */
+  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
+   *  ("Season 3"), a streaming service's name. */
   extra?: string | null
+  /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
+  subject_tmdb?: number | null
+  /** Whether that id is a film or a show. */
+  subject_media?: 'movie' | 'tv' | null
 }
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
@@ -43,6 +49,8 @@ const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${da
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** The five kinds about a library or bookmarked title (218, media_title_events). */
+const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -88,6 +96,17 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     // The day is the center's day heading (the row holds only the day: no text).
     case 'morning_summary': return 'Morning summary'
     case 'weekly_digest': return 'Weekly digest'
+    // 218: "Severance: Season 3 announced", "Severance Season 3 starts 14.03.2027", "New trailer: Dune: Part Three",
+    // "Dune: Part Three in Norwegian cinemas 18.12.2026", "Dune: Part Two is now on Netflix".
+    case 'season_announced': return `${n.subject ?? 'A show'}: ${n.extra ?? 'New season'} announced`
+    case 'season_premiere': {
+      const season = `${n.subject ?? 'A show'} ${n.extra ?? 'New season'}`
+      if (!n.due_on) return `${season} starts soon`
+      return noticeDays(today, n.due_on) < 0 ? `${season} started ${noticeDate(n.due_on)}` : `${season} starts ${noticeDate(n.due_on)}`
+    }
+    case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
+    case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
+    case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
     default: return 'Notification'
   }
 }
@@ -106,6 +125,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
     case 'morning_summary': case 'weekly_digest': return n.extra ?? ''
+    // The title names the thing (218): the second line says where the news comes from or what follows.
+    case 'season_announced': return n.due_on ? `Starts ${noticeDate(n.due_on)}` : 'Start date not announced yet'
+    case 'season_premiere': return 'Start date on TMDB · a reminder follows it'
+    case 'title_trailer': return 'Open the title to watch it'
+    case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
+    case 'streaming_arrival': return 'Streaming in Norway'
     default: break
   }
   if (n.subject) return n.subject
@@ -122,7 +147,14 @@ export function noticeDetail(n: NoticeFacts): string {
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD) and the weekly report's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>): string {
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'subject_tmdb' | 'subject_media'>): string {
+  // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
+  // one of two words, checked again here; else the Media page.
+  if (TITLE_KINDS.includes(n.kind)) {
+    const id = n.subject_tmdb
+    const ok = typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2_147_483_647 && (n.subject_media === 'movie' || n.subject_media === 'tv')
+    return ok ? `/media?tmdb=${id}&type=${n.subject_media}` : '/media'
+  }
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
     case 'follow_new_title': case 'follow_trailer': return '/media?view=lists'
@@ -146,18 +178,24 @@ export function withNoticeIds(address: string, ids: readonly (string | null | un
   return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
 }
 
+/** The credit a push about a streaming service carries (JustWatch's terms, through TMDB's watch providers). */
+export const NOTICE_JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
+
 /** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
  *  are none. Its words are also the delivery record of a digest (noticePushLines). */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
+  // A streaming service is JustWatch's data (via TMDB): a push that carries one credits it (the center's row does so on
+  // its own, NotificationList's DATA_CREDIT).
+  const credit = items.some(n => n.kind === 'streaming_arrival') ? ` · ${NOTICE_JUSTWATCH_CREDIT}` : ''
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
   }
   const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
-    body: lines.join(' · '),
+    body: `${lines.join(' · ')}${credit}`,
     url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
     tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
   }
@@ -245,6 +283,11 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
   { kind: 'follow_trailer', label: 'New trailer from a follow', hint: 'A new trailer for a film from something you follow.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
+  { kind: 'season_announced', label: 'New season announced', hint: 'A show in your library (Dropped ones too) gets a new season on TMDB.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
+  { kind: 'season_premiere', label: 'Season start date', hint: 'A new season of a show in your library gets its start date, or the date moves; a start-day reminder follows it.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
+  { kind: 'cinema_date', label: 'Norwegian cinema date', hint: 'A film in your library or bookmarks gets its Norwegian cinema date, or the date moves; its release reminder follows it.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
+  { kind: 'title_trailer', label: 'New trailer', hint: 'A new trailer for a film or show in your library or bookmarks.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
+  { kind: 'streaming_arrival', label: 'Now streaming', hint: 'A film or show in your library arrives on a streaming service in Norway.', defaultChannel: 'in_app', group: 'media', tone: 'success' },
   { kind: 'morning_summary', label: 'Morning summary', hint: 'The morning push itself: what it said is kept, one a day, straight in the Archive (you saw the push). Its lines are chosen under Morning push.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
   { kind: 'weekly_digest', label: 'Weekly digest', hint: 'Monday’s 08:00 push of the Weekly notices itself: what it said is kept, straight in the Archive.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
   { kind: 'wish_period_start', label: 'Wish period starts', hint: 'A wish period begins today: one for each period, with how many wishes it has (once, on its first day).', defaultChannel: 'push_morning', group: 'wishes', tone: 'highlight' },
@@ -254,7 +297,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
 export const NOTICE_GROUPS: readonly { group: NoticeGroup; label: string }[] = [
   { group: 'accounts', label: 'Sign-ins' },
   { group: 'ai', label: 'AI' },
-  { group: 'media', label: 'Films' },
+  { group: 'media', label: 'Films & TV' },
   { group: 'food', label: 'Supplements' },
   { group: 'shop', label: 'Shop' },
   { group: 'wishes', label: 'Wishes' },
