@@ -318,6 +318,18 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
     check('a long change list: one page read, then every show (mode full)',
       [r2.body.mode, t2.seen.filter(s => s.url.includes('/tv/changes')).length, t2.seen.filter(s => /\/3\/tv\/\d+$/.test(new URL(s.url).pathname)).length], ['full', 1, 4])
 
+    // A page count that can't be read (missing, or past TMDB's 500): the list isn't trusted, every show is read.
+    for (const [label, tp] of [['missing', undefined], ['above 500', 501]]) {
+      const tp2 = makeTmdb((u) => u.pathname === '/3/tv/changes' ? { results: [], page: 1, total_pages: tp } : tmdbAnswers()(u))
+      const rp = await call(ENV, makeDb({ targets: [...shows, ...films], state }), tp2.fetchImpl)
+      check(`a change list whose page count is ${label}: every show is read (mode full)`,
+        [rp.body.mode, tp2.seen.filter(s => s.url.includes('/tv/changes')).length, tp2.seen.filter(s => /\/3\/tv\/\d+$/.test(new URL(s.url).pathname)).length], ['full', 1, 4])
+    }
+    const t0 = makeTmdb((u) => u.pathname === '/3/tv/changes' ? { results: [], page: 1, total_pages: 0, total_results: 0 } : tmdbAnswers()(u))
+    const r0 = await call(ENV, makeDb({ targets: [...shows, ...films], state }), t0.fetchImpl)
+    check('an empty change list (0 pages): only the stale and new shows are read',
+      [r0.body.mode, t0.seen.filter(s => /\/3\/tv\/\d+$/.test(new URL(s.url).pathname)).length], ['changes', 2])
+
     // A change page TMDB fails to give: every quiet show is read, so nothing is missed.
     const t3 = makeTmdb((u) => u.pathname === '/3/tv/changes' ? new Response('nope', { status: 503 }) : tmdbAnswers()(u))
     const r3 = await call(ENV, makeDb({ targets: [...shows, ...films], state }), t3.fetchImpl)
