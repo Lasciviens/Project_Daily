@@ -83,6 +83,17 @@ const fail = msg => { console.error(`verify-db-media-alerts: ${msg}`); process.e
   const linkKinds = kinds(sql.match(/notifications_link_kind_check check \(link_kind in \(([^)]*)\)\)/)?.[1])
   const apiLinks = kinds(readFileSync(join(root, 'src/features/notifications/api/notificationsApi.ts'), 'utf8').match(/export type NoticeLinkKind = ([^\n]*)/)?.[1])
   if (linkKinds !== apiLinks) problems.push(`the link kinds differ: SQL ${linkKinds}, notificationsApi ${apiLinks}`)
+  // TMDB joins the sign-in services: every allow-list in 218 and the registry's names list the same services.
+  const svc = re => (sql.match(re)?.[1] ?? '').match(/'(\w+)'/g)?.map(x => x.slice(1, -1)).sort().join(',')
+  const failed = svc(/when 'sign_in_failed'\s+then [^\n]*service in \(([^)]*)\)/)
+  const allSvc = svc(/notifications_service_check check \(service in \(([^)]*)\)\)/)
+  const problem = svc(/if p_service not in \(([^)]*)\)/)
+  const settle = svc(/and p_service in \(([^)]*)\)/)
+  const tsSvc = Object.keys(Object.fromEntries([...(ts.match(/NOTICE_SERVICE_NAMES: Record<NoticeService, string> = \{([^}]*)\}/)?.[1] ?? '')
+    .matchAll(/(\w+): '/g)].map(m => [m[1], 1]))).sort().join(',')
+  if (failed !== 'google,icloud,psn,strava,tmdb,trakt' || allSvc !== problem || settle !== problem || tsSvc !== problem || !problem.includes('anthropic')) {
+    problems.push(`the service lists differ: sign_in_failed ${failed}, check ${allSvc}, problem ${problem}, settle ${settle}, registry ${tsSvc}`)
+  }
   if (problems.length) fail(`migration 218 has ${problems.join('; ')}`)
 }
 

@@ -192,7 +192,7 @@ alter table public.notifications add constraint notifications_shape check (coale
   when 'follow_new_title'     then link_kind = 'media_follow_event' and service is null and due_on is null
   when 'follow_trailer'       then link_kind = 'media_follow_event' and service is null and due_on is null
   when 'sign_in_expiring'     then link_kind is null and service = 'psn' and due_on is not null
-  when 'sign_in_failed'       then link_kind is null and service in ('psn', 'trakt', 'strava', 'google', 'icloud') and due_on is null
+  when 'sign_in_failed'       then link_kind is null and service in ('psn', 'trakt', 'strava', 'google', 'icloud', 'tmdb') and due_on is null
   when 'claude_key_expiring'  then link_kind is null and service = 'anthropic' and due_on is not null
   when 'claude_key_rejected'  then link_kind is null and service = 'anthropic' and due_on is null
   when 'release_reminder'     then link_kind = 'media_release_reminder' and service is null and due_on is not null
@@ -209,6 +209,54 @@ alter table public.notifications add constraint notifications_shape check (coale
   when 'cinema_date'          then link_kind = 'media_title_event' and service is null and due_on is not null
   when 'streaming_arrival'    then link_kind = 'media_title_event' and service is null and due_on is null
   else false end, false));
+
+-- TMDB joins the services a sign-in can fail for (nothing silently fails): media-watch calls
+-- notify_service_problem(user, 'tmdb') when TMDB refuses or lacks the server's read token; the next media_watch_apply
+-- that stores anything settles it. 214's two functions again, with 'tmdb' in each allow-list.
+alter table public.notifications drop constraint if exists notifications_service_check;
+alter table public.notifications add constraint notifications_service_check check (service in (
+  'psn', 'trakt', 'strava', 'google', 'icloud', 'anthropic', 'tmdb'));
+
+create or replace function public.notify_service_problem(p_user uuid, p_service text)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_kind text;
+begin
+  if p_service not in ('psn', 'trakt', 'strava', 'google', 'icloud', 'anthropic', 'tmdb') then
+    raise exception 'notify_service_problem: unknown service' using errcode = '22023';
+  end if;
+  v_kind := case p_service when 'anthropic' then 'claude_key_rejected' else 'sign_in_failed' end;
+  if exists (select 1 from public.notifications n
+              where n.user_id = p_user and n.kind = v_kind and n.service = p_service and n.read_at is null) then
+    return null;
+  end if;
+  return public.notify_row(p_user, v_kind, null, null, p_service, null,
+    v_kind || ':' || p_service || ':' || to_char((now() at time zone 'Europe/Oslo')::date, 'YYYY-MM-DD'));
+end
+$$;
+revoke all on function public.notify_service_problem(uuid, text) from public, anon, authenticated;
+grant execute on function public.notify_service_problem(uuid, text) to service_role;
+
+create or replace function public.notify_service_settle(p_user uuid, p_service text)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$
+  with settled as (
+    update public.notifications n set read_at = now()
+     where n.user_id = p_user and n.read_at is null
+       and p_service in ('psn', 'trakt', 'strava', 'google', 'icloud', 'anthropic', 'tmdb') and n.service = p_service
+       and n.kind = case p_service when 'anthropic' then 'claude_key_rejected' else 'sign_in_failed' end
+    returning 1)
+  select count(*)::integer from settled
+$$;
+revoke all on function public.notify_service_settle(uuid, text) from public, anon, authenticated;
+grant execute on function public.notify_service_settle(uuid, text) to service_role;
 
 alter table public.notification_prefs drop constraint if exists notification_prefs_kind_check;
 alter table public.notification_prefs add constraint notification_prefs_kind_check check (kind in (
@@ -669,7 +717,8 @@ grant execute on function public.media_watch_news_today(uuid, text, integer, tex
 -- · streaming_arrival a service in Norway not listed before (each one, at most 3 per title and run); a list never known
 --                     before (null) is its baseline.
 -- Reminders (122): a season's start day puts the show's reminder on it (made "on the day" when the premiere is news
--- and there is none); a film's reminder follows its Norwegian cinema date. A moved reminder starts its marks again —
+-- and there is none); a film's reminder follows its Norwegian cinema date (made with a week before and on the day when
+-- the date is news and there is none). A moved reminder starts its marks again —
 -- unless its new day was already news within 7 days (a flip back: its marks stay).
 -- An item {media_type, tmdb_id, gone: true} (TMDB answered "not found") only sets gone_at — no notice, nothing else
 -- (a title never snapshotted gets a row with no snapshot: its first real one is still its baseline); a snapshot clears it.
@@ -706,6 +755,7 @@ declare
   v_prem_day date;
   v_x        text;
   v_gone     boolean;
+  v_cin_news boolean;
 begin
   if p_user is null or not exists (select 1 from public.app_allowed_users a where a.user_id = p_user) then
     raise exception 'media_watch_apply: not an app account' using errcode = '22023';
@@ -801,6 +851,7 @@ begin
     returning true into v_new;
 
     v_premiere := null;
+    v_cin_news := false;
     v_prem_day := case when v_type = 'tv' and v_nep = 1 and v_nseason is not null and v_nday >= v_today then v_nday end;
     if v_new is null then
       select * into v_old from public.media_title_state s
@@ -849,6 +900,7 @@ begin
         insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, air_date)
         values (p_user, 'movie', v_tmdb, 'cinema_date', v_title, v_poster, v_cinema);
         v_events := v_events + 1;
+        v_cin_news := true;
       end if;
 
       -- A new trailer: one per title and run.
@@ -909,6 +961,14 @@ begin
          where r.user_id = p_user and r.media_type = 'tv' and r.tmdb_id = v_tmdb and r.release_date is distinct from v_prem_day;
       end if;
     end if;
+    -- A cinema date that is news gives a film without a reminder one (owner: "Alert when the Norwegian cinema date is
+    -- announced or moves, plus a reminder a set number of days before it"), with 122's default marks (a week before
+    -- and on the day) and the account's own name and poster.
+    if v_cin_news then
+      insert into public.media_release_reminders as r (user_id, media_type, tmdb_id, title, poster_path, release_date, offsets, sent_offsets)
+      values (p_user, 'movie', v_tmdb, v_title, v_poster, v_cinema, '{7,0}', '{}')
+      on conflict (user_id, media_type, tmdb_id) do nothing;
+    end if;
     if v_type = 'movie' and v_cinema is not null and v_cinema >= v_today then
       update public.media_release_reminders r set release_date = v_cinema,
              sent_offsets = case when public.media_watch_known_day(p_user, 'movie', v_tmdb, 'cinema_date', v_cinema, null)
@@ -916,6 +976,12 @@ begin
        where r.user_id = p_user and r.media_type = 'movie' and r.tmdb_id = v_tmdb and r.release_date is distinct from v_cinema;
     end if;
   end loop;
+
+  -- TMDB answered (a stored snapshot or a "not found"): its unread "needs a working key" notice is archived.
+  if v_titles > 0 then
+    update public.notifications n set read_at = now()
+     where n.user_id = p_user and n.kind = 'sign_in_failed' and n.service = 'tmdb' and n.read_at is null;
+  end if;
 
   return jsonb_build_object('titles', v_titles, 'events', v_events);
 end
