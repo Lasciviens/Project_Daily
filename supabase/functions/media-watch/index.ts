@@ -17,7 +17,8 @@
 //      only to TMDB's fixed host, the read token in the Authorization header, paths built from checked integers only.
 //   4. Each answer is cut down to the few checked fields of `media_watch_apply`'s items (<media-watch-parse>), and the
 //      items go to `media_watch_apply(user, items)` 25 at a time as they are ready — a run stopped by its deadline, its
-//      call budget or TMDB keeps every batch already written.
+//      call budget or TMDB keeps every batch already written. A title TMDB answers 404 for goes as `{media_type, tmdb_id,
+//      gone: true}`: 218 marks it, and media_watch_targets leaves it out for 30 days.
 // The database compares, writes the events and their notices (218); `lascis-notifications-push` (212) delivers the Now
 // ones within 15 minutes, so this function never calls push-send.
 // TMDB facts this relies on: docs/integrations/tmdb.md → "Media alerts (media-watch)".
@@ -65,6 +66,9 @@ interface WatchItem {
   trailer_keys: string[] | null
   providers: string[] | null
 }
+/** TMDB answered "not found" (404): 218 marks the title and media_watch_targets leaves it out for 30 days. */
+interface GoneItem { media_type: 'movie' | 'tv'; tmdb_id: number; gone: true }
+type ApplyItem = WatchItem | GoneItem
 
 const rec = (v: unknown): AnyRec | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as AnyRec : null)
 const list = (v: unknown): unknown[] | null => (Array.isArray(v) ? v : null)
@@ -372,7 +376,7 @@ async function watch(db: Db, userId: string) {
   ]
 
   // Writes go 25 at a time, one after another, as items are ready.
-  let pending: WatchItem[] = []
+  let pending: ApplyItem[] = []
   let writing: Promise<void> = Promise.resolve()
   const flush = () => {
     if (!pending.length) return writing
@@ -380,7 +384,7 @@ async function watch(db: Db, userId: string) {
     pending = []
     writing = writing.then(async () => {
       if (run.stop === 'apply_failed') return
-      const apply = async (batch: WatchItem[]) => {
+      const apply = async (batch: ApplyItem[]) => {
         const { data, error } = await db.rpc('media_watch_apply', { p_user: userId, p_items: batch })
         if (error) return String((error as AnyRec).code ?? 'error')
         const d = rec(data) ?? {}
@@ -396,7 +400,8 @@ async function watch(db: Db, userId: string) {
         for (const item of items) {
           const one = await apply([item])
           if (one === null) continue
-          out.checked--
+          if ('gone' in item) out.gone--
+          else out.checked--
           out.failed++
           note(`media_watch_apply refused ${item.media_type} ${item.tmdb_id} (${one})`)
           if (one !== '22023') { run.stop = 'apply_failed'; return }
@@ -417,9 +422,13 @@ async function watch(db: Db, userId: string) {
         const body = t.media_type === 'tv'
           ? await tmdbGet(run, `/tv/${t.tmdb_id}`, { append_to_response: 'videos', language: 'en-US' })
           : await tmdbGet(run, `/movie/${t.tmdb_id}`, { append_to_response: 'release_dates,videos,watch/providers', language: 'en-US' })
-        if (body === null) { out.gone++; continue }
-        pending.push(t.media_type === 'tv' ? tvItemOf(t.tmdb_id, body) : movieItemOf(t.tmdb_id, body))
-        out.checked++
+        if (body === null) {
+          pending.push({ media_type: t.media_type, tmdb_id: t.tmdb_id, gone: true })
+          out.gone++
+        } else {
+          pending.push(t.media_type === 'tv' ? tvItemOf(t.tmdb_id, body) : movieItemOf(t.tmdb_id, body))
+          out.checked++
+        }
         if (pending.length >= BATCH) await flush()
       } catch (e) {
         if (e instanceof Stop) { run.stop ??= e.reason; break }

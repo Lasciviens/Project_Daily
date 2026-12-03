@@ -32,7 +32,7 @@ process.on('exit', () => {
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/media-watch/index.ts'), 'utf8')
 const JS = transform(SRC.replace(/^import .*createClient.*$/m, ''), { transforms: ['typescript'] }).code
-const PURE = ['tmdbIdOf', 'dayOf', 'trailerKeysOf', 'providerNameOf', 'norwayProvidersOf', 'norwayCinemaDayOf', 'tvItemOf', 'movieItemOf', 'changedIdsOf', 'changesWindowOf', 'retryAfterMsOf']
+const PURE = ['TV_STATUSES', 'MAX_SEASON', 'MAX_EPISODE', 'MAX_TRAILERS', 'MAX_PROVIDERS', 'BATCH', 'tmdbIdOf', 'dayOf', 'trailerKeysOf', 'providerNameOf', 'norwayProvidersOf', 'norwayCinemaDayOf', 'tvItemOf', 'movieItemOf', 'changedIdsOf', 'changesWindowOf', 'retryAfterMsOf']
 
 function load({ env, db, fetchImpl }) {
   let handler
@@ -139,21 +139,43 @@ check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! o
   [P.providerNameOf('NRK TV Barn \u00e6\u00f8\u00e5'), P.providerNameOf('TV 2 Play.'), P.providerNameOf('(Kanopy)'), P.providerNameOf('Disney+'), P.providerNameOf('- Viaplay -'), P.providerNameOf('\u65e5\u672c TV'), P.providerNameOf('\u65e5\u672c')],
   ['NRK TV Barn \u00e6\u00f8\u00e5', 'TV 2 Play', 'Kanopy)', 'Disney+', 'Viaplay', 'TV', null])
 {
-  // 218's last-line patterns (media_watch_list_ok): a refused value refuses the whole batch, so ours must always pass them.
-  const SQL_PROVIDER = /^[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]([0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF .:+&'!()-]{0,58}[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF+!)])?$/
-  const SQL_KEY = /^[A-Za-z0-9_-]{4,32}$/
-  const ALPHABET = 'aZ09 \u00e6\u00f8\u00e5\u00c5\u00ff\u00f7\u00d7+&.:!()-\'"<>/\\_\u2019\u2014\u0000\n\t\u65e5\u0301\ud83d\ude00'
+  // 218's own checks, read from the migration itself so the two can't drift: a refused value refuses the whole batch.
+  const SQL = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/218_media_alerts.sql'), 'utf8')
+  const apply = SQL.slice(SQL.indexOf('create or replace function public.media_watch_apply('))
+  const listOk = SQL.slice(SQL.indexOf('create or replace function public.media_watch_list_ok('))
+  const sqlText = (m) => (m ? m[1].replace(/''/g, "'") : null)
+  const keyPat = sqlText(/when 'key' then x !~ '((?:[^']|'')*)'/.exec(listOk))
+  const providerPat = sqlText(/when 'provider' then x !~ '((?:[^']|'')*)'/.exec(listOk))
+  const quoted = (m) => (m ? [...m[1].matchAll(/'([^']*)'/g)].map(x => x[1]) : null)
+  const itemKeys = quoted(/where k not in \(([^)]*)\)\) then\s+raise exception 'media_watch_apply: an item has a key outside the list'/.exec(apply))
+  const statuses = quoted(/v_status not in \(([^)]*)\)/.exec(apply))
+  const range = (k) => { const m = new RegExp(`media_watch_int\\(v_item, '${k}', (\\d+), (\\d+)\\)`).exec(apply); return m ? [Number(m[1]), Number(m[2])] : null }
+  const maxItems = Number(/jsonb_array_length\(p_items\) > (\d+)/.exec(apply)?.[1])
+  const maxList = Number(/cardinality\(p_list\) <= (\d+)/.exec(listOk)?.[1])
+  check('218\'s checks were found in the migration (patterns, keys, statuses, ranges, sizes)',
+    [!!keyPat, !!providerPat, !!itemKeys, !!statuses, !!range('season_count'), !!range('next_season'), !!range('next_episode'), maxItems > 0, maxList > 0], Array(9).fill(true))
+  const SQL_KEY = new RegExp(keyPat ?? '^$')
+  const SQL_PROVIDER = new RegExp(providerPat ?? '^$')
+  check('our show statuses are 218\'s list', [...P.TV_STATUSES].sort(), [...(statuses ?? [])].sort())
+  check('our season and episode ranges sit inside 218\'s', [P.MAX_SEASON <= range('season_count')?.[1], P.MAX_SEASON <= range('next_season')?.[1], P.MAX_EPISODE <= range('next_episode')?.[1]], [true, true, true])
+  check('a batch and each list stay inside 218\'s sizes', [P.BATCH <= maxItems, P.MAX_TRAILERS <= maxList, P.MAX_PROVIDERS <= maxList], [true, true, true])
+  const movieKeys = Object.keys(P.movieItemOf(550, {}))
+  const tvKeys = Object.keys(P.tvItemOf(1399, {}))
+  check('every key we send is in 218\'s allow-list (gone included)', [...movieKeys, ...tvKeys, 'gone'].every(k => (itemKeys ?? []).includes(k)), true)
+  const ALPHABET = 'aZ09 æøåÅÿ÷×+&.:!()-\'"<>/\\_’—\u0000\n\t日́😀'
   let seed = 42
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
   let bad = 0
   for (let i = 0; i < 5000; i++) {
     const name = Array.from({ length: 1 + rnd(60) }, () => ALPHABET[rnd(ALPHABET.length)]).join('')
     const out = P.providerNameOf(name)
-    if (out !== null && !(SQL_PROVIDER.test(out) && out.length <= 40)) bad++
+    if (out !== null && !SQL_PROVIDER.test(out)) bad++
     const keys = P.trailerKeysOf({ results: [video({ key: name })] })
     if (!keys.every(k => SQL_KEY.test(k))) bad++
   }
-  check('5,000 random names and keys: every provider name and trailer key we send passes 218\'s pattern', bad, 0)
+  check('5,000 random names and keys: every provider name and trailer key we send passes 218\'s pattern (read from the file)', bad, 0)
+  check('218\'s patterns, as read, accept the names and keys of TMDB\'s examples',
+    [SQL_PROVIDER.test('Amazon Prime Video'), SQL_PROVIDER.test('NRK TV Barn æøå'), SQL_KEY.test('O-b2VfmmbyA'), SQL_PROVIDER.test('<b>')], [true, true, true, false])
 }
 
 check('a film\'s item: the cinema day, trailers and providers from the three appended answers; the TV fields null',
@@ -363,8 +385,11 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
     check('two 5xx: that title fails, the others are read', [r4.body.checked, r4.body.failed, r4.body.errors], [2, 1, ['TMDB 500: /movie/2000']])
     // A title TMDB no longer has.
     const t5 = makeTmdb((u) => (u.pathname === '/3/movie/2001' ? new Response('{"success":false}', { status: 404 }) : tmdbAnswers()(u)))
-    const r5 = await call(ENV, makeDb({ targets: films(3) }), t5.fetchImpl)
-    check('a 404: counted as gone, nothing sent for it', [r5.body.checked, r5.body.gone], [2, 1])
+    const db5 = makeDb({ targets: films(3) })
+    const r5 = await call(ENV, db5, t5.fetchImpl)
+    const sent5 = db5.log.rpc.filter(x => x.name === 'media_watch_apply').flatMap(x => x.args.p_items)
+    check('a 404: counted as gone and sent as {media_type, tmdb_id, gone: true} only (218 skips it for 30 days)',
+      [r5.body.checked, r5.body.gone, sent5.find(i => i.tmdb_id === 2001), sent5.length], [2, 1, { media_type: 'movie', tmdb_id: 2001, gone: true }, 3])
     // A redirect is never followed.
     const t5b = makeTmdb((u) => (u.pathname === '/3/movie/2000' ? new Response('', { status: 301, headers: { location: 'http://169.254.169.254/' } }) : tmdbAnswers()(u)))
     const r5b = await call(ENV, makeDb({ targets: films(1) }), t5b.fetchImpl)

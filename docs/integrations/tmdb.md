@@ -124,11 +124,10 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
   so the function uses it when present (seconds or a date; 2 s when absent; at most 30 s, twice, then the run stops). The run makes at most
   1,200 calls, 4 at a time, and stops starting calls after 100 s (edge functions end at 150 s).
 - **`append_to_response`** takes at most 20 parts; `watch/providers` keeps its slash (sent as `watch%2Fproviders`, as the website does).
-- **218 refuses a whole batch over one bad value** (22023): the function's checks are a subset of 218's (`verify-media-watch` runs 5,000 random names and keys through both), and if a batch is still refused its titles go one by one, so one odd title never holds back the rest.
+- **218 refuses a whole batch over one bad value** (22023): the function's checks are a subset of 218's (`verify-media-watch` reads 218's patterns, show statuses, ranges, sizes and item keys from the migration itself and runs 5,000 random names and keys through them), and if a batch is still refused its titles go one by one, so one odd title never holds back the rest.
 - **`language=en-US` filters the appended videos to English ones:** a trailer published only in Norwegian is never seen. On purpose —
   saved data is English (AGENTS.md), and a trailer key is stored.
 - **A `/tv/changes` page count that can't be read** (missing, or above TMDB's 500 pages) means every quiet show is read instead.
-- **A title TMDB no longer has (404) is asked again every day:** 218 keeps no "gone" mark in `media_title_state`, so the function can't
-  remember it between runs (an all-null item would only move `checked_at`, and films are read daily anyway). Later: a `gone_at` column
-  written by `media_watch_apply`, then skip such a title for 30 days. Cost today: one call per gone title per day.
-- A 401 stops the whole run (the token is refused for every title); a 404 means TMDB no longer has the id (counted as gone, nothing sent).
+- **A title TMDB no longer has (404)** goes to `media_watch_apply` as `{media_type, tmdb_id, gone: true}` and nothing else: 218 sets
+  `media_title_state.gone_at`, and `media_watch_targets` leaves the title out for 30 days, so a removed id costs one call a month.
+- A 401 stops the whole run (the token is refused for every title).
