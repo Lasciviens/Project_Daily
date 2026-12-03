@@ -31,7 +31,7 @@ import {
 import { readGate, readSettingRows, reserveCall, writeCall, type CallRow } from './ledger.ts'
 import { buildRequest, gateScopeOf, type RunContext } from './run.ts'
 import { WEEKLY_REPORT_JOB, readWeeklyReport } from './job-weekly-report.ts'
-import { dmy, factsText, hasAnyData, lastFullWeek, manualReportPlan, pushWindowOpen, scheduledReportWeek, shiftDay } from './week-facts.ts'
+import { factsText, hasAnyData, lastFullWeek, manualReportPlan, pushWindowOpen, scheduledReportWeek } from './week-facts.ts'
 import { readWeekFacts } from './week-data.ts'
 import {
   claimPush, claimReport, findReport, insertReport, patchCall, patchReport, pendingPushes, queuedReports, releaseClaim, releaseStaleClaims, requeueReport,

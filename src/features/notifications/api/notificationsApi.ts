@@ -29,7 +29,12 @@ export interface Notice extends NoticeFacts {
   subject_media: 'movie' | 'tv' | null
   /** Its TMDB poster path ("/abc.jpg"), checked here again; the screen adds TMDB's fixed image host (217). */
   subject_poster: string | null
+  /** A short extra from server data (217): a dose's time and amount, a wish period's count. */
+  extra: string | null
 }
+
+/** Where the next page starts: the last row's time and id (217: created_at and id together, so none is skipped). */
+export interface NoticeCursor { at: string; id: string }
 
 /** A TMDB poster path as TMDB gives it — a path, never a URL (the database checks the same pattern). */
 export const NOTICE_POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
@@ -37,6 +42,7 @@ export const NOTICE_POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const SUBJECT_MAX = 300
+const EXTRA_MAX = 80
 const isMissingTable = (e: { code?: string } | null) => !!e && ['42P01', 'PGRST205'].includes(e.code ?? '')
 const isMissingFunction = (e: { code?: string } | null) => !!e && ['42883', 'PGRST202'].includes(e.code ?? '')
 const isMissingColumn = (e: { code?: string } | null) => !!e && ['42703', 'PGRST204'].includes(e.code ?? '')
@@ -59,10 +65,12 @@ export function noticeFromRow(r: Record<string, unknown>): Notice | null {
   const tmdb = typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null
   const media = r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null
   const poster = typeof r.subject_poster === 'string' && NOTICE_POSTER.test(r.subject_poster) ? r.subject_poster : null
+  const extra = str(r.subject_extra)
   return {
     id, kind: r.kind as NoticeKind, link_kind: linkKind, link_id: linkKind ? linkId : null, service, due_on: due,
     created_at: created, read_at: stamp(r.read_at), acted_at: stamp(r.acted_at),
     subject: subject ? subject.slice(0, SUBJECT_MAX) : null, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
+    extra: extra ? extra.slice(0, EXTRA_MAX) : null,
   }
 }
 
@@ -71,13 +79,13 @@ const clean = (rows: unknown): Notice[] =>
 
 /** The newest notices of a tab, a page at a time (older ones with `before`); `kinds` narrows them (the type filter,
  *  Shop's own kinds). */
-export async function fetchNotices(o: { limit: number; before?: string | null; tab: NoticeTab; kinds?: readonly NoticeKind[] }): Promise<Notice[]> {
+export async function fetchNotices(o: { limit: number; before?: NoticeCursor | null; tab: NoticeTab; kinds?: readonly NoticeKind[] }): Promise<Notice[]> {
   const archived = o.tab === 'archive'
-  // `p_kinds` and `p_archived` only when asked for: a database before 214 / 217 has no such argument (its feed answers
-  // the other reads).
+  // `p_kinds`, `p_archived` and `p_before_id` only when asked for: a database before 214 / 217 has no such argument (its
+  // feed answers the other reads).
   const { data, error } = await supabase.rpc('notification_feed', {
-    p_limit: o.limit, p_before: o.before ?? null, p_unread_only: !archived, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
-    ...(archived ? { p_archived: true } : {}),
+    p_limit: o.limit, p_before: o.before?.at ?? null, p_unread_only: !archived, ...(o.kinds ? { p_kinds: [...o.kinds] } : {}),
+    ...(archived ? { p_archived: true } : {}), ...(o.before ? { p_before_id: o.before.id } : {}),
   })
   if (!error) return clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (archived ? !!n.read_at : !n.read_at))
   if (isMissingTable(error)) return []
@@ -86,7 +94,7 @@ export async function fetchNotices(o: { limit: number; before?: string | null; t
   // is live.
   let q = supabase.from('notifications').select('id, kind, link_kind, link_id, created_at, read_at')
     .order('created_at', { ascending: false }).limit(o.limit)
-  if (o.before) q = q.lt('created_at', o.before)
+  if (o.before) q = q.lt('created_at', o.before.at)
   q = archived ? q.not('read_at', 'is', null) : q.is('read_at', null)
   if (o.kinds) q = q.in('kind', [...o.kinds])
   const old = await q
@@ -97,9 +105,11 @@ export async function fetchNotices(o: { limit: number; before?: string | null; t
   return clean(old.data)
 }
 
-/** How many notices are unread (the bell's count). */
-export async function fetchUnreadCount(): Promise<number> {
-  const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+/** How many notices are unread (the bell's count; the center's Unread tab: of the type the filter shows). */
+export async function fetchUnreadCount(kinds?: readonly NoticeKind[]): Promise<number> {
+  let q = supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+  if (kinds) q = q.in('kind', [...kinds])
+  const { count, error } = await q
   if (error) {
     if (isMissingTable(error)) return 0
     throw error
@@ -157,6 +167,57 @@ export async function saveNoticePref(kind: NoticeKind, channel: NoticeChannel): 
     .upsert({ user_id: user.id, kind, channel }, { onConflict: 'user_id,kind' })
   if (error) {
     if (isMissingTable(error)) throw new Error('Notification settings need migration 212, which is not applied yet')
+    throw error
+  }
+}
+
+// ── What a morning push or a digest said (217) ──────────────────────────────
+
+/** A delivery record, as the screen shows it: plain text only (never a link). */
+export interface NoticeDelivery { title: string; lines: string[]; noticeIds: string[] }
+
+/** What the push of a morning summary or a weekly digest notice said; null when there is no record (before 217, or a
+ *  push sent before its record was kept). Every field is checked: text of bounded length, ids that are uuids. */
+export async function fetchDelivery(noticeId: string): Promise<NoticeDelivery | null> {
+  if (!UUID.test(noticeId)) return null
+  const { data, error } = await supabase.from('notification_deliveries').select('title, lines, notice_ids').eq('notice_id', noticeId).maybeSingle()
+  if (error) {
+    if (isMissingTable(error)) return null
+    throw error
+  }
+  if (!data) return null
+  const r = data as { title: unknown; lines: unknown; notice_ids: unknown }
+  const title = str(r.title)
+  if (!title) return null
+  return {
+    title: title.slice(0, 120),
+    lines: (Array.isArray(r.lines) ? r.lines : []).filter((l): l is string => typeof l === 'string').slice(0, 12).map(l => l.slice(0, 300)),
+    noticeIds: (Array.isArray(r.notice_ids) ? r.notice_ids : []).filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 50),
+  }
+}
+
+// ── The morning push's own lines (217) ───────────────────────────────────────
+
+export interface MorningLines { tasks: boolean; training: boolean; supplements: boolean }
+export const MORNING_LINES_DEFAULT: MorningLines = { tasks: true, training: true, supplements: true }
+
+/** The owner's choice of the morning push's lines; no row (or before 217): every line, as before. */
+export async function fetchMorningLines(): Promise<MorningLines> {
+  const { data, error } = await supabase.from('notification_morning_lines').select('tasks, training, supplements').maybeSingle()
+  if (error) {
+    if (isMissingTable(error)) return MORNING_LINES_DEFAULT
+    throw error
+  }
+  const r = (data ?? {}) as Partial<Record<keyof MorningLines, unknown>>
+  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false }
+}
+
+export async function saveMorningLines(lines: MorningLines): Promise<void> {
+  const user = await requireUser()
+  const { error } = await supabase.from('notification_morning_lines')
+    .upsert({ user_id: user.id, ...lines, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+  if (error) {
+    if (isMissingTable(error)) throw new Error('The morning push\'s lines need migration 217, which is not applied yet')
     throw error
   }
 }

@@ -2,7 +2,7 @@
 -- setup (scripts/db-tests/notifications/seed.sql and the real 211–214, run by verify-db-notification-center.mjs before
 -- this file): the tables its producers and the feed read, as far as they read them, with row level security and the
 -- browser's rights as in the live database — 122's release reminders, 160's supplement schedules, dose state and the
--- diary's dose lines, 196's weekly reports and 069's wishes.
+-- diary's dose lines (with a schedule's amount and unit), 196's weekly reports and 069's wishes (with their periods).
 create table if not exists public.media_release_reminders (
   id           uuid primary key default gen_random_uuid(),
   user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -16,8 +16,10 @@ create table if not exists public.media_release_reminders (
 );
 create table if not exists public.supplement_schedules (
   id      uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  title   text not null
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title       text not null,
+  dose_amount numeric not null default 1,
+  dose_unit   text not null default 'g'
 );
 create table if not exists public.supplement_dose_state (
   id          uuid primary key default gen_random_uuid(),
@@ -47,7 +49,10 @@ create table if not exists public.wish_items (
   user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
   title        text not null,
   period_start date,
-  status       text not null default 'idea' check (status in ('idea', 'planned', 'done', 'dropped'))
+  period_end   date,
+  period_label text,
+  status       text not null default 'idea' check (status in ('idea', 'planned', 'done', 'dropped')),
+  created_at   timestamptz not null default now()
 );
 do $$
 declare t text;

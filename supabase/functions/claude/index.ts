@@ -14814,11 +14814,14 @@ async function tellOwner(db: Db, userId: string, message: PushMessage): Promise<
   const base = Deno.env.get('SUPABASE_URL') ?? ''
   if (!secret || !base) return true
   try {
-    await fetch(`${base.replace(/\/+$/, '')}/functions/v1/push-send`, {
+    // At most 10 s (guardian, 03.12.2026): the notice is written already, and the timer delivers it if this nudge hangs.
+    const res = await fetch(`${base.replace(/\/+$/, '')}/functions/v1/push-send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-cron-secret': secret },
       body: JSON.stringify({ trigger: 'notifications' }),
+      signal: AbortSignal.timeout(10_000),
     })
+    await res.body?.cancel()
   } catch { /* the timer delivers it */ }
   return true
 }

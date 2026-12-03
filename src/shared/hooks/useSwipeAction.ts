@@ -19,6 +19,8 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
   const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [gone, setGone] = useState(false)
+  // Worked out while the finger moves (refs are never read during render: react-hooks/refs).
+  const [armed, setArmed] = useState(false)
   const start = useRef<{ x: number; y: number } | null>(null)
   const axis = useRef<'x' | 'y' | null>(null)
   const width = useRef(0)
@@ -28,6 +30,8 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
   const threshold = () => Math.min(MAX_THRESHOLD_PX, Math.max(48, width.current * SHARE_OF_WIDTH))
 
   const onPointerDown = useCallback((e: PointerEvent<HTMLElement>) => {
+    // A new touch starts fresh: a cancelled swipe's click (never delivered) must not swallow this one's (C10).
+    swallow.current = false
     if (!enabled || gone || e.pointerType === 'mouse') return
     start.current = { x: e.clientX, y: e.clientY }
     axis.current = null
@@ -49,12 +53,14 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
     if (axis.current !== 'x') return
     last.current = Math.min(0, mx)
     setDx(last.current)
+    setArmed(-last.current >= threshold())
   }, [])
 
   const end = useCallback(() => {
     if (!start.current) return
     start.current = null
     setDragging(false)
+    setArmed(false)
     if (axis.current !== 'x') { axis.current = null; return }
     axis.current = null
     swallow.current = true
@@ -86,7 +92,7 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
     /** How far the row is dragged (px, ≤ 0): the action behind it shows while it is not 0. */
     dx,
     /** Past the threshold: letting go now acts. */
-    armed: dragging && width.current > 0 && -dx >= threshold(),
+    armed,
     /** The action ran (the row has left). */
     gone,
     reset,

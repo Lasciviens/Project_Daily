@@ -1,9 +1,13 @@
 # Web Push setup — morning brief on the lock screen
 
 **What you get:** every morning a short notification lands on your phone's lock
-screen — today's open tasks and the next training session (plus a wish period
-that starts today, and any film/show release reminders that are due), **sent by
-the server while the app is closed**. Tapping it opens Home. iOS delivery is
+screen — today's open tasks, the next training session and supplements not taken
+(each line can be switched off in Settings → Notifications → Morning push), plus
+the notices you send to Morning (a wish period that starts today, a sign-in that
+ends soon), **sent by the server while the app is closed**. Tapping it opens Home.
+Since 217 every push is a notification first: the morning push itself is kept in
+the notification center's Archive with what it said, and a release reminder is its
+own notice (pushed at the same time by default). iOS delivery is
 best-effort (it may be a few minutes late). The iOS rules behind this are in
 [`iphone-web-integration.md`](iphone-web-integration.md).
 

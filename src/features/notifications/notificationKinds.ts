@@ -27,6 +27,10 @@ export interface NoticeFacts {
   subject: string | null
   /** The thing's id (a uuid column, checked again where an address is built); only the weekly report's address uses it. */
   link_id?: string | null
+  /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
+  id?: string | null
+  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count. */
+  extra?: string | null
 }
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
@@ -76,11 +80,14 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'weekly_report_failed': return 'The weekly report could not be made'
     case 'ai_rolled_back': return 'AI learning rolled back'
     case 'wish_period_start': {
+      // The old morning line's words: "This winter starts today — 3 things on your list".
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
-      return left < 0 && n.due_on ? `Wish period started on ${noticeDate(n.due_on)}` : 'Wish period starts today'
+      const name = n.subject ?? 'A wish period'
+      return left < 0 && n.due_on ? `${name} started on ${noticeDate(n.due_on)}` : `${name} starts today${n.extra ? ` — ${n.extra}` : ''}`
     }
-    case 'morning_summary': return n.due_on ? `Morning summary · ${noticeDate(n.due_on)}` : 'Morning summary'
-    case 'weekly_digest': return n.due_on ? `Weekly digest · ${noticeDate(n.due_on)}` : 'Weekly digest'
+    // The day is the center's day heading (the row holds only the day: no text).
+    case 'morning_summary': return 'Morning summary'
+    case 'weekly_digest': return 'Weekly digest'
     default: return 'Notification'
   }
 }
@@ -89,12 +96,15 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
 export function noticeDetail(n: NoticeFacts): string {
   switch (n.kind) {
     case 'release_reminder': return n.due_on ? `Release date ${noticeDate(n.due_on)}` : 'Release date not known'
-    case 'supplement_due': return n.due_on ? `Dose of ${noticeDate(n.due_on)} · take, skip or snooze it` : 'Take, skip or snooze it'
+    case 'supplement_due':
+      if (n.extra) return n.due_on ? `${n.extra} · dose of ${noticeDate(n.due_on)}` : n.extra
+      return n.due_on ? `Dose of ${noticeDate(n.due_on)} · take, skip or snooze it` : 'Take, skip or snooze it'
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
-    case 'morning_summary': return 'The day’s tasks, training and supplements · open Home'
-    case 'weekly_digest': return 'The notifications you send to Weekly, in one push'
+    case 'wish_period_start': return 'Its wishes are in Wishes'
+    case 'morning_summary': return 'What the morning push said'
+    case 'weekly_digest': return 'What Monday’s digest said'
     default: break
   }
   if (n.subject) return n.subject
@@ -105,7 +115,6 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'sign_in_failed': return 'Connect it again in Settings → Subscriptions'
     case 'claude_key_expiring': return n.due_on ? `Ends ${noticeDate(n.due_on)} · make a new key in the Anthropic Console` : 'Make a new key in the Anthropic Console'
     case 'claude_key_rejected': return 'Put a working key in ANTHROPIC_API_KEY (Supabase → Edge Functions → Secrets)'
-    case 'wish_period_start': return 'The wish is not on the list any more'
     default: return ''
   }
 }
@@ -128,26 +137,39 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>)
   }
 }
 
-/** The push for the notices a run claimed: one notice (Now: push-send sends each its own, owner 03.12.2026 — iOS groups
- *  them), or the weekly digest as one; null when there are none. */
+/** An address with the notices a push carries (`notice=<id>` for one, `notices=<id>,…` for several, at most 50): opening
+ *  the push reads them (the app checks each as a uuid again). An id that is not a uuid is left out. */
+export function withNoticeIds(address: string, ids: readonly (string | null | undefined)[]): string {
+  const ok = ids.filter((x): x is string => !!x && NOTICE_UUID.test(x)).slice(0, 50).map(x => x.toLowerCase())
+  if (!ok.length) return address
+  return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
+}
+
+/** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
+ *  are none. Its words are also the delivery record of a digest (noticePushLines). */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${noticeRoute(n)}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
   }
-  const lines = items.slice(0, 4).map(n => noticeLine(n, today))
-  const more = items.length > 4 ? ` · +${items.length - 4} more` : ''
+  const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
-    body: `${lines.join(' · ')}${more}`,
-    url: '#/notifications',
+    body: lines.join(' · '),
+    url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
     tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
   }
 }
 
+/** A combined push's lines: the first four notices, then how many more. */
+export function noticePushLines(items: readonly NoticeFacts[], today: string): string[] {
+  const lines = items.slice(0, 4).map(n => noticeLine(n, today))
+  return items.length > 4 ? [...lines, `+${items.length - 4} more`] : lines
+}
+
 /** A notice as one line of a digest: its title, and the thing's name when the title doesn't carry it already. */
-function noticeLine(n: NoticeFacts, today: string): string {
+export function noticeLine(n: NoticeFacts, today: string): string {
   const title = noticeTitle(n, today)
   return n.subject && !title.includes(n.subject) ? `${title}: ${n.subject}` : title
 }
@@ -155,15 +177,21 @@ function noticeLine(n: NoticeFacts, today: string): string {
 /** The most of a thing's name a push shows (the bell shows up to 300). */
 export const NOTICE_PUSH_SUBJECT_MAX = 60
 
-/** A thing's name as a push may carry it (guardian, 26.11.2026): printable characters only — no control, format or
- *  bidi characters, no line breaks —, spaces folded, at most NOTICE_PUSH_SUBJECT_MAX characters; null when nothing is left. */
-export function noticePushSubject(s: string | null): string | null {
+/** Text as a push may carry it (guardian, 26.11.2026): printable characters only — no control, format or bidi
+ *  characters, no line breaks —, spaces folded, at most `max` characters; null when nothing is left. Everything a
+ *  browser or a person wrote passes here before it reaches the lock screen (or a delivery record). */
+export function noticePlain(s: string | null | undefined, max: number): string | null {
   if (!s) return null
   // Line breaks and tabs become a space first; every other control, format (bidi) or private character goes.
   const t = s.replace(/[\t\n\v\f\r\u0085\p{Zl}\p{Zp}]/gu, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, '').replace(/\s+/g, ' ').trim()
   if (!t) return null
   const chars = [...t]
-  return chars.length > NOTICE_PUSH_SUBJECT_MAX ? `${chars.slice(0, NOTICE_PUSH_SUBJECT_MAX - 1).join('').trimEnd()}…` : t
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : t
+}
+
+/** A thing's name as a push may carry it: noticePlain, at most NOTICE_PUSH_SUBJECT_MAX characters. */
+export function noticePushSubject(s: string | null): string | null {
+  return noticePlain(s, NOTICE_PUSH_SUBJECT_MAX)
 }
 
 /** The morning push's one line for the notices sent to the morning ('' when none): the first two titles, a title that
@@ -216,9 +244,9 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
   { kind: 'follow_trailer', label: 'New trailer from a follow', hint: 'A new trailer for a film from something you follow.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
-  { kind: 'morning_summary', label: 'Morning summary', hint: 'The morning push itself (tasks, training, supplements and the Morning notices): one a day, archived the next day or when opened.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
-  { kind: 'weekly_digest', label: 'Weekly digest', hint: 'Monday’s 08:00 push of the Weekly notices itself: one a week, archived by the next one or when opened.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
-  { kind: 'wish_period_start', label: 'Wish period starts', hint: 'A wish’s period begins today (once, on its first day).', defaultChannel: 'push_morning', group: 'wishes', tone: 'highlight' },
+  { kind: 'morning_summary', label: 'Morning summary', hint: 'The morning push itself: what it said is kept, one a day, straight in the Archive (you saw the push). Its lines are chosen under Morning push.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
+  { kind: 'weekly_digest', label: 'Weekly digest', hint: 'Monday’s 08:00 push of the Weekly notices itself: what it said is kept, straight in the Archive.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
+  { kind: 'wish_period_start', label: 'Wish period starts', hint: 'A wish period begins today: one for each period, with how many wishes it has (once, on its first day).', defaultChannel: 'push_morning', group: 'wishes', tone: 'highlight' },
 ]
 
 /** The type filter's choices, in order, with the kinds each one shows. */

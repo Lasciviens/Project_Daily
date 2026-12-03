@@ -1,13 +1,15 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk } from '../../../shared/query/keys'
+import { removeRowsFromCache, removeRowsFromPagedCache } from '../../../shared/query/cachePatch'
 import { STALE } from '../../../shared/query/stale'
 import {
-  fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveNoticePref, setNoticeActed, setNoticesRead,
+  fetchDelivery, fetchMorningLines, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLines,
+  saveNoticePref, setNoticeActed, setNoticesRead,
 } from '../api/notificationsApi'
-import type { NoticeTab } from '../api/notificationsApi'
+import type { MorningLines, NoticeCursor, NoticeTab } from '../api/notificationsApi'
 import { fetchClaudeKeyDates, saveClaudeKeyDates } from '../api/keyExpiryApi'
 import { NOTICE_KINDS, SHOP_NOTICE_KINDS, kindsOfGroup, type NoticeChannel, type NoticeGroup, type NoticeKind } from '../notificationKinds'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -20,9 +22,23 @@ export const DROPDOWN_LIMIT = 8
 /** One page of the Notifications page. */
 export const PAGE_SIZE = 30
 
-/** The unread count on the bell: read again every 5 minutes and when the app comes back to the front. */
-export function useUnreadNotices() {
-  return useQuery({ queryKey: qk.notifications.unread(), queryFn: fetchUnreadCount, staleTime: STALE.short, refetchInterval: 5 * 60_000 })
+/** The unread count: the bell's (every kind), or the center's Unread tab (of the type the filter shows). Read again
+ *  every 5 minutes and when the app comes back to the front. */
+export function useUnreadNotices(group: NoticeGroup | 'all' = 'all') {
+  return useQuery({
+    queryKey: qk.notifications.unread(group),
+    queryFn: () => fetchUnreadCount(group === 'all' ? undefined : kindsOfGroup(group)),
+    staleTime: STALE.short,
+    refetchInterval: 5 * 60_000,
+  })
+}
+
+/** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
+ *  other tab. */
+function takeOutOfLists(qc: QueryClient, ids: readonly string[]) {
+  const set = new Set(ids)
+  removeRowsFromPagedCache(qc, ['notifications', 'feed'], set)
+  removeRowsFromCache(qc, ['notifications', 'feed'], set)
 }
 
 /** The center's list (the bell's drop-down and the page): one tab — Unread or Archive —, every kind or one type, a page
@@ -31,8 +47,9 @@ export function useNoticeFeed(o: { tab: NoticeTab; group: NoticeGroup | 'all'; p
   return useInfiniteQuery({
     queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
     queryFn: ({ pageParam }) => fetchNotices({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
-    initialPageParam: null as string | null,
-    getNextPageParam: last => (last.length < o.pageSize ? undefined : last[last.length - 1].created_at),
+    initialPageParam: null as NoticeCursor | null,
+    getNextPageParam: (last): NoticeCursor | undefined =>
+      (last.length < o.pageSize ? undefined : { at: last[last.length - 1].created_at, id: last[last.length - 1].id }),
     staleTime: STALE.short,
     enabled: o.enabled,
   })
@@ -53,6 +70,7 @@ export function useShopNotices(enabled = true) {
 
 /** Archive one notice (read), or put it back in Unread, with "Archived · Undo" (217: read = archived). */
 export function useMarkNotice() {
+  const qc = useQueryClient()
   const back = useMutationWithFeedback({
     action: 'notice_read_undo',
     successMessage: (_r: void, v: { id: string; read: boolean }) => (v.read ? 'Archived' : 'Back in Unread'),
@@ -64,6 +82,7 @@ export function useMarkNotice() {
     silent: 'its own toast reports it with Undo',
     mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
     onSuccess: (_r: void, v: { id: string; read: boolean }) => {
+      takeOutOfLists(qc, [v.id])
       toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read }))
     },
     invalidates: NOTICE_READS,
@@ -72,6 +91,7 @@ export function useMarkNotice() {
 
 /** Every unread one (of the type the filter shows, or all) archived, with Undo (which makes exactly those unread again). */
 export function useMarkAllNoticesRead() {
+  const qc = useQueryClient()
   const back = useMutationWithFeedback({
     action: 'notice_all_read_undo',
     successMessage: 'Back in Unread',
@@ -83,6 +103,7 @@ export function useMarkAllNoticesRead() {
     successMessage: (ids: string[]) => (ids.length === 0 ? 'Nothing unread' : undefined),
     mutationFn: (kinds?: readonly NoticeKind[]) => markAllNoticesRead(kinds),
     onSuccess: (ids: string[]) => {
+      takeOutOfLists(qc, ids)
       if (ids.length) toast.undo(`${ids.length} archived`, () => back.mutate(ids))
     },
     invalidates: NOTICE_READS,
@@ -96,6 +117,39 @@ export function useActOnNotice() {
     silent: 'opening the thing is the visible result',
     mutationFn: (id: string) => setNoticeActed(id),
     invalidates: NOTICE_READS,
+  })
+}
+
+/** Opening a push reads the notices it delivered (their ids in its address; useNoticeLanding checks them). */
+export function useReadPushedNotices() {
+  return useMutationWithFeedback({
+    action: 'notice_read_from_push',
+    silent: 'opening the push is the visible result',
+    mutationFn: (ids: string[]) => setNoticesRead(ids, true),
+    invalidates: NOTICE_READS,
+  })
+}
+
+/** What a morning summary's or a weekly digest's push said (only once its row is opened). */
+export function useNoticeDelivery(noticeId: string, enabled: boolean) {
+  return useQuery({ queryKey: qk.notifications.delivery(noticeId), queryFn: () => fetchDelivery(noticeId), staleTime: STALE.default, enabled })
+}
+
+// ── The morning push's own lines (217) ───────────────────────────────────────
+
+export function useMorningLines() {
+  return useQuery({ queryKey: qk.notifications.morningLines(), queryFn: fetchMorningLines, staleTime: STALE.default })
+}
+
+const MORNING_LINE_WORDS: Record<keyof MorningLines, string> = { tasks: 'Today’s tasks', training: 'Next training', supplements: 'Supplements' }
+
+export function useSaveMorningLines() {
+  return useMutationWithFeedback({
+    action: 'morning_lines_save',
+    successMessage: (_r: void, v: { lines: MorningLines; changed: keyof MorningLines }) =>
+      `${MORNING_LINE_WORDS[v.changed]}: ${v.lines[v.changed] ? 'in' : 'not in'} the morning push`,
+    mutationFn: (v: { lines: MorningLines; changed: keyof MorningLines }) => saveMorningLines(v.lines),
+    invalidates: [qk.notifications.morningLines()],
   })
 }
 

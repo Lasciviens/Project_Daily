@@ -45,7 +45,12 @@ export const qk = {
     /** The newest notices of a tab (unread or archive) and type: the center's list (the bell and the page), or Shop's
      *  (its kinds, unread); `size` is the page size (the bell's first page is shorter). */
     feed: (scope: 'list' | 'shop', tab: 'unread' | 'archive', group: string, size: number) => ['notifications', 'feed', scope, tab, group, size] as const,
-    unread: () => ['notifications', 'unread'] as const,
+    /** The unread count: every kind (the bell), or one type of the center's filter. */
+    unread: (group = 'all') => ['notifications', 'unread', group] as const,
+    /** What a morning push or a digest said (217's notification_deliveries), by its notice. */
+    delivery: (noticeId: string) => ['notifications', 'delivery', noticeId] as const,
+    /** The morning push's own lines (217's notification_morning_lines). */
+    morningLines: () => ['notifications', 'morning-lines'] as const,
     /** Where each kind goes (212's notification_prefs). */
     prefs: () => ['notifications', 'prefs'] as const,
     /** The Claude API key's dates (212's integration_expiry). */

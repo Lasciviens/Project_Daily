@@ -19,9 +19,9 @@ end $$;
 grant execute on function public.t_refused(text) to authenticated;
 
 -- Owner = …01, another account = …02. Days: "today" is 03.12.2026 in Oslo (p_now 06:00 UTC = 07:00 Oslo).
-insert into public.supplement_schedules (id, user_id, title) values
-  ('51000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Kreatin'),
-  ('51000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'Not yours');
+insert into public.supplement_schedules (id, user_id, title, dose_amount, dose_unit) values
+  ('51000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Kreatin', 5, 'g'),
+  ('51000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'Not yours', 1, 'g');
 insert into public.media_release_reminders (id, user_id, media_type, tmdb_id, title, poster_path, release_date, offsets, sent_offsets) values
   ('52000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'movie', 101, 'Dune Part Three', '/dune3_AB-c.jpg', date '2026-12-10', '{7,0}', '{}'),
   ('52000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'tv', 202, 'A Show', 'https://evil.example/p.jpg', date '2026-12-08', '{30,7,1}', '{}'),
@@ -32,15 +32,18 @@ insert into public.ai_reports (id, user_id, week_start, status) values
   ('53000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', date '2026-11-16', 'failed'),
   ('53000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', date '2026-11-09', 'queued'),
   ('53000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002', date '2026-11-23', 'ready');
-insert into public.wish_items (id, user_id, title, period_start, status) values
-  ('54000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Lisbon in spring', date '2026-12-03', 'idea'),
-  ('54000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Done already', date '2026-12-03', 'done'),
-  ('54000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Later', date '2026-12-04', 'planned');
+insert into public.wish_items (id, user_id, title, period_start, period_end, period_label, status, created_at) values
+  ('54000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Lisbon in spring', date '2026-12-03', null, null, 'idea', '2026-11-01'),
+  ('54000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Done already', date '2026-12-03', null, null, 'done', '2026-11-02'),
+  ('54000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Later', date '2026-12-04', null, null, 'planned', '2026-11-03'),
+  ('54000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'Northern lights', date '2026-12-03', date '2027-02-28', '❄️ This winter', 'idea', '2026-11-04'),
+  ('54000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'Ice bathing', date '2026-12-03', date '2027-02-28', 'This winter', 'planned', '2026-11-05');
 
 -- ── The migration ────────────────────────────────────────────────────────────
-select public.t_ok(to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean)') is not null
-  and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[])') is null,
-  'two runs leave the feed with one signature (five arguments; the four-argument one is gone)');
+select public.t_ok(to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid)') is not null
+  and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[])') is null
+  and to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean)') is null,
+  'two runs leave the feed with one signature (six arguments; the four-argument one is gone)');
 select public.t_ok((select array_agg(public.notification_default_channel(k) order by k) from unnest(array['ai_rolled_back', 'release_reminder',
   'supplement_due', 'weekly_report_failed', 'weekly_report_ready', 'wish_period_start']) k)
   = array['push_now', 'push_now', 'push_now', 'push_now', 'push_now', 'push_morning'],
@@ -137,17 +140,19 @@ select public.t_ok(public.t_refused($q$select public.notify_ai_rolled_back('0000
   and public.t_refused($q$select public.notify_ai_rolled_back('00000000-0000-0000-0000-000000000001', 'Quick:Guess', now())$q$) = '22023',
   'a job outside the code pattern is refused');
 
--- ── A wish's period starting (the nightly job, 217) ──────────────────────────
+-- ── A wish's period starting (the nightly job, 217): one per period, as the old morning line ──
 select public.notifications_daily(timestamptz '2026-12-03 04:40+00');
-select public.t_ok((select count(*) from public.notifications where kind = 'wish_period_start') = 1
-  and exists (select 1 from public.notifications where kind = 'wish_period_start' and link_id = '54000000-0000-0000-0000-000000000001' and due_on = date '2026-12-03'),
-  'the nightly job: one notice for a wish (an idea) whose period starts today; none for a done one or tomorrow''s');
+select public.t_ok((select count(*) from public.notifications where kind = 'wish_period_start') = 2
+  and exists (select 1 from public.notifications where kind = 'wish_period_start' and link_id = '54000000-0000-0000-0000-000000000001' and due_on = date '2026-12-03')
+  and exists (select 1 from public.notifications where kind = 'wish_period_start' and link_id = '54000000-0000-0000-0000-000000000004'),
+  'the nightly job: one notice per period starting today (an unnamed one, and "This winter" for its two wishes, its emoji or not), linked to its first wish; none for a done wish or tomorrow''s');
 select public.notifications_daily(timestamptz '2026-12-03 05:40+00');
-select public.t_ok((select count(*) from public.notifications where kind = 'wish_period_start') = 1, 'a second run adds nothing');
+select public.t_ok((select count(*) from public.notifications where kind = 'wish_period_start') = 2, 'a second run adds nothing');
 
 -- ── The morning push carries the wish (Morning), the Now timer the rest ───────
-select public.t_ok((select array_agg(c.kind order by c.kind) from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_morning', now()) c)
-  = array['wish_period_start'], 'the morning run claims the wish notice');
+select public.t_ok((select string_agg(c.subject || ' — ' || c.extra, ' / ' order by c.subject) from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_morning', now()) c)
+  = 'A new period (03.12.2026) — 1 thing on your list / This winter — 2 things on your list',
+  'the morning run claims the wish notices, each with its period''s name and count (the old line''s words)');
 select public.t_ok((select string_agg(c.kind || '=' || coalesce(c.subject, '-'), ',' order by c.kind, c.subject) from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_now', now()) c)
   = 'ai_rolled_back=quick guess,release_reminder=A Show,release_reminder=Dune Part Three,release_reminder=Dune Part Three,weekly_report_ready=-',
   'the Now claim: the releases (their names; Dune twice: a week before and the day), the ready report and the rollback (its job as words); not the archived failure, not a dose the reminder pushed');
@@ -165,9 +170,9 @@ select public.t_ok((select subject_poster || ' ' || subject_media || ' ' || subj
 select public.t_ok((select subject_poster is null and subject_media = 'tv' and subject_tmdb = 202 from public.notification_feed(200, null, false, array['release_reminder'], false) where link_id = '52000000-0000-0000-0000-000000000002' limit 1),
   'a poster that is not a TMDB path (a URL) is left out; a show says tv');
 select public.t_ok((select subject from public.notification_feed(200, null, false, array['ai_rolled_back'], false)) = 'quick guess'
-  and (select subject from public.notification_feed(200, null, false, array['supplement_due'], true) limit 1) = 'Kreatin'
-  and (select subject from public.notification_feed(200, null, false, array['wish_period_start'], false)) = 'Lisbon in spring',
-  'names: the rollback''s job, the dose''s supplement, the wish');
+  and (select subject || ' / ' || subject_extra from public.notification_feed(200, null, false, array['supplement_due'], true) where subject_extra like '08:00%' limit 1) = 'Kreatin / 08:00 · 5 g'
+  and (select string_agg(subject, ', ' order by subject) from public.notification_feed(200, null, false, array['wish_period_start'], false)) = 'A new period (03.12.2026), This winter',
+  'names: the rollback''s job, the dose''s supplement with its time and amount, the wish periods');
 set test.uid = '00000000-0000-0000-0000-000000000002';
 select public.t_ok((select count(*) from public.notification_feed(200, null, false, null, false)) = 0, 'another account sees none of the owner''s notices');
 reset test.uid;
@@ -175,10 +180,10 @@ select public.t_ok(public.t_refused($q$update public.notifications set kind = 's
   and public.t_refused($q$select public.notify_weekly_report('00000000-0000-0000-0000-000000000001', '53000000-0000-0000-0000-000000000001')$q$) = '42501',
   'the browser can''t change a notice''s kind or call a producer');
 update public.notifications set read_at = now() where kind = 'wish_period_start';
-select public.t_ok((select count(*) from public.notification_feed(200, null, false, array['wish_period_start'], true)) = 1,
-  'archiving (read) moves it to the Archive tab');
+select public.t_ok((select count(*) from public.notification_feed(200, null, false, array['wish_period_start'], true)) = 2,
+  'archiving (read) moves them to the Archive tab');
 update public.notifications set read_at = null where kind = 'wish_period_start';
-select public.t_ok((select count(*) from public.notification_feed(200, null, true, array['wish_period_start'], false)) = 1,
+select public.t_ok((select count(*) from public.notification_feed(200, null, true, array['wish_period_start'], false)) = 2,
   'Unread again: back in the Unread tab');
 reset role;
 
@@ -193,24 +198,62 @@ delete from public.media_follow_events where id = '56000000-0000-0000-0000-00000
 select public.t_ok(exists (select 1 from public.notifications where link_id = '56000000-0000-0000-0000-000000000001' and read_at is not null),
   'its event removed: the notice stays, archived (before 217 it was deleted)');
 
--- ── The morning push and Monday's digest are notices themselves ──────────────
-select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-03 06:00+00') is not null,
-  'the morning push records itself: a morning summary for the day');
-select public.t_ok((select due_on = date '2026-12-03' and pushed_at = timestamptz '2026-12-03 06:00+00' and read_at is null and dedupe_key = 'morning_summary:2026-12-03'
-  from public.notifications where kind = 'morning_summary'),
-  '…its day is the row''s day (no text), stamped pushed (no timer sends it again), unread');
-select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-03 06:30+00') is null,
-  'a second morning run the same day adds nothing');
-select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', timestamptz '2026-12-04 06:00+00');
-select public.t_ok((select read_at from public.notifications where dedupe_key = 'morning_summary:2026-12-03') = timestamptz '2026-12-04 06:00+00'
-  and (select read_at from public.notifications where dedupe_key = 'morning_summary:2026-12-04') is null,
-  'the next morning''s summary archives the last one');
-select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'weekly_digest', timestamptz '2026-12-07 07:00+00') is not null
-  and public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'sign_in_failed', now())$q$) = '22023',
-  'Monday''s digest records itself too; another kind is refused');
+-- ── The morning push and Monday's digest are notices themselves, with what they said ──
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', '🌅 Good morning',
+  array['3 open tasks · Buy milk, Call Kari', '💪 Upper A', '🔔 PlayStation sign-in ends in 7 days'],
+  array['56000000-0000-0000-0000-000000000001', '53000000-0000-0000-0000-000000000001']::uuid[], timestamptz '2026-12-03 06:00+00') is not null,
+  'the morning push records itself, with its words');
+select public.t_ok((select n.due_on = date '2026-12-03' and n.pushed_at = timestamptz '2026-12-03 06:00+00' and n.read_at = timestamptz '2026-12-03 06:00+00'
+    and n.dedupe_key = 'morning_summary:2026-12-03' and d.title = '🌅 Good morning' and cardinality(d.lines) = 3 and d.notice_ids = '{}'
+  from public.notifications n join public.notification_deliveries d on d.notice_id = n.id where n.kind = 'morning_summary'),
+  '…a notice for the day, written read (the owner saw the push: no badge) and pushed; the words kept apart; ids that are not notices dropped');
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', 'Again', array['x'], '{}', timestamptz '2026-12-03 06:30+00') is null
+  and (select title from public.notification_deliveries d join public.notifications n on n.id = d.notice_id where n.dedupe_key = 'morning_summary:2026-12-03') = '🌅 Good morning',
+  'a second morning run the same day keeps the first');
+select public.t_ok(public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', E'Hi\u202Eevil', array['x'], '{}', timestamptz '2026-12-05 06:00+00')$q$) = '22023'
+  and public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', 'Hi', array[E'a\nb'], '{}', timestamptz '2026-12-05 06:00+00')$q$) = '22023'
+  and public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'morning_summary', 'Hi', array[repeat('x', 301)], '{}', timestamptz '2026-12-05 06:00+00')$q$) = '22023'
+  and public.t_refused($q$select public.notify_delivery('00000000-0000-0000-0000-000000000001', 'sign_in_failed', 'Hi', array['x'], '{}', now())$q$) = '22023',
+  'words with a bidi, a control or a line break, a line too long, or another kind: refused');
+select public.t_ok(public.notify_delivery('00000000-0000-0000-0000-000000000001', 'weekly_digest', '🔔 This week: 2 notifications',
+  array['New film from a follow: A film', 'Weekly report is ready'],
+  (select array_agg(id) from public.notifications where user_id = '00000000-0000-0000-0000-000000000001' and kind in ('weekly_report_ready', 'ai_rolled_back')), timestamptz '2026-12-07 07:00+00') is not null,
+  'Monday''s digest records itself too');
+select public.t_ok((select cardinality(d.notice_ids) from public.notification_deliveries d join public.notifications n on n.id = d.notice_id where n.kind = 'weekly_digest') = 2,
+  '…with the ids of the notices it carried (the owner''s own)');
 select public.t_ok(public.t_refused($q$insert into public.notification_prefs (user_id, kind, channel) values ('00000000-0000-0000-0000-000000000001', 'morning_summary', 'in_app')$q$) = '23514'
   and public.t_refused($q$insert into public.notification_prefs (user_id, kind, channel) values ('00000000-0000-0000-0000-000000000001', 'weekly_digest', 'push_weekly')$q$) = '23514',
   'the pushes themselves have no channel to choose: no pref row for them');
-select public.t_ok(not has_function_privilege('authenticated', 'public.notify_delivery(uuid, text, timestamptz)', 'execute'), 'the browser cannot call notify_delivery');
+select public.t_ok(not has_function_privilege('authenticated', 'public.notify_delivery(uuid, text, text, text[], uuid[], timestamptz)', 'execute'), 'the browser cannot call notify_delivery');
 select public.t_ok(not exists (select 1 from public.notifications_claim('00000000-0000-0000-0000-000000000001', 'push_now', now()) c where c.kind in ('morning_summary', 'weekly_digest')),
   'the Now timer never sends the morning summary or the digest again');
+set role authenticated;
+select public.t_ok((select count(*) from public.notification_deliveries) = 2, 'the owner reads what the pushes said');
+select public.t_ok(public.t_refused($q$insert into public.notification_deliveries (notice_id, title) select id, 'Forged' from public.notifications limit 1$q$) = '42501'
+  and public.t_refused($q$update public.notification_deliveries set title = 'Changed'$q$) = '42501',
+  'the browser can''t write or change a delivery record');
+set test.uid = '00000000-0000-0000-0000-000000000002';
+select public.t_ok((select count(*) from public.notification_deliveries) = 0, 'another account reads none of them');
+reset test.uid;
+reset role;
+
+-- ── The morning push's own lines: the owner's switches ───────────────────────
+set role authenticated;
+insert into public.notification_morning_lines (training) values (false);
+select public.t_ok((select not training and tasks and supplements from public.notification_morning_lines), 'the owner turns the training line off; the others stay on');
+set test.uid = '00000000-0000-0000-0000-000000000002';
+select public.t_ok((select count(*) from public.notification_morning_lines) = 0, 'another account sees none of them');
+reset test.uid;
+reset role;
+select public.t_ok(exists (select 1 from public.audit_logs where table_name = 'notification_morning_lines'), 'the switches are audited');
+
+-- ── The feed pages by created_at and id together ─────────────────────────────
+select public.notify_row('00000000-0000-0000-0000-000000000001', 'claude_key_rejected', null, null, 'anthropic', null, 'claude_key_rejected:anthropic:same-' || g)
+  from generate_series(1, 3) g;
+set role authenticated;
+select public.t_ok((with p1 as (select * from public.notification_feed(1, null, false, array['claude_key_rejected'], false)),
+                        p2 as (select f.* from p1, public.notification_feed(1, p1.created_at, false, array['claude_key_rejected'], false, p1.id) f),
+                        p3 as (select f.* from p2, public.notification_feed(1, p2.created_at, false, array['claude_key_rejected'], false, p2.id) f)
+                   select count(distinct id) from (select id from p1 union all select id from p2 union all select id from p3) x) = 3,
+  'three notices made in the same instant come one per page, none skipped');
+reset role;

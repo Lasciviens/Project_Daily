@@ -4,7 +4,7 @@
 -- Still, everything lives on notification! So I would always see my past notifications. 2 tabs; 1 is unreaded, one is
 -- archive."; docs/features/notifications.md → "The push inventory").
 --
--- 1. Six kinds for the pushes that went out without a row before, each with a fixed shape, a default channel equal to
+-- 1. Eight kinds for the pushes that went out without a row before, each with a fixed shape, a default channel equal to
 --    what the owner got before (so nothing he gets changes by default), and its producer here — server-only, as 212:
 --    · release_reminder     122's release reminders (push-send's morning run calls notifications_release_due first;
 --                           it marks sent_offsets as push-send did). Default: Now (its own push, as before).
@@ -16,23 +16,33 @@
 --    · weekly_report_failed the same push when the report failed. Default: Now. A ready report archives its failure.
 --    · ai_rolled_back       204's learning rollback push from `claude` (notify_ai_rolled_back; the job is an
 --                           allow-listed code kept in the dedupe key, shown as its name). Default: Now.
---    · wish_period_start    the morning push's "… starts today" line (the nightly job). Default: Morning (a line in
---                           the morning push, as before).
+--    · wish_period_start    the morning push's "… starts today" line (the nightly job): one per period starting today
+--                           (its name, and how many wishes), as the old line was. Default: Morning (a line in the
+--                           morning push, as before).
 --    · morning_summary      the morning push itself (068), and
 --    · weekly_digest        Monday's digest push itself (212): push-send records each as it sends it (notify_delivery:
---                           one per Oslo day, its day as due_on, stamped pushed — the push is the delivery itself, so
---                           it has no channel to choose: notification_prefs refuses both). The next one archives the
---                           last one; opening it archives it too. No text: the title is built from the kind and the day.
+--                           one per Oslo day, its day as due_on, written read and pushed — the owner saw the push, so no
+--                           daily badge; it has no channel to choose: notification_prefs refuses both). What the push
+--                           said is kept in notification_deliveries (below), so a past morning stays readable.
+-- 1b. notification_deliveries: what a morning push or a digest said, exactly as sent (its title, its lines, the notices a
+--    digest carried), keyed by its notice. Written only by notify_delivery (service role); the browser reads its own.
+--    The words are the server's own, cleaned in push-send (printable only, cut) and checked again here (no control,
+--    format or bidi character; bounded lengths). Shown as plain text, never as a link. No audit trigger: server-written
+--    bookkeeping, as notifications.
+-- 1c. notification_morning_lines: which of the morning push's own lines the owner wants (tasks, next training,
+--    supplements; owner: "settings decide what to be on the morning push"). No row = every line, as before. Audited.
 -- 2. The archive is the read notices: Unread = read_at null, Archive = read_at set. One state, not two: every way a
 --    notice is dealt with (opened, Read all, a fresh sign-in, a taken dose, a seen film) already sets read_at, and a
 --    second "archived" flag would leave read-but-not-archived notices the owner never asked for.
 -- 3. Nothing is deleted behind the owner's back: a removed follow event now archives its notice (before: deleted it).
 --    No retention job (owner: "always see my past notifications"). The one delete left is 211's Undo of a plan tick,
 --    which takes back the notice that tick made (it never happened).
--- 4. notification_feed gets a fifth argument, p_archived (the Archive tab), and returns the thing's media type and a
---    TMDB poster path checked against an allow-list pattern (a path, never a URL; the screen builds the address).
---    One signature, as 214: the four-argument function is dropped and made again with the same rights; the website
---    before this sends no p_archived and is answered by the default.
+-- 4. notification_feed gets p_archived (the Archive tab) and p_before_id (pages by created_at and id together, so two
+--    notices made in the same instant are never skipped), and returns the thing's media type, a TMDB poster path checked
+--    against an allow-list pattern (a path, never a URL; the screen builds the address) and a short extra (a dose's time
+--    and amount, a wish period's count). One signature, as 214: the four-argument function is dropped and made again
+--    with the same rights; the website before this sends neither and is answered by the defaults. notifications_claim
+--    is made again the same way with the extra (a change of its result columns).
 --
 -- Security (what an attacker controlling each input could do): the browser still only reads its rows and sets read_at
 -- and acted_at. Every producer is the service role's (revoked from anon and authenticated) and takes codes and ids
@@ -42,7 +52,9 @@
 -- and the only row values it carries are a day and the report's uuid, both typed columns checked again in the code.
 -- The poster path is checked here (^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$) and again on the screen, which adds it to
 -- TMDB's fixed image host. The settle triggers only read the owner's own notices (SECURITY INVOKER, scoped to the
--- written row's user_id). No new table; no audit trigger on notifications (database-written bookkeeping, as 211).
+-- written row's user_id). Two new tables (1b, 1c), each with row level security and the owner lock; no audit trigger
+-- on notifications or notification_deliveries (database-written bookkeeping, as 211); notification_morning_lines is
+-- the owner's and audited. notify_delivery checks the push's words again (plain, bounded); the screen shows them as text.
 
 -- ── 1. The kinds, their shapes, where each goes by default ───────────────────
 
@@ -133,8 +145,21 @@ $$;
 revoke all on function public.notification_subject(uuid, text, uuid) from public, anon;
 grant execute on function public.notification_subject(uuid, text, uuid) to authenticated, service_role;
 
--- What a notice names: the thing's name, or for a learning rollback the job (an allow-listed code the producer put in
--- the dedupe key, `ai_rolled_back:<job>:<day>`), spaces for underscores.
+-- A wish period's group (the old morning line's): its own name without a leading emoji, else its dates.
+create or replace function public.wish_period_key(p_label text, p_start date, p_end date)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(nullif(lower(btrim(regexp_replace(coalesce(p_label, ''), '^[^[:alnum:]]+', ''))), ''),
+                  'range:' || coalesce(to_char(p_start, 'YYYY-MM-DD'), '') || ':' || coalesce(to_char(p_end, 'YYYY-MM-DD'), 'open'))
+$$;
+revoke all on function public.wish_period_key(text, date, date) from public, anon;
+grant execute on function public.wish_period_key(text, date, date) to authenticated, service_role;
+
+-- What a notice names: the thing's name; a learning rollback's job (an allow-listed code the producer put in the dedupe
+-- key, `ai_rolled_back:<job>:<day>`, spaces for underscores); a wish period's own name, else its dates.
 create or replace function public.notification_label(p_user uuid, p_kind text, p_link_kind text, p_link_id uuid, p_dedupe text)
 returns text
 language sql
@@ -145,10 +170,42 @@ as $$
     when p_kind = 'ai_rolled_back' and split_part(p_dedupe, ':', 2) ~ '^[a-z_]{1,40}$'
       then replace(split_part(p_dedupe, ':', 2), '_', ' ')
     when p_kind = 'ai_rolled_back' then null
+    when p_kind = 'wish_period_start' then (
+      select coalesce(nullif(btrim(regexp_replace(coalesce(w.period_label, ''), '^[^[:alnum:]]+', '')), ''),
+                      'A new period (' || to_char(w.period_start, 'DD.MM.YYYY')
+                        || coalesce(' – ' || to_char(w.period_end, 'DD.MM.YYYY'), '') || ')')
+        from public.wish_items w where w.id = p_link_id and w.user_id = p_user)
     else public.notification_subject(p_user, p_link_kind, p_link_id) end
 $$;
 revoke all on function public.notification_label(uuid, text, text, uuid, text) from public, anon;
 grant execute on function public.notification_label(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- A notice's short extra, from server data and the dedupe key the producer built: a dose's time and amount ("08:00 ·
+-- 5 g"), a wish period's count ("3 things on your list"; none when nothing of it is left on the list).
+create or replace function public.notification_extra(p_user uuid, p_kind text, p_link_id uuid, p_dedupe text)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case p_kind
+    when 'supplement_due' then (
+      select nullif(concat_ws(' · ',
+               case when split_part(p_dedupe, ':', 4) ~ '^([01][0-9]|2[0-3])[0-5][0-9]$'
+                    then substr(split_part(p_dedupe, ':', 4), 1, 2) || ':' || substr(split_part(p_dedupe, ':', 4), 3, 2) end,
+               (select trim(to_char(s.dose_amount, 'FM999990.##')) || ' ' || s.dose_unit
+                  from public.supplement_schedules s where s.id = p_link_id and s.user_id = p_user)), ''))
+    when 'wish_period_start' then (
+      select case when count(*) = 0 then null
+                  else count(*) || case when count(*) = 1 then ' thing' else ' things' end || ' on your list' end
+        from public.wish_items w, public.wish_items f
+       where f.id = p_link_id and f.user_id = p_user and w.user_id = p_user and w.period_start = f.period_start
+         and w.status in ('idea', 'planned')
+         and public.wish_period_key(w.period_label, w.period_start, w.period_end) = public.wish_period_key(f.period_label, f.period_start, f.period_end))
+  end
+$$;
+revoke all on function public.notification_extra(uuid, text, uuid, text) from public, anon;
+grant execute on function public.notification_extra(uuid, text, uuid, text) to authenticated, service_role;
 
 -- ── 4. The feed: Unread or Archive, with a poster ────────────────────────────
 
@@ -157,12 +214,13 @@ grant execute on function public.notification_label(uuid, text, text, uuid, text
 -- or show also gives its TMDB id, its media type and its poster path when that path has the shape TMDB gives (never a
 -- URL). SECURITY INVOKER: row level security decides what it reads (the name lookups too).
 drop function if exists public.notification_feed(integer, timestamptz, boolean, text[]);
+drop function if exists public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid);
 create or replace function public.notification_feed(p_limit integer default 30, p_before timestamptz default null,
                                                     p_unread_only boolean default false, p_kinds text[] default null,
-                                                    p_archived boolean default false)
+                                                    p_archived boolean default false, p_before_id uuid default null)
 returns table (id uuid, kind text, link_kind text, link_id uuid, service text, due_on date, created_at timestamptz,
                read_at timestamptz, acted_at timestamptz, subject text, subject_tmdb integer, subject_media text,
-               subject_poster text)
+               subject_poster text, subject_extra text)
 language sql
 stable
 security invoker
@@ -171,7 +229,8 @@ as $$
   select n.id, n.kind, n.link_kind, n.link_id, n.service, n.due_on, n.created_at, n.read_at, n.acted_at,
          public.notification_label(n.user_id, n.kind, n.link_kind, n.link_id, n.dedupe_key),
          m.tmdb_id, m.media_type,
-         case when m.poster_path ~ '^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$' then m.poster_path end
+         case when m.poster_path ~ '^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$' then m.poster_path end,
+         public.notification_extra(n.user_id, n.kind, n.link_id, n.dedupe_key)
     from public.notifications n
     left join lateral (
       select e.tmdb_id, 'movie'::text as media_type, e.poster_path
@@ -184,23 +243,27 @@ as $$
       limit 1
     ) m on true
    where n.user_id = (select auth.uid())
-     and (p_before is null or n.created_at < p_before)
+     and (p_before is null
+          or (p_before_id is null and n.created_at < p_before)
+          or (p_before_id is not null and (n.created_at, n.id) < (p_before, p_before_id)))
      and (not coalesce(p_unread_only, false) or n.read_at is null)
      and (not coalesce(p_archived, false) or n.read_at is not null)
      and (p_kinds is null or n.kind = any (p_kinds))
-   order by n.created_at desc, n.id
+   order by n.created_at desc, n.id desc
    limit least(greatest(coalesce(p_limit, 30), 1), 200)
 $$;
-revoke all on function public.notification_feed(integer, timestamptz, boolean, text[], boolean) from public, anon;
-grant execute on function public.notification_feed(integer, timestamptz, boolean, text[], boolean) to authenticated, service_role;
+revoke all on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid) from public, anon;
+grant execute on function public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid) to authenticated, service_role;
 
 -- The archive's reads (newest read ones first) beside 212's unread index.
 create index if not exists notifications_user_read on public.notifications (user_id, created_at desc) where read_at is not null;
 
--- push-send's claim, unchanged but for the name it hands the push (notification_label: a rollback's job too).
+-- push-send's claim, as 212's but for what it hands the push: the name (notification_label: a rollback's job, a wish
+-- period's name) and the extra (a wish period's count). A change of result columns: dropped and made again, same rights.
+drop function if exists public.notifications_claim(uuid, text, timestamptz);
 create or replace function public.notifications_claim(p_user uuid, p_channel text, p_now timestamptz)
 returns table (id uuid, kind text, link_kind text, link_id uuid, service text, due_on date, created_at timestamptz,
-               subject text)
+               subject text, extra text)
 language plpgsql
 security invoker
 set search_path = ''
@@ -224,7 +287,8 @@ begin
     returning n.id, n.kind, n.link_kind, n.link_id, n.service, n.due_on, n.created_at, n.user_id, n.dedupe_key
   )
   select s.id, s.kind, s.link_kind, s.link_id, s.service, s.due_on, s.created_at,
-         public.notification_label(s.user_id, s.kind, s.link_kind, s.link_id, s.dedupe_key)
+         public.notification_label(s.user_id, s.kind, s.link_kind, s.link_id, s.dedupe_key),
+         public.notification_extra(s.user_id, s.kind, s.link_id, s.dedupe_key)
     from stamped s order by s.created_at;
 end
 $$;
@@ -255,6 +319,7 @@ begin
       from public.media_release_reminders x
      where x.user_id = p_user and x.release_date between v_today and v_today + 31
      order by x.release_date, x.id
+     limit 200
        for update
   loop
     v_left := r.release_date - v_today;
@@ -395,11 +460,68 @@ $$;
 revoke all on function public.notify_ai_rolled_back(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.notify_ai_rolled_back(uuid, text, timestamptz) to service_role;
 
--- The morning push and Monday's digest themselves (owner, 03.12.2026: "everything lives on notification"): push-send
--- calls this as it builds the push. One row per Oslo day (the dedupe key holds the day), stamped as pushed — it IS the
--- push, so no timer sends it again — and the last day's one archived (read). Answers the row's id (null on a second call
--- the same day).
-create or replace function public.notify_delivery(p_user uuid, p_kind text, p_now timestamptz default now())
+-- ── 1b. What a morning push or a digest said, and 1c. the morning push's lines ─
+
+create table if not exists public.notification_deliveries (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  notice_id  uuid not null references public.notifications(id) on delete cascade,
+  title      text not null check (char_length(title) between 1 and 120 and title ~ '\S'),
+  lines      text[] not null default '{}' check (cardinality(lines) <= 12 and char_length(array_to_string(lines, '')) <= 3600),
+  notice_ids uuid[] not null default '{}' check (cardinality(notice_ids) <= 50),
+  created_at timestamptz not null default now(),
+  constraint notification_deliveries_once unique (notice_id)
+);
+alter table public.notification_deliveries enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_deliveries' and policyname = 'notification_deliveries_read_own') then
+    create policy notification_deliveries_read_own on public.notification_deliveries for select to authenticated
+      using ((select auth.uid()) = user_id);
+  end if;
+end $$;
+create index if not exists notification_deliveries_user on public.notification_deliveries (user_id, notice_id);
+revoke all on public.notification_deliveries from anon, authenticated;
+grant select on public.notification_deliveries to authenticated;
+grant select, insert, update, delete on public.notification_deliveries to service_role;
+comment on table public.notification_deliveries is
+  '217: what a morning push or a weekly digest said, exactly as sent (title, lines, the notices a digest carried), keyed by its notice. Written only by notify_delivery (service role); the browser reads its own. Plain text, never a link.';
+
+create table if not exists public.notification_morning_lines (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tasks       boolean not null default true,
+  training    boolean not null default true,
+  supplements boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint notification_morning_lines_once unique (user_id)
+);
+alter table public.notification_morning_lines enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notification_morning_lines' and policyname = 'notification_morning_lines_own') then
+    create policy notification_morning_lines_own on public.notification_morning_lines for all to authenticated
+      using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+  end if;
+end $$;
+revoke all on public.notification_morning_lines from anon, authenticated;
+grant select, insert, update, delete on public.notification_morning_lines to authenticated;
+grant select, insert, update, delete on public.notification_morning_lines to service_role;
+comment on table public.notification_morning_lines is
+  '217: which of the morning push''s own lines the owner wants (today''s tasks, the next training, supplements not taken). No row = all of them, as before.';
+drop trigger if exists trg_notification_morning_lines_updated_at on public.notification_morning_lines;
+create trigger trg_notification_morning_lines_updated_at before update on public.notification_morning_lines
+  for each row execute function public.update_updated_at();
+drop trigger if exists trg_audit on public.notification_morning_lines;
+create trigger trg_audit after insert or update or delete on public.notification_morning_lines
+  for each row execute function public.log_audit();
+
+-- The morning push and Monday's digest themselves (owner, 03.12.2026: "everything lives on notification! So I would always
+-- see my past notifications"): push-send calls this as it sends the push, with what the push says. One notice per Oslo day
+-- (the dedupe key holds the day), written read and pushed (the owner saw the push: no daily badge, and no timer sends
+-- it again), and its words kept in notification_deliveries, checked again here. Answers the notice's id (null on a
+-- second call the same day: the first one stays).
+create or replace function public.notify_delivery(p_user uuid, p_kind text, p_title text, p_lines text[],
+                                                  p_notices uuid[] default '{}', p_now timestamptz default now())
 returns uuid
 language plpgsql
 security invoker
@@ -407,22 +529,30 @@ set search_path = ''
 as $$
 declare
   v_day date := (p_now at time zone 'Europe/Oslo')::date;
-  v_key text;
+  v_bad text := '[[:cntrl:]\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]';
   v_id  uuid;
 begin
   if p_kind is null or p_kind not in ('morning_summary', 'weekly_digest') then
     raise exception 'notify_delivery: unknown kind' using errcode = '22023';
   end if;
-  v_key := p_kind || ':' || to_char(v_day, 'YYYY-MM-DD');
-  update public.notifications n set read_at = p_now
-   where n.user_id = p_user and n.kind = p_kind and n.read_at is null and n.due_on < v_day;
-  v_id := public.notify_row(p_user, p_kind, null, null, null, v_day, v_key);
-  update public.notifications n set pushed_at = p_now where n.user_id = p_user and n.dedupe_key = v_key and n.pushed_at is null;
+  if p_title is null or char_length(p_title) not between 1 and 120 or p_title ~ v_bad
+     or p_lines is null or cardinality(p_lines) > 12
+     or exists (select 1 from unnest(p_lines) l where l is null or char_length(l) not between 1 and 300 or l ~ v_bad)
+     or cardinality(coalesce(p_notices, '{}')) > 50 then
+    raise exception 'notify_delivery: the push''s words are not plain, bounded text' using errcode = '22023';
+  end if;
+  v_id := public.notify_row(p_user, p_kind, null, null, null, v_day, p_kind || ':' || to_char(v_day, 'YYYY-MM-DD'));
+  if v_id is null then return null; end if;
+  update public.notifications n set read_at = p_now, pushed_at = p_now where n.id = v_id and n.user_id = p_user;
+  insert into public.notification_deliveries (user_id, notice_id, title, lines, notice_ids)
+  values (p_user, v_id, p_title, p_lines,
+          (select coalesce(array_agg(n.id order by n.created_at), '{}') from public.notifications n
+            where n.user_id = p_user and n.id = any (coalesce(p_notices, '{}'))));
   return v_id;
 end
 $$;
-revoke all on function public.notify_delivery(uuid, text, timestamptz) from public, anon, authenticated;
-grant execute on function public.notify_delivery(uuid, text, timestamptz) to service_role;
+revoke all on function public.notify_delivery(uuid, text, text, text[], uuid[], timestamptz) from public, anon, authenticated;
+grant execute on function public.notify_delivery(uuid, text, text, text[], uuid[], timestamptz) to service_role;
 
 -- The nightly job (212), now also a wish's period starting today (the morning push's line before: once, on the day
 -- period_start lands, for a wish still an idea or planned). 212's two loops are unchanged.
@@ -458,13 +588,17 @@ begin
       v_n := v_n + 1;
     end if;
   end loop;
+  -- One per period, as the old line ("This winter starts today — 3 things on your list"): wishes sharing a period's name
+  -- (or, unnamed, its dates) are one notice, linked to the group's first wish; the dedupe key holds a hash of the group.
   for r in
-    select w.user_id, w.id, w.period_start
+    select w.user_id, (array_agg(w.id order by w.created_at, w.id))[1] as first_id, min(w.period_start) as start,
+           public.wish_period_key(min(w.period_label), w.period_start, min(w.period_end)) as grp
       from public.wish_items w
      where w.period_start = v_today and w.status in ('idea', 'planned')
+     group by w.user_id, w.period_start, public.wish_period_key(w.period_label, w.period_start, w.period_end)
   loop
-    if public.notify_row(r.user_id, 'wish_period_start', 'wish_item', r.id, null, r.period_start,
-         'wish_period_start:' || r.id::text || ':' || to_char(r.period_start, 'YYYY-MM-DD')) is not null then
+    if public.notify_row(r.user_id, 'wish_period_start', 'wish_item', r.first_id, null, r.start,
+         'wish_period_start:' || to_char(r.start, 'YYYY-MM-DD') || ':' || substr(md5(r.grp), 1, 16)) is not null then
       v_n := v_n + 1;
     end if;
   end loop;
@@ -476,10 +610,12 @@ grant execute on function public.notifications_daily(timestamptz) to service_rol
 
 -- ── 3. A removed follow event archives its notice (before: deleted it) ───────
 
+-- SECURITY INVOKER (guardian, 03.12.2026): the writer may set read_at on its own notices (the browser has the column
+-- grant and row security; the server bypasses it), so no extra rights are needed.
 create or replace function public.media_follow_events_unnotify()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin
@@ -490,14 +626,17 @@ end
 $$;
 revoke all on function public.media_follow_events_unnotify() from public, anon, authenticated;
 
+select public.owner_lock_apply('public.notification_deliveries');
+select public.owner_lock_apply('public.notification_morning_lines');
+
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'notifications_shape'
                   and pg_get_constraintdef(oid) like '%wish_period_start%') then
     raise exception 'Migration 217 assertion failed: the notifications shape lacks the new kinds';
   end if;
-  if to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean)') is null
+  if to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[], boolean, uuid)') is null
      or to_regprocedure('public.notification_feed(integer, timestamptz, boolean, text[])') is not null then
-    raise exception 'Migration 217 assertion failed: notification_feed should have one signature (five arguments)';
+    raise exception 'Migration 217 assertion failed: notification_feed should have one signature (six arguments)';
   end if;
 end $$;

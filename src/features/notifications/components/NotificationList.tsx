@@ -17,7 +17,8 @@ import {
 import { groupNoticesByDay } from '../noticeDays'
 import { NOTICE_POSTER, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
-  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useMarkAllNoticesRead, useMarkNotice, useNoticeFeed, useShopNotices, useUnreadNotices,
+  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
+  useUnreadNotices,
 } from '../hooks/useNotifications'
 
 // THE notification center (owner, 03.12.2026: "Every thing goes through notfications in the app … 2 tabs; 1 is unreaded,
@@ -67,7 +68,8 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   const shop = mode === 'shop'
   const feed = useNoticeFeed({ tab, group, pageSize: page ? PAGE_SIZE : DROPDOWN_LIMIT, enabled: !shop })
   const shopQ = useShopNotices(shop)
-  const unread = useUnreadNotices().data ?? 0
+  // The Unread tab's count and Read all follow the type filter (owner-critic C16).
+  const unread = useUnreadNotices(group).data ?? 0
   const q = shop ? shopQ : feed
   const rows: Notice[] = shop ? (shopQ.data ?? []) : (feed.data?.pages.flat() ?? [])
   const readAll = useMarkAllNoticesRead()
@@ -116,8 +118,11 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
               )}
             </FieldSelect>
           </div>
-          <Button size="sm" variant="ghost" icon={<CheckCheck />} className="ml-auto shrink-0"
-            tip={tab === 'archive' ? 'Read all: the Unread tab has the notifications to archive' : `Read all: archive every unread ${group === 'all' ? '' : `${groupLabel(group)} `}notification`}
+          {/* Only the Unread tab has notices to archive: on the Archive tab Read all keeps its place but is hidden, so the
+              controls never move on a tab switch. */}
+          <Button size="sm" variant="ghost" icon={<CheckCheck />} className={cx('ml-auto shrink-0', tab === 'archive' && 'invisible')}
+            aria-hidden={tab === 'archive' || undefined} tabIndex={tab === 'archive' ? -1 : undefined}
+            tip={`Read all: archive every unread ${group === 'all' ? '' : `${groupLabel(group)} `}notification`}
             disabled={tab === 'archive' || unread === 0} loading={readAll.isPending}
             onClick={() => readAll.mutate(group === 'all' ? undefined : kindsOfGroup(group))}>
             <span className="hidden @[20rem]:inline">Read all</span>
@@ -157,8 +162,9 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
       {!shop && feed.hasNextPage && <MoreNotices page={page} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
     </div>
   )
-  // The page's list is a card (the icon tiles need its surface); the drop-down is already one.
-  return page ? <Card>{body}</Card> : body
+  // The page's list is a card (the icon tiles need its surface; on a phone without its own padding — the rows have
+  // theirs); the drop-down is already one.
+  return page ? <Card padded={false} className="px-1 py-2 sm:p-5">{body}</Card> : body
 }
 
 /** More: older notices. On the page they also come as the list's end scrolls into view; the button stays (no scroll,
@@ -183,19 +189,16 @@ function MoreNotices({ page, loading, onMore }: { page: boolean; loading: boolea
 
 function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGroup | 'all'; compact: boolean }) {
   const type = group === 'all' ? '' : `${groupLabel(group)} `
-  const [title, line] = tab === 'unread'
-    ? [group === 'all' ? 'You’re all caught up' : `No unread ${type}notifications`, 'New notifications show here first.']
-    : [`No ${type}notifications in the archive`, 'A notification you read, open or swipe away moves here.']
+  const title = tab === 'unread'
+    ? (group === 'all' ? 'You’re all caught up' : `No unread ${type}notifications`)
+    : `No ${type}notifications in the archive`
   return (
     <div className={cx('flex items-center gap-3 text-left', compact ? 'px-2.5 py-3' : 'px-1 py-5')}>
       <span aria-hidden data-tone={tab === 'unread' ? 'success' : undefined}
         className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-full [&_svg]:h-[18px] [&_svg]:w-[18px]', tab === 'unread' ? 'tone-soft tone-text' : 'bg-surface-2 text-fg-muted')}>
         {tab === 'unread' ? <CheckCheck /> : <Bell />}
       </span>
-      <span className="min-w-0">
-        <span className="block text-body font-medium text-fg">{title}</span>
-        <span className="block text-meta text-fg-muted">{line}</span>
-      </span>
+      <span className="min-w-0 text-body font-medium text-fg">{title}</span>
     </div>
   )
 }
@@ -205,18 +208,24 @@ function NoticeRow({ n, today, mode, onDone }: { n: Notice; today: string; mode:
   const navigate = useNavigate()
   const act = useActOnNotice()
   const mark = useMarkNotice()
+  const [open, setOpen] = useState(false)
+  const [posterGone, setPosterGone] = useState(false)
   const unread = !n.read_at
   // Among Needs a look's rows (NeedsALookSheet's LookRow): its padding, a 28 px tile and its title weight — every row
   // there is unread, so the weight would tell nothing.
   const shop = mode === 'shop'
   const tone = KIND_TONE[n.kind]
+  // A morning summary or a digest opens on what its push said (217, its delivery record), not on today's page.
+  const delivery = n.kind === 'morning_summary' || n.kind === 'weekly_digest'
   const swipe = useSwipeAction(() => toggle())
   function toggle() { mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() }) }
+  const poster = !posterGone && n.subject_poster && NOTICE_POSTER.test(n.subject_poster) ? posterUrl(n.subject_poster, 'w92') : null
 
   // The way to the thing is fixed per kind (notificationKinds.ts): a Shop thing or a film opens its own popup, the
   // rest their page. Never a URL from the row.
-  function open() {
+  function openThing() {
     if (!n.acted_at || unread) act.mutate(n.id)
+    if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
     else if ((n.kind === 'follow_new_title' || n.kind === 'follow_trailer' || n.kind === 'release_reminder') && n.subject_tmdb) {
@@ -234,27 +243,57 @@ function NoticeRow({ n, today, mode, onDone }: { n: Notice; today: string; mode:
         </span>
       )}
       <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-surface')}>
-        <button type="button" onClick={open} className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
-          <span aria-hidden data-tone={tone}
-            className={cx('mt-0.5 grid shrink-0 place-items-center rounded-control tone-soft tone-text [&_svg]:h-4 [&_svg]:w-4', shop ? 'h-7 w-7' : 'h-8 w-8')}>
-            {KIND_ICON[n.kind]}
-          </span>
+        <button type="button" onClick={openThing} aria-expanded={delivery ? open : undefined}
+          className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
+          {/* A film's or show's poster takes the icon's place, so every row's text starts at the same line. */}
+          {poster ? (
+            <img src={poster} alt="" loading="lazy" decoding="async" onError={() => setPosterGone(true)}
+              className={cx('mt-0.5 shrink-0 rounded-control bg-surface-2 object-cover', shop ? 'h-10 w-7' : 'h-12 w-8')} />
+          ) : (
+            <span aria-hidden data-tone={tone}
+              className={cx('mt-0.5 grid shrink-0 place-items-center rounded-control tone-soft tone-text [&_svg]:h-4 [&_svg]:w-4', shop ? 'h-7 w-7' : 'h-8 w-8')}>
+              {KIND_ICON[n.kind]}
+            </span>
+          )}
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <Truncate className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{noticeTitle(n, today)}</Truncate>
-              {!shop && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
+            <span className="flex min-w-0 items-start gap-2">
+              <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{noticeTitle(n, today)}</Truncate>
+              {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             <Truncate className="text-meta text-fg-muted">{noticeDetail(n)}</Truncate>
           </span>
-          {n.subject_poster && NOTICE_POSTER.test(n.subject_poster) && (
-            <img src={posterUrl(n.subject_poster, 'w92')} alt="" loading="lazy" decoding="async"
-              className="mt-0.5 h-12 w-8 shrink-0 rounded-[4px] bg-surface-2 object-cover" />
-          )}
         </button>
         <IconButton size="sm" className="shrink-0" label={unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'} onClick={toggle}>
           {unread ? <Archive /> : <Inbox />}
         </IconButton>
       </div>
+      {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} onDone={onDone} />}
     </li>
+  )
+}
+
+/** What a morning push or a digest said, as it was sent (217's delivery record): plain text only, never a link built
+ *  from it. A morning summary keeps a way to today's Home. */
+function DeliveryText({ noticeId, home, onDone }: { noticeId: string; home: boolean; onDone?: () => void }) {
+  const q = useNoticeDelivery(noticeId, true)
+  return (
+    <div className="ml-[2.875rem] mr-2 flex flex-col gap-1 border-l-2 border-line pb-2 pl-3">
+      {q.isLoading ? <Skeleton className="h-10 w-full rounded-row" />
+        : q.isError ? <p role="alert" className="text-meta text-fg-muted">What it said could not be read. <Button size="sm" variant="ghost" onClick={() => void q.refetch()}>Try again</Button></p>
+        : !q.data ? <p className="text-meta text-fg-muted">What it said was not kept (sent before the center kept it).</p>
+        : (
+          <>
+            <p className="text-body font-medium text-fg">{q.data.title}</p>
+            <ul className="flex flex-col gap-0.5">
+              {q.data.lines.map((l, i) => <li key={i} className="text-meta text-fg-2 [overflow-wrap:anywhere]">{l}</li>)}
+            </ul>
+          </>
+        )}
+      {home && (
+        <Link to="/home" onClick={onDone} className="btn-ghost btn-sm self-start text-accent-600" title="Home: today as it is now" aria-label="Home: today as it is now">
+          Home
+        </Link>
+      )}
+    </div>
   )
 }

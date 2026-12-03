@@ -25,7 +25,7 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
   if (/^\s*(begin|commit|rollback|savepoint)\s*;/im.test(sql)) problems.push('a top-level BEGIN/COMMIT (the deploy runs it as one transaction)')
   if (/drop (table|column)/i.test(sql)) problems.push('a drop of a table or a column')
   if (/delete from public\.notifications/i.test(sql)) problems.push('a delete of notices (217: nothing is deleted behind the owner\'s back)')
-  if (/add column/i.test(sql)) problems.push('a new column on notifications (no free text, no URL)')
+  if (/alter table public\.notifications add column/i.test(sql)) problems.push('a new column on notifications (no free text, no URL)')
   if (/grant (insert|delete|update|all)[^;]*on public\.notifications to authenticated/.test(sql)) problems.push('notifications grants the browser a write')
   if (/net\.http_post/.test(sql)) problems.push('an outside call (the timers are 212\'s)')
   for (const f of sql.matchAll(/create or replace function (public\.\w+)\(([^)]*)\)/g)) {
@@ -40,10 +40,19 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
     }
   }
   if (!/drop function if exists public\.notification_feed\(integer, timestamptz, boolean, text\[\]\);/.test(sql)
-    || !/grant execute on function public\.notification_feed\(integer, timestamptz, boolean, text\[\], boolean\) to authenticated, service_role;/.test(sql)) {
+    || !/grant execute on function public\.notification_feed\(integer, timestamptz, boolean, text\[\], boolean, uuid\) to authenticated, service_role;/.test(sql)) {
     problems.push('the feed is not made again with one signature and its rights')
   }
   if (!/\(jpg\|jpeg\|png\|webp\)\$' then m\.poster_path end/.test(sql)) problems.push('the poster path is not checked against its pattern')
+  // The two new tables: row level security, the owner lock; the delivery record is the server's (the browser reads).
+  for (const t of ['notification_deliveries', 'notification_morning_lines']) {
+    if (!sql.includes(`alter table public.${t} enable row level security`)) problems.push(`${t} without row level security`)
+    if (!sql.includes(`select public.owner_lock_apply('public.${t}')`)) problems.push(`no owner lock on ${t}`)
+  }
+  if (!/grant select on public\.notification_deliveries to authenticated;/.test(sql) || /grant (insert|update|delete|all)[^;]*on public\.notification_deliveries to authenticated/.test(sql)) {
+    problems.push('the browser should only read notification_deliveries')
+  }
+  if (!/create trigger trg_audit after insert or update or delete on public\.notification_morning_lines/.test(sql)) problems.push('notification_morning_lines is not audited')
 
   const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
   const tsDefaults = Object.fromEntries([...ts.matchAll(/\{ kind: '(\w+)', label: [^\n]*defaultChannel: '(\w+)'/g)].map(m => [m[1], m[2]]))
