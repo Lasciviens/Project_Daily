@@ -49,11 +49,24 @@ jobs:
         run: npm ci
 
       # Same command the deploy job runs: tsc -b && vite build.
-      # No VITE_* secrets on purpose — Vite never executes app code at build
-      # time, so a missing env var cannot fail this. This job proves the code
-      # COMPILES and BUNDLES; the deploy job is what needs real values.
+      # The deploy's Build step's VITE_* names with placeholder values, never a
+      # secret or a variable (verify-bundle-budget checks both). The values change
+      # what is bundled: with no VITE_SUPABASE_URL, src/integrations/supabase/client.ts
+      # reduces to a throw and supabase-js (~37 kB gzip on every page) is left out,
+      # so until 03.12.2026 the budget below measured a smaller app than the one
+      # deployed. Nothing in this workflow serves or runs the build, so nothing
+      # contacts these addresses.
       - name: Type-check and build
         run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+          VITE_SUPABASE_ANON_KEY: placeholder
+          VITE_TMDB_READ_TOKEN: placeholder.placeholder.placeholder
+          VITE_GOOGLE_CLIENT_ID: placeholder.apps.googleusercontent.com
+          VITE_STRAVA_CLIENT_ID: '0'
+          VITE_OXR_APP_ID: placeholder
+          VITE_VAPID_PUBLIC_KEY: placeholder
 
       # What the shell and each page download before they can render (gzip),
       # against the budgets in the script (docs/platform-shell.md, "Code

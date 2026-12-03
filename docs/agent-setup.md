@@ -62,19 +62,22 @@ Measured 03.12.2026 in the cloud container (4 cores):
 
 ## The bundle budget outside the PR check
 
-The cloud environment sets `VITE_SUPABASE_URL`. A build made with it bundles supabase-js;
-the PR check builds with no `VITE_*` values, so `src/integrations/supabase/client.ts` throws
-at load and the bundler leaves supabase-js out, about 37 kB of gzip on every page. That is
-why `verify-bundle-budget` failed locally by 5–36 kB a page on a main that passed CI. Outside
-the PR check it now judges such a build without the chunks that hold supabase-js (found by
-the `X-Client-Info` header text, not a fixed number): a row still over its budget fails as
-"would fail in CI". That estimate ran 3–4 kB under CI's own build on 03.12.2026 (the
-chunking differs a little), so for a page near its budget run the exact measurement:
+The PR check builds with the deploy's `VITE_*` names and placeholder values (`pr-check.yml`,
+"Type-check and build"), so it measures the app that is deployed. The cloud environment sets
+`VITE_SUPABASE_URL` and a key, so `npm run build` here bundles the same and
+`verify-bundle-budget` judges it as the PR check does. It has no `VITE_GOOGLE_CLIENT_ID`, so
+the Google sign-in provider is left out: a build here ran 0.5–0.9 kB a page under the PR
+check's on 03.12.2026. For a page within a kB of its budget, add it:
 
 ```sh
-env -u VITE_SUPABASE_URL -u VITE_SUPABASE_PUBLISHABLE_KEY -u VITE_SUPABASE_ANON_KEY npx vite build --outDir /tmp/dist-ci --emptyOutDir
-node scripts/verify-bundle-budget.mjs --dist /tmp/dist-ci
+VITE_GOOGLE_CLIENT_ID=placeholder.apps.googleusercontent.com npm run build
+node scripts/verify-bundle-budget.mjs
 ```
+
+A build without `VITE_SUPABASE_URL` has no Supabase client: `src/integrations/supabase/client.ts`
+reduces to a throw and the bundler leaves supabase-js out, about 37 kB of gzip on every page.
+The script doesn't judge such a build here and fails it in the PR check. Until 03.12.2026 the
+PR check built that way, so its budgets were set against a smaller app than the one deployed.
 
 ## A brand-new container
 
