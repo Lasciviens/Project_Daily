@@ -265,6 +265,11 @@ check('a push about a streaming service credits JustWatch (the in-app detail doe
   [sp.title, sp.body, sp2.body.endsWith(' · Streaming data: JustWatch'), K.noticeDetail(f('streaming_arrival', { extra: 'Netflix' })),
     K.noticePush([f('cinema_date', { subject: 'Dune', due_on: '2026-12-18' })], 'now', today).body.includes('JustWatch')],
   ['🔔 Dune: Part Two is now on Netflix', 'Streaming in Norway · Streaming data: JustWatch', true, 'Streaming in Norway', false])
+check('TMDB refusing the server\'s key (218): its own words, where the token is set, and Settings → Subscriptions',
+  [K.noticeTitle(f('sign_in_failed', { service: 'tmdb' }), today), K.noticeDetail(f('sign_in_failed', { service: 'tmdb' })), K.noticeRoute({ kind: 'sign_in_failed' }),
+    A.noticeFromRow({ ...row, kind: 'sign_in_failed', link_kind: null, link_id: null, service: 'tmdb' })?.service],
+  ['TMDB needs a working key', 'Film and TV alerts are paused · put a working token in TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)',
+    '/settings?tab=subscriptions', 'tmdb'])
 check('the address a push opens is input: only a positive whole number and movie or tv',
   [L.noticeTitleFromSearch(new URLSearchParams('tmdb=693134&type=movie')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=0&type=tv')),
     L.noticeTitleFromSearch(new URLSearchParams('tmdb=12abc&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=12&type=person')),

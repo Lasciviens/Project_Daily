@@ -36,10 +36,13 @@ When a season's start day comes with the news, the premiere notice says it all: 
 same season the same day.
 
 **Release reminders follow the dates (122).** A season premiere (new or moved) puts the show's reminder on its start day;
-a show without a reminder gets one "on the day" (offset 0). A film's existing reminder follows its Norwegian cinema
-date (from the first check on; no notice for that). A moved reminder starts its marks again (`sent_offsets` emptied),
-the owner's chosen marks stay. Nothing else makes a reminder: a title gets none unless the owner made one, or a new
-season start is news.
+a show without a reminder gets one "on the day" (offset 0). A film's Norwegian cinema date does the same (owner:
+"Alert when the Norwegian cinema date is announced or moves, plus a reminder a set number of days before it"): when
+the date is news, a film without a reminder gets one with 122's default marks — a week before and on the day
+(`{7,0}`) — and its name and poster from the account's own library or bookmark; an existing reminder follows the date
+(from the first check on; no notice for that). A moved reminder starts its marks again (`sent_offsets` emptied), the
+owner's chosen marks stay. Nothing else makes a reminder: a title gets none unless the owner made one, or a season
+start or a cinema date is news (a first snapshot is never news).
 
 **The bookmark** (`media_bookmarks`): a mark on a film that is not out yet. The daily check watches bookmarked films
 like library ones, and the weekly report lists them under "Coming up" with their Norwegian cinema date (or the stored
@@ -114,6 +117,14 @@ The notices' words, second lines and addresses are the registry's (`notification
 the season ("Season 3") and the service's name come from the event (`notification_extra`); the address is
 `/media?tmdb=<id>&type=<movie|tv>` (`noticeRoute`, from the feed's or the claim's typed TMDB id and type, checked again;
 `noticeTitleFromSearch` reads it back on landing). In the center a row opens the popup directly.
+
+## When TMDB can't be used
+
+Nothing silently fails: when TMDB refuses the server's read token, or it is missing (`TMDB_READ_TOKEN`), `media-watch`
+calls `notify_service_problem(user, 'tmdb')` — a `sign_in_failed` notice with the service `tmdb` (218 added it to every
+service allow-list), "TMDB needs a working key · Film and TV alerts are paused · put a working token in
+TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)", at most one per Oslo day and none while one is unread. The next
+`media_watch_apply` that stores anything (a snapshot or a "not found") archives it.
 
 ## Security (what an attacker controlling each input could do)
 

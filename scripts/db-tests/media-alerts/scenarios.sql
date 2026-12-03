@@ -409,6 +409,60 @@ reset role;
 select public.t_ok(public.media_watch_title(E'Dune​ ‮Part⁦ Two﻿') = 'Dune Part Two',
   'a name loses zero-width and bidi format characters and control characters');
 
+-- ── A cinema date that is news gives a film its reminder ────────────────────
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 1006, 'no_cinema_date', public.t_d(40)))) ->> 'events' = '1',
+  'a library film without a reminder gets its Norwegian cinema date: news');
+reset role;
+select public.t_ok((select release_date = current_date + 40 and offsets = '{7,0}' and sent_offsets = '{}' and title = 'A Paused Film' and poster_path is null
+                      from public.media_release_reminders where media_type = 'movie' and tmdb_id = 1006),
+  '…and a reminder (122''s default: a week before and on the day) on that date, with the library''s name');
+select public.t_next_day();
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 1006, 'no_cinema_date', public.t_d(47)))) ->> 'events' = '1',
+  '…a day later the date moves: news');
+reset role;
+select public.t_ok((select count(*) = 1 and min(release_date) = current_date + 47 and bool_and(offsets = '{7,0}')
+                      from public.media_release_reminders where media_type = 'movie' and tmdb_id = 1006),
+  '…the one reminder follows it');
+set role authenticated;
+insert into public.media_bookmarks (tmdb_id, title, poster_path) values (3010, 'Bookmarked Later', '/b2.jpg');
+reset role;
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3010, 'no_cinema_date', public.t_d(40)))) ->> 'events' = '0',
+  'a bookmarked film''s first snapshot with a cinema date: a baseline, no news');
+reset role;
+select public.t_ok(not exists (select 1 from public.media_release_reminders where tmdb_id = 3010), '…and no reminder (no news)');
+set role service_role;
+select public.t_ok(public.t_apply(jsonb_build_array(jsonb_build_object('media_type', 'movie', 'tmdb_id', 3010, 'no_cinema_date', public.t_d(52)))) ->> 'events' = '1',
+  'its date moves: news');
+reset role;
+select public.t_ok((select release_date = current_date + 52 and offsets = '{7,0}' and title = 'Bookmarked Later' and poster_path = '/b2.jpg'
+                      from public.media_release_reminders where media_type = 'movie' and tmdb_id = 3010),
+  '…and a reminder with the bookmark''s name and poster');
+
+-- ── TMDB refusing the server's key is a notice; TMDB answering again archives it ──
+set role service_role;
+select public.t_ok(public.notify_service_problem('00000000-0000-0000-0000-000000000001', 'tmdb') is not null, 'media-watch can say TMDB refused its key');
+select public.t_ok(public.notify_service_problem('00000000-0000-0000-0000-000000000001', 'tmdb') is null, '…once while it is unread');
+select public.t_ok(public.t_refused($q$select public.notify_service_problem('00000000-0000-0000-0000-000000000001', 'imdb')$q$) = '22023',
+  'a service outside the list is refused');
+reset role;
+select public.t_ok((select kind || ' ' || service || ' ' || coalesce(due_on::text, '-') from public.notifications where service = 'tmdb') = 'sign_in_failed tmdb -',
+  '…a "sign-in failed" notice for TMDB');
+set role service_role;
+select public.t_ok(public.t_apply('[{"media_type":"tv","tmdb_id":9999,"season_count":1}]') = '{"titles": 0, "events": 0}', 'a batch that stores nothing…');
+reset role;
+select public.t_ok((select read_at from public.notifications where service = 'tmdb') is null, '…leaves the TMDB notice unread');
+set role service_role;
+select public.t_ok(public.t_apply('[{"media_type":"tv","tmdb_id":2002,"season_count":4}]') ->> 'titles' = '1', 'the next batch TMDB answered…');
+reset role;
+select public.t_ok((select read_at from public.notifications where service = 'tmdb') is not null, '…archives the TMDB notice');
+set role service_role;
+select public.t_ok(public.notify_service_problem('00000000-0000-0000-0000-000000000001', 'tmdb') is null,
+  'the same Oslo day a new failure finds its notice (one per day, 212''s rule)');
+reset role;
+
 -- ── "Not found" on TMDB: a mark, no notice; the daily check skips it for 30 days ──
 set role service_role;
 select public.t_ok(public.t_apply('[{"media_type":"movie","tmdb_id":1003,"gone":true}]') = '{"titles": 1, "events": 0}',

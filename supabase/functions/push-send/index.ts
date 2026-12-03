@@ -350,7 +350,7 @@ export type NoticeKind =
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
-export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
+export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
 /** What a notice says and where it leads come only from these facts (a row's codes and its thing's name). */
@@ -375,7 +375,7 @@ export interface NoticeFacts {
 }
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
-  psn: 'PlayStation', trakt: 'Trakt', strava: 'Strava', google: 'Google', icloud: 'Apple Calendar', anthropic: 'Anthropic',
+  psn: 'PlayStation', trakt: 'Trakt', strava: 'Strava', google: 'Google', icloud: 'Apple Calendar', anthropic: 'Anthropic', tmdb: 'TMDB',
 }
 
 const noticeDays = (today: string, day: string) =>
@@ -414,7 +414,8 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'follow_new_title': return 'New film from a follow'
     case 'follow_trailer': return 'New trailer from a follow'
     case 'sign_in_expiring': return `${serviceName(n.service)} sign-in ends ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
-    case 'sign_in_failed': return `${serviceName(n.service)} needs you to sign in again`
+    // TMDB is the server's read token (media alerts, 218), not a sign-in of the owner's.
+    case 'sign_in_failed': return n.service === 'tmdb' ? 'TMDB needs a working key' : `${serviceName(n.service)} needs you to sign in again`
     case 'claude_key_expiring': return `Claude API key ends ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
     case 'claude_key_rejected': return 'Anthropic rejected the Claude API key'
     case 'release_reminder': return `${n.subject ?? 'A title you follow'} ${n.due_on ? releaseWords(today, n.due_on) : 'comes out soon'}`
@@ -473,7 +474,9 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'shop_bought_draft': return 'The thing is not on the list any more'
     case 'follow_new_title': case 'follow_trailer': return 'The film is not in What’s new any more'
     case 'sign_in_expiring': return n.due_on ? `Ends ${noticeDate(n.due_on)} · renew it in Settings → Subscriptions` : 'Renew it in Settings → Subscriptions'
-    case 'sign_in_failed': return 'Connect it again in Settings → Subscriptions'
+    case 'sign_in_failed': return n.service === 'tmdb'
+      ? 'Film and TV alerts are paused · put a working token in TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)'
+      : 'Connect it again in Settings → Subscriptions'
     case 'claude_key_expiring': return n.due_on ? `Ends ${noticeDate(n.due_on)} · make a new key in the Anthropic Console` : 'Make a new key in the Anthropic Console'
     case 'claude_key_rejected': return 'Put a working key in ANTHROPIC_API_KEY (Supabase → Edge Functions → Secrets)'
     default: return ''
