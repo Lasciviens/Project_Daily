@@ -14,7 +14,7 @@ import {
 
 export { changeOf, duration, figure, reportHeadline, type ChangeTone, type FigureChange, type HeadlineFigure, type ReportTile } from './reportTiles'
 
-export type ReportSectionKey = 'intro' | 'training' | 'health' | 'food' | 'tasks' | 'next' | 'other'
+export type ReportSectionKey = 'intro' | 'training' | 'health' | 'food' | 'tasks' | 'coming' | 'next' | 'other'
 
 /** A small bar chart of the seven days, Monday first. */
 export interface DayChart {
@@ -52,6 +52,8 @@ export interface ReportSectionView {
   tiles: ReportTile[]
   charts: ReportChart[]
   rows: ReportRow[]
+  /** The rows' accessible name ("Key lifts" when not given). */
+  rowsLabel?: string
   /** Short lines code wrote under the tiles ("Done: work 6 · personal 3"), each cut on screen. */
   lines: string[]
   /** What the section's changes are set against, named once in its header ("vs last week"); a tile set against
@@ -206,12 +208,34 @@ function tasks(k: Rec): Omit<ReportSectionView, 'key' | 'title' | 'text' | 'note
   return { tiles, charts: rows.length ? [{ kind: 'areas', key: 'time', label: 'Scheduled time', rows }] : [], rows: [], lines }
 }
 
-const SECTION_TITLE: Record<Exclude<ReportSectionKey, 'intro' | 'other'>, string> = { training: 'Training', health: 'Health', food: 'Food', tasks: 'Tasks & time', next: 'Next week' }
+/** The most films the card lists (week-facts.ts `COMING_UP.max` saves no more). */
+const COMING_UP_MAX = 8
+const DMY = /^\d{2}\.\d{2}\.\d{4}$/
+
+/**
+ * Coming up (owner, 03.12.2026): the bookmarked films not out in Norway yet, in the order code saved them (the nearest
+ * first, then the undated), each with its date as code wrote it (DD.MM.YYYY) and where it came from. The model writes
+ * nothing here.
+ */
+export function comingUp(c: Rec): Omit<ReportSectionView, 'key' | 'title' | 'text' | 'note' | 'against'> {
+  const rows: ReportRow[] = list(c.films, COMING_UP_MAX).flatMap(f => {
+    const label = text(f.title, 60)
+    if (!label) return []
+    const date = typeof f.date === 'string' && DMY.test(f.date) ? f.date : null
+    const badge = date === null ? null : f.source === 'cinema' ? 'Cinema' : f.source === 'release' ? 'Release' : null
+    const value = date ?? (f.source === 'norway_unknown' ? 'Norway date not known' : 'No date yet')
+    return [{ label, value, badge, tone: 'neutral' as const }]
+  })
+  const leftOut = num(c.left_out)
+  return { tiles: [], charts: [], rows, rowsLabel: 'Bookmarked films', lines: leftOut !== null && leftOut > 0 ? [`+${figure(leftOut)} more bookmarked`] : [] }
+}
+
+const SECTION_TITLE: Record<Exclude<ReportSectionKey, 'intro' | 'other'>, string> = { training: 'Training', health: 'Health', food: 'Food', tasks: 'Tasks & time', coming: 'Coming up', next: 'Next week' }
 const HEADING_KEY: Record<string, ReportSectionKey> = { training: 'training', health: 'health', food: 'food', 'tasks & time': 'tasks', tasks: 'tasks', 'next week': 'next' }
 
 /**
  * The report as the app draws it: Training, Health, Food, Tasks & time (each from its saved figures, with the model's
- * words for it), then Next week (words only). A section shows when it has figures, words or could not be read; a report
+ * words for it), Coming up (the bookmarked films, figures only), then Next week (words only). A section shows when it has figures, words or could not be read; a report
  * saved before the figures were kept (or with none) still shows its words, a section to a card. Text before the first
  * heading comes first; a heading the app does not know keeps its own card.
  */
@@ -238,6 +262,12 @@ export function reportView(factsRaw: unknown, content: string | null, weekStart:
     const text = words.get(key) ?? []
     if (!figures && !text.length && !failed) continue
     out.push({ key, title: SECTION_TITLE[key], ...body, against: body.tiles.find(t => t.change)?.change?.against ?? null, note, text })
+  }
+  // Coming up has no words of its own: its card is the list code saved (or that it could not be read).
+  const coming = section(facts, 'coming_up')
+  if (coming || unreadable.includes('coming_up')) {
+    const body = coming ? comingUp(coming) : { tiles: [], charts: [], rows: [], lines: [] }
+    out.push({ key: 'coming', title: SECTION_TITLE.coming, ...body, against: null, note: coming ? null : 'Could not be read this week (a database error).', text: [] })
   }
   out.push(...others)
   const next = words.get('next')

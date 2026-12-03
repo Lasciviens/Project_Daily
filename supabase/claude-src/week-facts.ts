@@ -605,6 +605,96 @@ export function taskFacts(rows: TaskRows, week: WeekRange): TaskFacts {
 // A closed task is one that is done or cancelled; an open one is neither.
 function isClosed(t: Row): boolean { return DONE_STATES.has(str(t.status)) }
 
+// ── Coming up (bookmarked films) ────────────────────────────────────────────
+// The owner (03.12.2026): "a bookmark on the movies that are upcoming or not released yet so it adds to batch api weekly
+// report". Code builds the list: every bookmarked film that is not out in Norway yet, however far off (no window), the
+// nearest first. Its date is the Norwegian cinema date media-watch found (`media_title_state.no_cinema_date`), else the
+// catalogue's release date (`movies.release_date`, often the US one) while that is still ahead. A catalogue date that has
+// passed with no Norwegian date says "Norway date not known" (the film may not have opened here yet); 120 days after it
+// the film leaves the list, so it does not grow forever. A Norwegian cinema date that has passed means it is out: left out.
+// The model never makes a date: it reads this list and may name a film in words.
+// Every row here is input: bookmarks and the shared `movies` catalogue are written by the browser, so a title is cut, made
+// one line and tag-escaped, and a date counts only as a real YYYY-MM-DD day.
+
+/** The most films the list shows, and how long after a passed catalogue date (with no Norwegian date) a film stays. */
+export const COMING_UP = { max: 8, staleDays: 120 } as const
+
+export interface ComingUpRows {
+  /** The owner's bookmarks: { tmdb_id, title }. */
+  bookmarks: Row[]
+  /** The owner's `media_title_state` rows of those films: { tmdb_id, no_cinema_date }. */
+  states: Row[]
+  /** The catalogue rows of those films: { tmdb_id, title, release_date }. */
+  movies: Row[]
+}
+
+export interface ComingUpFilm {
+  title: string
+  /** DD.MM.YYYY, or null when no date ahead is known. */
+  date: string | null
+  /** `cinema`: the Norwegian cinema date; `release`: the catalogue's release date, still ahead; `norway_unknown`: the
+   *  catalogue's date has passed and no Norwegian date is known; null: no date at all. */
+  source: 'cinema' | 'release' | 'norway_unknown' | null
+}
+
+export interface ComingUpFacts {
+  has_data: boolean
+  /** The dated films by date, then the undated by title; at most `COMING_UP.max`. */
+  films: ComingUpFilm[]
+  /** Films that belonged in the list but did not fit. */
+  left_out: number
+}
+
+/** A real calendar day as YYYY-MM-DD, or null (a timestamp keeps its day; anything else is no date). */
+export function calendarDay(v: unknown): string | null {
+  const day = typeof v === 'string' ? v.trim().slice(0, 10) : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const ms = Date.parse(`${day}T12:00:00Z`)
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day ? day : null
+}
+
+const tmdbIdOf = (v: unknown): number | null => {
+  const id = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : NaN
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+/** The "Coming up" list from `today` (an Oslo day, YYYY-MM-DD): films out in Norway are left out. */
+export function comingUpFacts(rows: ComingUpRows, today: string): ComingUpFacts {
+  const staleBefore = shiftDay(today, -COMING_UP.staleDays)
+  const cinema = new Map<number, string>()
+  for (const s of rows.states) {
+    const id = tmdbIdOf(s.tmdb_id), day = calendarDay(s.no_cinema_date)
+    if (id !== null && day) cinema.set(id, day)
+  }
+  const catalogue = new Map<number, Row>()
+  for (const m of rows.movies) { const id = tmdbIdOf(m.tmdb_id); if (id !== null) catalogue.set(id, m) }
+  const seen = new Set<number>()
+  const dated: { title: string; day: string; source: 'cinema' | 'release' }[] = []
+  const undated: ComingUpFilm[] = []
+  for (const b of rows.bookmarks) {
+    const id = tmdbIdOf(b.tmdb_id)
+    if (id === null || seen.has(id)) continue
+    seen.add(id)
+    const movie = catalogue.get(id)
+    const title = shortText(str(b.title) || movie?.title, 60, 'Film')
+    const cinemaDay = cinema.get(id) ?? null
+    if (cinemaDay) {
+      // Out in Norway: no longer coming up.
+      if (cinemaDay >= today) dated.push({ title, day: cinemaDay, source: 'cinema' })
+      continue
+    }
+    const release = calendarDay(movie?.release_date)
+    if (!release) undated.push({ title, date: null, source: null })
+    else if (release >= today) dated.push({ title, day: release, source: 'release' })
+    else if (release >= staleBefore) undated.push({ title, date: null, source: 'norway_unknown' })
+  }
+  dated.sort((a, b) => a.day.localeCompare(b.day) || a.title.localeCompare(b.title))
+  undated.sort((a, b) => a.title.localeCompare(b.title))
+  const all: ComingUpFilm[] = [...dated.map(f => ({ title: f.title, date: dmy(f.day), source: f.source })), ...undated]
+  const films = all.slice(0, COMING_UP.max)
+  return { has_data: films.length > 0, films, left_out: all.length - films.length }
+}
+
 // ── The whole week, and the text the model reads ────────────────────────────
 
 export interface WeekFacts {
@@ -616,9 +706,15 @@ export interface WeekFacts {
   health: HealthFacts | null
   food: FoodFacts | null
   tasks: TaskFacts | null
+  /** Bookmarked films coming up. Absent (or null) when the read did not ask for it (the chat's week figures): no tag then.
+   *  Never counts as the week's data: a week with nothing but bookmarks makes no report. */
+  coming_up?: ComingUpFacts | null
   /** The sections whose database read failed: said as such in the text, never passed off as "no data". */
   unreadable: string[]
 }
+
+/** The week's own sections (Coming up is not one: it never makes a report on its own). */
+export const WEEK_SECTIONS = ['training', 'health', 'food', 'tasks'] as const
 
 export function hasAnyData(f: WeekFacts): boolean {
   return !!(f.training?.has_data || f.health?.has_data || f.food?.has_data || f.tasks?.has_data)
@@ -673,6 +769,18 @@ function against(cur: number | null, prev: number | null, show: (v: number) => s
   return ` (the week before: ${show(prev)}; change: ${d}${p && d !== 'no change' ? `, ${p}` : ''})`
 }
 
+/** The Coming up list as the model reads it: every date written by code, each title escaped and quoted. */
+function comingUpLines(c: ComingUpFacts): string[] {
+  if (!c.has_data) return ['NO BOOKMARKED FILMS COMING UP']
+  const when = (film: ComingUpFilm) => film.source === 'cinema' ? `in Norwegian cinemas ${film.date}`
+    : film.source === 'release' ? `release date ${film.date}` : film.source === 'norway_unknown' ? 'Norway date not known' : 'date not known'
+  return [
+    'Bookmarked films not out in Norway yet, the nearest first (the app shows this list with the dates):',
+    ...c.films.map(film => `Film "${text(film.title)}": ${when(film)}`),
+    ...(c.left_out > 0 ? [`+${c.left_out} more bookmarked films not listed`] : []),
+  ]
+}
+
 export function factsText(f: WeekFacts): string {
   const out: string[] = [`<week>${dmy(f.week_start)} to ${dmy(f.week_end)}${f.partial ? ' (the week is not over yet)' : ''}</week>`]
   const section = (name: string, lines: string[] | null) => {
@@ -712,5 +820,9 @@ export function factsText(f: WeekFacts): string {
     `Older tasks still open: ${k.carried_over_open}; tasks created this week: ${n(k.created)}`,
     k.scheduled_hours_by_area.length ? `Scheduled time per area: ${k.scheduled_hours_by_area.map(a => `${text(a.area)} ${dur(a.hours)}`).join(', ')}` : 'Scheduled time per area: none',
   ])
+  const c = f.coming_up
+  if (c || f.unreadable.includes('coming_up')) {
+    out.push('<coming_up>', ...(f.unreadable.includes('coming_up') ? ['COULD NOT BE READ (a database error)'] : comingUpLines(c as ComingUpFacts)), '</coming_up>')
+  }
   return out.join('\n')
 }

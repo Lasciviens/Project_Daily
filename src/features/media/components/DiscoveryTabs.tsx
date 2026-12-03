@@ -12,6 +12,7 @@ import type { MediaType, OpenMediaDetail } from '../types'
 import { DISCOVER_GRID, PosterTile } from './PosterTile'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
+import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
 
 // Up to 6 steps (240 titles) fetched by themselves while too few match.
 const AUTO_STEPS = 6
@@ -103,6 +104,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
       {current === 'services' && !picking && (
         <p className="mb-2 text-meta text-fg-muted">
           On your services · <button type="button" className="font-semibold text-accent-600" onClick={() => setEditingServices(true)}>Edit services</button>
+          {' '}<span className="text-micro text-fg-faint">· {JUSTWATCH_CREDIT}</span>
         </p>
       )}
 
@@ -133,6 +135,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}
+                    bookmark={mediaType === 'movie' ? { tmdbId: item.id, title: item.title, posterPath: item.poster_path, releaseDate: item.release_date } : null}
                     onOpen={() => onOpenDetail(item.id, mediaType, items.map(x => ({ tmdbId: x.id, mediaType })))}
                   />
                 </li>

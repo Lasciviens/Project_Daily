@@ -145,6 +145,25 @@ check('§2 a section that could not be read says so; one with no figures and no 
   const v = F.reportView({ unreadable: ['food'], training: { has_data: false } }, '**Health**\nFine.', WEEK)
   return J(v.map(s => s.key)) === J(['health', 'food']) && /could not be read/i.test(v[1].note) && v[0].note === null
 })())
+check('§2 Coming up (owner, 03.12.2026): its own card after Tasks & time and before Next week, the films in the order code saved them, each with its DD.MM.YYYY date and where it came from, "Norway date not known" for a passed catalogue date, "No date yet" for none; "+N more" as a line; no words, no tiles', (() => {
+  const coming_up = { has_data: true, left_out: 2, films: [
+    { title: 'Dune: Part Three', date: '18.12.2026', source: 'cinema' }, { title: 'Quiet Film', date: '15.04.2027', source: 'release' },
+    { title: 'US Out', date: null, source: 'norway_unknown' }, { title: 'Some Day', date: null, source: null },
+  ] }
+  const v = F.reportView({ ...FULL, coming_up }, TEXT, WEEK)
+  const c = v.find(s => s.key === 'coming')
+  return J(v.map(s => s.key)) === J(['training', 'health', 'food', 'tasks', 'coming', 'next']) && c.title === 'Coming up' && c.rowsLabel === 'Bookmarked films'
+    && J(c.rows) === J([{ label: 'Dune: Part Three', value: '18.12.2026', badge: 'Cinema', tone: 'neutral' }, { label: 'Quiet Film', value: '15.04.2027', badge: 'Release', tone: 'neutral' }, { label: 'US Out', value: 'Norway date not known', badge: null, tone: 'neutral' }, { label: 'Some Day', value: 'No date yet', badge: null, tone: 'neutral' }])
+    && J(c.lines) === J(['+2 more bookmarked']) && c.text.length === 0 && c.tiles.length === 0
+})())
+check('§2 Coming up is input too: a date that is not DD.MM.YYYY is "No date yet", a title is cut text, at most eight rows; no films (or an older report) is no card; unreadable says so', (() => {
+  const films = [{ title: '<b>x</b>\u0007', date: '2026-12-18', source: 'cinema' }, { title: 5, date: '18.12.2026' }, ...Array.from({ length: 12 }, (_, i) => ({ title: `F${i}`, date: '01.01.2027', source: 'release' }))]
+  const c = F.reportView({ coming_up: { has_data: true, films } }, null, WEEK).find(s => s.key === 'coming')
+  return c.rows[0].label === '<b>x</b>' && c.rows[0].value === 'No date yet' && c.rows[0].badge === null && c.rows.length === 7 && c.lines.length === 0
+    && !F.reportView({ ...FULL, coming_up: { has_data: false, films: [] } }, null, WEEK).some(s => s.key === 'coming') && !F.reportView(FULL, null, WEEK).some(s => s.key === 'coming')
+    && /could not be read/i.test(F.reportView({ unreadable: ['coming_up'] }, null, WEEK).find(s => s.key === 'coming').note)
+})())
+check('§2 the rows keep their own accessible name (Key lifts, Bookmarked films) and Coming up has its icon', /aria-label=\{section\.rowsLabel \?\? 'Key lifts'\}/.test(read('src/features/ai/components/WeeklyReportView.tsx')) && /coming: <Clapperboard \/>/.test(read('src/features/ai/components/WeeklyReportView.tsx')))
 check('§2 partial health readings say so on the card', /partial/.test(F.reportView({ health: { ...FULL.health, truncated: true } }, null, WEEK)[0].note))
 check('§2 Home\'s card (reportTiles.ts only): four figures, each label with its unit — Sessions, Steps/day, kcal/day as "1 933 of 2 200", Tasks done; no change; sleep stands in for a missing one; none for no figures', (() => {
   const h = F.reportHeadline(FULL)

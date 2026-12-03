@@ -51,10 +51,11 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
   [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
-    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'], ['morning_summary', '/home'],
+    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
+    ['season_announced', '/media'], ['season_premiere', '/media'], ['cinema_date', '/media'], ['title_trailer', '/media'], ['streaming_arrival', '/media'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
-check('noticeRoute reads only the kind, a day and the report\'s uuid — each checked again: anything else falls back to the fixed page',
-  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+check('noticeRoute reads only the kind, a day, the report\'s uuid and a title\'s TMDB id and type — each checked again: anything else falls back to the fixed page',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'subject_tmdb' \| 'subject_media'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
     K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
   [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
@@ -233,6 +234,55 @@ check('a digest line names the thing once (a release title carries it already)',
   'Dune comes out in 1 week · New film from a follow: Heat')
 check('every kind is in one of the type filter\'s groups, and every group has a kind',
   [K.NOTICE_KINDS.every(k => K.isNoticeGroup(k.group)), K.NOTICE_GROUPS.every(g => K.kindsOfGroup(g.group).length > 0)], [true, true])
+
+console.log('the media alerts\' words and ways (218)')
+const L = require('../src/features/notifications/noticeLanding.ts')
+check('the five kinds say what the owner reads in the contract (DD.MM.YYYY dates)',
+  [K.noticeTitle(f('season_announced', { subject: 'Severance', extra: 'Season 3' }), today),
+    K.noticeTitle(f('season_premiere', { subject: 'Severance', extra: 'Season 3', due_on: '2027-03-14' }), today),
+    K.noticeTitle(f('title_trailer', { subject: 'Dune: Part Three' }), today),
+    K.noticeTitle(f('cinema_date', { subject: 'Dune: Part Three', due_on: '2026-12-18' }), today),
+    K.noticeTitle(f('streaming_arrival', { subject: 'Dune: Part Two', extra: 'Netflix' }), today)],
+  ['Severance: Season 3 announced', 'Severance Season 3 starts 14.03.2027', 'New trailer: Dune: Part Three',
+    'Dune: Part Three in Norwegian cinemas 18.12.2026', 'Dune: Part Two is now on Netflix'])
+check('…without a name or an extra they still read as English; a passed start day says "started"',
+  [K.noticeTitle(f('season_announced'), today), K.noticeTitle(f('streaming_arrival', { subject: 'Heat' }), today),
+    K.noticeTitle(f('season_premiere', { subject: 'Severance', extra: 'Season 3', due_on: '2026-11-20' }), today),
+    K.noticeDetail(f('season_announced', { due_on: '2027-03-14' })), K.noticeDetail(f('season_announced'))],
+  ['A show: New season announced', 'Heat is now on a streaming service', 'Severance Season 3 started 20.11.2026', 'Starts 14.03.2027', 'Start date not announced yet'])
+const titleKinds = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+check('a title\'s news opens its popup by TMDB id (/media?tmdb=…&type=…); an id or type of the wrong shape falls back to /media',
+  [...titleKinds.map(kind => K.noticeRoute({ kind, subject_tmdb: 693134, subject_media: 'movie' })),
+    K.noticeRoute({ kind: 'season_premiere', subject_tmdb: 1399, subject_media: 'tv' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: '1;x', subject_media: 'movie' }),
+    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 1.5, subject_media: 'movie' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 12, subject_media: 'game' }),
+    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: -3, subject_media: 'tv' }), K.noticeRoute({ kind: 'release_reminder', subject_tmdb: 12, subject_media: 'movie' })],
+  [...titleKinds.map(() => '/media?tmdb=693134&type=movie'), '/media?tmdb=1399&type=tv', '/media', '/media', '/media', '/media', '/media'])
+const tp = K.noticePush([f('cinema_date', { subject: 'Dune: Part Three', due_on: '2026-12-18', subject_tmdb: 693134, subject_media: 'movie', id: REPORT })], 'now', today)
+check('one title notice: its own push, to the title\'s popup, carrying its id', [tp.title, tp.url], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/media?tmdb=693134&type=movie&notice=${REPORT}`])
+const sp = K.noticePush([f('streaming_arrival', { subject: 'Dune: Part Two', extra: 'Netflix', subject_tmdb: 693134, subject_media: 'movie' })], 'now', today)
+const sp2 = K.noticePush([f('streaming_arrival', { subject: 'Heat', extra: 'Viaplay' }), f('sign_in_failed', { service: 'trakt' })], 'now', today)
+check('a push about a streaming service credits JustWatch (the in-app detail does not: NotificationList adds it there)',
+  [sp.title, sp.body, sp2.body.endsWith(' · Streaming data: JustWatch'), K.noticeDetail(f('streaming_arrival', { extra: 'Netflix' })),
+    K.noticePush([f('cinema_date', { subject: 'Dune', due_on: '2026-12-18' })], 'now', today).body.includes('JustWatch')],
+  ['🔔 Dune: Part Two is now on Netflix', 'Streaming in Norway · Streaming data: JustWatch', true, 'Streaming in Norway', false])
+check('TMDB refusing the server\'s key (218): its own words, where the token is set, and Settings → Subscriptions',
+  [K.noticeTitle(f('sign_in_failed', { service: 'tmdb' }), today), K.noticeDetail(f('sign_in_failed', { service: 'tmdb' })), K.noticeRoute({ kind: 'sign_in_failed' }),
+    A.noticeFromRow({ ...row, kind: 'sign_in_failed', link_kind: null, link_id: null, service: 'tmdb' })?.service],
+  ['TMDB needs a working key', 'Film and TV alerts are paused · put a working token in TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)',
+    '/settings?tab=subscriptions', 'tmdb'])
+check('the address a push opens is input: only a positive whole number and movie or tv',
+  [L.noticeTitleFromSearch(new URLSearchParams('tmdb=693134&type=movie')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=0&type=tv')),
+    L.noticeTitleFromSearch(new URLSearchParams('tmdb=12abc&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=12&type=person')),
+    L.noticeTitleFromSearch(new URLSearchParams('tmdb=99999999999&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('type=tv'))],
+  [{ tmdbId: 693134, mediaType: 'movie' }, null, null, null, null, null])
+check('the five kinds: Films & TV in Settings and the type filter, each with its icon; a row of the new link kind shows',
+  [titleKinds.every(k => K.NOTICE_KINDS.find(x => x.kind === k)?.group === 'media'), K.NOTICE_GROUPS.find(g => g.group === 'media').label,
+    A.noticeFromRow({ ...row, kind: 'cinema_date', link_kind: 'media_title_event', due_on: '2026-12-18', subject_media: 'movie' })?.link_kind,
+    titleKinds.every(k => new RegExp(`'${k}'`).test(list.match(/const MEDIA_POPUP_KINDS[^\n]*\n[^\n]*/)?.[0] ?? ''))],
+  [true, 'Films & TV', 'media_title_event', true])
+check('push-send hands a claimed title notice\'s TMDB id and type to noticeRoute, checked',
+  [/subject_tmdb: typeof r\.subject_tmdb === 'number' && Number\.isInteger\(r\.subject_tmdb\) && r\.subject_tmdb > 0 \? r\.subject_tmdb : null/.test(pushSend),
+    /subject_media: r\.subject_media === 'movie' \|\| r\.subject_media === 'tv' \? r\.subject_media : null/.test(pushSend)], [true, true])
 
 console.log('the day groups')
 const D = require('../src/features/notifications/noticeDays.ts')

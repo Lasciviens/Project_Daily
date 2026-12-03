@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { Compass, Dumbbell, FileText, HeartPulse, ListChecks, Utensils } from 'lucide-react'
+import { Clapperboard, Compass, Dumbbell, FileText, HeartPulse, ListChecks, Utensils } from 'lucide-react'
 import { StatTile, TonePill, Truncate, cx } from '../../../shared/ui'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { dealByIndex } from '../../projects/projectBoard'
@@ -16,7 +16,7 @@ import { ReportChartView } from './ReportCharts'
  */
 
 const ICON: Record<ReportSectionKey, ReactNode> = {
-  intro: <FileText />, training: <Dumbbell />, health: <HeartPulse />, food: <Utensils />, tasks: <ListChecks />, next: <Compass />, other: <FileText />,
+  intro: <FileText />, training: <Dumbbell />, health: <HeartPulse />, food: <Utensils />, tasks: <ListChecks />, coming: <Clapperboard />, next: <Compass />, other: <FileText />,
 }
 
 /** Two stacks from this view width (rem): a section card needs about 22rem for two tiles a row. */
@@ -36,6 +36,13 @@ const tileGrid = (tiles: ReportTile[]) => {
 function SectionCard({ section }: { section: ReportSectionView }) {
   const words = section.key === 'next' ? null : section.text.join(' ')
   const figures = section.tiles.length > 0 || section.charts.length > 0
+  // Lines sit under the tiles; a list with no tiles (Coming up) has its line at the end ("+2 more bookmarked").
+  const linesLast = section.tiles.length === 0 && section.rows.length > 0
+  const lines = section.lines.length > 0 && (
+    <div className={cx('flex flex-col', !linesLast && '-mt-1')}>
+      {section.lines.map((line, i) => <Truncate key={i} as="p" className="text-meta text-fg-muted">{line}</Truncate>)}
+    </div>
+  )
   return (
     <section className="card flex min-w-0 flex-col gap-2.5 p-3.5 @container sm:p-4" aria-label={section.title || 'Summary'}>
       {section.title && (
@@ -54,18 +61,14 @@ function SectionCard({ section }: { section: ReportSectionView }) {
           ))}
         </div>
       )}
-      {section.lines.length > 0 && (
-        <div className="-mt-1 flex flex-col">
-          {section.lines.map((line, i) => <Truncate key={i} as="p" className="text-meta text-fg-muted">{line}</Truncate>)}
-        </div>
-      )}
+      {!linesLast && lines}
       {section.charts.length > 0 && (
         <div className={cx('grid gap-4', section.charts.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
           {section.charts.map(c => <ReportChartView key={c.key} chart={c} />)}
         </div>
       )}
       {section.rows.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line" aria-label="Key lifts">
+        <ul className="flex flex-col divide-y divide-line" aria-label={section.rowsLabel ?? 'Key lifts'}>
           {section.rows.map((r, i) => (
             <li key={`${r.label}-${i}`} className="flex min-w-0 items-center gap-2 py-1 first:pt-0 last:pb-0">
               <Truncate className="min-w-0 flex-1 text-body text-fg-2">{r.label}</Truncate>
@@ -75,6 +78,7 @@ function SectionCard({ section }: { section: ReportSectionView }) {
           ))}
         </ul>
       )}
+      {linesLast && lines}
       {/* The model's words, whole: since 25.11.2026 they carry no numbers and are one or two sentences. */}
       {words && <p className={cx('break-words text-body text-fg-2', figures && 'border-t border-line pt-2.5')}>{words}</p>}
       {section.key === 'next' && (

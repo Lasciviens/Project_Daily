@@ -30,6 +30,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { AddToListMenu } from './AddToListMenu'
 import { QueueButton } from './QueueButton'
 import { ReleaseReminderButton } from './ReleaseReminderButton'
+import { BookmarkToggle } from './BookmarkToggle'
 import { TRAKT_NOTE_MAX } from '../trakt/traktNotes'
 import type { TMDBMovieFull, TMDBTVFull, UserMovieEntry, UserTVEntry, MediaStatus } from '../types'
 
@@ -103,6 +104,10 @@ interface Props {
 export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: Props) {
   const movie = isMovie ? (detail as TMDBMovieFull) : null
   const tv = !isMovie ? (detail as TMDBTVFull) : null
+  // The weekly report's bookmark (films only; shown while the film isn't out yet).
+  // The release reminder's bell, in and out of the library (218 keeps a library show's premiere reminder; it shows here).
+  const bell = <ReleaseReminderButton type={isMovie ? 'movie' : 'tv'} tmdbId={detail.id} title={isMovie ? movie!.title : tv!.name} posterPath={detail.poster_path ?? null} tmdbDate={(isMovie ? movie!.release_date : tv!.first_air_date) || null} />
+  const bookmark = movie && <BookmarkToggle look="button" film={{ tmdbId: movie.id, title: movie.title, posterPath: movie.poster_path ?? null, releaseDate: movie.release_date || null, status: movie.status }} />
   const statuses = isMovie ? MOVIE_STATUSES : TV_STATUSES
 
   const addMovie    = useAddMovie()
@@ -367,7 +372,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           {/* A movie not in the library (Discover's "In cinemas"): Plan and Cinema still plan it, without a link. */}
           {isMovie && <PlanThisButton entryId={null} title={movie!.title} runtimeMinutes={movie!.runtime} />}
           <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
-          <ReleaseReminderButton type={isMovie ? 'movie' : 'tv'} tmdbId={detail.id} title={isMovie ? movie!.title : tv!.name} posterPath={detail.poster_path ?? null} releaseDate={(isMovie ? movie!.release_date : tv!.first_air_date) || null} />
+          {bookmark}
+          {bell}
           <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         </div>
       </div>
@@ -490,6 +496,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           </Button>
         )}
         <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
+        {bookmark}
+        {bell}
         <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         {/* Icon-only on phones so the row fits one line at 393px. */}
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-danger max-sm:px-2.5" onClick={handleRemove}

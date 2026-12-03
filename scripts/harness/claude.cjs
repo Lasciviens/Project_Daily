@@ -155,7 +155,7 @@ PHASE_2A_JOBS.push(
 // Phase 3: the weekly report, a batch job for the schedule and the app.
 const WEEKLY_REPORT_JOB = {
   ...phase2a('weekly_report', 'The weekly report', "On Monday at 05:00 the function works out the week that just ended with code (training, health, food, tasks and time) and queues one request at half price; the model's short written report is saved, shown as a card on Home during the next week and announced with a push notification at 07:00.", 3000, ['schedule', 'app']),
-  mode: 'batch', version: '2026-11-25.1', answerSchema: null,
+  mode: 'batch', version: '2026-12-03.1', answerSchema: null,
   defaults: { model: 'claude-haiku-5-5', effort: 'medium', maxOutputTokens: 3000 },
   sourceFiles: ['supabase/claude-src/job-weekly-report.ts', 'supabase/claude-src/week-facts.ts', 'supabase/claude-src/week-data.ts', 'supabase/claude-src/batch.ts'],
 }
@@ -202,7 +202,12 @@ function reportFacts(weekStart) {
       slipped: 2, slipped_titles: ['Renew passport', 'Book dentist'], carried_over_open: 4, created: 9,
       scheduled_hours_by_area: [{ area: 'work', hours: 14 }, { area: 'training', hours: 4.5 }, { area: 'personal', hours: 2 }],
     },
-    sent_text: `<week>${dmyOf(weekStart)} to ${day(6)}</week>\n<training>\nSessions: 3 (the week before: 2.3 a week on average; change: +0.7, +30 %)\nSession ${day(2)}: Push A, 14 working sets, 3 950 kg\n</training>\n<health>\nSleep: 7 nights recorded, average 6 h 47 min, best 8 h, worst 5 h 30 min, 1 under 6 h (the week before: 6 h; change: +47 min, +13 %)\nSteps: average 9 286 a day over 7 days, best day 12 400 (the week before: 6 000 a day; change: +3 286 steps a day, +55 %)\n</health>\n<food>\nDays with food logged: 5 of 7\n</food>\n<tasks>\nTasks done: 11 (work 6, personal 3, home 2)\n</tasks>`,
+    // Coming up: the bookmarked films not out in Norway yet (made-up titles).
+    coming_up: {
+      has_data: true, left_out: 1,
+      films: [{ title: 'The Long Winter', date: dmyOf(addDays(weekStart, 18)), source: 'cinema' }, { title: 'Harbour Lights', date: dmyOf(addDays(weekStart, 139)), source: 'release' }, { title: 'Late Arrival', date: null, source: 'norway_unknown' }, { title: 'Untitled Sequel', date: null, source: null }],
+    },
+    sent_text: `<week>${dmyOf(weekStart)} to ${day(6)}</week>\n<training>\nSessions: 3 (the week before: 2.3 a week on average; change: +0.7, +30 %)\nSession ${day(2)}: Push A, 14 working sets, 3 950 kg\n</training>\n<health>\nSleep: 7 nights recorded, average 6 h 47 min, best 8 h, worst 5 h 30 min, 1 under 6 h (the week before: 6 h; change: +47 min, +13 %)\nSteps: average 9 286 a day over 7 days, best day 12 400 (the week before: 6 000 a day; change: +3 286 steps a day, +55 %)\n</health>\n<food>\nDays with food logged: 5 of 7\n</food>\n<tasks>\nTasks done: 11 (work 6, personal 3, home 2)\n</tasks>\n<coming_up>\nFilm "The Long Winter": in Norwegian cinemas ${dmyOf(addDays(weekStart, 18))}\n</coming_up>`,
   }
 }
 const REPORT_FACTS = reportFacts('2026-11-09')

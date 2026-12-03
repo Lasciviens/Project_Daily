@@ -10,8 +10,8 @@
 
 import type { Db } from './ledger.ts'
 import {
-  foodFacts, healthFacts, osloMidnight, shiftDay, taskFacts, trainingFacts,
-  type FoodRows, type HealthRows, type TaskRows, type TrainingRows, type WeekFacts, type WeekRange,
+  comingUpFacts, foodFacts, healthFacts, osloMidnight, shiftDay, taskFacts, trainingFacts,
+  type ComingUpRows, type FoodRows, type HealthRows, type TaskRows, type TrainingRows, type WeekFacts, type WeekRange,
 } from './week-facts.ts'
 
 type DataRow = Record<string, unknown>
@@ -132,11 +132,40 @@ async function readTasks(db: Db, userId: string, week: WeekRange): Promise<TaskR
   return { done: done.rows, open: open.rows, created: created.error || typeof created.count !== 'number' ? null : created.count, blocks }
 }
 
+// A table that is not there yet (migration 218 not run): its read is empty, never an error.
+const MISSING_TABLE = new Set(['42P01', 'PGRST205'])
+
+/** The rows of an optional table: [] when the table is missing, an error when the read failed. */
+async function optionalRows(read: () => PromiseLike<QueryAnswer>): Promise<DataRow[]> {
+  const { data, error } = await read()
+  if (error) {
+    if (MISSING_TABLE.has(error.code ?? '')) return []
+    throw new Error(`read failed ${error.code ?? ''}`.trim())
+  }
+  return Array.isArray(data) ? (data as DataRow[]) : []
+}
+
+/** The owner's bookmarked films, their Norwegian cinema dates (media-watch's snapshot) and the catalogue's release dates. */
+async function readComingUp(db: Db, userId: string): Promise<ComingUpRows> {
+  const bookmarks = await optionalRows(() => db.from('media_bookmarks').select('tmdb_id, title').eq('user_id', userId).order('created_at').limit(PAGE))
+  const ids = [...new Set(bookmarks.map(b => Number(b.tmdb_id)).filter(id => Number.isInteger(id) && id > 0))]
+  if (!ids.length) return { bookmarks, states: [], movies: [] }
+  const states: DataRow[] = [], movies: DataRow[] = []
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const part = ids.slice(i, i + IN_CHUNK)
+    states.push(...await optionalRows(() => db.from('media_title_state').select('tmdb_id, no_cinema_date')
+      .eq('user_id', userId).eq('media_type', 'movie').in('tmdb_id', part).limit(PAGE)))
+    // The shared catalogue (no user column): a film the owner bookmarked but never opened may have no row.
+    movies.push(...await optionalRows(() => db.from('movies').select('tmdb_id, title, release_date').in('tmdb_id', part).limit(PAGE)))
+  }
+  return { bookmarks, states, movies }
+}
+
 /**
- * The week's figures: four sections, each read and worked out on its own. A section that cannot be read is named in
- * `unreadable` (its figures are null); the others carry on.
+ * The week's figures: four sections, each read and worked out on its own (plus the Coming up list when `comingUpFrom`
+ * names the report's day). A section that cannot be read is named in `unreadable` (its figures are null); the others carry on.
  */
-export async function readWeekFacts(db: Db, userId: string, week: WeekRange, partial: boolean): Promise<WeekFacts> {
+export async function readWeekFacts(db: Db, userId: string, week: WeekRange, partial: boolean, opts: { comingUpFrom?: string } = {}): Promise<WeekFacts> {
   const unreadable: string[] = []
   const section = async <T>(name: string, run: () => Promise<T>): Promise<T | null> => {
     try { return await run() } catch { unreadable.push(name); return null }
@@ -147,5 +176,8 @@ export async function readWeekFacts(db: Db, userId: string, week: WeekRange, par
     section('food', async () => foodFacts(await readFood(db, userId, week), week)),
     section('tasks', async () => taskFacts(await readTasks(db, userId, week), week)),
   ])
-  return { week_start: week.start, week_end: week.end, partial, training, health, food, tasks, unreadable: unreadable.sort() }
+  // The report's Coming up list (bookmarked films from the report's day on); the chat's week figures leave it out.
+  const from = opts.comingUpFrom
+  const coming_up = from ? await section('coming_up', async () => comingUpFacts(await readComingUp(db, userId), from)) : null
+  return { week_start: week.start, week_end: week.end, partial, training, health, food, tasks, coming_up, unreadable: unreadable.sort() }
 }

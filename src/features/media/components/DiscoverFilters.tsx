@@ -2,7 +2,7 @@ import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { useState } from 'react'
 import { ChevronDown, EyeOff, Search } from 'lucide-react'
 import { Button, Skeleton } from '../../../shared/ui'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import { useGenres } from '../hooks/useDiscover'
 import { useWatchProviders } from '../hooks/useTMDB'
 import { useMediaPrefs } from '../mediaPrefsStore'
@@ -132,7 +132,7 @@ export function ServicesPicker({ type, onDone }: { type: MediaType; onDone?: () 
   const providers = useWatchProviders(type, true)
   return (
     <div className="space-y-2">
-      <p className="text-meta text-fg-muted">Pick the services you pay for in Norway.</p>
+      <p className="text-meta text-fg-muted">Pick the services you pay for in Norway. <span className="text-micro text-fg-faint">{JUSTWATCH_CREDIT}</span></p>
       {providers.isLoading ? <SkeletonGrid count={6} /> : (
         <div className="flex flex-wrap gap-2">
           {(providers.data ?? []).slice(0, 24).map(p => (

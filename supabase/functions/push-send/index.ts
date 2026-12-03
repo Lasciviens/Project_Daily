@@ -349,7 +349,8 @@ export type NoticeKind =
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
-export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic'
+  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
+export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
 /** What a notice says and where it leads come only from these facts (a row's codes and its thing's name). */
@@ -364,12 +365,17 @@ export interface NoticeFacts {
   link_id?: string | null
   /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
   id?: string | null
-  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count. */
+  /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
+   *  ("Season 3"), a streaming service's name. */
   extra?: string | null
+  /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
+  subject_tmdb?: number | null
+  /** Whether that id is a film or a show. */
+  subject_media?: 'movie' | 'tv' | null
 }
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
-  psn: 'PlayStation', trakt: 'Trakt', strava: 'Strava', google: 'Google', icloud: 'Apple Calendar', anthropic: 'Anthropic',
+  psn: 'PlayStation', trakt: 'Trakt', strava: 'Strava', google: 'Google', icloud: 'Apple Calendar', anthropic: 'Anthropic', tmdb: 'TMDB',
 }
 
 const noticeDays = (today: string, day: string) =>
@@ -378,6 +384,8 @@ const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${da
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** The five kinds about a library or bookmarked title (218, media_title_events). */
+const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -406,7 +414,8 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'follow_new_title': return 'New film from a follow'
     case 'follow_trailer': return 'New trailer from a follow'
     case 'sign_in_expiring': return `${serviceName(n.service)} sign-in ends ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
-    case 'sign_in_failed': return `${serviceName(n.service)} needs you to sign in again`
+    // TMDB is the server's read token (media alerts, 218), not a sign-in of the owner's.
+    case 'sign_in_failed': return n.service === 'tmdb' ? 'TMDB needs a working key' : `${serviceName(n.service)} needs you to sign in again`
     case 'claude_key_expiring': return `Claude API key ends ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
     case 'claude_key_rejected': return 'Anthropic rejected the Claude API key'
     case 'release_reminder': return `${n.subject ?? 'A title you follow'} ${n.due_on ? releaseWords(today, n.due_on) : 'comes out soon'}`
@@ -423,6 +432,17 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     // The day is the center's day heading (the row holds only the day: no text).
     case 'morning_summary': return 'Morning summary'
     case 'weekly_digest': return 'Weekly digest'
+    // 218: "Severance: Season 3 announced", "Severance Season 3 starts 14.03.2027", "New trailer: Dune: Part Three",
+    // "Dune: Part Three in Norwegian cinemas 18.12.2026", "Dune: Part Two is now on Netflix".
+    case 'season_announced': return `${n.subject ?? 'A show'}: ${n.extra ?? 'New season'} announced`
+    case 'season_premiere': {
+      const season = `${n.subject ?? 'A show'} ${n.extra ?? 'New season'}`
+      if (!n.due_on) return `${season} starts soon`
+      return noticeDays(today, n.due_on) < 0 ? `${season} started ${noticeDate(n.due_on)}` : `${season} starts ${noticeDate(n.due_on)}`
+    }
+    case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
+    case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
+    case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
     default: return 'Notification'
   }
 }
@@ -441,6 +461,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
     case 'morning_summary': case 'weekly_digest': return n.extra ?? ''
+    // The title names the thing (218): the second line says where the news comes from or what follows.
+    case 'season_announced': return n.due_on ? `Starts ${noticeDate(n.due_on)}` : 'Start date not announced yet'
+    case 'season_premiere': return 'Start date on TMDB · a reminder follows it'
+    case 'title_trailer': return 'Open the title to watch it'
+    case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
+    case 'streaming_arrival': return 'Streaming in Norway'
     default: break
   }
   if (n.subject) return n.subject
@@ -448,7 +474,9 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'shop_bought_draft': return 'The thing is not on the list any more'
     case 'follow_new_title': case 'follow_trailer': return 'The film is not in What’s new any more'
     case 'sign_in_expiring': return n.due_on ? `Ends ${noticeDate(n.due_on)} · renew it in Settings → Subscriptions` : 'Renew it in Settings → Subscriptions'
-    case 'sign_in_failed': return 'Connect it again in Settings → Subscriptions'
+    case 'sign_in_failed': return n.service === 'tmdb'
+      ? 'Film and TV alerts are paused · put a working token in TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)'
+      : 'Connect it again in Settings → Subscriptions'
     case 'claude_key_expiring': return n.due_on ? `Ends ${noticeDate(n.due_on)} · make a new key in the Anthropic Console` : 'Make a new key in the Anthropic Console'
     case 'claude_key_rejected': return 'Put a working key in ANTHROPIC_API_KEY (Supabase → Edge Functions → Secrets)'
     default: return ''
@@ -457,7 +485,14 @@ export function noticeDetail(n: NoticeFacts): string {
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD) and the weekly report's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id'>): string {
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'subject_tmdb' | 'subject_media'>): string {
+  // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
+  // one of two words, checked again here; else the Media page.
+  if (TITLE_KINDS.includes(n.kind)) {
+    const id = n.subject_tmdb
+    const ok = typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2_147_483_647 && (n.subject_media === 'movie' || n.subject_media === 'tv')
+    return ok ? `/media?tmdb=${id}&type=${n.subject_media}` : '/media'
+  }
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
     case 'follow_new_title': case 'follow_trailer': return '/media?view=lists'
@@ -481,18 +516,24 @@ export function withNoticeIds(address: string, ids: readonly (string | null | un
   return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
 }
 
+/** The credit a push about a streaming service carries (JustWatch's terms, through TMDB's watch providers). */
+export const NOTICE_JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
+
 /** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
  *  are none. Its words are also the delivery record of a digest (noticePushLines). */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
+  // A streaming service is JustWatch's data (via TMDB): a push that carries one credits it (the center's row does so on
+  // its own, NotificationList's DATA_CREDIT).
+  const credit = items.some(n => n.kind === 'streaming_arrival') ? ` · ${NOTICE_JUSTWATCH_CREDIT}` : ''
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
   }
   const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
-    body: lines.join(' · '),
+    body: `${lines.join(' · ')}${credit}`,
     url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
     tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
   }
@@ -554,6 +595,9 @@ async function claimNotices(userId: string, channel: NoticePush, stamp: string):
     id: String(r.id), kind: r.kind as NoticeKind, service: (r.service ?? null) as NoticeService | null,
     due_on: typeof r.due_on === 'string' ? r.due_on : null, subject: noticePushSubject(typeof r.subject === 'string' ? r.subject : null),
     link_id: typeof r.link_id === 'string' ? r.link_id : null, extra: noticePushSubject(typeof r.extra === 'string' ? r.extra : null),
+    // 218: a title's news opens its popup (noticeRoute checks both again).
+    subject_tmdb: typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null,
+    subject_media: r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null,
   }))
 }
 

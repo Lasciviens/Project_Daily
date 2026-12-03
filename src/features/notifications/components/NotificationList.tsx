@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Archive, Bell, CalendarClock, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, ListFilter, Pill, Settings2, ShoppingBag, Sparkles, Star, Sunrise, Undo2,
+  Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
+  CalendarRange, ListFilter, MonitorPlay, Pill, Play, Settings2, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
 import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -10,7 +10,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
   NOTICE_GROUPS, NOTICE_KINDS, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind, type NoticeTone,
 } from '../notificationKinds'
@@ -20,6 +20,7 @@ import {
   DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
   useUnreadNotices,
 } from '../hooks/useNotifications'
+import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 
 // THE notification center (owner, 03.12.2026: "Every thing goes through notfications in the app … 2 tabs; 1 is unreaded,
 // one is archive. Make it look like a professional app notification center!!"; 12.11.2026: "same job, one component"):
@@ -35,6 +36,9 @@ import {
 // keyboard, Reduce Motion). A mode hides a part, never copies it.
 
 export type NotificationListMode = 'dropdown' | 'page' | 'shop'
+
+/** Kinds whose facts are someone else's data, with the credit their source requires (218's streaming_arrival: JustWatch via TMDB). */
+const DATA_CREDIT: Readonly<Record<string, string>> = { streaming_arrival: JUSTWATCH_CREDIT }
 
 const KIND_ICON: Record<NoticeKind, ReactNode> = {
   shop_bought_draft: <ShoppingBag />,
@@ -52,7 +56,15 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   wish_period_start: <Star />,
   morning_summary: <Sunrise />,
   weekly_digest: <CalendarRange />,
+  season_announced: <Tv />,
+  season_premiere: <CalendarPlus />,
+  title_trailer: <Play />,
+  cinema_date: <Ticket />,
+  streaming_arrival: <MonitorPlay />,
 }
+// The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
+const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',
+  'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival'])
 const KIND_TONE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.tone])) as Record<NoticeKind, NoticeTone>
 
 const TYPE_CHOICES: readonly FieldChoice<NoticeGroup | 'all'>[] = [
@@ -209,6 +221,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
   readOnly?: boolean
 }) {
   const modal = useEntityModal()
+  const openTitle = useOpenNoticeTitle()
   const navigate = useNavigate()
   const act = useActOnNotice()
   const mark = useMarkNotice()
@@ -233,8 +246,8 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
-    else if ((n.kind === 'follow_new_title' || n.kind === 'follow_trailer' || n.kind === 'release_reminder') && n.subject_tmdb) {
-      modal.open({ kind: 'media', tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
+    else if (MEDIA_POPUP_KINDS.has(n.kind) && n.subject_tmdb) {
+      openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
     } else navigate(noticeRoute(n))
   }
 
@@ -266,6 +279,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
+            {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (

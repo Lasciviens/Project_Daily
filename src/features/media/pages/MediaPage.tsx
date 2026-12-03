@@ -9,6 +9,9 @@ import { useMediaSearchSession } from '../hooks/useMediaSearchSession'
 import { DiscoveryTabs } from '../components/DiscoveryTabs'
 import { WhatToWatchButton } from '../components/TonightPicker'
 import { ReleaseCalendar } from '../components/ReleaseCalendar'
+import { BookmarkedList } from '../components/BookmarkedList'
+import { useBookmarkedCardShown } from '../bookmarks/useBookmarks'
+import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLanding'
 import { LibraryView } from '../components/LibraryView'
 import { ListsView } from '../components/ListsView'
 import { QUEUE_PART } from '../components/queuePart'
@@ -44,6 +47,8 @@ export function MediaPage() {
   const statusParam = params.get('status')
   const bucket: LibraryBucket | 'all' = isBucket(statusParam) ? statusParam : 'all'
   const modal = useEntityModal()
+  // A push about a film or show (218's media alerts) opens its popup here.
+  useNoticeTitleLanding()
   useIdlePreload(QUEUE_PART)
 
   const search = useMediaSearchSession()
@@ -99,6 +104,7 @@ export function MediaPage() {
     ...tvEntries.map(e => [`tv:${e.tv_series.tmdb_id}`, e.tv_series.poster_path] as const),
   ]), [movieEntries, tvEntries])
 
+  const bookmarksShown = useBookmarkedCardShown()
   const sections: Record<MediaSection, ReactNode> = {
     // The search box is its own card, What to watch? an icon beside it;
     // Continue watching and Coming soon
@@ -118,6 +124,8 @@ export function MediaPage() {
         {!searching && <ReleaseCalendar movieEntries={movieEntries} tvEntries={tvEntries} onOpenDetail={openDetail} loading={libraryLoading} />}
       </div>
     ),
+    // The films bookmarked for the weekly report: only while there are some (hidden while searching, like Coming soon).
+    bookmarks: searching || !bookmarksShown ? null : <div className="max-w-[56rem]"><BookmarkedList onOpenDetail={openDetail} /></div>,
     discovery: <DiscoveryTabs mediaType={mediaType} onOpenDetail={openDetail} />,
   }
   // While searching, the results take Discover's place (the search card stays

@@ -5,6 +5,7 @@ import type { TMDBMovieFull, TMDBTVFull, TMDBCastMember, TMDBWatchProvider, TMDB
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { languageName } from '../discoverModel'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
+import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
 
 function formatRuntime(mins: number): string {
   const h = Math.floor(mins / 60)
@@ -133,6 +134,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
             Streaming <span className="font-normal normal-case tracking-normal text-fg-faint">({providerCountry})</span>
           </SectionLabel>
           <div className="flex gap-2">{streamProviders.map(p => <ProviderLogo key={p.provider_id} provider={p} />)}</div>
+          <p className="mt-1 text-micro text-fg-faint">{JUSTWATCH_CREDIT}</p>
         </div>
       )}
 

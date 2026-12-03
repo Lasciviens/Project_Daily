@@ -10,8 +10,8 @@ import {
 // a field of the wrong shape is left out, never shown. A database before 212 has no feed function: the plain 211 read
 // (no names); before 211 no table: none (missing-table guards, never an error). Remove the fallbacks once 212 is live.
 
-export type NoticeLinkKind = 'shop_item' | 'media_follow_event' | 'media_release_reminder' | 'supplement_schedule' | 'ai_report' | 'wish_item'
-const LINK_KINDS: ReadonlySet<string> = new Set<NoticeLinkKind>(['shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item'])
+export type NoticeLinkKind = 'shop_item' | 'media_follow_event' | 'media_release_reminder' | 'supplement_schedule' | 'ai_report' | 'wish_item' | 'media_title_event'
+const LINK_KINDS: ReadonlySet<string> = new Set<NoticeLinkKind>(['shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item', 'media_title_event'])
 
 /** Which tab: Unread (read_at empty) or Archive (read). */
 export type NoticeTab = 'unread' | 'archive'
