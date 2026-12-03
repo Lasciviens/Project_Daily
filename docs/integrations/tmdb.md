@@ -17,7 +17,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
   build time. A browser has no place to hide it, so it is in the public bundle: it is a read-only token, which is why it is "client-safe", and
   the header only stops it from leaking through URLs. The real fix for the bundle would be a TMDB proxy behind the owner's login (an edge
   function that holds the token) — a bigger change with its own plan, not done here.
-- **Function** (`trakt-api`: `tmdb()` and `tmdbQ()`): `TMDB_READ_TOKEN`, an Edge Function secret.
+- **Functions** (`trakt-api`: `tmdb()` and `tmdbQ()`; `media-watch`: `tmdbGet()`): `TMDB_READ_TOKEN`, an Edge Function secret.
 - **The two places hold ONE token** (TMDB gives an application a single read token). Rotating it means updating both
   `VITE_TMDB_READ_TOKEN` (then a deploy) and `TMDB_READ_TOKEN`. TMDB ties the read token to the v3 API key: **do not make a new v3 key**,
   it would cancel the token. The token is a JWT whose payload carries the TMDB account's object id (`sub`), and the public website bundle
@@ -37,6 +37,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
+| `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
 | `https://image.tmdb.org/t/p/{size}{path}` | Media screens | pictures (no key) |
 
 ## Fields we read
@@ -50,3 +51,69 @@ integer) when a pick is saved.
 - TMDB's search is by title and returns many titles of the same name: the picker lists the year Trakt gave first and shows the overview.
 - A TMDB id of the wrong kind (a show's id for a movie) is a different title, not an error: a saved pick shows the title TMDB reports for it.
 - A 401 means the token itself is refused: the run stops with that message instead of trying every title.
+
+## Media alerts (`media-watch`, migration 218)
+
+Checked: 03.12.2026 against TMDB's own API reference examples — TV series details (https://developer.themoviedb.org/reference/tv-series-details,
+example: Game of Thrones, 1399), movie release dates, videos and watch providers (…/reference/movie-release-dates, …/movie-videos,
+…/movie-watch-providers, example: Fight Club, 550), the TV change list (…/reference/changes-tv-list), and the guides on change tracking
+(…/docs/tracking-content-changes), rate limits (…/docs/rate-limiting) and `append_to_response` (…/docs/append-to-response, and the movie
+details reference: "20 items max"). **No live call was made from a development session** (no token there): `scripts/verify-media-watch.cjs`
+runs the function's parsing on those documented shapes; the first real run after the merge is the live check.
+
+The owner's request (03.12.2026): new seasons, trailers, the Norwegian cinema date ("Alert when the Norwegian cinema date is announced or
+moves"), and streaming arrivals in Norway, for every title in the library. Feature description: `docs/features/media.md`.
+
+### Endpoints
+
+| Call | Why |
+|---|---|
+| `GET /3/tv/changes?start_date=&end_date=&page=` | The shows whose TMDB data changed: from the day before the newest show snapshot to today, at most 13 days back (TMDB: "up to 14 days at a time"; the list's default is the past 24 hours). Read page by page only while that costs fewer calls than reading the library's shows themselves. |
+| `GET /3/tv/{id}?append_to_response=videos&language=en-US` | One show: status, seasons, the next episode, videos. |
+| `GET /3/movie/{id}?append_to_response=release_dates,videos,watch/providers&language=en-US` | One film: every country's release dates, videos, and where it streams. One call instead of three. |
+
+Every call goes to `https://api.themoviedb.org/3` only: the path is built from integers the function checked (`/tv/{id}`, `/movie/{id}`,
+`/tv/changes`), the URL it built is compared exactly before the call, redirects are not followed (a 3xx is an error), and the token is
+`Authorization: Bearer` only. No URL is ever taken from TMDB's answer or from the database.
+
+### Fields read (and their documented shape)
+
+| Field | Shape in TMDB's reference | What we keep |
+|---|---|---|
+| tv `status` | string; the example is `"Ended"` | one of `Returning Series`, `Planned`, `In Production`, `Ended`, `Canceled`, `Pilot`, else null |
+| tv `seasons[].season_number` | array of `{air_date, episode_count, id, name, overview, poster_path, season_number, vote_average}`; the example starts with `"Specials"` = season 0 | `season_count` = the highest season number above 0 (an announced season is listed before it airs); `number_of_seasons` only when `seasons` is missing |
+| tv `next_episode_to_air` | an object in the schema, `null` in the example (the show has ended); its fields are the episode shape shown for `last_episode_to_air`: `{id, name, overview, vote_average, vote_count, air_date: "2019-05-19", episode_number, production_code, runtime, season_number, show_id, still_path}` | `next_season`, `next_episode` (both whole numbers, or both null), `next_air_date` (a real day, or null) |
+| `videos.results[]` | `{iso_639_1, iso_3166_1, name, key: "O-b2VfmmbyA", site: "YouTube", size, type: "Trailer", official: false, published_at: "2016-03-05T02:03:14.000Z", id}` | `trailer_keys`: `key` of the videos with `site` = `YouTube`, `type` = `Trailer` or `Teaser`, `official` = true, and a key matching `^[A-Za-z0-9_-]{6,20}$`; newest `published_at` first, at most 30, each once |
+| movie `release_dates.results[]` | `{iso_3166_1, release_dates: [{certification, descriptors, iso_639_1, note, release_date: "2012-08-28T00:00:00.000Z", type}]}`; types 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV | `no_cinema_date`: the earliest type 3 day in the `NO` entry (the day part of `release_date`) |
+| movie `watch/providers.results.NO.flatrate[]` | `results` keyed by country, each `{link, flatrate, rent, buy, ads}`; a provider is `{logo_path, provider_id, provider_name, display_priority}` | `providers`: `provider_name` of Norway's `flatrate` (subscription streaming), by `display_priority`, as plain text (letters, digits, spaces and `+ & . ' : ! ( ) -`), at most 40 characters, at most 20 names |
+| tv/changes `results[].id` | `{"results":[{"id":225591,"adult":false},…],"page":1,"total_pages":18,"total_results":1763}` | the ids (positive integers), `total_pages` |
+
+A part TMDB did not answer (no `videos`, no `release_dates`, no `watch/providers`) is sent as null, which the database never counts as a
+change; a part answered with nothing (no Norwegian streaming) is an empty list.
+
+### Fields deliberately unused
+
+- The title, poster, overview and every name in the answers: the notices use the library's own title and poster (`media_watch_targets`), so
+  nothing TMDB wrote reaches the lock screen.
+- `last_episode_to_air`, `in_production`, `number_of_episodes`, episode names and pictures: the alerts are about what comes next.
+- `rent`, `buy`, `ads` and `free` providers, `link` (TMDB's watch page), `logo_path`, `provider_id`: the owner asked for streaming arrivals;
+  a provider's name is what the notice says, and no link from an answer is ever kept.
+- Release types 1, 2, 4, 5, 6, `certification`, `note`, other countries: the owner asked for the Norwegian cinema date.
+- Video `name`, `size`, `iso_639_1`, `iso_3166_1`, `id`, and every site but YouTube: a trailer is opened by its YouTube key only.
+- `adult` in the change list.
+
+### Traps
+
+- **Attribution:** TMDB's watch provider data comes from JustWatch, and TMDB says it must be credited to JustWatch. A screen that shows a
+  streaming notice or provider list says so. On 03.12.2026 no screen shows that credit yet (Media's provider lists don't either): an open
+  point for the screens, not for this function.
+- **The change list is not a promise:** a show missed because a run was cut short (deadline, call budget, 429) is caught by the
+  13-day re-read of every show, so a missed change is late by at most 13 days, never lost. Shows are read before films for that reason.
+- **Dates are days:** `release_date` is a date-time at midnight UTC (`2012-08-28T00:00:00.000Z`); only its day part is used, never shifted by a time zone.
+- **A re-release** is another type 3 date in the same country (the example's `note` names one): the earliest is the cinema date.
+- **The example video is `official: false`:** a fan-uploaded trailer carries `false`; only `true` counts.
+- **Rate limits:** TMDB says "somewhere in the 40 requests per second range" and asks to respect a 429; it does not document `Retry-After`,
+  so the function uses it when present (seconds or a date; 2 s when absent; at most 30 s, twice, then the run stops). The run makes at most
+  1,200 calls, 4 at a time, and stops starting calls after 100 s (edge functions end at 150 s).
+- **`append_to_response`** takes at most 20 parts; `watch/providers` keeps its slash (sent as `watch%2Fproviders`, as the website does).
+- A 401 stops the whole run (the token is refused for every title); a 404 means TMDB no longer has the id (counted as gone, nothing sent).
