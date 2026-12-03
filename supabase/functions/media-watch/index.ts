@@ -95,6 +95,9 @@ const TV_STATUSES = ['Returning Series', 'Planned', 'In Production', 'Ended', 'C
 const VIDEO_KEY = /^[A-Za-z0-9_-]{6,20}$/
 const MAX_TRAILERS = 30
 const MAX_PROVIDERS = 20
+// 218's ranges (media_watch_apply refuses a whole batch over one value outside them).
+const MAX_SEASON = 500
+const MAX_EPISODE = 10000
 
 /** Official YouTube trailers and teasers only, newest first, keys of YouTube's own shape. Null when `videos` is missing. */
 function trailerKeysOf(videos: unknown): string[] | null {
@@ -108,11 +111,15 @@ function trailerKeysOf(videos: unknown): string[] | null {
   return [...new Set(picked.map(v => v.key as string))].slice(0, MAX_TRAILERS)
 }
 
-/** A provider's name as plain text: letters, digits, spaces and + & . ' : ! ( ) - only, at most 40 characters. */
+/** A provider's name as plain text, at most 40 characters: Latin-1 letters (so æ, ø and å stay), digits, spaces and
+ *  + & . ' : ! ( ) - inside; it starts with a letter or digit and ends with one or + ! ) — 218's pattern for a service. */
 function providerNameOf(v: unknown): string | null {
   if (typeof v !== 'string') return null
-  const plain = v.normalize('NFC').replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N} +&.':!()-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  const cut = plain.slice(0, 40).trim()
+  const plain = v.normalize('NFC').replace(/[‘’]/g, "'")
+    .replace(/[^0-9A-Za-zÀ-ÖØ-öø-ÿ +&.':!()-]/g, ' ').replace(/\s+/g, ' ')
+  const cut = plain.slice(0, 40)
+    .replace(/^[^0-9A-Za-zÀ-ÖØ-öø-ÿ]+/, '')
+    .replace(/[^0-9A-Za-zÀ-ÖØ-öø-ÿ+!)]+$/, '')
   return cut || null
 }
 
@@ -143,12 +150,12 @@ function norwayCinemaDayOf(releaseDates: unknown): string | null {
 function tvItemOf(tmdbId: number, body: unknown): WatchItem {
   const b = rec(body) ?? {}
   const seasons = list(b.seasons)
-  const numbered = seasons ? seasons.map(s => intIn(rec(s)?.season_number, 1, 999)).filter((n): n is number => n !== null) : []
+  const numbered = seasons ? seasons.map(s => intIn(rec(s)?.season_number, 1, MAX_SEASON)).filter((n): n is number => n !== null) : []
   // The highest numbered season TMDB lists (an announced season is listed before it airs); specials (0) never count.
-  const seasonCount = seasons ? (numbered.length ? Math.max(...numbered) : 0) : intIn(b.number_of_seasons, 0, 999)
+  const seasonCount = seasons ? (numbered.length ? Math.max(...numbered) : 0) : intIn(b.number_of_seasons, 0, MAX_SEASON)
   const next = rec(b.next_episode_to_air)
-  const nextSeason = next ? intIn(next.season_number, 0, 999) : null
-  const nextEpisode = next ? intIn(next.episode_number, 0, 99999) : null
+  const nextSeason = next ? intIn(next.season_number, 0, MAX_SEASON) : null
+  const nextEpisode = next ? intIn(next.episode_number, 0, MAX_EPISODE) : null
   return {
     media_type: 'tv', tmdb_id: tmdbId,
     tv_status: typeof b.status === 'string' && TV_STATUSES.includes(b.status) ? b.status : null,
@@ -372,11 +379,31 @@ async function watch(db: Db, userId: string) {
     pending = []
     writing = writing.then(async () => {
       if (run.stop === 'apply_failed') return
-      const { data, error } = await db.rpc('media_watch_apply', { p_user: userId, p_items: items })
-      if (error) { run.stop = 'apply_failed'; note(`media_watch_apply failed (${(error as AnyRec).code ?? 'error'})`); return }
-      const d = rec(data) ?? {}
-      out.titles += intIn(d.titles, 0, 1e6) ?? 0
-      out.events += intIn(d.events, 0, 1e6) ?? 0
+      const apply = async (batch: WatchItem[]) => {
+        const { data, error } = await db.rpc('media_watch_apply', { p_user: userId, p_items: batch })
+        if (error) return String((error as AnyRec).code ?? 'error')
+        const d = rec(data) ?? {}
+        out.titles += intIn(d.titles, 0, 1e6) ?? 0
+        out.events += intIn(d.events, 0, 1e6) ?? 0
+        return null
+      }
+      const code = await apply(items)
+      if (code === null) return
+      // 22023: the database refused a value. One title must not hold back the rest (it would be first in line every
+      // day): each goes alone, and only the refused ones are left out.
+      if (code === '22023') {
+        for (const item of items) {
+          const one = await apply([item])
+          if (one === null) continue
+          out.checked--
+          out.failed++
+          note(`media_watch_apply refused ${item.media_type} ${item.tmdb_id} (${one})`)
+          if (one !== '22023') { run.stop = 'apply_failed'; return }
+        }
+        return
+      }
+      run.stop = 'apply_failed'
+      note(`media_watch_apply failed (${code})`)
     })
     return writing
   }

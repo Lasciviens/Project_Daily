@@ -133,8 +133,28 @@ check('providers: no Norway entry or no flatrate = [] (TMDB answered); no answer
   [[], [], null, null])
 check('provider names: plain text, at most 40 characters, nothing that could be markup or a control character',
   [P.providerNameOf('Netflix basic with Ads'), P.providerNameOf('Paramount+ Amazon Channel'), P.providerNameOf('Disney Plus'), P.providerNameOf('<img src=x onerror=alert(1)>Max'),
-    P.providerNameOf('Net\u0000flix\n\t TV'), P.providerNameOf('A’B'), P.providerNameOf('x'.repeat(60)).length, P.providerNameOf('   '), P.providerNameOf(5), P.providerNameOf('Strim — 2026')],
+    P.providerNameOf('Net\u0000flix\n\t TV'), P.providerNameOf('A\u2019B'), P.providerNameOf('x'.repeat(60)).length, P.providerNameOf('   '), P.providerNameOf(5), P.providerNameOf('Strim \u2014 2026')],
   ['Netflix basic with Ads', 'Paramount+ Amazon Channel', 'Disney Plus', 'img src x onerror alert(1) Max', 'Net flix TV', "A'B", 40, null, null, 'Strim 2026'])
+check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! or ) (218\'s pattern); other scripts drop out',
+  [P.providerNameOf('NRK TV Barn \u00e6\u00f8\u00e5'), P.providerNameOf('TV 2 Play.'), P.providerNameOf('(Kanopy)'), P.providerNameOf('Disney+'), P.providerNameOf('- Viaplay -'), P.providerNameOf('\u65e5\u672c TV'), P.providerNameOf('\u65e5\u672c')],
+  ['NRK TV Barn \u00e6\u00f8\u00e5', 'TV 2 Play', 'Kanopy)', 'Disney+', 'Viaplay', 'TV', null])
+{
+  // 218's last-line patterns (media_watch_list_ok): a refused value refuses the whole batch, so ours must always pass them.
+  const SQL_PROVIDER = /^[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]([0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF .:+&'!()-]{0,58}[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF+!)])?$/
+  const SQL_KEY = /^[A-Za-z0-9_-]{4,32}$/
+  const ALPHABET = 'aZ09 \u00e6\u00f8\u00e5\u00c5\u00ff\u00f7\u00d7+&.:!()-\'"<>/\\_\u2019\u2014\u0000\n\t\u65e5\u0301\ud83d\ude00'
+  let seed = 42
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  let bad = 0
+  for (let i = 0; i < 5000; i++) {
+    const name = Array.from({ length: 1 + rnd(60) }, () => ALPHABET[rnd(ALPHABET.length)]).join('')
+    const out = P.providerNameOf(name)
+    if (out !== null && !(SQL_PROVIDER.test(out) && out.length <= 40)) bad++
+    const keys = P.trailerKeysOf({ results: [video({ key: name })] })
+    if (!keys.every(k => SQL_KEY.test(k))) bad++
+  }
+  check('5,000 random names and keys: every provider name and trailer key we send passes 218\'s pattern', bad, 0)
+}
 
 check('a film\'s item: the cinema day, trailers and providers from the three appended answers; the TV fields null',
   P.movieItemOf(550, { id: 550, title: 'Fight Club', release_dates: FIGHT_CLUB_RELEASES, videos: { results: [video({ key: 'O-b2VfmmbyA' })] }, 'watch/providers': FIGHT_CLUB_PROVIDERS }),
@@ -155,6 +175,8 @@ check('Retry-After: seconds, an HTTP date, or 2 s when absent or unreadable',
 
 // ── The handler with a pretend database and TMDB ─────────────────────────────────────────────────────────────────────
 function makeDb({ targets, state = [], applyError = null }) {
+  // applyError: an error for every apply call, or a function of the batch (null = accepted).
+  const refuse = (items) => (typeof applyError === 'function' ? applyError(items) : applyError)
   const log = { rpc: [], selects: [] }
   const page = (rows) => ({ range: async (a, b) => ({ data: rows.slice(a, b + 1), error: null }) })
   return {
@@ -162,7 +184,7 @@ function makeDb({ targets, state = [], applyError = null }) {
     rpc(name, args) {
       log.rpc.push({ name, args: structuredClone(args) })
       if (name === 'media_watch_targets') return page(targets)
-      if (name === 'media_watch_apply') return Promise.resolve(applyError ? { data: null, error: applyError } : { data: { titles: args.p_items.length, events: 1 }, error: null })
+      if (name === 'media_watch_apply') { const e = refuse(args.p_items); return Promise.resolve(e ? { data: null, error: e } : { data: { titles: args.p_items.length, events: 1 }, error: null }) }
       return Promise.resolve({ data: null, error: { code: 'XX000' } })
     },
     from(table) {
@@ -352,11 +374,18 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
     const applied8 = db8.log.rpc.filter(x => x.name === 'media_watch_apply')
     check('the call budget: 1,200 calls at most, stopped "budget", every title read written (25 a call), the rest left for tomorrow',
       [t8.seen.length, r8.body.stopped, r8.body.checked, applied8.reduce((s, a) => s + a.args.p_items.length, 0), applied8.every(a => a.args.p_items.length <= 25), r8.body.left], [1200, 'budget', 1200, 1200, true, 100])
-    // The database refuses a batch: the run stops; the batch is not lost silently.
-    const db9 = makeDb({ targets: films(60), applyError: { code: '22023', message: 'secret detail' } })
+    // The database refuses a batch for something other than a value: the run stops; the error is its code only.
+    const db9 = makeDb({ targets: films(60), applyError: { code: '42501', message: 'secret detail' } })
     const r9 = await call(ENV, db9, makeTmdb(tmdbAnswers()).fetchImpl)
-    check('media_watch_apply refuses: the run stops (apply_failed, ok false), the error is its code only',
-      [r9.body.stopped, r9.body.ok, r9.body.errors, /secret detail/.test(r9.text), db9.log.rpc.filter(x => x.name === 'media_watch_apply').length], ['apply_failed', false, ['media_watch_apply failed (22023)'], false, 1])
+    check('media_watch_apply fails (not 22023): the run stops (apply_failed, ok false), the error is its code only',
+      [r9.body.stopped, r9.body.ok, r9.body.errors, /secret detail/.test(r9.text), db9.log.rpc.filter(x => x.name === 'media_watch_apply').length], ['apply_failed', false, ['media_watch_apply failed (42501)'], false, 1])
+    // It refuses one title's value (22023): that batch goes one by one; only the refused title is left out, the run goes on.
+    const db10 = makeDb({ targets: films(30), applyError: (items) => (items.some(i => i.tmdb_id === 2003) ? { code: '22023', message: 'secret detail' } : null) })
+    const r10 = await call(ENV, db10, makeTmdb(tmdbAnswers()).fetchImpl)
+    const written10 = db10.log.rpc.filter(x => x.name === 'media_watch_apply' && !x.args.p_items.some(i => i.tmdb_id === 2003)).flatMap(x => x.args.p_items.map(i => i.tmdb_id))
+    check('a value refused (22023): the others in its batch are written one by one, the run goes on, the refused title is named by type and id',
+      [r10.body.ok, r10.body.stopped, r10.body.checked, r10.body.failed, new Set(written10).size, r10.body.errors, /secret detail/.test(r10.text)],
+      [true, null, 29, 1, 29, ['media_watch_apply refused movie 2003 (22023)'], false])
   }
 
   global.setTimeout = realSetTimeout
