@@ -259,6 +259,12 @@ check('a title\'s news opens its popup by TMDB id (/media?tmdb=…&type=…); an
   [...titleKinds.map(() => '/media?tmdb=693134&type=movie'), '/media?tmdb=1399&type=tv', '/media', '/media', '/media', '/media', '/media'])
 const tp = K.noticePush([f('cinema_date', { subject: 'Dune: Part Three', due_on: '2026-12-18', subject_tmdb: 693134, subject_media: 'movie', id: REPORT })], 'now', today)
 check('one title notice: its own push, to the title\'s popup, carrying its id', [tp.title, tp.url], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/media?tmdb=693134&type=movie&notice=${REPORT}`])
+const sp = K.noticePush([f('streaming_arrival', { subject: 'Dune: Part Two', extra: 'Netflix', subject_tmdb: 693134, subject_media: 'movie' })], 'now', today)
+const sp2 = K.noticePush([f('streaming_arrival', { subject: 'Heat', extra: 'Viaplay' }), f('sign_in_failed', { service: 'trakt' })], 'now', today)
+check('a push about a streaming service credits JustWatch (the in-app detail does not: NotificationList adds it there)',
+  [sp.title, sp.body, sp2.body.endsWith(' · Streaming data: JustWatch'), K.noticeDetail(f('streaming_arrival', { extra: 'Netflix' })),
+    K.noticePush([f('cinema_date', { subject: 'Dune', due_on: '2026-12-18' })], 'now', today).body.includes('JustWatch')],
+  ['🔔 Dune: Part Two is now on Netflix', 'Streaming in Norway · Streaming data: JustWatch', true, 'Streaming in Norway', false])
 check('the address a push opens is input: only a positive whole number and movie or tv',
   [L.noticeTitleFromSearch(new URLSearchParams('tmdb=693134&type=movie')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=0&type=tv')),
     L.noticeTitleFromSearch(new URLSearchParams('tmdb=12abc&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=12&type=person')),

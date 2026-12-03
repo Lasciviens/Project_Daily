@@ -28,6 +28,10 @@ Five notification kinds, all in the **Films & TV** type group, each opening the 
 | `cinema_date` | A film's Norwegian cinema date appears or moves, to a day from today on | "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now |
 | `streaming_arrival` | A streaming service in Norway the title was not on before (at most 3 per title and day) | "Dune: Part Two is now on Netflix" | In app |
 
+A service in Norway is JustWatch's data (through TMDB's watch providers): a push that carries a `streaming_arrival`
+ends with "Streaming data: JustWatch" (`noticePush`); in the center the row's credit is NotificationList's own
+(`DATA_CREDIT`), so the shared detail line has none.
+
 When a season's start day comes with the news, the premiere notice says it all: no second "announced" notice for the
 same season the same day.
 

@@ -513,18 +513,24 @@ export function withNoticeIds(address: string, ids: readonly (string | null | un
   return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
 }
 
+/** The credit a push about a streaming service carries (JustWatch's terms, through TMDB's watch providers). */
+export const NOTICE_JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
+
 /** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
  *  are none. Its words are also the delivery record of a digest (noticePushLines). */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
+  // A streaming service is JustWatch's data (via TMDB): a push that carries one credits it (the center's row does so on
+  // its own, NotificationList's DATA_CREDIT).
+  const credit = items.some(n => n.kind === 'streaming_arrival') ? ` · ${NOTICE_JUSTWATCH_CREDIT}` : ''
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: noticeDetail(n), url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
   }
   const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
-    body: lines.join(' · '),
+    body: `${lines.join(' · ')}${credit}`,
     url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
     tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
   }
