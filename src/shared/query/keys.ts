@@ -186,12 +186,13 @@ export const qk = {
   },
   mediaScores: (type: string, tmdbId: number) => ['media-scores', type, tmdbId] as const,
   mediaReminder: (type: string, tmdbId: number) => ['media-reminder', type, tmdbId] as const,
-  /** Film bookmarks for the weekly report (218) and the daily check's dates for them (media_title_state). */
+  /** Film bookmarks for the weekly report (218). */
   mediaBookmarks: {
     all: ['media-bookmarks'] as const,
     list: () => ['media-bookmarks', 'list'] as const,
-    states: (tmdbIds: readonly number[]) => ['media-bookmarks', 'states', [...tmdbIds].sort((a, b) => a - b).join(',')] as const,
   },
+  /** The daily check's last look at titles (218's media_title_state, server-written). */
+  mediaTitleState: (type: string, tmdbIds: readonly number[]) => ['media-title-state', type, [...tmdbIds].sort((a, b) => a - b).join(',')] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
   books: {

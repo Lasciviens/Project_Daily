@@ -68,7 +68,7 @@ const owners = media.filter(f => /from\('media_bookmarks'\)/.test(read(`src/feat
 ok(owners.map(f => f.replace(/\\/g, '/')), ['bookmarks/bookmarksApi.ts'], 'only the api reads or writes media_bookmarks')
 ok(/\.delete\(/.test(read('src/features/media/bookmarks/bookmarksApi.ts')), false, 'no raw delete: removing goes through the delete with Undo')
 ok(/useRowsDelete\(\{ table: 'media_bookmarks'/.test(read('src/features/media/bookmarks/useBookmarks.ts')), true, 'remove = useRowsDelete')
-ok(/missingTable\(error\)\) return \[\]/.test(read('src/features/media/bookmarks/bookmarksApi.ts').split('export async function fetchBookmarkStates')[0]), false,
+ok(/missingTable\(error\)\) return \[\]/.test(read('src/features/media/bookmarks/bookmarksApi.ts')), false,
   'a missing media_bookmarks table is an error (NOT_MIGRATED), never an empty list')
 // 7. JustWatch's credit where its data shows (TMDB's watch-provider terms: docs/integrations/tmdb.md).
 const C = read('src/integrations/tmdb/client.ts')

@@ -8,7 +8,8 @@ import { removeRowsFromCache } from '../../../shared/query/cachePatch'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import { deleteRows } from '../../../shared/utils/deletedRows'
-import { addBookmark, fetchBookmarkStates, fetchBookmarks, type MediaBookmark } from './bookmarksApi'
+import { useTitleStates } from '../hooks/useTitleStates'
+import { addBookmark, fetchBookmarks, type MediaBookmark } from './bookmarksApi'
 
 /** Every bookmarked film, newest first — one read shared by every toggle and the Bookmarked list. */
 export function useBookmarks() {
@@ -29,15 +30,8 @@ export function useBookmarkIndex() {
   return { index, ready: !q.isLoading && !q.isError }
 }
 
-/** The Norwegian cinema dates the daily check stored for these films. */
-export function useBookmarkStates(tmdbIds: readonly number[], enabled = true) {
-  return useQuery({
-    queryKey: qk.mediaBookmarks.states(tmdbIds),
-    queryFn: () => fetchBookmarkStates(tmdbIds),
-    enabled: enabled && tmdbIds.length > 0,
-    staleTime: STALE.default,
-  })
-}
+/** The Norwegian cinema dates the daily check stored for these films (media_title_state). */
+export const useBookmarkStates = (tmdbIds: readonly number[], enabled = true) => useTitleStates('movie', tmdbIds, enabled)
 
 const putInList = (row: MediaBookmark) => (old: MediaBookmark[] | undefined) =>
   old ? [row, ...old.filter(b => b.tmdb_id !== row.tmdb_id)] : old
