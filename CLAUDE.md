@@ -6,7 +6,8 @@ The rules above are shared with Codex; this part is for Claude only. If the impo
 
 - `.claude/rules/<area>.md` load by themselves when a matching file is read or edited (their `paths:` frontmatter). Keep each one short — rules and their one-line reasons; the long story goes to `docs/features/`.
 - The built-in Explore and Plan subagents don't read this file: when briefing a subagent, name the rule and doc files it must follow.
-- Every PR gets an `owner-critic` review (`.claude/agents/owner-critic.md`) against what the owner asked, then one round of discussion with it on the points it may be right about, before it is reported done (`AGENTS.md` → Workflow).
+- Every PR gets an `owner-critic` review (`.claude/agents/owner-critic.md`) against what the owner asked, then one round of discussion with it on the points it may be right about, before it is reported done (`AGENTS.md` → Workflow). Review each part as it lands, in parallel with the other parts' builds; don't wait for the whole.
+- Every builder brief ends with the self-check list from `AGENTS.md` → Workflow and states only facts the lead checked in the code.
 - Don't narrate routine PR housekeeping (subscriptions, "checking CI", "no comments yet"); speak up when the owner must decide something or something notable happened (merged, a real CI failure, a review comment needing a decision).
 - Runs on Claude Code on the web: each session is a fresh container, so anything worth keeping is committed and pushed.
 - `.claude/skills/` holds third-party skills (`swiftui-pro`, `apple-design`; sources in `.claude/skills/README.md`). Where one disagrees with `AGENTS.md` or `docs/design/THEME.md` — a 44 pt minimum control, Title Case labels, no in-app theme switch — this repo's rules win.

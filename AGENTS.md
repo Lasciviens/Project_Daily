@@ -27,7 +27,17 @@ Codex reads this file by itself; `CLAUDE.md` imports it, so Claude and Codex fol
 ## Workflow
 
 - Every session starts from a fresh clone: git is the only memory. Work on a branch and open a draft PR; never push to `main`. The owner merges.
-- Before committing: `npx tsc --noEmit -p tsconfig.app.json`, `npm run build`, `node scripts/run-all-verify.mjs`. A migration also gets database scenarios (`scripts/db-tests/<name>/` + `node scripts/verify-db-<name>.mjs` on a throwaway Postgres 16) and a step in `.github/workflows/pr-check.yml` with `DEPLOY_TEST_DB_URL` — without it the script skips and passes on every PR. A UI flow gets a Playwright run against a build.
+- **One request, one PR — built in parallel parts** (owner, 03.12.2026: "Its way too slow. one pr takes more than an hour.. WHY?" — "I dont want to merge 15 pr for one request." — "do it."). The owner merges one PR per request. Behind it the lead cuts the work into small parts (database, server, screens …), each built by its own agent in its own worktree off the request's branch, side by side where they share no files. Each part is reviewed as soon as it lands and the lead merges it into the request's branch; the PR body is a checklist of the parts and their reviews. A request that is really two features may be offered as two PRs — ask the owner.
+- **Self-check before handing back** — every builder, every part, before it reports done; the reviews are not where these are found:
+  - only what was asked: nothing the owner gets today changes by default, no redesign beyond the ask, no stored data written by just opening a screen;
+  - every way in: each screen, hook, sync and server path that does this action (tick, untick, cancel, Undo, the phone, a sync);
+  - the docs and rules the change touches are current, and every owner quote is copied word for word, with its date — a decision of the lead or a builder is never written as the owner's;
+  - the phone at 375×812 and 402×874: nothing that carries the message is cut, nothing wraps where it needn't;
+  - `npx eslint .` (CI runs it) plus the checks below;
+  - the report's "not tested" list says plainly what ran nowhere real.
+- **Briefs state facts, not guesses:** before a brief says how something works today, the lead checks the code. A wrong brief is the lead's mistake, not the builder's.
+- Start a worktree with `scripts/agent-worktree.sh` (a ready node_modules and the test database). The full browser audit of a screen runs when its layout changes, not on every PR.
+- Before committing: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint .`, `npm run build`, `node scripts/run-all-verify.mjs`. A migration also gets database scenarios (`scripts/db-tests/<name>/` + `node scripts/verify-db-<name>.mjs` on a throwaway Postgres 16) and a step in `.github/workflows/pr-check.yml` with `DEPLOY_TEST_DB_URL` — without it the script skips and passes on every PR. A UI flow gets a Playwright run against a build.
 - There is no unit-test framework — don't add vitest/jest on the side. Logic is checked by `scripts/verify-*.cjs|mjs`, run through sucrase against the real modules; every one runs on each PR.
 - Docs change in the same PR as the code: a feature's description in `docs/features/<feature>.md`, its rules in `.claude/rules/<area>.md`. This file changes only when a rule or the map changes; history goes in git and the PR, never here.
 - Write a short plan for yourself before a change that spans several files or a migration; skip it when the change fits in one sentence.
@@ -36,7 +46,7 @@ Codex reads this file by itself; `CLAUDE.md` imports it, so Claude and Codex fol
 - The backlog is the in-app Dev Requests drawer (`dev_requests`), not a markdown list.
 - Work with a few agents at a time; there is no hard limit (owner, 11.11.2026).
 - A security review (`guardian`) is for changes to the database, Apple or Google, links, or the assistant; a screen-only change gets the automatic checks plus a look at its screenshots (owner, 11.11.2026).
-- **Every PR gets a critic** (owner, 22.11.2026): before it is reported, an `owner-critic` reviews the work against what the owner asked. Each point where the critic is right or might be right is discussed with the critic once; the lead decides the winner and acts on it. The PR lists each point and its outcome.
+- **Every PR gets a critic** (owner, 22.11.2026): before it is reported, an `owner-critic` reviews the work against what the owner asked — each part as it lands, then one quick look at the whole PR. Each point where the critic is right or might be right is discussed with the critic once; the lead decides the winner and acts on it. The PR lists each point and its outcome.
 - Findings that don't block go into the PR's "To do later" list; those lists are fixed together in one cleanup PR (owner, 11.11.2026).
 - Report to the owner only when a PR is ready (owner, 11.11.2026).
 - **Raise at the start of every session until settled:**
