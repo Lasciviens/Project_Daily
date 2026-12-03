@@ -167,11 +167,11 @@ Ready in $(( $(date +%s) - started ))s. Every Bash call starts fresh, so put the
   cd $wt
   DEPLOY_TEST_DB_URL=$db_url node scripts/run-all-verify.mjs
 EOF
-if [ -n "${VITE_SUPABASE_URL:-}" ]; then
+if [ -z "${VITE_SUPABASE_URL:-}" ]; then
   cat <<'EOF'
 
-Note: VITE_SUPABASE_URL is set here, so `npm run build` bundles supabase-js, which the PR
-check's build (no VITE_* values) leaves out: verify-bundle-budget judges this build without
-supabase-js's chunks (an estimate of CI's numbers) and prints the command for the exact ones.
+Note: VITE_SUPABASE_URL is not set here, so `npm run build` leaves supabase-js out and
+verify-bundle-budget doesn't judge the build; build with the PR check's placeholder VITE_*
+values (.github/workflows/pr-check.yml, docs/agent-setup.md) to measure what it measures.
 EOF
 fi
