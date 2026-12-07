@@ -350,6 +350,7 @@ export type NoticeKind =
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
+  | 'icloud_series_new' | 'icloud_held'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -361,12 +362,17 @@ export interface NoticeFacts {
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
-  /** The thing's id (a uuid column, checked again where an address is built); only the weekly report's address uses it. */
+  /** The thing's id (a uuid column, checked again where an address is built): the weekly report's and a repeating
+   *  iPhone event's address use it. */
   link_id?: string | null
+  /** What the id names (221: a repeating iPhone event's notice names the series or its calendar; a held delete names
+   *  the calendar or nothing). Compared with fixed words only, never put in an address. */
+  link_kind?: string | null
   /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
-   *  ("Season 3"), a streaming service's name. */
+   *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
+   *  of held deletes. */
   extra?: string | null
   /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
   subject_tmdb?: number | null
@@ -386,6 +392,11 @@ const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** The five kinds about a library or bookmarked title (218, media_title_events). */
 const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+/** A repeating iPhone event's extra when the app can't follow its repeat (221's icloud_import_notice_extra, word for
+ *  word): only Decline is offered. */
+export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet'
+/** A count the server put in the extra (221: waiting repeats, held deletes); null when it is not one. */
+const noticeCount = (extra: string | null | undefined): number | null => (extra && /^\d{1,6}$/.test(extra) ? Number(extra) : null)
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -443,6 +454,22 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
     case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
     case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
+    // 221: "New repeating event: Gym"; "8 repeating events on Home wait for your answer" (the count is live).
+    case 'icloud_series_new': {
+      if (n.link_kind === 'icloud_import_series') return `New repeating event: ${n.subject ?? 'an iPhone event'}`
+      const left = noticeCount(n.extra), cal = n.subject ?? 'your iPhone'
+      if (left === null) return `Repeating events on ${cal} wait for your answer`
+      if (left === 0) return `No repeating events on ${cal} wait any more`
+      return left === 1 ? `1 repeating event on ${cal} waits for your answer` : `${left} repeating events on ${cal} wait for your answer`
+    }
+    // 221: "Held back: 34 events deleted from Home on the iPhone"; "Held back: 21 deletes to Apple Calendar".
+    case 'icloud_held': {
+      const count = noticeCount(n.extra)
+      if (n.link_kind === 'icloud_import_calendar') {
+        return `Held back: ${count ?? 'many'} event${count === 1 ? '' : 's'} deleted from ${n.subject ?? 'a calendar'} on the iPhone`
+      }
+      return `Held back: ${count ?? 'many'} delete${count === 1 ? '' : 's'} to Apple Calendar`
+    }
     default: return 'Notification'
   }
 }
@@ -467,6 +494,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
+    // 221: the repeat in words (or that the app can't follow it); the buttons are on the row.
+    case 'icloud_series_new':
+      return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each in Subscriptions'
+    // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
+    case 'icloud_held':
+      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
     default: break
   }
   if (n.subject) return n.subject
@@ -484,8 +517,9 @@ export function noticeDetail(n: NoticeFacts): string {
 }
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
- *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD) and the weekly report's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'subject_tmdb' | 'subject_media'>): string {
+ *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD), the weekly report's uuid and a
+ *  repeating iPhone event's uuid. */
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind' | 'subject_tmdb' | 'subject_media'>): string {
   // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
   // one of two words, checked again here; else the Media page.
   if (TITLE_KINDS.includes(n.kind)) {
@@ -504,6 +538,11 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
     case 'wish_period_start': return '/wishes'
     case 'morning_summary': return '/home'
     case 'weekly_digest': return '/notifications'
+    // 221: a repeating iPhone event opens its sheet on Settings → Subscriptions (the uuid checked again); a calendar's
+    // waiting list and held deletes are on the Apple Calendar card there.
+    case 'icloud_series_new':
+      return n.link_kind === 'icloud_import_series' && n.link_id && NOTICE_UUID.test(n.link_id)
+        ? `/settings?tab=subscriptions&series=${n.link_id.toLowerCase()}` : '/settings?tab=subscriptions'
     default: return '/settings?tab=subscriptions'
   }
 }
@@ -594,7 +633,8 @@ async function claimNotices(userId: string, channel: NoticePush, stamp: string):
   return ((data ?? []) as AnyRecord[]).map(r => ({
     id: String(r.id), kind: r.kind as NoticeKind, service: (r.service ?? null) as NoticeService | null,
     due_on: typeof r.due_on === 'string' ? r.due_on : null, subject: noticePushSubject(typeof r.subject === 'string' ? r.subject : null),
-    link_id: typeof r.link_id === 'string' ? r.link_id : null, extra: noticePushSubject(typeof r.extra === 'string' ? r.extra : null),
+    link_id: typeof r.link_id === 'string' ? r.link_id : null, link_kind: typeof r.link_kind === 'string' ? r.link_kind : null,
+    extra: noticePushSubject(typeof r.extra === 'string' ? r.extra : null),
     // 218: a title's news opens its popup (noticeRoute checks both again).
     subject_tmdb: typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null,
     subject_media: r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null,

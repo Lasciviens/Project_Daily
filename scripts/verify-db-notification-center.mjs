@@ -54,8 +54,9 @@ const fail = msg => { console.error(`verify-db-notification-center: ${msg}`); pr
   }
   if (!/create trigger trg_audit after insert or update or delete on public\.notification_morning_lines/.test(sql)) problems.push('notification_morning_lines is not audited')
 
-  // The registry is compared with the newest migration that lists the kinds (218 since media alerts; this file's own
-  // lists were 217's): a later migration that adds kinds changes the lists, the registry and that comparison together.
+  // The registry is compared with the newest migration that lists the kinds (221 since the iPhone calendar import, 218
+  // before; this file's own lists were 217's): a later migration that adds kinds changes the lists, the registry and that
+  // comparison together.
   const newest = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
     .filter(f => /notifications_kind_check check \(kind in/.test(readFileSync(mig(f), 'utf8'))).at(-1)
   const listsSql = readFileSync(mig(newest), 'utf8').replace(/--.*$/gm, '')

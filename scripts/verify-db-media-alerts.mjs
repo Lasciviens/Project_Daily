@@ -6,7 +6,7 @@
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-media-alerts.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,7 +17,7 @@ const fail = msg => { console.error(`verify-db-media-alerts: ${msg}`); process.e
 
 // Static: one transaction, no dropped table or column, every function's rights (the browser gets no producer and no
 // SECURITY DEFINER function), the three tables' row level security, owner lock and grants, the cron secret from Vault,
-// and the registry against the newest kind lists (218's).
+// and the registry against the newest kind lists (218's until 221 added the iPhone calendar kinds).
 {
   const sql = readFileSync(mig218, 'utf8').replace(/--.*$/gm, '')
   const flat = sql.replace(/\s+/g, ' ')
@@ -58,29 +58,35 @@ const fail = msg => { console.error(`verify-db-media-alerts: ${msg}`); process.e
   }
   if (!/select cron\.unschedule\('lascis-media-watch'\)\s+where exists/.test(sql)) problems.push('the timer is not made idempotently')
 
-  // The registry (notificationKinds.ts) and the newest lists (218) name the same kinds and defaults.
+  // The registry (notificationKinds.ts) and the newest lists name the same kinds and defaults (a later migration that
+  // adds kinds, 221, carries 218's lists forward; its own check keeps the five below).
   const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
+  const newest = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
+    .filter(f => /notifications_kind_check check \(kind in/.test(readFileSync(mig(f), 'utf8'))).at(-1)
+  const lists = readFileSync(mig(newest), 'utf8').replace(/--.*$/gm, '')
   const tsDefaults = Object.fromEntries([...ts.matchAll(/\{ kind: '(\w+)', label: [^\n]*defaultChannel: '(\w+)'/g)].map(m => [m[1], m[2]]))
-  const sqlDefaults = Object.fromEntries([...(sql.match(/function public\.notification_default_channel[\s\S]*?\$\$;/)?.[0] ?? '')
+  const sqlDefaults = Object.fromEntries([...(lists.match(/function public\.notification_default_channel[\s\S]*?\$\$;/)?.[0] ?? '')
     .matchAll(/when '(\w+)'\s+then '(\w+)'/g)].map(m => [m[1], m[2]]))
   const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]))
   if (!Object.keys(tsDefaults).length || sorted(tsDefaults) !== sorted(sqlDefaults)) problems.push(`the defaults differ: ${sorted(tsDefaults)} vs ${sorted(sqlDefaults)}`)
   const kinds = s => (s ?? '').match(/'(\w+)'/g)?.map(x => x.slice(1, -1)).sort().join(',')
   const tsKinds = kinds(ts.match(/export type NoticeKind =([\s\S]*?)\nexport /)?.[1])
-  const checkKinds = kinds(sql.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
-  const prefKinds = kinds(sql.match(/notification_prefs_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
-  const shapeKinds = kinds([...(sql.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
+  const checkKinds = kinds(lists.match(/notifications_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
+  const prefKinds = kinds(lists.match(/notification_prefs_kind_check check \(kind in \(([^)]*)\)\)/)?.[1])
+  const shapeKinds = kinds([...(lists.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
   const fixed = [...ts.matchAll(/\{ kind: '(\w+)', [^\n]*fixed: true \}/g)].map(m => m[1])
   const choosable = tsKinds?.split(',').filter(k => !fixed.includes(k)).join(',')
   if (!tsKinds || checkKinds !== tsKinds || prefKinds !== choosable || shapeKinds !== tsKinds) {
-    problems.push(`the kinds differ: NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
+    problems.push(`the kinds differ (registry vs ${newest}): NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
   }
   const media = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
   for (const k of media) {
-    if (!new RegExp(`when '${k}'\\s+then link_kind = 'media_title_event'`).test(sql)) problems.push(`${k} does not link a title event`)
+    if (!new RegExp(`when '${k}'\\s+then link_kind = 'media_title_event'`).test(sql) || !new RegExp(`when '${k}'\\s+then link_kind = 'media_title_event'`).test(lists)) {
+      problems.push(`${k} does not link a title event`)
+    }
     if (!new RegExp(`\\{ kind: '${k}', [^\\n]*group: 'media'`).test(ts)) problems.push(`${k} is not in the registry's media group`)
   }
-  const linkKinds = kinds(sql.match(/notifications_link_kind_check check \(link_kind in \(([^)]*)\)\)/)?.[1])
+  const linkKinds = kinds(lists.match(/notifications_link_kind_check check \(link_kind in \(([^)]*)\)\)/)?.[1])
   const apiLinks = kinds(readFileSync(join(root, 'src/features/notifications/api/notificationsApi.ts'), 'utf8').match(/export type NoticeLinkKind = ([^\n]*)/)?.[1])
   if (linkKinds !== apiLinks) problems.push(`the link kinds differ: SQL ${linkKinds}, notificationsApi ${apiLinks}`)
   // TMDB joins the sign-in services: every allow-list in 218 and the registry's names list the same services.
