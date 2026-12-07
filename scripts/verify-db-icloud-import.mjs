@@ -5,7 +5,8 @@
 // notification chain verify-db-icloud-import-notices stands on (its seeds layered on this chain, 212, 214, 217, 218) and 221 twice,
 // and scripts/db-tests/icloud-import/scenarios.sql: the server-only tables closed to the browser, the exact address
 // guard, a one-off read in (new, past at import, moved, renamed, deleted — future and past), the field-by-field newer
-// side, a span over several days, an edit queued with its fields (never an area copy), the guards, the invitee Send,
+// side, a span over several days, an edit queued with its fields (never an area copy), the guards, the invitee Send
+// (for exactly the change shown: the marks' waiting row and p_seen; a Send never parked by the drain),
 // a delete and its Undo (only through Undo), held deletes, a repeating object asked, accepted and declined, its
 // EXDATEs and overrides, the missed rule and the marks.
 // Static checks first: one transaction, the walls (REVOKE, owner lock, no browser policy, search_path ''), and each
@@ -98,6 +99,20 @@ const fnOf = (text, name) => text.match(new RegExp(`create or replace function p
   for (const file of aiDirs.flatMap(walk)) {
     if (/icloud_import_/.test(readFileSync(file, 'utf8'))) problems.push(`${file.slice(root.length + 1)} names an icloud_import table`)
   }
+  // Review fixes (07.12.2026). D1: an event is over at import by its end instant against now(), never by its day.
+  const make = fnOf(src, 'icloud_import_make_item')
+  if (!/if v_end_at <= now\(\) then/.test(make) || /<\s*p_today/.test(make)) problems.push('icloud_import_make_item decides D1 by the day, not by the end instant against now()')
+  // IT021's words are neutral (a read-only calendar need not be a share).
+  if (/shared read-only/i.test(sql) || (sql.match(/'This calendar is read-only: change it on the iPhone' using errcode = 'IT021'/g) ?? []).length !== 3) {
+    problems.push("IT021 must say 'This calendar is read-only: change it on the iPhone' in its three guards")
+  }
+  // D11: the Send names the change shown (p_seen → 'changed', nothing set), and the marks name the row waiting.
+  const confirm = fnOf(src, 'app_icloud_import_confirm')
+  if (!/p_seen timestamptz default null/.test(confirm) || !/if p_seen is not null and p_seen is distinct from o\.requested_at then return 'changed'; end if;/.test(confirm)) {
+    problems.push("app_icloud_import_confirm doesn't answer 'changed' for a Send whose p_seen is no longer the row waiting")
+  }
+  if (!/waiting_entity text, waiting_id uuid, waiting_requested_at timestamptz\)/.test(marks)) problems.push("app_icloud_import_marks doesn't name the row waiting for a Send")
+  if (!/create trigger trg_icloud_import_send_due\s+before update on public\.icloud_outbox/.test(sql)) problems.push('a confirmed row can be parked by the drain (trg_icloud_import_send_due)')
   if (problems.length) fail(`migration 220 has ${problems.join('; ')}`)
 }
 

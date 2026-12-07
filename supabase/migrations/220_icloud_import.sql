@@ -28,22 +28,25 @@
 --      place, alerts, url, show_as, travel, zone, except, delete, restore); invitees_ok_at — the owner's "Send"
 --      for an event with invitees (D11: set only by app_icloud_import_confirm, for the change waiting then; any
 --      later change needs a new one); held_at / held_released — deletes held by the 20-an-hour guard and released.
+--      A row whose Send names its stored change is never parked by the drain's 7-day wait (trg_icloud_import_send_due).
 --   D. The queue triggers (193's and 175's bodies + one line each): an iPhone event's change goes to the import
 --      queue with its fields — never to an area calendar ("Lasci · …"), never under app.icloud_readback. A delete
 --      queues 'delete'; Undo of a delete (only through app_restore_rows or app_undo_steps, read from the call stack)
 --      queues 'restore' while the object is kept; a tick, a category, labels are the app's own (D7) and queue nothing.
---   E. Guards for every writer: an event of a read-only shared calendar can't be changed or deleted (IT021); a
+--   E. Guards for every writer: an event of a read-only calendar (shared or not) can't be changed or deleted (IT021); a
 --      repeat's time, zone and rule are the iPhone's (IT022); an iPhone event never becomes a Google Task (IT023);
 --      its slot never goes while its item stays (IT024).
 --   F. apply_icloud_import: one change read from iCloud (a one-off new / changed / deleted / moved between
 --      calendars; a repeating object seen; Accept / Decline / Ask again; an accepted series changed), checked
 --      where it enters, scoped to the account and the calendar, applied field by field — the newer side wins, a
---      delete beats an edit (D3) — and never queued back. A past event at the first import arrives done (D1); an
+--      delete beats an edit (D3) — and never queued back. An event already over at import (its end instant, not
+--      its day) arrives done (D1); an
 --      event deleted on the iPhone deletes a future item (audited: Activity shows it, with its title and day — D3)
 --      and lets a past one go (it stays, as the record it is).
 --   G. What the browser may call: app_icloud_import_marks() (which items are iPhone events, their calendar's name,
---      colour, read-only / shared / hidden marks and invitee count — never an address) and
---      app_icloud_import_confirm() (the D11 Send / Don't send for the change waiting). Everything else is the
+--      colour, read-only / shared / hidden marks, invitee count and the queue row waiting for a Send — never an
+--      address) and app_icloud_import_confirm() (the D11 Send / Don't send for exactly the change shown: p_seen).
+--      Everything else is the
 --      service role's.
 --   H. D5: an iPhone event's day that passed unticked closes as missed (156's rule), in the hourly job and the
 --      app's call; deleted objects' copies go after 30 days.
@@ -808,7 +811,7 @@ begin
                                new.place, new.alerts, new.url, new.travel_minutes, new.time_zone)
                               is distinct from (old.title, old.date, old.start_time, old.duration_minutes, old.end_date, old.busy, old.show_as,
                                                 old.place, old.alerts, old.url, old.travel_minutes, old.time_zone)) then
-    raise exception 'This calendar is shared read-only: change it on the iPhone' using errcode = 'IT021';
+    raise exception 'This calendar is read-only: change it on the iPhone' using errcode = 'IT021';
   end if;
   if tg_op = 'DELETE' and m.entity = 'slot' and old.task_id is not null
      and exists (select 1 from public.tasks t where t.id = old.task_id) then
@@ -841,7 +844,7 @@ begin
   end if;
   if public.icloud_import_read_only(m.calendar_id) and m.entity = 'slot'
      and (new.title, new.description) is distinct from (old.title, old.description) then
-    raise exception 'This calendar is shared read-only: change it on the iPhone' using errcode = 'IT021';
+    raise exception 'This calendar is read-only: change it on the iPhone' using errcode = 'IT021';
   end if;
   return new;
 end;
@@ -869,7 +872,7 @@ begin
   if public.icloud_import_read_only(m.calendar_id)
      and (tg_op = 'DELETE' or (new.title, new.notes, new.busy, new.show_as, new.place, new.alerts, new.url, new.travel_minutes, new.except_dates)
                               is distinct from (old.title, old.notes, old.busy, old.show_as, old.place, old.alerts, old.url, old.travel_minutes, old.except_dates)) then
-    raise exception 'This calendar is shared read-only: change it on the iPhone' using errcode = 'IT021';
+    raise exception 'This calendar is read-only: change it on the iPhone' using errcode = 'IT021';
   end if;
   if tg_op = 'DELETE' then return old; end if;
   if (new.start_time, new.end_time, new.time_zone, new.days_of_week, new.repeat_kind, new.repeat_interval, new.repeat_unit,
@@ -995,7 +998,11 @@ $$;
 revoke all on function public.icloud_import_last_day(public.time_blocks) from public, anon, authenticated;
 
 -- A one-off iPhone event becomes an item (D5: a task and its slot), in its calendar's category (D6), never a Google
--- Task. One whose last day has passed arrives done at its end (D1: it happened — never overdue, never missed).
+-- Task. One already over when it is imported arrives done at its end (D1: it happened — never overdue, never missed).
+-- "Over" is its end instant against now(), never its day (owner-critic, 07.12.2026: an hour that ended this morning
+-- is done, not open until the day rules call it missed): a timed event ends at its start in its own zone + its
+-- minutes; an all-day one at the midnight after its last Oslo day. completed_at is that end — for an all-day one the
+-- last second of its last day, so "closed on a day" (tasks.completed_at) counts that day.
 create or replace function public.icloud_import_make_item(p_user uuid, p_category text, f jsonb, p_today date,
                                                           out task_id uuid, out slot_id uuid)
 language plpgsql
@@ -1003,19 +1010,18 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_all  boolean := (f ->> 'allDay')::boolean;
-  v_date date := (f ->> 'date')::date;
-  v_time time := (f ->> 'time')::time;
-  v_min  integer := (f ->> 'minutes')::integer;
-  v_end  date := (f ->> 'endDate')::date;
-  v_last date;
-  v_done timestamptz;
+  v_all    boolean := (f ->> 'allDay')::boolean;
+  v_date   date := (f ->> 'date')::date;
+  v_time   time := (f ->> 'time')::time;
+  v_min    integer := (f ->> 'minutes')::integer;
+  v_end    date := (f ->> 'endDate')::date;
+  v_end_at timestamptz;
+  v_done   timestamptz;
 begin
-  v_last := case when v_all then coalesce(v_end, v_date)
-                 else v_date + ((extract(hour from v_time)::integer * 60 + extract(minute from v_time)::integer + v_min - 1) / 1440) end;
-  if v_last < p_today then
-    v_done := case when v_all then ((v_last + 1)::timestamp at time zone 'Europe/Oslo') - interval '1 second'
+  v_end_at := case when v_all then (coalesce(v_end, v_date) + 1)::timestamp at time zone 'Europe/Oslo'
                    else ((v_date + v_time) at time zone (f ->> 'timeZone')) + make_interval(mins => v_min) end;
+  if v_end_at <= now() then
+    v_done := case when v_all then v_end_at - interval '1 second' else v_end_at end;
   end if;
   insert into public.tasks (user_id, title, description, domain, section, status, priority, due_date, due_time,
                            source_type, google_target, google_sync_enabled, completed_at)
@@ -1526,28 +1532,42 @@ grant execute on function public.apply_icloud_import(uuid, uuid, jsonb, text) to
 -- Which rows are iPhone events (linked), for the marks on every list (useImportMarks): the calendar's name and colour,
 -- read-only and shared (D10), hidden (D8: its calendar un-ticked — the browser leaves it out of its views; nothing is
 -- deleted), the invitee count and whether the owner's Send waits (D11). Never an address, a UID or a version.
+-- D11 names the change waiting (guardian review, 07.12.2026: Send must confirm exactly what was shown): for a mark
+-- whose Send waits, the queue row waiting — its entity and id (for a series that may be one of its day slots, not the
+-- plan) and its requested_at, which the Send hands back as p_seen. The oldest waits first; the next shows once it is
+-- answered. Null when nothing waits.
+drop function if exists public.app_icloud_import_marks();
 create or replace function public.app_icloud_import_marks()
 returns table (entity text, entity_id uuid, task_id uuid, calendar_name text, calendar_color text, read_only boolean,
-               calendar_id uuid, shared boolean, hidden boolean, invitees integer, confirm_needed boolean)
+               calendar_id uuid, shared boolean, hidden boolean, invitees integer, confirm_needed boolean,
+               waiting_entity text, waiting_id uuid, waiting_requested_at timestamptz)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
   select m.entity, m.entity_id, m.task_id, c.name, c.color, c.read_only, c.id, c.shared, not c.picked, m.invitees,
-         m.invitees > 0 and exists (
-           select 1 from public.icloud_outbox o
-            where o.user_id = m.user_id and o.import_fields is not null and o.invitees_ok_at is distinct from o.requested_at
-              and ((o.entity = m.entity and o.entity_id = m.entity_id)
-                   or (m.entity = 'plan' and o.entity = 'slot'
-                       and exists (select 1 from public.time_blocks b where b.id = o.entity_id and b.user_id = m.user_id
-                                     and b.schedule_block_id = m.entity_id))))
+         w.entity is not null, w.entity, w.entity_id, w.requested_at
     from public.icloud_import_events m
     join public.icloud_import_calendars c on c.id = m.calendar_id and c.user_id = m.user_id
+    left join lateral (
+      select o.entity, o.entity_id, o.requested_at from public.icloud_outbox o
+       where m.invitees > 0 and o.user_id = m.user_id and o.import_fields is not null
+         and o.invitees_ok_at is distinct from o.requested_at
+         and ((o.entity = m.entity and o.entity_id = m.entity_id)
+              -- A day of a series: a slot of its plan, or a day the app split off (icloud_import_days).
+              or (m.entity = 'plan' and o.entity = 'slot'
+                  and (exists (select 1 from public.time_blocks b where b.id = o.entity_id and b.user_id = m.user_id
+                                 and b.schedule_block_id = m.entity_id)
+                       or exists (select 1 from public.icloud_import_days d where d.user_id = m.user_id
+                                    and d.event_id = m.id and d.slot_id = o.entity_id))))
+       order by o.requested_at, o.id
+       limit 1
+    ) w on true
    where m.user_id = (select auth.uid()) and (select public.is_app_user())
      and (m.state = 'linked'
           -- Undo of a deleted event, waiting to be put back: its item is in the app again, and an invited one needs its
-          -- Send (guardian review, 07.12.2026).
+          -- Send (guardian review, 07.12.2026) — asked at Undo time from this mark, never a silent 7-day wait.
           or (m.state = 'deleted' and exists (select 1 from public.icloud_outbox o
                                                where o.user_id = m.user_id and o.entity = m.entity and o.entity_id = m.entity_id
                                                  and o.import_fields @> array['restore'])))
@@ -1561,7 +1581,13 @@ grant execute on function public.app_icloud_import_marks() to authenticated;
 -- for the change waiting now. Send = this change may go (only while nothing newer is queued: invitees_ok_at =
 -- requested_at); Don't send = it is dropped, and the event is read again as the iPhone has it (refresh). Only the
 -- caller's own queue row of an event with invitees; nothing else is ever written by this.
-create or replace function public.app_icloud_import_confirm(p_entity text, p_id uuid, p_send boolean)
+-- p_seen (guardian review, 07.12.2026): the waiting row's requested_at the owner was shown (the marks'
+-- waiting_requested_at). When the row has moved on since — a newer change merged into it — the answer is 'changed' and
+-- nothing is set: a Send (or Don't send) never covers a change the owner did not see. Null = the old 3-argument call
+-- (answers for the change waiting now), kept until the item screen passes p_seen.
+drop function if exists public.app_icloud_import_confirm(text, uuid, boolean);
+create or replace function public.app_icloud_import_confirm(p_entity text, p_id uuid, p_send boolean,
+                                                            p_seen timestamptz default null)
 returns text
 language plpgsql
 security definer
@@ -1582,6 +1608,7 @@ begin
   select * into o from public.icloud_outbox x
    where x.user_id = v_user and x.entity = p_entity and x.entity_id = p_id and x.import_fields is not null for update;
   if not found then return 'nothing'; end if;
+  if p_seen is not null and p_seen is distinct from o.requested_at then return 'changed'; end if;
   select * into m from public.icloud_import_events e
    where e.user_id = v_user and e.entity = p_entity and e.entity_id = p_id
      and (e.state = 'linked' or (e.state = 'deleted' and o.import_fields @> array['restore']));
@@ -1610,8 +1637,35 @@ begin
   return 'dropped';
 end;
 $$;
-revoke all on function public.app_icloud_import_confirm(text, uuid, boolean) from public, anon;
-grant execute on function public.app_icloud_import_confirm(text, uuid, boolean) to authenticated;
+revoke all on function public.app_icloud_import_confirm(text, uuid, boolean, timestamptz) from public, anon;
+grant execute on function public.app_icloud_import_confirm(text, uuid, boolean, timestamptz) to authenticated;
+
+-- A Send is never buried (owner-critic, 07.12.2026: Undo of an invited event must not wait 7 days silently). The drain
+-- parks a row waiting for D11's Send 7 days ahead (next_try_at, "Waiting for your Send"); when the Send lands while a
+-- drain that read the row before it is still running, that drain's park would come after the Send and hold a confirmed
+-- change for a week. A row whose Send names exactly its stored change (invitees_ok_at = requested_at) is never parked:
+-- it stays due, so the next drain sends it. Only the park is undone — a failed try (attempts moves on) keeps its retry
+-- time, and the drain still checks the Send itself before every write.
+create or replace function public.icloud_import_send_due()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.import_fields is not null and new.held_at is null and new.invitees_ok_at is not null
+     and new.invitees_ok_at = new.requested_at and new.attempts = old.attempts
+     and (new.last_error = 'Waiting for your Send' or new.next_try_at > now() + interval '2 days') then
+    new.next_try_at := now();
+    new.last_error := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.icloud_import_send_due() from public, anon, authenticated;
+drop trigger if exists trg_icloud_import_send_due on public.icloud_outbox;
+create trigger trg_icloud_import_send_due
+  before update on public.icloud_outbox
+  for each row execute function public.icloud_import_send_due();
 
 -- The guard on deletes the app sends (icloud-calendar holds the rest: held_at): 20 an hour and 60 an Oslo day
 -- (guardian review, 07.12.2026: a stolen session must not delete 19 an hour for ever). Room left now. A row put back by
@@ -2327,13 +2381,13 @@ begin
   foreach f in array array['public.apply_icloud_import(uuid, uuid, jsonb, text)', 'public.icloud_import_release_held(uuid, boolean)',
                            'public.icloud_import_delete_room(uuid)', 'public.icloud_import_enqueue(uuid, text, uuid, text[])',
                            'public.icloud_import_make_item(uuid, text, jsonb, date)', 'public.icloud_import_put_back(uuid, text, uuid)',
-                           'public.icloud_import_series_days(uuid, uuid, uuid, jsonb, date)'] loop
+                           'public.icloud_import_series_days(uuid, uuid, uuid, jsonb, date)', 'public.icloud_import_send_due()'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
       raise exception 'Migration 220 assertion failed: the browser can call %', f;
     end if;
   end loop;
   if has_function_privilege('anon', 'public.app_icloud_import_marks()', 'execute')
-     or has_function_privilege('anon', 'public.app_icloud_import_confirm(text, uuid, boolean)', 'execute') then
+     or has_function_privilege('anon', 'public.app_icloud_import_confirm(text, uuid, boolean, timestamptz)', 'execute') then
     raise exception 'Migration 220 assertion failed: a signed-out caller can call the import RPCs';
   end if;
 end $$;
