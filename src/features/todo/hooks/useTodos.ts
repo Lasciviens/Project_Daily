@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { doneMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
 import { changeStatusWithEffects, sendWatchesSoon, type StatusChange } from './taskEffects'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,7 +28,7 @@ import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { rowsOf, type RowOverrides } from '../../../shared/utils/deletedRows'
 import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
-import { dayTasks, openOnDay, sectionForDay } from '../taskRules'
+import { dayTasks, sectionForDay } from '../taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { applyTaskPatch, taskUpdateMessage } from '../taskWrites'
 import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
@@ -82,17 +82,6 @@ export function useDayTasks(day: string) {
   return { ...split, repeatDays, section: sectionForDay(day, today), isLoading: query.isLoading, isFetching: query.isFetching, ready: query.data !== undefined, isError: query.isError && query.data === undefined, refetch: query.refetch }
 }
 
-/**
- * Open tasks on a day, as the week strips count them: today's from the day
- * list (its overdue and undated Today rows count, as the day pane shows), any
- * other day's from `tasks` (due that day).
- */
-export function useOpenOnDay(tasks: readonly Task[]): (day: string) => number {
-  const today = todayStr()
-  const todayOpen = useDayTasks(today).counts.open
-  return useCallback((day: string) => (day === today ? todayOpen : openOnDay(tasks, day, today)), [tasks, today, todayOpen])
-}
-
 export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
   const startStr = format(weekStart, 'yyyy-MM-dd')
   const endStr   = format(weekEnd,   'yyyy-MM-dd')
@@ -102,13 +91,14 @@ export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
   })
 }
 
-export function useTasksByMonth(monthStart: Date, monthEnd: Date) {
-  const startStr = format(monthStart, 'yyyy-MM-dd')
-  const endStr   = format(monthEnd,   'yyyy-MM-dd')
-  return useQuery({
-    queryKey: qk.tasks.month(startStr, endStr),
-    queryFn: () => fetchTasksByMonth(startStr, endStr),
-  })
+/** Shared options (Personal → Month prefetches its neighbouring months with them). yyyy-MM-dd, both in. */
+export const tasksByMonthQuery = (startStr: string, endStr: string) => queryOptions({
+  queryKey: qk.tasks.month(startStr, endStr),
+  queryFn: () => fetchTasksByMonth(startStr, endStr),
+})
+
+export function useTasksByMonth(monthStart: Date, monthEnd: Date, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...tasksByMonthQuery(format(monthStart, 'yyyy-MM-dd'), format(monthEnd, 'yyyy-MM-dd')), enabled })
 }
 
 // Best-effort: drain whatever migration 071's DB triggers just enqueued so a

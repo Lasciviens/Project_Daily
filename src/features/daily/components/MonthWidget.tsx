@@ -5,20 +5,18 @@ import {
   addMonths, subMonths, isSameMonth, isToday, isSameDay,
 } from 'date-fns'
 import { formatMonthYear, formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { useDayTasks, useTasksByMonth } from '../../todo/hooks/useTodos'
-import { closedOn, countTasks, isOpenTask, onDay } from '../../todo/taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { DateNav } from '../../../shared/components/DateNav'
 import { Button, Card, Checkbox, KeepRoom, TonePill, Truncate, cx } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
-import { useRepeatDays } from '../hooks/useSchedule'
+import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
+import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { useMonthKinds } from '../hooks/useMonthKinds'
-import { useMonthLines } from '../hooks/useMonthLines'
+import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
-  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayCounts, dayTexts, monthLineRoom, onTasksLine, shownSlots, type MonthKind, type MonthSlotLine,
+  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayCounts, dayTexts, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
 } from '../monthLines'
-import type { Task } from '../../todo/types'
 import { monthRoomKey } from '../dailyBoards'
 
 interface Props {
@@ -54,10 +52,10 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
   const fromStr    = format(monthStart, 'yyyy-MM-dd')
   const toStr      = format(monthEnd, 'yyyy-MM-dd')
 
-  const tasksQ = useTasksByMonth(monthStart, monthEnd)
-  const tasks = tasksQ.data ?? []
   const { hidden, toggle } = useMonthKinds()
+  const tasksQ = useTasksByMonth(monthStart, monthEnd, { enabled: !hidden.includes('tasks') })
   const lines = useMonthLines(fromStr, toStr, hidden)
+  const neighbour = (d: Date) => ({ from: format(startOfMonth(d), 'yyyy-MM-dd'), to: format(endOfMonth(d), 'yyyy-MM-dd') })
 
   const days: Date[] = []
   let d = calStart
@@ -66,53 +64,53 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
     d = addDays(d, 1)
   }
 
-  // The day's task line counts as the day's list does (taskRules): open on the
-  // day — today's from the day list, with its overdue and undated Today rows —
-  // plus the repeat days still to do; done = closed as done on that day; missed =
-  // closed as missed that day (156) plus the past repeat days with no task of
-  // their own; cancelled = cancelled that day (not missed). Past days are a record.
-  // While Training is shown, training sessions and their repeats are its line's, not Tasks' (each counts once).
-  const today = todayStr()
-  const todayList = useDayTasks(today)
+  // The Tasks line counts only tasks with a time on the day (owner, 07.12.2026: "Every task without a time" stays
+  // off the calendar — an anytime task is the Day plan's ANYTIME row only): open = timed tasks still to do there
+  // plus the repeat days with a time still to do; done = done there; missed = a repeat's day that passed unticked
+  // (156) — its task, or the day with no task; cancelled = cancelled that day. An overdue task is today's ANYTIME
+  // row, so it counts on no day (it was counted on its old day and again today). One rule with the week strip
+  // (useCalendarTasks → monthLines.timedTasksByDay). While Training is shown, training sessions and their repeats are
+  // its line's, not Tasks' (each counts once).
   const trainingShown = !hidden.includes('training')
-  const repeats = useRepeatDays(tasks, { withoutTraining: trainingShown })
-  const counted = (list: readonly Task[]) => list.filter(t => onTasksLine(t, trainingShown))
-  function taskFacts(dateStr: string) {
-    const list = counted(dateStr === today ? [...todayList.open, ...todayList.done, ...todayList.cancelled] : tasks.filter(t => onDay(t, dateStr, today)))
-    const counts = countTasks(list, dateStr, today)
-    // Missed (156: closed as missed on its own day) is one of countTasks' cancelled.
-    const missedTasks = list.filter(t => t.closed_reason === 'missed' && closedOn(t, dateStr)).length
-    return {
-      open: counts.open + repeats.toDoOn(dateStr), done: counts.done,
-      missed: missedTasks + repeats.missedOn(dateStr), cancelled: counts.cancelled - missedTasks,
-    }
-  }
+  const calendar = useCalendarTasks(fromStr, toStr, tasksQ.data, { withoutTraining: trainingShown, enabled: !hidden.includes('tasks') })
 
-  const openCount = counted(tasks).filter(isOpenTask).length + repeats.toDoBetween(fromStr, toStr)
-  const failed = [...(tasksQ.isError ? ['tasks' as const] : []), ...lines.failed]
+  const failed = [...(!hidden.includes('tasks') && (tasksQ.isError || calendar.failed) ? ['tasks' as const] : []), ...lines.failed]
+  // Each kind's line shows as its reads land — under the kinds above it that have landed, never above them (a day's
+  // lines are one order: landedKinds), so no line is pushed down by a later one.
+  const landed = landedKinds({ tasks: (!!tasksQ.data || tasksQ.isError) && calendar.answered, ...lines.answered }, hidden)
+  const allLanded = landed.length === MONTH_KINDS.length - hidden.length
+  useNeighbourMonths(neighbour(subMonths(viewDate, 1)), neighbour(addMonths(viewDate, 1)), hidden, allLanded)
+
+  // A failed read is never an answer (THEME §5): no task line, the header names it.
+  const tasksLanded = landed.includes('tasks') && !failed.includes('tasks')
+  const monthDays = days.filter(day => isSameMonth(day, viewDate)).map(day => format(day, 'yyyy-MM-dd'))
+  const openCount = tasksLanded ? monthDays.reduce((n, day) => n + calendar.countsOn(day).open, 0) : 0
 
   // Lines where they fit (a grid of 34rem: a day about 4.6rem wide), never on a phone — sideways, its
   // lines made the month several screens tall. Measured before the first paint, so nothing jumps.
   const phone = useBreakpoint() === 'phone'
   const { ref: gridRef, width: gridWidth } = useElementWidthRem()
   const withLines = !phone && (gridWidth ?? 0) >= 34
-  const linesReady = lines.ready && (hidden.includes('tasks') || (!tasksQ.isLoading && !todayList.isLoading))
-  const slotsOf = (day: Date) => {
-    const dateStr = format(day, 'yyyy-MM-dd')
-    const facts = { tasks: taskFacts(dateStr), ...lines.factsOf(dateStr) }
-    return shownSlots(dayTexts(facts), hidden, dayCounts(facts))
+  const slotsOf = (dateStr: string) => {
+    const facts = { tasks: tasksLanded ? calendar.countsOn(dateStr) : undefined, ...lines.factsOf(dateStr) }
+    // A kind not landed yet (or hidden) has no slot yet.
+    return shownSlots(dayTexts(facts), MONTH_KINDS.filter(k => !landed.includes(k)), dayCounts(facts))
   }
-  const monthSlots = new Map(days.filter(day => isSameMonth(day, viewDate)).map(day => [format(day, 'yyyy-MM-dd'), slotsOf(day)]))
-  // Each day keeps room for the most lines any day of the month has (3 before the reads answer), so the month fits
-  // one screen; a phone's counts take one row, two on a narrow grid with more than three kinds shown.
+  const monthSlots = new Map(monthDays.map(day => [day, slotsOf(day)]))
+  // Each day keeps room for the most lines any day of the month has, so the month fits one screen; while lines are
+  // still coming, the room the month took last time on this device (3 at first). A phone's counts take one row, two
+  // on a narrow grid with more than three kinds shown.
   // About how many 12px characters a day's line holds: a day is a seventh of the grid less the 0.25rem gaps, its
   // padding (0.75rem) and the dot (0.625rem); a character is about 0.41rem. A longer line wraps once.
   const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.375) / 0.41)
-  const lineRoom = Math.min(monthLineRoom([...monthSlots.values()], linesReady, charsPerLine), 2 * (MONTH_KINDS.length - hidden.length))
+  const maxRoom = 2 * (MONTH_KINDS.length - hidden.length)
+  const roomSoFar = Math.min(monthLineRoom([...monthSlots.values()], true, charsPerLine), maxRoom)
+  const before = useRememberedCount(`${monthRoomKey(phone)}:lines`, roomSoFar, allLanded && withLines && !failed.length, 3)
+  const lineRoom = allLanded ? roomSoFar : Math.min(monthLineRoom([...monthSlots.values()], false, charsPerLine, before), maxRoom)
   const countRows = (gridWidth ?? 0) < 30 && MONTH_KINDS.length - hidden.length > 3 ? 2 : 1
 
   return (
-    <KeepRoom ids={monthRoomKey(phone)} loading={!linesReady} remember={!failed.length}>
+    <KeepRoom ids={monthRoomKey(phone)} loading={!allLanded} remember={!failed.length}>
     <Card>
       {/* One line at every width: under 23rem of card (a 402px phone) the month is cut to three letters
           ("Dec 2026"), the gaps tighten and the right side never shrinks. */}
@@ -133,7 +131,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
               <Truncate className="min-w-0" fullText={`Couldn't load: ${failed.map(k => MONTH_KIND[k].label).join(', ')}`}>
                 Couldn&apos;t load: {failed.map(k => MONTH_KIND[k].label).join(', ')}
               </Truncate>
-              <Button size="sm" variant="ghost" tip="Retry — read the month again" onClick={() => { lines.retry(); if (tasksQ.isError) void tasksQ.refetch() }}>Retry</Button>
+              <Button size="sm" variant="ghost" tip="Retry — read the month again" onClick={() => { lines.retry(); if (tasksQ.isError) void tasksQ.refetch(); if (calendar.failed) void calendar.refetch() }}>Retry</Button>
             </span>
           ) : openCount > 0 && <TonePill tone="accent">{openCount} open</TonePill>}
         </div>
@@ -186,9 +184,9 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
                 )}>
                   {format(day, 'd')}
                 </span>
-                {inMonth && (withLines
-                  ? <DayLines slots={slots} room={lineRoom} ready={linesReady} />
-                  : <DayCounts slots={slots} rows={countRows} ready={linesReady} />)}
+                {inMonth && hidden.length < MONTH_KINDS.length && (withLines
+                  ? <DayLines slots={slots} room={lineRoom} />
+                  : <DayCounts slots={slots} rows={countRows} />)}
               </button>
             )
           })}
@@ -211,12 +209,12 @@ function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onTogg
 }
 
 /** A phone or a narrow grid (owner, 25.11.2026: "tiny counts" instead of dots): each kind's number for the day in its
- *  own tint, in the kinds' order; the room for `rows` rows is kept and the numbers show once every read answered. */
-function DayCounts({ slots, rows, ready }: { slots: readonly MonthSlotLine[]; rows: 1 | 2; ready: boolean }) {
-  if (!slots.length) return null
+ *  own tint, in the kinds' order; the room for `rows` rows is kept and each number shows once its kind has landed
+ *  (`slots`: the kinds landed so far — landedKinds). */
+function DayCounts({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
   return (
     <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center gap-x-1 text-micro font-semibold leading-3 tabular-nums', rows === 2 ? 'h-6' : 'h-3')}>
-      {ready && slots.filter(s => s.count > 0).map(s => (
+      {slots.filter(s => s.count > 0).map(s => (
         <span key={s.kind} data-tint={MONTH_KIND[s.kind].tint} className="tint-ink">{s.count}</span>
       ))}
     </span>
@@ -224,13 +222,13 @@ function DayCounts({ slots, rows, ready }: { slots: readonly MonthSlotLine[]; ro
 }
 
 /** A wide grid: the day's lines, one per kind with something, in the kinds' order, 12px. Every day keeps `room`
- *  lines (1rem each: the most any day of the month has) and the lines show once every shown kind has answered
- *  (`ready`), so no line moves down when a later read lands. */
-function DayLines({ slots, room, ready }: { slots: readonly MonthSlotLine[]; room: number; ready: boolean }) {
-  if (!slots.length || room <= 0) return null
+ *  lines (1rem each: the most any day of the month has) and each line shows once its kind has landed (`slots`: the
+ *  kinds landed so far, top down — landedKinds), so no line moves down when a later read lands. */
+function DayLines({ slots, room }: { slots: readonly MonthSlotLine[]; room: number }) {
+  if (room <= 0) return null
   return (
     <span aria-hidden className="mt-0.5 flex min-w-0 flex-col text-left text-meta text-fg-2" style={{ minHeight: `${room}rem` }}>
-      {ready && slots.filter(s => s.text).map(s => (
+      {slots.filter(s => s.text).map(s => (
         <span key={s.kind} className="flex min-h-4 min-w-0 items-start gap-1 leading-4">
           <span data-tint={MONTH_KIND[s.kind].tint} className="tint-dot mt-[0.3125rem] h-1.5 w-1.5 shrink-0 rounded-full" />
           <Truncate lines={2} className="min-w-0">{s.text}</Truncate>

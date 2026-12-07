@@ -102,11 +102,62 @@ console.log('The phone\'s counts and the room a day keeps')
   const day = (n) => M.shownSlots(M.dayTexts({ tasks: { open: n >= 1 ? 1 : 0, done: 0 }, plans: n >= 2 ? { slots: 1 } : undefined, media: n >= 3 ? { films: 1, episodes: 0 } : undefined }), [])
   eq(M.monthLineRoom([day(0), day(2), day(1)], true), 2, 'a day keeps room for the most lines any day of the month has')
   eq(M.monthLineRoom([day(3)], false), 3, '…3 lines until every read answered')
+  eq(M.monthLineRoom([day(1)], false, Infinity, 2), 2, '…while reads are coming: the room the month took last time on this device')
+  eq(M.monthLineRoom([day(3)], false, Infinity, 2), 3, '…or more, once the lines already shown need it (never cut)')
   eq(M.monthLineRoom([day(0)], true), 0, 'an empty month keeps no line room')
   const long = [{ kind: 'tasks', text: '1 done · 2 missed · 1 cancelled', count: 4 }, { kind: 'plans', text: '1 plan', count: 1 }]
   eq([M.lineRows('1 done · 2 missed · 1 cancelled', 16), M.lineRows('1 plan', 16)], [2, 1], 'a line longer than the day wraps once (1469), a short one keeps one row')
   eq(M.monthLineRoom([long], true, 16), 3, "the room counts a wrapped line's two rows")
   eq(M.monthLineRoom([long], true, 40), 2, '…and one row where the day is wide enough (1795)')
+}
+
+console.log('Each kind shows as it lands, under the ones above it')
+{
+  const all = { tasks: true, training: true, plans: true, media: true, money: true }
+  eq(M.landedKinds(all, []), ['tasks', 'training', 'plans', 'media', 'money'], 'every kind answered: every line')
+  eq(M.landedKinds({ ...all, training: false }, []), ['tasks'], 'Training still reading: Tasks shows; Plans, Media and Money wait under it (a line never lands above one shown)')
+  eq(M.landedKinds({ ...all, training: false }, ['training']), ['tasks', 'plans', 'media', 'money'], 'a hidden kind never holds the others back')
+  eq(M.landedKinds({ ...all, tasks: false }, []), [], 'the top kind still reading: nothing yet')
+}
+
+console.log('Tasks on a calendar day: only the ones with a time (owner, 07.12.2026)')
+{
+  const TODAY = '2026-12-07'
+  const t = (id, o = {}) => ({ id, status: 'open', due_date: null, due_time: null, completed_at: null, ...o })
+  const tasks = [
+    t('timed', { due_date: '2026-12-08', due_time: '08:00:00' }),
+    t('anytime', { due_date: '2026-12-07' }),                                  // Kitchen Scale: dated, no time
+    t('undated'),
+    t('overdue', { due_date: '2026-12-01' }),                                  // open, no time, before today
+    t('overdueTimed', { due_date: '2026-12-02', due_time: '16:00:00' }),     // open, timed, before today: today's ANYTIME row
+    t('doneUntimed', { due_date: '2026-12-03', status: 'done', completed_at: '2026-12-03T10:00:00+01:00' }),
+    t('doneTimed', { due_date: '2026-12-04', due_time: '09:00:00', status: 'done', completed_at: '2026-12-05T10:00:00+01:00' }),
+    t('repeatDay', { due_date: '2026-12-09', schedule_block_id: 'gym', occurrence_date: '2026-12-09' }),
+    t('allDayRepeat', { due_date: '2026-12-09', schedule_block_id: 'chores', occurrence_date: '2026-12-09' }),
+    t('missedDay', { due_date: '2026-12-06', schedule_block_id: 'gym', occurrence_date: '2026-12-06', status: 'cancelled', closed_reason: 'missed', completed_at: '2026-12-06T23:59:59+01:00' }),
+  ]
+  const slotTask = t('slotted', { due_date: '2026-12-10' })
+  const slots = [
+    { date: '2026-12-10', start_time: '16:00:00', task: slotTask },          // Magic 16:00
+    { date: '2026-12-11', start_time: null, task: t('allDaySlot', { due_date: '2026-12-11' }) },
+    { date: '2026-12-12', start_time: '10:00:00', task: null },              // a slot with no task: the Plans line's
+    { date: '2026-12-08', start_time: '08:00:00', task: tasks[0] },          // the same task by its slot and its time: once
+  ]
+  const byDay = M.timedTasksByDay(tasks, slots, new Set(['gym']))
+  const ids = day => (byDay.get(day) ?? []).map(x => x.id)
+  eq(ids('2026-12-08'), ['timed'], 'a due time on its day counts there — once, with its slot at the same time')
+  eq(ids('2026-12-10'), ['slotted'], 'a slot with a start counts its task on the slot\'s day')
+  eq(ids('2026-12-07'), [], 'a dated task with no time (anytime) counts on no day — the Day plan\'s ANYTIME list only')
+  ok(![...byDay.values()].flat().some(x => ['anytime', 'undated', 'overdue', 'doneUntimed', 'allDaySlot', 'allDayRepeat'].includes(x.id)),
+    'no time, no count: undated, overdue, done without a time, a slot or a repeat with no time')
+  eq(ids('2026-12-09'), ['repeatDay'], 'a repeat\'s day with a time counts on its day (the repeat\'s time); an all-day repeat\'s does not')
+  const count = day => M.calendarTaskCounts(byDay.get(day) ?? [], day, TODAY)
+  eq(count('2026-12-08'), { open: 1, done: 0, missed: 0, cancelled: 0 }, 'open with a time: 1 open')
+  eq(count('2026-12-02'), { open: 0, done: 0, missed: 0, cancelled: 0 }, 'an overdue timed task counts neither on its old day (carried to today) nor today (no time there) — never twice')
+  eq(count('2026-12-04'), { open: 0, done: 1, missed: 0, cancelled: 0 }, 'done with a time: done on its timed day, as its row shows')
+  eq(count('2026-12-06'), { open: 0, done: 0, missed: 1, cancelled: 0 }, 'a repeat\'s day closed as missed on its day')
+  eq(M.calendarTaskCounts([t('r', { due_date: '2026-12-05', schedule_block_id: 'gym', occurrence_date: '2026-12-05' })], '2026-12-05', TODAY), { open: 0, done: 0, missed: 1, cancelled: 0 }, 'a past repeat\'s day left open is missed, never carried')
+  eq(M.calendarTaskCounts([t('c', { due_date: '2026-12-08', due_time: '08:00:00', status: 'cancelled', completed_at: '2026-12-01T10:00:00+01:00' })], '2026-12-08', TODAY), { open: 0, done: 0, missed: 0, cancelled: 0 }, 'cancelled on another day: not that day\'s record')
 }
 
 console.log('Training counts once')
@@ -141,30 +192,47 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
   const hook = src('src/features/daily/hooks/useMonthLines.ts')
   const widget = src('src/features/daily/components/MonthWidget.tsx')
-  const reads = ['useHevyWorkoutsRange(from, to', 'useStravaActivities({ from: bounds.fromISO', 'useTrainingPlansByDate(from, to)', 'useTimeBlocksRange(from, to', 'useWatchesBetween(from, to)', 'useShopItems(', 'useShopCosts(']
-  ok(reads.every(r => hook.includes(r)), 'each kind is one ranged (or shared) read in useMonthLines')
+  const reads = ["useHevyWorkoutsRange(from, to, { enabled: on('training') })", "useStravaActivities(strava, { enabled: on('training') })", "useTrainingPlansByDate(from, to, { enabled: on('training') })",
+    "usePlanContext({ enabled: on('training') })", "useTimeBlocksRange(from, to, { enabled: on('plans') })", "useWatchesBetween(from, to, { enabled: on('media') })", "useShopSpentBetween(from, to, { enabled: on('money') })"]
+  ok(reads.every(r => hook.includes(r)), 'each kind is one ranged read in useMonthLines, and a hidden kind reads nothing')
+  ok(!/useShopItems\(|useShopCosts\(|useYearReview|useMovies|useTVSeries/.test(hook), 'the month never reads a whole library or every shop row (owner, 07.12.2026: "it takes so long time to load the month why?")')
+  const watchApi = src('src/features/media/api/watchesApi.ts')
+  const ranged = watchApi.slice(watchApi.indexOf('export async function fetchWatchesInRange'))
+  ok(/from\('media_watches'\)\s*\.select\('kind, watched_at'\)\.gte\('watched_at', fromIso\)\.lte\('watched_at', toIso\)/.test(ranged) && !/metadata_json|movies\(|tv_series\(/.test(ranged),
+    "the Media line reads the month's watches (media_watches by watched_at), never the TMDB answers")
+  const shopApi = src('src/features/shop/api/shopApi.ts')
+  ok(/fetchShopItemsSpentBetween[\s\S]{0,600}\.eq\('status', 'bought'\)[\s\S]{0,300}disposed_on\.gte/.test(shopApi) && /fetchShopCostsSpentBetween[\s\S]{0,400}\.gte\('spent_on', from\)/.test(shopApi), "the Money line reads the month's bought or gone things and costs")
+  ok(/useNeighbourMonths\(neighbour\(subMonths\(viewDate, 1\)\), neighbour\(addMonths\(viewDate, 1\)\), hidden, allLanded\)/.test(widget), 'the month before and after are read once this month has landed, so the arrows switch at once')
   ok(!/days\.(map|forEach)\([^)]*use[A-Z]/.test(widget) && !/factsOf[\s\S]{0,200}useQuery/.test(hook), 'no hook is called per day')
-  ok(/useTasksByMonth\(monthStart, monthEnd\)/.test(widget) && /countTasks\(/.test(widget) && /open: counts\.open \+ repeats\.toDoOn\(dateStr\)/.test(widget), "the task line counts through taskRules over the month's one task read")
-  ok(/useRepeatDays\(tasks, \{ withoutTraining: trainingShown \}\)/.test(widget) && /onTasksLine\(t, trainingShown\)/.test(widget)
-    && /withoutTraining \? allTemplates\.filter\(t => t\.category !== 'training'\)/.test(src('src/features/daily/hooks/useSchedule.ts')),
+  const calendarHook = src('src/features/daily/hooks/useCalendarTasks.ts')
+  const strip = src('src/features/daily/components/WeekStrip.tsx')
+  ok(/useTasksByMonth\(monthStart, monthEnd, \{ enabled: !hidden\.includes\('tasks'\) \}\)/.test(widget) && /useCalendarTasks\(fromStr, toStr, tasksQ\.data, \{ withoutTraining: trainingShown/.test(widget)
+    && /useCalendarTasks\(format\(weekStart, 'yyyy-MM-dd'\), format\(weekEnd, 'yyyy-MM-dd'\), tasks\)/.test(strip) && /calendar\.countsOn\(format\(d, 'yyyy-MM-dd'\)\)\.open/.test(strip),
+    'the month and the week strip count through one rule (useCalendarTasks) over their one task read')
+  ok(/timedTasksByDay\(/.test(calendarHook) && /calendarTaskCounts\(/.test(calendarHook) && /open: c\.open \+ repeats\.toDoOn\(day\), missed: c\.missed \+ repeats\.missedOn\(day\)/.test(calendarHook),
+    'a day counts its tasks with a time plus the repeat days with a time to do, or missed')
+  ok(/t\.start_time != null && \(!withoutTraining \|\| t\.category !== 'training'\)/.test(src('src/features/daily/hooks/useSchedule.ts')), 'a repeat with no time (an all-day series) counts on no calendar day')
+  ok(/onTasksLine\(t, withoutTraining\)/.test(calendarHook) && /onTasksLine\(s\.task, withoutTraining\)/.test(calendarHook),
     'while Training is shown, its sessions and training repeats stay off the Tasks line (open, done, missed, cancelled and the header count)')
+  ok(/monthDays\.reduce\(\(n, day\) => n \+ calendar\.countsOn\(day\)\.open, 0\)/.test(widget), 'the "N open" pill follows the same rule: the open tasks with a time on the month\'s days')
   ok(!/\.status\s*===\s*'done'/.test(widget), 'no hand-written done check (taskRules.countTasks)')
   const keyHook = src('src/features/daily/hooks/useMonthKinds.ts')
   const key = /MONTH_KINDS_KEY = '([^']+)'/.exec(keyHook)?.[1]
   ok(key && src('src/security/accountState.ts').includes(`'${key}'`), `the stored choice (${key}) is cleared at sign-out`)
   ok(/<Checkbox\b/.test(widget) && /from '\.\.\/\.\.\/\.\.\/shared\/ui'/.test(widget), 'the checkboxes are the shared primitive')
   ok(!/CalendarFilter/.test(widget), "the Month card's header has no Google calendar filter (Google Calendar went, 25.11.2026)")
-  ok(/missed: missedTasks \+ repeats\.missedOn\(dateStr\), cancelled: counts\.cancelled - missedTasks/.test(widget)
-    && /t\.closed_reason === 'missed' && closedOn\(t, dateStr\)/.test(widget)
-    && /missedOn: \(day: string\) => \(day < today \? repeatDaysOn\(templates, day, asTasks\) : 0\)/.test(src('src/features/daily/hooks/useSchedule.ts')),
-    'missed = tasks closed as missed that day + past repeat days with no task; cancelled = the rest of countTasks\' cancelled')
+  ok(/missedOn: \(day: string\) => \(day < today \? repeatDaysOn\(templates, day, asTasks\) : 0\)/.test(src('src/features/daily/hooks/useSchedule.ts')),
+    'missed = repeat days closed as missed (or left open) on their day + past repeat days with no task')
   {
     const api = src('src/features/todo/api/tasksApi.ts')
     const byMonth = api.slice(api.indexOf('export async function fetchTasksByMonth'), api.indexOf('export async function fetchTasksByMonth') + 400)
     ok(!/neq\('status', 'cancelled'\)/.test(byMonth), "the month's task read keeps cancelled tasks (missed and cancelled are counted; a closed repeat day is not counted twice)")
   }
   ok(/workouts\.isError \|\| activities\.isError \|\| plans\.isError/.test(hook), 'a failed Strava read names Training as not loaded')
-  ok(/const lineRoom = Math\.min\(monthLineRoom\(\[\.\.\.monthSlots\.values\(\)\], linesReady, charsPerLine\)/.test(widget) && /<Truncate lines=\{2\}/.test(widget) && /!inMonth && 'self-start'/.test(widget), 'each day keeps the month\'s most lines; a day of another month is its number only')
+  ok(/const lineRoom = allLanded \? roomSoFar : Math\.min\(monthLineRoom\(\[\.\.\.monthSlots\.values\(\)\], false, charsPerLine, before\)/.test(widget)
+    && /useRememberedCount\(`\$\{monthRoomKey\(phone\)\}:lines`/.test(widget) && /<Truncate lines=\{2\}/.test(widget) && /!inMonth && 'self-start'/.test(widget),
+    'each day keeps the month\'s most lines (while reads come: the room it took last time); a day of another month is its number only')
+  ok(/landedKinds\(\{ tasks:/.test(widget) && /shownSlots\(dayTexts\(facts\), MONTH_KINDS\.filter\(k => !landed\.includes\(k\)\)/.test(widget), 'each kind\'s line shows as soon as it and the kinds above it have landed')
   ok(/text-meta text-fg-2" style=\{\{ minHeight: `\$\{room\}rem` \}\}/.test(widget) && !/text-micro'\)/.test(widget), 'the lines are 12px at every grid width (no 11px step)')
   ok(/<DayCounts slots=\{slots\}/.test(widget) && !/DayDots/.test(widget) && /className="tint-ink">\{s\.count\}/.test(widget), 'a phone shows tiny counts in each kind\'s tint, never dots')
   ok(!/min-h-\[44px\]/.test(widget) && !/pointer:coarse/.test(src('src/shared/ui/Checkbox.tsx')), 'no 44px touch step on the day buttons or the checkboxes')

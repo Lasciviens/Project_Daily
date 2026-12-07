@@ -278,6 +278,35 @@ export async function deleteShopLinks(ids: readonly string[]): Promise<void> {
 
 // ─── Extra costs ──────────────────────────────────────────────────────────────
 
+/**
+ * The things whose money falls in a range (Personal → Month's Money line, Shop Stats' moneyEvents): bought in it
+ * (`bought_at`, else `updated_at` — boughtOn), or gone in it (`disposed_on`). Only bought things carry money
+ * (spendRows); `fromIso`/`toIso` are the local days' bounds, `from`/`to` the days (yyyy-MM-dd, both in).
+ */
+export async function fetchShopItemsSpentBetween(from: string, to: string, fromIso: string, toIso: string): Promise<ShopItem[]> {
+  return allPages<ShopItem>((start, end) => supabase
+    .from('shop_items')
+    .select('*')
+    .eq('status', 'bought')
+    .or(`and(bought_at.gte.${fromIso},bought_at.lte.${toIso}),and(bought_at.is.null,updated_at.gte.${fromIso},updated_at.lte.${toIso}),and(disposed_on.gte.${from},disposed_on.lte.${to})`)
+    .order('id', { ascending: true })
+    .range(start, end))
+}
+
+/** The extra costs spent in a range (yyyy-MM-dd, both in), each with its thing — a cost can fall in a month its
+ *  thing was not bought in, and the money line needs the thing to count it (spendRows). */
+export async function fetchShopCostsSpentBetween(from: string, to: string): Promise<(ShopItemCost & { item: ShopItem | null })[]> {
+  const rows = await allPages<ShopItemCost & { item: ShopItem | null }>((start, end) => supabase
+    .from('shop_item_costs')
+    .select('*, item:shop_items(*)')
+    .gte('spent_on', from)
+    .lte('spent_on', to)
+    .order('spent_on', { ascending: true })
+    .order('id', { ascending: true })
+    .range(start, end))
+  return rows.map(c => ({ ...c, amount: Number(c.amount), fx_nok: c.fx_nok == null ? null : Number(c.fx_nok) }))
+}
+
 export async function fetchShopCosts(): Promise<ShopItemCost[]> {
   const rows = await allPages<ShopItemCost>((from, to) => supabase
     .from('shop_item_costs')

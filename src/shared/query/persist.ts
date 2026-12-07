@@ -1,6 +1,6 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
 import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
-import { keepsQuery, mayShowCopy, type KeptCopyFacts } from './persistRules'
+import { keepsQuery, keptData, mayShowCopy, type KeptCopyFacts } from './persistRules'
 
 // The device copy of the app's last answers (owner, 16.11.2026: "the first time app loads takes too much time").
 // Before, every start began empty: each page drew its loading copies and waited for a hundred reads. Now the
@@ -128,12 +128,14 @@ export function keptAnswersRenderError(kind: 'uncaught' | 'caught'): void {
 }
 
 function keptState(qc: QueryClient, now: number): DehydratedState {
-  return dehydrate(qc, {
+  const state = dehydrate(qc, {
     shouldDehydrateMutation: () => false,
     shouldDehydrateQuery: q => !unclonable.has(q.queryHash) && keepsQuery({
       queryKey: q.queryKey, status: q.state.status, dataUpdatedAt: q.state.dataUpdatedAt, gcTime: q.gcTime,
     }, now),
   })
+  // The copy keeps only what the app reads of each answer (keptData: the library's TMDB answers).
+  return { ...state, queries: state.queries.map(q => ({ ...q, state: { ...q.state, data: keptData(q.queryKey, q.state.data) } })) }
 }
 
 async function save(): Promise<void> {

@@ -16,7 +16,7 @@ import { BLOCK_EVENT_RESET, SERIES_EVENT_RESET } from '../../calendar/areas/rest
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { qk, STALE } from '../../../shared/query'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { repeatDayKeys, repeatDaysOn, repeatsToDoBetween, repeatsToDoOn } from '../dayItems'
+import { repeatDayKeys, repeatDaysOn, repeatsToDoOn } from '../dayItems'
 import { TASK_GOOGLE_RESET, useDayTasks } from '../../todo/hooks/useTodos'
 import type { Task } from '../../todo/types'
 import type { UpdateTimeBlockInput } from '../types'
@@ -31,18 +31,25 @@ export function useScheduleBlocks() {
 
 /**
  * Days of repeating plans in the week strips and the month (owner, 15.10.2026:
- * the counts and dots include repeats). A day already acted on is its own task
- * and counts as one; so is a day whose task was made on its day (156) —
- * `tasks`: the range the caller reads (and today's list), so no day counts
- * twice. A past day nobody ticked is missed — on its day, not open.
+ * the counts and dots include repeats) — the ones with a time only: a repeat
+ * with no time (155's all-day series) is an Anytime row of its day, and a
+ * calendar day counts only what has a time (owner, 07.12.2026: "Every task
+ * without a time" stays off the calendar; monthLines.timedTasksByDay). A day
+ * already acted on is its own task and counts as one; so is a day whose task
+ * was made on its day (156) — `tasks`: the range the caller reads (and today's
+ * list), so no day counts twice. A past day nobody ticked is missed — on its
+ * day, not open. `timedPlans`: the repeats with a time (their days' tasks count
+ * at that time); `ready`: the repeats and today's list have answered.
  */
 export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = false }: { withoutTraining?: boolean } = {}) {
-  const { data: allTemplates = [] } = useScheduleBlocks()
+  const templatesQ = useScheduleBlocks()
+  const allTemplates = templatesQ.data
   // Personal → Month leaves training repeats to its Training line while that kind is shown.
   const templates = useMemo(
-    () => (withoutTraining ? allTemplates.filter(t => t.category !== 'training') : allTemplates),
+    () => (allTemplates ?? []).filter(t => t.start_time != null && (!withoutTraining || t.category !== 'training')),
     [allTemplates, withoutTraining],
   )
+  const timedPlans = useMemo(() => new Set(templates.map(t => t.id)), [templates])
   const today = todayStr()
   const todayList = useDayTasks(today)
   const asTasks = useMemo(
@@ -52,12 +59,12 @@ export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = f
   return useMemo(() => ({
     /** Repeat days still to do on `day` (none before today), a day that is a task not again. */
     toDoOn: (day: string) => repeatsToDoOn(templates, day, today, asTasks),
-    /** Any repeat day on `day` (a past one too: the day view lists it as missed). */
-    on: (day: string) => repeatDaysOn(templates, day),
     /** Repeat days that passed with no task of their own (no tick, no split): missed on their day (156). */
     missedOn: (day: string) => (day < today ? repeatDaysOn(templates, day, asTasks) : 0),
-    toDoBetween: (from: string, to: string) => repeatsToDoBetween(templates, from, to, today, asTasks),
-  }), [templates, today, asTasks])
+    timedPlans,
+    ready: !!allTemplates && todayList.ready,
+    isError: templatesQ.isError || todayList.isError,
+  }), [templates, timedPlans, today, asTasks, allTemplates, todayList.ready, todayList.isError, templatesQ.isError])
 }
 
 /** One recurring template by id — a projection of the templates list (one request for every consumer). */
@@ -125,26 +132,30 @@ export const trainingBlocksQuery = (from: string, to: string) => queryOptions({
   staleTime: STALE.default,
 })
 
-export function useTrainingBlocks(from: string, to: string) {
-  return useQuery(trainingBlocksQuery(from, to))
+export function useTrainingBlocks(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...trainingBlocksQuery(from, to), enabled })
 }
 
-/** Every slot in a range (the month calendar's plans line): one read for the month, never one per day. */
+/** Every slot in a range with its start and its task (the month's Tasks and Plans lines, the week strip): one read
+ *  for the range, never one per day. Shared options: the month prefetches its neighbours with them. */
+export const timeBlocksRangeQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.schedule.range(from, to),
+  queryFn:  () => fetchTimeBlocksRange(from, to),
+  staleTime: STALE.default,
+})
+
 export function useTimeBlocksRange(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: qk.schedule.range(from, to),
-    queryFn:  () => fetchTimeBlocksRange(from, to),
-    staleTime: STALE.default,
-    enabled,
-  })
+  return useQuery({ ...timeBlocksRangeQuery(from, to), enabled })
 }
 
-export function useTrainingDayTasks(from: string, to: string) {
-  return useQuery({
-    queryKey: qk.schedule.trainingDays(from, to),
-    queryFn:  () => fetchTrainingDayTasks(from, to),
-    staleTime: STALE.default,
-  })
+export const trainingDayTasksQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.schedule.trainingDays(from, to),
+  queryFn:  () => fetchTrainingDayTasks(from, to),
+  staleTime: STALE.default,
+})
+
+export function useTrainingDayTasks(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...trainingDayTasksQuery(from, to), enabled })
 }
 
 // Every one-off block write refreshes the whole task graph: consumers read

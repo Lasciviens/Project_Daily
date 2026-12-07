@@ -121,6 +121,10 @@ export const qk = {
     /** Money links, extra costs and the price watch (migration 137). */
     links: () => ['shop', 'links'] as const,
     costs: () => ['shop', 'costs'] as const,
+    /** Personal → Month's Money line: the things bought or gone in a range, and the costs spent in it (each under
+     *  its own list's key, so an item or a cost write refreshes it). */
+    itemsSpent: (from: string, to: string) => ['shop', 'items', 'spent', from, to] as const,
+    costsSpent: (from: string, to: string) => ['shop', 'costs', 'spent', from, to] as const,
     watches: () => ['shop', 'watches'] as const,
     points: (itemId: string) => ['shop', 'points', itemId] as const,
     /** Needs a look (migration 190): what the owner snoozed or said Got it to, and the deal days. */
@@ -166,6 +170,9 @@ export const qk = {
     watchedAll: ['watched-episodes'] as const,
     episodeTally: () => ['watched-episodes', 'tally'] as const,
     episodeRows: () => ['watched-episodes', 'rows'] as const,
+    /** Every dated watch in a range (Personal → Month's Media line): under 'watched-episodes', so a watch change
+     *  of either kind refreshes it (the media and episodeWatched groups). */
+    watchRange: (from: string, to: string) => ['watched-episodes', 'range', from, to] as const,
     nextEpisode: (tvEntryId: string) => ['next-episode', tvEntryId] as const,
     nextEpisodeAll: ['next-episode'] as const,
     recent: () => ['recent-media'] as const,

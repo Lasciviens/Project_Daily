@@ -67,7 +67,8 @@ type OrderFields = Partial<Pick<Task, 'sort_order' | 'created_at'>>
 
 /**
  * Is this task part of `day`'s list (Daily's day pane, Home's tasks card and
- * brief, the week strip's count)?
+ * brief)? The week strip and the month count only the ones with a time
+ * (daily/monthLines.timedTasksByDay).
  * - due that day;
  * - closed that day (done or cancelled — so what you finished shows where you
  *   finished it, whatever its section or due date);
@@ -220,11 +221,6 @@ export function liveSection(section: TaskSection): LiveTaskSection {
  */
 export function carriedToToday(task: Pick<Task, 'status' | 'due_date'> | null | undefined, day: string, today: string): boolean {
   return !!task && day < today && isOverdueOn(task, today)
-}
-
-/** Open tasks on `day` — the number the week strips put under a day (a past day's carried ones count on today). */
-export function openOnDay(tasks: readonly DayFields[], day: string, today: string): number {
-  return tasks.filter(t => isOpenTask(t) && onDay(t, day, today) && !carriedToToday(t, day, today)).length
 }
 
 /** Focus (Work's strip) is for work still to do; a closed task leaves it. */
