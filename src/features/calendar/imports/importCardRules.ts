@@ -3,7 +3,7 @@
 // shape, a row that fails is dropped, and nothing here ever holds an address. Checked by
 // scripts/verify-icloud-import-card.cjs against this module.
 
-import { NOTICE_UUID } from '../../notifications/notificationKinds'
+import { isNoticeUuid } from '../../notifications/notificationKinds'
 import { isIsoDay, MAX_REPEAT_COUNT, MAX_REPEAT_INTERVAL, nextOccurrences } from '../../daily/recurrence'
 import type { TimeBlockCategory } from '../../daily/types'
 import { AREA_KEYS, type AreaKey } from '../areas/calendarAreas'
@@ -93,7 +93,7 @@ export type ConfirmAnswer = 'confirmed' | 'dropped' | 'not_needed' | 'nothing'
 // ── Checked where it enters ──────────────────────────────────────────────────
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
-const isId = (x: unknown): x is string => typeof x === 'string' && NOTICE_UUID.test(x)
+const isId = isNoticeUuid
 const COLOR = /^#[0-9A-F]{6}$/i
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})$/
 const count = (x: unknown): number | null => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 1_000_000 ? x : null)
@@ -329,9 +329,9 @@ export function seriesGroups(series: readonly ImportSeries[]): { waiting: Import
 /** A series can be accepted only while asked with a rule the app follows. */
 export const canAccept = (s: ImportSeries) => s.state === 'asked' && !s.unsupported
 
-/** The series named by `?series=`: a uuid (NOTICE_UUID) that is among importList's series, else null — nothing opens. */
+/** The series named by `?series=`: a uuid (the notices' NOTICE_UUID, through isNoticeUuid) that is among importList's series, else null — nothing opens. */
 export function seriesFromParam(param: string | null, list: ImportList | null | undefined): ImportSeries | null {
-  if (!param || !NOTICE_UUID.test(param) || !list) return null
+  if (!isNoticeUuid(param) || !list) return null
   const id = param.toLowerCase()
   return list.series.find(s => s.id === id) ?? null
 }

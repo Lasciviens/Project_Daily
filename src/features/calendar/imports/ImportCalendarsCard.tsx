@@ -94,15 +94,18 @@ function HeldRows({ list, busy, onRelease, onKeep }: {
   onKeep: (calendarId: string | null) => void
 }) {
   const rows = [
-    ...(list.held.out > 0 ? [{ id: null, name: null, n: list.held.out, text: `${list.held.out} delete${list.held.out === 1 ? '' : 's'} from the app held (more than 20 an hour)` }] : []),
-    ...list.calendars.filter(c => c.heldRemovals).map(c => ({ id: c.id, name: c.name, n: c.heldRemovals!, text: `${c.heldRemovals} event${c.heldRemovals === 1 ? '' : 's'} removed on the iPhone at once` })),
+    ...(list.held.out > 0 ? [{ id: null, name: null, n: list.held.out, text: `${list.held.out} app delete${list.held.out === 1 ? '' : 's'} held · over 20 an hour` }] : []),
+    ...list.calendars.filter(c => c.heldRemovals).map(c => ({ id: c.id, name: c.name, n: c.heldRemovals!, text: `${c.heldRemovals} removed on the iPhone at once` })),
   ]
   if (!rows.length) return null
   return (
     <ul aria-label="Held deletes" className="mt-1 flex flex-col gap-1.5">
       {rows.map(r => (
-        <li key={r.id ?? 'app'} role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-surface-2 px-2.5 py-1.5">
-          <span className="min-w-0 flex-1 text-meta text-warn">{r.name ? <><span className="font-semibold">{r.name}</span> · </> : null}{r.text}</span>
+        <li key={r.id ?? 'app'} role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-surface-2 px-2.5 py-1">
+          <span className="flex min-w-[10rem] flex-1 flex-col text-meta text-warn">
+            {r.name && <Truncate className="font-semibold">{r.name}</Truncate>}
+            <span>{r.text}</span>
+          </span>
           <span className="flex shrink-0 gap-1">
             <Button size="sm" icon={<Send />} disabled={busy} onClick={() => onRelease(r.id, r.n, r.name)}
               tip={r.id ? 'Release: delete these items in the app too' : 'Release: send these deletes to the iPhone'}>Release</Button>

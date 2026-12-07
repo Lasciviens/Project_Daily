@@ -30,7 +30,7 @@ export function SeriesSheet({ series, calendar, onClose }: { series: ImportSerie
   const send = (a: 'accept' | 'decline' | 'ask') => s && answer.mutate({ id: s.id, answer: a }, { onSuccess: r => { if (r.result !== 'asked') onClose() } })
 
   return (
-    <ModalShell open={!!series} onClose={onClose} title="Repeating event" subtitle={c?.name} size="sm" dismissible={!busy}
+    <ModalShell open={!!series} onClose={onClose} title="Repeating event" size="sm" dismissible={!busy}
       footer={s && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {s.state === 'declined' ? (
