@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
-import { entityModal } from '../../../shared/modals'
+import { entityModal } from '../../../shared/modals/useEntityModal'
 import { qk, STALE } from '../../../shared/query'
 import { toast } from '../../../app/store'
 import { drainICloudSoon } from '../areas/appleAreas'

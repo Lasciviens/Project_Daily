@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
-import { useImportView } from '../../calendar/imports/useImportMarks'
-import { ImportFilterPicker } from '../../calendar/imports/ImportMark'
+import { useImportFilter, useImportView } from '../../calendar/imports/useImportMarks'
+import { lazyPart } from '../../../shared/utils/lazyPage'
 import { spanLastDay } from '../../items/itemRules'
 import { useDayTasks, useTasksByIds, useTasksByWeek } from '../../todo/hooks/useTodos'
 import { ToDoItem } from '../../todo/components/ToDoItem'
@@ -69,6 +69,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   // D8 and the iPhone filter (D10): an unticked calendar's items, and those the filter leaves out, are left out of the
   // view — rows and counts (the marks; the reads stay as they are: NEVER_HIDES).
   const hidden = useImportView()
+  const { choices: filterChoices } = useImportFilter()
   // The two extras' reads (open wishes, this week's undated tasks) start with the day's. They are bands of their
   // own, never part of the list's order: the list doesn't wait for them, and each keeps its room while it loads
   // where it showed last time (THEME.md §5).
@@ -232,7 +233,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           ))}
         </div>
         <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-          <ImportFilterPicker />
+          {filterChoices.length > 2 && <Suspense fallback={null}><ImportFilterPicker /></Suspense>}
           {addButton && <Button variant="primary" size="sm" icon={<Plus />} onClick={() => openAdd()}>Add</Button>}
         </div>
       </div>
@@ -303,6 +304,10 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
 
 /** A part that sits in the Anytime column from a 54rem card. */
 const RIGHT = 'min-w-0 @[54rem]:col-start-2'
+
+// The iPhone filter's dropdown (Headless UI's Listbox) loads on its own, only once there are iPhone calendars to pick
+// from: Daily's first download stays in its budget (verify-bundle-budget).
+const ImportFilterPicker = lazyPart('import-filter', () => import('../../calendar/imports/ImportFilterPicker').then(m => m.ImportFilterPicker))
 
 /**
  * The list's room before a day has ever loaded on this device (rem), by column count: about an empty day's (on a

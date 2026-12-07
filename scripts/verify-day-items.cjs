@@ -186,7 +186,7 @@ console.log('\n== 6b. An overdue task is today\'s: its old day shows "On today" 
   // Counts: the rows stay, the number doesn't (a past day's carried open tasks count on today).
   eq(D.dayRowCounts({ open: 2, done: 1 }, 0, 2), { open: 0, done: 1 }, 'a past day\'s header: its carried open tasks are not "open" there')
   eq(D.dayRowCounts({ open: 2, done: 1 }, 1), { open: 3, done: 1 }, '…other days count as before')
-  eq(/list\.open\.filter\(t => carriedToToday\(t, day, today(, spanLast\.get\(t\.id\))?\)\)\.length/.test(agenda), true, 'Daily\'s header passes the carried count (a span still on is never carried, 220)')
+  eq(/(list|shown)\.?[oO]pen\.filter\(t => carriedToToday\(t, day, today(, spanLast\.get\(t\.id\))?\)\)\.length/.test(agenda), true, 'Daily\'s header passes the carried count (a span still on is never carried, 220; of the rows the view shows — D8, the iPhone filter)')
 }
 
 console.log('\n== 7. Time with no length (155): a moment, never planned, never overlapping ==')

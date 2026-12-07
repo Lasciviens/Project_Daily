@@ -137,7 +137,7 @@ console.log('\n== 2c. The iPhone filter (D10): a view rule, remembered on this d
   eq(D.buildDayRows({ day: '2026-12-10', today: '2026-12-10', tasks: { open: [task], done: [], cancelled: [] }, items: [], hidden: hide }).anytime.length, 0, 'the Day plan leaves a filtered-out event out of its rows')
   ok(/useImportView/.test(src('src/features/daily/components/DayAgenda.tsx')) && /useImportView/.test(src('src/features/daily/hooks/useCalendarTasks.ts')), 'the Day plan and the month (and the week, Upcoming) read the filter')
   ok(/ImportFilterPicker/.test(src('src/features/daily/components/DayAgenda.tsx')) && /ImportFilterPicker/.test(src('src/features/daily/components/MonthWidget.tsx')), '…with the one dropdown in both')
-  ok(/<FieldSelect/.test(src('src/features/calendar/imports/ImportMark.tsx')), 'the dropdown is the shared FieldSelect (THEME §8)')
+  ok(/<FieldSelect/.test(src('src/features/calendar/imports/ImportFilterPicker.tsx')), 'the dropdown is the shared FieldSelect (THEME §8)')
   ok(src('src/security/accountState.ts').includes(`'${C.IMPORT_FILTER_KEY}'`), 'sign-out clears the remembered choice (it names a calendar)')
 }
 
