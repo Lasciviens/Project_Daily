@@ -49,7 +49,7 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
 
 **`icloud_import_calendars`:** the calendars of the account's iCloud home.
 - Keys and address: `id`, `user_id`, `href` (unique per user).
-- What the owner sees and picks: `name`, `color` (`#RRGGBB`), `category` (`daily|training|media|games|work|projects|football|other`, default `other`), `picked`, `shared`, `read_only` (read_only implies shared), `shared_by`.
+- What the owner sees and picks: `name`, `color` (`#RRGGBB`), `category` (`daily|training|media|games|work|projects|football|other`, default `other`), `picked`, `shared`, `read_only` (any calendar the account can't write — a share or not; guardian review, 07.12.2026), `shared_by`.
 - The read's progress: `sync_token`, `first_token`, `window_to`, `last_read_at`, `skipped` (jsonb: skip reason → count), `held_removals`, `last_error` (no URL, no `icloud.com`, no `.ics`).
 - The guard trigger allows an href only if it is exactly the stored calendar home (`icloud_credentials.calendar_home_url`) plus one plain segment plus `/`. It compares the whole value it built, never a prefix. It cleans the name and `shared_by` (control and bidi characters out, at most 100 characters), sets the colour to upper case, and refuses an 11th picked calendar (22023, "At most 10 iPhone calendars come into the app").
 - `sync_token`: written only when the first import has read every slice. Null means the first import is not done (221 makes one notice per calendar while it is null).
@@ -102,9 +102,9 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
 | Function | Caller | What it does |
 |---|---|---|
 | `apply_icloud_import(p_user, p_event, p_change jsonb, p_etag) → jsonb` | service role only | One change read from iCloud (shapes in §2 and §3). Scoped to the account and its calendar. Rechecks every value (`icloud_import_fields`). Sets `app.icloud_readback`, so nothing is queued back. |
-| `app_icloud_import_marks()` | browser | One row per linked item: `entity, entity_id, task_id, calendar_name, calendar_color, read_only, calendar_id, shared, hidden` (= calendar not picked, D8), `invitees`, `confirm_needed`. No address. |
-| `app_icloud_import_confirm(p_entity 'slot'\|'plan', p_id, p_send)` | browser | D11. Answers `confirmed`, `dropped` (the change is dropped and `refresh` is set, so the iPhone's version comes back on the next read), `not_needed` or `nothing`. |
-| `icloud_import_delete_room(p_user) → int` | service role | How many deletes the app may still send this hour (20 minus app deletes in the last hour). |
+| `app_icloud_import_marks()` | browser | One row per linked item — and per deleted one whose Undo (`restore`) waits to be put back: `entity, entity_id, task_id, calendar_name, calendar_color, read_only, calendar_id, shared, hidden` (= calendar not picked, D8), `invitees`, `confirm_needed`. No address. |
+| `app_icloud_import_confirm(p_entity 'slot'\|'plan', p_id, p_send)` | browser | D11, also for an Undo waiting to be put back. Answers `confirmed`, `dropped` (an edit is dropped and `refresh` is set, so the iPhone's version comes back on the next read; an Undo not sent leaves the item in the app only — the event row is `released`), `not_needed` or `nothing`. |
+| `icloud_import_delete_room(p_user) → int` | service role | How many deletes the app may still send now: the least of 20 minus app deletes in the last hour and 60 minus app deletes since Oslo's midnight (guardian review, 07.12.2026). |
 | `icloud_import_release_held(p_user, p_send) → int` | service role | The app's held deletes. Send sets `held_released` (sent past the 20). Keep drops the rows and sets `refresh` (the items come back on the next read). |
 | `icloud_import_day_rules(p_user, p_today)` | browser and service role | D5. Scoped to `auth.uid()` when called from the browser. Also clears `last_ics` 30 days after a delete. Runs from `repeat_days_run` (hourly) and `app_repeat_days_today`. |
 | `icloud_import_rule_ok(jsonb)` | browser and service role | The rule check. Pure. |
@@ -237,7 +237,7 @@ A queue row with `import_fields` not null goes to `drainImport`. Every other row
 **For each row:**
 1. **The address.** Read the event row (linked; for a slot that is a day of an accepted series, the series' row through `schedule_block_id` or `icloud_import_days`), its calendar row and the credentials. Build the target with `importEventUrl(event, calendar, home)`. Null means refused: the row waits with a reason. The address never comes from a table the browser or the assistant can write.
 2. **Read-only shared calendar** → the row is dropped (the database guards make this unreachable).
-3. **D11.** If `event.invitees > 0` and `invitees_ok_at` is not `requested_at`, the row waits with `last_error = 'Waiting for your Send'` and is never auto-written. A confirmed row passes `inviteesConfirmed: event.invitees`. An event with only an ORGANIZER passes `inviteesConfirmed: 0`.
+3. **D11.** If `event.invitees > 0` and `invitees_ok_at` is not `requested_at`, the row waits with `last_error = 'Waiting for your Send'` and is never auto-written. Right before every write (PUT, DELETE, an override, an EXDATE, a restore) the queue row is read again by its id: a change merged into it since the drain read it (`requested_at` moved on) waits for its own Send (guardian review, 07.12.2026). A confirmed row passes `inviteesConfirmed: event.invitees`. An event with only an ORGANIZER passes `inviteesConfirmed: 0`.
 4. **GET the object now** and use its ETag. A 404 counts as the object being gone (the next read applies `deleted`).
 5. **By field:**
 
@@ -246,7 +246,7 @@ A queue row with `import_fields` not null goes to `drainImport`. Every other row
    | `title, time, zone, notes, place, travel, alerts, url, show_as` | `patchImportObject(ics, fields, patch, {target, now, inviteesConfirmed})`. The patch is built from the item now. `place` and `travel` always go together. For `time` and `zone`, `time` is the item's whole time (`ImportTimeInput`: all day with `endDate`, or timed with `startTime`, `minutes` and `timeZone`). |
    | a day of an accepted series (`time` or `title`) | `upsertImportOverride(ics, occurrenceDay, …)`, then insert the `icloud_import_days` row. |
    | `except` (a plan) | One `addImportExdate(ics, day, …)` for each new day in `except_dates` from today on that the object doesn't already exclude (check with `importExceptions`). |
-   | `delete` | A DELETE with `If-Match`. At most 20 per hour (`icloud_import_delete_room`). Beyond that, set `held_at` and call `notify_icloud_held(user, null, heldCount)`, unless `held_released`. On success, set the row to `state 'deleted'`, `deleted_by 'app'`, `deleted_at now()` and keep `last_ics`. |
+   | `delete` | A DELETE with `If-Match`. At most 20 per hour and 60 per Oslo day (`icloud_import_delete_room`). Each sent delete asks for the day's notice (`notify_icloud_import_changed(user, 'app_deletes', null, null)`; 221 keeps one per Oslo day). Beyond that, set `held_at` and call `notify_icloud_held(user, null, heldCount)`, unless `held_released`. On success, set the row to `state 'deleted'`, `deleted_by 'app'`, `deleted_at now()` and keep `last_ics`. |
    | `restore` | A PUT of `last_ics` with `If-None-Match: *`, after `importGuard(last_ics, last_ics, {fields: [], target: {recurrenceDay: null}, inviteesConfirmed})`. On success, set `state 'linked'`, clear `deleted_*` and store the new etag. An invited event waits for a new Send: `put_back` resets `invitees_ok_at`. |
 
 6. **PUT with `If-Match: <etag>`.** A 412 means the event changed on the iPhone: the row waits, and the next read applies the newer side (D3).
@@ -363,10 +363,13 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 - A writable share: the save confirm says the person who shared it sees the change.
 - An accepted series: "All days" time and repeat fields are refused (IT022), and "This day" edits are allowed.
 - Spans: an all-day item takes an end day (`endDate` in `app_save_item`); a timed one may run past 24 hours.
+- **Read-only** is any calendar the account can't write, a share or not; the line says "Read-only · change it on the iPhone"
+  for a calendar that isn't shared.
 - **D11:** when `invitees > 0`, the save (and a delete, through `confirmDelete`) first asks "This event has N invitees.
   iCloud will send them an update in your name. Send?" Yes → save, then `app_icloud_import_confirm(entity, id, true)`.
-  No → nothing is saved. When the marks say `confirm_needed` (for example an Undo restore waiting), the item shows a Send / Don't
-  send line.
+  No → nothing is saved. When the marks say `confirm_needed` (for example an Undo restore waiting — 220's marks and
+  confirm read that deleted row too), the item shows a Send / Don't send line; Don't send on an Undo keeps the item in the
+  app only.
 - IT021–IT024 come back as the database's own words (`itemApi.rpcError` already reads `IT\d{3}`). Deletes go through
   `useRowsDelete`, which must show the same text.
 
@@ -391,9 +394,17 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
   - They are never in an answer, a notice, a log or an error.
 - A write changes only the fields named. Every other line is kept byte for byte, and `importGuard` is the last refusal.
   No ATTENDEE, ORGANIZER, ATTACH, RRULE or X- line is ever added or changed.
-- **D11:** the server never writes an invited event without the owner's Send for exactly that change.
+- **D11:** the server never writes an invited event without the owner's Send for exactly that change — read again right
+  before each write, so a change merged in after the drain's read never goes under the earlier Send.
+- **Input in the browser-writable rows:** a "This day" override goes only on a day the accepted series' rule has (or one
+  `icloud_import_days` names), never just because a slot's `schedule_block_id` / `occurrence_date` say so. Undo puts back
+  only an object whose UID is the event row's own.
+- **Hostile objects:** nothing scans a whole raw object with a backtracking regex: a skipped object's start day is read
+  from its capped head with `indexOf` (`importStartDay`; a 322 KB object of 23,000 `BEGIN:VEVENT` lines is a golden test).
 - **Deletes:**
-  - The app sends at most 20 an hour, and the rest are held (Send needs a fresh sign-in).
+  - The app sends at most 20 an hour and 60 an Oslo day, and the rest are held (Send needs a fresh sign-in). The first
+    app delete of each Oslo day makes an In app notice (`icloud_import_changed`, reason `app_deletes`), so steady deletes
+    under the caps are never silent.
   - Of the iPhone's removals, more than 20 at once are held.
   - Undo recreates only from `last_ics` (≤ 30 days), with `If-None-Match: *`.
 - Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does.
@@ -402,7 +413,9 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
   `app_icloud_import_confirm`, `icloud_import_day_rules` (scoped to `auth.uid()`) and `icloud_import_rule_ok`.
 - The assistant never names these tables (`verify-db-icloud-import` checks it). The new columns are not links to an outside account, so they are not in `AI_NO_WRITE`. The link lives only server-side.
 - Imported items never become Google Tasks (IT023) and never get an area copy.
-- Before reporting, P3 runs the `guardian` review (credentials, an outside service, new tables).
+- Before reporting, P3 runs the `guardian` review (credentials, an outside service, new tables). Done 07.12.2026: its
+  should-fix and cheap points are in (the D11 re-read, the linear start day, the Undo's Send, the restore UID, the
+  series day, read-only for any calendar, the daily delete cap and notice).
 
 ## §10 Parts and files
 
@@ -412,7 +425,7 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 | P2 | `src/features/calendar/imports/icloudImportRules.ts`, `scripts/sync-icloud-shared.mjs`, `scripts/verify-icloud-import.cjs`, `scripts/golden/icloud-import/` | built |
 | P3 | `supabase/functions/icloud-calendar/index.ts`, `docs/integrations/icloud-caldav.md`, `docs/backend/edge-functions.md`, `scripts/verify-icloud-import-function.cjs` | built |
 | P4 | `supabase/migrations/221_icloud_import_notices.sql`, the notification kinds, `NotificationList` Accept / Decline, the `useSeriesAnswer` stub, `scripts/db-tests/icloud-import-notices/`, `scripts/verify-db-icloud-import-notices.mjs` | built |
-| P5 | §7's files | to build |
+| P5 | §7's files | built |
 | P6 | §8's files (after the daily-fixes PR) | to build |
 | Lead | `calendar-plan.md`, this file, `planning-calendar.md`, `tasks.md`, `delete-undo.md`, the rules, `docs/deploy-checklist.md` | — |
 
@@ -428,6 +441,10 @@ and `verify-notifications` run in every PR's verify job.
 - Changing a series' time together with its exceptions. "All days" time edits are refused for now (IT022).
 - Whether an EXDATE on a day that also has an override VEVENT hides that day on the iPhone.
 - The 150 s function limit with read-back (25 s), import (30 s) and sends (20 s) in one run, plus the first import's slices.
+- **Later (guardian review, 07.12.2026):**
+  - A per-calendar cap on items a shared calendar can bring in after the first import (a share flooded with events
+    becomes that many items; the first import stops at 2,000, the incremental read has no cap yet).
+  - Measure the function's time and CPU live (the budgets above are estimates and mock runs).
 - **For the lead:**
   - The area calendars (D4) count towards the 10 picked calendars.
   - D8's hiding is a view filter, while the brief, `phone-gateway` and `push-send` still include hidden items (NEVER_HIDES).
