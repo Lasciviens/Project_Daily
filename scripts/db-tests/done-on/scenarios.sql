@@ -194,3 +194,47 @@ select public.do_ok((select count(*) from public.media_watches where movie_entry
         = public.do_v('hgWatch') ->> 'watched_at'
     and (select status from public.user_movie_entries where id = 'c1000000-0000-0000-0000-000000000001') = 'completed',
   'D6 Done on moved the task 9 days back: the watch, its Trakt queue and the ledger are untouched (no re-dating of watches)');
+
+-- ═══ D7. A close another trigger derives from a device time ahead is clamped, never refused (guardian, 07.12.2026) ═══
+-- Kobo's reading events and a game's last play accept device times up to a day ahead (kobo-sync's parseEvent, 211's
+-- game_play_closes_plan); refusing the derived close would roll back the sync's own write. The plan is dated on the
+-- Oslo day of the device time, so the 211 day rule closes it.
+insert into public.books (id, user_id, title) values ('c3000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'A made-up novel');
+insert into public.games (id, user_id, title) values ('c3000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'A made-up game');
+set role authenticated;
+do $$
+declare v_day text := ((now() + interval '2 hours') at time zone 'Europe/Oslo')::date::text;
+begin
+  insert into public.do_keep values ('book', public.app_save_item(jsonb_build_object('title', 'Read the novel', 'domain', 'personal', 'priority', 'medium',
+    'date', v_day, 'time', '19:00', 'durationMinutes', 60, 'google', 'none', 'today', v_day), jsonb_build_object('kind', 'book', 'id', 'c3000000-0000-0000-0000-000000000001')));
+  insert into public.do_keep values ('game', public.app_save_item(jsonb_build_object('title', 'Play the game', 'domain', 'personal', 'priority', 'medium',
+    'date', v_day, 'time', '19:00', 'durationMinutes', 60, 'google', 'none', 'today', v_day), jsonb_build_object('kind', 'game', 'id', 'c3000000-0000-0000-0000-000000000002')));
+end $$;
+reset role;
+select public.do_ok((public.do_task((public.do_v('book') ->> 'taskId')::uuid)).status = 'open'
+    and (public.do_task((public.do_v('game') ->> 'taskId')::uuid)).status = 'open',
+  'D7 setup: a plan of the book and one of the game, open');
+-- The sync's write (the service role), a device clock two hours ahead.
+set test.uid = 'none';
+select public.do_ok(public.do_try($q$insert into public.reading_page_events (user_id, book_id, page, started_at)
+    values ('00000000-0000-0000-0000-000000000001', 'c3000000-0000-0000-0000-000000000001', 12, now() + interval '2 hours')$q$) = 'written',
+  'D7 a Kobo reading two hours ahead is written (the sync never fails on it)');
+-- (A check in its own statement: the one that wrote can't see its own row.)
+select public.do_ok((select count(*) from public.reading_page_events where book_id = 'c3000000-0000-0000-0000-000000000001') = 1,
+  'D7 …the reading event is there');
+select public.do_ok((public.do_task((public.do_v('book') ->> 'taskId')::uuid)).status = 'done'
+    and (public.do_task((public.do_v('book') ->> 'taskId')::uuid)).completed_at <= now(),
+  'D7 …and closes the book''s plan at a time no later than now (clamped, not refused)');
+select public.do_ok(public.do_try($q$update public.games set last_played_at = now() + interval '2 hours'
+    where id = 'c3000000-0000-0000-0000-000000000002'$q$) = 'written',
+  'D7 a game''s last play two hours ahead is written');
+select public.do_ok((select last_played_at > now() from public.games where id = 'c3000000-0000-0000-0000-000000000002'),
+  'D7 …the game keeps its last play as the device sent it');
+select public.do_ok((public.do_task((public.do_v('game') ->> 'taskId')::uuid)).status = 'done'
+    and (public.do_task((public.do_v('game') ->> 'taskId')::uuid)).completed_at <= now(),
+  'D7 …and closes the game''s plan at a time no later than now');
+-- The same writer setting a task's close directly is still refused.
+select public.do_ok(public.do_try($q$update public.tasks set completed_at = now() + interval '2 hours'
+    where id = 'c2000000-0000-4000-8000-0000000000d1'$q$) like '23514 %',
+  'D7 a direct write of a future close is still refused (only a derived close is clamped)');
+set test.uid = '';

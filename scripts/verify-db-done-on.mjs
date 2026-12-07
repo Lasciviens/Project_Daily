@@ -2,11 +2,14 @@
 // screen re-dates tasks.completed_at — never in the future, for every writer; a re-dated tick moves no watch) and Skip
 // this day on a missed day of a repeat (skipped with no slot; its Undo puts it back to Missed). Built on the live item
 // chain as verify-db-media-tick builds it (135–193, 210, 211, the real 149 / 161 / 184, 216 twice), then 129's real
-// close-time stamp (the base has a stand-in), then 219 twice, then scripts/db-tests/done-on/scenarios.sql.
+// close-time stamp (the base has a stand-in), then 219 twice, 211's and 216's own scenarios (linked-plans minus Y1,
+// media-tick minus DT2), then
+// scripts/db-tests/done-on/scenarios.sql.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-done-on.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -32,9 +35,9 @@ const fail = msg => { console.error(`verify-db-done-on: ${msg}`); process.exit(1
   const m129 = readFileSync(mig('129_tasks_closed_at.sql'), 'utf8').replace(/--.*$/gm, '')
   const norm = s => s.replace(/\s+/g, ' ').trim().toLowerCase()
   const was = norm(m129.slice(m129.search(/IF NEW\.status IN \('done', 'cancelled'\) THEN/), m129.search(/ELSE\s+NEW\.completed_at := NULL;/)))
-  const is = norm(sql.slice(sql.search(/if new\.status in \('done', 'cancelled'\) then/), sql.search(/if new\.completed_at > now\(\)/)))
+  const is = norm(sql.slice(sql.search(/if new\.status in \('done', 'cancelled'\) then/), sql.search(/if new\.completed_at > now\(\) \+ interval '5 minutes'/)))
   if (!was || was !== is) problems.push('129\'s close-time stamp changed beyond the guard')
-  if (!/if new\.completed_at > now\(\) \+ interval '5 minutes'\s+and \(tg_op = 'INSERT' or new\.completed_at is distinct from old\.completed_at\) then\s+raise exception/.test(sql)) problems.push('the future guard is missing or checks more than a write that sets the close time')
+  if (!/if new\.completed_at > now\(\) \+ interval '5 minutes'\s+and \(tg_op = 'INSERT' or new\.completed_at is distinct from old\.completed_at\) then\s+if pg_trigger_depth\(\) > 1 then\s+new\.completed_at := now\(\);\s+else\s+raise exception/.test(sql)) problems.push('the future guard must check only a write that sets the close time, clamp a close another trigger derived (pg_trigger_depth() > 1) and refuse a direct one')
   // 156's done / remove / restore / split, carried over.
   const m156 = readFileSync(mig('156_repeat_days_as_tasks.sql'), 'utf8')
   const part = (s, a, b) => { const i = s.indexOf(a); return i < 0 ? null : s.slice(i, s.indexOf(b, i)).replace(/\s+/g, ' ') }
@@ -82,6 +85,9 @@ ${section('129_tasks_closed_at.sql', /CREATE OR REPLACE FUNCTION public\.stamp_t
 let code = 0
 const name = `don_${process.pid}_${Date.now() % 100000}`
 let passed = 0
+let passed216 = 0
+let passed211 = 0
+const scratch = mkdtempSync(join(tmpdir(), 'done-on-'))
 psql(url, ['-c', `create database ${name}`])
 try {
   const a = withDb(url, name)
@@ -104,6 +110,7 @@ try {
   step('task-links seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/task-links/seed.sql')]))
   step('210', () => psql(a, ['-f', mig('210_task_links.sql')]))
   step('211 seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/linked-plans/seed.sql')]))
+  step('snapshot before 211', () => psql(a, ['-c', 'create table public.t_before211 as select id, status, title from public.tasks']))
   step('211', () => psql(a, ['-f', mig('211_linked_plans.sql')]))
   step('216 seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/media-tick/seed.sql')]))
   for (const f of ['184_trakt_sync_writer_check.sql', '149_media_watches.sql', '161_rewatch_from_watching.sql', '211_linked_plans.sql',
@@ -111,16 +118,35 @@ try {
   step('129 stamp', () => psql(a, ['-c', stamp129]))
   step('219 first run', () => psql(a, ['-f', mig219]))
   step('219 second run', () => psql(a, ['-f', mig219]))
-  step('scenarios', () => {
-    const run = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q', '-f', join(root, 'scripts/db-tests/done-on/scenarios.sql')], { encoding: 'utf8' })
-    passed = (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length
+  const runScenarios = file => {
+    const run = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q', '-f', file], { encoding: 'utf8' })
     if (run.status !== 0) throw Object.assign(new Error('scenarios failed'), { stderr: run.stderr.split('\n').filter(l => /FAIL|ERROR|CONTEXT|LINE/.test(l)).join('\n') })
-  })
+    return (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length
+  }
+  // 211's own scenarios after 219 (a book's reading, a game's play, a watch close their plans), all but Y1 — which 216
+  // reverses, as verify-db-media-tick leaves it out.
+  const lp = readFileSync(join(root, 'scripts/db-tests/linked-plans/scenarios.sql'), 'utf8')
+  const y1From = lp.indexOf("select t_set(t_id('movie'), 'done');")
+  const y1To = lp.indexOf("select t_set(t_id('movie'), 'open');")
+  if (y1From < 0 || y1To < y1From) throw new Error('verify-db-done-on: linked-plans/scenarios.sql no longer has its Y1 where this runner leaves it out')
+  const lpFile = join(scratch, 'linked-plans-after-219.sql')
+  writeFileSync(lpFile, lp.slice(0, y1From) + lp.slice(lp.indexOf('\n', y1To) + 1))
+  step('211 scenarios after 219', () => { passed211 = runScenarios(lpFile) })
+  // 216's own scenarios after 219 (every derived close — watches, the Google pull, Undo — still writes; none is
+  // refused), all but DT2: a direct write of a close three days ahead, which 219 refuses now (done-on's D2).
+  const mt = readFileSync(join(root, 'scripts/db-tests/media-tick/scenarios.sql'), 'utf8')
+  const dt2 = mt.match(/update public\.tasks set status = 'done', completed_at = now\(\) \+ interval '3 days' where id = mt_id\('dune'\);\n[\s\S]*?'DT2 [^\n]*\n/)
+  if (!dt2) throw new Error('verify-db-done-on: media-tick/scenarios.sql no longer has its DT2 (a close ahead of now) where this runner leaves it out')
+  const mtFile = join(scratch, 'media-tick-after-219.sql')
+  writeFileSync(mtFile, mt.replace(dt2[0], ''))
+  step('216 scenarios after 219', () => { passed216 = runScenarios(mtFile) })
+  step('scenarios', () => { passed = runScenarios(join(root, 'scripts/db-tests/done-on/scenarios.sql')) })
 } catch (e) {
   code = 1
   if (e.stderr) console.error(e.stderr.toString())
 } finally {
+  rmSync(scratch, { recursive: true, force: true })
   if (!process.env.KEEP_DB) try { psql(url, ['-c', `drop database if exists ${name}`]) } catch { /* best effort */ }
 }
 if (code) process.exit(code)
-console.log(`verify-db-done-on: static checks passed; on the live item chain with 216 and 129's real stamp, 219 ran twice: ${passed} scenarios passed`)
+console.log(`verify-db-done-on: static checks passed; on the live item chain with 216 and 129's real stamp, 219 ran twice: ${passed} scenarios passed; 211's own ${passed211} and 216's own ${passed216} (all but DT2, a direct future close 219 refuses) still pass after 219`)

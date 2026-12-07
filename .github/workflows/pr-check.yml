@@ -601,9 +601,10 @@ jobs:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
       # Migration 219 (daily fixes): a done task's Done on date — an edited completed_at is kept, a future one is
-      # refused for every writer (five minutes of clock slack), an old row is never blocked, a re-dated movie tick moves
+      # refused for a direct write (five minutes of clock slack) and clamped to now for a close another trigger derives
+      # (a Kobo reading or a game's play ahead still writes), an old row is never blocked, a re-dated movie tick moves
       # no watch (216) — and Skip this day on a missed day (skipped with no slot, Undo back to Missed; a day still to come
-      # is 156's split as before). 219 runs twice.
+      # is 156's split as before). 219 runs twice; 211's and 216's own scenarios still pass after it.
       - name: Done on and missed-day skip database scenarios
         run: node scripts/verify-db-done-on.mjs
         env:
