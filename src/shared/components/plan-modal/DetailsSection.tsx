@@ -13,8 +13,11 @@
 //  never on pick); × takes it off, an edit too (215). A cinema trip's Cinema
 //  is the item's place (its slot's; by name in the details without a slot).
 //  "On" offers only what the owner typed before ("do not add those manually,
-//  it will be added after I put them in"). Values change the form only
-//  through planForm.withDetails.
+//  it will be added after I put them in"). Work (222; owner, 07.12.2026:
+//  "home or office, in and out times") — Where (Home / Office), In and Out
+//  (HH:MM): a work day's log, on a task or a repeat's day (This day), never a
+//  repeat's rule; a trip to or from work fills it too. Values change the form
+//  only through planForm.withDetails.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -29,9 +32,10 @@ import { CATEGORY_LABELS } from './planModal.config'
 import { withCategory, withDetails, withMediaType, type DetailsForm, type PendingTitle, type PlanForm } from './planForm'
 import { PlaceRow } from './PlaceRow'
 import {
-  cleanNames, cleanText, DETAIL_CURRENCIES, DETAIL_LIMITS, detailFields, detailsOf, earlierValues, readAmount, suggestionsFor,
-  type DetailCurrency, type MediaType,
+  cleanNames, cleanText, cleanTime, DETAIL_CURRENCIES, DETAIL_LIMITS, detailFields, detailsOf, earlierValues, readAmount, suggestionsFor,
+  WORK_PLACES, type DetailCurrency, type MediaType, type WorkPlace,
 } from '../../../features/items/categoryDetails'
+import { WORK_PLACE_LABEL } from '../../../features/items/workLog'
 import { episodeCode, LINK_KINDS, screenLinkOf } from '../../../features/items/linkKinds'
 import type { ItemLink, ItemLinkKind } from '../../../features/items/itemTypes'
 import { useLinkedThing } from '../../../features/items/usePlanThis'
@@ -144,7 +148,45 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
         <TextRow label="Booking" tip="Booking: the booking reference" value={form.details.booking} max={DETAIL_LIMITS.text} mark={mark}
           placeholder="Reference" kind="code" onChange={booking => set({ booking })} />
       )}
+      {fields.includes('where') && (
+        <Row label="Where" mark={mark}>
+          {/* A tap on the one picked takes it off (not said). */}
+          <SegmentedControl<WorkPlace> size="xs" label="Where you worked" value={(form.details.where ?? '') as WorkPlace}
+            options={WORK_PLACES.map(p => ({ value: p, label: WORK_PLACE_LABEL[p], tip: WORK_PLACE_TIP[p] }))}
+            onChange={w => set({ where: w === form.details.where ? null : w })} />
+        </Row>
+      )}
+      {fields.includes('in') && (
+        <TimeRow label="In" tip="In: when you came to work (HH:MM) — a trip to work fills it" value={form.details.in} mark={mark}
+          onChange={v => set({ in: v })} />
+      )}
+      {fields.includes('out') && (
+        <TimeRow label="Out" tip="Out: when you left work (HH:MM) — a trip from work fills it" value={form.details.out} mark={mark}
+          onChange={v => set({ out: v })} />
+      )}
     </>
+  )
+}
+
+const WORK_PLACE_TIP: Record<WorkPlace, string> = { home: 'Home: worked from home', office: 'Office: worked at the office' }
+
+/** A work log's time (In, Out): HH:MM typed with no box ('0812' and '8:12' become 08:12 when the field is left). */
+function TimeRow({ label, tip, value, mark, onChange }: {
+  label: string
+  tip: string
+  value: string
+  mark?: ReactNode
+  onChange: (v: string) => void
+}) {
+  return (
+    <Row label={label} mark={mark}>
+      <div className="min-w-0 flex-1">
+        <input {...typingHints(label.toLowerCase(), 'none')} inputMode="numeric" aria-label={tip} title={tip} placeholder="--:--"
+          maxLength={5} value={value} onChange={e => onChange(e.target.value)}
+          onBlur={() => { const t = cleanTime(value); if (t && t !== value) onChange(t) }}
+          className={`${INPUT} w-full tabular-nums`} />
+      </div>
+    </Row>
   )
 }
 

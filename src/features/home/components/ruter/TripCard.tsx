@@ -9,6 +9,8 @@ interface TripCardProps {
   now:  number
   /** Best: the first trip. Alternative: the first trip on another route. */
   tag?: 'Best' | 'Alternative'
+  /** A short action beside the summary (a trip to or from work: Going / Leaving, 222). */
+  action?: ReactNode
 }
 
 function isDelayed(leg: TripLeg): boolean {
@@ -152,7 +154,7 @@ function TransferMarker({ waitMins }: { waitMins: number | null }) {
   )
 }
 
-export function TripCard({ trip, now, tag }: TripCardProps) {
+export function TripCard({ trip, now, tag, action }: TripCardProps) {
   const [expanded, setExpanded] = useState(false)
 
   const depMs    = new Date(trip.departure).getTime()
@@ -170,12 +172,13 @@ export function TripCard({ trip, now, tag }: TripCardProps) {
       'overflow-hidden rounded-row border transition-shadow duration-150',
       isPast ? 'border-line opacity-40' : tag === 'Best' ? 'border-accent-500/40' : 'border-line',
     )}>
-      {/* Summary row — tap to expand */}
+      {/* Summary row — tap to expand; an action (Going / Leaving) beside it, never inside the button */}
+      <div className="flex items-center bg-surface">
       <button
         type="button"
         onClick={() => setExpanded(v => !v)}
         aria-expanded={expanded}
-        className="min-h-[52px] w-full bg-surface px-3 pb-2.5 pt-3 text-left"
+        className="min-h-[52px] min-w-0 flex-1 bg-surface px-3 pb-2.5 pt-3 text-left"
       >
         {/* "Leave in X" is the one number a user glances at first — a bare bold
             time (no label) read ambiguously as duration/arrival/etc, so it's
@@ -209,6 +212,8 @@ export function TripCard({ trip, now, tag }: TripCardProps) {
         {/* Journey strip: line badges + walk chips */}
         <JourneySummaryStrip legs={trip.legs} />
       </button>
+      {action && <div className="shrink-0 pr-3">{action}</div>}
+      </div>
 
       {/* Expandable leg details */}
       {expanded && (

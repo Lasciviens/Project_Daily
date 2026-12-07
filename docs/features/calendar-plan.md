@@ -23,7 +23,7 @@ From the list of Google Calendar features, kept here by number so later sessions
 | 7 | A link back to the item in the app | Wanted — Apple's URL field works (confirmed). Since 193 an item may have its own https link there; the link back to the app then stays in the notes |
 | 11 | Attachments | **Dropped** ("we can skip 11") |
 | 12 | Maybe / private | Wanted, but on Apple's devices neither shows any difference for the owner's own events (Apple check, 29.10.2026). Fallback to decide: a "Maybe" calendar, or a "?" in the title |
-| 15 | Working location (home / office) | **Later** — "let's talk about this later" |
+| 15 | Working location (home / office) | **Built 07.12.2026** as the work log (migration 222): a Work item's Where / In / Out, in the app only — `docs/features/work.md` → Work log |
 | 17 | Instant sync | **Later** — iCloud has no push; changes come by asking every few minutes |
 | 19 | The app's own calendars, one per area | Wanted — the core of Phase 2 |
 | 20 | A default alert per calendar | First: "something I can solve on my own" (the double alert from Google). Then decided for Phase 2: a default alert per area, the owner's setting (Settings → Calendar); with iCloud direct the double alert goes away |

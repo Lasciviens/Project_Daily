@@ -26,6 +26,8 @@ export const qk = {
     month: (from: string, to: string) => ['tasks', 'month', from, to] as const,
     work: () => ['tasks', 'work'] as const,
     byId: (id: string) => ['tasks', 'by-id', id] as const,
+    /** A repeat's day's task (156), read for its sheet's This day (222: its work log) — under tasks, so every task write refreshes it. */
+    repeatDay: (planId: string, date: string) => ['tasks', 'repeat-day', planId, date] as const,
     byIds: (ids: readonly string[]) => ['tasks', 'by-ids', [...ids].sort().join(',')] as const,
     subtasks: (parentId: string) => ['tasks', 'subtasks', parentId] as const,
     /** The owner's own labels (migration 180) — under tasks, so a task's save refreshes them. */
@@ -400,6 +402,7 @@ export const qk = {
     departures: (stopId: string) => ['departures', stopId] as const,
     stopSearch: (query: string) => ['stopSearch', query] as const,
     stopDirections: (stopId: string) => ['stop-directions', stopId] as const,
+    stopPosition: (stopId: string) => ['stop-position', stopId] as const,
     trip: (parts: readonly unknown[]) => ['trip', ...parts] as const,
     tripVia: (parts: readonly unknown[]) => ['trip-via', ...parts] as const,
   },

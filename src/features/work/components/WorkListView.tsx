@@ -7,6 +7,7 @@ import { closedOn, isOpenTask, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { DueChip, PriorityMark, WaitingChip } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
+import { WorkLogPill } from '../../items/components/WorkLogPill'
 
 interface Props {
   tasks: Task[]                 // already search/priority-filtered by the page
@@ -94,6 +95,8 @@ export default function WorkListView({
             <TonePill tone={meta.tone} className="hidden shrink-0 md:inline-flex">{meta.label}</TonePill>
 
             <TaskLabelPills task={task} className="hidden shrink-0 lg:inline-flex" />
+            {/* The phone's one-line rows leave it to the card and the item screen, as the labels. */}
+            <WorkLogPill details={task.details} className="hidden shrink-0 md:inline-flex" />
 
             <DueChip task={task} />
 

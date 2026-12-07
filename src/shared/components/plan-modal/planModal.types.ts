@@ -143,6 +143,9 @@ export interface UnifiedPlanModalProps {
   /** Which of the two it starts on (default All days); 'day' when the sheet
    *  opens a repeat's day from its task (156). */
   startScope?: 'day' | 'all'
+  /** A repeat's day: the task that day already is (156), or null when it has none yet — its add-on fields (a work
+   *  day's log, 222) are read from it. Undefined: not a repeat's day. */
+  dayTask?: Task | null
 
   /** Fires after a successful save, before close — for caller-side follow-up. */
   onSaved?: (result: PlanResult) => void
