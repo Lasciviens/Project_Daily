@@ -64,7 +64,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const { data: blocks = [], isLoading: blocksLoading, isError: blocksError, refetch: refetchBlocks } = useTimeBlocks(day)
   const { data: prevBlocks = [], isLoading: prevLoading, isError: prevError, refetch: refetchPrev } = useTimeBlocks(prevDay)
   // iPhone events over several days that started before this day and cover it (220, D9): a read that only adds rows.
-  const { data: spans = [], isError: spansError } = useSpanBlocks(day)
+  const { data: spans = [], isLoading: spansLoading, isError: spansError } = useSpanBlocks(day)
   // D8: an unticked iPhone calendar's items are left out of the view (the marks; the reads stay as they are).
   const { markOf, markOfTask } = useImportMarks()
   const hidden = useMemo(() => (ref: ItemRefs) => hiddenByImport({ markOf, markOfTask }, ref), [markOf, markOfTask])
@@ -96,7 +96,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays, hidden })
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
   // answered, so a row never lands between rows already drawn.
-  const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading
+  const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading && !spansLoading
     && !(linkedIds.length > 0 && (linked.isLoading || linked.isPlaceholderData))
   // The loading copy is the day's first answer only. Once the list is drawn, a later read keeps the rows on screen:
   // a delete or a move takes a task off the cached list while its slot is still cached, so the slot's task is read
