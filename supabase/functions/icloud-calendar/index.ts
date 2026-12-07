@@ -4798,6 +4798,8 @@ export interface ImportTotals { calendars: number; applied: number; skipped: num
 interface ImportRun {
   db: Db; c: Creds; userId: string; home: string; now: Date; today: string; from: string; to: string; deadline: number
   stopped: boolean; totals: ImportTotals
+  /** Objects already read in this run (calendar id + address): a series or a long event overlaps many slices. */
+  seen: Set<string>
 }
 
 const UUID_TEXT = (v: unknown): string | null => (typeof v === 'string' && UUID_SHAPE.test(v) ? v.toLowerCase() : null)
@@ -4902,7 +4904,13 @@ interface ImportApplyCtx {
   moves: Map<string, ImportEventRow>
   movedIds: Set<string>
   skips: Map<string, Record<string, number>>
+  /** A calendar-query's slice: a skip is counted only in the slice its event starts in (a series, a long event or a
+   *  slice read again next run would count it again); null = count every skip (the incremental read). */
+  countIn?: { from: string; to: string; first: boolean } | null
 }
+
+/** The day (yyyymmdd) the first VEVENT of a raw object starts on; null when none can be seen. */
+const importStartDay = (ics: string) => /BEGIN:VEVENT[\s\S]*?\nDTSTART[^:\r\n]*:(\d{8})/.exec(ics)?.[1] ?? null
 
 const countSkip = (ctx: ImportApplyCtx, calId: string, skip: string) => {
   const m = ctx.skips.get(calId) ?? {}
@@ -4928,7 +4936,12 @@ function mergedSkips(stored: Record<string, unknown> | null, add: Record<string,
 async function importObject(run: ImportRun, cal: ImportCalendarRow, obj: ImportRead, ctx: ImportApplyCtx): Promise<'applied' | 'skipped' | 'out' | 'failed' | 'stopped'> {
   if (Date.now() > run.deadline) { run.stopped = true; return 'stopped' }
   const read = readImportObject(obj.ics, run.now)
-  if ('skip' in read) { countSkip(ctx, cal.id, read.skip); run.totals.skipped++; return 'skipped' }
+  if ('skip' in read) {
+    const day = ctx.countIn ? importStartDay(obj.ics) : null
+    const counted = !ctx.countIn || (day ? (day >= ctx.countIn.from && day < ctx.countIn.to) || (ctx.countIn.first && day < ctx.countIn.from) : ctx.countIn.first)
+    if (counted) { countSkip(ctx, cal.id, read.skip); run.totals.skipped++ }
+    return 'skipped'
+  }
   const here = ctx.linked.get(obj.url)
   const mine = here && here.calendar_id === cal.id && here.uid === read.uid ? here : null
   if (!mine && !importTouchesWindow(read, run.from, run.to)) return 'out'
@@ -5138,14 +5151,17 @@ async function importSeenCount(run: ImportRun, calId: string): Promise<number> {
  * app already has in this version, or a repeating object already asked about, is not applied again. Answers whether
  * every object was handled (false: a failure, the budget, or the cap — the slice is read again next run).
  */
-async function importQueried(run: ImportRun, cal: ImportCalendarRow, objects: ImportRead[], seen: { n: number; capped: boolean }): Promise<boolean> {
+async function importQueried(run: ImportRun, cal: ImportCalendarRow, objects: ImportRead[], seen: { n: number; capped: boolean },
+  slice: { from: string; to: string; first: boolean }): Promise<boolean> {
   const rows = await importRowsAt(run, objects.map(o => o.url))
-  const ctx: ImportApplyCtx = { ...rows, moves: new Map(), movedIds: new Set(), skips: new Map() }
+  const ctx: ImportApplyCtx = { ...rows, moves: new Map(), movedIds: new Set(), skips: new Map(),
+    countIn: { from: slice.from.replace(/-/g, ''), to: slice.to.replace(/-/g, ''), first: slice.first } }
   let ok = true
   const done = new Set<string>()
   for (const obj of objects) {
-    if (done.has(obj.url)) continue
+    if (done.has(obj.url) || run.seen.has(`${cal.id} ${obj.url}`)) continue
     done.add(obj.url)
+    run.seen.add(`${cal.id} ${obj.url}`)
     const row = rows.linked.get(obj.url)
     if (row && obj.etag && row.etag === obj.etag && !row.refresh) continue
     const s = rows.series.get(obj.url)
@@ -5181,7 +5197,7 @@ async function importFirst(run: ImportRun, cal: ImportCalendarRow): Promise<void
   for (const slice of slices) {
     if (Date.now() > run.deadline) { run.stopped = true; return }
     const objects = await importQuery(run.c, cal.href, slice.from, slice.to)
-    const ok = await importQueried(run, cal, objects, seen)
+    const ok = await importQueried(run, cal, objects, seen, { ...slice, first: slice.from <= run.from })
     if (!ok || run.stopped) {
       await importCalendarUpdate(run, cal.id, { skipped: cal.skipped ?? {}, last_read_at: new Date().toISOString() })
       return
@@ -5202,7 +5218,7 @@ async function importWindowMove(run: ImportRun, cal: ImportCalendarRow): Promise
   if (Date.now() > run.deadline) { run.stopped = true; return }
   const from = cal.window_to && cal.window_to > run.from ? cal.window_to : run.today
   const objects = from < to ? await importQuery(run.c, cal.href, from, to) : []
-  const ok = await importQueried(run, cal, objects, { n: 0, capped: false })
+  const ok = await importQueried(run, cal, objects, { n: 0, capped: false }, { from, to, first: false })
   if (ok && !run.stopped) await importCalendarUpdate(run, cal.id, { window_to: to, skipped: cal.skipped ?? {} })
 }
 
@@ -5226,7 +5242,7 @@ async function importAccount(db: Db, c: Creds, userId: string, home: string | nu
   const now = new Date()
   const today = osloClock(now).day
   const run: ImportRun = { db, c, userId, home, now, today, from: importWindow(today).from, to: addDaysIso(today, IMPORT_AHEAD_DAYS),
-    deadline: Date.now() + opts.budgetMs, stopped: false, totals }
+    deadline: Date.now() + opts.budgetMs, stopped: false, totals, seen: new Set() }
   if (opts.look) {
     const { listed, trusted } = await importHomeListing(c, home)
     if (trusted) {
@@ -5571,10 +5587,26 @@ async function importListAction(db: Db, c: Creds, userId: string, home: string, 
   const series = (ss ?? []).map(s => {
     let words: string | null
     try { words = s.rule && typeof s.rule === 'object' ? importRuleInWords(s.rule as ImportRule) : null } catch { words = null }
-    return { id: s.id, calendarId: s.calendar_id, summary: s.summary, state: s.state, words, unsupported: s.unsupported ?? null }
+    // The rule itself (P2's ImportRule, as stored — 220 checks it with icloud_import_rule_ok), so the sheet can show the next days.
+    return { id: s.id, calendarId: s.calendar_id, summary: s.summary, state: s.state, words, unsupported: s.unsupported ?? null, rule: importRuleOut(s.rule) }
   })
   const { count } = await db.from('icloud_outbox').select('id', { count: 'exact', head: true }).eq('user_id', userId).not('held_at', 'is', null)
   return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS }
+}
+
+/** A stored rule as the answer carries it: exactly ImportRule's keys, each checked again (a value that isn't one: no rule). */
+function importRuleOut(raw: unknown): ImportRule | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  const day = (v: unknown) => (v == null ? null : isIsoDay(v) ? v : undefined)
+  const int = (v: unknown, max: number) => (v == null ? null : Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max ? v as number : undefined)
+  const kind = ['weekly', 'monthly', 'interval'].includes(r.repeat_kind as string) ? r.repeat_kind as ImportRule['repeat_kind'] : null
+  const unit = r.repeat_unit == null ? null : ['day', 'week', 'month'].includes(r.repeat_unit as string) ? r.repeat_unit as ImportRule['repeat_unit'] : undefined
+  const days = Array.isArray(r.days_of_week) && r.days_of_week.every(d => Number.isInteger(d) && d >= 0 && d <= 6) ? [...r.days_of_week as number[]] : null
+  const out = { repeat_kind: kind, days_of_week: days, repeat_interval: int(r.repeat_interval, MAX_REPEAT_INTERVAL), repeat_unit: unit,
+    effective_from: isIsoDay(r.effective_from) ? r.effective_from : null, repeat_until: day(r.repeat_until), repeat_count: int(r.repeat_count, MAX_REPEAT_COUNT) }
+  if (!out.repeat_kind || !out.days_of_week || !out.effective_from || Object.values(out).some(v => v === undefined)) return null
+  return out as ImportRule
 }
 
 const IMPORT_SERIES_RESULTS = ['accepted', 'declined', 'asked', 'not_asked', 'not_picked', 'not_ours', 'gone', 'ignored'] as const
@@ -5648,7 +5680,7 @@ async function importHeldRelease(db: Db, c: Creds, userId: string, home: string,
         const now = new Date()
         const today = osloClock(now).day
         const run: ImportRun = { db, c, userId, home, now, today, from: importWindow(today).from, to: addDaysIso(today, IMPORT_AHEAD_DAYS),
-          deadline: Date.now() + IMPORT_BUDGET_MS, stopped: false, totals: { calendars: 1, applied: 0, skipped: 0, failed: 0, held: 0, problem: null } }
+          deadline: Date.now() + IMPORT_BUDGET_MS, stopped: false, totals: { calendars: 1, applied: 0, skipped: 0, failed: 0, held: 0, problem: null }, seen: new Set() }
         const r = await importIncremental(run, [cal], send ? 'send' : 'keep')
         if (run.totals.failed || run.stopped) throw new ImportRefusal('Not all of them could be handled now — try again in a minute')
         return r.removals
@@ -6344,14 +6376,22 @@ Deno.serve(async (req) => {
 
     if (!row || !row.app_password) return answer({ error: 'Connect iCloud first' }, 400)
     const creds = await openCreds(db, user.id, { apple_id: row.apple_id, app_password: row.app_password })
+    // The invite test (25.11.2026): its own answers and refusals, never the card's "Last problem".
+    if (isInviteAction(action)) {
+      // Send, Rewrite and Remove guest email someone: a password sign-in in the last 10 minutes, as `connect` asks.
+      const signedIn = signedInAt(authHeader.replace('Bearer ', ''))
+      const fresh = signedIn !== null && Date.now() - signedIn <= FRESH_SIGN_IN_MS
+      const r = await inviteTest(db, creds, user.id, row.area_calendars, action, body, fresh)
+      return answer(r.body, r.status)
+    }
     // iPhone calendars (220, §5): picking is by the calendar's id, never an address; the address is the server's own.
     if (isImportAction(action)) {
-      const home = row.calendar_home_url
-      if (!isImportICloudUrl(home) || !home.endsWith('/')) return answer({ error: 'Connect Apple Calendar again: the app does not know where your calendars are' }, 400)
+      const importHome = row.calendar_home_url
+      if (!isImportICloudUrl(importHome) || !importHome.endsWith('/')) return answer({ error: 'Connect Apple Calendar again: the app does not know where your calendars are' }, 400)
       const signedIn = signedInAt(authHeader.replace('Bearer ', ''))
       const fresh = signedIn !== null && Date.now() - signedIn <= FRESH_SIGN_IN_MS
       try {
-        if (action === 'importList') return answer(await importListAction(db, creds, user.id, home, row.area_calendars))
+        if (action === 'importList') return answer(await importListAction(db, creds, user.id, importHome, row.area_calendars))
         if (action === 'importPick') {
           const id = UUID_TEXT(body.calendarId)
           const category = body.category === undefined ? undefined : (IMPORT_CATEGORIES as readonly unknown[]).includes(body.category) ? body.category as string : null
@@ -6375,25 +6415,17 @@ Deno.serve(async (req) => {
           const id = UUID_TEXT(body.id)
           const ans = body.answer === 'accept' || body.answer === 'decline' || body.answer === 'ask' ? body.answer : null
           if (!id || !ans) return answer({ error: 'Answer Accept, Decline or Ask again for a repeating event' }, 400)
-          return answer(await importSeriesAnswer(db, creds, user.id, home, id, ans))
+          return answer(await importSeriesAnswer(db, creds, user.id, importHome, id, ans))
         }
         // heldRelease
         const calendarId = body.calendarId === null ? null : UUID_TEXT(body.calendarId)
         if ((body.calendarId !== null && !calendarId) || typeof body.send !== 'boolean') return answer({ error: 'Send or Keep the held deletes' }, 400)
         if (body.send && !fresh) return answer({ error: IMPORT_SEND_SIGN_IN_TEXT }, 400)
-        return answer(await importHeldRelease(db, creds, user.id, home, calendarId, body.send))
+        return answer(await importHeldRelease(db, creds, user.id, importHome, calendarId, body.send))
       } catch (e) {
         if (e instanceof ImportRefusal) return answer({ error: e.message }, 400)
         throw e
       }
-    }
-    // The invite test (25.11.2026): its own answers and refusals, never the card's "Last problem".
-    if (isInviteAction(action)) {
-      // Send, Rewrite and Remove guest email someone: a password sign-in in the last 10 minutes, as `connect` asks.
-      const signedIn = signedInAt(authHeader.replace('Bearer ', ''))
-      const fresh = signedIn !== null && Date.now() - signedIn <= FRESH_SIGN_IN_MS
-      const r = await inviteTest(db, creds, user.id, row.area_calendars, action, body, fresh)
-      return answer(r.body, r.status)
     }
     const home = row.calendar_home_url ?? (await discover(creds)).home
 

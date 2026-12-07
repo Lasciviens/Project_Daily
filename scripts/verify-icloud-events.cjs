@@ -385,11 +385,14 @@ console.log('\n== A save\'s own item goes first (03.11.2026) ==')
   eq(refusedLists.map(F.drainItemsOf), refusedLists.map(() => null),
     'refused: an empty list, a row named twice, any refused row, more than 3, a bare item, a string, a null or a bare id')
   eq(F.DRAIN_MAX_ITEMS, 3, 'at most 3 rows per save')
-  eq(/const items = drainItemsOf\(body\.items\)\n\s*if \(items === null\) return answer\(\{ error: 'Bad request' \}, 400\)\n\s*const result = await drainAccount\(db, user\.id, creds, row\.area_calendars \?\? \{\}, \{ look: body\.look === true, items \}\)/.test(handler), true,
+  eq(/const items = drainItemsOf\(body\.items\)\n\s*if \(items === null\) return answer\(\{ error: 'Bad request' \}, 400\)\n\s*const result = await drainAccount\(db, user\.id, creds, row\.area_calendars \?\? \{\}, row\.calendar_home_url, \{ look: body\.look === true, items \}\)/.test(handler), true,
     'a refused list answers 400 before the drain starts (no lease, no queue read, nothing sent)')
   const own = drain.slice(drain.indexOf('for (const it of opts.items ?? []) {'), drain.indexOf('const maxMs = '))
-  eq(/db\.from\('icloud_outbox'\)\.select\('id, entity, entity_id, area, requested_at, attempts, next_try_at, last_error'\)\n\s*\.eq\('user_id', userId\)\.eq\('entity', it\.entity\)\.eq\('entity_id', it\.id\)\.maybeSingle\(\)/.test(own)
-    && (drain.match(/opts\.items/g) || []).length === 3 && !/opts\.items|\bit\.id\b/.test(drainOne), true,
+  // 220: the queue's columns (QUEUE_COLS) add the iPhone event's fields; a held delete is never a save's own row; the import's budget is
+  // the fourth use of opts.items (a save's drain gives the import a short one).
+  eq(/db\.from\('icloud_outbox'\)\.select\(`\$\{QUEUE_COLS\}, next_try_at, last_error`\)\n\s*\.eq\('user_id', userId\)\.eq\('entity', it\.entity\)\.eq\('entity_id', it\.id\)\.is\('held_at', null\)\.maybeSingle\(\)/.test(own)
+    && /const QUEUE_COLS = 'id, entity, entity_id, area, requested_at, attempts, import_fields, invitees_ok_at, held_released'/.test(src)
+    && (drain.match(/opts\.items/g) || []).length === 4 && !/opts\.items|\bit\.id\b/.test(drainOne), true,
     "each named row only picks a row already in the caller's own queue (user, kind and id): it never reaches the event's address, calendar or area")
   eq(drain.indexOf("eq('entity', it.entity)") > drain.indexOf('await readBackAccount(') && drain.indexOf("eq('entity', it.entity)") > drain.indexOf("update({ drain_until: lease })"), true,
     'the named rows are sent inside the lease, after the changes from the iPhone are read (one drain at a time, as every drain)')
@@ -439,8 +442,10 @@ console.log('\n== A save\'s own item goes first (03.11.2026) ==')
   eq([F.sendFailureText(new Error('Anything else — not written')), F.sendFailureText(new Error('An event line holds a control character — not written (x)'))],
     [F.APP_FAULT, F.APP_FAULT], 'only the guards\' exact texts pass (an allow-list, never a pattern)')
   const eventsSrc = fs.readFileSync(path.join(__dirname, '../src/features/calendar/areas/icloudEvents.ts'), 'utf8')
-  eq(F.GUARD_REFUSALS.length === 7 && F.GUARD_REFUSALS.every(g => eventsSrc.includes(`throw new Error('${g}')`)), true,
-    'each allowed text is one the event rules really throw (a changed guard text fails here)')
+  const importSrc = fs.readFileSync(path.join(__dirname, '../src/features/calendar/imports/icloudImportRules.ts'), 'utf8')
+  eq(F.GUARD_REFUSALS.length === 8 && F.GUARD_REFUSALS.slice(0, 7).every(g => eventsSrc.includes(`throw new Error('${g}')`))
+    && importSrc.includes(`export const IMPORT_GUARD = '${F.GUARD_REFUSALS[7]}'`), true,
+    'each allowed text is one the event rules really throw, and the iPhone calendars\' last guard (IMPORT_GUARD) — a changed guard text fails here')
   eq(/if \(e instanceof ICloudError && \(e\.code === 'auth' \|\| e\.code === 'busy'\)\) \{\n[^]*?if \(mine && q\.attempts >= 1\) await db\.from\('icloud_outbox'\)\.update\(\{ next_try_at: retryAt\(q\.attempts\) \}\)[^]*?throw e\n/.test(drain), true,
     'a password refusal or iCloud\'s limit still records the save\'s own try, so the 10 s gap holds there too')
   eq(/const why = sendFailureText\(e\)/.test(drain) && !/'iCloud did not answer'/.test(drain), true, 'the drain records that text on the row (the card and the save\'s warning show it)')
@@ -451,8 +456,8 @@ console.log('\n== A save\'s own item goes first (03.11.2026) ==')
   eq(!/console\.error\([^)]*\$\{[^}]*\.message/.test(drain), true, 'an app fault is logged by its kind and code frames only (never a message that could hold item text)')
   eq([F.stepFailureText(net), F.stepFailureText(new TypeError('x')), F.stepFailureText(undefined), F.APP_FAULT_STEP],
     ['iCloud did not answer', F.APP_FAULT_STEP, F.APP_FAULT_STEP, 'Something went wrong in the app, not in iCloud'], 'any other step that fails says whose fault it is too')
-  eq([(src.match(/'iCloud did not answer'/g) || []).length, /Something went wrong talking to iCloud/.test(src), (src.match(/stepFailureText\(e\)/g) || []).length], [1, false, 7],
-    'only a real network failure says "iCloud did not answer" (noAnswer); the read-back, check, read, setup, the timer, a whole run and the invite test say stepFailureText')
+  eq([(src.match(/'iCloud did not answer'/g) || []).length, /Something went wrong talking to iCloud/.test(src), (src.match(/stepFailureText\(e\)/g) || []).length], [1, false, 9],
+    'only a real network failure says "iCloud did not answer" (noAnswer); the read-back, check, read, setup, the timer, a whole run, the invite test and the iPhone calendars\' import (a calendar, a run) say stepFailureText')
   const err = new Error('Padel with Ola\nat secret line')
   err.stack = 'Error: Padel with Ola\nat secret line\n    at drainOne (file:///index.ts:2391:9)\n    at async drainAccount (file:///index.ts:2800:20)'
   const odd = new Error('x'); odd.stack = 'Something else\n    at drainOne (file:///index.ts:1:1)'
