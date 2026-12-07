@@ -600,6 +600,17 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migrations 220 (iPhone calendars in the app) and 221 (their notices, once it is there): the four server-only
+      # tables closed to the browser, an address only exactly the home + one segment, a one-off read in (new, past at
+      # import, a span over several days, changed field by field, deleted — future and past), an edit queued with its
+      # fields and never as an area copy, the guards (read-only shares, a series' time and rule, Google Tasks, a slot
+      # without its item), the invitee Send, a delete and its Undo (only through Undo), held deletes, a repeating object
+      # asked / accepted / declined with its EXDATEs and overrides, the missed rule and the marks. Each runs twice.
+      - name: iPhone calendars database scenarios
+        run: node scripts/verify-db-icloud-import.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each
