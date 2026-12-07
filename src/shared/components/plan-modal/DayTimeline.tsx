@@ -16,7 +16,8 @@ import { todayStr } from '../../utils/dateUtils'
 import { formatDurationMinutes } from '../../utils/formatDuration'
 import { buildDaySchedule } from '../../../features/daily/daySchedule'
 import { addDaysIso } from '../../../features/daily/recurrence'
-import { useScheduleBlocks, useTimeBlocks } from '../../../features/daily/hooks/useSchedule'
+import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../../../features/daily/hooks/useSchedule'
+import { useHiddenImport } from '../../../features/calendar/imports/useImportMarks'
 import { displayDate } from './planModal.config'
 import {
   DAY_MINUTES, dragTimes, endOf, nudgeTimes, overlapsOf, spanLanes, timeOfMinutes, timelineCentre,
@@ -49,18 +50,26 @@ function useDaySpans(day: string, own: { blockId?: string | null; scheduleBlockI
   const blocks = useTimeBlocks(day)
   const prevBlocks = useTimeBlocks(addDaysIso(day, -1))
   const templates = useScheduleBlocks()
+  // iPhone events over several days that started before the day and cover it (220, D9): a read that only adds rows.
+  const longer = useSpanBlocks(day)
+  // D8: an unticked iPhone calendar's items aren't among the day's other things (the view only, as the Day plan).
+  const hidden = useHiddenImport()
   const answered = blocks.isSuccess && templates.isSuccess
   const spans = useMemo<DaySpan[]>(() => {
     if (!blocks.data || !templates.data) return []
     const items = buildDaySchedule({
-      date: day, blocks: blocks.data, prevBlocks: prevBlocks.data ?? [], templates: templates.data,
+      date: day, blocks: blocks.data, prevBlocks: prevBlocks.data ?? [], templates: templates.data, spans: longer.data ?? [],
     })
     return items
       .filter(i => i.startHour >= 0)
+      .filter(i => !hidden({
+        taskId: i.taskId, blockId: i.kind === 'block' ? i.canonicalId : null,
+        scheduleBlockId: i.kind === 'recurring' ? i.canonicalId : i.block?.schedule_block_id ?? null,
+      }))
       .filter(i => i.canonicalId !== own.blockId && i.canonicalId !== own.scheduleBlockId
         && !(own.scheduleBlockId && i.block?.schedule_block_id === own.scheduleBlockId))
       .map(i => ({ id: i.id, title: i.title, start: Math.round(i.startHour * 60), end: Math.max(Math.round(i.endHour * 60), Math.round(i.startHour * 60) + 10) }))
-  }, [day, blocks.data, prevBlocks.data, templates.data, own.blockId, own.scheduleBlockId])
+  }, [day, blocks.data, prevBlocks.data, templates.data, longer.data, hidden, own.blockId, own.scheduleBlockId])
   return { spans, answered }
 }
 

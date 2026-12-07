@@ -103,7 +103,8 @@ export interface TaskCounts {
 }
 
 /** Counts over any list: open ones by status, closed ones only when closed on `day`. */
-export function countTasks(tasks: readonly DayFields[], day: string, today: string): TaskCounts {
+/** `lastDayOf`: an iPhone event over several days (220, D9) — never overdue while it lasts (Work's counts). */
+export function countTasks<T extends DayFields>(tasks: readonly T[], day: string, today: string, lastDayOf?: (t: T) => string | null): TaskCounts {
   const c: TaskCounts = { open: 0, todo: 0, inProgress: 0, waiting: 0, overdue: 0, done: 0, cancelled: 0 }
   for (const t of tasks) {
     if (isOpenTask(t)) {
@@ -111,7 +112,7 @@ export function countTasks(tasks: readonly DayFields[], day: string, today: stri
       if (t.status === 'open') c.todo++
       else if (t.status === 'in_progress') c.inProgress++
       else c.waiting++
-      if (isOverdueOn(t, today)) c.overdue++
+      if (isOverdueOn(t, today, lastDayOf?.(t))) c.overdue++
     } else if (closedDay(t) === day) {
       if (t.status === 'done') c.done++
       else c.cancelled++

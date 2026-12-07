@@ -49,6 +49,12 @@ export function useHiddenImport() {
   return useCallback((refs: ItemRefs) => hiddenByImport({ markOf, markOfTask }, refs), [markOf, markOfTask])
 }
 
+/** A read-only iPhone calendar's event (IT021): a list row doesn't offer what would change it (a move, a skip). */
+export function useReadOnlyImport() {
+  const { markOf, markOfTask } = useImportMarks()
+  return useCallback((refs: ItemRefs) => importMarkOf({ markOf, markOfTask }, refs)?.readOnly === true, [markOf, markOfTask])
+}
+
 // ── The Day plan's and the month's filter (D10) ──────────────────────────────
 
 // One choice per device (a view choice, as the month's kinds), shared by every place that shows it: a change in the

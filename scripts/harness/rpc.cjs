@@ -191,9 +191,20 @@ const RPCS = {
   // iPhone calendars in the app (220): which items are iPhone events — a test passes them as the table
   // `app_icloud_import_marks` (installMocks' tables: none by default); the D11 Send answers as the database does.
   app_icloud_import_marks: (a, store) => store.tables.app_icloud_import_marks ?? [],
+  // The waiting row is found by its own entity and id (waiting_*, or the mark's own when a test leaves them out); a
+  // mark with nothing waiting answers 'nothing', a `p_seen` that is no longer its waiting_requested_at 'changed'
+  // (nothing set). An answered row stops waiting, so the marks read next show what waits after it.
   app_icloud_import_confirm: (a, store) => {
-    const m = (store.tables.app_icloud_import_marks ?? []).find(r => r.entity === a.p_entity && r.entity_id === a.p_id)
-    if (!m || !m.invitees) return 'not_needed'
+    const rows = store.tables.app_icloud_import_marks ?? []
+    const m = rows.find(r => r.confirm_needed && (r.waiting_entity ?? r.entity) === a.p_entity && (r.waiting_id ?? r.entity_id) === a.p_id)
+      ?? rows.find(r => r.entity === a.p_entity && r.entity_id === a.p_id)
+    if (!m) return 'nothing'
+    if (!m.invitees) return 'not_needed'
+    if (!m.confirm_needed) return 'nothing'
+    if (a.p_seen != null && m.waiting_requested_at && Date.parse(a.p_seen) !== Date.parse(m.waiting_requested_at)) return 'changed'
+    const next = (m.waiting_next ?? []).shift()
+    if (next) Object.assign(m, next)
+    else Object.assign(m, { confirm_needed: false, waiting_entity: null, waiting_id: null, waiting_requested_at: null })
     return a.p_send ? 'confirmed' : 'dropped'
   },
   app_repeat_days_today: (args) => ({ missed: 0, created: 0, skipped: 0, failed: 0, today: args.p_today ?? null }),

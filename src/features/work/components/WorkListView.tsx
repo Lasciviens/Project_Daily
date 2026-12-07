@@ -2,14 +2,15 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarArrowUp, Check, MoreHorizontal, RotateCcw, Trash2, Zap } from 'lucide-react'
 import type { Task, TaskStatus } from '../../todo/types'
 import { EmptyState, TonePill, cx, Truncate } from '../../../shared/ui'
-import { STATUS_CYCLE, isOverdue, taskStatusMeta } from './workMeta'
-import { closedOn, isOpenTask, movesToToday } from '../../todo/taskRules'
+import { STATUS_CYCLE, taskStatusMeta } from './workMeta'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
+import { closedOn, isOpenTask, isOverdueOn, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { DueChip, PriorityMark, WaitingChip } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { ItemImportMark } from '../../calendar/imports/ImportMark'
-import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useHiddenImport, useReadOnlyImport } from '../../calendar/imports/useImportMarks'
 
 interface Props {
   tasks: Task[]                 // already search/priority-filtered by the page
@@ -34,11 +35,14 @@ export default function WorkListView({
   const today = todayStr()
   // D8: an unticked iPhone calendar's items are left out of the view (the read stays as it is).
   const hidden = useHiddenImport()
+  // An iPhone event over several days still on is never overdue (220, D9).
+  const lastDayOf = useSpanLastDays()
+  const late = (t: Task) => isOverdueOn(t, today, lastDayOf(t.id))
   const rows = tasks
     .filter(t => (t.status !== 'done' || closedOn(t, today)) && !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
     .sort((a, b) => {
-      const oa = isOverdue(a) ? 0 : 1
-      const ob = isOverdue(b) ? 0 : 1
+      const oa = late(a) ? 0 : 1
+      const ob = late(b) ? 0 : 1
       if (oa !== ob) return oa - ob
       const sa = STATUS_RANK[a.status] ?? 3
       const sb = STATUS_RANK[b.status] ?? 3
@@ -57,7 +61,7 @@ export default function WorkListView({
     <ul className="card max-w-5xl divide-y divide-line overflow-hidden">
       {rows.map(task => {
         const isDone  = task.status === 'done'
-        const meta    = taskStatusMeta(task)
+        const meta    = taskStatusMeta(task, lastDayOf(task.id))
         const focused = focusedTaskIds.includes(task.id)
 
         return (
@@ -105,7 +109,7 @@ export default function WorkListView({
 
             <DueChip task={task} />
 
-            <WorkRowActions task={task} focused={focused} onStatusChange={onStatusChange} onFocus={onFocus} onDelete={onDelete} onMoveToToday={onMoveToToday} />
+            <WorkRowActions task={task} lastDay={lastDayOf(task.id)} focused={focused} onStatusChange={onStatusChange} onFocus={onFocus} onDelete={onDelete} onMoveToToday={onMoveToToday} />
           </li>
         )
       })}
@@ -115,6 +119,8 @@ export default function WorkListView({
 
 interface RowActionProps {
   task: Task
+  /** An iPhone event over several days: its last day (never overdue, no To today while it lasts). */
+  lastDay: string | null
   focused: boolean
   onStatusChange: (id: string, status: TaskStatus) => void
   onFocus: (task: Task) => void
@@ -125,7 +131,10 @@ interface RowActionProps {
 // Done, Focus and Delete. On a phone, and on any touch screen, they sit in one
 // ⋯ menu so the title keeps the row's width; from `md` with a mouse they are a
 // button row, revealed on hover.
-function WorkRowActions({ task, focused, onStatusChange, onFocus, onDelete, onMoveToToday }: RowActionProps) {
+function WorkRowActions({ task, lastDay, focused, onStatusChange, onFocus, onDelete, onMoveToToday }: RowActionProps) {
+  // To today: an overdue item, not a span still on (220, D9), not a read-only iPhone calendar's event (IT021).
+  const readOnly = useReadOnlyImport()
+  const toToday = movesToToday(task, todayStr(), lastDay) && !readOnly({ taskId: task.id, scheduleBlockId: task.schedule_block_id })
   const isDone = task.status === 'done'
   const toggleDone = () => onStatusChange(task.id, isDone ? 'open' : 'done')
   return (
@@ -148,7 +157,7 @@ function WorkRowActions({ task, focused, onStatusChange, onFocus, onDelete, onMo
               {isDone ? 'Reopen' : 'Mark done'}
             </button>
           </MenuItem>
-          {movesToToday(task, todayStr()) && (
+          {toToday && (
             <MenuItem>
               <button type="button" onClick={() => onMoveToToday(task)} title="To today: moves its day and its slot" className="menu-item">
                 <CalendarArrowUp aria-hidden className="h-4 w-4" /> To today
@@ -192,7 +201,7 @@ function WorkRowActions({ task, focused, onStatusChange, onFocus, onDelete, onMo
         >
           <Zap />
         </button>}
-        {movesToToday(task, todayStr()) && <button
+        {toToday && <button
           type="button"
           onClick={() => onMoveToToday(task)}
           aria-label="To today"

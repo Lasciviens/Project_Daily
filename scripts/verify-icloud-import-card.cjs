@@ -3,7 +3,7 @@
  * Verification — iPhone calendars in the app, P5: the Settings card and the series sheet
  * (docs/features/icloud-import.md §5, §7). Runs the real importCardRules.ts:
  *   1. The function's answers and the marks are checked where they enter: a bad row is dropped, an unknown category
- *      reads as Other, read-only implies shared, unknown skip reasons go, and no address field ever passes through.
+ *      reads as Other, read-only and shared are two facts, unknown skip reasons go, and no address field ever passes through.
  *   2. The tick: off is only a filter (D8, said in its tooltip), on is capped at the function's max (10) and a gone
  *      calendar can't be ticked.
  *   3. `?series=` opens only a uuid among importList's series; a repeat's next days; every answer has its words.
@@ -58,7 +58,9 @@ eq(Object.keys(list.calendars[0]).filter(k => /href|uid|etag|url/i.test(k)), [],
 eq([list.calendars[0].color, list.calendars[1].color], ['#34C759', '#34C759'], 'the colour, upper case')
 eq(list.calendars[1].name, 'Work shared', 'the name: bidi out, spaces folded')
 eq(list.calendars[1].category, 'other', 'an unknown category reads as Other')
-eq([list.calendars[1].shared, list.calendars[1].readOnly, list.calendars[1].sharedBy], [true, true, 'Kari Nordmann'], 'read-only implies shared; who shared it, cleaned')
+eq([list.calendars[1].shared, list.calendars[1].readOnly, list.calendars[1].sharedBy], [false, true, null], 'read-only is not shared: a calendar the account can\'t write need not be a share (no "by" without a share)')
+eq(R.parseImportCalendar(cal({ shared: true, readOnly: true, sharedBy: 'Kari\u0007 Nordmann' })).sharedBy, 'Kari Nordmann', 'who shared it, cleaned')
+eq(R.shareMarks(R.parseImportCalendar(cal({ shared: false, readOnly: true }))), [], 'a read-only calendar that isn\'t shared never says Shared (the card adds its Read-only pill)')
 eq(list.calendars[1].skipped, { 'too-big': 2 }, 'only known skip reasons with a count')
 eq(list.calendars[1].heldRemovals, null, 'no held removals: null')
 eq(list.series.map(s => s.id), [S], 'series of an unknown calendar or state are dropped')

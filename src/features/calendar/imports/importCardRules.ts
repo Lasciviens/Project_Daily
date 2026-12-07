@@ -26,7 +26,7 @@ export interface ImportCalendar {
   category: TimeBlockCategory
   picked: boolean
   shared: boolean
-  /** A read-only share (always shared too): its items can't be changed in the app (IT021). */
+  /** A calendar the account can't write (a share or not): its items' iPhone fields can't be changed in the app (IT021). */
   readOnly: boolean
   sharedBy: string | null
   /** One of the app's own "Lasci · …" calendars (D4): its category is its area's. */
@@ -123,7 +123,8 @@ export function parseImportCalendar(x: unknown): ImportCalendar | null {
     }
   }
   const held = count(x.heldRemovals)
-  const shared = x.shared === true || x.readOnly === true
+  // Shared and read-only are two facts (220): a calendar the account can't write need not be a share.
+  const shared = x.shared === true
   return {
     id: x.id.toLowerCase(), name,
     color: typeof x.color === 'string' && COLOR.test(x.color) ? x.color.toUpperCase() : null,
