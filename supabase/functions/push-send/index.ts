@@ -506,9 +506,10 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
-    // 221: the repeat in words (or that the app can't follow it); the buttons are on the row.
+    // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
+    // notice lists each one with its buttons under the row (NotificationList), and Subscriptions lists them all.
     case 'icloud_series_new':
-      return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each in Subscriptions'
+      return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each one'
     // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
     case 'icloud_held':
       return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
