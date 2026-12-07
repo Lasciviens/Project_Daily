@@ -143,7 +143,9 @@ console.log('Tasks on a calendar day: only the ones with a time (owner, 07.12.20
     { date: '2026-12-12', start_time: '10:00:00', task: null },              // a slot with no task: the Plans line's
     { date: '2026-12-08', start_time: '08:00:00', task: tasks[0] },          // the same task by its slot and its time: once
   ]
-  const byDay = M.timedTasksByDay(tasks, slots, new Set(['gym']))
+  const plans = new Map([['gym', '07:00:00']])
+  const timed = M.timedEntriesByDay(tasks, slots, plans)
+  const byDay = new Map([...timed].map(([day, list]) => [day, list.map(e => e.task)]))
   const ids = day => (byDay.get(day) ?? []).map(x => x.id)
   eq(ids('2026-12-08'), ['timed'], 'a due time on its day counts there — once, with its slot at the same time')
   eq(ids('2026-12-10'), ['slotted'], 'a slot with a start counts its task on the slot\'s day')
@@ -162,10 +164,25 @@ console.log('Tasks on a calendar day: only the ones with a time (owner, 07.12.20
   {
     // A tick patches the range's own row; the slot's embedded copy is the old state until the slots are read again.
     const ticked = t('slotted', { due_date: '2026-12-10', status: 'done', completed_at: '2026-12-07T09:00:00+01:00' })
-    const fresh = M.timedTasksByDay([ticked], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Set())
-    eq(M.calendarTaskCounts(fresh.get('2026-12-10'), '2026-12-10', TODAY), { open: 0, done: 1, missed: 0, cancelled: 0 }, 'a slot\'s task is the range read\'s row when it has it: a tick shows at once')
-    eq(M.timedTasksByDay([], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Set()).get('2026-12-10')[0].status, 'open', '…the slot\'s own copy only for a task outside the range read')
+    const fresh = M.timedEntriesByDay([ticked], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Map())
+    eq(M.calendarTaskCounts(fresh.get('2026-12-10').map(e => e.task), '2026-12-10', TODAY), { open: 0, done: 1, missed: 0, cancelled: 0 }, 'a slot\'s task is the range read\'s row when it has it: a tick shows at once')
+    eq(M.timedEntriesByDay([], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Map()).get('2026-12-10')[0].task.status, 'open', '…the slot\'s own copy only for a task outside the range read')
   }
+
+  // Personal → Month's Upcoming list beside the calendar (owner, 07.12.2026, asked whether it drops Kitchen Scale and
+  // Huawei tartı ilan finn — today, no time — too: "Yes, drop them there too"): the same timed entries, open, today on.
+  const times = day => (timed.get(day) ?? []).map(e => [e.task.id, e.time])
+  eq(times('2026-12-08'), [['timed', '08:00:00']], 'each timed task carries its time: one entry for its slot and its due time at the same time')
+  eq(times('2026-12-10'), [['slotted', '16:00:00']], '…a slotted task the slot\'s start')
+  eq(times('2026-12-09'), [['repeatDay', '07:00:00']], '…a repeat\'s day the repeat\'s time')
+  eq(M.timedEntriesByDay([t('two', { due_date: '2026-12-08', due_time: '18:00:00' })], [{ date: '2026-12-08', start_time: '09:30:00', task: t('two') }], new Map()).get('2026-12-08').map(e => e.time), ['09:30:00'],
+    'a task on one day by its slot and a later due time: once, at the earliest')
+  const up = M.upcomingTimed(new Map([...timed, ['2026-12-07', [{ task: t('late', { due_date: '2026-12-07', due_time: '20:00:00' }), time: '20:00:00' }, { task: t('early', { due_date: '2026-12-07', due_time: '06:00:00' }), time: '06:00:00' }, { task: t('shut', { due_date: '2026-12-07', due_time: '05:00:00', status: 'done', completed_at: '2026-12-07T05:10:00+01:00' }), time: '05:00:00' }]]]), TODAY)
+  eq(up.map(([day, list]) => [day, list.map(e => e.task.id)]), [['2026-12-07', ['early', 'late']], ['2026-12-08', ['timed']], ['2026-12-09', ['repeatDay']], ['2026-12-10', ['slotted']]],
+    'Upcoming: from today on, day by day, each day by time; only open tasks with a time')
+  ok(!up.flatMap(([, list]) => list).some(e => ['anytime', 'undated', 'overdue', 'overdueTimed', 'allDaySlot', 'allDayRepeat'].includes(e.task.id)),
+    'Upcoming lists no anytime task (Kitchen Scale under today), no undated or overdue one, no slot or repeat with no time')
+  eq(M.upcomingTimed(new Map([['2026-12-07', [{ task: t('gone', { status: 'done' }), time: '09:00:00' }]]]), TODAY), [], 'a day with nothing open to come has no heading')
 }
 
 console.log('Training counts once')
@@ -217,7 +234,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   ok(/useTasksByMonth\(monthStart, monthEnd, \{ enabled: !hidden\.includes\('tasks'\) \}\)/.test(widget) && /useCalendarTasks\(fromStr, toStr, tasksQ\.data, \{ withoutTraining: trainingShown/.test(widget)
     && /useCalendarTasks\(format\(weekStart, 'yyyy-MM-dd'\), format\(weekEnd, 'yyyy-MM-dd'\), tasks\)/.test(strip) && /calendar\.countsOn\(format\(d, 'yyyy-MM-dd'\)\)\.open/.test(strip),
     'the month and the week strip count through one rule (useCalendarTasks) over their one task read')
-  ok(/timedTasksByDay\(/.test(calendarHook) && /calendarTaskCounts\(/.test(calendarHook) && /open: c\.open \+ repeats\.toDoOn\(day\), missed: c\.missed \+ repeats\.missedOn\(day\)/.test(calendarHook),
+  ok(/timedEntriesByDay\(/.test(calendarHook) && /calendarTaskCounts\(/.test(calendarHook) && /open: c\.open \+ repeats\.toDoOn\(day\), missed: c\.missed \+ repeats\.missedOn\(day\)/.test(calendarHook),
     'a day counts its tasks with a time plus the repeat days with a time to do, or missed')
   ok(/t\.start_time != null && \(!withoutTraining \|\| t\.category !== 'training'\)/.test(src('src/features/daily/hooks/useSchedule.ts')), 'a repeat with no time (an all-day series) counts on no calendar day')
   ok(/onTasksLine\(t, withoutTraining\)/.test(calendarHook) && /onTasksLine\(s\.task, withoutTraining\)/.test(calendarHook),
@@ -247,6 +264,13 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   ok(/title=\{name\}/.test(widget) && /aria-label=\{name\}/.test(widget), 'a day\'s button shows its lines in words on hover (title) and reads them aloud')
   ok(widget.indexOf('role="alert"') > 0 && widget.indexOf('role="alert"') < widget.indexOf('<KindPicker'), 'a failed read sits in the header row (the grid never moves)')
   ok(/<KeepRoom ids=\{monthRoomKey\(phone\)\}/.test(widget) && /rememberedLayout\(monthRoomKey\(phone\)\)/.test(src('src/features/daily/pages/DailyPage.tsx')), 'the lazy month\'s fallback keeps the height the card took last time')
+  {
+    const page = src('src/features/daily/pages/DailyPage.tsx')
+    const upcoming = page.slice(page.indexOf('function UpcomingActivities'))
+    ok(/const \{ timed \} = useCalendarTasks\(todayStr, formatLocalDate\(end\), tasks\)/.test(upcoming) && /upcomingTimed\(timed, todayStr\)/.test(upcoming) && !/due_time|isOpenTask|\.filter\(/.test(upcoming),
+      'the Month tab\'s Upcoming lists through the calendar\'s one rule (useCalendarTasks → upcomingTimed), never a second filter of its own')
+    ok((page.match(/<UpcomingActivities /g) ?? []).length === 2 && page.indexOf('<UpcomingActivities ') > page.indexOf('function MonthSection'), 'Upcoming is the Month tab\'s only')
+  }
   ok(/const NO_CAP = '200rem'/.test(src('src/features/daily/dailyBoards.ts')) && /export const PICKER_MAIN = NO_CAP/.test(src('src/features/daily/dailyBoards.ts')), 'the calendar\'s "no cap" width is named')
 }
 

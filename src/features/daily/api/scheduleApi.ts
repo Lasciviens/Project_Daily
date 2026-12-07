@@ -92,12 +92,13 @@ export async function fetchTrainingBlocksRange(from: string, to: string): Promis
   return ((data ?? []) as unknown as (TimeBlock & TaskEmbed)[]).map(withTaskState)
 }
 
-/** The columns of a slot's task the calendar counts it by (monthLines.calendarTaskCounts). */
-const MONTH_SLOT_TASK = 'id, status, due_date, due_time, completed_at, closed_reason, source_type, hevy_routine_id, schedule_block_id, occurrence_date'
-export type MonthSlotTask = Pick<Task, 'id' | 'status' | 'due_date' | 'due_time' | 'completed_at' | 'closed_reason' | 'source_type' | 'hevy_routine_id' | 'schedule_block_id' | 'occurrence_date'>
+/** The columns of a slot's task the calendar counts it by (monthLines.calendarTaskCounts), and its title for the
+ *  month's Upcoming list (a slotted task the range's task read doesn't hold). */
+const MONTH_SLOT_TASK = 'id, title, status, due_date, due_time, completed_at, closed_reason, source_type, hevy_routine_id, schedule_block_id, occurrence_date'
+export type MonthSlotTask = Pick<Task, 'id' | 'title' | 'status' | 'due_date' | 'due_time' | 'completed_at' | 'closed_reason' | 'source_type' | 'hevy_routine_id' | 'schedule_block_id' | 'occurrence_date'>
 
 /** A slot as the calendars count it: its day, its start (null: no time), its kind and its task (a task with a time
- *  counts on the Tasks line — the month and the week strip, monthLines.timedTasksByDay). */
+ *  counts on the Tasks line — the month and the week strip, monthLines.timedEntriesByDay). */
 export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'> & { start_time: string | null; task: MonthSlotTask | null }
 
 /** Every slot from `from` to `to` (inclusive), narrow columns, read in pages

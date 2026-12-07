@@ -69,7 +69,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
   // plus the repeat days with a time still to do; done, missed (156: a repeat's day that passed unticked — its task,
   // or the day with no task) and cancelled on the task's timed day, whatever day it closed. An overdue task is today's ANYTIME
   // row, so it counts on no day (it was counted on its old day and again today). One rule with the week strip
-  // (useCalendarTasks → monthLines.timedTasksByDay). While Training is shown, training sessions and their repeats are
+  // (useCalendarTasks → monthLines.timedEntriesByDay). While Training is shown, training sessions and their repeats are
   // its line's, not Tasks' (each counts once).
   const trainingShown = !hidden.includes('training')
   const calendar = useCalendarTasks(fromStr, toStr, tasksQ.data, { withoutTraining: trainingShown, enabled: !hidden.includes('tasks') })

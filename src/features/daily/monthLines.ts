@@ -83,27 +83,47 @@ export interface CalendarSlot<T extends CalendarTask = CalendarTask> {
   task?:      T | null
 }
 
+/** A task with a time on a day, and that time (HH:MM:SS) — what Personal → Month's Upcoming list shows beside it. */
+export interface TimedEntry<T extends CalendarTask = CalendarTask> {
+  task: T
+  time: string
+}
+
 /**
  * The tasks with a time on each day, each once a day: a slot with a start on that day (the slot's task), a due
  * time on the due day, a repeat's day (156's task) on its own day when the repeat has a time (`timedPlans`: the
- * repeats with a start). A task with a slot on one day and a due time on another is on both, as the day plan
- * draws it. A slot's task is the range's own row when the range read has it (a tick patches that row, so the day's
- * count follows at once); the slot's embedded copy only for a task the range read doesn't hold.
+ * repeats with a start, id → start). A task with a slot on one day and a due time on another is on both, as the day
+ * plan draws it; on one day by two of them, its time is the earliest. A slot's task is the range's own row when the
+ * range read has it (a tick patches that row, so the day's count follows at once); the slot's embedded copy only for
+ * a task the range read doesn't hold. The one rule for the month's days, the week strip and the month's Upcoming list.
  */
-export function timedTasksByDay<T extends CalendarTask>(tasks: readonly T[], slots: readonly CalendarSlot<T>[], timedPlans: ReadonlySet<string>): Map<string, T[]> {
-  const out = new Map<string, T[]>()
-  const add = (day: string, t: T) => {
+export function timedEntriesByDay<T extends CalendarTask>(tasks: readonly T[], slots: readonly CalendarSlot<T>[], timedPlans: ReadonlyMap<string, string>): Map<string, TimedEntry<T>[]> {
+  const out = new Map<string, TimedEntry<T>[]>()
+  const add = (day: string, task: T, time: string) => {
     const list = out.get(day) ?? []
-    if (!list.some(x => x.id === t.id)) out.set(day, [...list, t])
+    const i = list.findIndex(x => x.task.id === task.id)
+    if (i < 0) out.set(day, [...list, { task, time }])
+    else if (time < list[i].time) out.set(day, list.map((x, j) => (j === i ? { task: x.task, time } : x)))
   }
   const byId = new Map(tasks.map(t => [t.id, t]))
-  for (const s of slots) if (s.start_time && s.task) add(s.date, byId.get(s.task.id) ?? s.task)
+  for (const s of slots) if (s.start_time && s.task) add(s.date, byId.get(s.task.id) ?? s.task, s.start_time)
   for (const t of tasks) {
     if (!t.due_date) continue
-    if (t.due_time) add(t.due_date, t)
-    else if (t.schedule_block_id && t.occurrence_date === t.due_date && timedPlans.has(t.schedule_block_id)) add(t.due_date, t)
+    const planStart = t.schedule_block_id && t.occurrence_date === t.due_date ? timedPlans.get(t.schedule_block_id) : undefined
+    if (t.due_time) add(t.due_date, t, t.due_time)
+    else if (planStart) add(t.due_date, t, planStart)
   }
   return out
+}
+
+/** The open tasks with a time from `today` on, by day and then time — Personal → Month's Upcoming list (owner,
+ *  07.12.2026, asked whether it drops the anytime tasks too: "Yes, drop them there too"). Days in date order. */
+export function upcomingTimed<T extends CalendarTask>(byDay: ReadonlyMap<string, readonly TimedEntry<T>[]>, today: string): [string, TimedEntry<T>[]][] {
+  return [...byDay]
+    .filter(([day]) => day >= today)
+    .map(([day, list]): [string, TimedEntry<T>[]] => [day, list.filter(e => isOpenTask(e.task)).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))])
+    .filter(([, list]) => list.length > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
 /**

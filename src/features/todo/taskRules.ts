@@ -68,7 +68,7 @@ type OrderFields = Partial<Pick<Task, 'sort_order' | 'created_at'>>
 /**
  * Is this task part of `day`'s list (Daily's day pane, Home's tasks card and
  * brief)? The week strip and the month count only the ones with a time
- * (daily/monthLines.timedTasksByDay).
+ * (daily/monthLines.timedEntriesByDay).
  * - due that day;
  * - closed that day (done or cancelled — so what you finished shows where you
  *   finished it, whatever its section or due date);

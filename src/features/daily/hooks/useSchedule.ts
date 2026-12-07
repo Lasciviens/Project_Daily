@@ -34,12 +34,12 @@ export function useScheduleBlocks() {
  * the counts and dots include repeats) — the ones with a time only: a repeat
  * with no time (155's all-day series) is an Anytime row of its day, and a
  * calendar day counts only what has a time (owner, 07.12.2026: "Every task
- * without a time" stays off the calendar; monthLines.timedTasksByDay). A day
+ * without a time" stays off the calendar; monthLines.timedEntriesByDay). A day
  * already acted on is its own task and counts as one; so is a day whose task
  * was made on its day (156) — `tasks`: the range the caller reads (and today's
  * list), so no day counts twice. A past day nobody ticked is missed — on its
- * day, not open. `timedPlans`: the repeats with a time (their days' tasks count
- * at that time); `ready`: the repeats and today's list have answered.
+ * day, not open. `timedPlans`: the repeats with a time, id → start (their days'
+ * tasks count at that time); `ready`: the repeats and today's list have answered.
  */
 export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = false }: { withoutTraining?: boolean } = {}) {
   const templatesQ = useScheduleBlocks()
@@ -49,7 +49,7 @@ export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = f
     () => (allTemplates ?? []).filter(t => t.start_time != null && (!withoutTraining || t.category !== 'training')),
     [allTemplates, withoutTraining],
   )
-  const timedPlans = useMemo(() => new Set(templates.map(t => t.id)), [templates])
+  const timedPlans = useMemo(() => new Map(templates.flatMap(t => (t.start_time ? [[t.id, t.start_time] as const] : []))), [templates])
   const today = todayStr()
   const todayList = useDayTasks(today)
   const asTasks = useMemo(
