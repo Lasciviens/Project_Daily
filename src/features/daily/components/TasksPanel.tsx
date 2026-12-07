@@ -10,6 +10,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { Card, EmptyState, PageBoard, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
+import { useSpanLastDays } from '../hooks/useSchedule'
 
 // Aggregated "all my tasks" view for the Daily page (dev request "Tasks":
 // tasklarımı göremiyorum artık — geçmiş/açık/ilerideki tasklarımı güzel bir UI
@@ -60,7 +61,9 @@ export function TasksPanel() {
   const today = formatLocalDate(new Date())
 
   // The groups come from the task rules every page shares (taskRules.taskGroups).
-  const g = useMemo(() => taskGroups(tasks, today), [tasks, today])
+  // An iPhone event over several days still on is today's, never overdue (220, D9).
+  const lastDayOf = useSpanLastDays()
+  const g = useMemo(() => taskGroups(tasks, today, lastDayOf), [tasks, today, lastDayOf])
   const decisions = useNeedsDecision(tasks)
 
   if (isLoading) {

@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { calendarTaskCounts, onTasksLine, timedEntriesByDay } from '../monthLines'
+import { calendarTaskCounts, onTasksLine, spanLastDays, timedEntriesByDay } from '../monthLines'
+import { hiddenByImport } from '../../items/itemRules'
+import { useImportMarks } from '../../calendar/imports/useImportMarks'
 import type { Task } from '../../todo/types'
 import { useRepeatDays, useTimeBlocksRange } from './useSchedule'
 
@@ -16,14 +18,23 @@ export function useCalendarTasks(from: string, to: string, tasks: readonly Task[
   const slots = useTimeBlocksRange(from, to, { enabled })
   const repeats = useRepeatDays(tasks ?? [], { withoutTraining })
   const today = todayStr()
-  const timed = useMemo(
-    () => timedEntriesByDay((tasks ?? []).filter(t => onTasksLine(t, withoutTraining)), (slots.data ?? []).filter(s => !s.task || onTasksLine(s.task, withoutTraining)), repeats.timedPlans),
-    [tasks, slots.data, repeats.timedPlans, withoutTraining],
-  )
+  // D8: an unticked iPhone calendar's items count nowhere — a view rule over the reads (NEVER_HIDES).
+  const { markOf, markOfTask } = useImportMarks({ enabled })
+  const timed = useMemo(() => {
+    const marks = { markOf, markOfTask }
+    const shown = (taskId: string, ref: { blockId?: string | null; scheduleBlockId?: string | null } = {}) => !hiddenByImport(marks, { taskId, ...ref })
+    return timedEntriesByDay(
+      (tasks ?? []).filter(t => onTasksLine(t, withoutTraining) && shown(t.id, { scheduleBlockId: t.schedule_block_id })),
+      (slots.data ?? []).filter(s => !s.task || (onTasksLine(s.task, withoutTraining) && shown(s.task.id, { blockId: s.id }))),
+      repeats.timedPlans,
+    )
+  }, [tasks, slots.data, repeats.timedPlans, withoutTraining, markOf, markOfTask])
+  // A span still on (D9) counts as open on each day it covers.
+  const lastDays = useMemo(() => spanLastDays(slots.data ?? []), [slots.data])
   const countsOn = useCallback((day: string) => {
-    const c = calendarTaskCounts((timed.get(day) ?? []).map(e => e.task), day, today)
+    const c = calendarTaskCounts((timed.get(day) ?? []).map(e => e.task), day, today, id => lastDays.get(id) ?? null)
     return { ...c, open: c.open + repeats.toDoOn(day), missed: c.missed + repeats.missedOn(day) }
-  }, [timed, today, repeats])
+  }, [timed, today, repeats, lastDays])
   return {
     countsOn,
     timed,

@@ -40,7 +40,8 @@ import { placeOfRow } from './itemPlace'
 import { eventAlerts, eventShowAs, eventTravel, eventUrl } from '../calendar/calendarEventRules'
 import { repeatEndOfRow } from './itemCalendarFields'
 import type { ItemCalendarColumns } from '../daily/types'
-import { repeatSummary, type RepeatKind, type RepeatRule, type RepeatUnit } from '../daily/recurrence'
+import { addDaysIso, dayNumber, repeatSummary, type RepeatKind, type RepeatRule, type RepeatUnit } from '../daily/recurrence'
+import type { ImportMark } from '../calendar/imports/importCardRules'
 import { formatDate } from '../../shared/utils/dateFormat'
 import type {
   GoogleTarget, GoogleTargetProblem, ItemInput, RepeatDayAction, RepeatInput, SavedItem,
@@ -181,6 +182,8 @@ type BlockRow = Pick<TimeBlock, 'id' | 'date' | 'title' | 'start_time' | 'durati
     busy?: boolean | null; google_target?: GoogleTarget | null; icloud_area?: string | null
     /** The zone its day and time are in (183); null = the home zone. */
     time_zone?: string | null
+    /** 220 (D9): an iPhone event's last day when it spans days. */
+    end_date?: string | null
     /** Where it happens (186): the jsonb as stored. */
     place?: unknown
   } & ItemCalendarColumns
@@ -286,12 +289,16 @@ export function itemFromRows(task?: TaskRow | null, block?: BlockRow | null, pla
       : block && block.place !== undefined ? { place: placeOfRow(block.place) } : {}),
     // Its calendar fields (193): the repeat's, or the slot's — only those the rows read say.
     ...(plan ? calendarFieldsOfRow(plan, true) : block ? calendarFieldsOfRow(block, false) : {}),
+    // An iPhone calendar's event (source 'calendar', 220 — the only slot that may span days): an all-day one's last
+    // day, or null for one day. Absent for every other item (the save then never names a span).
+    ...(block && !plan && block.source_type === 'calendar' && block.end_date !== undefined
+      ? { endDate: block.start_time ? null : block.end_date ?? null } : {}),
     source,
   }
 }
 
 /** What an edit keeps when the field is left out — a move never sends them, so it can't rewrite them. */
-const KEPT_WHEN_ABSENT = ['labels', 'place', 'alerts', 'showAs', 'url', 'travelMinutes', 'timeZone', 'repeatEnd', 'link'] as const
+const KEPT_WHEN_ABSENT = ['labels', 'place', 'alerts', 'showAs', 'url', 'travelMinutes', 'timeZone', 'repeatEnd', 'link', 'endDate'] as const
 
 /** A one-off item as a move saves it: the item, without the fields an edit keeps when they are left out. */
 export function itemAsMove(item: ItemInput): ItemInput {
@@ -401,4 +408,81 @@ export function describeConvertUndone(r: { undone: number; kept: number; already
   if (r.already) return 'Already undone'
   const kept = r.kept ? ` · ${r.kept} kept (changed since)` : ''
   return `Conversion undone: ${r.undone} ${r.undone === 1 ? 'item is a slot' : 'items are slots'} again${kept}`
+}
+
+// ── iPhone calendars in the app (220, P6 — docs/features/icloud-import.md §8) ────
+
+/** How a screen finds the marks (useImportMarks: by slot or plan, and by task). */
+export interface ImportMarkLookup {
+  markOf: (entity: 'slot' | 'plan', id: string | null | undefined) => ImportMark | null
+  markOfTask: (taskId: string | null | undefined) => ImportMark | null
+}
+
+/** The ids a row or a screen has of an item: its task, its slot, and the repeat a day of it belongs to. */
+export interface ItemRefs {
+  taskId?: string | null
+  blockId?: string | null
+  /** The repeat: a plan, or the plan a day's task or slot belongs to (`schedule_block_id`). */
+  scheduleBlockId?: string | null
+}
+
+/**
+ * The iPhone event an item is (or null): its slot's (a one-off), its task's (the same one-off, read by task), else
+ * its repeat's (an accepted series — a day of it split off is the series' event). From the marks only: the browser
+ * never sees an address, a UID or an ETag.
+ */
+export function importMarkOf(lookup: ImportMarkLookup, ref: ItemRefs): ImportMark | null {
+  return lookup.markOf('slot', ref.blockId) ?? lookup.markOfTask(ref.taskId) ?? lookup.markOf('plan', ref.scheduleBlockId)
+}
+
+/** "On your iPhone · Family · Shared · Read-only" — the mark's words (its tooltip and accessible name). */
+export function importMarkWords(mark: Pick<ImportMark, 'calendarName' | 'shared' | 'readOnly'>): string {
+  return ['On your iPhone', mark.calendarName, mark.shared && 'Shared', mark.readOnly && 'Read-only'].filter(Boolean).join(' · ')
+}
+
+/** D8: an item of a calendar the owner unticked is left out of the lists — in the view, never in a query (NEVER_HIDES). */
+export function hiddenByImport(lookup: ImportMarkLookup, ref: ItemRefs): boolean {
+  return importMarkOf(lookup, ref)?.hidden === true
+}
+
+/** A slot as a span reads it (time_blocks: its day, start, length and — for an iPhone event over days — end_date). */
+export interface SpanRow {
+  date: string
+  start_time: string | null
+  duration_minutes: number
+  /** 220 (D9): an all-day item's last day, or a timed one's last day past 24 hours; null/absent = one day. */
+  end_date?: string | null
+}
+
+const startMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+
+/**
+ * The last day an item covers (220's icloud_import_last_day): an all-day span's end_date; a timed span's from its
+ * length (the day its last minute is on). A row without end_date is one day here — a timed slot that only crosses
+ * midnight keeps the day plan's own tail rule (dayAgendaProjection).
+ */
+export function spanLastDay(b: SpanRow): string {
+  if (!b.end_date) return b.date
+  if (!b.start_time) return b.end_date
+  return addDaysIso(b.date, Math.floor((startMinutes(b.start_time) + b.duration_minutes - 1) / 1440))
+}
+
+/** Which day of a span `day` is ("Day 2 of 5"), or null: not a span, or a day it doesn't cover. */
+export function spanDay(b: SpanRow, day: string): { n: number; of: number } | null {
+  if (!b.end_date) return null
+  const last = spanLastDay(b)
+  if (day < b.date || day > last) return null
+  const of = dayNumber(last) - dayNumber(b.date) + 1
+  return of > 1 ? { n: dayNumber(day) - dayNumber(b.date) + 1, of } : null
+}
+
+/** "Day 2 of 5". */
+export const spanText = (s: { n: number; of: number }) => `Day ${s.n} of ${s.of}`
+
+/** Every day a span covers after its first, up to `to` (inclusive) — the lists show it on each (D9). */
+export function spanLaterDays(b: SpanRow, to: string): string[] {
+  const last = spanLastDay(b)
+  const out: string[] = []
+  for (let d = addDaysIso(b.date, 1); d <= last && d <= to && out.length < 367; d = addDaysIso(d, 1)) out.push(d)
+  return out
 }

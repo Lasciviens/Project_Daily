@@ -77,6 +77,10 @@ export const qk = {
     byTask: (taskId: string) => ['schedule', 'by-task', taskId] as const,
     /** The one-off block a day of a weekly plan became (migration 142). */
     occurrence: (templateId: string, date: string) => ['schedule', 'occurrence', templateId, date] as const,
+    /** iPhone events over several days that started before a day and cover it (220, D9). */
+    spans: (date: string) => ['schedule', 'spans', date] as const,
+    /** The last day of each span still on from a day (220, D9): its task isn't overdue while it lasts. */
+    openSpans: (today: string) => ['schedule', 'open-spans', today] as const,
   },
 
   // Food: the diary (food_log_entries) is read under two roots today.

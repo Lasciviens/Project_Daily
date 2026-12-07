@@ -6,7 +6,8 @@ import { doneByWorkout, useTaskActions } from '../hooks/useTaskActions'
 import { ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DOMAIN_LABEL } from '../domainColors'
 import { DOMAIN_TONE, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone } from '../taskTones'
-import { isOverdue, isTrainingTask, dueLabel, movesToToday } from '../taskRules'
+import { isOverdueOn, isTrainingTask, dueLabel, movesToToday } from '../taskRules'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { TaskLabelPills } from './TaskLabelPills'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { todayStr, tomorrowStr } from '../../../shared/utils/dateUtils'
@@ -17,6 +18,10 @@ import { opensListRow } from '../../../shared/components/plan-modal/itemScreenRu
 import { useCalendarStore } from '../../../app/store'
 import { ToDoItemHoverActions, ToDoItemMenu } from './ToDoItemActions'
 import { weekIsOver } from '../../training/plan/sessionState'
+import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
+import { spanText } from '../../items/itemRules'
 
 // A tick often moves the row to another list (Done), which mounts a NEW
 // ToDoItem there — remember the tick for a moment so that one still pops.
@@ -37,9 +42,18 @@ interface Props {
   /** Its old place on a past day (Daily, dayItems.carriedToToday): today's list carries it, so here it is dimmed,
    *  says "On today" and has no tick of its own — Mark done and every other action stay in its menu. */
   carried?:     boolean
+  /** One day of an iPhone event over several days (Daily, dayItems: "Day 2 of 5"; 220, D9) — said instead of its due. */
+  span?:        { n: number; of: number; last: string } | null
 }
 
-export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, carried = false }: Props) {
+export function ToDoItem(props: Props) {
+  // D8: an item of an iPhone calendar the owner unticked is left out of the view (its reads are untouched).
+  const hidden = useHiddenImport()
+  if (hidden({ taskId: props.task.id, scheduleBlockId: props.task.schedule_block_id })) return null
+  return <TaskRow {...props} />
+}
+
+function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, carried = false, span = null }: Props) {
   const [hovered, setHovered] = useState(false)
   const [pickingList, setPickingList] = useState(false)
   const [subtasksOpen, setSubtasksOpen] = useState(false)
@@ -51,6 +65,10 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
   // are the session's own (Skip asks why, Delete asks and offers Undo).
   const act = useTaskActions()
   const googleConnected = !!useCalendarStore(s => s.accessToken)
+  // An iPhone event over several days is never overdue while it lasts (220, D9).
+  const lastDayOf = useSpanLastDays()
+  const lastDay = span?.last ?? lastDayOf(task.id)
+  const late = isOverdueOn(task, todayStr(), lastDay)
   const isDone      = task.status === 'done'
   const isCancelled = task.status === 'cancelled'
   // Mobile-only affordance (lg:hidden on the reveal panel below) — desktop
@@ -79,7 +97,7 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
     onCancel: () => { void act.cancel(task) },
     onReopen: () => { void act.reopen(task) },
     onDelete: () => { void act.remove(task) },
-    onMoveToToday: movesToToday(task, todayStr()) ? () => { void act.moveToToday(task) } : undefined,
+    onMoveToToday: movesToToday(task, todayStr(), lastDay) ? () => { void act.moveToToday(task) } : undefined,
     // No tick on a carried row: Mark done is in its menu.
     onMarkDone: carried && !isDone ? handleToggle : undefined,
     onMoveUp, onMoveDown, canMoveUp, canMoveDown,
@@ -103,6 +121,8 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
         text: task.start_date ? windowRangeLabel(task.start_date, task.due_date) : dueLabel(task)?.text,
       }
     : null
+  // A span still on: which of its days this is (the day plan), else "Until 12.12.2026" — never "2d overdue".
+  const spanWords = span ? spanText(span) : lastDay && !late && task.due_date && task.due_date < today ? `Until ${formatDate(lastDay)}` : null
 
   return (
     <>
@@ -181,7 +201,10 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
               </span>
             </div>
             <div className="ml-4 mt-1 flex flex-wrap items-center gap-1.5">
-              {isCancelled && <TonePill tone="neutral">{training ? 'Skipped' : 'Cancelled'}</TonePill>}
+              {isCancelled && (!training && task.closed_reason === 'missed'
+                // 220 (D5): an iPhone event whose last day passed unticked closes as missed — as a repeat's day reads.
+                ? <TonePill tone="danger">Missed</TonePill>
+                : <TonePill tone="neutral">{training ? 'Skipped' : 'Cancelled'}</TonePill>)}
               {/* Waiting and In progress (set on Work) show here too: a waiting
                   task counts as open everywhere (taskRules). */}
               {(task.status === 'waiting' || task.status === 'in_progress') && (
@@ -190,12 +213,13 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
               {training
                 ? <TonePill tone={DOMAIN_TONE[task.domain]}><Dumbbell className="h-3 w-3" aria-hidden />Training</TonePill>
                 : <TonePill tone={DOMAIN_TONE[task.domain]}>{DOMAIN_LABEL[task.domain]}</TonePill>}
-              {carried ? <TonePill tone="warn">On today</TonePill> : due?.text && (
+              {carried ? <TonePill tone="warn">On today</TonePill> : spanWords ? <TonePill tone="neutral" className="tabular-nums">{spanWords}</TonePill> : due?.text && (
                 <TonePill tone={due.tone} className="tabular-nums">
-                  {isOverdue(task) && <AlertTriangle className="h-3 w-3" aria-label="Overdue" />}
+                  {late && <AlertTriangle className="h-3 w-3" aria-label="Overdue" />}
                   {due.text}
                 </TonePill>
               )}
+              <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} />
               <TaskLabelPills task={task} />
               <WorkLogPill details={task.details} />
             </div>

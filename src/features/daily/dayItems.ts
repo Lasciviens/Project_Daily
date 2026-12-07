@@ -23,6 +23,7 @@ import { projectRecurringBlocksForDay, type RecurringBlockLike } from './compone
 import { addDaysIso, dayNumber } from './recurrence'
 import type { DayItem } from './daySchedule'
 import { carriedToToday as carriedRule } from '../todo/taskRules'
+import { spanDay, spanLastDay, type ItemRefs } from '../items/itemRules'
 import type { Task, TaskStatus } from '../todo/types'
 
 /** What a row can still become. null = nothing to tick (a slot with no task). */
@@ -73,6 +74,9 @@ export interface DayRow<T extends RowTask = Task> {
   repeat:    { scheduleBlockId: string; date: string; acted: boolean } | null
   /** Shares time with another row that holds time. */
   overlaps:  boolean
+  /** An iPhone event over several days (220, D9): which of its days this is ("Day 2 of 5") and its last day — it is on
+   *  every day it covers, tickable on each (D5), and never "On today" or overdue while it lasts. */
+  span?:     { n: number; of: number; last: string } | null
 }
 
 export interface DayRows<T extends RowTask = Task> {
@@ -121,9 +125,10 @@ const hourOf = (hhmm: string) => {
   return h + (m || 0) / 60
 }
 
-function taskState(status: TaskStatus | null | undefined): RowState {
+function taskState(status: TaskStatus | null | undefined, closedReason?: string | null): RowState {
   if (status === 'done') return 'done'
-  if (status === 'cancelled') return 'cancelled'
+  // An iPhone event whose last day passed unticked (220, D5: 156's rule) reads as Missed, as a repeat's day does.
+  if (status === 'cancelled') return closedReason === 'missed' ? 'missed' : 'cancelled'
   return 'open'
 }
 
@@ -201,6 +206,9 @@ export function buildDayRows<T extends RowTask>(input: {
   items:       readonly DayItem[]
   linkedTasks?: readonly T[]
   repeatDays?: readonly T[]
+  /** D8: an item of an iPhone calendar the owner unticked (the marks' `hidden`, itemRules.hiddenByImport) is left
+   *  out of the rows — a view rule over what was read, never a filter on a task query (NEVER_HIDES). */
+  hidden?:     (ref: ItemRefs) => boolean
 }): DayRows<T> {
   const { day, today, tasks, items } = input
   const dayList = [...tasks.open, ...tasks.done, ...tasks.cancelled]
@@ -238,9 +246,13 @@ export function buildDayRows<T extends RowTask>(input: {
     }
     const b = i.block
     const task = i.taskId ? onList.get(i.taskId) ?? linked.get(i.taskId) ?? null : null
+    // An iPhone event over several days (D9): its row on each day it covers, with its task (tickable on each).
+    const spanOf = b?.end_date ? spanDay(b, day) : null
+    const span = spanOf && b ? { ...spanOf, last: spanLastDay(b) } : null
     // The tail of yesterday's slot is a continuation; the task's own row is yesterday's —
     // unless the task is on this day's list as an open overdue task: then the continuation is its row.
-    const carriesTask = i.spillover && continuationTakesTask(task, !!task && onList.has(task.id), day)
+    // A span's later day is its task's row there too.
+    const carriesTask = i.spillover && (span ? !!task : continuationTakesTask(task, !!task && onList.has(task.id), day))
     if (task && (!i.spillover || carriesTask)) placed.add(task.id)
     const status = task?.status ?? b?.task_status ?? null
     const repeat = b?.schedule_block_id && b.occurrence_date && i.taskId
@@ -248,12 +260,13 @@ export function buildDayRows<T extends RowTask>(input: {
       : null
     const kind: RowKind = isTraining(i) ? 'training' : repeat ? 'repeat' : i.taskId ? 'task' : 'slot'
     // A past day's slot whose task today's list carries: its old place, not a second live row.
-    const carried = kind === 'task' && !i.spillover && carriedToToday(task, day, today)
+    const carried = kind === 'task' && !i.spillover && carriedToToday(task, day, today, span?.last)
     // Missed is judged from the slot's day as it is now (a day moved forward
     // isn't missed); `repeat.date` stays the plan's own day (what a tick acts on).
     rows.push({
-      ...base, kind, task, repeat, carriesTask, carried,
-      state: !i.taskId ? null : repeat ? repeatState(task ?? (status ? { status } : null), b?.date ?? repeat.date, today) : taskState(status),
+      ...base, kind, task, repeat, carriesTask, carried, span,
+      state: !i.taskId ? null : repeat ? repeatState(task ?? (status ? { status } : null), b?.date ?? repeat.date, today)
+        : taskState(status, kind === 'training' ? null : task?.closed_reason ?? b?.task_closed_reason),
     })
   }
 
@@ -270,8 +283,19 @@ export function buildDayRows<T extends RowTask>(input: {
       key: `task:${t.id}`, kind: ofRepeat ? 'repeat' : 'task', title: t.title, startHour: at, endHour: null, busy: false,
       spillover: false, carriesTask: false, task: t, item: null, repeat: ofRepeat, overlaps: false,
       carried: !ofRepeat && !isTrainingTaskRow(t) && carriedToToday(t, day, today),
-      state: ofRepeat ? repeatState(t, t.due_date ?? t.occurrence_date!, today) : taskState(t.status),
+      state: ofRepeat ? repeatState(t, t.due_date ?? t.occurrence_date!, today) : taskState(t.status, isTrainingTaskRow(t) ? null : t.closed_reason),
     })
+  }
+
+  // D8: an unticked iPhone calendar's items stay out of the view (their reads are untouched).
+  if (input.hidden) {
+    const hide = input.hidden
+    const kept = rows.filter(r => !hide({
+      taskId: r.task?.id ?? r.item?.taskId ?? null,
+      blockId: r.item?.kind === 'block' ? r.item.canonicalId : null,
+      scheduleBlockId: r.repeat?.scheduleBlockId ?? (r.item?.kind === 'recurring' ? r.item.canonicalId : null) ?? r.task?.schedule_block_id ?? null,
+    }))
+    rows.splice(0, rows.length, ...kept)
   }
 
   markOverlaps(rows)

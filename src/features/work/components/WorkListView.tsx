@@ -8,6 +8,8 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { DueChip, PriorityMark, WaitingChip } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
+import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 
 interface Props {
   tasks: Task[]                 // already search/priority-filtered by the page
@@ -30,8 +32,10 @@ export default function WorkListView({
   tasks, focusedTaskIds, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday,
 }: Props) {
   const today = todayStr()
+  // D8: an unticked iPhone calendar's items are left out of the view (the read stays as it is).
+  const hidden = useHiddenImport()
   const rows = tasks
-    .filter(t => t.status !== 'done' || closedOn(t, today))
+    .filter(t => (t.status !== 'done' || closedOn(t, today)) && !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
     .sort((a, b) => {
       const oa = isOverdue(a) ? 0 : 1
       const ob = isOverdue(b) ? 0 : 1
@@ -97,6 +101,7 @@ export default function WorkListView({
             <TaskLabelPills task={task} className="hidden shrink-0 lg:inline-flex" />
             {/* The phone's one-line rows leave it to the card and the item screen, as the labels. */}
             <WorkLogPill details={task.details} className="hidden shrink-0 md:inline-flex" />
+            <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="shrink-0" />
 
             <DueChip task={task} />
 

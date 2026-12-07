@@ -25,6 +25,9 @@ import { hourLabel, repeatDayOffers, repeatDayRequest, rowTimeZone, untilLabel, 
 import { zoneTag } from '../../../shared/utils/timeZone'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { workLogOf } from '../../items/workLog'
+import { ImportBadge } from '../../calendar/imports/ImportMark'
+import { useImportMarks } from '../../calendar/imports/useImportMarks'
+import { importMarkOf, spanText } from '../../items/itemRules'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The rows of Daily's one day list (DayAgenda). A task row is the shared
@@ -210,6 +213,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     : modal.open(repeatDayRequest(r.scheduleBlockId, r.date)))
   // A Work repeat's day (222): its log is the day's own (This day), never the rule's.
   const workDay = row.item?.template?.category === 'work'
+  const mark = importMarkOf(useImportMarks(), { scheduleBlockId: r.scheduleBlockId, taskId: row.task?.id })
   const openDay = () => (r.acted && row.task
     ? modal.open({ kind: 'task', id: row.task.id })
     : modal.open({ ...repeatDayRequest(r.scheduleBlockId, r.date), startScope: 'day' }))
@@ -232,10 +236,12 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
       icons={<><RepeatMark rule={row.item?.template} day={r.date} />{active && <NowWord />}</>}
-      pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) ? <>
+      pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) || mark ? <>
         {skipped ? <TonePill tone="neutral">Skipped</TonePill>
           : row.state === 'missed' && !done ? <TonePill tone="danger">Missed</TonePill> : null}
         <WorkLogPill details={row.task?.details} />
+        {/* An accepted iPhone repeat (220): its mark. */}
+        {mark && <ImportBadge mark={mark} />}
       </> : undefined}
       menu={<RowMenu entries={entries} />}
       onOpen={open}
@@ -367,11 +373,19 @@ export function LinkedTaskRow({ row }: { row: DayRow }) {
 
 /** The part after midnight of yesterday's slot, plan or event: it opens the same thing. */
 export function ContinuationRow({ row, onOpen, past }: { row: DayRow; onOpen: () => void; past: boolean }) {
+  const i = row.item
+  const mark = importMarkOf(useImportMarks(), {
+    blockId: i?.kind === 'block' ? i.canonicalId : null, taskId: i?.taskId, scheduleBlockId: i?.kind === 'recurring' ? i.canonicalId : null,
+  })
   return (
     <RowShell
-      lead={<Mark label="Continued from yesterday"><CornerDownRight /></Mark>}
+      lead={<Mark label={row.span ? 'Continued' : 'Continued from yesterday'}><CornerDownRight /></Mark>}
       title={row.title}
-      icons={row.repeat || row.item?.kind === 'recurring' ? <Repeat className="text-fg-muted" aria-label="Repeats" /> : undefined}
+      icons={row.repeat || i?.kind === 'recurring' ? <Repeat className="text-fg-muted" aria-label="Repeats" /> : undefined}
+      pills={row.span || mark ? <>
+        {row.span && <TonePill tone="neutral">{spanText(row.span)}</TonePill>}
+        {mark && <ImportBadge mark={mark} />}
+      </> : undefined}
       onOpen={onOpen}
       dim={past || row.state === 'done' || row.state === 'skipped'}
     />

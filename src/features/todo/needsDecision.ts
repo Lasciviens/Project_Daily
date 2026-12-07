@@ -37,11 +37,15 @@ export function isSomeday(task: Pick<Task, 'labels'>): boolean {
 }
 
 /** The tasks that need a decision, the longest-waiting first. */
-export function needsDecision(tasks: readonly Task[], today: string): DecisionRow[] {
+export function needsDecision(tasks: readonly Task[], today: string, lastDayOf?: (taskId: string) => string | null): DecisionRow[] {
   const rows: DecisionRow[] = []
   for (const task of tasks) {
     if (task.status !== 'open' && task.status !== 'in_progress') continue
     if (isTrainingTask(task) || task.schedule_block_id || isSomeday(task)) continue
+    // An iPhone event over several days (220, D9) is on until its last day — never late, never a decision, before then
+    // (its due is its first day). After it, the database closes it as missed (D5).
+    const last = lastDayOf?.(task.id)
+    if (last && last >= today) continue
     if (task.due_date) {
       const late = daysBetween(task.due_date, today)
       if (late >= STUCK_DAYS) rows.push({ task, kind: 'stuck', days: late, text: `Due ${formatDate(task.due_date)} · ${plural(late)} late` })

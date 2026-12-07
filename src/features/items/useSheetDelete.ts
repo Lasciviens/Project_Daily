@@ -23,6 +23,8 @@ export interface SheetDeleteQuestion {
   ask?: boolean
   /** The day, for scope 'day'. */
   occurrenceDate?: string | null
+  /** The confirm button's word (D11: "Send" — an invited iPhone event's delete is sent to its invitees). */
+  confirmLabel?: string
 }
 
 export function useSheetDelete() {
@@ -35,7 +37,7 @@ export function useSheetDelete() {
       {
         scope: day ? 'day' : ref.scheduleBlockId && !ref.taskId && !ref.blockId ? 'all' : scope === 'day' ? 'item' : scope,
         title: q.title, message: q.message, ask: q.ask,
-        ...(day ? { confirmLabel: `Delete ${formatDate(day)}` } : {}),
+        ...(day ? { confirmLabel: `Delete ${formatDate(day)}` } : q.confirmLabel ? { confirmLabel: q.confirmLabel } : {}),
       },
     )
   }

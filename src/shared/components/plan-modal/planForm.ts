@@ -22,14 +22,14 @@ import { SERVER_EVENT_TIME_ZONE } from '../../../features/calendar/calendarEvent
 import {
   columnsFromRepeatInput, defaultGoogleTarget, effectiveGoogleTarget, repeatFromQuick,
 } from '../../../features/items/sheetRules'
-import { weekdayOfIso } from '../../../features/daily/recurrence'
+import { addDaysIso, dayNumber, weekdayOfIso } from '../../../features/daily/recurrence'
 import {
   WEEKDAYS, repeatFormFromRow, repeatRowFromForm, repeatStart, editedRepeatStart, defaultScheduleCategory,
   clampDurationMinutes, pickRecurrence, taskSourceTypeForBlock, type RepeatFormFields,
 } from './planModal.config'
 import type { PlanDefaults, PlanMode, PlanSource } from './planModal.types'
 import { cleanPlace, placeFromText, type ItemPlace } from '../../../features/items/itemPlace'
-import { lengthToEnd, type EndProblem } from './itemScreenRules'
+import { DAY_MINUTES, lengthToEnd, SPAN_MAX_MINUTES, type EndProblem } from './itemScreenRules'
 import {
   alertsForKind, alertsOnAllDaySwitch, cleanItemUrl, repeatEndProblem, type CalendarField,
 } from '../../../features/items/itemCalendarFields'
@@ -131,6 +131,11 @@ export interface PlanForm extends RepeatFormFields {
   /** An end picked on the Ends row that can't be a length (before the start, or more than 24 hours after it): the row
    *  shows it struck through and nothing saves until it is fixed. Never saved itself. */
   badEnd: { date: string; time: string; problem: EndProblem } | null
+  /** An iPhone calendar's event (220, D9): it may span days — an all-day one to `endDate`, a timed one past 24 hours.
+   *  Only such an item (its slot's source is 'calendar') ever has one; the database refuses a span for any other. */
+  spans: boolean
+  /** An all-day span's last day (included); null = one day. Only with `spans`. */
+  endDate: string | null
 }
 
 export interface FormSeed {
@@ -247,6 +252,8 @@ function formFromDefaults({ mode, defaults: d = {}, source, today, nextTime }: F
     scope: 'all' as const,
     otherDate: null,
     badEnd: null,
+    spans: false,
+    endDate: null,
   }
   return { ...base, shown: shownRows(base) }
 }
@@ -295,6 +302,8 @@ function formFromItem({ storedGoogle, category: slotCategory, startDate, occurre
     scope: 'all' as const,
     otherDate: item.repeat && occurrenceDate ? occurrenceDate : null,
     badEnd: null,
+    spans: item.endDate !== undefined,
+    endDate: item.endDate ?? null,
   }
   return { ...base, shown: shownRows(base) }
 }
@@ -350,6 +359,10 @@ export interface SaveContext {
   source?: PlanSource
   color?: string
   today: string
+  /** The item is an iPhone event (useImportMarks, 220): a field goes only when the owner changed it here — the zone,
+   *  the place and the calendar fields included — so a change of the app's own (a category, D7) queues nothing to the
+   *  iPhone and a read-back's value is never sent over itself. */
+  iphone?: boolean
 }
 
 export function inputFromForm(f: PlanForm, ctx: SaveContext): SheetItemInput {
@@ -372,7 +385,7 @@ export function inputFromForm(f: PlanForm, ctx: SaveContext): SheetItemInput {
     priority: f.priority,
     date,
     time: f.time,
-    durationMinutes: f.time && f.duration ? clampDurationMinutes(f.duration) : null,
+    durationMinutes: f.time && f.duration ? (f.spans ? clampSpanMinutes(f.duration) : clampDurationMinutes(f.duration)) : null,
     deadline: f.deadlineDate ? { date: f.deadlineDate, time: f.deadlineTime || null } : null,
     repeat: repeat && date ? { ...repeat, startsOn: date } : null,
     google,
@@ -380,10 +393,13 @@ export function inputFromForm(f: PlanForm, ctx: SaveContext): SheetItemInput {
     // A task's labels, only when changed here (untouched, the database keeps them); a repeat's rule has none.
     ...(repeat || !f.labelsTouched ? {} : { labels: cleanLabels(f.labels) }),
     // The zone the sheet shows (183): a new item's (the phone's), a saved one's (none = the home zone) or one picked
-    // with the chip — always sent, so a one-off turned into a repeat (or back) keeps the clock it showed.
-    timeZone: f.timeZone ?? SERVER_EVENT_TIME_ZONE,
-    // Its place (186): a new item's, an edit's when the sheet knew it or the owner changed it.
-    ...(f.placeTouched || !ctx.item || ctx.item.place !== undefined ? { place: f.place ? cleanPlace(f.place) : null } : {}),
+    // with the chip — always sent, so a one-off turned into a repeat (or back) keeps the clock it showed. An iPhone
+    // event's only when picked here (its stored zone, null for all day, is the iPhone's).
+    ...(ctx.iphone && ctx.item && f.timeZone === (ctx.item.timeZone ?? null) ? {} : { timeZone: f.timeZone ?? SERVER_EVENT_TIME_ZONE }),
+    // Its place (186): a new item's, an edit's when the sheet knew it or the owner changed it (an iPhone event's: changed).
+    ...(f.placeTouched || !ctx.item || (!ctx.iphone && ctx.item.place !== undefined) ? { place: f.place ? cleanPlace(f.place) : null } : {}),
+    // An all-day iPhone event's last day (D9); a timed one's span is its length.
+    ...(f.spans && !f.time && !repeat ? { endDate: f.endDate && f.date && f.endDate > f.date ? f.endDate : null } : {}),
     ...calendarFieldsInput(f, ctx, !!repeat),
     source: src
       ? { type: src.taskSourceType ?? taskSourceTypeForBlock(src.sourceType) ?? src.sourceType ?? 'manual', id: src.sourceId ?? null }
@@ -496,7 +512,7 @@ export function withDetails(f: Pick<PlanForm, 'category' | 'details'>, p: { cate
  * with a repeat's rule (never "This day").
  */
 function calendarFieldsInput(f: PlanForm, ctx: SaveContext, repeat: boolean): Partial<Pick<ItemInput, 'alerts' | 'showAs' | 'url' | 'travelMinutes' | 'repeatEnd'>> {
-  const sends = (field: CalendarField, known: unknown) => !ctx.item || known !== undefined || f.calendarTouched.includes(field)
+  const sends = (field: CalendarField, known: unknown) => !ctx.item || (!ctx.iphone && known !== undefined) || f.calendarTouched.includes(field)
   const link = cleanItemUrl(f.url)
   return {
     ...(sends('alerts', ctx.item?.alerts) ? { alerts: f.alerts } : {}),
@@ -642,9 +658,9 @@ export function withDate(date: string | null): Partial<PlanForm> {
  * An end picked on the item screen's Ends row (its own day and time), read back as the length the item stores: the
  * next day is fine, up to 24 hours after the start (080). One that can't be a length is held as `badEnd`.
  */
-export function withEnd(f: Pick<PlanForm, 'date' | 'time'>, end: { date: string; time: string }): Partial<PlanForm> {
+export function withEnd(f: Pick<PlanForm, 'date' | 'time'> & Partial<Pick<PlanForm, 'spans'>>, end: { date: string; time: string }): Partial<PlanForm> {
   if (!f.date || !f.time) return {}
-  const read = lengthToEnd({ date: f.date, time: f.time }, end)
+  const read = lengthToEnd({ date: f.date, time: f.time }, end, f.spans ? SPAN_MAX_MINUTES : DAY_MINUTES)
   return 'duration' in read ? { duration: read.duration, badEnd: null } : { badEnd: { ...end, problem: read.problem } }
 }
 
@@ -693,4 +709,27 @@ export function formValuesKey(f: PlanForm): string {
 /** What the item screen saves when this form changes — everything but which optional rows are open. */
 export function formContentKey(f: PlanForm): string {
   return JSON.stringify({ ...f, shown: undefined })
+}
+
+// ── iPhone events over several days (220, D9) ────────────────────────────────
+
+/** A timed iPhone event's length: 1 minute to 366 days (220's time_blocks_duration_minutes_range for a span). */
+export function clampSpanMinutes(minutes: number): number {
+  return Math.min(SPAN_MAX_MINUTES, Math.max(1, Math.round(minutes)))
+}
+
+/**
+ * A new start day for an item that spans days: an all-day span keeps its length, so its last day moves along (what
+ * the database does for a start moved with the end sent as it was — the screen shows it at once, and the next save
+ * sends the moved end, never the old one).
+ */
+export function withSpanStart(f: Pick<PlanForm, 'date' | 'endDate' | 'spans'>, date: string | null): Partial<PlanForm> {
+  if (!f.spans || !f.endDate || !f.date || !date) return {}
+  return { endDate: addDaysIso(f.endDate, dayNumber(date) - dayNumber(f.date)) }
+}
+
+/** An all-day span's last day picked on the screen: the start day (or before it) is one day; at most 366 days on. */
+export function withSpanEnd(f: Pick<PlanForm, 'date'>, last: string): Partial<PlanForm> {
+  if (!f.date || last <= f.date) return { endDate: null }
+  return { endDate: last > addDaysIso(f.date, 366) ? addDaysIso(f.date, 366) : last }
 }

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
-import { useScheduleBlocks, useTimeBlocks } from '../hooks/useSchedule'
+import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
+import { useImportMarks } from '../../calendar/imports/useImportMarks'
+import { hiddenByImport, spanLastDay, type ItemRefs } from '../../items/itemRules'
 import { useDayTasks, useTasksByIds, useTasksByWeek } from '../../todo/hooks/useTodos'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { useDayPlanContext } from '../../training/hooks/usePlanContext'
@@ -61,6 +63,11 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const { data: templates = [], isLoading: templatesLoading, isError: templatesError, refetch: refetchTemplates } = useScheduleBlocks()
   const { data: blocks = [], isLoading: blocksLoading, isError: blocksError, refetch: refetchBlocks } = useTimeBlocks(day)
   const { data: prevBlocks = [], isLoading: prevLoading, isError: prevError, refetch: refetchPrev } = useTimeBlocks(prevDay)
+  // iPhone events over several days that started before this day and cover it (220, D9): a read that only adds rows.
+  const { data: spans = [], isError: spansError } = useSpanBlocks(day)
+  // D8: an unticked iPhone calendar's items are left out of the view (the marks; the reads stay as they are).
+  const { markOf, markOfTask } = useImportMarks()
+  const hidden = useMemo(() => (ref: ItemRefs) => hiddenByImport({ markOf, markOfTask }, ref), [markOf, markOfTask])
   // The two extras' reads (open wishes, this week's undated tasks) start with the day's. They are bands of their
   // own, never part of the list's order: the list doesn't wait for them, and each keeps its room while it loads
   // where it showed last time (THEME.md §5).
@@ -78,15 +85,15 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const dayList = useMemo(() => [...list.open, ...list.done, ...list.cancelled], [list.open, list.done, list.cancelled])
   const withRepeatDays = useMemo(() => [...list.repeatDays, ...dayList], [list.repeatDays, dayList])
   const items = useMemo(
-    () => buildDaySchedule({ date: day, blocks, prevBlocks, templates, dayTasks: withRepeatDays }),
-    [day, blocks, prevBlocks, templates, withRepeatDays],
+    () => buildDaySchedule({ date: day, blocks, prevBlocks, templates, dayTasks: withRepeatDays, spans: spansError ? [] : spans }),
+    [day, blocks, prevBlocks, templates, withRepeatDays, spans, spansError],
   )
   // A slot whose task is not on this day's list (its date is another day) still ticks: its task by id.
   const onList = new Set(dayList.map(t => t.id))
-  const linkedIds = [...new Set([...blocks, ...prevBlocks].map(b => b.task_id).filter((id): id is string => !!id && !onList.has(id)))].sort()
+  const linkedIds = [...new Set([...blocks, ...prevBlocks, ...spans].map(b => b.task_id).filter((id): id is string => !!id && !onList.has(id)))].sort()
   const linked = useTasksByIds(linkedIds)
   const linkedTasks = linked.data ?? []
-  const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays })
+  const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays, hidden })
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
   // answered, so a row never lands between rows already drawn.
   const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading
@@ -108,10 +115,12 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
     if (prevError) void refetchPrev()
   }
 
+  // An iPhone event over several days still on (D9) is never carried to today: its last day by its task.
+  const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
   // A repeat's day that is a task already counts with the tasks, never twice.
   // A past day's open tasks that today carries count on today, not here (their rows stay, "On today").
   const counts = dayRowCounts(list.counts, repeatsToDoOn(templates, day, today, repeatDayKeys(withRepeatDays)),
-    list.open.filter(t => carriedToToday(t, day, today)).length)
+    list.open.filter(t => carriedToToday(t, day, today, spanLast.get(t.id))).length)
   // Repeat days that passed with no tick: on their day, never carried over
   // (yesterday's tail past midnight is yesterday's day, not one of today's).
   const missed = [...rows.timed, ...rows.anytime].filter(r => r.kind === 'repeat' && r.state === 'missed' && !r.spillover).length
@@ -161,7 +170,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         return (
           <div className={cx(r.state !== 'open' && 'opacity-60')}>
             {/* A past day's row whose open task today's list carries (dayItems.carriedToToday): its old place. */}
-            <ToDoItem task={r.task} isNew={fresh.has(r.task.id)} carried={r.carried} />
+            <ToDoItem task={r.task} isNew={fresh.has(r.task.id)} carried={r.carried} span={r.span} />
           </div>
         )
     }

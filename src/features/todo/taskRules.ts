@@ -41,9 +41,11 @@ export function closedOn(task: Pick<Task, 'status' | 'completed_at'>, day: strin
   return closedDay(task) === day
 }
 
-/** An open task is overdue once its due_date has passed (`today` given, for pure callers). */
-export function isOverdueOn(task: Pick<Task, 'status' | 'due_date'>, today: string): boolean {
-  return !!task.due_date && isOpenTask(task) && task.due_date < today
+/** An open task is overdue once its due_date has passed (`today` given, for pure callers). `lastDay`: an iPhone event
+ *  over several days (220, D9 — itemRules.spanLastDay): its task's due is its first day, and it is never overdue while
+ *  today is on or before its last day. */
+export function isOverdueOn(task: Pick<Task, 'status' | 'due_date'>, today: string, lastDay?: string | null): boolean {
+  return !!task.due_date && isOpenTask(task) && task.due_date < today && !(lastDay && lastDay >= today)
 }
 
 /**
@@ -53,8 +55,9 @@ export function isOverdueOn(task: Pick<Task, 'status' | 'due_date'>, today: stri
 export function movesToToday(
   task: Pick<Task, 'status' | 'due_date' | 'source_type' | 'hevy_routine_id'> & Partial<Pick<Task, 'schedule_block_id' | 'occurrence_date'>>,
   today: string,
+  lastDay?: string | null,
 ): boolean {
-  return isOverdueOn(task, today) && !isTrainingTask(task) && !(task.schedule_block_id && task.occurrence_date)
+  return isOverdueOn(task, today, lastDay) && !isTrainingTask(task) && !(task.schedule_block_id && task.occurrence_date)
 }
 
 /** isOverdueOn against the clock — safe to pass to `.filter` (one argument). */
@@ -181,13 +184,17 @@ export interface TaskGroups<T> {
  * its due date the deadline is what matters), so Open now only ever takes
  * rows from Upcoming and nothing shows twice.
  */
-export function taskGroups<T extends DayFields & Pick<Task, 'start_date'>>(tasks: readonly T[], today: string): TaskGroups<T> {
+export function taskGroups<T extends DayFields & Pick<Task, 'start_date'> & Pick<Task, 'id'>>(
+  tasks: readonly T[], today: string, lastDayOf?: (taskId: string) => string | null,
+): TaskGroups<T> {
   const open = tasks.filter(isOpenTask)
   const openNow = (t: T) => !!t.start_date && !!t.due_date && t.start_date <= today && t.due_date > today
+  // An iPhone event over several days (220) that is still on is today's, never overdue.
+  const late = (t: T) => isOverdueOn(t, today, lastDayOf?.(t.id))
   return {
-    overdue:  open.filter(t => isOverdueOn(t, today)),
+    overdue:  open.filter(late),
     openNow:  open.filter(openNow),
-    today:    open.filter(t => onDay(t, today, today) && !isOverdueOn(t, today)),
+    today:    open.filter(t => onDay(t, today, today) && !late(t)),
     upcoming: open.filter(t => !!t.due_date && t.due_date > today && !openNow(t)),
     noDate:   open.filter(t => !t.due_date && !onDay(t, today, today)),
     done:     tasks.filter(t => t.status === 'done' && closedOn(t, today)),
@@ -219,8 +226,8 @@ export function liveSection(section: TaskSection): LiveTaskSection {
  * open and due before today, so its live row and its count are today's. Its old day still lists it (NEVER_HIDES is
  * about rows) as "On today", and never counts it as open there.
  */
-export function carriedToToday(task: Pick<Task, 'status' | 'due_date'> | null | undefined, day: string, today: string): boolean {
-  return !!task && day < today && isOverdueOn(task, today)
+export function carriedToToday(task: Pick<Task, 'status' | 'due_date'> | null | undefined, day: string, today: string, lastDay?: string | null): boolean {
+  return !!task && day < today && isOverdueOn(task, today, lastDay)
 }
 
 /** Focus (Work's strip) is for work still to do; a closed task leaves it. */

@@ -99,6 +99,34 @@ export function projectOneOffBlocksForDay(
   return out
 }
 
+/** A slot over several days (220, D9: an iPhone event — `end_date` set): an all-day one's last day, or a timed one
+ *  past 24 hours. */
+export interface SpanBlockLike extends OneOffBlockLike {
+  date:     string
+  end_date: string | null
+}
+
+/** Projects spans that started BEFORE `dateStr` and still cover it (scheduleApi.fetchSpanBlocks) onto that day, as
+ *  continuations (`spillover`: their own day is earlier): an all-day span is an anytime row (-1/-1) on each day; a
+ *  timed one fills the day from 00:00 to its end, or to 24:00 when it runs on. On the day after a timed span's first
+ *  this is the same row (same id) as `projectOneOffBlocksForDay`'s tail: the schedule keeps one of them. */
+export function projectSpansForDay(dateStr: string, spans: readonly SpanBlockLike[]): ProjectedBlock[] {
+  const out: ProjectedBlock[] = []
+  for (const b of spans) {
+    if (!b.end_date || b.date >= dateStr) continue
+    const k = Math.round((Date.parse(`${dateStr}T12:00:00Z`) - Date.parse(`${b.date}T12:00:00Z`)) / 86_400_000)
+    const base = { id: `${b.id}__spillover`, canonicalId: b.id, kind: 'block' as const, title: b.title, taskId: b.task_id, spillover: true }
+    if (!b.start_time) {
+      if (b.end_date >= dateStr) out.push({ ...base, startHour: -1, endHour: -1 })
+      continue
+    }
+    const end = timeStrToHour(b.start_time) + b.duration_minutes / 60 - 24 * k
+    if (end <= 0) continue
+    out.push({ ...base, startHour: 0, endHour: Math.min(end, 24) })
+  }
+  return out
+}
+
 export interface RecurringBlockLike extends RepeatRule {
   id:           string
   title:        string

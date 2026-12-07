@@ -64,6 +64,39 @@ export async function fetchTimeBlocks(dateStr: string): Promise<TimeBlock[]> {
   return ((data ?? []) as unknown as (TimeBlock & TaskEmbed)[]).map(withTaskState)
 }
 
+/** iPhone events over several days (220, D9) that started before `dateStr` and still cover it: the day plan shows
+ *  them on each day (a read that only adds rows — the day's own read stays as it was). A database without 220 has none. */
+export async function fetchSpanBlocks(dateStr: string): Promise<TimeBlock[]> {
+  try {
+    const data = await withTaskEmbed(select => supabase
+      .from('time_blocks')
+      .select(select)
+      .lt('date', dateStr)
+      .gte('end_date', dateStr)
+      .order('date', { ascending: true }))
+    return ((data ?? []) as unknown as (TimeBlock & TaskEmbed)[]).map(withTaskState)
+  } catch (e) {
+    if (isMissingColumn(e as { code?: string; message?: string })) return []
+    throw e
+  }
+}
+
+/** The last day of each open span from `today` on (220, D9: an iPhone event over several days): its task is not
+ *  overdue while the span lasts (taskRules.isOverdueOn's `lastDay`). Narrow columns; none before 220. */
+export async function fetchOpenSpans(today: string): Promise<Pick<TimeBlock, 'task_id' | 'date' | 'start_time' | 'duration_minutes' | 'end_date'>[]> {
+  const { data, error } = await supabase
+    .from('time_blocks')
+    .select('task_id, date, start_time, duration_minutes, end_date')
+    .gte('end_date', today)
+    .not('task_id', 'is', null)
+    .limit(1000)
+  if (error) {
+    if (isMissingColumn(error)) return []
+    throw error
+  }
+  return (data ?? []) as Pick<TimeBlock, 'task_id' | 'date' | 'start_time' | 'duration_minutes' | 'end_date'>[]
+}
+
 export async function fetchTimeBlock(id: string): Promise<TimeBlock | null> {
   const { data, error } = await supabase.from('time_blocks').select('*').eq('id', id).maybeSingle()
   if (error) throw error
@@ -99,26 +132,50 @@ export type MonthSlotTask = Pick<Task, 'id' | 'title' | 'status' | 'due_date' | 
 
 /** A slot as the calendars count it: its day, its start (null: no time), its kind and its task (a task with a time
  *  counts on the Tasks line — the month and the week strip, monthLines.timedEntriesByDay). */
-export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'> & { start_time: string | null; task: MonthSlotTask | null }
+export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'> & {
+  start_time: string | null
+  task: MonthSlotTask | null
+  /** 220 (D9): an iPhone event over several days — counted on each day it covers (monthLines.timedEntriesByDay). */
+  duration_minutes?: number
+  end_date?: string | null
+}
 
 /** Every slot from `from` to `to` (inclusive), narrow columns, read in pages
  *  (PostgREST answers at most 1 000 rows a request). One read for a month. */
 export async function fetchTimeBlocksRange(from: string, to: string): Promise<MonthSlot[]> {
   const PAGE = 1000
   const out: MonthSlot[] = []
+  // 220: a span's length and last day ride along (an older database without end_date: the columns before it).
+  let cols = `id, date, category, task_id, start_time, duration_minutes, end_date, task:tasks(${MONTH_SLOT_TASK})`
   for (let start = 0; ; start += PAGE) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('time_blocks')
-      .select(`id, date, category, task_id, start_time, task:tasks(${MONTH_SLOT_TASK})`)
+      .select(cols)
       .gte('date', from)
       .lte('date', to)
       .order('date', { ascending: true })
       .order('id', { ascending: true })
       .range(start, start + PAGE - 1)
+    if (error && isMissingColumn(error) && cols.includes('end_date')) {
+      cols = `id, date, category, task_id, start_time, task:tasks(${MONTH_SLOT_TASK})`
+      ;({ data, error } = await supabase.from('time_blocks').select(cols).gte('date', from).lte('date', to)
+        .order('date', { ascending: true }).order('id', { ascending: true }).range(start, start + PAGE - 1))
+    }
     if (error) throw error
     out.push(...((data ?? []) as unknown as MonthSlot[]))
-    if (!data || data.length < PAGE) return out
+    if (!data || data.length < PAGE) break
   }
+  if (!cols.includes('end_date')) return out
+  // Spans that started before the range and still cover it (D9): a read that only adds rows.
+  const { data, error } = await supabase
+    .from('time_blocks')
+    .select(cols)
+    .lt('date', from)
+    .gte('end_date', from)
+    .order('date', { ascending: true })
+    .limit(PAGE)
+  if (error) throw error
+  return [...((data ?? []) as unknown as MonthSlot[]), ...out]
 }
 
 /** A training repeat's day that is a task on its day with no slot (156): what

@@ -20,6 +20,8 @@ import type { GoogleTarget } from '../../../features/items/itemTypes'
 import type { CalendarApp } from '../../../features/items/itemRules'
 
 export const DAY_MINUTES = 1440
+/** An iPhone event over several days (220, D9): a timed one runs up to 366 days (527 040 minutes). */
+export const SPAN_MAX_MINUTES = 366 * DAY_MINUTES
 /** The wheels and the timeline move in five-minute steps, as the iPhone's Calendar does. */
 export const STEP_MINUTES = 5
 
@@ -43,10 +45,11 @@ export function endOf(date: string, time: string, duration: number): { date: str
   return { date: addDaysIso(date, Math.floor(abs / DAY_MINUTES)), time: timeOfMinutes(abs) }
 }
 
-export type EndProblem = 'before' | 'too-long'
+export type EndProblem = 'before' | 'too-long' | 'too-long-span'
 export const END_PROBLEM_TEXT: Record<EndProblem, string> = {
   before: 'It ends before it starts',
   'too-long': 'It can end at most 24 hours after it starts',
+  'too-long-span': 'It can end at most 366 days after it starts',
 }
 
 /**
@@ -57,11 +60,14 @@ export function endOnWheel(date: string, start: string, endTime: string, dayShow
   return { date: !dayShown && minutesOf(endTime) <= minutesOf(start) ? addDaysIso(date, 1) : date, time: endTime }
 }
 
-/** An end picked on the Ends row, read back as the item's length — or why it can't be one. */
-export function lengthToEnd(start: { date: string; time: string }, end: { date: string; time: string }): { duration: number } | { problem: EndProblem } {
+/** An end picked on the Ends row, read back as the item's length — or why it can't be one. `max`: 24 hours (080),
+ *  or 366 days for an iPhone event that spans days (220). */
+export function lengthToEnd(
+  start: { date: string; time: string }, end: { date: string; time: string }, max: number = DAY_MINUTES,
+): { duration: number } | { problem: EndProblem } {
   const length = (dayNumber(end.date) - dayNumber(start.date)) * DAY_MINUTES + minutesOf(end.time) - minutesOf(start.time)
   if (length <= 0) return { problem: 'before' }
-  if (length > DAY_MINUTES) return { problem: 'too-long' }
+  if (length > max) return { problem: max > DAY_MINUTES ? 'too-long-span' : 'too-long' }
   return { duration: length }
 }
 
@@ -270,11 +276,74 @@ export function hostOf(href: string): string {
 export function heldChange(
   f: { date: string | null; time: string | null; shown: readonly string[] },
   saved: { date?: string | null; time?: string | null },
+  opts: { asksFirst?: boolean } = {},
 ): string | null {
   if (f.shown.includes('list')) return 'Saves when the list name is done'
   if ((saved.date && !f.date) || (saved.time && !f.time)) return 'Saves when you close it'
+  // D11: an iPhone event with invitees — a change that goes back to the iPhone waits for the screen to close, where
+  // the owner is asked once (never a question per keystroke, never sent by itself).
+  if (opts.asksFirst && phoneFieldsChanged(f as Record<string, unknown>, saved as Record<string, unknown>)) return 'Asks before sending · when you close it'
   return null
 }
+
+// ── An iPhone event on the item screen (220, P6 — docs/features/icloud-import.md §8) ──────────────────────────────
+
+/** The form's fields that go back to the iPhone (D7: the category, labels, priority, a tick stay in the app). */
+export const PHONE_FIELDS = [
+  'title', 'notes', 'date', 'time', 'duration', 'endDate', 'timeZone', 'place', 'alerts', 'url', 'showAs', 'travelMinutes',
+] as const
+
+/** Whether a field the iPhone has differs between two forms (an edit and what was last saved). */
+export function phoneFieldsChanged(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const norm = (v: unknown) => (typeof v === 'string' ? v.trim() : v ?? null)
+  return PHONE_FIELDS.some(k => JSON.stringify(norm(a[k])) !== JSON.stringify(norm(b[k])))
+}
+
+/** What the item screen knows of an iPhone event (from its mark: no address in it). */
+export interface PhoneMark {
+  entity: 'slot' | 'plan'
+  calendarName: string
+  readOnly: boolean
+  shared: boolean
+  invitees: number
+}
+
+export interface PhoneScreen {
+  /** A calendar the account can't write (D10, IT021): every field is shown read-only, nothing saves. */
+  readOnly: boolean
+  /** The one line under the title: why it is read-only, or who sees a change (a writable share); null = none. */
+  line: string | null
+  /** The Calendar row's words: the calendar it lives in, never an area. */
+  calendar: string
+  /** An accepted series' All days (IT022): its time and repeat are the iPhone's — the reason, or null. */
+  timeLocked: string | null
+  /** D11: a change or a delete first asks the owner (the event's invitees; 0 = no question). */
+  invitees: number
+}
+
+export const READ_ONLY_SHARED_TEXT = 'Shared read-only · change it on the iPhone'
+export const READ_ONLY_TEXT = 'Read-only · change it on the iPhone'
+export const SHARED_SEES_TEXT = 'Shared calendar · the person who shared it sees your changes'
+export const SERIES_TIME_TEXT = 'Change the time and the repeat of all days on the iPhone'
+
+/** How the item screen draws an iPhone event (`scope`: a repeat opened on one day, or all of it). */
+export function phoneScreen(mark: PhoneMark, scope: 'day' | 'all'): PhoneScreen {
+  return {
+    readOnly: mark.readOnly,
+    line: mark.readOnly ? (mark.shared ? READ_ONLY_SHARED_TEXT : READ_ONLY_TEXT) : mark.shared ? SHARED_SEES_TEXT : null,
+    calendar: `On your iPhone · ${mark.calendarName}`,
+    timeLocked: !mark.readOnly && mark.entity === 'plan' && scope === 'all' ? SERIES_TIME_TEXT : null,
+    invitees: mark.readOnly ? 0 : Math.max(0, mark.invitees),
+  }
+}
+
+/** D11, the owner's words: "This event has N invitees. iCloud will send them an update in your name. Send?" */
+export function inviteeQuestion(n: number): string {
+  return `This event has ${n} ${n === 1 ? 'invitee' : 'invitees'}. iCloud will send them an update in your name. Send?`
+}
+
+/** What a No to D11's question leaves: nothing sent, nothing changed on the iPhone (the app keeps what it had). */
+export const NOT_SENT_TEXT = 'Not sent · nothing changed on the iPhone'
 
 // ── The Calendar row's red dot ───────────────────────────────────────────────
 

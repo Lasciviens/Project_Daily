@@ -7,6 +7,11 @@ import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
 import { doneAtOnDay, doneOnBounds } from '../taskWrites'
 import type { Task, TaskStatus } from '../types'
+import { useConfirmImportChange, useImportMarks } from '../../calendar/imports/useImportMarks'
+import { drainICloudSoon } from '../../calendar/areas/appleAreas'
+import { importMarkOf } from '../../items/itemRules'
+import { inviteeQuestion, NOT_SENT_TEXT } from '../../../shared/components/plan-modal/itemScreenRules'
+import { toast } from '../../../app/store'
 
 /** The training plan a task row stands for (the session popup's own target). */
 export function planRefForTask(task: Task): TrainingPlanRef {
@@ -53,6 +58,9 @@ export function useTaskActions() {
   const repeatDay = useRepeatDay()
   const moveItem = useMoveItemToDay()
   const doneOn = useSetDoneOn()
+  // An iPhone event with invitees (220, D11): its delete asks the invitees' question, and only Yes sends it.
+  const marks = useImportMarks()
+  const confirmImport = useConfirmImportChange()
 
   const quietly = (p: Promise<unknown>) => p.then(() => undefined, () => undefined)
 
@@ -144,6 +152,16 @@ export function useTaskActions() {
   /** Asks first, says what happened, offers Undo (the owner's rule for every delete). */
   async function removeTask(task: Task): Promise<void> {
     if (isTrainingTask(task)) return quietly(session.deleteSession(planRefForTask(task)))
+    const mark = importMarkOf(marks, { taskId: task.id, scheduleBlockId: task.schedule_block_id })
+    if (mark && mark.invitees > 0 && !mark.readOnly) {
+      const outcome = await remove.run([task.id], {
+        title: `Delete “${task.title}”?`, message: inviteeQuestion(mark.invitees), confirmLabel: 'Send', done: 'Task deleted',
+      })
+      if (outcome === 'deleted') {
+        await confirmImport.mutateAsync({ entity: mark.entity, id: mark.entityId, send: true }).then(drainICloudSoon, () => undefined)
+      } else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
+      return
+    }
     await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Task deleted' })
   }
 

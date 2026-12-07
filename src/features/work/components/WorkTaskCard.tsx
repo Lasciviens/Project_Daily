@@ -9,6 +9,8 @@ import { haptic } from '../../../shared/utils/haptics'
 import { DueChip, PriorityMark } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
+import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { isOpenTask, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 
@@ -40,6 +42,9 @@ export default function WorkTaskCard({
   // PointerSensor only arms a drag once the pointer moves past its distance.
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: task.id })
   const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined
+  // D8: an unticked iPhone calendar's item is left out of the view.
+  const hidden = useHiddenImport()
+  if (hidden({ taskId: task.id, scheduleBlockId: task.schedule_block_id })) return null
 
   return (
     <div
@@ -75,6 +80,7 @@ export default function WorkTaskCard({
         <DueChip task={task} />
         <TaskLabelPills task={task} />
         <WorkLogPill details={task.details} />
+        <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} />
         {task.description && <AlignLeft aria-label="Has notes" className="h-3 w-3 text-fg-faint" />}
         {/* Who or what it waits for is the item screen's Waiting for row (step 3 of the item screen plan). */}
         {task.status === 'waiting' && (

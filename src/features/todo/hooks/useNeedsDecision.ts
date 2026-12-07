@@ -4,12 +4,15 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { needsDecision, reversePatch, somedayPatch, SOMEDAY_LABEL } from '../needsDecision'
 import { useTaskActions } from './useTaskActions'
 import { useUpdateTask } from './useTodos'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import type { Task, UpdateTaskInput } from '../types'
 
 /** The tasks that need a decision, from the Tasks tab's own read (the list only adds rows). */
 export function useNeedsDecision(tasks: readonly Task[]) {
   const today = todayStr()
-  return useMemo(() => needsDecision(tasks, today), [tasks, today])
+  // An iPhone event over several days still on is never a decision (220, D9).
+  const lastDayOf = useSpanLastDays()
+  return useMemo(() => needsDecision(tasks, today, lastDayOf), [tasks, today, lastDayOf])
 }
 
 /** The one-tap answers: pick a day, put it under Someday, delete (asks, with Undo). Each says its result with Undo. */
