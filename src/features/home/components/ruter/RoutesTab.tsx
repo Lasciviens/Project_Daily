@@ -5,7 +5,7 @@ import { useTransitRoutes, type UserTransitRoute } from '../../hooks/useTransitR
 import { useTransitStops, type UserTransitStop } from '../../hooks/useTransitStops'
 import { useTransitRecentSearches, type RecentSearch } from '../../hooks/useTransitRecentSearches'
 import { useGeolocation } from '../../hooks/useGeolocation'
-import { useStopDirections, useTrips } from '../../hooks/useTransitQueries'
+import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTransitQueries'
 import { Button, IconButton, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
@@ -407,8 +407,10 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
 
   // Left: the best trip's route; right: trips on other lines or stops (tripRoutes.ts).
   const groups = useMemo(() => groupTripsByRoute(filteredData ?? []), [filteredData])
-  // A trip planned to or from the saved Work place logs the work day (222): by the exact places the search was given.
-  const workDirection = search ? workDirectionOf(search.from, search.to, savedStops) : null
+  // A trip planned to or from the saved Work place logs the work day (222): by the places the search was given.
+  // A trip from your location counts as leaving work within 300 m of Work's stop: its position, asked only then.
+  const { data: workAt } = useStopPosition(findPlace(savedStops, 'work')?.stop_id, { enabled: active && search?.from.kind === 'coords' })
+  const workDirection = search ? workDirectionOf(search.from, search.to, savedStops, workAt ?? null) : null
   const workAction = (trip: TripPattern) => (workDirection ? <WorkTripButton trip={trip} direction={workDirection} /> : undefined)
 
   // Saved routes are plain stop→stop pairs (no via column).

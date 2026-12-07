@@ -5,7 +5,7 @@
  * left/went. Left time is when the transport starts, went to job is when i arrive to work."). Runs the real modules:
  *   1. the registry: Work's fields (Where, In, Out), and cleanDetails as 222's rule reads them;
  *   2. the line a row shows ("Office · 08:12–16:05") and the toast's words;
- *   3. a trip's direction by the exact saved Work place (never by name), and what it logs (arrival / start, Oslo day);
+ *   3. a trip's direction by the exact saved Work place (never by name) or a start within 300 m of it, and what it logs;
  *   4. the item screen: the form's fields, a time typed, a repeat's day saving only its fields;
  *   5. the guards: every way in (the planner's cards, Home's card, Daily's rows, the item screen), one mutation each.
  *
@@ -77,6 +77,35 @@ check('an address favourite as Work: by its own coordinates, exactly',
 check('no saved Work place, Work to Work, or neither end: no button',
   T.workDirectionOf(stop(home), stop(work), [home]) === null && T.workDirectionOf(stop(work), stop(work), [home, work]) === null
   && T.workDirectionOf(stop(home), gps, [home, work]) === null && T.workDirectionOf(null, stop(work), [home, work]) === 'to')
+// 300 m due north of a point is exactly 300 m on the haversine (a meridian): Δlat = d / R.
+const north = (p, m) => ({ ...p, lat: p.lat + (m / 6_371_000) * 180 / Math.PI })
+const workAt = { lat: 59.9119, lon: 10.7504 }                       // the Work stop's position (EnTur's, made up)
+const homeAt = { lat: 59.9296, lon: 10.7146 }
+const here = (p, name = 'Current location') => ({ kind: 'coords', lat: p.lat, lon: p.lon, name })
+check('the distance is the haversine\'s (one degree of latitude ≈ 111.2 km; 299 m north measures 299 m)',
+  Math.abs(T.distanceM({ lat: 59, lon: 10 }, { lat: 60, lon: 10 }) - 111195) < 1 && Math.abs(T.distanceM(workAt, north(workAt, 299)) - 299) < 0.01
+  && T.NEAR_WORK_M === 300)
+check('a trip starting 299 m from Work\'s stop is leaving work ("Yes, within ~300 m"); 301 m is not',
+  T.workDirectionOf(here(north(workAt, 299)), stop(home), [home, work], workAt) === 'from'
+  && T.workDirectionOf(here(north(workAt, 301)), stop(home), [home, work], workAt) === null
+  && T.startsAtWork(here(north(workAt, 299)), work, workAt) && !T.startsAtWork(here(north(workAt, 301)), work, workAt))
+check('…at any compass point (299 m east is leaving too), and to anywhere, not only Home',
+  T.workDirectionOf(here({ lat: workAt.lat, lon: workAt.lon + 299 / (6_371_000 * Math.cos(workAt.lat * Math.PI / 180)) * 180 / Math.PI }), gps, [home, work], workAt) === 'from')
+check('no coordinates, no near: a start that is a stop (not Work\'s), Work\'s position unknown, or a position that isn\'t one',
+  T.workDirectionOf({ kind: 'stop', id: 'NSR:StopPlace:2', name: 'Next to work' }, stop(home), [home, work], workAt) === null
+  && T.workDirectionOf(here(north(workAt, 10)), stop(home), [home, work], null) === null
+  && T.workDirectionOf(here(north(workAt, 10)), stop(home), [home, work]) === null
+  && T.workDirectionOf({ kind: 'coords', lat: NaN, lon: 10.75, name: 'x' }, stop(home), [home, work], workAt) === null
+  && T.workDirectionOf(here(north(workAt, 10)), stop(home), [home, work], { lat: 'x', lon: 10.75 }) === null
+  && T.workDirectionOf(null, stop(home), [home, work], workAt) === null)
+check('the exact match still wins with no position: from Work\'s stop is leaving', T.workDirectionOf(stop(work), stop(home), [home, work], null) === 'from')
+check('an address favourite as Work: near its own coordinates (no lookup needed)',
+  T.workDirectionOf(here(north({ lat: 59.91, lon: 10.75 }, 250)), stop(home), [home, addressWork]) === 'from'
+  && T.workDirectionOf(here(north({ lat: 59.91, lon: 10.75 }, 350)), stop(home), [home, addressWork]) === null)
+check('a trip starting at Home with GPS: To work is going (decided by its end — no "near Home" rule needed); To home is neither',
+  T.workDirectionOf(here(homeAt), stop(work), [home, work], workAt) === 'to' && T.workDirectionOf(here(homeAt), stop(home), [home, work], workAt) === null)
+check('…and near Work to Work stays going, as before (the near rule only adds Leaving)',
+  T.workDirectionOf(here(north(workAt, 100)), stop(work), [home, work], workAt) === 'to')
 check('the words: Going / Leaving, each with its full tip (short buttons)',
   T.WORK_TRIP_WORD.to.label === 'Going' && T.WORK_TRIP_WORD.to.tip === 'Log this trip as going to work' && T.WORK_TRIP_WORD.from.label === 'Leaving'
   && Object.values(T.WORK_TRIP_WORD).every(w => w.label.split(' ').length <= 2))
@@ -128,8 +157,14 @@ check('Daily\'s repeat row, every task row and Work\'s card and list show the lo
   && /<WorkLogPill details=\{task\.details\} \/>/.test(src('src/features/work/components/WorkTaskCard.tsx'))
   && /<WorkLogPill details=\{task\.details\}/.test(src('src/features/work/components/WorkListView.tsx')))
 check('the trip planner\'s cards and Home\'s To work / To home card both offer it, by the search\'s own places',
-  /workDirectionOf\(search\.from, search\.to, savedStops\)/.test(src('src/features/home/components/ruter/RoutesTab.tsx'))
-  && /workDirectionOf\(from, to, stops\)/.test(src('src/features/home/components/ruter/CardTrips.tsx')))
+  /workDirectionOf\(search\.from, search\.to, savedStops, workAt \?\? null\)/.test(src('src/features/home/components/ruter/RoutesTab.tsx'))
+  && /workDirectionOf\(from, to, stops, workAt \?\? null\)/.test(src('src/features/home/components/ruter/CardTrips.tsx')))
+const rut = src('src/features/home/api/ruterApi.ts')
+check('…from your location, with Work\'s stop position from EnTur: only an exact NSR:StopPlace id is asked, the answer read as numbers in range',
+  /useStopPosition\(findPlace\(savedStops, 'work'\)\?\.stop_id/.test(src('src/features/home/components/ruter/RoutesTab.tsx'))
+  && /useStopPosition\(findPlace\(stops, 'work'\)\?\.stop_id/.test(src('src/features/home/components/ruter/CardTrips.tsx'))
+  && /const STOP_PLACE_ID = \/\^NSR:StopPlace:\\d\+\$\//.test(rut) && /if \(!STOP_PLACE_ID\.test\(stopId\)\) return null/.test(rut)
+  && /Number\.isFinite\(lat\)/.test(rut))
 const hooks = src('src/features/items/useWorkLog.ts')
 check('one mutation each, through useMutationWithFeedback; the trip\'s toast offers Undo',
   (hooks.match(/useMutationWithFeedback</g) || []).length === 3 && /toast\.undo\(workTripMessage/.test(hooks) && !/supabase/.test(hooks))

@@ -4,7 +4,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react'
 import type { TransitPlace, TripPattern } from '../../api/ruterApi'
 import type { UserTransitStop } from '../../hooks/useTransitStops'
 import { useGeolocation } from '../../hooks/useGeolocation'
-import { useTrips } from '../../hooks/useTransitQueries'
+import { useStopPosition, useTrips } from '../../hooks/useTransitQueries'
 import { findPlace, PLACE_LABEL, type PlaceKind } from '../../transitPlaces'
 import { Button, IconButton, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { JourneySummaryStrip } from './TripCard'
@@ -100,7 +100,9 @@ export function CardTrips({ kind, stops, active, now, onMore }: {
     ? { kind: 'coords', lat: geo.data.lat, lon: geo.data.lon, name: 'Current location' }
     : fallback ? placeOf(fallback) : null
   const search = from && to ? { from, to, arriveBy: false, version } : null
-  const work = workDirectionOf(from, to, stops)
+  // From your location, within 300 m of Work's stop is leaving work: its position, asked only then.
+  const { data: workAt } = useStopPosition(findPlace(stops, 'work')?.stop_id, { enabled: active && from?.kind === 'coords' })
+  const work = workDirectionOf(from, to, stops, workAt ?? null)
   const { data, isLoading, error, refetch, isFetching, dataUpdatedAt } = useTrips(search, { enabled: active })
 
   const trips = useMemo(

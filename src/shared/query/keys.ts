@@ -395,6 +395,7 @@ export const qk = {
     departures: (stopId: string) => ['departures', stopId] as const,
     stopSearch: (query: string) => ['stopSearch', query] as const,
     stopDirections: (stopId: string) => ['stop-directions', stopId] as const,
+    stopPosition: (stopId: string) => ['stop-position', stopId] as const,
     trip: (parts: readonly unknown[]) => ['trip', ...parts] as const,
     tripVia: (parts: readonly unknown[]) => ['trip-via', ...parts] as const,
   },

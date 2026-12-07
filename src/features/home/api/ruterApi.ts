@@ -179,6 +179,25 @@ export async function fetchNearestStops(lat: number, lon: number, maxDistanceM =
     .map(e => ({ id: e.node.place.id, name: e.node.place.name!, distance: Math.round(e.node.distance) }))
 }
 
+// ─── A stop's position ────────────────────────────────────────────────────────
+
+const STOP_PLACE_ID = /^NSR:StopPlace:\d+$/
+
+// A saved stop keeps only its NSR id, so "a trip starting within 300 m of Work" asks EnTur where the stop is
+// (`stopPlace(id) { latitude longitude }`, checked live 07.12.2026). The id is a saved row (input): only an exact
+// NSR:StopPlace id goes into the query. The answer is input too: a real latitude and longitude, else null.
+export async function fetchStopPosition(stopId: string): Promise<{ lat: number; lon: number } | null> {
+  if (!STOP_PLACE_ID.test(stopId)) return null
+  const data = await gql(`{ stopPlace(id: "${stopId}") { latitude longitude } }`) as {
+    stopPlace?: { latitude?: unknown; longitude?: unknown } | null
+  }
+  const lat = data?.stopPlace?.latitude
+  const lon = data?.stopPlace?.longitude
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
+  return { lat, lon }
+}
+
 // ─── Stop quay directions ─────────────────────────────────────────────────────
 
 export interface QuayDirectionHint {
