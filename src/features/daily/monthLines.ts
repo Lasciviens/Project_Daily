@@ -9,7 +9,7 @@
 import { add, minus, ZERO, type Amount } from '../shop/ownModel'
 import { amountWords } from '../shop/components/shopFormat'
 import { DAY_MARK_LABEL, type DayMark } from '../training/components/calendar/monthGridModel'
-import { carriedToToday, closedOn, isOpenTask, isTrainingTask } from '../todo/taskRules'
+import { carriedToToday, isOpenTask, isTrainingTask } from '../todo/taskRules'
 import type { Task } from '../todo/types'
 
 /** The kinds, in the order their lines stand in every day. */
@@ -87,7 +87,8 @@ export interface CalendarSlot<T extends CalendarTask = CalendarTask> {
  * The tasks with a time on each day, each once a day: a slot with a start on that day (the slot's task), a due
  * time on the due day, a repeat's day (156's task) on its own day when the repeat has a time (`timedPlans`: the
  * repeats with a start). A task with a slot on one day and a due time on another is on both, as the day plan
- * draws it.
+ * draws it. A slot's task is the range's own row when the range read has it (a tick patches that row, so the day's
+ * count follows at once); the slot's embedded copy only for a task the range read doesn't hold.
  */
 export function timedTasksByDay<T extends CalendarTask>(tasks: readonly T[], slots: readonly CalendarSlot<T>[], timedPlans: ReadonlySet<string>): Map<string, T[]> {
   const out = new Map<string, T[]>()
@@ -95,7 +96,8 @@ export function timedTasksByDay<T extends CalendarTask>(tasks: readonly T[], slo
     const list = out.get(day) ?? []
     if (!list.some(x => x.id === t.id)) out.set(day, [...list, t])
   }
-  for (const s of slots) if (s.start_time && s.task) add(s.date, s.task)
+  const byId = new Map(tasks.map(t => [t.id, t]))
+  for (const s of slots) if (s.start_time && s.task) add(s.date, byId.get(s.task.id) ?? s.task)
   for (const t of tasks) {
     if (!t.due_date) continue
     if (t.due_time) add(t.due_date, t)
@@ -105,9 +107,10 @@ export function timedTasksByDay<T extends CalendarTask>(tasks: readonly T[], slo
 }
 
 /**
- * How a day's timed tasks count, as the day plan shows their rows: open (a past day's open task that today's list
- * carries counts nowhere — its live row is today's, and there it has no time; a repeat's day left open is missed),
- * done, and missed or cancelled when closed that day (156 closes a missed day on its own day).
+ * How a day's timed tasks count, as the day plan's timed rows show them: open (a past day's open task that today's
+ * list carries counts nowhere — its live row is today's, and there it has no time; a repeat's day left open is
+ * missed), done, missed (156) and cancelled. A closed task counts on its timed day whatever day it was closed on —
+ * the calendar shows the plan's day (owner-critic, 07.12.2026: one rule for done, missed and cancelled).
  */
 export function calendarTaskCounts(list: readonly CalendarTask[], day: string, today: string): { open: number; done: number; missed: number; cancelled: number } {
   const c = { open: 0, done: 0, missed: 0, cancelled: 0 }
@@ -116,10 +119,8 @@ export function calendarTaskCounts(list: readonly CalendarTask[], day: string, t
       if (t.schedule_block_id && t.occurrence_date) { if (day < today) c.missed++; else c.open++ }
       else if (!carriedToToday(t, day, today)) c.open++
     } else if (t.status === 'done') c.done++
-    else if (closedOn(t, day)) {
-      if (t.closed_reason === 'missed') c.missed++
-      else c.cancelled++
-    }
+    else if (t.closed_reason === 'missed') c.missed++
+    else c.cancelled++
   }
   return c
 }

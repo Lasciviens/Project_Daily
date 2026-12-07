@@ -66,8 +66,8 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
 
   // The Tasks line counts only tasks with a time on the day (owner, 07.12.2026: "Every task without a time" stays
   // off the calendar — an anytime task is the Day plan's ANYTIME row only): open = timed tasks still to do there
-  // plus the repeat days with a time still to do; done = done there; missed = a repeat's day that passed unticked
-  // (156) — its task, or the day with no task; cancelled = cancelled that day. An overdue task is today's ANYTIME
+  // plus the repeat days with a time still to do; done, missed (156: a repeat's day that passed unticked — its task,
+  // or the day with no task) and cancelled on the task's timed day, whatever day it closed. An overdue task is today's ANYTIME
   // row, so it counts on no day (it was counted on its old day and again today). One rule with the week strip
   // (useCalendarTasks → monthLines.timedTasksByDay). While Training is shown, training sessions and their repeats are
   // its line's, not Tasks' (each counts once).
@@ -186,7 +186,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
                 </span>
                 {inMonth && hidden.length < MONTH_KINDS.length && (withLines
                   ? <DayLines slots={slots} room={lineRoom} />
-                  : <DayCounts slots={slots} rows={countRows} />)}
+                  : <DayCounts slots={allLanded ? slots : []} rows={countRows} />)}
               </button>
             )
           })}
@@ -209,8 +209,8 @@ function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onTogg
 }
 
 /** A phone or a narrow grid (owner, 25.11.2026: "tiny counts" instead of dots): each kind's number for the day in its
- *  own tint, in the kinds' order; the room for `rows` rows is kept and each number shows once its kind has landed
- *  (`slots`: the kinds landed so far — landedKinds). */
+ *  own tint, in the kinds' order; the room for `rows` rows is kept and the numbers show once every shown kind has
+ *  landed — they share one centred row, so a number landing later would slide the others (THEME §5). */
 function DayCounts({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
   return (
     <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center gap-x-1 text-micro font-semibold leading-3 tabular-nums', rows === 2 ? 'h-6' : 'h-3')}>
