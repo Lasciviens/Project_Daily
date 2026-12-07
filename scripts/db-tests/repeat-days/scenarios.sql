@@ -179,6 +179,22 @@ insert into public.t_keep values ('run14c', public.t_run('2026-10-14'));
 select public.t_ok((public.t_v('run14c') ->> 'missed')::int = 1
   and (select status = 'cancelled' and closed_reason = 'missed' from public.t_day(public.t_p('standup'), '2026-10-13')),
   '…and the next run closes it again (a past day is never carried over to today)');
+-- 219: Skip this day on a missed day makes it skipped (no slot); its Undo makes it missed again
+set role authenticated;
+do $$
+declare r jsonb; r2 jsonb; v uuid := public.t_id(public.t_p('stretch'), '2026-10-13');
+begin
+  r := public.app_repeat_day(public.t_p('stretch'), '2026-10-13', 'skip', '2026-10-14');
+  perform public.t_ok((r ->> 'changed')::boolean and (r ->> 'taskId')::uuid = v and r ->> 'blockId' is null
+    and (select status = 'cancelled' and closed_reason is null and completed_at = '2026-10-13 23:59:59+02' from public.tasks where id = v)
+    and not exists (select 1 from public.time_blocks b where b.schedule_block_id = public.t_p('stretch') and b.occurrence_date = '2026-10-13'),
+    '219: skip on a missed day — skipped (the marker goes), still closed on its day, no slot made, changed');
+  r2 := public.app_repeat_day(public.t_p('stretch'), '2026-10-13', 'undo', '2026-10-14');
+  perform public.t_ok((r2 ->> 'changed')::boolean and (r2 ->> 'missed')::boolean
+    and (select status = 'cancelled' and closed_reason = 'missed' and completed_at = '2026-10-13 23:59:59+02' from public.tasks where id = v),
+    '219: …its Undo puts the day back to Missed, on its day (never open on a past day)');
+end $$;
+reset role;
 
 -- Water plants on 14.10 moved to 16.10 (a plain move: Move, the assistant, a Google Tasks due)
 set role authenticated;

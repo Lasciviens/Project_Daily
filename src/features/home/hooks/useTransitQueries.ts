@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import {
-  fetchDepartures, fetchNearestStops, fetchStopDirections, fetchTrips, searchStops,
+  fetchDepartures, fetchNearestStops, fetchStopDirections, fetchStopPosition, fetchTrips, searchStops,
   type TransitPlace,
 } from '../api/ruterApi'
 import { useGeolocation } from './useGeolocation'
@@ -52,6 +52,17 @@ export function useStopDirections(stopId: string | null) {
     queryKey: qk.external.stopDirections(stopId ?? ''),
     queryFn:  () => fetchStopDirections(stopId!),
     enabled:  !!stopId,
+    staleTime: STALE.long,
+    retry:    false,
+  })
+}
+
+/** Where a saved stop is (the work log's "within 300 m of Work"); only an NSR stop is asked — an address favourite has its own. */
+export function useStopPosition(stopId: string | null | undefined, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.external.stopPosition(stopId ?? ''),
+    queryFn:  () => fetchStopPosition(stopId!),
+    enabled:  enabled && !!stopId && stopId.startsWith('NSR:'),
     staleTime: STALE.long,
     retry:    false,
   })

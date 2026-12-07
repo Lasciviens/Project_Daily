@@ -35,9 +35,9 @@ const D = require('../src/features/items/categoryDetails')
 const api = require('../src/features/items/itemApi')
 
 console.log('\n== 1. The registry ==')
-check('Media has Movie / TV / Cinema; Games has no type; the rest have no section',
-  same(D.CATEGORY_DETAILS.media.types.map(t => t.value), ['movie', 'tv', 'cinema']) && !D.CATEGORY_DETAILS.games.types
-  && ['daily', 'training', 'work', 'projects', 'football', 'other'].every(c => D.detailFields(c, undefined).length === 0 && !D.detailsOf(c)))
+check('Media has Movie / TV / Cinema; Games and Work have no type; the rest have no section (Work\'s log: verify-work-log)',
+  same(D.CATEGORY_DETAILS.media.types.map(t => t.value), ['movie', 'tv', 'cinema']) && !D.CATEGORY_DETAILS.games.types && !D.CATEGORY_DETAILS.work.types
+  && ['daily', 'training', 'projects', 'football', 'other'].every(c => D.detailFields(c, undefined).length === 0 && !D.detailsOf(c)))
 check('a cinema trip asks which movie, which cinema, with who, the cost, seats and booking (owner\'s words + seats, booking)',
   same(D.detailFields('media', 'cinema'), ['thing', 'cinema', 'with', 'cost', 'seats', 'booking']))
 check('…a movie or a show at home: which one, and with who', same(D.detailFields('media', 'movie'), ['thing', 'with']) && same(D.detailFields('media', 'tv'), ['thing', 'with']))
@@ -149,8 +149,9 @@ console.log('\n== 4. The save ==')
   const form = src('src/shared/components/plan-modal/planForm.ts')
   check('the screen saves the details only through the one save (inputFromForm → useSaveItem); no table write',
     /\.\.\.\(repeat \? \{\} : detailsInput\(f, ctx\)\)/.test(form) && !/from\('tasks'\)/.test(sheet + det + src('src/features/items/useItemDetails.ts')))
-  check('the one load: the task read by id (select *) carries its details, read through cleanDetails',
-    /task && task\.details !== undefined \? \{ \.\.\.read, details: cleanDetails\(task\.details\) \}/.test(sheet))
+  check('the one load: the task read by id (select *) — or a repeat\'s day\'s own task (222) — carries its details, read through cleanDetails',
+    /const own = task \?\? \(scheduleBlock && occurrenceDate \? dayTask : undefined\)/.test(sheet)
+    && /own && own\.details !== undefined \? \{ \.\.\.read, details: cleanDetails\(own\.details\) \}/.test(sheet))
   // "Cost not toward my spending no.": nothing that counts money names the details.
   const money = ['src/features/shop/shopModel.ts', 'src/features/daily/monthLines.ts'].concat(
     fs.readdirSync(path.join(REPO, 'src/features/shop'), { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/features/shop/${f}`))

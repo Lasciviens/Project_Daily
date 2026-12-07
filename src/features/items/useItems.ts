@@ -170,14 +170,14 @@ export function useRepeatDay() {
   const undo = useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
     action: 'repeat_day_undo',
     mutationFn: run,
-    successMessage: (_a, v) => describeRepeatDay('undo', v.date),
+    successMessage: (a, v) => describeRepeatDay('undo', v.date, a.missed),
     invalidates: ['taskGraph', qk.items.all],
   })
   return useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
     action: 'repeat_day',
     mutationFn: run,
     // done / skip say it with their Undo (onSuccess); undo says it plainly
-    successMessage: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
+    successMessage: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date, a.missed) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
     onSuccess: (a, v) => {
       if (v.action === 'undo' || !a.changed) return
       toast.undo(describeRepeatDay(v.action, v.date), () => {

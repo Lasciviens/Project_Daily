@@ -135,6 +135,17 @@ function repeatState(task: Pick<RowTask, 'status' | 'closed_reason'> | null | un
   return date < today ? 'missed' : 'open'
 }
 
+/**
+ * What a repeat's day offers (owner, 07.12.2026: "Skip works, no tick"): a skipped day has no tick — only Undo skip
+ * in ⋯; a missed day keeps its late tick (the owner may have gone and forgotten to tick) and offers Skip this day
+ * (219 turns it into Skipped); a done day offers Not done.
+ */
+export function repeatDayOffers(state: RowState | null): { tick: boolean; menu: 'undo-skip' | 'not-done' | 'skip' } {
+  if (state === 'skipped') return { tick: false, menu: 'undo-skip' }
+  if (state === 'done') return { tick: true, menu: 'not-done' }
+  return { tick: true, menu: 'skip' }
+}
+
 /** A day of a repeat (156): `planId:yyyy-MM-dd`. */
 export const repeatDayKey = (scheduleBlockId: string, date: string) => `${scheduleBlockId}:${date}`
 

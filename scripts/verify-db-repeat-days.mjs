@@ -5,7 +5,8 @@
 // and 155, repeat-days/seed.sql (the owner's data before 156), then the real
 // 156 TWICE (a re-run must be a no-op), 160's repeat rule section (between
 // <repeat-rule> markers: repeat_occurs_on becomes a call of the one rule,
-// repeat_rule_occurs_on, which the supplement schedules share), then:
+// repeat_rule_occurs_on, which the supplement schedules share), 166, 167, 169
+// and 219 (skip on a missed day, Undo of a past day back to Missed), then:
 //   1. repeat-days/scenarios.sql — 156 itself changed nothing, one task per
 //      day even when run twice, only today's on the first run, skipped /
 //      deleted / moved days never made again, a training day is the row 142
@@ -146,6 +147,8 @@ try {
   psql(target, ['-f', mig('167_training_week_rules.sql')])
   // 169: the account run closes days only up to Oslo's today, and 167's training rules' fixes.
   psql(target, ['-f', mig('169_training_and_stock_fixes.sql')])
+  // 219: 129's real close-time stamp with its future guard, and app_repeat_day's skip / undo on a day that has passed.
+  psql(target, ['-f', mig('219_done_on_and_missed_skip.sql')])
 
   // 1. The scenarios. Each passing one prints a NOTICE ("ok  …"); a failing one raises.
   const run = spawnSync('psql', [target, '-v', 'ON_ERROR_STOP=1', '-q', '-f', join(dir, 'scenarios.sql')], { encoding: 'utf8' })

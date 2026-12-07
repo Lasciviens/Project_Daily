@@ -11,7 +11,8 @@
  *     QueryClient: rows patched / replaced / removed in every cached list and
  *     single row, other shapes left alone, snapshot + restore.
  *  3. taskWrites (src/features/todo/taskWrites.ts): the optimistic task
- *     (completed_at and focus like migrations 129/143) and the result message.
+ *     (completed_at and focus like migrations 129/143), the result message and
+ *     Done on's days and close time (owner, 07.12.2026).
  *  4. deletedRows helpers: rowsOf, notRestoredNote.
  *  5. Guards over src/: the mutation primitive no longer waits for its
  *     refresh by default and demands a result or a reason to stay silent;
@@ -45,7 +46,7 @@ Module._load = function (request, parent, isMain) {
 
 const { runDeleteFlow, NO_UNDO } = require('../src/shared/modals/deleteFlowCore')
 const { mapRowsInCache, putRowsInCache, removeRowsFromCache, snapshotCache, restoreCache } = require('../src/shared/query/cachePatch')
-const { applyTaskPatch, taskUpdateMessage } = require('../src/features/todo/taskWrites')
+const { applyTaskPatch, taskUpdateMessage, doneOnBounds, doneAtOnDay } = require('../src/features/todo/taskWrites')
 const { rowsOf, notRestoredNote, restoreAnswer } = require('../src/shared/utils/deletedRows')
 const { useModalStore } = require('../src/shared/modals/modalStore')
 
@@ -187,6 +188,17 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     ok(taskUpdateMessage({ is_focused: false }) === 'Removed from focus', 'unfocus says so')
     ok(taskUpdateMessage({ status: 'waiting', waiting_for: 'Ola' }) === 'Waiting for Ola', 'waiting names who')
     ok(taskUpdateMessage({ title: 'x', description: 'y' }) === 'Task saved', 'an edit says saved')
+    // Done on (owner, 07.12.2026: "Today, change later"): from the day the task was made to today, at the tick's time.
+    {
+      const local = (d, t) => new Date(`${d}T${t}`)
+      const closed = { created_at: local('2026-11-20', '18:00').toISOString(), completed_at: local('2026-12-07', '14:32').toISOString() }
+      const now = local('2026-12-07', '15:00')
+      ok(JSON.stringify(doneOnBounds(closed, '2026-12-07')) === JSON.stringify({ min: '2026-11-20', max: '2026-12-07' }), 'Done on: from the day it was made to today')
+      ok(JSON.stringify(doneOnBounds({ created_at: local('2026-12-09', '08:00').toISOString() }, '2026-12-07')) === JSON.stringify({ min: '2026-12-07', max: '2026-12-07' }), 'Done on: a task made "in the future" (a clock error) gets today alone')
+      ok(doneAtOnDay(closed, '2026-12-01', now) === local('2026-12-01', '14:32').toISOString(), 'Done on: the tick\'s time of day on the picked day')
+      ok(doneAtOnDay({ ...closed, completed_at: local('2026-12-01', '21:10').toISOString() }, '2026-12-07', now) === now.toISOString(), 'Done on: today with an evening tick from an earlier day is capped at now, never the future')
+      ok(doneAtOnDay(closed, '2026-11-20', now) === closed.created_at, 'Done on: the day it was made, before the time it was made, is the time it was made')
+    }
   }
 
   // ── 4. deleted rows helpers ─────────────────────────────────────────────

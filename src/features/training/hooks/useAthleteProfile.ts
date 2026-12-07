@@ -87,8 +87,8 @@ export function useDeleteLimitation() {
 // ─── Current program (explicit, never inferred) ─────────────────────────────
 const CURRENT_PROGRAM_KEY = qk.training.currentProgram
 
-export function useCurrentProgramRoutines() {
-  return useQuery({ queryKey: CURRENT_PROGRAM_KEY, queryFn: fetchCurrentProgramRoutines, staleTime: STALE.default })
+export function useCurrentProgramRoutines({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: CURRENT_PROGRAM_KEY, queryFn: fetchCurrentProgramRoutines, staleTime: STALE.default, enabled })
 }
 
 export function useSetCurrentProgramRoutines() {

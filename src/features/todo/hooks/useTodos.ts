@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { doneMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
 import { changeStatusWithEffects, sendWatchesSoon, type StatusChange } from './taskEffects'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,8 +28,9 @@ import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { rowsOf, type RowOverrides } from '../../../shared/utils/deletedRows'
 import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
-import { dayTasks, openOnDay, sectionForDay } from '../taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { dayTasks, sectionForDay } from '../taskRules'
+import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { applyTaskPatch, taskUpdateMessage } from '../taskWrites'
 import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
 
@@ -82,17 +83,6 @@ export function useDayTasks(day: string) {
   return { ...split, repeatDays, section: sectionForDay(day, today), isLoading: query.isLoading, isFetching: query.isFetching, ready: query.data !== undefined, isError: query.isError && query.data === undefined, refetch: query.refetch }
 }
 
-/**
- * Open tasks on a day, as the week strips count them: today's from the day
- * list (its overdue and undated Today rows count, as the day pane shows), any
- * other day's from `tasks` (due that day).
- */
-export function useOpenOnDay(tasks: readonly Task[]): (day: string) => number {
-  const today = todayStr()
-  const todayOpen = useDayTasks(today).counts.open
-  return useCallback((day: string) => (day === today ? todayOpen : openOnDay(tasks, day, today)), [tasks, today, todayOpen])
-}
-
 export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
   const startStr = format(weekStart, 'yyyy-MM-dd')
   const endStr   = format(weekEnd,   'yyyy-MM-dd')
@@ -102,13 +92,14 @@ export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
   })
 }
 
-export function useTasksByMonth(monthStart: Date, monthEnd: Date) {
-  const startStr = format(monthStart, 'yyyy-MM-dd')
-  const endStr   = format(monthEnd,   'yyyy-MM-dd')
-  return useQuery({
-    queryKey: qk.tasks.month(startStr, endStr),
-    queryFn: () => fetchTasksByMonth(startStr, endStr),
-  })
+/** Shared options (Personal → Month prefetches its neighbouring months with them). yyyy-MM-dd, both in. */
+export const tasksByMonthQuery = (startStr: string, endStr: string) => queryOptions({
+  queryKey: qk.tasks.month(startStr, endStr),
+  queryFn: () => fetchTasksByMonth(startStr, endStr),
+})
+
+export function useTasksByMonth(monthStart: Date, monthEnd: Date, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...tasksByMonthQuery(format(monthStart, 'yyyy-MM-dd'), format(monthEnd, 'yyyy-MM-dd')), enabled })
 }
 
 // Best-effort: drain whatever migration 071's DB triggers just enqueued so a
@@ -262,6 +253,40 @@ export function useToggleTask() {
     // The schedule reads carry each block's task status (Training's "next session", the agenda's Done); a movie or
     // episode plan's watch (216) moves Media's lists.
     invalidates: ['taskGraph', 'media'],
+  })
+}
+
+/**
+ * Done on (owner, 07.12.2026: "i just forgot to mark it done so it is wrong that it was done today" — the owner chose
+ * "Today, change later"): a done task's close time moved to another day — "Done on 01.12.2026 · Undo" puts the time it
+ * had back. Only completed_at is written: every "done on a day" read follows it, and a watch the tick wrote keeps its
+ * own date (216 acts on a status change only — no re-dating of watches). The database refuses a future day (219).
+ */
+export function useSetDoneOn() {
+  const qc = useQueryClient()
+  const write = (id: string, at: string) => updateTask(id, { completed_at: at }).then(task => {
+    // Google Tasks' copy follows from 071's outbox, if this write queued anything.
+    syncGoogleTasksSoon({ taskId: id })
+    return task
+  })
+  const undo = useMutationWithFeedback({
+    action: 'set_done_on_undo',
+    mutationFn: ({ id, at }: { id: string; at: string }) => write(id, at),
+    onSuccess: task => putRowsInCache(qc, qk.tasks.all, [task]),
+    successMessage: task => `Done on ${formatDate(localDayOf(task.completed_at) ?? '')} again`,
+    invalidates: ['taskGraph'],
+  })
+  return useMutationWithFeedback({
+    action: 'set_done_on',
+    silent: 'its own toast with Undo says the new day',
+    mutationFn: ({ id, at }: { id: string; at: string; was: string | null }) => write(id, at),
+    onSuccess: (task, { id, was }) => {
+      putRowsInCache(qc, qk.tasks.all, [task])
+      const said = `Done on ${formatDate(localDayOf(task.completed_at) ?? '')}`
+      if (was) toast.undo(said, () => { undo.mutate({ id, at: was }) })
+      else toast.success(said)
+    },
+    invalidates: ['taskGraph'],
   })
 }
 

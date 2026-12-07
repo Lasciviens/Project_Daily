@@ -197,8 +197,9 @@ check('a Google Task in an Apple area is still "on Google Tasks"; no calendar sa
 check('an area that is off: a calendar item says no calendar; its Google Task is still named', R.describeSaved(timed, saved({}), 'none') === 'Added · 15.10.2026 17:30–18:30'
   && R.describeSaved({ ...timed, google: 'both' }, saved({}), 'none') === 'Added · 15.10.2026 17:30–18:30 · on Google Tasks'
   && R.describeSaved(item({ google: 'both', repeat: weekly }), saved({ taskId: null, blockId: null, scheduleBlockId: 'p' }), 'none') === 'Added · Every week on Sun · on Google Tasks, one per day')
-check('repeat days: "Done for 15.10.2026", "Skipped …", "… open again"', R.describeRepeatDay('done', TODAY) === 'Done for 15.10.2026'
-  && R.describeRepeatDay('skip', TODAY) === 'Skipped 15.10.2026' && R.describeRepeatDay('undo', TODAY) === '15.10.2026 open again')
+check('repeat days: "Done for 15.10.2026", "Skipped …", "… open again", a past day\'s undo "… back to missed" (219)', R.describeRepeatDay('done', TODAY) === 'Done for 15.10.2026'
+  && R.describeRepeatDay('skip', TODAY) === 'Skipped 15.10.2026' && R.describeRepeatDay('undo', TODAY) === '15.10.2026 open again'
+  && R.describeRepeatDay('undo', TODAY, true) === '15.10.2026 back to missed')
 check('conversion lines', R.describeConverted(4) === 'Converted 4 old slots into items' && /Nothing to convert/.test(R.describeConverted(0))
   && R.describeConvertUndone({ undone: 3, kept: 1 }) === 'Conversion undone: 3 items are slots again · 1 kept (changed since)')
 const all = [R.describeSaved(item({ date: TODAY, time: '17:30', durationMinutes: 60, google: 'calendar' }), saved({})), R.describeRepeatDay('done', TODAY)]

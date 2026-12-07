@@ -13,10 +13,10 @@ import { localDayOf } from '../../../shared/utils/dateUtils'
  * routine id trains (matched by title, preferring the current program — the
  * same match the session popup uses). Shared reads, cached.
  */
-export function usePlanContext() {
-  const { data: skips } = useTrainingSkips()
-  const { data: routines } = useHevyRoutines()
-  const { data: program } = useCurrentProgramRoutines()
+export function usePlanContext({ enabled = true }: { enabled?: boolean } = {}) {
+  const { data: skips } = useTrainingSkips({ enabled })
+  const { data: routines } = useHevyRoutines({ enabled })
+  const { data: program } = useCurrentProgramRoutines({ enabled })
   const programIds = useMemo(() => new Set((program ?? []).map(p => p.routine_id)), [program])
   const routineOf = useCallback((plan: { title: string; date: string; startHHMM?: string | null; sourceId?: string | null }) =>
     matchRoutineToPlan({ title: plan.title, date: plan.date, startTime: plan.startHHMM ?? null, sourceId: plan.sourceId ?? null }, routines ?? [], programIds)?.id ?? null,

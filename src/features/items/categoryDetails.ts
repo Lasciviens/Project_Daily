@@ -10,6 +10,10 @@
 // place); only an item with neither keeps them in its details (the database takes them out otherwise). `cleanDetails` is the browser's copy of 215's
 // `task_details_ok` — change the two together (verify-db-item-details compares the lists, verify-item-details the rule).
 // The cost is never spending (owner: "Cost not toward my spending no."): nothing that counts money reads it.
+//
+// Work (migration 222; owner, 07.12.2026: "home or office, in and out times"): a work day's log — Where (Home / Office),
+// In and Out (HH:MM). A day's log, so never on a repeat's rule: a repeat's day keeps it on the day's task. A trip to or
+// from the saved Work place fills it (items/workLog.ts, app_work_trip).
 import type { TimeBlockCategory } from '../daily/types'
 import type { ItemLinkKind } from './itemTypes'
 
@@ -18,6 +22,12 @@ export type MediaType = typeof MEDIA_TYPES[number]
 /** The list cinema visits use (120's movie_cinema_visits). */
 export const DETAIL_CURRENCIES = ['NOK', 'TRY', 'EUR', 'USD'] as const
 export type DetailCurrency = typeof DETAIL_CURRENCIES[number]
+
+/** Where a work day was worked (222). */
+export const WORK_PLACES = ['home', 'office'] as const
+export type WorkPlace = typeof WORK_PLACES[number]
+/** A time of day as the work log keeps it (222's task_details_hhmm_ok): HH:MM, 24 h. */
+export const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 
 /** 215's bounds: a name, how many names, seats / booking / cinema, On, the largest cost. */
 export const DETAIL_LIMITS = { name: 40, names: 10, text: 60, on: 30, amount: 1_000_000 } as const
@@ -34,10 +44,14 @@ export interface ItemDetails {
   on?: string
   /** A cinema trip's cinema, by name — kept here only for an item with no slot (one with a slot has its place). */
   cinema?: string
+  /** Work (222): where the day was worked, and when the owner came in and left (HH:MM). */
+  where?: WorkPlace
+  in?: string
+  out?: string
 }
 
 /** A field the Details section draws. `thing` is the link (a movie or show, a game); `cinema` names the Location row. */
-export type DetailField = 'thing' | 'cinema' | 'with' | 'cost' | 'seats' | 'booking' | 'on'
+export type DetailField = 'thing' | 'cinema' | 'with' | 'cost' | 'seats' | 'booking' | 'on' | 'where' | 'in' | 'out'
 type StoredKey = Exclude<keyof ItemDetails, 'category'>
 
 export interface CategoryDetailsDef {
@@ -67,10 +81,18 @@ export const CATEGORY_DETAILS: Partial<Record<TimeBlockCategory, CategoryDetails
     fields: () => ['thing', 'on', 'with'],
     linkKind: () => 'game',
   },
+  work: {
+    heading: 'Work',
+    fields: () => ['where', 'in', 'out'],
+  },
 }
 
 /** Which stored key each field writes (the link and the place are stored elsewhere). */
-const STORED: Partial<Record<DetailField, StoredKey>> = { with: 'with', cost: 'cost', seats: 'seats', booking: 'booking', on: 'on', cinema: 'cinema' }
+const STORED: Partial<Record<DetailField, StoredKey>> = {
+  with: 'with', cost: 'cost', seats: 'seats', booking: 'booking', on: 'on', cinema: 'cinema', where: 'where', in: 'in', out: 'out',
+}
+/** Work's keys (222): never beside Media's or Games'. */
+const WORK_KEYS = ['where', 'in', 'out'] as const
 
 export function detailsOf(category: TimeBlockCategory): CategoryDetailsDef | null {
   return CATEGORY_DETAILS[category] ?? null
@@ -117,6 +139,16 @@ export function cleanNames(v: unknown): string[] | undefined {
   return out.length ? out : undefined
 }
 
+/** A time as 222 takes it: HH:MM, 24 h ('8:12' and '0812' are read as 08:12); anything else = undefined. */
+export function cleanTime(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined
+  const t = v.trim()
+  const m = /^(\d{1,2}):?(\d{2})$/.exec(t)
+  if (!m) return undefined
+  const out = `${m[1].padStart(2, '0')}:${m[2]}`
+  return HHMM.test(out) ? out : undefined
+}
+
 /** A cost as 215 takes it: 0 to a million with at most two decimals, a currency from the list. */
 export function cleanCost(v: unknown): ItemDetails['cost'] | undefined {
   if (!v || typeof v !== 'object') return undefined
@@ -141,7 +173,11 @@ export function cleanDetails(raw: unknown, category?: TimeBlockCategory | null):
   const own = isCategory(category) ? category : isCategory(r.category) ? r.category : null
   if (r.category !== undefined && !isCategory(r.category)) return null
   const out: ItemDetails = own ? { category: own } : {}
-  const def = own ? detailsOf(own) : MEDIA_TYPES.includes(r.type as MediaType) ? CATEGORY_DETAILS.media! : CATEGORY_DETAILS.games!
+  // Without a category: Media's when they name a type, Work's when they hold a work key, else Games'.
+  const def = own ? detailsOf(own)
+    : MEDIA_TYPES.includes(r.type as MediaType) ? CATEGORY_DETAILS.media!
+    : WORK_KEYS.some(k => r[k] !== undefined) ? CATEGORY_DETAILS.work!
+    : CATEGORY_DETAILS.games!
   if (!def) return out
   const type = def.types ? (MEDIA_TYPES.includes(r.type as MediaType) ? r.type as MediaType : undefined) : undefined
   if (type) out.type = type
@@ -150,6 +186,8 @@ export function cleanDetails(raw: unknown, category?: TimeBlockCategory | null):
     if (!key) continue
     if (key === 'with') { const v = cleanNames(r.with); if (v) out.with = v }
     else if (key === 'cost') { const v = cleanCost(r.cost); if (v) out.cost = v }
+    else if (key === 'where') { if (WORK_PLACES.includes(r.where as WorkPlace)) out.where = r.where as WorkPlace }
+    else if (key === 'in' || key === 'out') { const v = typeof r[key] === 'string' && HHMM.test(r[key] as string) ? r[key] as string : undefined; if (v) out[key] = v }
     else { const k = key as 'seats' | 'booking' | 'on' | 'cinema'; const v = cleanText(r[k], k === 'on' ? DETAIL_LIMITS.on : DETAIL_LIMITS.text); if (v) out[k] = v }
   }
   return out

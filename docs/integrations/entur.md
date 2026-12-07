@@ -13,7 +13,7 @@ Checked 23.11.2026 on Entur's own pages (developer.entur.org → Authentication,
 | Endpoint | Called by | When | Limits |
 |---|---|---|---|
 | `GET https://api.entur.io/geocoder/v3/autocomplete?q=…&lang=no&limit=N&layers=stopPlace,address,street,poi,place&countries=no` | `ruterApi.searchStops` (limit 15) | each stop search (the transit card, Settings → Places, and the Add sheet's Place — 186, 03.11.2026, the same query) | a 429 says "Rate limited — wait a moment and try again" |
-| `POST https://api.entur.io/journey-planner/v3/graphql` | `ruterApi` (`gql`) | departures, trips, nearest stops | — |
+| `POST https://api.entur.io/journey-planner/v3/graphql` | `ruterApi` (`gql`) | departures, trips, nearest stops, a saved stop's position (`fetchStopPosition`) | — |
 
 The query is built in one place, `geocoderQuery` in `src/features/home/api/enturGeocoder.ts` (`scripts/verify-entur-geocoder.cjs` checks it).
 
@@ -53,6 +53,10 @@ Called from the `claude` function (`supabase/claude-src/transit-lookup.ts`), onl
 | `properties.layer` | `stopPlace`, `address`, `street`, `poi`, `place`, `groupOfStopPlaces` | `GeoPlace.layer`: a stop → `venue`; `street` → `street`; the others → `address` (the app's names since v1, so the screens didn't change) |
 | `properties.stopPlaceTypes` | `["onstreetBus","onstreetTram","metroStation"]` (stops only) | `GeoPlace.category` in plain words (`stopKinds`, the table below): the two most important, joined with ", ": "Metro station, Tram stop" |
 | `geometry.coordinates` | `[lon, lat]` (GeoJSON order) | `GeoPlace.lat` / `lon`; a place that isn't a stop is kept only with a point. An item's place keeps them (6 decimals) for Apple's map pin (`items/itemPlace.placeFromGeo`) |
+
+**The work log (migration 222, 07.12.2026).** A trip planned to or from the saved Work place logs the work day (`docs/features/work.md` → Work log). It reads only what the planner already reads: `tripPatterns[].expectedEndTime` (the arrival: "went to job is when i arrive to work") for Going and `expectedStartTime` (the trip's start: "Left time is when the transport starts") for Leaving — ISO 8601 with an offset, as `TripPattern.arrival` / `departure`. Which trip goes to or from Work comes from the request the app sent (the saved Work stop's `NSR:StopPlace` id or an address favourite's coordinates), never from a leg's place names. The time is input: `home/workTrip.workTripRequest` takes only an ISO date-time no more than a day ahead, and `app_work_trip` checks again that it is on the named Oslo day and not more than a day ahead before it stores its Oslo HH:MM. Nothing about the trip is stored but that time.
+
+**Leaving from near Work (07.12.2026).** A trip that starts at a position within 300 m of the saved Work place counts as leaving it (owner: "Yes, within ~300 m"). A saved stop keeps only its NSR id, so `ruterApi.fetchStopPosition` asks `{ stopPlace(id: "NSR:StopPlace:…") { latitude longitude } }` — only for an id that is exactly `NSR:StopPlace:<digits>` (the saved row is input), and only while the trip starts from a position. Checked live 07.12.2026: Jernbanetorget (`NSR:StopPlace:58366`) answers `{"stopPlace":{"latitude":59.911898,"longitude":10.75038}}` (plain numbers, WGS84 degrees). The answer is input: kept only as two finite numbers within ±90 / ±180, else no position (no Leaving by distance). Never kept on the device (`stop-position` in `NEVER_KEPT`).
 
 Nothing is written to Entur. Saved stops (`user_transit_stops`) keep their `NSR:StopPlace` ids, which v3 did not change.
 

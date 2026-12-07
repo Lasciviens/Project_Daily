@@ -8,6 +8,7 @@ import { Truncate, cx } from '../../../shared/ui'
 import { haptic } from '../../../shared/utils/haptics'
 import { DueChip, PriorityMark } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
+import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { isOpenTask, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 
@@ -73,6 +74,7 @@ export default function WorkTaskCard({
         <PriorityMark task={task} />
         <DueChip task={task} />
         <TaskLabelPills task={task} />
+        <WorkLogPill details={task.details} />
         {task.description && <AlignLeft aria-label="Has notes" className="h-3 w-3 text-fg-faint" />}
         {/* Who or what it waits for is the item screen's Waiting for row (step 3 of the item screen plan). */}
         {task.status === 'waiting' && (

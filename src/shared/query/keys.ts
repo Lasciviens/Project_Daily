@@ -26,6 +26,8 @@ export const qk = {
     month: (from: string, to: string) => ['tasks', 'month', from, to] as const,
     work: () => ['tasks', 'work'] as const,
     byId: (id: string) => ['tasks', 'by-id', id] as const,
+    /** A repeat's day's task (156), read for its sheet's This day (222: its work log) — under tasks, so every task write refreshes it. */
+    repeatDay: (planId: string, date: string) => ['tasks', 'repeat-day', planId, date] as const,
     byIds: (ids: readonly string[]) => ['tasks', 'by-ids', [...ids].sort().join(',')] as const,
     subtasks: (parentId: string) => ['tasks', 'subtasks', parentId] as const,
     /** The owner's own labels (migration 180) — under tasks, so a task's save refreshes them. */
@@ -121,6 +123,10 @@ export const qk = {
     /** Money links, extra costs and the price watch (migration 137). */
     links: () => ['shop', 'links'] as const,
     costs: () => ['shop', 'costs'] as const,
+    /** Personal → Month's Money line: the things bought or gone in a range, and the costs spent in it (each under
+     *  its own list's key, so an item or a cost write refreshes it). */
+    itemsSpent: (from: string, to: string) => ['shop', 'items', 'spent', from, to] as const,
+    costsSpent: (from: string, to: string) => ['shop', 'costs', 'spent', from, to] as const,
     watches: () => ['shop', 'watches'] as const,
     points: (itemId: string) => ['shop', 'points', itemId] as const,
     /** Needs a look (migration 190): what the owner snoozed or said Got it to, and the deal days. */
@@ -166,6 +172,9 @@ export const qk = {
     watchedAll: ['watched-episodes'] as const,
     episodeTally: () => ['watched-episodes', 'tally'] as const,
     episodeRows: () => ['watched-episodes', 'rows'] as const,
+    /** Every dated watch in a range (Personal → Month's Media line): under 'watched-episodes', so a watch change
+     *  of either kind refreshes it (the media and episodeWatched groups). */
+    watchRange: (from: string, to: string) => ['watched-episodes', 'range', from, to] as const,
     nextEpisode: (tvEntryId: string) => ['next-episode', tvEntryId] as const,
     nextEpisodeAll: ['next-episode'] as const,
     recent: () => ['recent-media'] as const,
@@ -393,6 +402,7 @@ export const qk = {
     departures: (stopId: string) => ['departures', stopId] as const,
     stopSearch: (query: string) => ['stopSearch', query] as const,
     stopDirections: (stopId: string) => ['stop-directions', stopId] as const,
+    stopPosition: (stopId: string) => ['stop-position', stopId] as const,
     trip: (parts: readonly unknown[]) => ['trip', ...parts] as const,
     tripVia: (parts: readonly unknown[]) => ['trip-via', ...parts] as const,
   },

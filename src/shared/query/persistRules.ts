@@ -15,11 +15,11 @@ export const KEEP_MS = 7 * 24 * 60 * 60_000
  * - the weekly reports (`ai-reports`): the owner's own week, written out;
  * - the suggestions (`ai-suggestions`): ideas a model wrote from the owner's use of the assistant;
  * - what the AI learned (`ai-learn`): the owner's corrections, saved answers and notes;
- * - live or one-off outside answers (departures, trips, a stop search, one news article).
+ * - live or one-off outside answers (departures, trips, a stop search, a stop's position, one news article).
  */
 export const NEVER_KEPT: ReadonlySet<string> = new Set([
   'geolocation', 'nearby-stops', 'weather', 'signed-urls', 'icloud', 'audit-logs', 'error-logs', 'ai-calls', 'ai-chat', 'ai-reports', 'ai-suggestions', 'ai-learn',
-  'departures', 'trip', 'trip-via', 'stopSearch', 'stop-directions', 'news-article',
+  'departures', 'trip', 'trip-via', 'stopSearch', 'stop-directions', 'stop-position', 'news-article',
 ])
 
 export interface KeptQueryFacts {
@@ -37,6 +37,37 @@ export function keepsQuery(q: KeptQueryFacts, now: number): boolean {
   const root = q.queryKey[0]
   if (typeof root !== 'string' || NEVER_KEPT.has(root)) return false
   return q.dataUpdatedAt > 0 && now - q.dataUpdatedAt <= KEEP_MS
+}
+
+/** The film and series library's keys (qk.media.movies / qk.media.tv): the rows carry TMDB's whole answer. */
+const LIBRARY_ROOTS: ReadonlySet<string> = new Set(['movies', 'tv'])
+
+/** TMDB's whole answer (credits, providers, videos — tens of KB a title) narrowed to what the app reads of it. */
+function narrowTmdb(row: unknown): unknown {
+  if (!row || typeof row !== 'object' || !('metadata_json' in row)) return row
+  const meta = (row as { metadata_json?: unknown }).metadata_json
+  if (!meta || typeof meta !== 'object') return row
+  const lang = (meta as { original_language?: unknown }).original_language
+  return { ...row, metadata_json: typeof lang === 'string' ? { original_language: lang } : {} }
+}
+
+/**
+ * What one kept answer holds on the device: the library's rows keep of `metadata_json` only the original language
+ * (the one field the app reads, libraryModel) — the whole TMDB answer made the copy megabytes, written again after
+ * every change. Its own read (every kept answer is read again at start) brings the rest back. Anything else as it is.
+ */
+export function keptData(queryKey: readonly unknown[], data: unknown): unknown {
+  const root = queryKey[0]
+  if (typeof root !== 'string' || !LIBRARY_ROOTS.has(root) || !Array.isArray(data)) return data
+  return data.map(row => {
+    if (!row || typeof row !== 'object') return row
+    const r = row as { movie?: unknown; tv_series?: unknown }
+    return {
+      ...narrowTmdb(row) as object,
+      ...('movie' in r ? { movie: narrowTmdb(r.movie) } : {}),
+      ...('tv_series' in r ? { tv_series: narrowTmdb(r.tv_series) } : {}),
+    }
+  })
 }
 
 export interface KeptCopyFacts {

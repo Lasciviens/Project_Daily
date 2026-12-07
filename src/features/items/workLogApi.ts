@@ -1,0 +1,64 @@
+// The work log's database calls (migration 222). Every write is ONE RPC with the caller's rights; the caller never names
+// the task a trip logs (the database finds the day's work item). A database without 222 answers the named error.
+import { supabase } from '../../integrations/supabase/client'
+import { fetchRepeatDayTaskId } from './itemApi'
+import { fetchTaskById } from '../todo/api/tasksApi'
+import type { ItemDetails } from './categoryDetails'
+import type { Task } from '../todo/types'
+
+export const WORK_LOG_NOT_MIGRATED = 'The work log needs migration 222 — migration 222 not applied yet.'
+
+interface PgError { code?: string; message?: string }
+const isMissingRpc = (e: PgError | null | undefined) =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
+const rpcError = (e: PgError, fallback: string) => new Error(isMissingRpc(e) ? WORK_LOG_NOT_MIGRATED : e.message || fallback)
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+
+/** app_work_trip's answer: what it wrote on which task, and what was there before (for Undo). */
+export interface WorkTripAnswer {
+  taskId: string
+  title: string | null
+  day: string
+  direction: 'to' | 'from'
+  /** The trip's time as stored (HH:MM, Oslo). */
+  time: string
+  where: string | null
+  before: unknown
+  after: unknown
+}
+
+export async function logWorkTrip(input: { day: string; direction: 'to' | 'from'; at: string }): Promise<WorkTripAnswer> {
+  const { data, error } = await supabase.rpc('app_work_trip', { p_day: input.day, p_direction: input.direction, p_at: input.at })
+  if (error) throw rpcError(error, 'The trip could not be logged')
+  const r = obj(data)
+  const taskId = str(r.taskId)
+  if (!taskId) throw new Error('The trip could not be logged')
+  return {
+    taskId, title: str(r.title), day: str(r.day) ?? input.day, direction: r.direction === 'from' ? 'from' : 'to',
+    time: str(r.time) ?? '', where: str(r.where), before: r.before ?? null, after: r.after ?? null,
+  }
+}
+
+/** Undo of a logged trip: the details put back only while they are still what the trip wrote. */
+export async function undoWorkTrip(a: Pick<WorkTripAnswer, 'taskId' | 'before' | 'after'>): Promise<boolean> {
+  const { data, error } = await supabase.rpc('app_work_trip_undo', { p_task: a.taskId, p_after: a.after, p_before: a.before })
+  if (error) throw rpcError(error, 'The trip could not be undone')
+  return obj(data).changed === true
+}
+
+/** One day of a repeat: its category add-on fields only (no split — the series keeps the day). */
+export async function saveRepeatDayDetails(input: { scheduleBlockId: string; date: string; details: ItemDetails | null }): Promise<{ taskId: string | null }> {
+  const { data, error } = await supabase.rpc('app_repeat_day_details', {
+    p_plan: input.scheduleBlockId, p_day: input.date, p_details: input.details,
+  })
+  if (error) throw rpcError(error, 'The day could not be saved')
+  return { taskId: str(obj(data).taskId) }
+}
+
+/** The task a repeat's day already is (156: made on its day, or 142's split), or null — read for its sheet. */
+export async function fetchRepeatDayTask(scheduleBlockId: string, date: string): Promise<Task | null> {
+  const id = await fetchRepeatDayTaskId(scheduleBlockId, date)
+  return id ? fetchTaskById(id) : null
+}

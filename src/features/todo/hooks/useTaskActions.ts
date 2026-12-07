@@ -4,7 +4,8 @@ import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActi
 import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
-import { useCancelTask, useDeleteTask, useToggleTask, useUpdateTask } from './useTodos'
+import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
+import { doneAtOnDay, doneOnBounds } from '../taskWrites'
 import type { Task, TaskStatus } from '../types'
 
 /** The training plan a task row stands for (the session popup's own target). */
@@ -51,6 +52,7 @@ export function useTaskActions() {
   const session = useTrainingPlanActions()
   const repeatDay = useRepeatDay()
   const moveItem = useMoveItemToDay()
+  const doneOn = useSetDoneOn()
 
   const quietly = (p: Promise<unknown>) => p.then(() => undefined, () => undefined)
 
@@ -129,6 +131,16 @@ export function useTaskActions() {
     return movesToToday(task, today) ? moveToDay(task, today) : Promise.resolve()
   }
 
+  /** Done on (owner, 07.12.2026: "Today, change later"): a done task's day changed afterwards, between the day it was
+   *  made and today (taskWrites.doneOnBounds). A training session is done by its session or its Hevy workout. */
+  function setDoneOn(task: Task, day: string): Promise<void> {
+    const { min, max } = doneOnBounds(task, todayStr())
+    if (task.status !== 'done' || isTrainingTask(task) || day < min || day > max) return Promise.resolve()
+    const at = doneAtOnDay(task, day, new Date())
+    if (at === task.completed_at) return Promise.resolve()
+    return quietly(doneOn.mutateAsync({ id: task.id, at, was: task.completed_at }))
+  }
+
   /** Asks first, says what happened, offers Undo (the owner's rule for every delete). */
   async function removeTask(task: Task): Promise<void> {
     if (isTrainingTask(task)) return quietly(session.deleteSession(planRefForTask(task)))
@@ -141,10 +153,10 @@ export function useTaskActions() {
   const open = (task: Task) => (isTrainingTask(task) ? modal.open({ kind: 'training-session', taskId: task.id }) : edit(task))
 
   return {
-    setDone, cancel, reopen, setStatus, toggleFocus, remove: removeTask, edit, open, moveToDay, moveToToday,
+    setDone, cancel, reopen, setStatus, toggleFocus, remove: removeTask, edit, open, moveToDay, moveToToday, setDoneOn,
     /** A training session's own: Move (asks the day and time), Skip (asks why). */
     move: (task: Task) => session.openMove(planRefForTask(task)),
     skip: (task: Task) => session.openSkip(planRefForTask(task)),
-    busy: toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending,
+    busy: toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending || doneOn.isPending,
   }
 }

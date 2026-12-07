@@ -4,7 +4,7 @@
 //  card's since 27.11.2026 (DetailsSection.tsx) — and the Deadline (owner's point 9): a date, then optionally a time
 //  and "Do it between" (the window that opens on its first day and closes on
 //  the deadline — tasks.start_date, 069; a season sets both ends). An edit of
-//  a task adds Waiting for and Parent (TaskRows.tsx: each its own action).
+//  a task adds Waiting for and Parent, and a done task its Done on (TaskRows.tsx: each its own action).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { DateCalendar } from '../DateCalendar'
@@ -14,7 +14,7 @@ import { seasonWindows } from '../windowChips'
 import { FieldMark } from './FieldMark'
 import { Panel, Pill, Row, TapRow } from './ItemRows'
 import { LabelsRow } from './LabelsRow'
-import { MoveToTodayRow, ParentRow, WaitingRow } from './TaskRows'
+import { DoneOnRow, MoveToTodayRow, ParentRow, WaitingRow } from './TaskRows'
 import { TimeWheel } from './TimeWheel'
 import { chipClass, choiceClass } from './fieldStyles'
 import { displayDate, isTaskFieldHidden } from './planModal.config'
@@ -38,7 +38,7 @@ export function PlanningSection({ form, patch, open, toggle, config, today, show
   today: string
   showLabels: boolean
   goes: (f: ScreenField) => FieldGoes
-  /** An edit of a task (not a repeat's rule): its Waiting for and Parent rows (step 3). */
+  /** An edit of a task (not a repeat's rule): its Waiting for and Parent rows (step 3), and a done task's Done on. */
   taskId?: string | null
 }) {
   const hide = (f: Parameters<typeof isTaskFieldHidden>[0]) => isTaskFieldHidden(f, config)
@@ -60,6 +60,7 @@ export function PlanningSection({ form, patch, open, toggle, config, today, show
       {taskId && (
         <>
           <MoveToTodayRow taskId={taskId} form={form} patch={patch} today={today} mark={<FieldMark goes={goes('time')} />} />
+          <DoneOnRow taskId={taskId} today={today} mark={own} />
           <WaitingRow taskId={taskId} open={open} toggle={toggle} mark={own} />
           <ParentRow taskId={taskId} open={open} toggle={toggle} mark={<FieldMark goes={goes('list')} />} />
         </>
