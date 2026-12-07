@@ -32,6 +32,8 @@ export function useDecisionActions() {
     someday: (task: Task) => apply(task, somedayPatch(task), `Parked under ${SOMEDAY_LABEL} · ${task.title}`),
     remove: (task: Task) => actions.remove(task),
     open: (task: Task) => actions.open(task),
+    /** A read-only iPhone calendar's event (IT021): its day isn't the app's to pick. */
+    readOnly: (task: Task) => actions.readOnly(task),
     busy: update.isPending || back.isPending || actions.busy,
   }
 }

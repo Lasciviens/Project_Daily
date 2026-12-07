@@ -771,8 +771,7 @@ import { useCalendarPrefs } from '../../../features/calendar/areas/useCalendarPr
 import { useAppleItemSend } from '../../../features/calendar/areas/useAppleItemSend'
 import type { DrainItemRef } from '../../../features/calendar/areas/appleSendRules'
 import { useICloudStatus } from '../../../features/calendar/icloud/useICloud'
-import { drainICloudSoon } from '../../../features/calendar/areas/appleAreas'
-import { useConfirmImportChange, useImportMarks } from '../../../features/calendar/imports/useImportMarks'
+import { useImportMarks, useImportSend } from '../../../features/calendar/imports/useImportMarks'
 import type { ImportMark } from '../../../features/calendar/imports/importCardRules'
 import { importMarkOf } from '../../../features/items/itemRules'
 import { fetchTimeBlocks, fetchScheduleBlocks } from '../../../features/daily/api/scheduleApi'
@@ -813,6 +812,8 @@ import { nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
 
 const SCOPES: { value: 'day' | 'all'; label: string }[] = [{ value: 'day', label: 'This day' }, { value: 'all', label: 'All days' }]
+/** D11's question when the screen closes on a change of an invited iPhone event's own fields. */
+const SEND_TITLE = 'Send this change?'
 
 /** What a caller's onSaved hears: which parts the item has, and what was made. */
 function resultOf(input: SheetItemInput, saved: SavedItem, item: ItemInput | null): PlanResult {
@@ -824,8 +825,9 @@ function resultOf(input: SheetItemInput, saved: SavedItem, item: ItemInput | nul
   }
 }
 
-/** The heading's second line on an edit: the save's state, in one line (fixed height, so nothing moves). */
-function SaveLine({ line, onRetry, onUndo }: { line: AutosaveLine; onRetry: () => void; onUndo?: () => void }) {
+/** The heading's second line on an edit: the save's state, in one line (fixed height, so nothing moves). `idle`: what
+ *  it says while nothing waits (a read-only iPhone event says why its iPhone fields don't change). */
+function SaveLine({ line, onRetry, onUndo, idle = 'Changes save by themselves' }: { line: AutosaveLine; onRetry: () => void; onUndo?: () => void; idle?: string }) {
   if (line.kind === 'saving') return <span aria-live="polite">Saving…</span>
   if (line.kind === 'saved') {
     return (
@@ -843,7 +845,7 @@ function SaveLine({ line, onRetry, onUndo }: { line: AutosaveLine; onRetry: () =
       </span>
     )
   }
-  return <span>Changes save by themselves</span>
+  return <span>{idle}</span>
 }
 
 export function UnifiedPlanModal({
@@ -884,11 +886,10 @@ export function UnifiedPlanModal({
     taskId: task?.id, blockId: timeBlock?.id ?? item?.blockId,
     scheduleBlockId: scheduleBlock?.id ?? task?.schedule_block_id ?? timeBlock?.schedule_block_id,
   }) : null
-  const confirmImport = useConfirmImportChange()
+  // D11's Send on every way in, from the marks as they are now (useImportSend).
+  const importSend = useImportSend()
   // What each save after the first names: the slot (and task) an earlier save of this edit made or kept.
   const liveIds = useRef<Pick<ItemInput, 'taskId' | 'blockId'> | null>(null)
-  // What the last save answered (D11: the day a save split off a series is the row its Send names).
-  const lastSaved = useRef<SavedItem | null>(null)
   // …and the slot itself for what the screen draws (the timeline leaves it out of the day's other things).
   const [madeBlockId, setMadeBlockId] = useState<string | null>(null)
   const seedForm = () => {
@@ -979,9 +980,11 @@ export function UnifiedPlanModal({
     put: s => { setForm(s.form); setTyped(s.typed); setParse(s.parse); setQuickBase(s.quickBase); setKeepText(s.keepText) },
     fillInto: f => { setForm(f); setTyped(f.title); setParse(null); setQuickBase({}); setKeepText(true) },
   })
-  // A read-only calendar's event saves nothing (IT021); one with invitees holds its iPhone fields until the close asks (D11).
+  // A read-only calendar's event: its iPhone fields are locked on the screen, so only the app's own change (category,
+  // labels, priority, the add-on fields) saves (IT021 allows those). One with invitees holds its iPhone fields until
+  // the close asks (D11).
   const autosave = useItemAutosave({
-    enabled: open && editMode && !blocked && !phone?.readOnly, form: fill.before?.form ?? form, problem: fill.before ? fill.before.problem : problem, persist,
+    enabled: open && editMode && !blocked, form: fill.before?.form ?? form, problem: fill.before ? fill.before.problem : problem, persist,
     asksFirst: !!phone?.invitees,
   })
 
@@ -1151,7 +1154,6 @@ export function UnifiedPlanModal({
     const fTarget = effectiveGoogleTarget(shapeOf(f), f.googlePick)
     const input = inputOf(f, base, hasGoogleTasks(fTarget) ? await resolveGoogleList(f.googleListTitle) : undefined)
     const saved = await save.mutateAsync(input as ItemInput)
-    lastSaved.current = saved
     // A one-off's slot made (or dropped) by this save is the one the next save edits.
     if (input.scope === 'item') {
       liveIds.current = { taskId: saved.taskId ?? base?.taskId ?? null, blockId: saved.blockId ?? null }
@@ -1212,11 +1214,10 @@ export function UnifiedPlanModal({
   async function closeEdit(): Promise<boolean> {
     // D11: a change of an invited iPhone event's own fields is sent only on the owner's Send — asked once, here.
     const asks = !!phone?.invitees && !!importMark && phoneFieldsChanged(form as unknown as Record<string, unknown>, JSON.parse(autosave.savedKey) as Record<string, unknown>)
-    if (asks && importMark && phone) {
-      const send = await entityModal.confirm({
-        title: 'Send this change?', message: inviteeQuestion(phone.invitees), confirmLabel: 'Send', cancelLabel: "Don't send", destructive: false,
-      })
-      if (!send) {
+    if (asks && importMark) {
+      // Asked about what waits now: a change made elsewhere already waiting is named in the question.
+      const now = (await importSend.markNow(refNow())) ?? importMark
+      if (!(await importSend.ask(now, SEND_TITLE))) {
         // No: nothing is saved — the iPhone and the app keep what they had.
         toast.info(NOT_SENT_TEXT)
         onClose()
@@ -1224,7 +1225,8 @@ export function UnifiedPlanModal({
       }
     }
     const done = await autosave.flush()
-    if (asks && importMark && done.kind === 'done') await sendImport(importMark, lastSaved.current)
+    // The Send names the queue row the marks name now (a This day edit: the day's slot), as read now (p_seen).
+    if (asks && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE)
     // A failed save never traps the screen: the owner decides (the save's own toast said why). Back comes here too.
     const leave = done.kind !== 'failed' || await entityModal.confirm({
       title: 'Close without saving your last change?',
@@ -1241,19 +1243,27 @@ export function UnifiedPlanModal({
   const shownTitle = form.title.trim() || task?.title || timeBlock?.title || scheduleBlock?.title || ''
 
   // The item's rows as they are now (a slot an earlier save of this edit made included).
-  const refNow = () => ({
-    taskId: liveIds.current?.taskId ?? task?.id, blockId: liveIds.current ? liveIds.current.blockId : timeBlock?.id, scheduleBlockId: scheduleBlock?.id,
-  })
+  function refNow() {
+    return {
+      taskId: liveIds.current?.taskId ?? task?.id, blockId: liveIds.current ? liveIds.current.blockId : timeBlock?.id ?? item?.blockId,
+      scheduleBlockId: scheduleBlock?.id ?? task?.schedule_block_id ?? timeBlock?.schedule_block_id,
+    }
+  }
+  // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment (220, D11).
+  const undoAsks = (refs: ReturnType<typeof refNow>) => (importMark ? () => { void importSend.afterUndo(refs, shownTitle) } : undefined)
 
   async function handleDelete() {
-    // An invited iPhone event (D11): the delete asks the invitees' question; a change held for its Send isn't saved
-    // first (the delete answers it).
+    // An invited iPhone event (D11): the delete asks the invitees' question about what waits now; a change held for
+    // its Send isn't saved first (the delete answers it).
     if (phone?.invitees && importMark) {
       if (scheduleBlock && occurrenceDate) { setAskScope(true); return }
-      const result = await del.run(refNow(), scheduleBlock ? 'all' : 'item', {
-        title: `Delete “${shownTitle}”?`, message: inviteeQuestion(phone.invitees), confirmLabel: 'Send',
+      const refs = refNow()
+      const now = (await importSend.markNow(refs)) ?? importMark
+      const result = await del.run(refs, scheduleBlock ? 'all' : 'item', {
+        title: `Delete “${shownTitle}”?`, message: inviteeQuestion(now.invitees, { earlier: now.confirmNeeded }), confirmLabel: 'Send',
+        afterUndo: undoAsks(refs),
       })
-      if (result === 'deleted') await sendImport(importMark, null)
+      if (result === 'deleted') await importSend.sendWaiting(refs, `Delete “${shownTitle}”?`)
       if (result === 'kept') toast.info(NOT_SENT_TEXT)
       if (result === 'deleted' || result === 'gone') onClose()
       return
@@ -1265,36 +1275,30 @@ export function UnifiedPlanModal({
       return
     }
     if (scheduleBlock && occurrenceDate) { setAskScope(true); return }
-    const result = await del.run(refNow(), scheduleBlock ? 'all' : 'item', { title: `Delete “${shownTitle}”?` })
+    const refs = refNow()
+    const result = await del.run(refs, scheduleBlock ? 'all' : 'item', { title: `Delete “${shownTitle}”?`, afterUndo: undoAsks(refs) })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
   async function deleteRepeat(scope: 'day' | 'all') {
     setAskScope(false)
-    // An invited series (D11): its day or all of it goes only on the owner's Send.
-    if (phone?.invitees && importMark && !(await entityModal.confirm({
-      title: `Delete “${shownTitle}”?`, message: inviteeQuestion(phone.invitees), confirmLabel: 'Send', cancelLabel: 'Cancel',
-    }))) { toast.info(NOT_SENT_TEXT); return }
-    const result = await del.run(refNow(), scope, { title: `Delete “${shownTitle}”?`, ask: false, occurrenceDate })
-    if (result === 'deleted' && phone?.invitees && importMark) await sendImport(importMark, null)
+    const refs = refNow()
+    const title = `Delete “${shownTitle}”?`
+    // An invited series (D11): its day or all of it goes only on the owner's Send, asked about what waits now.
+    const invited = !!phone?.invitees && !!importMark
+    if (invited && importMark) {
+      const now = (await importSend.markNow(refs)) ?? importMark
+      if (!(await importSend.ask(now, title))) { toast.info(NOT_SENT_TEXT); return }
+    }
+    const result = await del.run(refs, scope, { title, ask: false, occurrenceDate, afterUndo: undoAsks(refs) })
+    if (result === 'deleted' && invited) await importSend.sendWaiting(refs, title)
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
-  // D11's Yes for the change just queued: the event's own row (a one-off's slot, a series), or the day a save split
-  // off a series (its slot names the series). Then the queue goes at once (220: the confirm sets next_try_at).
-  async function sendImport(mark: ImportMark, saved: SavedItem | null) {
-    const daySlot = mark.entity === 'plan' && saved?.blockId ? saved.blockId : null
-    try {
-      await confirmImport.mutateAsync(daySlot ? { entity: 'slot', id: daySlot, send: true } : { entity: mark.entity, id: mark.entityId, send: true })
-      drainICloudSoon()
-    } catch { /* the mutation said why */ }
-  }
-
-  // The line for a change still waiting for its Send (an Undo's put-back): Send or Don't send.
+  // The line for a change still waiting for its Send (an Undo's put-back, a change made elsewhere): Send or Don't
+  // send — for the change it showed, the row the marks name (never one that came after).
   function answerWaiting(send: boolean) {
-    if (!importMark) return
-    void confirmImport.mutateAsync({ entity: importMark.entity, id: importMark.entityId, send })
-      .then(() => { if (send) drainICloudSoon() }, () => { /* the mutation said why */ })
+    if (importMark) void importSend.answer(refNow(), importMark, send)
   }
 
   const working = saving || del.busy
@@ -1333,7 +1337,7 @@ export function UnifiedPlanModal({
   )
 
   const saveLine = editMode && !blocked
-    ? (fill.reviewing ? <FillWaitLine /> : <SaveLine line={autosave.line} onRetry={autosave.retry} onUndo={canUndo ? undoChanges : undefined} />)
+    ? (fill.reviewing ? <FillWaitLine /> : <SaveLine line={autosave.line} onRetry={autosave.retry} onUndo={canUndo ? undoChanges : undefined} idle={phone?.header ?? undefined} />)
     : undefined
   const body = (
     <>
@@ -1373,7 +1377,7 @@ export function UnifiedPlanModal({
           onDelete={editMode ? () => { void handleDelete() } : undefined} deleting={working}
           urlIssue={urlIssue} endIssue={endIssue} savedSection={task?.section} taskId={scheduleBlock ? null : task?.id}
           fill={{ button: <FillButton fill={fill} />, panel: <FillPanel fill={fill} />, rows: fill.rows }}
-          phone={importMark && phone ? { mark: importMark, screen: phone, sending: confirmImport.isPending, onSend: answerWaiting } : null}
+          phone={importMark && phone ? { mark: importMark, screen: phone, sending: importSend.busy, onSend: answerWaiting } : null}
         />
         </div>
       )}

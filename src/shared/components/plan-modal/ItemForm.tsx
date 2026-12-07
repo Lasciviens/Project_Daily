@@ -118,8 +118,9 @@ export function ItemForm({
   occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates, showMarks, appleNotes, refused, own, onDelete, deleting,
   urlIssue, endIssue, savedSection, taskId, fill, phone,
 }: Props) {
-  // A read-only calendar's event (D10, IT021): every field shows, none can change — the reason is one line under the
-  // title, and nothing saves (the screen's autosave is off). An accepted series' All days: its time is the iPhone's.
+  // A read-only calendar's event (D10, IT021): the iPhone's fields (PHONE_FIELDS) show and can't change, and there is
+  // no Delete — the reason is the heading's second line; the app's own (category, its add-on fields, labels,
+  // priority) still change and save (D6/D7). An accepted series' All days: its time is the iPhone's (IT022).
   const readOnly = !!phone?.screen.readOnly
   const timeLocked = phone?.screen.timeLocked ?? null
   const titleId = useId()
@@ -147,7 +148,7 @@ export function ItemForm({
   // A repeat's days go to the default list (156 stores no list per repeat).
   const showList = showGoogle && hasGoogleTasks(target) && !repeating && !hideTask('googleList')
   const marksTarget = showGoogle ? target : (keptTarget ?? 'none')
-  const goes = (f: ScreenField) => fieldGoes(f, { target: marksTarget, calendarApp, dated: !!form.date || repeating, appleNotes })
+  const goes = (f: ScreenField) => fieldGoes(f, { target: marksTarget, calendarApp, dated: !!form.date || repeating, appleNotes, iphone: !!phone })
   const showNotes = !hideTask('notes')
   const hasPin = form.place?.lat !== undefined && form.place?.lon !== undefined
   // The title card has no heading to sit a banner beside: its mark joins the next card's (Location, else Time).
@@ -155,19 +156,21 @@ export function ItemForm({
 
   return (
     <FilledRows rows={fill?.rows}><MarkHost on={showMarks}>
-      <Locked on={readOnly}>
       <div className="flex flex-col gap-4 pb-1">
         <Section marksTo={titleMarks.register}>
-          <div className="flex items-start gap-2 px-3.5 py-2">
-            <label htmlFor={titleId} className="sr-only">Title</label>
-            <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating}
-              placeholder={creating ? 'e.g. Gym 17:30 1h every Mon Wed Fri' : 'Title'} />
-            {fill?.button}
-            <FieldMark goes={goes('title')} row="Title" className="mt-1.5" />
-          </div>
-          {fill?.panel}
+          <Locked on={readOnly}>
+            <div className="flex items-start gap-2 px-3.5 py-2">
+              <label htmlFor={titleId} className="sr-only">Title</label>
+              <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating}
+                placeholder={creating ? 'e.g. Gym 17:30 1h every Mon Wed Fri' : 'Title'} />
+              {/* ✨ fills the iPhone's fields too: not on an event they can't change. */}
+              {!readOnly && fill?.button}
+              <FieldMark goes={goes('title')} row="Title" className="mt-1.5" />
+            </div>
+          </Locked>
+          {!readOnly && fill?.panel}
           {parse && <div className="px-3.5 pb-2"><ReadAsLine parse={parse} start={form.date ?? today} onKeepText={onKeepText} /></div>}
-          {phone?.screen.line && <NoteRow tone={readOnly ? 'warn' : undefined}>{phone.screen.line}</NoteRow>}
+          {phone?.screen.line && <NoteRow>{phone.screen.line}</NoteRow>}
           {phone?.mark.confirmNeeded && !readOnly && (
             <ImportSendLine invitees={phone.mark.invitees} busy={phone.sending} onAnswer={phone.onSend} />
           )}
@@ -184,16 +187,18 @@ export function ItemForm({
 
         {slotFields && (
           <Section title="Location" carried={titleMarks.marks}>
+            <Locked on={readOnly}>
             {!cinema && <PlaceRow value={form.place} onChange={place => patch({ place, placeTouched: true })}
               mark={<><FilledMark row="Location" /><FieldMark goes={goes('place')} row="Location" /></>} />}
             <TravelRow minutes={form.travelMinutes} hasPin={hasPin} mark={<FieldMark goes={goes('travel')} />}
               onChange={travelMinutes => patch(withCalendarField(form, 'travelMinutes', travelMinutes))} />
+            </Locked>
           </Section>
         )}
 
         <Section title="Time" carried={slotFields ? undefined : titleMarks.marks}>
           {timeLocked && !readOnly && <NoteRow>{timeLocked}</NoteRow>}
-          <Locked on={!!timeLocked && !readOnly}>
+          <Locked on={!!timeLocked || readOnly}>
             <TimeSection
               form={form} patch={patch} open={open} toggle={toggle} today={today} nextTime={nextTime} config={config}
               occurrenceDate={occurrenceDate} savedKind={savedKind} savedRepeat={savedRepeat} savedZone={savedZone}
@@ -219,18 +224,19 @@ export function ItemForm({
               />
             )}
             {slotFields && (
-              <>
+              <Locked on={readOnly}>
                 <AlertRows alerts={form.alerts} allDay={!form.time} defaultHint={DEFAULT_ALERT_HINT[goes('alerts')]}
                   mark={<FieldMark goes={goes('alerts')} />} onChange={alerts => patch(withCalendarField(form, 'alerts', alerts))} />
                 <ShowAsRow showAs={form.showAs} timedWithLength={!!form.time && !!form.duration} mark={<FieldMark goes={goes('showAs')} />}
                   onChange={showAs => patch(withCalendarField(form, 'showAs', showAs))} />
-              </>
+              </Locked>
             )}
           </Section>
         )}
 
         {(showNotes || slotFields) && (
           <Section title="Details">
+            <Locked on={readOnly}>
             {slotFields && (
               <UrlRow url={form.url} problem={urlIssue} open={open} toggle={toggle}
                 mark={<><FilledMark row="URL" /><FieldMark goes={goes('url')} row="URL" /></>}
@@ -238,6 +244,7 @@ export function ItemForm({
             )}
             {showNotes && <NotesField value={form.notes} onChange={notes => patch({ notes })}
               mark={<><FilledMark row="Notes" className="mt-3" /><FieldMark goes={goes('notes')} row="Notes" className="mt-3" /></>} />}
+            </Locked>
           </Section>
         )}
 
@@ -255,13 +262,12 @@ export function ItemForm({
           </Section>
         )}
       </div>
-      </Locked>
     </MarkHost></FilledRows>
   )
 }
 
 /**
- * Fields shown, none changeable (an iPhone event of a read-only calendar; a series' time on All days): a disabled
+ * Fields shown, none changeable (an iPhone event's own fields in a read-only calendar; a series' time on All days): a disabled
  * fieldset turns every control off, and pointer input stops for what isn't a control (the timeline's drag). The words
  * stay readable; the screen scrolls as before.
  */

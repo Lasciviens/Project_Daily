@@ -1,5 +1,6 @@
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
 import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
@@ -7,10 +8,8 @@ import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
 import { doneAtOnDay, doneOnBounds } from '../taskWrites'
 import type { Task, TaskStatus } from '../types'
-import { useConfirmImportChange, useImportMarks } from '../../calendar/imports/useImportMarks'
-import { drainICloudSoon } from '../../calendar/areas/appleAreas'
-import { importMarkOf } from '../../items/itemRules'
-import { inviteeQuestion, NOT_SENT_TEXT } from '../../../shared/components/plan-modal/itemScreenRules'
+import { useImportSend } from '../../calendar/imports/useImportMarks'
+import { inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT } from '../../../shared/components/plan-modal/itemScreenRules'
 import { toast } from '../../../app/store'
 
 /** The training plan a task row stands for (the session popup's own target). */
@@ -58,9 +57,10 @@ export function useTaskActions() {
   const repeatDay = useRepeatDay()
   const moveItem = useMoveItemToDay()
   const doneOn = useSetDoneOn()
-  // An iPhone event with invitees (220, D11): its delete asks the invitees' question, and only Yes sends it.
-  const marks = useImportMarks()
-  const confirmImport = useConfirmImportChange()
+  // An iPhone event (220): a read-only calendar's can't be moved or deleted here (IT021); an invited one's move and
+  // delete ask D11's question about what waits now, and only Send sends it (useImportSend).
+  const importSend = useImportSend()
+  const refsOf = (task: Task) => ({ taskId: task.id, scheduleBlockId: task.schedule_block_id })
 
   const quietly = (p: Promise<unknown>) => p.then(() => undefined, () => undefined)
 
@@ -85,7 +85,13 @@ export function useTaskActions() {
       return Promise.resolve()
     }
     const day = repeatDayOf(task)
-    if (day) return quietly(repeatDay.mutateAsync({ ...day, action: 'skip', title: task.title }))
+    // A skipped day of an accepted iPhone repeat leaves the series on the iPhone too (an EXDATE): D11 / IT021 first.
+    if (day) {
+      return quietly(importSend.run(refsOf(task), {
+        title: `Skip “${task.title}” on ${formatDate(day.date)}?`,
+        change: () => repeatDay.mutateAsync({ ...day, action: 'skip', title: task.title }),
+      }))
+    }
     // A done plan's effect (a watch, a purchase draft …) is undone and said — the same helper as the untick (216).
     return quietly(cancelTask.mutateAsync({ id: task.id, wasDone: task.status === 'done' }))
   }
@@ -130,14 +136,17 @@ export function useTaskActions() {
    *  Undo): Needs a decision's day. A training session moves through its own Move…, a repeat's day never alone. */
   function moveToDay(task: Task, day: string): Promise<void> {
     if (!isOpenTask(task) || isTrainingTask(task) || repeatDayOf(task)) return Promise.resolve()
-    return quietly(moveItem.mutateAsync({ task, day }))
+    return quietly(importSend.run(refsOf(task), { title: `Move “${task.title}”?`, change: () => moveItem.mutateAsync({ task, day }) }))
   }
 
-  /** An overdue item to today (taskRules.movesToToday). */
-  function moveToToday(task: Task): Promise<void> {
+  /** An overdue item to today (taskRules.movesToToday; `lastDay`: an iPhone event over several days — 220, D9). */
+  function moveToToday(task: Task, lastDay?: string | null): Promise<void> {
     const today = todayStr()
-    return movesToToday(task, today) ? moveToDay(task, today) : Promise.resolve()
+    return movesToToday(task, today, lastDay) ? moveToDay(task, today) : Promise.resolve()
   }
+
+  /** A read-only calendar's event (IT021): rows don't offer what would change it (a move, a delete). */
+  const readOnly = (task: Task) => importSend.markOf(refsOf(task))?.readOnly === true
 
   /** Done on (owner, 07.12.2026: "Today, change later"): a done task's day changed afterwards, between the day it was
    *  made and today (taskWrites.doneOnBounds). A training session is done by its session or its Hevy workout. */
@@ -152,17 +161,22 @@ export function useTaskActions() {
   /** Asks first, says what happened, offers Undo (the owner's rule for every delete). */
   async function removeTask(task: Task): Promise<void> {
     if (isTrainingTask(task)) return quietly(session.deleteSession(planRefForTask(task)))
-    const mark = importMarkOf(marks, { taskId: task.id, scheduleBlockId: task.schedule_block_id })
-    if (mark && mark.invitees > 0 && !mark.readOnly) {
+    const refs = refsOf(task)
+    const cached = importSend.markOf(refs)
+    // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment.
+    const afterUndo = cached ? () => { void importSend.afterUndo(refs, task.title) } : undefined
+    const mark = cached ? await importSend.markNow(refs) : null
+    if (mark?.readOnly) { toast.warning(READ_ONLY_TEXT); return }
+    if (mark && mark.invitees > 0) {
+      const title = `Delete “${task.title}”?`
       const outcome = await remove.run([task.id], {
-        title: `Delete “${task.title}”?`, message: inviteeQuestion(mark.invitees), confirmLabel: 'Send', done: 'Task deleted',
+        title, message: inviteeQuestion(mark.invitees, { earlier: mark.confirmNeeded }), confirmLabel: 'Send', done: 'Task deleted', afterUndo,
       })
-      if (outcome === 'deleted') {
-        await confirmImport.mutateAsync({ entity: mark.entity, id: mark.entityId, send: true }).then(drainICloudSoon, () => undefined)
-      } else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
+      if (outcome === 'deleted') await importSend.sendWaiting(refs, title)
+      else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
-    await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Task deleted' })
+    await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Task deleted', afterUndo })
   }
 
   /** The item screen; `row` opens it at that row ("Set parent…", "Move to list…", a Waiting chip — step 3). */
@@ -171,10 +185,10 @@ export function useTaskActions() {
   const open = (task: Task) => (isTrainingTask(task) ? modal.open({ kind: 'training-session', taskId: task.id }) : edit(task))
 
   return {
-    setDone, cancel, reopen, setStatus, toggleFocus, remove: removeTask, edit, open, moveToDay, moveToToday, setDoneOn,
+    setDone, cancel, reopen, setStatus, toggleFocus, remove: removeTask, edit, open, moveToDay, moveToToday, setDoneOn, readOnly,
     /** A training session's own: Move (asks the day and time), Skip (asks why). */
     move: (task: Task) => session.openMove(planRefForTask(task)),
     skip: (task: Task) => session.openSkip(planRefForTask(task)),
-    busy: toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending || doneOn.isPending,
+    busy: importSend.busy || toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending || doneOn.isPending,
   }
 }

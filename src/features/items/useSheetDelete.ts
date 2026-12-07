@@ -25,6 +25,8 @@ export interface SheetDeleteQuestion {
   occurrenceDate?: string | null
   /** The confirm button's word (D11: "Send" — an invited iPhone event's delete is sent to its invitees). */
   confirmLabel?: string
+  /** Runs once Undo put it back (D11: an invited iPhone event asks for its Send then). */
+  afterUndo?: () => void
 }
 
 export function useSheetDelete() {
@@ -36,7 +38,7 @@ export function useSheetDelete() {
       { ...ref, date: day },
       {
         scope: day ? 'day' : ref.scheduleBlockId && !ref.taskId && !ref.blockId ? 'all' : scope === 'day' ? 'item' : scope,
-        title: q.title, message: q.message, ask: q.ask,
+        title: q.title, message: q.message, ask: q.ask, afterUndo: q.afterUndo,
         ...(day ? { confirmLabel: `Delete ${formatDate(day)}` } : q.confirmLabel ? { confirmLabel: q.confirmLabel } : {}),
       },
     )

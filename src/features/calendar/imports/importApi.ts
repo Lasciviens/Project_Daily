@@ -51,9 +51,10 @@ export async function fetchImportMarks(): Promise<ImportMark[]> {
   return parseImportMarks(data)
 }
 
-/** D11: the owner's Send (or Don't send) for the change waiting on an event with invitees. */
-export async function confirmImportChange(v: { entity: 'slot' | 'plan'; id: string; send: boolean }): Promise<ConfirmAnswer> {
-  const { data, error } = await supabase.rpc('app_icloud_import_confirm', { p_entity: v.entity, p_id: v.id, p_send: v.send })
+/** D11: the owner's Send (or Don't send) for the change waiting on an event with invitees — the queue row the marks
+ *  named, as the owner was shown it (`seen` = its waiting_requested_at): a row changed since answers `changed`. */
+export async function confirmImportChange(v: { entity: 'slot' | 'plan'; id: string; send: boolean; seen: string }): Promise<ConfirmAnswer> {
+  const { data, error } = await supabase.rpc('app_icloud_import_confirm', { p_entity: v.entity, p_id: v.id, p_send: v.send, p_seen: v.seen })
   if (error) throw error
   return parseConfirmAnswer(data)
 }

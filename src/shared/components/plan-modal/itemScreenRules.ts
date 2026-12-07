@@ -177,6 +177,8 @@ export interface GoesContext {
   dated: boolean
   /** What Apple Calendar's notes carry (Settings → Calendar → Every Apple Calendar event). */
   appleNotes?: boolean
+  /** An iPhone event (220): its own fields go back to its calendar; the category, labels and priority stay (D6/D7). */
+  iphone?: boolean
 }
 
 /**
@@ -187,6 +189,9 @@ export interface GoesContext {
  * goes. A Google Task has a day but no time: the time of day, its length and zone go only to a calendar (`clock`).
  */
 export function fieldGoes(field: ScreenField, ctx: GoesContext): FieldGoes {
+  // An iPhone event: everything the iPhone has goes back to it (PHONE_FIELDS), whatever the area's calendar setting;
+  // the app's own fields — and a Google Task's, which it never is (IT023) — stay.
+  if (ctx.iphone) return field === 'own' || field === 'list' || field === 'deadline' ? 'app' : 'apple'
   const calendar: FieldGoes | null = ctx.dated && ctx.calendarApp === 'apple' && (ctx.target === 'calendar' || ctx.target === 'both')
     ? 'apple' : null
   const tasks = ctx.target === 'tasks' || ctx.target === 'both'
@@ -309,9 +314,12 @@ export interface PhoneMark {
 }
 
 export interface PhoneScreen {
-  /** A calendar the account can't write (D10, IT021): every field is shown read-only, nothing saves. */
+  /** A calendar the account can't write (D10, IT021): the iPhone's fields (PHONE_FIELDS) and Delete are locked; the
+   *  app's own — category, labels, priority, a category's add-on fields — still change and save (D6/D7). */
   readOnly: boolean
-  /** The one line under the title: why it is read-only, or who sees a change (a writable share); null = none. */
+  /** Read-only: the heading's second line says why, in place of "Changes save by themselves"; null otherwise. */
+  header: string | null
+  /** The one line under the title for a writable share: who sees a change; null = none. */
   line: string | null
   /** The Calendar row's words: the calendar it lives in, never an area. */
   calendar: string
@@ -330,17 +338,33 @@ export const SERIES_TIME_TEXT = 'Change the time and the repeat of all days on t
 export function phoneScreen(mark: PhoneMark, scope: 'day' | 'all'): PhoneScreen {
   return {
     readOnly: mark.readOnly,
-    line: mark.readOnly ? (mark.shared ? READ_ONLY_SHARED_TEXT : READ_ONLY_TEXT) : mark.shared ? SHARED_SEES_TEXT : null,
+    header: mark.readOnly ? (mark.shared ? READ_ONLY_SHARED_TEXT : READ_ONLY_TEXT) : null,
+    line: !mark.readOnly && mark.shared ? SHARED_SEES_TEXT : null,
     calendar: `On your iPhone · ${mark.calendarName}`,
     timeLocked: !mark.readOnly && mark.entity === 'plan' && scope === 'all' ? SERIES_TIME_TEXT : null,
     invitees: mark.readOnly ? 0 : Math.max(0, mark.invitees),
   }
 }
 
-/** D11, the owner's words: "This event has N invitees. iCloud will send them an update in your name. Send?" */
-export function inviteeQuestion(n: number): string {
-  return `This event has ${n} ${n === 1 ? 'invitee' : 'invitees'}. iCloud will send them an update in your name. Send?`
+/**
+ * D11, the owner's words: "This event has N invitees. iCloud will send them an update in your name. Send?" —
+ * `earlier`: a change made elsewhere (another device, the assistant) already waits for its Send on this event, and a
+ * Send now sends it too, so the question says so (guardian review, 08.12.2026: a Send never sweeps in a change the
+ * owner wasn't told of).
+ */
+export function inviteeQuestion(n: number, opts: { earlier?: boolean } = {}): string {
+  const who = `This event has ${n} ${n === 1 ? 'invitee' : 'invitees'}.`
+  return [who, opts.earlier ? EARLIER_TEXT : null, 'iCloud will send them an update in your name. Send?'].filter(Boolean).join(' ')
 }
+
+/** Said in D11's question when another change already waits on the event (it goes with this Send). */
+export const EARLIER_TEXT = 'An earlier change made elsewhere waits too and is sent with this one.'
+
+/** The confirm answered `changed`: the waiting change moved on after the owner was asked (nothing was sent). */
+export const CHANGED_TEXT = 'It changed again elsewhere after you were asked · nothing sent yet.'
+
+/** Undo of an invited event's delete: it goes back on the iPhone only on the owner's Send. */
+export const UNDO_SEND_TITLE = 'Put it back on the iPhone?'
 
 /** What a No to D11's question leaves: nothing sent, nothing changed on the iPhone (the app keeps what it had). */
 export const NOT_SENT_TEXT = 'Not sent · nothing changed on the iPhone'

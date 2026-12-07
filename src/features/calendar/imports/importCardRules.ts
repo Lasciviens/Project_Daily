@@ -86,9 +86,13 @@ export interface ImportMark {
   invitees: number
   /** A change waits for the owner's Send (D11). */
   confirmNeeded: boolean
+  /** The queue row that waits (220/221's marks): the slot or the plan the Send confirms — a day of a series names the
+   *  day's slot. Null when nothing waits, or on a database without these columns (then nothing is confirmed blind). */
+  waiting: { entity: 'slot' | 'plan'; id: string; requestedAt: string } | null
 }
 
-export type ConfirmAnswer = 'confirmed' | 'dropped' | 'not_needed' | 'nothing'
+/** `changed`: the waiting change is no longer the one the owner was shown (`p_seen`) — nothing was sent; ask again. */
+export type ConfirmAnswer = 'confirmed' | 'dropped' | 'not_needed' | 'nothing' | 'changed'
 
 // ── Checked where it enters ──────────────────────────────────────────────────
 
@@ -234,13 +238,16 @@ export function parseImportMarks(rows: unknown): ImportMark[] {
       // Shared and read-only are two facts (P6): a calendar the account can't write need not be a share (220).
       readOnly: r.read_only === true, shared: r.shared === true, hidden: r.hidden === true,
       invitees: count(r.invitees) ?? 0, confirmNeeded: r.confirm_needed === true,
+      waiting: r.confirm_needed === true && (r.waiting_entity === 'slot' || r.waiting_entity === 'plan') && isId(r.waiting_id)
+        && typeof r.waiting_requested_at === 'string' && STAMP.test(r.waiting_requested_at)
+        ? { entity: r.waiting_entity, id: r.waiting_id.toLowerCase(), requestedAt: r.waiting_requested_at } : null,
     })
   }
   return out
 }
 
 export function parseConfirmAnswer(x: unknown): ConfirmAnswer {
-  if (x === 'confirmed' || x === 'dropped' || x === 'not_needed' || x === 'nothing') return x
+  if (x === 'confirmed' || x === 'dropped' || x === 'not_needed' || x === 'nothing' || x === 'changed') return x
   throw new Error('The answer from the database was not one the app knows')
 }
 
@@ -253,6 +260,70 @@ export function marksIndex(marks: readonly ImportMark[]): { byEntity: Map<string
     if (m.taskId && !byTask.has(m.taskId)) byTask.set(m.taskId, m)
   }
   return { byEntity, byTask }
+}
+
+// ── The Day plan's and the month's filter (D10: "something that can be filtered") ─────────────────────────────────
+
+/**
+ * Which iPhone events the Day plan and the month show — a view rule over the marks, like `hidden` (D8), never a
+ * filter on a read (NEVER_HIDES). It narrows only the iPhone events: the app's own items always show. `all`: every
+ * picked calendar; `own`: not the shared ones; `shared`: only the shared ones; `none`: no iPhone event;
+ * `cal:<id>`: one calendar.
+ */
+export type ImportFilter = 'all' | 'own' | 'shared' | 'none' | `cal:${string}`
+
+/** Remembered on this device (a view choice, as the month's kinds) and cleared at sign-out (security/accountState.ts). */
+export const IMPORT_FILTER_KEY = 'lasci.daily.iphoneFilter'
+
+/** The stored choice, checked where it enters (a calendar by its uuid only); anything else is `all`. */
+export function parseImportFilter(x: unknown): ImportFilter {
+  if (x === 'all' || x === 'own' || x === 'shared' || x === 'none') return x
+  if (typeof x === 'string' && x.startsWith('cal:') && isId(x.slice(4))) return `cal:${x.slice(4).toLowerCase()}`
+  return 'all'
+}
+
+export interface FilterCalendar { id: string; name: string; color: string | null; shared: boolean }
+
+/** The calendars the marks name (a picked one's items: an unticked one's are hidden anyway — D8), by name. */
+export function filterCalendars(marks: readonly ImportMark[]): FilterCalendar[] {
+  const by = new Map<string, FilterCalendar>()
+  for (const m of marks) if (!m.hidden && !by.has(m.calendarId)) by.set(m.calendarId, { id: m.calendarId, name: m.calendarName, color: m.calendarColor, shared: m.shared })
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The choice in force: a calendar no longer among the marks (unticked, gone) falls back to all. */
+export function filterInForce(f: ImportFilter, calendars: readonly FilterCalendar[]): ImportFilter {
+  if (f.startsWith('cal:')) return calendars.some(c => `cal:${c.id}` === f) ? f : 'all'
+  if ((f === 'own' || f === 'shared') && !calendars.some(c => c.shared)) return 'all'
+  return f
+}
+
+/** Whether an item with this mark shows under the filter (no mark: the app's own item — always). */
+export function importFilterShows(f: ImportFilter, mark: Pick<ImportMark, 'calendarId' | 'shared'> | null): boolean {
+  if (!mark) return true
+  switch (f) {
+    case 'all': return true
+    case 'none': return false
+    case 'own': return !mark.shared
+    case 'shared': return mark.shared
+    default: return f === `cal:${mark.calendarId}`
+  }
+}
+
+export interface FilterChoice { value: ImportFilter; label: string; short: string; hint?: string; color?: string | null }
+
+/** The dropdown's choices: the four kinds (Shared ones only when a shared calendar is in), then each calendar. */
+export function importFilterChoices(calendars: readonly FilterCalendar[]): FilterChoice[] {
+  const shared = calendars.some(c => c.shared)
+  return [
+    { value: 'all', label: 'All iPhone calendars', short: 'All' },
+    ...(shared ? [
+      { value: 'own' as const, label: 'Not shared', short: 'Not shared', hint: 'Leaves out the shared calendars’ events' },
+      { value: 'shared' as const, label: 'Shared only', short: 'Shared', hint: 'Only the shared calendars’ events' },
+    ] : []),
+    ...calendars.map(c => ({ value: `cal:${c.id}` as const, label: c.name, short: c.name, hint: `Only this calendar’s events${c.shared ? ' · Shared' : ''}`, color: c.color })),
+    { value: 'none', label: 'No iPhone events', short: 'None', hint: 'Only the app’s own items' },
+  ]
 }
 
 // ── What the card shows ──────────────────────────────────────────────────────

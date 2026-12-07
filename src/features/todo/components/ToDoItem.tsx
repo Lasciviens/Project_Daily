@@ -97,7 +97,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
     onCancel: () => { void act.cancel(task) },
     onReopen: () => { void act.reopen(task) },
     onDelete: () => { void act.remove(task) },
-    onMoveToToday: movesToToday(task, todayStr(), lastDay) ? () => { void act.moveToToday(task) } : undefined,
+    // Not on a read-only iPhone calendar's event (IT021: its day is the iPhone's).
+    onMoveToToday: movesToToday(task, todayStr(), lastDay) && !act.readOnly(task) ? () => { void act.moveToToday(task, lastDay) } : undefined,
     // No tick on a carried row: Mark done is in its menu.
     onMarkDone: carried && !isDone ? handleToggle : undefined,
     onMoveUp, onMoveDown, canMoveUp, canMoveDown,
