@@ -1,7 +1,8 @@
 // Runs migration 220's scenarios (iPhone calendars in the app — owner, 07.12.2026: "take everything from apple
 // calendar, it should be editible"; docs/features/calendar-plan.md) and, once it exists, 221's (the notices), on a
 // throwaway Postgres: the live item chain as verify-db-item-details builds it (one-item/base.sql + repeat-days/base.sql
-// and the real 135–215 with 208, the task-links and linked-plans seeds), then 220 twice, 221 twice when it is there,
+// and the real 135–215 with 208, the task-links and linked-plans seeds), then 220 twice, then — when 221 is there — the
+// notification chain verify-db-icloud-import-notices stands on (its seeds layered on this chain, 212, 214, 217, 218) and 221 twice,
 // and scripts/db-tests/icloud-import/scenarios.sql: the server-only tables closed to the browser, the exact address
 // guard, a one-off read in (new, past at import, moved, renamed, deleted — future and past), the field-by-field newer
 // side, a span over several days, an edit queued with its fields (never an area copy), the guards, the invitee Send,
@@ -213,6 +214,29 @@ try {
   step('220 first run', () => psql(a, ['-1', '-f', mig(MIG)]))
   step('220 second run', () => psql(a, ['-1', '-f', mig(MIG)]))
   if (has221) {
+    // What 221 stands on beyond this chain (verify-db-icloud-import-notices' setup; 211's notifications ran above).
+    // These seeds meet tables this chain made already:
+    // a policy is made anew rather than twice, and a table this chain has already gets the seed's columns it lacks.
+    const columnsToo = sql => sql.replace(/create table if not exists (public\.\w+) \(([\s\S]*?)\n\);/g, (all, t, body) => `${all}\n${
+      body.split('\n').map(l => l.trim().replace(/,$/, '')).filter(l => /^[a-z_]+\s/.test(l) && !/^(constraint|unique|primary|check|foreign)\s/.test(l))
+        .map(l => `alter table ${t} add column if not exists ${l.replace(/ not null/g, '')};`).join('\n')}`)
+    const onTop = sql => columnsToo(sql)
+      .replace(/create policy (\w+) on public\.%I/g, 'drop policy if exists $1 on public.%1$I; create policy $1 on public.%1$I')
+      .replace(/^create policy (\w+) on (public\.\w+)/gm, 'drop policy if exists $1 on $2;\ncreate policy $1 on $2')
+    const seed = f => onTop(readFileSync(join(root, 'scripts/db-tests', f), 'utf8'))
+    // Its pg_cron stand-in is this chain's own already (176's): the seed from its Vault and pg_net stand-ins on.
+    const notificationsSeed = readFileSync(join(root, 'scripts/db-tests/notifications/seed.sql'), 'utf8')
+    const notificationsRest = notificationsSeed.slice(notificationsSeed.indexOf('create schema if not exists vault;'))
+    if (notificationsRest.length === notificationsSeed.length) fail('notifications/seed.sql has no Vault part')
+    step('notifications seed', () => psql(a, ['-c', onTop(notificationsRest)]))
+    for (const f of ['091_psn_tokens.sql', '101_psn_npsso_expiry.sql', '119_media_follows.sql']) step(f, () => psql(a, ['-f', mig(f)]))
+    step('older grants', () => psql(a, ['-c', 'grant select, insert, update, delete on public.psn_tokens, public.media_follows, public.media_follow_events to authenticated, service_role']))
+    step('212', () => psql(a, ['-f', mig('212_notifications.sql')]))
+    step('214', () => psql(a, ['-f', mig('214_psn_sign_in_notice.sql')]))
+    step('center seed', () => psql(a, ['-c', seed('notification-center/seed.sql')]))
+    step('217', () => psql(a, ['-f', mig('217_notification_center.sql')]))
+    step('media seed', () => psql(a, ['-c', seed('media-alerts/seed.sql')]))
+    step('218', () => psql(a, ['-f', mig('218_media_alerts.sql')]))
     step('221 first run', () => psql(a, ['-1', '-f', mig(has221)]))
     step('221 second run', () => psql(a, ['-1', '-f', mig(has221)]))
   }

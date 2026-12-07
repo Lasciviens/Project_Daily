@@ -9,6 +9,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | Tasks — one table, one model, one action hook | — | [tasks.md](tasks.md) | `tasks.md` |
 | Planning, schedule, Apple Calendar and Google Tasks | — | [planning-calendar.md](planning-calendar.md) | `planning.md` |
 | Calendar plan — Apple first (the owner's wishes and phases) | — | [calendar-plan.md](calendar-plan.md) | `planning.md` |
+| iPhone calendars in the app — Phase 4's plan: D1–D12, the data, the function's actions, parts P1–P6 | Settings → Subscriptions | [icloud-import.md](icloud-import.md) | `planning.md`, `database.md`, `edge-functions.md` |
 | One item screen (Apple Calendar style) — the plan and its steps | — | [item-screen-plan.md](item-screen-plan.md) | `planning.md` |
 | Shop renovation plan — decisions, what is done, the three steps left | — | [shop-plan.md](shop-plan.md) | `shop.md` |
 | AI rebuild on Claude — the plan: every use of Gemini today, the new design, the AI page, the phases | — | [ai-plan.md](ai-plan.md) | `ai.md` |

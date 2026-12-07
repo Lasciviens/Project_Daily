@@ -124,4 +124,6 @@ This matters for Phase 3: "find a free time" is only as good as the calendars th
 
 **The one item screen, step 2 — Apple's extra fields** (plan `docs/features/item-screen-plan.md`, approved 10.11.2026; data side built 10.11.2026, migration 193): End Repeat, Alert + Second Alert, Show As, URL and Travel Time stored on the item and sent to Apple Calendar (Google gets what it has: the repeat's end, reminders, Busy/Free). What goes where, the checks and what comes back from the iPhone: `docs/features/planning-calendar.md` → Calendar fields. The screen's rows were built on 11.11.2026 (Travel Time, End Repeat, Alert, Second Alert, Show As, URL).
 
+**Phase 4 · iPhone calendars in the app (07.12.2026).** The owner: "what i want is take everything from apple calendar, it should be editible." Every event of the iPhone calendars he picks comes into the app as an item (6 months back, a year ahead), edits go back to the iPhone field by field, and a new repeating event asks first ("comes to notifications. I accept or decline."). The decisions D1–D12, the data (migrations 220, 221), the function's actions, the parts P1–P6 and who owns which file: `docs/features/icloud-import.md`.
+
 **Later, by the owner's word:** 15 (working location), 17 (instant sync).

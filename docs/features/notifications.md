@@ -161,7 +161,7 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
 **The iPhone calendar kinds (221)** read their names from the import's server-only tables (220: the browser has no right
 on them) through two SECURITY DEFINER readers, `icloud_import_notice_name` and `icloud_import_notice_extra`: a series'
 summary or a calendar's name (cut to 200), the rule in words (`icloud_import_rule_words`, a hand-mirrored copy of
-`importRuleInWords` in `icloudImportRules.ts` — `repeatSummary`, whole years as "Every year on 14.03", then "· 10 times" or
+`importRuleInWords` in `icloudImportRules.ts` — `repeatSummary` (a yearly one as "Every 12 months on the 14th", as the app says its own repeats — never a DD.MM day), then "· 10 times" or
 "· until 31.12.2026": `verify-notifications` checks the TypeScript gives the words the database scenarios expect), how many of
 a calendar's repeats wait, and nothing else — never an href, a uid or an etag. They answer only for the caller's own rows
 (`auth.uid()`), or for a call with no user outside the browser's role (push-send's claim). The held count is in the dedupe

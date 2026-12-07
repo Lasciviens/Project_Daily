@@ -97,7 +97,7 @@ insert into public.icloud_import_series (id, user_id, calendar_id, uid, href, su
   ('71000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000002', 'd@x', '/d.ics', 'Standup',
    '{"repeat_kind":"interval","repeat_interval":2,"repeat_unit":"week","days_of_week":[4,2]}', null, 'asked'),
   ('71000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000002', 'e@x', '/e.ics', 'Board',
-   null, 'BYDAY with an ordinal', 'unsupported');
+   null, 'nth-weekday', 'unsupported');
 reset role;
 set role authenticated;
 select public.t_ok((select subject = 'Standup' and subject_extra = 'Every 2 weeks on Tue and Thu' from public.notification_feed(50) where link_id = '71000000-0000-0000-0000-000000000011')
@@ -205,11 +205,11 @@ select public.t_ok(array[
     public.icloud_import_rule_words('{"days_of_week":[1],"repeat_kind":"weekly","effective_from":"2026-12-07","repeat_until":null,"repeat_count":1}'),
     public.icloud_import_rule_words('{"days_of_week":[],"repeat_kind":"interval","repeat_interval":3,"repeat_unit":"day","effective_from":"2026-12-07","repeat_until":"2026-12-31","repeat_count":null}')]
   = array['Every week on Mon', 'Every week on Mon and Wed', 'Every day', 'Every weekday', 'Every week on Tue, Fri and Sun', 'Every 3 days',
-    'Every 2 weeks on Tue and Thu', 'Every month on the 14th', 'Every year on 01.03', 'Every month on the 22nd',
+    'Every 2 weeks on Tue and Thu', 'Every month on the 14th', 'Every 12 months on the 1st', 'Every month on the 22nd',
     'Every month, the Tuesday nearest the 13th', 'Every month on the 31st (or the last day)', 'Every month on the start date',
-    'Every 2 weeks, no day picked', 'Every 2 years on 14.03', 'Every week on Mon · 10 times', 'Every week on Mon · 1 time',
+    'Every 2 weeks, no day picked', 'Every 24 months on the 14th', 'Every week on Mon · 10 times', 'Every week on Mon · 1 time',
     'Every 3 days · until 31.12.2026'],
-  'the rule in words matches importRuleInWords'' (repeatSummary, whole years, the end), kind by kind');
+  'the rule in words matches importRuleInWords'' (repeatSummary — a yearly one in months, as the app''s own — and the end), kind by kind');
 select public.t_ok(public.icloud_import_rule_words(null) is null and public.icloud_import_rule_words('[1]') is null
   and public.icloud_import_rule_words('{"days_of_week":["1;drop", 9, -1, 1.5, "<b>"]}') = 'No day picked'
   and public.icloud_import_rule_words('{"repeat_kind":"<script>","days_of_week":[1]}') = 'Every week on Mon'

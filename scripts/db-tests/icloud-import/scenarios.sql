@@ -142,6 +142,10 @@ end $$;
 select t_ok((select name = 'Home' and color = '#FF2968' from public.icloud_import_calendars where id = t_id('home', 'id'))
         and (select shared and read_only and shared_by = 'Kari Nordmann' from public.icloud_import_calendars where id = t_id('ro', 'id')),
   'I2 a calendar of the home is kept; its name loses control and direction characters, its colour is #RRGGBB; read-only is shared');
+select t_ok(t_no(format($q$update public.icloud_import_calendars set held_removals = 0 where id = %L$q$, t_id('home', 'id')))
+        and t_no(format($q$update public.icloud_import_calendars set first_token = 'a b' where id = %L$q$, t_id('home', 'id')))
+        and (select first_token is null and held_removals is null from public.icloud_import_calendars where id = t_id('home', 'id')),
+  'I2 a held count is 1 or more (null: none held); the first import''s token is printable text, as the sync token');
 select t_ok(t_no($q$insert into public.icloud_import_calendars (user_id, href, name) values ('00000000-0000-0000-0000-000000000001', 'https://evil.example.com/1234567/calendars/x/', 'x')$q$)
         and t_no($q$insert into public.icloud_import_calendars (user_id, href, name) values ('00000000-0000-0000-0000-000000000001', 'https://p07-caldav.icloud.com/7654321/calendars/x/', 'x')$q$)
         and t_no($q$insert into public.icloud_import_calendars (user_id, href, name) values ('00000000-0000-0000-0000-000000000001', 'https://p42-caldav.icloud.com/1234567/calendars/../x/', 'x')$q$)
@@ -181,7 +185,7 @@ select t_ok(t_no(format($q$insert into public.icloud_import_events (user_id, cal
         and t_no(format($q$insert into public.icloud_import_events (user_id, calendar_id, href, uid, entity, entity_id) values ('00000000-0000-0000-0000-000000000001', %L, 'https://p07-caldav.icloud.com/7654321/calendars/home/A.ics', 'A', 'slot', gen_random_uuid())$q$, t_id('theirs', 'id')))
         and t_no(format($q$insert into public.icloud_import_events (user_id, calendar_id, href, uid, entity, entity_id) values ('00000000-0000-0000-0000-000000000001', %L, 'https://p42-caldav.icloud.com/1234567/calendars/home/A.ics', 'A B', 'slot', gen_random_uuid())$q$, t_id('home', 'id')))
         and t_no(format($q$insert into public.icloud_import_events (user_id, calendar_id, href, uid, etag, entity, entity_id) values ('00000000-0000-0000-0000-000000000001', %L, 'https://p42-caldav.icloud.com/1234567/calendars/home/A.ics', 'A', 'x" y', 'slot', gen_random_uuid())$q$, t_id('home', 'id')))
-        and t_no(format($q$insert into public.icloud_import_series (user_id, calendar_id, href, uid, summary, rule) values ('00000000-0000-0000-0000-000000000001', %L, 'https://p42-caldav.icloud.com/1234567/calendars/family/S.ics', 'S', 'x', '{"kind":"weekly","daysOfWeek":[1],"startsOn":"2026-01-05"}')$q$, t_id('home', 'id'))),
+        and t_no(format($q$insert into public.icloud_import_series (user_id, calendar_id, href, uid, summary, rule) values ('00000000-0000-0000-0000-000000000001', %L, 'https://p42-caldav.icloud.com/1234567/calendars/family/S.ics', 'S', 'x', '{"repeat_kind":"weekly","days_of_week":[1],"effective_from":"2026-01-05"}')$q$, t_id('home', 'id'))),
   'I3 refused: another calendar''s file, ../, an encoded /, not .ics, a deeper path, another account''s calendar, a UID with a space, a forged version, a series in another calendar');
 
 -- ═══ I4. A one-off read in ═══════════════════════════════════════════════════
@@ -573,43 +577,56 @@ declare r jsonb; s jsonb; p public.schedule_blocks; v_href text;
 begin
   v_href := (select href from public.icloud_import_calendars where id = public.t_id('home', 'id'));
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'GYM', 'href', v_href || 'GYM.ics',
-         'summary', 'Gym' || chr(8238), 'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[0,1,2,3,4,5,6]'::jsonb, 'startsOn', public.t_today() - 30)));
+         'summary', 'Gym' || chr(8238), 'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 30)));
   insert into public.t_keep values ('gym', r);
   perform t_ok(r ->> 'result' = 'new' and r ->> 'state' = 'asked'
                and (select summary = 'Gym' from public.icloud_import_series where id = (r ->> 'seriesId')::uuid)
                and not exists (select 1 from public.schedule_blocks where title like 'Gym%'),
     'I14 a new repeating object is asked about, never imported by itself (its summary cleaned)');
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'GYM', 'href', v_href || 'GYM.ics',
-         'summary', 'Gym', 'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[0,1,2,3,4,5,6]'::jsonb, 'startsOn', public.t_today() - 30)));
+         'summary', 'Gym', 'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 30)));
   perform t_ok(r ->> 'result' = 'known' and r ->> 'seriesId' = public.t_v('gym') ->> 'seriesId', 'I14 …once (seen again it is known)');
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'TUE2', 'href', v_href || 'TUE2.ics',
-         'summary', 'Board', 'rule', null, 'unsupported', 'ordinal_weekday'));
+         'summary', 'Board', 'rule', null, 'unsupported', 'nth-weekday'));
   insert into public.t_keep values ('tue2', r);
   perform t_ok(r ->> 'state' = 'unsupported'
-               and (select unsupported = 'ordinal_weekday' and rule is null from public.icloud_import_series where id = (r ->> 'seriesId')::uuid),
+               and (select unsupported = 'nth-weekday' and rule is null from public.icloud_import_series where id = (r ->> 'seriesId')::uuid),
     'I14 one the app can''t follow is unsupported, with its reason');
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'M30', 'href', v_href || 'M30.ics',
-         'summary', 'Rent', 'rule', jsonb_build_object('kind', 'monthly', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-30'), 'unsupported', 'hack'));
+         'summary', 'Rent', 'rule', jsonb_build_object('repeat_kind', 'monthly', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-30'), 'unsupported', 'hack'));
   perform t_ok((select state = 'unsupported' and unsupported = 'other' from public.icloud_import_series where id = (r ->> 'seriesId')::uuid),
     'I14 a rule outside the allow-list (a day after the 28th) or a reason outside the list: unsupported, "other"');
-  perform t_ok(public.icloud_import_rule_ok(jsonb_build_object('kind', 'interval', 'interval', 2, 'unit', 'week', 'daysOfWeek', '[1,3]'::jsonb, 'startsOn', '2026-01-05', 'count', 10))
-               and public.icloud_import_rule_ok(jsonb_build_object('kind', 'interval', 'interval', 12, 'unit', 'month', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-05'))
-               and public.icloud_import_rule_ok(jsonb_build_object('kind', 'interval', 'interval', 3, 'unit', 'day', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-05', 'until', '2026-06-01'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1,1]'::jsonb, 'startsOn', '2026-01-05'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1]'::jsonb, 'startsOn', '2026-01-05', 'count', 5, 'until', '2026-03-01'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'interval', 'interval', 100, 'unit', 'day', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-05'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1]'::jsonb, 'startsOn', '2026-01-05', 'count', 1000))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1]'::jsonb, 'startsOn', '2026-01-05', 'rrule', 'FREQ=WEEKLY'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[7]'::jsonb, 'startsOn', '2026-01-05'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1]'::jsonb, 'startsOn', '2026-01-05', 'until', '2025-01-01'))
-               and not public.icloud_import_rule_ok(jsonb_build_object('kind', 'dates', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-05')),
+  perform t_ok(public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'interval', 'repeat_interval', 2, 'repeat_unit', 'week', 'days_of_week', '[1,3]'::jsonb, 'effective_from', '2026-01-05', 'repeat_count', 10))
+               and public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'interval', 'repeat_interval', 12, 'repeat_unit', 'month', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-05'))
+               and public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'interval', 'repeat_interval', 3, 'repeat_unit', 'day', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-05', 'repeat_until', '2026-06-01'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1,1]'::jsonb, 'effective_from', '2026-01-05'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1]'::jsonb, 'effective_from', '2026-01-05', 'repeat_count', 5, 'repeat_until', '2026-03-01'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'interval', 'repeat_interval', 100, 'repeat_unit', 'day', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-05'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1]'::jsonb, 'effective_from', '2026-01-05', 'repeat_count', 1000))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1]'::jsonb, 'effective_from', '2026-01-05', 'rrule', 'FREQ=WEEKLY'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[7]'::jsonb, 'effective_from', '2026-01-05'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1]'::jsonb, 'effective_from', '2026-01-05', 'repeat_until', '2025-01-01'))
+               and not public.icloud_import_rule_ok(jsonb_build_object('repeat_kind', 'dates', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-05')),
     'I14 the mapped rules: every 2 weeks, yearly as 12 months, every 3 days; refused: a day twice, count and until, over 99, over 999, an unknown key, a weekday 7, an end before the start, picked dates');
+  -- P2's ImportRule exactly as mapImportRrule gives it (its nulls included) is the shape kept; the sheet's camelCase
+  -- RepeatInput is not. 221's words read the same shape (when 221 is loaded).
+  perform t_ok(public.icloud_import_rule_ok('{"repeat_kind":"weekly","days_of_week":[1,3],"repeat_interval":null,"repeat_unit":null,"effective_from":"2026-12-07","repeat_until":null,"repeat_count":10}')
+               and public.icloud_import_rule_ok('{"repeat_kind":"interval","days_of_week":[],"repeat_interval":12,"repeat_unit":"month","effective_from":"2027-03-14","repeat_until":null,"repeat_count":null}')
+               and not public.icloud_import_rule_ok('{"kind":"weekly","daysOfWeek":[1],"startsOn":"2026-12-07"}'),
+    'I14 the rule kept is P2''s ImportRule (the schedule_blocks columns; a null reads as left out), never the sheet''s shape');
+  if to_regprocedure('public.icloud_import_rule_words(jsonb)') is not null then
+    perform t_ok(public.icloud_import_rule_words('{"repeat_kind":"weekly","days_of_week":[1,3],"repeat_interval":null,"repeat_unit":null,"effective_from":"2026-12-07","repeat_until":null,"repeat_count":10}')
+                   = 'Every week on Mon and Wed · 10 times'
+                 and public.icloud_import_rule_words('{"repeat_kind":"interval","days_of_week":[],"repeat_interval":12,"repeat_unit":"month","effective_from":"2027-03-14","repeat_until":null,"repeat_count":null}')
+                   = 'Every 12 months on the 14th',
+      'I14 221''s rule in words reads the rule 220 keeps');
+  end if;
   -- Decline is remembered; Ask again asks.
   s := public.t_apply(public.t_id('tue2', 'seriesId'), '{"op": "answer", "answer": "accept"}');
   perform t_ok(s ->> 'result' = 'not_asked', 'I14 an unsupported one can only be declined');
   s := public.t_apply(public.t_id('tue2', 'seriesId'), '{"op": "answer", "answer": "decline"}');
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'TUE2', 'href', v_href || 'TUE2.ics',
-         'summary', 'Board', 'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[2]'::jsonb, 'startsOn', '2026-01-06')));
+         'summary', 'Board', 'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[2]'::jsonb, 'effective_from', '2026-01-06')));
   perform t_ok(s ->> 'result' = 'declined' and r ->> 'state' = 'declined', 'I14 Decline is remembered: seen again, never asked again');
   s := public.t_apply(public.t_id('tue2', 'seriesId'), '{"op": "answer", "answer": "ask"}');
   perform t_ok(s ->> 'state' = 'asked', 'I14 …until Ask again');
@@ -617,7 +634,7 @@ begin
     'I14 another account can''t answer it');
   -- Accept: a repeat from the mapped rule, today's day a task (156), its exceptions from today on.
   s := public.t_apply(public.t_id('gym', 'seriesId'), jsonb_build_object('op', 'answer', 'answer', 'accept',
-         'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[0,1,2,3,4,5,6]'::jsonb, 'startsOn', public.t_today() - 30, 'until', public.t_today() + 60),
+         'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 30, 'repeat_until', public.t_today() + 60),
          'title', 'Gym', 'date', public.t_today() - 30, 'time', '07:00', 'minutes', 60, 'timeZone', 'Europe/Oslo', 'invitees', 0,
          'exdates', jsonb_build_array(public.t_today() - 3, public.t_today() + 4),
          'days', jsonb_build_array(jsonb_build_object('recurrenceId', public.t_today() + 2, 'date', public.t_today() + 2, 'time', '18:00', 'minutes', 30, 'title', 'Gym (late)'),
@@ -673,26 +690,27 @@ begin
   -- The iPhone changed the rule (Mondays only) and renamed it an hour before the app did: the rule follows, the app's title waits.
   x := public.t_apply((s ->> 'eventId')::uuid, jsonb_build_object('op', 'plan', 'title', 'Gym (iPhone)', 'date', public.t_today() - 30,
          'time', '07:30', 'minutes', 45, 'timeZone', 'Europe/Oslo', 'lastModified', now() - interval '1 hour',
-         'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[1]'::jsonb, 'startsOn', public.t_today() - 30)));
+         'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[1]'::jsonb, 'effective_from', public.t_today() - 30)));
   select * into p from public.schedule_blocks where id = (s ->> 'planId')::uuid;
   perform t_ok(x ->> 'result' = 'changed' and p.title = 'Gym session' and p.days_of_week = '{1}' and p.start_time = '07:30'
                and p.end_time = '08:15' and p.repeat_until is null,
     'I14 a rule changed on the iPhone is followed; the app''s newer title waits');
   -- Then a rule the app can't follow: the plan lets go and stays, only in this app.
   x := public.t_apply((s ->> 'eventId')::uuid, jsonb_build_object('op', 'plan', 'title', 'Gym', 'date', public.t_today() - 30,
-         'time', '07:30', 'minutes', 45, 'timeZone', 'Europe/Oslo', 'rule', null, 'unsupported', 'set_position'));
+         'time', '07:30', 'minutes', 45, 'timeZone', 'Europe/Oslo', 'rule', null, 'unsupported', 'setpos'));
   perform t_ok(x ->> 'result' = 'released' and exists (select 1 from public.schedule_blocks where id = (s ->> 'planId')::uuid)
-               and (select state = 'unsupported' and unsupported = 'set_position' from public.icloud_import_series where id = public.t_id('gym', 'seriesId')),
-    'I14 a rule the app can''t follow lets the plan go (kept, only in this app) and the series reads unsupported');
+               and x ->> 'why' = 'rule_unsupported' and (x ->> 'seriesId')::uuid = public.t_id('gym', 'seriesId')
+               and (select state = 'unsupported' and unsupported = 'setpos' from public.icloud_import_series where id = public.t_id('gym', 'seriesId')),
+    'I14 a rule the app can''t follow lets the plan go (kept, only in this app), the series reads unsupported, and the answer names it for the let-go notice');
 end $$;
 -- A series deleted on the iPhone: its days from today on go, its past days stay.
 do $$
 declare v_href text := (select href from public.icloud_import_calendars where id = public.t_id('home', 'id')); r jsonb; s jsonb; v_old uuid;
 begin
   r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'YOGA', 'href', v_href || 'YOGA.ics',
-         'summary', 'Yoga', 'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[0,1,2,3,4,5,6]'::jsonb, 'startsOn', public.t_today() - 7)));
+         'summary', 'Yoga', 'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 7)));
   s := public.t_apply((r ->> 'seriesId')::uuid, jsonb_build_object('op', 'answer', 'answer', 'accept',
-         'rule', jsonb_build_object('kind', 'weekly', 'daysOfWeek', '[0,1,2,3,4,5,6]'::jsonb, 'startsOn', public.t_today() - 7),
+         'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 7),
          'title', 'Yoga', 'date', public.t_today() - 7, 'allDay', true, 'invitees', 0,
          'days', jsonb_build_array(jsonb_build_object('recurrenceId', public.t_today() + 1, 'date', public.t_today() + 1, 'allDay', true, 'title', 'Yoga outside'))));
   perform t_ok(s ->> 'result' = 'accepted' and exists (select 1 from public.tasks where title = 'Yoga outside'), 'I14 setup: an all-day series with a moved day');
@@ -707,12 +725,12 @@ begin
 end $$;
 select t_ok((t_apply(null, jsonb_build_object('op', 'series', 'calendarId', t_id('home', 'id'), 'uid', 'WKND',
                 'href', (select href from public.icloud_import_calendars where id = t_id('home', 'id')) || 'WKND.ics', 'summary', 'Cabin',
-                'rule', jsonb_build_object('kind', 'monthly', 'daysOfWeek', '[]'::jsonb, 'startsOn', '2026-01-09'))) ->> 'result') = 'new',
+                'rule', jsonb_build_object('repeat_kind', 'monthly', 'days_of_week', '[]'::jsonb, 'effective_from', '2026-01-09'))) ->> 'result') = 'new',
   'I14 setup: a monthly series');
 select t_ok((t_apply((select id from public.icloud_import_series where uid = 'WKND'), jsonb_build_object('op', 'answer', 'answer', 'accept',
-                'title', 'Cabin', 'date', t_today(), 'allDay', true, 'endDate', t_today() + 2)) ->> 'why') = 'several_days',
+                'title', 'Cabin', 'date', t_today(), 'allDay', true, 'endDate', t_today() + 2)) ->> 'why') = 'several-days',
   'I14 a repeating event over several days can''t be followed yet…');
-select t_ok((select state = 'unsupported' and unsupported = 'several_days' from public.icloud_import_series where uid = 'WKND'),
+select t_ok((select state = 'unsupported' and unsupported = 'several-days' from public.icloud_import_series where uid = 'WKND'),
   'I14 …it reads unsupported');
 
 -- ═══ I15. D5: a day that passed unticked closes as missed ═══════════════════

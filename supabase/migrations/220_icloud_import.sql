@@ -2,7 +2,7 @@
 -- 220 — iPhone calendars in the app (owner, 07.12.2026: "what i want is take everything from apple calendar, it
 -- should be editible"; on repeating events: "If app detects a new repeating thing it should ask me first. comes to
 -- notifications. I accept or decline."). The plan and the owner's answers D1–D12 are in
--- docs/features/calendar-plan.md ("iPhone calendars in the app"); the requests to iCloud are icloud-calendar's
+-- docs/features/icloud-import.md (Phase 4 of calendar-plan.md); the requests to iCloud are icloud-calendar's
 -- (`importAccount`, `drainImport`), the notices are 221's.
 --
 -- Every value here is input (the warning in AGENTS.md: the 30.10.2026 mistake). An iPhone event's address can't be
@@ -114,9 +114,11 @@ create table if not exists public.icloud_import_calendars (
   read_only     boolean not null default false,
   shared_by     text,
   sync_token    text,
+  first_token   text,
   window_to     date,
   last_read_at  timestamptz,
   skipped       jsonb not null default '{}'::jsonb,
+  held_removals integer,
   last_error    text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
@@ -129,7 +131,9 @@ create table if not exists public.icloud_import_calendars (
   constraint icloud_import_calendars_category_ok check (category in ('daily', 'training', 'media', 'games', 'work', 'projects', 'football', 'other')),
   constraint icloud_import_calendars_shared_by_ok check (shared_by is null or (char_length(shared_by) <= 100 and shared_by ~ '\S' and shared_by !~ '[[:cntrl:]]')),
   constraint icloud_import_calendars_token_ok check (sync_token is null or (char_length(sync_token) <= 2048 and sync_token ~ '^[\x21-\x7E]+$')),
+  constraint icloud_import_calendars_first_token_ok check (first_token is null or (char_length(first_token) <= 2048 and first_token ~ '^[\x21-\x7E]+$')),
   constraint icloud_import_calendars_skipped_ok check (jsonb_typeof(skipped) = 'object' and octet_length(skipped::text) <= 2000),
+  constraint icloud_import_calendars_held_ok check (held_removals is null or held_removals between 1 and 99999),
   constraint icloud_import_calendars_error_ok check (last_error is null or (char_length(last_error) <= 500 and last_error !~* '(https?:|icloud\.com|\.ics)')),
   constraint icloud_import_calendars_read_only_shared check (not read_only or shared)
 );
@@ -141,6 +145,18 @@ comment on table public.icloud_import_calendars is
   'The iPhone calendars of an account''s iCloud home (220): picked ones are read into the app (D8: un-picked = '
   'hidden and not read; nothing deleted). The browser picks by id through icloud-calendar; the address never leaves '
   'the server. Service role only.';
+comment on column public.icloud_import_calendars.sync_token is
+  'The calendar''s sync token (RFC 6578), written by icloud-calendar only once the first import read every slice: null = '
+  'the first import is not done (221 makes one notice per calendar then).';
+comment on column public.icloud_import_calendars.first_token is
+  'The token taken BEFORE the first import''s first slice (so nothing changed meanwhile is missed); moved to sync_token '
+  'when the last slice is read, then null.';
+comment on column public.icloud_import_calendars.held_removals is
+  'More than 20 linked events removed from this calendar on the iPhone in one read (176''s rule): none applied, the token '
+  'kept, this many held until the owner''s Send (apply them) or Keep (the items stay, let go); null = none held.';
+comment on column public.icloud_import_calendars.window_to is
+  'The first day not read yet ahead (exclusive): the first import''s progress through its monthly slices, then the '
+  'window''s end, moved daily to today + 365 by a calendar-query of the days that came in.';
 
 create table if not exists public.icloud_import_events (
   id            uuid primary key default gen_random_uuid(),
@@ -227,8 +243,8 @@ create table if not exists public.icloud_import_series (
   constraint icloud_import_series_summary_ok check (char_length(summary) <= 200 and summary ~ '\S' and summary !~ '[[:cntrl:]]'),
   constraint icloud_import_series_state_ok check (state in ('asked', 'accepted', 'declined', 'unsupported')),
   constraint icloud_import_series_unsupported_ok check (unsupported is null or unsupported in (
-    'ordinal_weekday', 'set_position', 'month_days', 'late_month_day', 'by_month', 'by_week_number', 'by_year_day',
-    'too_frequent', 'rdate', 'several_rules', 'too_long', 'count', 'interval', 'several_days', 'other')),
+    'not-a-rule', 'several-rules', 'rdate', 'exrule', 'frequency', 'by-time', 'setpos', 'by-month-or-year', 'nth-weekday',
+    'several-month-days', 'day-after-28', 'combination', 'interval', 'count', 'start-not-in-rule', 'week-start', 'several-days', 'other')),
   constraint icloud_import_series_rule_or_reason check ((rule is null) <> (unsupported is null)),
   constraint icloud_import_series_asked_has_rule check (state not in ('asked', 'accepted') or rule is not null)
 );
@@ -250,9 +266,11 @@ begin
   end loop;
 end $$;
 
--- A mapped repeat (the app's 146 kinds as app_save_item takes them): {kind, daysOfWeek, interval, unit, startsOn,
--- until | count}. Weekly: one or more weekdays. Monthly: the same date (no weekday), its day ≤ 28. Interval: every
--- 2–99 days (no weekday), weeks (weekdays) or months (no weekday, day ≤ 28). Until on or after the start; count 1–999.
+-- A mapped repeat: P2's ImportRule (icloudImportRules.ts → mapImportRrule), the schedule_blocks repeat columns it
+-- becomes (146, 193): {repeat_kind, days_of_week, repeat_interval, repeat_unit, effective_from, repeat_until,
+-- repeat_count}; a key whose value is null reads as left out. Weekly: one or more weekdays. Monthly: the same date (no
+-- weekday), its day ≤ 28. Interval: every 2–99 days (no weekday), weeks (weekdays) or months (no weekday, day ≤ 28).
+-- repeat_until on or after the start; repeat_count 1–999; never both.
 create or replace function public.icloud_import_rule_ok(p jsonb)
 returns boolean
 language plpgsql
@@ -260,6 +278,7 @@ immutable
 set search_path = ''
 as $$
 declare
+  r       jsonb;
   v_kind  text;
   v_days  integer[];
   v_n     integer;
@@ -269,26 +288,29 @@ declare
   v_count integer;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then return false; end if;
-  if exists (select 1 from jsonb_object_keys(p) k where k not in ('kind', 'daysOfWeek', 'interval', 'unit', 'startsOn', 'until', 'count')) then
+  r := jsonb_strip_nulls(p);
+  if exists (select 1 from jsonb_object_keys(r) k
+              where k not in ('repeat_kind', 'days_of_week', 'repeat_interval', 'repeat_unit', 'effective_from', 'repeat_until', 'repeat_count')) then
     return false;
   end if;
-  if jsonb_typeof(p -> 'daysOfWeek') is distinct from 'array'
-     or exists (select 1 from jsonb_array_elements(p -> 'daysOfWeek') e where jsonb_typeof(e) <> 'number' or e::text !~ '^[0-6]$')
-     or coalesce(p ->> 'startsOn', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-     or (p ? 'until' and coalesce(p ->> 'until', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-     or (p ? 'count' and (jsonb_typeof(p -> 'count') <> 'number' or (p ->> 'count') !~ '^[0-9]{1,3}$'))
-     or (p ? 'interval' and (jsonb_typeof(p -> 'interval') <> 'number' or (p ->> 'interval') !~ '^[0-9]{1,2}$'))
-     or (p ? 'until' and p ? 'count') then
+  if jsonb_typeof(r -> 'days_of_week') is distinct from 'array'
+     or exists (select 1 from jsonb_array_elements(r -> 'days_of_week') e where jsonb_typeof(e) <> 'number' or e::text !~ '^[0-6]$')
+     or coalesce(r ->> 'effective_from', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+     or (r ? 'repeat_until' and coalesce(r ->> 'repeat_until', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+     or (r ? 'repeat_count' and (jsonb_typeof(r -> 'repeat_count') <> 'number' or (r ->> 'repeat_count') !~ '^[0-9]{1,3}$'))
+     or (r ? 'repeat_interval' and (jsonb_typeof(r -> 'repeat_interval') <> 'number' or (r ->> 'repeat_interval') !~ '^[0-9]{1,2}$'))
+     or (r ? 'repeat_unit' and jsonb_typeof(r -> 'repeat_unit') <> 'string')
+     or (r ? 'repeat_until' and r ? 'repeat_count') then
     return false;
   end if;
-  v_kind := p ->> 'kind';
-  v_days := array(select e::text::integer from jsonb_array_elements(p -> 'daysOfWeek') e);
+  v_kind := r ->> 'repeat_kind';
+  v_days := array(select e::text::integer from jsonb_array_elements(r -> 'days_of_week') e);
   if cardinality(v_days) <> (select count(distinct x) from unnest(v_days) x) then return false; end if;
-  v_n := (p ->> 'interval')::integer;
-  v_unit := p ->> 'unit';
-  v_start := (p ->> 'startsOn')::date;
-  v_until := (p ->> 'until')::date;
-  v_count := (p ->> 'count')::integer;
+  v_n := (r ->> 'repeat_interval')::integer;
+  v_unit := r ->> 'repeat_unit';
+  v_start := (r ->> 'effective_from')::date;
+  v_until := (r ->> 'repeat_until')::date;
+  v_count := (r ->> 'repeat_count')::integer;
   if v_count is not null and v_count not between 1 and 999 then return false; end if;
   if v_until is not null and v_until < v_start then return false; end if;
   return case v_kind
@@ -1112,12 +1134,14 @@ revoke all on function public.icloud_import_series_days(uuid, uuid, uuid, jsonb,
 --           timeZone, showAs, place, url, alerts, travel, invitees, lastModified, ics}; p_event = its row (null: new)
 --   deleted the object is gone from the iPhone (p_event)
 --   move    the same UID moved to another picked calendar: {calendarId, href} (p_event)
---   series  a repeating object seen: {calendarId, href, uid, summary, rule | unsupported}
+--   series  a repeating object seen: {calendarId, href, uid, summary, rule (P2's ImportRule) | unsupported (an
+--           IMPORT_UNSUPPORTED key)}
 --   answer  the owner's answer for a series row (p_event = icloud_import_series.id): {answer: accept | decline | ask}
 --           — accept with the object as just read: the fields above, {rule, exdates, days}
 --   plan    an accepted series changed: the fields above, {rule (null: the app can't follow it), exdates, days}
 -- p_etag: iCloud's version as read. Answers {result, …}: new | changed | same | recreated | pending_delete | deleted |
--- released | moved | known | accepted | declined | asked | not_asked | not_picked | not_ours | own | ignored (with why).
+-- released (with why 'rule_unsupported' and seriesId when an accepted repeat's rule became one the app can't follow) |
+-- moved | known | accepted | declined | asked | not_asked | not_picked | not_ours | own | ignored (with why).
 create or replace function public.apply_icloud_import(p_user uuid, p_event uuid, p_change jsonb, p_etag text)
 returns jsonb
 language plpgsql
@@ -1180,8 +1204,8 @@ begin
     end if;
     v_rule := case when public.icloud_import_rule_ok(p_change -> 'rule') then p_change -> 'rule' end;
     v_unsup := case when v_rule is null then coalesce(case when p_change ->> 'unsupported' in (
-      'ordinal_weekday', 'set_position', 'month_days', 'late_month_day', 'by_month', 'by_week_number', 'by_year_day',
-      'too_frequent', 'rdate', 'several_rules', 'too_long', 'count', 'interval', 'several_days', 'other') then p_change ->> 'unsupported' end, 'other') end;
+      'not-a-rule', 'several-rules', 'rdate', 'exrule', 'frequency', 'by-time', 'setpos', 'by-month-or-year', 'nth-weekday',
+      'several-month-days', 'day-after-28', 'combination', 'interval', 'count', 'start-not-in-rule', 'week-start', 'several-days', 'other') then p_change ->> 'unsupported' end, 'other') end;
     insert into public.icloud_import_series (user_id, calendar_id, uid, href, summary, rule, unsupported, state)
     values (p_user, c.id, v_uid, p_change ->> 'href',
             coalesce(nullif(left(btrim(regexp_replace(regexp_replace(coalesce(p_change ->> 'summary', ''), '[[:cntrl:]]', ' ', 'g'),
@@ -1219,8 +1243,8 @@ begin
     if not (f ->> 'ok')::boolean then return jsonb_build_object('result', 'ignored', 'why', f ->> 'why'); end if;
     -- A repeat's day is one day (schedule_blocks): a series over several days can't be followed yet.
     if (f ->> 'minutes')::integer > 1440 or (f ->> 'endDate') is not null then
-      update public.icloud_import_series set rule = null, unsupported = 'several_days', state = 'unsupported' where id = s.id;
-      return jsonb_build_object('result', 'ignored', 'why', 'several_days', 'seriesId', s.id);
+      update public.icloud_import_series set rule = null, unsupported = 'several-days', state = 'unsupported' where id = s.id;
+      return jsonb_build_object('result', 'ignored', 'why', 'several-days', 'seriesId', s.id);
     end if;
     v_time := (f ->> 'time')::time;
     insert into public.schedule_blocks (user_id, title, notes, domain, priority, days_of_week, repeat_kind, repeat_interval,
@@ -1229,14 +1253,14 @@ begin
                                         repeat_count, except_dates)
     values (p_user, f ->> 'title', f ->> 'notes',
             case c.category when 'work' then 'work' when 'media' then 'media' else 'personal' end, 'medium',
-            array(select e::text::integer from jsonb_array_elements(v_rule -> 'daysOfWeek') e order by 1),
-            v_rule ->> 'kind', (v_rule ->> 'interval')::integer, v_rule ->> 'unit', null, (v_rule ->> 'startsOn')::date,
+            array(select e::text::integer from jsonb_array_elements(v_rule -> 'days_of_week') e order by 1),
+            v_rule ->> 'repeat_kind', (v_rule ->> 'repeat_interval')::integer, v_rule ->> 'repeat_unit', null, (v_rule ->> 'effective_from')::date,
             v_time, case when v_time is null then null else (v_time + make_interval(mins => (f ->> 'minutes')::integer))::time end,
             v_time is not null, 'blue', c.category, 'calendar', f ->> 'timeZone',
             case when jsonb_typeof(f -> 'place') = 'object' then f -> 'place' end,
             case when jsonb_typeof(f -> 'alerts') = 'array' then array(select x.e::text::integer from jsonb_array_elements(f -> 'alerts') with ordinality as x(e, n) order by x.n) end,
             f ->> 'showAs', f ->> 'url', (f ->> 'travel')::integer,
-            case when v_rule ? 'count' then null else (v_rule ->> 'until')::date end, (v_rule ->> 'count')::integer,
+            (v_rule ->> 'repeat_until')::date, (v_rule ->> 'repeat_count')::integer,
             array(select distinct x::date from jsonb_array_elements_text(case when jsonb_typeof(p_change -> 'exdates') = 'array'
                     then p_change -> 'exdates' else '[]'::jsonb end) x
                   where x ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' and x::date >= v_today and x::date <= v_today + 400 order by 1 limit 366))
@@ -1355,13 +1379,15 @@ begin
     if v_rule is null or (f ->> 'minutes')::integer > 1440 or (f ->> 'endDate') is not null then
       update public.icloud_import_events set state = 'released', deleted_at = now(), deleted_by = 'iphone' where id = m.id;
       update public.icloud_import_series set state = 'unsupported', rule = null,
-             unsupported = case when v_rule is not null then 'several_days'
+             unsupported = case when v_rule is not null then 'several-days'
                                 else coalesce(case when p_change ->> 'unsupported' in (
-                                  'ordinal_weekday', 'set_position', 'month_days', 'late_month_day', 'by_month', 'by_week_number', 'by_year_day',
-                                  'too_frequent', 'rdate', 'several_rules', 'too_long', 'count', 'interval', 'several_days', 'other')
+                                  'not-a-rule', 'several-rules', 'rdate', 'exrule', 'frequency', 'by-time', 'setpos', 'by-month-or-year', 'nth-weekday',
+                                  'several-month-days', 'day-after-28', 'combination', 'interval', 'count', 'start-not-in-rule', 'week-start', 'several-days', 'other')
                                   then p_change ->> 'unsupported' end, 'other') end
-       where user_id = p_user and calendar_id = m.calendar_id and uid = m.uid;
-      return jsonb_build_object('result', 'released', 'eventId', m.id);
+       where user_id = p_user and calendar_id = m.calendar_id and uid = m.uid
+      returning id into s.id;
+      -- why: the caller sends the let-go notice (221's notify_icloud_import_changed 'rule_unsupported') for this series.
+      return jsonb_build_object('result', 'released', 'eventId', m.id, 'why', 'rule_unsupported', 'seriesId', s.id);
     end if;
     select o.import_fields, o.changed_at into v_pf, v_pat from public.icloud_outbox o
      where o.user_id = p_user and o.entity = 'plan' and o.entity_id = p.id;
@@ -1397,18 +1423,18 @@ begin
     if (p.start_time, p.end_time, p.time_zone, p.repeat_kind, p.days_of_week, p.repeat_interval, p.repeat_unit, p.effective_from,
         p.repeat_count, case when p.repeat_count is null then p.repeat_until end)
        is distinct from (v_time, case when v_time is null then null else (v_time + make_interval(mins => (f ->> 'minutes')::integer))::time end,
-                         f ->> 'timeZone', v_rule ->> 'kind',
-                         array(select e::text::integer from jsonb_array_elements(v_rule -> 'daysOfWeek') e order by 1),
-                         (v_rule ->> 'interval')::integer, v_rule ->> 'unit', (v_rule ->> 'startsOn')::date,
-                         (v_rule ->> 'count')::integer, case when v_rule ? 'count' then null else (v_rule ->> 'until')::date end) then
+                         f ->> 'timeZone', v_rule ->> 'repeat_kind',
+                         array(select e::text::integer from jsonb_array_elements(v_rule -> 'days_of_week') e order by 1),
+                         (v_rule ->> 'repeat_interval')::integer, v_rule ->> 'repeat_unit', (v_rule ->> 'effective_from')::date,
+                         (v_rule ->> 'repeat_count')::integer, (v_rule ->> 'repeat_until')::date) then
       update public.schedule_blocks
          set start_time = v_time,
              end_time = case when v_time is null then null else (v_time + make_interval(mins => (f ->> 'minutes')::integer))::time end,
              busy = v_time is not null, time_zone = f ->> 'timeZone',
-             repeat_kind = v_rule ->> 'kind', days_of_week = array(select e::text::integer from jsonb_array_elements(v_rule -> 'daysOfWeek') e order by 1),
-             repeat_interval = (v_rule ->> 'interval')::integer, repeat_unit = v_rule ->> 'unit', repeat_dates = null,
-             effective_from = (v_rule ->> 'startsOn')::date, repeat_count = (v_rule ->> 'count')::integer,
-             repeat_until = case when v_rule ? 'count' then null else (v_rule ->> 'until')::date end
+             repeat_kind = v_rule ->> 'repeat_kind', days_of_week = array(select e::text::integer from jsonb_array_elements(v_rule -> 'days_of_week') e order by 1),
+             repeat_interval = (v_rule ->> 'repeat_interval')::integer, repeat_unit = v_rule ->> 'repeat_unit', repeat_dates = null,
+             effective_from = (v_rule ->> 'effective_from')::date, repeat_count = (v_rule ->> 'repeat_count')::integer,
+             repeat_until = (v_rule ->> 'repeat_until')::date
        where id = p.id;
       update public.icloud_import_series set rule = v_rule where user_id = p_user and calendar_id = m.calendar_id and uid = m.uid;
       perform public.repeat_days_follow_rule(p.id, v_today, false);

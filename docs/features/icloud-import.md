@@ -1,0 +1,420 @@
+# iPhone calendars in the app — the plan (Phase 4, 07.12.2026)
+
+Phase 4 of `calendar-plan.md`: every event of the iPhone calendars the owner picks comes into the app as an item that
+can be edited, and an edit goes back to the iPhone. This file is the contract the parts are built against. It was
+rebuilt on 07.12.2026 from the code already merged on the branch (migrations 220 and 221, `icloudImportRules.ts`,
+`sync-icloud-shared.mjs`) after a container restart deleted the first copy. Where this file and the code disagree, the
+code is checked first and then this file is corrected. Neither is changed quietly.
+
+**Parts:**
+- **P1** is migration 220 (the data). Built.
+- **P2** is `icloudImportRules.ts` (the pure rules). Built.
+- **P3** is the `icloud-calendar` edge function. To build.
+- **P4** is migration 221 (the notices) and the notice row. Built.
+- **P5** is the Settings card and the series sheet. To build.
+- **P6** is the item screen and the lists. To build.
+
+## The owner's words (07.12.2026)
+
+- "what i want is take everything from apple calendar, it should be editible. Is it not possible?"
+- On repeats: "Leave that to me. If app detects a new repeating thing it should ask me first. comes to notifications. I
+  accept or decline."
+- His answers to the twelve questions: "1- go back for 6 months. 2- 1 year 3- yes. if deleted we still have/should have
+  the log so its fine. 4- yes as suggested 5- yes as suggested 6- yes as suggested 7- agree 8- its just filtering, does
+  not should not remove or do something the original event 9- why not import whats the issue? 10- bring them as well
+  with different category or something that can be filtered. 11- why read only? bring them. 12- yes"
+
+## Decisions
+
+| | Decision |
+|---|---|
+| D1 | The first import goes 6 months back. An event already past when it is imported arrives closed as done (`completed_at` = the event's end), never overdue or missed. After the import, D5 applies. |
+| D2 | It reaches 1 year ahead. The window moves every day. |
+| D3 | The newer change wins, field by field: the app's change time (`icloud_outbox.changed_at`) against iCloud's `LAST-MODIFIED`. A stamp in the future counts as now. A delete on either side beats an edit. Every delete on either side is logged in Activity with its title and day (the audit trigger on `tasks` and `time_blocks`). |
+| D4 | Events the owner made by hand inside the "Lasci · …" calendars come in like a picked calendar, with that area's category. The app's own files (UID `lasci-…@lasciviens.github.io`) stay with the 2c read-back and are never imported (P2 `isAppOwnUid` → skip `app-own`; 220 `apply_icloud_import` → `own`). |
+| D5 | An imported event is a task plus a slot that can be ticked. If its last day passes after the import and it is still unticked, it closes as missed (156's rule; 220 `icloud_import_day_rules`). |
+| D6 | The category is chosen per calendar in the picker. The default is Other. Changing the category on one item stays in the app. |
+| D7 | A tick stays in the app. It never changes the iPhone event. The same goes for labels and priority. |
+| D8 | Unticking a calendar only hides its items and pauses its sync. Nothing is deleted or changed, in the app or on the iPhone. Ticking it again shows them again and resumes from the stored token. |
+| D9 | Events over several days come in (`time_blocks.end_date`). An all-day span keeps its last day. A timed event past midnight keeps its end day and time. Lists show such an item on every day it covers. A write-back keeps DTEND as edited. |
+| D10 | Shared calendars are offered. Each gets its own category and a "Shared" mark to filter by. A read-only share comes in read-only (guard IT021). A writable share is editable, and its edit confirm says that the person who shared it sees the change. |
+| D11 | Events with invitees are editable. Every change or delete first asks: "This event has N invitees. iCloud will send them an update in your name. Send?" Only Yes sets that change's confirmation (`icloud_outbox.invitees_ok_at = requested_at`, through `app_icloud_import_confirm`). The server refuses to write an invited event without it and never writes one on its own. |
+| D12 | A new item made in the app still goes to its area's "Lasci · …" calendar. |
+
+## §1 The data (migration 220, P1)
+
+Four tables only the server can reach. Each has REVOKE ALL from anon and authenticated, row level security with no
+browser policy, and the owner lock. None is audited (the audit log is readable by the browser, and these tables hold
+addresses). The browser and the assistant never see an href, a UID, an ETag or a token.
+
+**`icloud_import_calendars`:** the calendars of the account's iCloud home.
+- Keys and address: `id`, `user_id`, `href` (unique per user).
+- What the owner sees and picks: `name`, `color` (`#RRGGBB`), `category` (`daily|training|media|games|work|projects|football|other`, default `other`), `picked`, `shared`, `read_only` (read_only implies shared), `shared_by`.
+- The read's progress: `sync_token`, `first_token`, `window_to`, `last_read_at`, `skipped` (jsonb: skip reason → count), `held_removals`, `last_error` (no URL, no `icloud.com`, no `.ics`).
+- The guard trigger allows an href only if it is exactly the stored calendar home (`icloud_credentials.calendar_home_url`) plus one plain segment plus `/`. It compares the whole value it built, never a prefix. It cleans the name and `shared_by` (control and bidi characters out, at most 100 characters), sets the colour to upper case, and refuses an 11th picked calendar (22023, "At most 10 iPhone calendars come into the app").
+- `sync_token`: written only when the first import has read every slice. Null means the first import is not done (221 makes one notice per calendar while it is null).
+- `first_token`: taken before the first slice, then moved to `sync_token` at the end, then set back to null.
+- `window_to`: the first day not read yet ahead (exclusive). During the first import it is the progress through the slices. After that it is moved daily to today + 365.
+- `held_removals`: the count of iPhone removals being held (see §2), else null.
+
+**`icloud_import_events`:** one row per iCloud object that became an item.
+- Columns: `calendar_id`, `href`, `uid`, `etag`, `entity` (`slot` = a one-off, `plan` = an accepted series), `entity_id`, `task_id` (slot only), `invitees`, `invited` (= invitees > 0), `last_modified`, `state` (`linked|deleted|released`), `deleted_at`, `deleted_by` (`iphone|app`), `last_ics` (≤ 256 KB, kept 30 days after a delete for Undo), `refresh`.
+- At most one linked row per href, and per calendar and UID.
+- Guard: href = its calendar's href + one `.ics` file name.
+- `released`: the item stays in the app and no longer follows the event (a past event deleted on the iPhone, or a repeat whose rule the app can no longer follow).
+
+**`icloud_import_days`:** a day of an accepted series that the iPhone overrides (RECURRENCE-ID), and the slot the app split off for it. Columns: `event_id`, `recurrence_id` (date), `slot_id`.
+
+**`icloud_import_series`:** each repeating object that has been seen.
+- Columns: `calendar_id`, `uid`, `href`, `summary` (cleaned, ≤ 200), `rule` (jsonb), `unsupported` (a code), `state` (`asked|accepted|declined|unsupported`), `plan_id`.
+- `rule` and `unsupported` are exclusive: exactly one of them is set.
+- `rule` is P2's `ImportRule`: the schedule_blocks repeat columns `{repeat_kind, days_of_week, repeat_interval, repeat_unit, effective_from, repeat_until, repeat_count}`. A null value reads as a key left out. It is checked by `icloud_import_rule_ok`.
+  - weekly: one or more weekdays.
+  - monthly: no weekday, a day ≤ 28.
+  - interval: 2–99 days, weeks (with weekdays) or months (day ≤ 28).
+  - Until or count, never both. A count is 1–999.
+- `unsupported`: a key of P2's `IMPORT_UNSUPPORTED`, or `several-days` (a series whose day lasts more than a day), or `other`.
+
+**Columns added to existing tables:**
+- `time_blocks.end_date`: D9. The span is only for `source_type = 'calendar'`, ≤ 366 days. `time_block_span` keeps a timed item's last day.
+- On `icloud_outbox`:
+  - `import_fields text[]`: what the app changed on an imported item. Any of `title, time, notes, place, alerts, url, show_as, travel, zone, except, delete, restore`. Such a row always has `area` null.
+  - `invitees_ok_at`: D11.
+  - `held_at` and `held_released`: the 20-an-hour delete guard.
+
+**The queue triggers** (193's and 175's bodies, plus one line each):
+- An imported item's change is queued with its fields. It is never queued as an area copy, and never while `app.icloud_readback = 'on'`.
+- A delete queues `delete`.
+- Undo of a delete queues `restore` while `last_ics` is kept. Undo is recognised only through `app_restore_rows` or `app_undo_steps`, read from the call stack.
+- A tick, a category or labels queue nothing (D7).
+
+**The guards** (for every writer; they stand aside under `app.icloud_readback`):
+
+| Code | Refuses |
+|---|---|
+| IT021 | Any change or delete of an event in a read-only shared calendar |
+| IT022 | Changing an accepted series' time, zone or rule in the app ("all days" time edits are refused for now) |
+| IT023 | An imported item becoming a Google Task |
+| IT024 | Deleting a one-off's slot while its task stays (delete the item instead) |
+
+**RPCs:**
+
+| Function | Caller | What it does |
+|---|---|---|
+| `apply_icloud_import(p_user, p_event, p_change jsonb, p_etag) → jsonb` | service role only | One change read from iCloud (shapes in §2 and §3). Scoped to the account and its calendar. Rechecks every value (`icloud_import_fields`). Sets `app.icloud_readback`, so nothing is queued back. |
+| `app_icloud_import_marks()` | browser | One row per linked item: `entity, entity_id, task_id, calendar_name, calendar_color, read_only, calendar_id, shared, hidden` (= calendar not picked, D8), `invitees`, `confirm_needed`. No address. |
+| `app_icloud_import_confirm(p_entity 'slot'\|'plan', p_id, p_send)` | browser | D11. Answers `confirmed`, `dropped` (the change is dropped and `refresh` is set, so the iPhone's version comes back on the next read), `not_needed` or `nothing`. |
+| `icloud_import_delete_room(p_user) → int` | service role | How many deletes the app may still send this hour (20 minus app deletes in the last hour). |
+| `icloud_import_release_held(p_user, p_send) → int` | service role | The app's held deletes. Send sets `held_released` (sent past the 20). Keep drops the rows and sets `refresh` (the items come back on the next read). |
+| `icloud_import_day_rules(p_user, p_today)` | browser and service role | D5. Scoped to `auth.uid()` when called from the browser. Also clears `last_ics` 30 days after a delete. Runs from `repeat_days_run` (hourly) and `app_repeat_days_today`. |
+| `icloud_import_rule_ok(jsonb)` | browser and service role | The rule check. Pure. |
+
+**The 5-minute timer** (`lascis-icloud-calendar`): 176's condition, or a picked import calendar of a connected account.
+
+## §2 Read-in (P3: `importAccount`)
+
+Read-in runs inside the existing drain lease. In `drainAccount` the order is:
+
+1. `readBackAccount`: the 2c read-back of the app's own events.
+2. `importAccount`: this part. It has its own budget of about 30 s (`IMPORT_BUDGET_MS`).
+3. The queue sends.
+
+`importAccount` runs on every drain with `look: true` (the timer, the app opening). A save's drain runs it only for calendars last read more than 60 s ago. It goes through the account's picked calendars, at most 10.
+
+**First import** (when `sync_token` is null):
+1. Take the token first (`syncToken()`) and store it in `first_token`, so nothing that changes during the import is missed.
+2. Then read with `calendar-query` (`importCalendarQuery(from, to)`), without expand, one slice at a time from `importSlices(importWindow(today))`. A series stays one object.
+3. After each finished slice, store `window_to` = the slice's end. A run that runs out of budget goes on from `window_to` next time.
+4. Caps: 2,000 objects per calendar on the first import, and 256 KB and 200 VEVENTs per object (P2 skips anything larger and counts it).
+5. When the last slice is done, set `sync_token = first_token`, set `first_token` to null, and set `window_to` = today + 365.
+
+**Incremental read** (when `sync_token` is set):
+- Use `sync-collection` with the token, ≤ 120 changed objects per run, then `calendar-multiget` in groups of 40. This is the same as `readBackArea`.
+- A token error (403/409/410/412) starts the first-import path again over the window. A token error never infers a deletion.
+- The token moves only when every change in the answer was handled.
+- The daily window move: when `window_to` < today + 365, run `calendar-query` for `[window_to, today + 365)`, then store `window_to`.
+
+**Each object read** → `readImportObject(ics, now)`:
+- A skip: counted in `skipped` by its `IMPORT_SKIPS` key, and not stored.
+- A new object is imported only if it touches `[today − 6 months, today + 365]`.
+- A **one-off** → `apply_icloud_import(user, eventId | null, change, etag)`. Set `op` to `upsert`, with these fields:
+
+  | Field | Value |
+  |---|---|
+  | `calendarId` | the calendar row's id |
+  | `href` | the resolved URL, as `importObjectUrl` gives it |
+  | `uid` | |
+  | `title`, `notes` | |
+  | `allDay` | |
+  | `date` | |
+  | `time` | the master's `startTime` |
+  | `minutes` | |
+  | `endDate` | all-day only |
+  | `timeZone` | |
+  | `showAs` | |
+  | `place` | |
+  | `url` | |
+  | `alerts` | omitted when null: the iPhone's alerts are kept |
+  | `travel` | a number → that number; `'none'` → 0; `'auto'` or null → omitted (the app reads null as automatic) |
+  | `invitees` | |
+  | `lastModified` | |
+  | `ics` | the raw object, kept as `last_ics` |
+
+  `eventId` is the linked row for this calendar and UID, else null. The answers are listed in 220's comment above `apply_icloud_import`:
+
+  | Answer | Meaning |
+  |---|---|
+  | `new` | a new item was made |
+  | `changed` / `same` | the item was updated, or nothing was different |
+  | `recreated` | the item was gone without a pending delete, so it was made again |
+  | `pending_delete` | the app deleted it and the delete waits: a delete beats an edit |
+  | `own` | the app's own event (D4) |
+  | `not_picked` | the calendar is not picked |
+  | `ignored` + `why` | the change didn't pass the database's checks |
+- A **series** → `op: 'series'` with `{calendarId, href, uid, summary: master.title, rule | unsupported}`. The rule is exactly `mapImportRrule`'s `ImportRule`; `unsupported` is its key. Never an item by itself (§3).
+- An **accepted series changed** → `op: 'plan'`, with the master's fields as for `upsert`, plus:
+  - `rule` (null when it is no longer supported, with `unsupported`);
+  - `exdates` = `importExceptions(...).exceptDays`;
+  - `days` = each moved day as `{recurrenceId, date, time, minutes, allDay, title, cancelled}`.
+
+  An answer of `released` with `why: 'rule_unsupported'` → call `notify_icloud_import_changed(user, 'rule_unsupported', calendarId, seriesId)`. The repeat is kept as it was.
+- **A move between calendars:** the same UID turns up new in another picked calendar while it is linked in this one → `op: 'move'` `{calendarId, href}` on that row, then `upsert`. Within a run, all calendars' changes are collected first, and moves and new objects are applied before removals.
+- **A removal** (404 in sync-collection) of a linked href → `op: 'deleted'`. A future item is deleted, and Activity logs it. A past item is `released`.
+- **More than 20 linked removals from one calendar in one run:**
+  - None of them is applied, and the token stays.
+  - `held_removals` = the count.
+  - `notify_icloud_held(user, calendarId, count)`.
+  - The owner answers through `heldRelease` (§5).
+- **A picked calendar gone from the home** (not in the home's PROPFIND):
+  - set `picked = false` and `last_error = 'Gone from the iPhone'`;
+  - its items stay and are hidden (D8);
+  - call `notify_icloud_import_changed(user, 'calendar_gone', calendarId, null)`.
+- Events with `refresh = true` (after Don't send, or Keep) are read again with multiget every run until an `upsert` or `plan` clears the flag.
+- The "Lasci · …" area calendars (D4) are read by this same path. Objects with a `lasci-` UID are skipped, and the read-back keeps handling them.
+
+## §3 Repeating events
+
+These are the owner's rule: "ask me first". A series never becomes items on its own.
+
+**Asking:**
+1. `op: 'series'` inserts an `icloud_import_series` row: `asked` when the rule maps, `unsupported` when it doesn't.
+2. On a conflict the row's state is kept if it is `declined` or `accepted`. The answer is `new` or `known`.
+3. **221's trigger makes the notice. P3 calls no producer for it.**
+   - While the calendar has no `sync_token` (its first import), there is one `icloud_series_new` notice for the calendar. Its count is read live, and it is linked as `icloud_import_calendar`.
+   - After that, one notice per series (`icloud_import_series`), at most 10 per account and Oslo day. Past 10, one notice per calendar and day.
+   - The notice route is `/settings?tab=subscriptions&series=<uuid>`, and P5 reads `series=`.
+   - The extra line is the rule in words (`icloud_import_rule_words`, which mirrors `importRuleInWords`; `verify-notifications` checks that they agree). For an unsupported series it is "The app can’t follow this repeat yet", and the row offers only Decline.
+
+**Answers:** `seriesAnswer` (§5).
+- **Accept:**
+  1. P3 reads the object fresh: GET at the address `importObjectUrl(series.href, calendar.href)`, compared exactly.
+  2. It reads the object with `readImportObject` and `importExceptions(ics, now, today)`.
+  3. It calls `apply_icloud_import(user, seriesId, {op: 'answer', answer: 'accept', …master fields, rule, exdates, days, ics, lastModified, invitees}, etag)`.
+  4. The database makes one schedule_block from the rule: `google_target 'calendar'`, the calendar's category, no area. It also makes today's day task (156) and applies the exceptions from today on (≤ 31).
+  5. A series whose day lasts more than a day → `unsupported` / `several-days`.
+- **Decline:** remembered for that calendar and UID. The notice is archived by 221's trigger.
+- **Ask again** (`answer: 'ask'`, from Settings): a declined series goes back to `asked` (or `unsupported`). It makes no new notice: Settings lists it.
+
+**After acceptance:**
+- The rule, time and zone stay the iPhone's (IT022).
+- A changed rule that still maps is followed (`repeat_days_follow_rule`).
+- A rule that no longer maps lets go: the event is `released`, the plan stays as it was, the series becomes `unsupported`, and the let-go notice is sent.
+
+**Which rules map** (P2's `mapImportRrule`, the allow-list):
+- DAILY: every n days, or on picked weekdays every day.
+- WEEKLY: every n weeks on weekdays, with no position.
+- MONTHLY: every n months on the start's date, day ≤ 28.
+- YEARLY: every 12·n months, the same way.
+- Each with COUNT ≤ 999 or UNTIL.
+- Anything else is unsupported, with a reason from `IMPORT_UNSUPPORTED`.
+
+## §4 Write-back (P3: `drainImport`)
+
+A queue row with `import_fields` not null goes to `drainImport`. Every other row goes to `drainOne`.
+
+`drainOne` must skip, and drop, any slot or plan that has an `icloud_import_events` row, so an imported item is never copied into a Lasci calendar. `queueAreaMove` must leave such items out too: they have area categories.
+
+**For each row:**
+1. **The address.** Read the event row (linked; for a slot that is a day of an accepted series, the series' row through `schedule_block_id` or `icloud_import_days`), its calendar row and the credentials. Build the target with `importEventUrl(event, calendar, home)`. Null means refused: the row waits with a reason. The address never comes from a table the browser or the assistant can write.
+2. **Read-only shared calendar** → the row is dropped (the database guards make this unreachable).
+3. **D11.** If `event.invitees > 0` and `invitees_ok_at` is not `requested_at`, the row waits with `last_error = 'Waiting for your Send'` and is never auto-written. A confirmed row passes `inviteesConfirmed: event.invitees`. An event with only an ORGANIZER passes `inviteesConfirmed: 0`.
+4. **GET the object now** and use its ETag. A 404 counts as the object being gone (the next read applies `deleted`).
+5. **By field:**
+
+   | Field | What P3 does |
+   |---|---|
+   | `title, time, zone, notes, place, travel, alerts, url, show_as` | `patchImportObject(ics, fields, patch, {target, now, inviteesConfirmed})`. The patch is built from the item now. `place` and `travel` always go together. For `time` and `zone`, `time` is the item's whole time (`ImportTimeInput`: all day with `endDate`, or timed with `startTime`, `minutes` and `timeZone`). |
+   | a day of an accepted series (`time` or `title`) | `upsertImportOverride(ics, occurrenceDay, …)`, then insert the `icloud_import_days` row. |
+   | `except` (a plan) | One `addImportExdate(ics, day, …)` for each new day in `except_dates` from today on that the object doesn't already exclude (check with `importExceptions`). |
+   | `delete` | A DELETE with `If-Match`. At most 20 per hour (`icloud_import_delete_room`). Beyond that, set `held_at` and call `notify_icloud_held(user, null, heldCount)`, unless `held_released`. On success, set the row to `state 'deleted'`, `deleted_by 'app'`, `deleted_at now()` and keep `last_ics`. |
+   | `restore` | A PUT of `last_ics` with `If-None-Match: *`, after `importGuard(last_ics, last_ics, {fields: [], target: {recurrenceDay: null}, inviteesConfirmed})`. On success, set `state 'linked'`, clear `deleted_*` and store the new etag. An invited event waits for a new Send: `put_back` resets `invitees_ok_at`. |
+
+6. **PUT with `If-Match: <etag>`.** A 412 means the event changed on the iPhone: the row waits, and the next read applies the newer side (D3).
+7. **After a write:** store `etag` (from the answer, else null so it is read again), `last_ics` = the object written, and `last_modified` = now.
+
+Every patch ends in `importGuard`. A refusal throws `IMPORT_GUARD`, which is in `GUARD_REFUSALS`, so the row shows that text rather than "iCloud error".
+
+## §5 The function's actions (P3 ↔ P5)
+
+All of these are browser callers, so the function checks `auth.getUser` + `isAppUser` first, as it does for every action.
+- `needsPassword` covers all five, except `importCategory`.
+- Picking is by calendar id, never by URL.
+- Bad input → 400 `{error}` in the app's own words. A database refusal (22023, for example the 10-calendar cap) → 400 with its message.
+
+| Action | Request | Answer |
+|---|---|---|
+| `importList` | `{}` | `{ calendars: ImportCalendar[], series: ImportSeries[], held: { out: number }, max: 10 }`. It reads the home (PROPFIND Depth 1: displayname, calendar-color, resourcetype, supported components = VEVENT, current-user-privilege-set, the sharing props) and upserts rows: new rows are `picked: false`, `category: 'other'`; for existing rows the name, colour, shared, read_only and shared_by are updated. A picked calendar that is gone is handled as in §2. The app's area calendars come with `area` set. |
+| `importPick` | `{ calendarId, picked: boolean, category? }` | `{ calendar: ImportCalendar }`. Turning a calendar on asks for a fresh sign-in: `signedInAt` within `FRESH_SIGN_IN_MS`, else 400 with `FRESH_SIGN_IN_TEXT`'s wording for picking. Turning one off needs nothing (D8 only hides). P5 then calls the existing `drain` so the first import starts. |
+| `importCategory` | `{ calendarId, category }` | `{ calendar }`. For the items brought in from then on. An item already in the app keeps its category (D6). Refused for an area calendar (its category is the area's). |
+| `seriesAnswer` | `{ id: uuid, answer: 'accept' \| 'decline' \| 'ask' }` | `{ result: 'accepted' \| 'declined' \| 'asked' \| 'not_asked' \| 'not_picked' \| 'not_ours' \| 'gone' \| 'ignored', planId?, why? }`. `gone`: the object is not on the iPhone any more, and the series row is deleted (221 archives its notice). |
+| `heldRelease` | `{ calendarId: uuid \| null, send: boolean }` | `{ count }`. `send: true` asks for a fresh sign-in. Then: <ul><li>`calendarId` null: the app's own deletes, `icloud_import_release_held(user, send)`.</li><li>A calendar with `send`: re-read its changes from the kept token and apply the held removals.</li><li>A calendar with Keep: set each held removal's event to `released` (the item stays), move the token on, and clear `held_removals`.</li><li>In all cases, finish with `notify_icloud_held_settle(user, calendarId)`.</li></ul> |
+
+```ts
+interface ImportCalendar {
+  id: string; name: string; color: string | null; category: Category; picked: boolean
+  shared: boolean; readOnly: boolean; sharedBy: string | null; area: AreaKey | null
+  gone: boolean; firstDone: boolean; items: number; lastReadAt: string | null
+  problem: string | null; skipped: Partial<Record<ImportSkip, number>>; heldRemovals: number | null
+}
+interface ImportSeries {
+  id: string; calendarId: string; summary: string
+  state: 'asked' | 'accepted' | 'declined' | 'unsupported'
+  words: string | null          // importRuleInWords(rule), null when unsupported
+  unsupported: string | null    // an IMPORT_UNSUPPORTED key, 'several-days' or 'other'
+}
+```
+
+## §6 P2's contract (pure rules → the function)
+
+`src/features/calendar/imports/icloudImportRules.ts` is written and verified once (`scripts/verify-icloud-import.cjs`
+against `scripts/golden/icloud-import/`), then copied into the function by `scripts/sync-icloud-shared.mjs`.
+
+**Its exports:**
+
+| Group | Exports |
+|---|---|
+| Caps | `IMPORT_OBJECT_MAX_BYTES`, `IMPORT_MAX_VEVENTS`, `IMPORT_MAX_LINES`, `IMPORT_LINE_MAX`, `IMPORT_MAX_PARAMS`, `IMPORT_RRULE_MAX`, `IMPORT_TITLE_MAX`, `IMPORT_NOTES_MAX`, `IMPORT_UID_MAX`, `IMPORT_SPAN_MAX_DAYS`, `IMPORT_EXCEPTIONS_MAX`, `IMPORT_BACK_MONTHS`, `IMPORT_AHEAD_DAYS` |
+| The guard's refusal | `IMPORT_GUARD` |
+| Skip reasons | `IMPORT_SKIPS` / `ImportSkip` |
+| Reading | `parseIcsObject`, `icsTextValue`, `importCleanText`, `icsTimeOf`, `importInstant`, `icsDurationMinutes`, `readImportObject`, `importExceptions`, `rruleParts` |
+| Repeats | `mapImportRrule`, `IMPORT_UNSUPPORTED` / `ImportUnsupported`, `ImportRule`, `importRuleInWords` |
+| The window | `importWindow`, `importSlices`, `importRangeStamp`, `importCalendarQuery`, `arrivesDone` |
+| Addresses | `isImportICloudUrl`, `importCalendarUrl`, `importObjectUrl`, `importEventUrl`, `IMPORT_FILE_NAME` |
+| Writing back | `IMPORT_FIELDS` / `ImportField`, `ImportTimeInput`, `ImportPatch`, `ImportTarget`, `patchImportObject`, `ImportGuardOptions`, `importGuard`, `addImportExdate`, `upsertImportOverride` |
+| Other | `isAppOwnUid` |
+
+**P3's steps with the generated block:**
+1. Place the markers `// <icloud-import-shared>` and `// </icloud-import-shared>`, each on a line of its own, directly after `// </icloud-shared>` in `supabase/functions/icloud-calendar/index.ts`.
+2. Run `node scripts/sync-icloud-shared.mjs`.
+3. In the same change, set `IMPORT_REGION_REQUIRED = true` in that script.
+4. Add `IMPORT_GUARD` to `GUARD_REFUSALS`.
+
+The region may import only from the first region's files, and its names may not clash with the function's (the script checks both).
+
+**Rules P2 already follows (keep them):**
+- It has its own `importTimeLine`, because `timeLine` in `areas/icloudEvents.ts` is not exported.
+- ATTACH lines are never new or changed. They are kept byte for byte, not refused.
+- An event with only an ORGANIZER needs `inviteesConfirmed: 0`.
+- Place and travel are patched together.
+
+## §7 P5: Settings card and series sheet
+
+Files: `src/features/calendar/imports/` (`importApi.ts`, `useImport.ts`, `useSeriesAnswer.ts`, `useImportMarks.ts`,
+`ImportCalendarsCard.tsx`, `SeriesSheet.tsx`), `src/features/calendar/icloud/ICloudCard.tsx`, and the `series=` param
+on the Settings page. Any new query keys go in `qk.icloud`.
+
+- **`importApi.ts`** calls `call(action, body)` from `icloudApi.ts` for the five actions, and the
+  `app_icloud_import_marks` / `app_icloud_import_confirm` RPCs. It is the only file that touches supabase.
+- **`useSeriesAnswer.ts`** replaces P4's stub. It keeps `useSeriesAnswer().mutate({ id, answer })` →
+  `call('seriesAnswer', { id, answer })` (it may add `'ask'`). Invalidations: notifications, icloud, schedule, tasks.
+- **`useImportMarks()`:** the marks by `entity:id` and by `task_id`, for P6 and the lists.
+- **`ImportCalendarsCard`** (inside the Apple Calendar card on Settings → Subscriptions, where connections live):
+  - Each calendar shows its colour dot, name, "Shared" (and "Read-only", "by X"), a category picker (default Other), a tick, item counts and skip counts, its last read and its problem.
+  - The tick is limited to 10. Ticking asks for a fresh sign-in, using the same component the connect flow uses.
+  - Unticking says "Hidden; nothing is deleted".
+  - The held deletes, both ways, with Send / Keep (`heldRelease`).
+  - The series waiting, then the declined ones with "Ask again".
+- **`SeriesSheet`** (a `SideDrawer` or `ModalShell`): the series' summary, its calendar, the rule in words (or why it
+  can't be followed), and Accept / Decline (Decline only, when unsupported). It opens from `?series=<uuid>`. The uuid is checked against `NOTICE_UUID` and must be among `importList`'s series, else nothing opens.
+
+## §8 P6: item screen and lists
+
+Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, `DayAgendaRows.tsx`, `WeekStrip.tsx`,
+`MonthWidget.tsx`, `ToDoItem.tsx`, and the Someday rule. **P6 starts after the daily-fixes PR is merged**, because that PR changes
+`MonthWidget`, `WeekStrip` and `DayAgendaRows`.
+
+**The item screen** for an imported item (from `useImportMarks`):
+- It shows the calendar's name and colour.
+- Read-only: every field is disabled, with the line "Shared read-only · change it on the iPhone".
+- A writable share: the save confirm says the person who shared it sees the change.
+- An accepted series: "All days" time and repeat fields are refused (IT022), and "This day" edits are allowed.
+- Spans: an all-day item takes an end day (`endDate` in `app_save_item`); a timed one may run past 24 hours.
+- **D11:** when `invitees > 0`, the save (and a delete, through `confirmDelete`) first asks "This event has N invitees.
+  iCloud will send them an update in your name. Send?" Yes → save, then `app_icloud_import_confirm(entity, id, true)`.
+  No → nothing is saved. When the marks say `confirm_needed` (for example an Undo restore waiting), the item shows a Send / Don't
+  send line.
+- IT021–IT024 come back as the database's own words (`itemApi.rpcError` already reads `IT\d{3}`). Deletes go through
+  `useRowsDelete`, which must show the same text.
+
+**The lists:**
+- A span shows on every day from `date` through its last day (`end_date`, or the last minute's day for a timed item).
+- It is never overdue or in Someday while today ≤ its last day.
+- Past imports arrive done (D1).
+- Items whose mark says `hidden` (D8) are left out **in the view** from the marks, never in a query (NEVER_HIDES: no
+  filter in `fetchTasksForDay`, `fetchAllTasks`, `fetchTasksByWeek`, the brief, `phone-gateway`, `push-send`). A query
+  may add the rows of spans that cover a day (that only adds rows).
+- "Shared" and the calendar name are filterable marks (D10).
+
+## §9 Security rules (every part)
+
+- Everything iCloud holds is input: someone else's invitation, a shared calendar, another client's file. Caps come
+  first, then one allow-list parser, then cleaned text, and the database checks every value again
+  (`icloud_import_fields`, `icloud_import_rule_ok`, the table checks).
+- **Addresses:**
+  - They live only in the four server-only tables.
+  - They are checked where they enter (the database guards: the exact home + one segment, the calendar + one `.ics` name).
+  - They are checked again at the moment of use (`importEventUrl`: built and compared exactly, never `startsWith`).
+  - They are never in an answer, a notice, a log or an error.
+- A write changes only the fields named. Every other line is kept byte for byte, and `importGuard` is the last refusal.
+  No ATTENDEE, ORGANIZER, ATTACH, RRULE or X- line is ever added or changed.
+- **D11:** the server never writes an invited event without the owner's Send for exactly that change.
+- **Deletes:**
+  - The app sends at most 20 an hour, and the rest are held (Send needs a fresh sign-in).
+  - Of the iPhone's removals, more than 20 at once are held.
+  - Undo recreates only from `last_ics` (≤ 30 days), with `If-None-Match: *`.
+- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does.
+- `apply_icloud_import`, the release, the delete room and the producers are service role only. SECURITY DEFINER
+  functions have `search_path = ''` and every query names the row's user. The browser gets only `app_icloud_import_marks`,
+  `app_icloud_import_confirm`, `icloud_import_day_rules` (scoped to `auth.uid()`) and `icloud_import_rule_ok`.
+- The assistant never names these tables (`verify-db-icloud-import` checks it). The new columns are not links to an outside account, so they are not in `AI_NO_WRITE`. The link lives only server-side.
+- Imported items never become Google Tasks (IT023) and never get an area copy.
+- Before reporting, P3 runs the `guardian` review (credentials, an outside service, new tables).
+
+## §10 Parts and files
+
+| Part | Files | State |
+|---|---|---|
+| P1 | `supabase/migrations/220_icloud_import.sql`, `scripts/db-tests/icloud-import/`, `scripts/verify-db-icloud-import.mjs` | built |
+| P2 | `src/features/calendar/imports/icloudImportRules.ts`, `scripts/sync-icloud-shared.mjs`, `scripts/verify-icloud-import.cjs`, `scripts/golden/icloud-import/` | built |
+| P3 | `supabase/functions/icloud-calendar/index.ts`, `docs/integrations/icloud-caldav.md`, `docs/backend/edge-functions.md` | to build |
+| P4 | `supabase/migrations/221_icloud_import_notices.sql`, the notification kinds, `NotificationList` Accept / Decline, the `useSeriesAnswer` stub, `scripts/db-tests/icloud-import-notices/`, `scripts/verify-db-icloud-import-notices.mjs` | built |
+| P5 | §7's files | to build |
+| P6 | §8's files (after the daily-fixes PR) | to build |
+| Lead | `calendar-plan.md`, this file, `planning-calendar.md`, `tasks.md`, `delete-undo.md`, the rules, `docs/deploy-checklist.md` | — |
+
+**Checks:** `verify-db-icloud-import` runs 220 on the live item chain, then 221 on top (with the notification chain).
+`verify-db-icloud-import-notices` runs 221 on its own setup. Both are steps in `pr-check.yml`. `verify-icloud-import`
+and `verify-notifications` run in every PR's verify job.
+
+## §11 To confirm live, or still to decide
+
+- How iCloud marks shared calendars and their privileges: the props `importList` reads for `shared`, `read_only` and `shared_by`.
+- Whether every iPhone edit stamps `LAST-MODIFIED`. D3 depends on it. Without a stamp, the change counts as now.
+- How iCloud shows a move between calendars: a delete plus a new object with the same UID, or something else.
+- Changing a series' time together with its exceptions. "All days" time edits are refused for now (IT022).
+- Whether an EXDATE on a day that also has an override VEVENT hides that day on the iPhone.
+- The 150 s function limit with read-back (25 s), import (30 s) and sends (20 s) in one run, plus the first import's slices.
+- **For the lead:**
+  - The area calendars (D4) count towards the 10 picked calendars.
+  - D8's hiding is a view filter, while the brief, `phone-gateway` and `push-send` still include hidden items (NEVER_HIDES).
+  - Whether a calendar's new category should also re-categorise items already brought in.

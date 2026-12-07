@@ -136,7 +136,8 @@ grant execute on function public.notification_default_channel(text) to authentic
 -- A stored app rule (220's icloud_import_series.rule, P2's ImportRule: the schedule_blocks repeat columns —
 -- repeat_kind, days_of_week, repeat_interval, repeat_unit, effective_from, repeat_until, repeat_count) in the words of
 -- icloudImportRules.ts's importRuleInWords: recurrence.ts's repeatSummary ("Every week on Mon and Wed", "Every 2 months on
--- the 14th"), a whole number of years as "Every year on 14.03", then the end ("· 10 times", "· until 31.12.2026"). A
+-- the 14th", a yearly one as "Every 12 months on the 14th", as the app says its own repeats — never a DD.MM day), then
+-- the end ("· 10 times", "· until 31.12.2026"). A
 -- hand-mirrored copy: verify-notifications checks importRuleInWords (or, before it is in the tree, repeatSummary) gives
 -- the words the database scenarios expect from this one. Only allow-listed values reach the text.
 create or replace function public.icloud_import_rule_words(p_rule jsonb)
@@ -213,11 +214,6 @@ begin
     v_words := case when v_n = 0 then 'No date picked' else 'On ' || v_n || ' picked ' || case when v_n = 1 then 'date' else 'dates' end end;
   elsif v_unit = 'day' then
     v_words := case when v_every = 1 then 'Every day' else 'Every ' || v_every || ' days' end;
-  elsif v_unit = 'month' and (p_rule ->> 'repeat_interval') ~ '^[1-9][0-9]*$' and (p_rule ->> 'repeat_interval')::numeric % 12 = 0
-        and v_from ~ '^\d{4}-\d{2}-\d{2}$' then
-    -- A whole number of years: "Every year on 14.03", "Every 2 years on 14.03".
-    v_words := case when (p_rule ->> 'repeat_interval') = '12' then 'Every year' else 'Every ' || ((p_rule ->> 'repeat_interval')::numeric / 12)::integer || ' years' end
-            || ' on ' || substr(v_from, 9, 2) || '.' || substr(v_from, 6, 2);
   elsif v_unit = 'month' then
     v_words := case when v_every = 1 then 'Every month' else 'Every ' || v_every || ' months' end || v_month;
   else

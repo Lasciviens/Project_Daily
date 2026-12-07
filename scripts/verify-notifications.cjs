@@ -339,7 +339,7 @@ check('the row asks (owner, 07.12.2026: "comes to notifications. I accept or dec
 check('push-send hands a claimed notice\'s link kind to the words and the address',
   /link_kind: typeof r\.link_kind === 'string' \? r\.link_kind : null/.test(pushSend), true)
 // The rule in words is SQL's (221's icloud_import_rule_words, a hand-mirrored copy of icloudImportRules.ts's
-// importRuleInWords: repeatSummary, whole years, the end): the database scenarios expect these words from it, so the
+// importRuleInWords: repeatSummary — a yearly one in months, as the app's own repeats — and the end): the database scenarios expect these words from it, so the
 // TypeScript must give the same ones. Before Part P2's module is in the tree, repeatSummary is checked on the cases it
 // covers alone.
 const R = require('../src/features/daily/recurrence.ts')
@@ -359,8 +359,8 @@ const WORDS = [
   [{ repeat_kind: 'interval', repeat_interval: 2, repeat_unit: 'week' }, 'Every 2 weeks, no day picked'],
 ]
 const WORDS_P2 = [
-  [{ repeat_kind: 'interval', repeat_interval: 12, repeat_unit: 'month', effective_from: '2026-03-01' }, 'Every year on 01.03'],
-  [{ repeat_kind: 'interval', repeat_interval: 24, repeat_unit: 'month', effective_from: '2026-03-14' }, 'Every 2 years on 14.03'],
+  [{ repeat_kind: 'interval', repeat_interval: 12, repeat_unit: 'month', effective_from: '2026-03-01' }, 'Every 12 months on the 1st'],
+  [{ repeat_kind: 'interval', repeat_interval: 24, repeat_unit: 'month', effective_from: '2026-03-14' }, 'Every 24 months on the 14th'],
   [{ days_of_week: [1], repeat_count: 10 }, 'Every week on Mon · 10 times'], [{ days_of_week: [1], repeat_count: 1 }, 'Every week on Mon · 1 time'],
   [{ repeat_kind: 'interval', repeat_interval: 3, repeat_unit: 'day', repeat_until: '2026-12-31' }, 'Every 3 days · until 31.12.2026'],
 ]
