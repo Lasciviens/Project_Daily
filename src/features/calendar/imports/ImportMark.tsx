@@ -2,11 +2,13 @@
 // Apple's logo, its calendar's colour, and "Shared" when its calendar is shared (D10). One component for every place
 // the item shows: the Day plan, Upcoming, Work, the task rows and the item screen. Its name and the calendar are its
 // tooltip and accessible name; nothing in it is an address (the marks never carry one).
+import { ChevronDown } from 'lucide-react'
 import { MarkIcon } from '../../../shared/components/plan-modal/FieldMark'
+import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { cx, Truncate } from '../../../shared/ui'
 import { importMarkOf, importMarkWords, type ItemRefs } from '../../items/itemRules'
-import type { ImportMark } from './importCardRules'
-import { useImportMarks } from './useImportMarks'
+import type { ImportFilter, ImportMark } from './importCardRules'
+import { useImportFilter, useImportMarks } from './useImportMarks'
 
 /** The calendar's colour as a dot (the marks' colour is checked as #RRGGBB where it enters — importCardRules). */
 export function CalendarDot({ color, className }: { color: string | null; className?: string }) {
@@ -32,4 +34,32 @@ export function ItemImportMark({ refs, named, className }: { refs: ItemRefs; nam
   const lookup = useImportMarks()
   const mark = importMarkOf(lookup, refs)
   return mark ? <ImportBadge mark={mark} named={named} className={className} /> : null
+}
+
+/**
+ * The Day plan's and the month's filter (D10, owner: "something that can be filtered"): which iPhone calendars show —
+ * all, not the shared ones, only the shared ones, one calendar, or none. One compact dropdown (THEME §8's FieldSelect),
+ * one choice per device shared by both places; nothing when no picked calendar has items. A view rule (useImportView):
+ * the app's own items always show and no read changes.
+ */
+export function ImportFilterPicker({ className }: { className?: string }) {
+  const { filter, set, choices } = useImportFilter()
+  if (choices.length <= 2) return null
+  const shown = choices.find(c => c.value === filter) ?? choices[0]
+  const options: FieldChoice<ImportFilter>[] = choices.map(c => ({
+    value: c.value, label: c.label, hint: c.hint,
+    icon: c.value.startsWith('cal:') ? <CalendarDot color={c.color ?? null} className="mx-1" /> : undefined,
+  }))
+  return (
+    <FieldSelect label="iPhone calendars" value={filter} options={options} onChange={set} spoken={shown.label}
+      buttonClassName={cx('btn-ghost btn-sm min-w-0 max-w-[11rem] gap-1 !px-2 data-[open]:bg-surface-hover', filter !== 'all' ? 'text-fg' : 'text-fg-muted', className)}>
+      {() => (
+        <>
+          <span aria-hidden className="inline-flex h-3.5 w-3.5 shrink-0"><MarkIcon goes="apple" /></span>
+          <Truncate className="min-w-0">{shown.short}</Truncate>
+          <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
+        </>
+      )}
+    </FieldSelect>
+  )
 }

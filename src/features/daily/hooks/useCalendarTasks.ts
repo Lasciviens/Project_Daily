@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { calendarTaskCounts, onTasksLine, spanLastDays, timedEntriesByDay } from '../monthLines'
-import { hiddenByImport } from '../../items/itemRules'
-import { useImportMarks } from '../../calendar/imports/useImportMarks'
+import { useImportView } from '../../calendar/imports/useImportMarks'
 import type { Task } from '../../todo/types'
 import { useRepeatDays, useTimeBlocksRange } from './useSchedule'
 
@@ -18,17 +17,17 @@ export function useCalendarTasks(from: string, to: string, tasks: readonly Task[
   const slots = useTimeBlocksRange(from, to, { enabled })
   const repeats = useRepeatDays(tasks ?? [], { withoutTraining })
   const today = todayStr()
-  // D8: an unticked iPhone calendar's items count nowhere — a view rule over the reads (NEVER_HIDES).
-  const { markOf, markOfTask } = useImportMarks({ enabled })
+  // D8 and the iPhone filter (D10): an unticked calendar's items, and those the filter leaves out, count nowhere — a
+  // view rule over the reads (NEVER_HIDES).
+  const hidden = useImportView()
   const timed = useMemo(() => {
-    const marks = { markOf, markOfTask }
-    const shown = (taskId: string, ref: { blockId?: string | null; scheduleBlockId?: string | null } = {}) => !hiddenByImport(marks, { taskId, ...ref })
+    const shown = (taskId: string, ref: { blockId?: string | null; scheduleBlockId?: string | null } = {}) => !hidden({ taskId, ...ref })
     return timedEntriesByDay(
       (tasks ?? []).filter(t => onTasksLine(t, withoutTraining) && shown(t.id, { scheduleBlockId: t.schedule_block_id })),
       (slots.data ?? []).filter(s => !s.task || (onTasksLine(s.task, withoutTraining) && shown(s.task.id, { blockId: s.id }))),
       repeats.timedPlans,
     )
-  }, [tasks, slots.data, repeats.timedPlans, withoutTraining, markOf, markOfTask])
+  }, [tasks, slots.data, repeats.timedPlans, withoutTraining, hidden])
   // A span still on (D9) counts as open on each day it covers.
   const lastDays = useMemo(() => spanLastDays(slots.data ?? []), [slots.data])
   const countsOn = useCallback((day: string) => {

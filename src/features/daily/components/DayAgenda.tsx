@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
-import { useImportMarks } from '../../calendar/imports/useImportMarks'
-import { hiddenByImport, spanLastDay, type ItemRefs } from '../../items/itemRules'
+import { useImportView } from '../../calendar/imports/useImportMarks'
+import { ImportFilterPicker } from '../../calendar/imports/ImportMark'
+import { spanLastDay } from '../../items/itemRules'
 import { useDayTasks, useTasksByIds, useTasksByWeek } from '../../todo/hooks/useTodos'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { useDayPlanContext } from '../../training/hooks/usePlanContext'
@@ -12,7 +13,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { useNewIds } from '../../../shared/hooks/useNewIds'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { isOpenTask } from '../../todo/taskRules'
+import { countTasks, isOpenTask } from '../../todo/taskRules'
 import { Button, KeepRoom, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -65,9 +66,9 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const { data: prevBlocks = [], isLoading: prevLoading, isError: prevError, refetch: refetchPrev } = useTimeBlocks(prevDay)
   // iPhone events over several days that started before this day and cover it (220, D9): a read that only adds rows.
   const { data: spans = [], isLoading: spansLoading, isError: spansError } = useSpanBlocks(day)
-  // D8: an unticked iPhone calendar's items are left out of the view (the marks; the reads stay as they are).
-  const { markOf, markOfTask } = useImportMarks()
-  const hidden = useMemo(() => (ref: ItemRefs) => hiddenByImport({ markOf, markOfTask }, ref), [markOf, markOfTask])
+  // D8 and the iPhone filter (D10): an unticked calendar's items, and those the filter leaves out, are left out of the
+  // view — rows and counts (the marks; the reads stay as they are: NEVER_HIDES).
+  const hidden = useImportView()
   // The two extras' reads (open wishes, this week's undated tasks) start with the day's. They are bands of their
   // own, never part of the list's order: the list doesn't wait for them, and each keeps its room while it loads
   // where it showed last time (THEME.md §5).
@@ -119,8 +120,12 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
   // A repeat's day that is a task already counts with the tasks, never twice.
   // A past day's open tasks that today carries count on today, not here (their rows stay, "On today").
-  const counts = dayRowCounts(list.counts, repeatsToDoOn(templates, day, today, repeatDayKeys(withRepeatDays)),
-    list.open.filter(t => carriedToToday(t, day, today, spanLast.get(t.id))).length)
+  const shownTasks = (ts: typeof list.open) => ts.filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
+  const shownOpen = shownTasks(list.open)
+  const shownDay = [...shownOpen, ...shownTasks(list.done), ...shownTasks(list.cancelled)]
+  const dayCounts = shownDay.length === dayList.length ? list.counts : countTasks(shownDay, day, today)
+  const counts = dayRowCounts(dayCounts, repeatsToDoOn(templates, day, today, repeatDayKeys(withRepeatDays)),
+    shownOpen.filter(t => carriedToToday(t, day, today, spanLast.get(t.id))).length)
   // Repeat days that passed with no tick: on their day, never carried over
   // (yesterday's tail past midnight is yesterday's day, not one of today's).
   const missed = [...rows.timed, ...rows.anytime].filter(r => r.kind === 'repeat' && r.state === 'missed' && !r.spillover).length
@@ -226,7 +231,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
             </Truncate>
           ))}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+          <ImportFilterPicker />
           {addButton && <Button variant="primary" size="sm" icon={<Plus />} onClick={() => openAdd()}>Add</Button>}
         </div>
       </div>

@@ -20,6 +20,8 @@ const SHOP_HANDOVER_TICKS_KEY = 'lasci.shop.handover'
 const SHOP_OWNED_VIEW_KEY = 'lasci.shop.ownedView'
 // The same for Personal → Month's hidden kinds (useMonthKinds' MONTH_KINDS_KEY).
 const MONTH_HIDDEN_KEY = 'lasci.daily.monthHidden'
+// …and the Day plan's and the month's iPhone calendar filter (importCardRules' IMPORT_FILTER_KEY: it names a calendar).
+const IPHONE_FILTER_KEY = 'lasci.daily.iphoneFilter'
 
 const PUSH_LOOKUP_MS = 3000
 
@@ -83,6 +85,7 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(SHOP_OWNED_VIEW_KEY) } catch { /* */ }
   // Personal → Month: which kinds of lines under the dates are hidden.
   try { localStorage.removeItem(MONTH_HIDDEN_KEY) } catch { /* */ }
+  try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
   // Games: the IGDB review list (this account's games) and the daily auto-sync marks.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
   try {

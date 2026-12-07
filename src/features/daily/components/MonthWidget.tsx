@@ -13,6 +13,7 @@ import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { useMonthKinds } from '../hooks/useMonthKinds'
+import { ImportFilterPicker } from '../../calendar/imports/ImportMark'
 import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
   MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayCounts, dayTexts, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
@@ -138,7 +139,10 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
       </div>
       </div>
 
-      <KindPicker hidden={hidden} onToggle={toggle} />
+      <div className="mb-1 flex min-w-0 items-start justify-between gap-2">
+        <KindPicker hidden={hidden} onToggle={toggle} />
+        <ImportFilterPicker className="-mr-2 -mt-0.5" />
+      </div>
 
       <div ref={gridRef}>
         <div className="mb-1 grid grid-cols-7">
@@ -200,7 +204,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
 /** One checkbox per kind, the box in the kind's tint: the key to the dots and lines below. */
 function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onToggle: (k: MonthKind) => void }) {
   return (
-    <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-0 sm:gap-x-4">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0 sm:gap-x-4">
       {MONTH_KINDS.map(k => (
         <Checkbox key={k} checked={!hidden.includes(k)} onChange={() => onToggle(k)} label={MONTH_KIND[k].label} tip={MONTH_KIND[k].tip} tint={MONTH_KIND[k].tint} />
       ))}
