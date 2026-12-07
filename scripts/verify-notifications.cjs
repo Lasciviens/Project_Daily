@@ -319,6 +319,10 @@ check('the import let something go (221): words from the fixed reason code (the 
     K.NOTICE_KINDS.find(k => k.kind === 'icloud_import_changed')?.defaultChannel, /\bicloud_import_changed: <CalendarX2 \/>/.test(list)],
   ['Home is gone from your iPhone', 'Its items stay in the app, hidden', 'Repeat changed on the iPhone: Gym', 'The app can’t follow it · kept as it was',
     'Home is gone from your iPhone', '/settings?tab=subscriptions', 'in_app', true])
+check('the app deleted iPhone events today (221, guardian review 07.12.2026): unlinked, from its reason code or the missing link, once a day',
+  [K.noticeTitle(f('icloud_import_changed', { extra: 'app_deletes' }), today), K.noticeDetail(f('icloud_import_changed', { extra: 'app_deletes' })),
+    K.noticeTitle(f('icloud_import_changed', {}), today), K.noticeRoute(f('icloud_import_changed', {}))],
+  ['The app deleted iPhone events today', 'Said once a day · Activity lists each one', 'The app deleted iPhone events today', '/settings?tab=subscriptions'])
 check('a name from iCloud reaches a push cut to printable text (bidi, control and line breaks out)', K.noticePushSubject('Gym\u202E\n\u0007 2'), 'Gym 2')
 check('the two kinds: Now by default, in the Calendar group with their icons; the two link kinds show; an unknown one is left out',
   [['icloud_series_new', 'icloud_held'].map(k => [K.NOTICE_KINDS.find(x => x.kind === k)?.defaultChannel, K.NOTICE_KINDS.find(x => x.kind === k)?.group]),

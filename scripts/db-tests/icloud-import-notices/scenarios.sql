@@ -167,10 +167,19 @@ select public.t_ok(public.notify_icloud_import_changed('00000000-0000-0000-0000-
   and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', '70000000-0000-0000-0000-000000000003', null) is null
   and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'rule_unsupported', '70000000-0000-0000-0000-000000000001', '71000000-0000-0000-0000-000000000011') is null
   and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'evil', '70000000-0000-0000-0000-000000000002', null)$$) = '22023'
-  and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', null, '71000000-0000-0000-0000-000000000011')$$) = '22023',
+  and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', null, '71000000-0000-0000-0000-000000000011')$$) = '22023'
+,
   'let go: one per thing and day, only the account''s own calendar or series (and the series'' own calendar), an allow-listed reason, the right id for it');
+select public.t_ok(public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'app_deletes', null, null) is not null,
+  'the app''s deletes (guardian review, 07.12.2026): the first of the Oslo day makes a notice');
+select public.t_ok(public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'app_deletes', null, null) is null
+  and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'app_deletes', '70000000-0000-0000-0000-000000000002', null)$$) = '22023',
+  '…one a day, and never with an id');
+select public.t_ok((select link_kind is null and link_id is null and public.notification_extra(user_id, kind, link_id, dedupe_key) = 'app_deletes'
+         from public.notifications where dedupe_key like 'icloud_import_changed:app_deletes:account:%'),
+  '…unlinked, its reason code as the extra');
 select public.t_ok((select array_agg(link_kind || '/' || public.notification_extra(user_id, kind, link_id, dedupe_key) || '/' || public.notification_default_channel(kind) order by link_kind)
-                      from public.notifications where kind = 'icloud_import_changed')
+                      from public.notifications where kind = 'icloud_import_changed' and link_kind is not null)
   = array['icloud_import_calendar/calendar_gone/in_app', 'icloud_import_series/rule_unsupported/in_app'],
   'the reason code is the extra (the registry builds the words); In app by default');
 select public.t_ok(not has_function_privilege('authenticated', 'public.notify_icloud_import_changed(uuid, text, uuid, uuid, timestamptz)', 'execute'),

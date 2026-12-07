@@ -25,10 +25,12 @@ export function useImportMarks(opts: { enabled?: boolean } = {}) {
   }
 }
 
+// `dropped` covers an edit (the iPhone's version comes back) and an Undo not put back (the item stays in the app only);
+// an Undo of an invited event waiting to be put back is found by the confirm (220), so it never reads `not_needed`.
 const CONFIRM_TEXT: Record<ConfirmAnswer, string> = {
   confirmed: 'Sending · iCloud tells the invitees',
-  dropped: 'Not sent · the iPhone’s version comes back',
-  not_needed: 'No invitees to tell · sending',
+  dropped: 'Not sent · nothing changes on the iPhone',
+  not_needed: 'No invitees on this event · nothing to confirm',
   nothing: 'Nothing waits to be sent',
 }
 

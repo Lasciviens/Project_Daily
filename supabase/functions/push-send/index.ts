@@ -372,7 +372,7 @@ export interface NoticeFacts {
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
-   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported). */
+   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes). */
   extra?: string | null
   /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
   subject_tmdb?: number | null
@@ -398,8 +398,9 @@ export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet
 /** A count the server put in the extra (221: waiting repeats, held deletes); null when it is not one. */
 const noticeCount = (extra: string | null | undefined): number | null => (extra && /^\d{1,6}$/.test(extra) ? Number(extra) : null)
 /** Why the import let something go (221's reason code in the extra; else what the link names). */
-const noticeChange = (n: Pick<NoticeFacts, 'extra' | 'link_kind'>): 'calendar_gone' | 'rule_unsupported' =>
-  n.extra === 'calendar_gone' || n.extra === 'rule_unsupported' ? n.extra : n.link_kind === 'icloud_import_calendar' ? 'calendar_gone' : 'rule_unsupported'
+const noticeChange = (n: Pick<NoticeFacts, 'extra' | 'link_kind'>): 'calendar_gone' | 'rule_unsupported' | 'app_deletes' =>
+  n.extra === 'calendar_gone' || n.extra === 'rule_unsupported' || n.extra === 'app_deletes' ? n.extra
+    : n.link_kind === 'icloud_import_calendar' ? 'calendar_gone' : n.link_kind === 'icloud_import_series' ? 'rule_unsupported' : 'app_deletes'
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -474,10 +475,13 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
       return `Held back: ${count ?? 'many'} delete${count === 1 ? '' : 's'} to Apple Calendar`
     }
     // 221: the import let something go — the reason is a fixed code (the link kind says the same when it is missing).
-    case 'icloud_import_changed':
-      return noticeChange(n) === 'calendar_gone'
+    case 'icloud_import_changed': {
+      const why = noticeChange(n)
+      if (why === 'app_deletes') return 'The app deleted iPhone events today'
+      return why === 'calendar_gone'
         ? `${n.subject ?? 'An iPhone calendar'} is gone from your iPhone`
         : `Repeat changed on the iPhone: ${n.subject ?? 'an iPhone event'}`
+    }
     default: return 'Notification'
   }
 }
@@ -508,8 +512,11 @@ export function noticeDetail(n: NoticeFacts): string {
     // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
     case 'icloud_held':
       return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
-    case 'icloud_import_changed':
-      return noticeChange(n) === 'calendar_gone' ? 'Its items stay in the app, hidden' : 'The app can’t follow it · kept as it was'
+    case 'icloud_import_changed': {
+      const why = noticeChange(n)
+      if (why === 'app_deletes') return 'Said once a day · Activity lists each one'
+      return why === 'calendar_gone' ? 'Its items stay in the app, hidden' : 'The app can’t follow it · kept as it was'
+    }
     default: break
   }
   if (n.subject) return n.subject

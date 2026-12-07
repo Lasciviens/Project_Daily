@@ -60,8 +60,8 @@ const fail = msg => { console.error(`verify-db-icloud-import-notices: ${msg}`); 
     if (!new RegExp(`when '${k}'\\s+then 'push_now'`).test(sql)) problems.push(`${k} is not Now by default`)
   }
   if (!/when 'icloud_import_changed'\s+then 'in_app'/.test(sql)) problems.push('icloud_import_changed is not In app by default')
-  if (!/when 'icloud_import_changed'\s+then link_kind in \('icloud_import_calendar', 'icloud_import_series'\) and service is null and due_on is null/.test(sql)) {
-    problems.push('icloud_import_changed\'s shape is not a calendar or a series')
+  if (!/when 'icloud_import_changed' then \(link_kind in \('icloud_import_calendar', 'icloud_import_series'\)\s+or \(link_kind is null and link_id is null and dedupe_key like 'icloud_import_changed:app_deletes:%'\)\)\s+and service is null and due_on is null/.test(sql)) {
+    problems.push('icloud_import_changed\'s shape is not a calendar, a series, or the unlinked app_deletes')
   }
   if (!/when 'icloud_series_new'\s+then link_kind in \('icloud_import_series', 'icloud_import_calendar'\) and service is null and due_on is null/.test(sql)
     || !/when 'icloud_held'\s+then \(link_kind is null or link_kind = 'icloud_import_calendar'\) and service is null and due_on is null/.test(sql)) {

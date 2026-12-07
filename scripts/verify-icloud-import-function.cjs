@@ -57,7 +57,7 @@ const js = transform(src.slice(IMPORT_LINE.length).replace(/^export /gm, ''), { 
 let handler = null
 const Deno = { env: { get: (k) => ENV[k] }, serve: (h) => { handler = h } }
 const F = new Function('Deno', 'createClient', `${js}
-  return { importAccount, IMPORT_GUARD, IMPORT_HELD, IMPORT_WAITING_FOR_SEND, IMPORT_GONE, IMPORT_PICK_SIGN_IN_TEXT, IMPORT_SEND_SIGN_IN_TEXT, GUARD_REFUSALS }`)(
+  return { importAccount, importStartDay, IMPORT_GUARD, IMPORT_HELD, IMPORT_WAITING_FOR_SEND, IMPORT_GONE, IMPORT_PICK_SIGN_IN_TEXT, IMPORT_SEND_SIGN_IN_TEXT, GUARD_REFUSALS }`)(
   Deno, require('@supabase/supabase-js').createClient)
 
 // ── A mock iCloud: calendars in a home, objects with versions, a change log for sync tokens ──────────────────
@@ -136,6 +136,7 @@ class ICloud {
       return { status: 207, body: this.multistatus(rs) }
     }
     const o = cal.objects.get(file)
+    if (method === 'GET' && this.onGet) { const f = this.onGet; this.onGet = null; f() }
     if (method === 'GET') return o ? { status: 200, body: o.ics, headers: { etag: o.etag } } : { status: 404, body: '' }
     if (method === 'PUT') {
       if (this.failPut) { const s = this.failPut; this.failPut = null; return { status: s, body: '' } }
@@ -339,6 +340,7 @@ function freshWorld() {
   const family = CLOUD.calendar('family', { name: 'Family', shared: true, write: false, sharedBy: 'Kari Nordmann' })
   const friends = CLOUD.calendar('friends', { name: 'Friends', shared: true, write: true, sharedBy: 'Per Nordmann' })
   const personal = CLOUD.calendar('lasci-personal', { name: 'Lasci · Personal' })
+  CLOUD.calendar('holidays', { name: 'Holidays', write: false })
   CLOUD.calendar('reminders', { name: 'Reminders', comps: ['VTODO'] })
   return { home, work, family, friends, personal }
 }
@@ -349,11 +351,12 @@ async function main() {
   let W = freshWorld()
   let r = await call({ action: 'importList' })
   const listed = r.body.calendars ?? []
-  eq([r.status, listed.map(c => c.name).sort()], [200, ['Family', 'Friends', 'Home', 'Lasci · Personal', 'Work']],
+  eq([r.status, listed.map(c => c.name).sort()], [200, ['Family', 'Friends', 'Holidays', 'Home', 'Lasci · Personal', 'Work']],
     'every event calendar of the home (not the inbox, not a tasks-only list)')
   const by = (n) => listed.find(c => c.name === n)
   eq([by('Family').shared, by('Family').readOnly, by('Family').sharedBy, by('Friends').shared, by('Friends').readOnly, by('Home').shared, by('Home').readOnly],
     [true, true, 'Kari Nordmann', true, false, false, false], 'D10 — a share is marked Shared, read-only without a write privilege, with who shared it')
+  eq([by('Holidays').shared, by('Holidays').readOnly], [false, true], 'any calendar the account can\'t write is read-only, a share or not (guardian, 07.12.2026)')
   eq([by('Home').picked, by('Home').category, by('Lasci · Personal').area, by('Lasci · Personal').category, r.body.max, r.body.held],
     [false, 'other', 'personal', 'daily', 10, { out: 0 }], 'new calendars are un-picked, Other; the app\'s area calendar comes with its area and category (D4, D6)')
   eq(NO_ADDRESS(r.body), true, 'the answer holds no address, file name, token or version')
@@ -496,6 +499,21 @@ async function main() {
   const attendees = (s) => s.replace(/\r?\n[ \t]/g, '').split(/\r?\n/).filter(l => /^(ATTENDEE|ORGANIZER)/.test(l))
   eq([!!put, /SUMMARY:Dinner at eight/.test(put?.body ?? ''), attendees(put?.body ?? ''), outboxRow(q.id)], [true, true, attendees(golden('invitees.ics')), undefined],
     'with the Send for exactly this change it is written — every ATTENDEE and the ORGANIZER kept byte for byte')
+  // A second change merges into the row after the drain read it, between its read and its write (guardian, 07.12.2026).
+  dtask.title = 'Dinner at nine'; dslot.title = 'Dinner at nine'
+  q = queue('slot', dslot.id, ['title'])
+  outboxRow(q.id).invitees_ok_at = outboxRow(q.id).requested_at
+  const merged = new Date(Date.now() + 1000).toISOString()
+  CLOUD.onGet = () => { dtask.title = 'Dinner, all of you'; dslot.title = 'Dinner, all of you'; outboxRow(q.id).requested_at = merged }
+  CLOUD.requests = []
+  await call({ action: 'drain', look: false })
+  eq([CLOUD.count('GET'), CLOUD.count('PUT'), !!outboxRow(q.id), outboxRow(q.id)?.requested_at === merged],
+    [1, 0, true, true], 'D11 race: a change merged into the row after the drain read it is never sent under the earlier Send (the row is read again before the PUT)')
+  outboxRow(q.id).invitees_ok_at = merged; outboxRow(q.id).next_try_at = ISO_NOW()
+  CLOUD.requests = []
+  await call({ action: 'drain', look: false })
+  eq([CLOUD.count('PUT'), /SUMMARY:Dinner\\, all of you/.test(CLOUD.requests.find(x => x.method === 'PUT')?.body ?? ''), outboxRow(q.id)], [1, true, undefined],
+    '…its own Send sends it')
 
   console.log('\n== A shared read-only calendar is never written ==')
   const parents = eventOf('4B5C6D7E-8F90-4A1B-2C3D-4E5F60718293')
@@ -572,6 +590,13 @@ async function main() {
   eq([put?.url, /RECURRENCE-ID;TZID=Europe\/Oslo:20261209T170000\r\nDTSTART;TZID=Europe\/Oslo:20261209T183000/.test(put?.body ?? ''), /RRULE:FREQ=WEEKLY;BYDAY=MO,WE/.test(put?.body ?? ''),
     rows(STORE, 'icloud_import_days').map(d => [d.recurrence_id, d.slot_id === day.id])], [`${W.home}gym.ics`, true, true, [['2026-12-09', true]]],
     '"This day": a new override VEVENT for the day (the series kept), noted in icloud_import_days')
+  const forged = { ...day, id: newId(), date: '2026-12-10', occurrence_date: '2026-12-10', start_time: '09:00:00' }
+  rows(STORE, 'time_blocks').push(forged)
+  q = queue('slot', forged.id, ['time'])
+  CLOUD.requests = []
+  await call({ action: 'drain', look: false })
+  eq([CLOUD.count('PUT'), outboxRow(q.id), rows(STORE, 'icloud_import_days').some(d => d.recurrence_id === '2026-12-10')], [0, undefined, false],
+    'a slot naming a day the series\' rule doesn\'t have (a Thursday of a Mon/Wed repeat; browser-writable columns) never becomes an override')
   plan.except_dates = [...plan.except_dates, '2026-12-28', '2026-12-09']
   q = queue('plan', plan.id, ['except'])
   CLOUD.requests = []
@@ -609,6 +634,8 @@ async function main() {
     [20, true, 2, true], '20 DELETEs (each with If-Match) in the hour; the 21st and 22nd held with their reason')
   eq([heldNotice.length >= 1, heldNotice.slice(-1)[0]?.args.p_calendar, heldNotice.slice(-1)[0]?.args.p_count], [true, null, 2], '…and the owner is told (notify_icloud_held, the app\'s side)')
   eq(deleted.filter(e => e.state === 'deleted' && e.deleted_by === 'app' && !!e.last_ics).length, 20, 'each sent delete is noted (deleted by the app, its object kept 30 days for Undo)')
+  eq(STORE.calls.slice(before).filter(c => c.name === 'notify_icloud_import_changed' && c.args.p_change === 'app_deletes' && c.args.p_calendar === null).length, 20,
+    'every sent delete asks for the day\'s "the app deleted iPhone events" notice (221 keeps one per Oslo day)')
   CLOUD.requests = []
   await call({ action: 'drain', look: false })
   eq(CLOUD.count('DELETE'), 0, 'a held delete never goes by itself')
@@ -622,6 +649,14 @@ async function main() {
   eq([CLOUD.count('DELETE'), rows(STORE, 'icloud_outbox').filter(o => o.import_fields?.includes('delete')).length], [2, 0], '…then they go past the hour\'s 20')
 
   console.log('\n== Undo: put back only where nothing is (If-None-Match: *) ==')
+  const other = deleted[1]
+  const keptIcs = other.last_ics
+  other.last_ics = keptIcs.replace(/UID:D01-0000-4000-8000-000000000000/, 'UID:SOMEONE-ELSE')
+  q = queue('slot', other.entity_id, ['restore'])
+  CLOUD.requests = []
+  await call({ action: 'drain', look: false })
+  eq([CLOUD.count('PUT'), outboxRow(q.id)?.last_error, other.state], [0, F.IMPORT_GUARD, 'deleted'], 'Undo puts back only an object of the event\'s own UID (the last guard)')
+  store_remove_queue(q.id); other.last_ics = keptIcs
   const undone = deleted[0]
   q = queue('slot', undone.entity_id, ['restore'])
   CLOUD.requests = []
@@ -677,6 +712,18 @@ async function main() {
   CLOUD.forget = false
   eq([ops('deleted').length === ops('deleted').filter((c, i) => i < ops('deleted').length).length, ops().slice(before).some(c => c.args.op === 'deleted'), calRow('Home').sync_token !== null],
     [true, false, true], 'a token error never infers a deletion: the first import runs again and takes a new token')
+
+  console.log('\n== A hostile object in a picked calendar ==')
+  const huge = fs.readFileSync(path.join(DIR, 'hostile', 'many-vevents.ics'), 'utf8')
+  let t0 = Date.now()
+  const startOfHuge = [F.importStartDay(huge), F.importStartDay('BEGIN:VEVENT\r\n'.repeat(70_000)), F.importStartDay(`BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261224\r\n${'X'.repeat(300_000)}`)]
+  eq([startOfHuge, Date.now() - t0 < 200], [[null, null, '20261224'], true], 'the start day of a skipped object is read linearly from its capped head (1 MB in well under 200 ms)')
+  CLOUD.put(W.home, 'huge.ics', huge)
+  const skippedBefore = calRow('Home').skipped['too-big'] ?? 0
+  t0 = Date.now()
+  await call({ action: 'drain', look: true })
+  eq([Date.now() - t0 < 2_000, (calRow('Home').skipped['too-big'] ?? 0) - skippedBefore], [true, 1],
+    '23,000 BEGIN:VEVENT lines (322 KB): skipped as too big and counted, the run is not held up')
 
   console.log('\n== The timer ==')
   r = await cron()

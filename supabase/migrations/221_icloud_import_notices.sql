@@ -15,7 +15,10 @@
 --    · icloud_import_changed  The import let something go, by a fixed reason code in the dedupe key: calendar_gone (a
 --                         picked calendar is gone from the iPhone: its items stay in the app, hidden; linked to the
 --                         calendar) or rule_unsupported (an accepted repeat's rule changed on the iPhone into one the app
---                         can't follow: the repeat stays as it was; linked to the series). Default In app.
+--                         can't follow: the repeat stays as it was; linked to the series), or app_deletes (the app
+--                         deleted an iPhone event today — the first of each Oslo day says so, linked to nothing, so a
+--                         stolen session deleting under the hour's 20 and the day's 60 is never silent; guardian review,
+--                         07.12.2026). Default In app.
 -- 2. The series notices are made by the database, never by a caller: an insert into icloud_import_series in `asked` or
 --    `unsupported` makes one (a trigger; the import's code calls no producer for them). An answer (Accept or Decline,
 --    from the notice, the sheet or Settings) archives the series' notice and, once none of its calendar waits, the
@@ -83,7 +86,9 @@ alter table public.notifications add constraint notifications_shape check (coale
   when 'streaming_arrival'    then link_kind = 'media_title_event' and service is null and due_on is null
   when 'icloud_series_new'    then link_kind in ('icloud_import_series', 'icloud_import_calendar') and service is null and due_on is null
   when 'icloud_held'          then (link_kind is null or link_kind = 'icloud_import_calendar') and service is null and due_on is null
-  when 'icloud_import_changed' then link_kind in ('icloud_import_calendar', 'icloud_import_series') and service is null and due_on is null
+  when 'icloud_import_changed' then (link_kind in ('icloud_import_calendar', 'icloud_import_series')
+                                     or (link_kind is null and link_id is null and dedupe_key like 'icloud_import_changed:app_deletes:%'))
+                                    and service is null and due_on is null
   else false end, false));
 
 alter table public.notification_prefs drop constraint if exists notification_prefs_kind_check;
@@ -336,7 +341,7 @@ as $$
       select e.provider from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
     when 'icloud_series_new' then public.icloud_import_notice_extra(p_user, p_link_id, p_dedupe)
     when 'icloud_import_changed' then (
-      select case when split_part(p_dedupe, ':', 2) in ('calendar_gone', 'rule_unsupported') then split_part(p_dedupe, ':', 2) end)
+      select case when split_part(p_dedupe, ':', 2) in ('calendar_gone', 'rule_unsupported', 'app_deletes') then split_part(p_dedupe, ':', 2) end)
     when 'icloud_held' then (
       select case when split_part(p_dedupe, ':', 2) ~ '^(in|out)-[1-9][0-9]{0,4}$' then split_part(split_part(p_dedupe, ':', 2), '-', 2) end)
   end
@@ -502,8 +507,10 @@ grant execute on function public.notify_icloud_held_settle(uuid, uuid) to servic
 -- ── 6. Let go: a calendar gone, a repeat the app can't follow any more ───────
 
 -- The import let something go (P3 calls this): 'calendar_gone' names the calendar (its items stay, hidden), and
--- 'rule_unsupported' the accepted series (the repeat stays as it was). The id must be the account's own; the reason is
--- an allow-list and goes into the dedupe key with the Oslo day (one per thing and day), so the words are the registry's.
+-- 'rule_unsupported' the accepted series (the repeat stays as it was); 'app_deletes' names nothing — the app deleted an
+-- iPhone event, said once per Oslo day (P3 calls it after every delete it sends; the dedupe key keeps one). The id must
+-- be the account's own; the reason is an allow-list and goes into the dedupe key with the Oslo day (one per thing and
+-- day), so the words are the registry's.
 create or replace function public.notify_icloud_import_changed(p_user uuid, p_change text, p_calendar uuid, p_series uuid,
                                                                p_now timestamptz default now())
 returns uuid
@@ -518,6 +525,9 @@ begin
     if not exists (select 1 from public.icloud_import_calendars c where c.id = p_calendar and c.user_id = p_user) then return null; end if;
     return public.notify_row(p_user, 'icloud_import_changed', 'icloud_import_calendar', p_calendar, null, null,
       'icloud_import_changed:calendar_gone:' || p_calendar::text || ':' || v_day);
+  elsif p_change = 'app_deletes' and p_calendar is null and p_series is null then
+    return public.notify_row(p_user, 'icloud_import_changed', null, null, null, null,
+      'icloud_import_changed:app_deletes:account:' || v_day);
   elsif p_change = 'rule_unsupported' and p_series is not null then
     if not exists (select 1 from public.icloud_import_series s
                     where s.id = p_series and s.user_id = p_user and (p_calendar is null or s.calendar_id = p_calendar)) then

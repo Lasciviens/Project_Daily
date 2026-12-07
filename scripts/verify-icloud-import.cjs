@@ -380,6 +380,9 @@ console.log('\n== The hostile corpus ==')
     'fold-splits-utf8.ics': 'bad-text', 'bad-utf8.ics': 'bad-text', 'nul.ics': 'bad-text', 'lone-cr.ics': 'bad-structure', 'mixed-eol.ics': 'bad-structure',
     'vtodo.ics': 'bad-structure', 'nested-alarm.ics': 'bad-structure', 'unbalanced.ics': 'bad-structure', 'two-calendars.ics': 'bad-structure',
     'trailing.ics': 'bad-structure', 'open-quote.ics': 'bad-structure', 'mixed-uids.ics': 'mixed-uids', 'too-long.ics': 'too-long',
+    // 23,000 BEGIN:VEVENT lines and no DTSTART (guardian review, 07.12.2026): over 256 KB, refused before it is parsed;
+    // icloud-calendar's skip count reads its start day linearly (verify-icloud-import-function times it).
+    'many-vevents.ics': 'too-big',
     'rrule-secondly.ics': 'unsupported:frequency', 'rrule-count.ics': 'unsupported:count', 'rrule-long.ics': 'unsupported:not-a-rule', 'rrule-two.ics': 'unsupported:several-rules',
   }
   for (const [f, w] of Object.entries(want)) eq(skip(f), w, `${f} → ${w}`)

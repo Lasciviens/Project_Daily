@@ -126,8 +126,8 @@ begin
   values ('00000000-0000-0000-0000-000000000001', 'https://p42-caldav.icloud.com/1234567/calendars/work-2026/', 'Work', 'work', true)
   returning id into v;
   insert into public.t_keep values ('work', jsonb_build_object('id', v));
-  insert into public.icloud_import_calendars (user_id, href, name, category, picked, read_only, shared_by)
-  values ('00000000-0000-0000-0000-000000000001', 'https://p42-caldav.icloud.com/1234567/calendars/F8A1-shared/', 'Club', 'football', true, true, 'Kari Nordmann')
+  insert into public.icloud_import_calendars (user_id, href, name, category, picked, shared, read_only, shared_by)
+  values ('00000000-0000-0000-0000-000000000001', 'https://p42-caldav.icloud.com/1234567/calendars/F8A1-shared/', 'Club', 'football', true, true, true, 'Kari Nordmann')
   returning id into v;
   insert into public.t_keep values ('ro', jsonb_build_object('id', v));
   insert into public.icloud_import_calendars (user_id, href, name, category, picked, shared)
@@ -141,7 +141,7 @@ begin
 end $$;
 select t_ok((select name = 'Home' and color = '#FF2968' from public.icloud_import_calendars where id = t_id('home', 'id'))
         and (select shared and read_only and shared_by = 'Kari Nordmann' from public.icloud_import_calendars where id = t_id('ro', 'id')),
-  'I2 a calendar of the home is kept; its name loses control and direction characters, its colour is #RRGGBB; read-only is shared');
+  'I2 a calendar of the home is kept; its name loses control and direction characters, its colour is #RRGGBB; a read-only share');
 select t_ok(t_no(format($q$update public.icloud_import_calendars set held_removals = 0 where id = %L$q$, t_id('home', 'id')))
         and t_no(format($q$update public.icloud_import_calendars set first_token = 'a b' where id = %L$q$, t_id('home', 'id')))
         and (select first_token is null and held_removals is null from public.icloud_import_calendars where id = t_id('home', 'id')),
@@ -858,3 +858,61 @@ select t_ok(not exists (select 1 from public.icloud_outbox o join public.icloud_
                          where o.import_fields is null)
         and not exists (select 1 from public.icloud_outbox where import_fields is not null and area is not null),
   'I18 still: no iPhone event in the area writer''s queue');
+
+-- ═══ I19. The guardian's hardening (07.12.2026) ══
+reset role;
+set test.uid = 'none';
+-- Read-only is any calendar the account can't write — not only a share.
+do $$
+declare v uuid;
+begin
+  insert into public.icloud_import_calendars (user_id, href, name, picked, read_only)
+  values ('00000000-0000-0000-0000-000000000001', 'https://p42-caldav.icloud.com/1234567/calendars/holidays/', 'Holidays', false, true)
+  returning id into v;
+  perform t_ok((select read_only and not shared from public.icloud_import_calendars where id = v),
+    'I19 a calendar the account can''t write is read-only without being a share');
+end $$;
+-- The app's deletes: 60 an Oslo day, as well as 20 an hour.
+do $$
+declare
+  v_cal  uuid := public.t_id('home', 'id');
+  v_href text := (select href from public.icloud_import_calendars where id = public.t_id('home', 'id'));
+  v_mid  timestamptz := (((now() at time zone 'Europe/Oslo')::date)::timestamp at time zone 'Europe/Oslo');
+  i      integer;
+begin
+  for i in 1..60 loop
+    insert into public.icloud_import_events (user_id, calendar_id, href, uid, entity, entity_id, state, deleted_by, deleted_at)
+    values ('00000000-0000-0000-0000-000000000001', v_cal, v_href || 'cap-' || i || '.ics', 'CAP-' || i, 'slot', gen_random_uuid(),
+            'deleted', 'app', v_mid + interval '1 second');
+  end loop;
+  perform t_ok(public.icloud_import_delete_room('00000000-0000-0000-0000-000000000001') = 0,
+    'I19 60 app deletes since Oslo''s midnight: no room left today, whatever the hour');
+  update public.icloud_import_events set deleted_at = v_mid - interval '2 hours' where uid like 'CAP-%';
+  perform t_ok(public.icloud_import_delete_room('00000000-0000-0000-0000-000000000001') > 0,
+    'I19 …yesterday''s deletes don''t count today');
+  delete from public.icloud_import_events where uid like 'CAP-%';
+end $$;
+-- Undo of an invited event (sent delete, then Undo): the marks show it and the owner's Send reaches its restore.
+update public.icloud_import_events set state = 'deleted', deleted_by = 'app', deleted_at = now(), last_ics = 'BEGIN:VCALENDAR' where id = t_id('inv', 'eventId');
+delete from public.icloud_outbox where entity_id = t_id('inv', 'entityId');
+insert into public.icloud_outbox (user_id, entity, entity_id, area, import_fields)
+values ('00000000-0000-0000-0000-000000000001', 'slot', t_id('inv', 'entityId'), null, array['restore']);
+set role authenticated;
+reset test.uid;
+select t_ok((select confirm_needed and invitees = 3 from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
+  'I19 an invited event''s Undo waiting to be put back shows in the marks, its Send needed');
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true) = 'confirmed',
+  'I19 …and the Send reaches it (not "not needed")');
+reset role;
+set test.uid = 'none';
+select t_ok((select invitees_ok_at = requested_at from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I19 …for exactly that restore');
+update public.icloud_outbox set invitees_ok_at = null where entity_id = t_id('inv', 'entityId');
+set role authenticated;
+reset test.uid;
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false) = 'dropped', 'I19 Don''t send drops the restore');
+reset role;
+set test.uid = 'none';
+select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
+        and (select state = 'released' from public.icloud_import_events where id = t_id('inv', 'eventId')),
+  'I19 …the item stays in the app only, no longer following the deleted event');

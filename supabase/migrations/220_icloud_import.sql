@@ -134,9 +134,11 @@ create table if not exists public.icloud_import_calendars (
   constraint icloud_import_calendars_first_token_ok check (first_token is null or (char_length(first_token) <= 2048 and first_token ~ '^[\x21-\x7E]+$')),
   constraint icloud_import_calendars_skipped_ok check (jsonb_typeof(skipped) = 'object' and octet_length(skipped::text) <= 2000),
   constraint icloud_import_calendars_held_ok check (held_removals is null or held_removals between 1 and 99999),
-  constraint icloud_import_calendars_error_ok check (last_error is null or (char_length(last_error) <= 500 and last_error !~* '(https?:|icloud\.com|\.ics)')),
-  constraint icloud_import_calendars_read_only_shared check (not read_only or shared)
+  constraint icloud_import_calendars_error_ok check (last_error is null or (char_length(last_error) <= 500 and last_error !~* '(https?:|icloud\.com|\.ics)'))
 );
+-- Read-only is any calendar the account can't write (a share, or one it only subscribes to): not tied to `shared`
+-- (guardian review, 07.12.2026).
+alter table public.icloud_import_calendars drop constraint if exists icloud_import_calendars_read_only_shared;
 alter table public.icloud_import_calendars enable row level security;
 revoke all on public.icloud_import_calendars from anon, authenticated;
 grant select, insert, update, delete on public.icloud_import_calendars to service_role;
@@ -361,7 +363,6 @@ begin
   new.shared_by := nullif(left(btrim(regexp_replace(regexp_replace(coalesce(new.shared_by, ''), '[[:cntrl:]]', '', 'g'),
                                                     '[​-‏‪-‮⁠-⁩﻿]', '', 'g')), 100), '');
   new.color := case when new.color ~ '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$' then upper(left(new.color, 7)) end;
-  if new.read_only then new.shared := true; end if;
   if new.picked and (tg_op = 'INSERT' or not old.picked)
      and (select count(*) from public.icloud_import_calendars x where x.user_id = new.user_id and x.picked and x.id <> new.id) >= 10 then
     raise exception 'At most 10 iPhone calendars come into the app' using errcode = '22023';
@@ -1543,7 +1544,13 @@ as $$
                                      and b.schedule_block_id = m.entity_id))))
     from public.icloud_import_events m
     join public.icloud_import_calendars c on c.id = m.calendar_id and c.user_id = m.user_id
-   where m.user_id = (select auth.uid()) and m.state = 'linked' and (select public.is_app_user())
+   where m.user_id = (select auth.uid()) and (select public.is_app_user())
+     and (m.state = 'linked'
+          -- Undo of a deleted event, waiting to be put back: its item is in the app again, and an invited one needs its
+          -- Send (guardian review, 07.12.2026).
+          or (m.state = 'deleted' and exists (select 1 from public.icloud_outbox o
+                                               where o.user_id = m.user_id and o.entity = m.entity and o.entity_id = m.entity_id
+                                                 and o.import_fields @> array['restore'])))
    order by m.entity, m.entity_id
 $$;
 revoke all on function public.app_icloud_import_marks() from public, anon;
@@ -1576,7 +1583,8 @@ begin
    where x.user_id = v_user and x.entity = p_entity and x.entity_id = p_id and x.import_fields is not null for update;
   if not found then return 'nothing'; end if;
   select * into m from public.icloud_import_events e
-   where e.user_id = v_user and e.entity = p_entity and e.entity_id = p_id and e.state = 'linked';
+   where e.user_id = v_user and e.entity = p_entity and e.entity_id = p_id
+     and (e.state = 'linked' or (e.state = 'deleted' and o.import_fields @> array['restore']));
   if not found and p_entity = 'slot' then
     select b.schedule_block_id into v_plan from public.time_blocks b where b.id = p_id and b.user_id = v_user;
     if v_plan is null then
@@ -1592,14 +1600,22 @@ begin
     return 'confirmed';
   end if;
   delete from public.icloud_outbox where id = o.id;
-  update public.icloud_import_events set refresh = true where id = m.id;
+  -- Don't send: an edit is dropped and the event read again as the iPhone has it; an Undo that is not put back leaves the
+  -- item in the app only, no longer following the deleted event.
+  if m.state = 'deleted' then
+    update public.icloud_import_events set state = 'released' where id = m.id;
+  else
+    update public.icloud_import_events set refresh = true where id = m.id;
+  end if;
   return 'dropped';
 end;
 $$;
 revoke all on function public.app_icloud_import_confirm(text, uuid, boolean) from public, anon;
 grant execute on function public.app_icloud_import_confirm(text, uuid, boolean) to authenticated;
 
--- The 20-an-hour guard on deletes the app sends (icloud-calendar holds the rest: held_at). Room left this hour.
+-- The guard on deletes the app sends (icloud-calendar holds the rest: held_at): 20 an hour and 60 an Oslo day
+-- (guardian review, 07.12.2026: a stolen session must not delete 19 an hour for ever). Room left now. A row put back by
+-- Undo is linked again and no longer counts.
 create or replace function public.icloud_import_delete_room(p_user uuid)
 returns integer
 language sql
@@ -1607,9 +1623,13 @@ stable
 security definer
 set search_path = ''
 as $$
-  select greatest(0, 20 - (select count(*)::integer from public.icloud_import_events e
-                            where e.user_id = p_user and e.deleted_by = 'app' and e.state = 'deleted'
-                              and e.deleted_at > now() - interval '1 hour'))
+  select greatest(0, least(
+    20 - (select count(*)::integer from public.icloud_import_events e
+           where e.user_id = p_user and e.deleted_by = 'app' and e.state = 'deleted'
+             and e.deleted_at > now() - interval '1 hour'),
+    60 - (select count(*)::integer from public.icloud_import_events e
+           where e.user_id = p_user and e.deleted_by = 'app' and e.state = 'deleted'
+             and e.deleted_at >= (((now() at time zone 'Europe/Oslo')::date)::timestamp at time zone 'Europe/Oslo'))))
 $$;
 revoke all on function public.icloud_import_delete_room(uuid) from public, anon, authenticated;
 grant execute on function public.icloud_import_delete_room(uuid) to service_role;
