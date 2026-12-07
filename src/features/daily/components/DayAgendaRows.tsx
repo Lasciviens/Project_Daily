@@ -245,13 +245,11 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
         ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} label={done ? 'Mark as not done' : 'Mark this day done'} />
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
-      icons={<><RepeatMark rule={row.item?.template} day={r.date} />{active && <NowWord />}</>}
-      pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) || mark ? <>
+      icons={<><RepeatMark rule={row.item?.template} day={r.date} />{mark && <ImportBadge mark={mark} />}{active && <NowWord />}</>}
+      pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) ? <>
         {skipped ? <TonePill tone="neutral">Skipped</TonePill>
           : row.state === 'missed' && !done ? <TonePill tone="danger">Missed</TonePill> : null}
         <WorkLogPill details={row.task?.details} />
-        {/* An accepted iPhone repeat (220): its mark. */}
-        {mark && <ImportBadge mark={mark} />}
       </> : undefined}
       menu={<RowMenu entries={entries} />}
       onOpen={open}
@@ -399,11 +397,11 @@ export function ContinuationRow({ row, onOpen, past }: { row: DayRow; onOpen: ()
     <RowShell
       lead={<Mark label={row.span ? 'Continued' : 'Continued from yesterday'}><CornerDownRight /></Mark>}
       title={row.title}
-      icons={row.repeat || i?.kind === 'recurring' ? <Repeat className="text-fg-muted" aria-label="Repeats" /> : undefined}
-      pills={row.span || mark ? <>
-        {row.span && <TonePill tone="neutral">{spanText(row.span)}</TonePill>}
+      icons={row.repeat || i?.kind === 'recurring' || mark ? <>
+        {(row.repeat || i?.kind === 'recurring') && <Repeat className="text-fg-muted" aria-label="Repeats" />}
         {mark && <ImportBadge mark={mark} />}
       </> : undefined}
+      pills={row.span ? <TonePill tone="neutral">{spanText(row.span)}</TonePill> : undefined}
       onOpen={onOpen}
       dim={past || row.state === 'done' || row.state === 'skipped'}
     />

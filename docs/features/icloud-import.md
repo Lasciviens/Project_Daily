@@ -37,7 +37,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 | D7 | A tick stays in the app. It never changes the iPhone event. The same goes for labels and priority. |
 | D8 | Unticking a calendar only hides its items and pauses its sync. Nothing is deleted or changed, in the app or on the iPhone. Ticking it again shows them again and resumes from the stored token. |
 | D9 | Events over several days come in (`time_blocks.end_date`). An all-day span keeps its last day. A timed event past midnight keeps its end day and time. Lists show such an item on every day it covers. A write-back keeps DTEND as edited. |
-| D10 | Shared calendars are offered. Each gets its own category and a "Shared" mark to filter by. A read-only share comes in read-only (guard IT021). A writable share is editable, and its edit confirm says that the person who shared it sees the change. |
+| D10 | Shared calendars are offered. Each gets its own category and a "Shared" mark to filter by: the Day plan and the month have one dropdown — All iPhone calendars · Mine (not shared) · Shared only · each calendar · No iPhone events — a view rule like D8's `hidden`, remembered on the device (§8). A read-only calendar (a share or not) comes in read-only (guard IT021: its iPhone fields and its delete; the app's own fields still change). A writable share is editable, and the item says that the person who shared it sees the change. |
 | D11 | Events with invitees are editable. Every change or delete first asks: "This event has N invitees. iCloud will send them an update in your name. Send?" Only Yes sets that change's confirmation (`icloud_outbox.invitees_ok_at = requested_at`, through `app_icloud_import_confirm`). The server refuses to write an invited event without it and never writes one on its own. |
 | D12 | A new item made in the app still goes to its area's "Lasci · …" calendar. |
 
@@ -96,9 +96,9 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
   test: an hour that ended this morning arrives done, not open until the day rules close it as missed.
 - `completed_at`: a timed event's end; an all-day event's end minus 1 second (the last second of its last Oslo day,
   so "closed on a day", which reads `tasks.completed_at`, counts that day).
-- P2's mirror as built (`icloudImportRules.ts` `arrivesDone`, `last >= today`) still decides by the day, takes the
-  start day as a timed event's last day, and gives an all-day event the midnight itself as `completedAt`. It must
-  change to the rule above: `done = end <= now`, with `completedAt` = the end (all-day: minus 1 second).
+- P2's mirror (`icloudImportRules.ts` `arrivesDone(t, now)`, and the function's generated copy) says the same since
+  08.12.2026: `done = end <= now`, `completedAt` = the end (all-day: minus 1 second); `verify-icloud-import` checks an
+  hour that ended this morning, an event past midnight, the exact end and an event in another zone.
 
 **The guards** (for every writer; they stand aside under `app.icloud_readback`):
 
@@ -371,8 +371,10 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 
 **The item screen** for an imported item (from `useImportMarks`):
 - It shows the calendar's name and colour.
-- Read-only: every field is disabled, with the line "Shared read-only · change it on the iPhone".
-- A writable share: the save confirm says the person who shared it sees the change.
+- Read-only: the iPhone's fields (`PHONE_FIELDS`) and Delete are locked; the heading's second line says "Shared read-only ·
+  change it on the iPhone" (once — no line under the title). The category, labels, priority and a category's add-on
+  fields (Work's Where/In/Out) stay editable and save by themselves (D6/D7; IT021 allows them).
+- A writable share: one line under the title, "Shared · the person who shared it sees changes".
 - An accepted series: "All days" time and repeat fields are refused (IT022), and "This day" edits are allowed.
 - Spans: an all-day item takes an end day (`endDate` in `app_save_item`); a timed one may run past 24 hours.
 - **Read-only** is any calendar the account can't write, a share or not; the line says "Read-only · change it on the iPhone"
@@ -392,36 +394,54 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 - Items whose mark says `hidden` (D8) are left out **in the view** from the marks, never in a query (NEVER_HIDES: no
   filter in `fetchTasksForDay`, `fetchAllTasks`, `fetchTasksByWeek`, the brief, `phone-gateway`, `push-send`). A query
   may add the rows of spans that cover a day (that only adds rows).
-- "Shared" and the calendar name are filterable marks (D10).
+- "Shared" and the calendar name are filterable (D10): the Day plan's and the month's iPhone dropdown (§8, "The filter").
 
 **As built (P6, 07.12.2026):**
-- **One mark:** `calendar/imports/ImportMark.tsx` (`ImportBadge`, `ItemImportMark`) — Apple's logo, the calendar's
-  colour, "Shared" for a shared calendar; its words (`itemRules.importMarkWords`) are its tooltip. It is on the Day plan's
-  rows (task rows, an accepted repeat's day, a span's later day), Upcoming, Work's card and list, and the item screen's
-  Calendar row. Which item is which event comes only from the marks (`itemRules.importMarkOf`: the slot, the task, then
+- **One mark:** `calendar/imports/ImportMark.tsx` (`ImportBadge`, `ItemImportMark`). In a list it is only Apple's logo
+  and the calendar's colour dot, beside the title like a repeat's icon (a row stays one line on a phone); the calendar,
+  Shared and Read-only are its tooltip and accessible name (`itemRules.importMarkWords`). On the item screen's Calendar
+  row it is one pill: Apple, the dot, the calendar's name and "· Shared". It is on the Day plan's rows (task rows, an
+  accepted repeat's day, a span's later day), Upcoming, Work's card and list, and the item screen. Which item is which event comes only from the marks (`itemRules.importMarkOf`: the slot, the task, then
   the repeat), never from a row the browser can write.
-- **The item screen** (`itemScreenRules.phoneScreen`): the Calendar row is "On your iPhone · <calendar>" with the
-  mark (no area choice, no Google list); a read-only calendar's event shows every field disabled (a disabled fieldset)
-  with "Shared read-only · change it on the iPhone" or "Read-only · change it on the iPhone", saves nothing and has no
-  Delete; a writable share says "Shared calendar · the person who shared it sees your changes"; an accepted series' All
-  days has its Time group disabled with IT022's words. The Date switch is gone for an iPhone event (IT024). No red dot
-  (it is never an area copy).
+- **The item screen** (`itemScreenRules.phoneScreen`): the Calendar row is the named mark (no area choice, no Google
+  list). A read-only calendar's event (review fix, 08.12.2026 — owner-critic #3/#8): its iPhone fields — title, Location,
+  Time, Alerts, Show As, URL, Notes — are disabled fieldsets, there is no ✨ and no Delete, and the heading's second line
+  says "Shared read-only · change it on the iPhone" / "Read-only · change it on the iPhone" in place of "Changes save by
+  themselves"; the category, its add-on fields, labels and priority save by themselves. A writable share says "Shared ·
+  the person who shared it sees changes". An accepted series' All days has its Time group disabled with IT022's words.
+  The Date switch is gone for an iPhone event (IT024). No red dot (it is never an area copy). The field marks
+  (`fieldGoes`, `iphone`): every iPhone field goes to Apple; the category, labels and priority stay in the app.
 - **The save of an iPhone event** (`planForm.inputFromForm`, `iphone`): the zone, the place and the calendar fields
   go only when changed on the screen, so a category or priority change (D7) queues nothing to the iPhone.
 - **D11 on the item screen:** with invitees, a change of the iPhone's fields (`itemScreenRules.PHONE_FIELDS`) is held
   until the screen closes (its line: "Asks before sending · when you close it" — never a question per keystroke); closing
-  asks "Send this change?" with the owner's words. Send: the save, then `app_icloud_import_confirm(entity, id, true)` for
-  that change (a This day edit names the day's slot), then the queue is sent. Don't send (or Back): nothing is saved, and
-  a toast says "Not sent · nothing changed on the iPhone". The delete asks the same question with Send as its button, on
-  the item screen and on a list row (`useTaskActions.remove`); Yes deletes (Undo as every delete) and confirms. A change
-  still waiting (`confirm_needed`, e.g. an Undo's put-back) shows "Waiting for your Send · N invitees" with Send / Don't
-  send.
+  asks "Send this change?" with the owner's words. Don't send (or Back): nothing is saved, and a toast says "Not sent ·
+  nothing changed on the iPhone". The delete asks the same question with Send as its button. A change still waiting
+  (`confirm_needed`, e.g. an Undo's put-back or a change made elsewhere) shows "Waiting for your Send" with Send / Don't
+  send (the invitees are in Send's question).
+- **D11 on every way in — the Send is for what the owner was shown** (guardian review, 08.12.2026; `useImportSend` in
+  `useImportMarks.ts`): the item screen's close, its delete and a repeat's delete, the Waiting line, and a list row's
+  delete, Move to today / pick a day (`useTaskActions.moveToDay`), Skip this day (`cancel`, `RepeatRow`) and a slot's 30
+  minutes later / next day (`SlotRow`) all read the marks again (never the cached copy) before they ask. A change already
+  waiting adds "An earlier change made elsewhere waits too and is sent with this one." to the question. After the change,
+  the marks are read again and the confirm names the row they name (`waiting_entity`, `waiting_id` — a series' day slot,
+  say) with `p_seen` = its `waiting_requested_at`; it confirms as many rows as the question covered (1, or 2 with the
+  earlier one; any after stays waiting with its line). `changed` is said ("It changed again elsewhere after you were
+  asked · nothing sent yet.") and asked again; Don't send then leaves it waiting. The Waiting line confirms only the row it
+  showed. A failed marks read confirms nothing ("Not sent yet · the item shows it with Send").
+- **Read-only on the lists** (IT021): no Move to today (ToDoItem, Work's card and list), no Skip this day, a slot only
+  Edit…, and Needs a decision says "Read-only · change it on the iPhone" instead of its answers; a delete from a row is
+  refused with those words.
+- **Undo of an invited event** (owner-critic #5): the Undo flow (`confirmDelete`'s `afterUndo`, through `useRowsDelete`,
+  `useDeleteItem`, `useSheetDelete`) asks "Put it back on the iPhone?" with the owner's question at that moment; Send
+  confirms the put-back, Don't send keeps the item in the app only. "Restored" is said after the answer.
 - **Spans (D9):** `itemRules.spanLastDay` / `spanDay` (220's `icloud_import_last_day`). The Day plan reads the spans
   that started before the day with a read of its own (`scheduleApi.fetchSpanBlocks`, `useSpanBlocks` — only adds rows)
   and shows each later day as the item's own row ("Day 2 of 5", tickable — D5); its first day is never "On today". A
   task of a span still on is never overdue, carried, offered Move to today or a Needs-a-decision row (`lastDay` in
   `taskRules.isOverdueOn` / `carriedToToday` / `movesToToday` / `taskGroups`, `needsDecision`; the rows read the last
-  days through `useSpanLastDays`); a row away from the Day plan says "Until DD.MM.YYYY" instead of its due. The item
+  days through `useSpanLastDays` — Work too: its counts, Overdue strip, columns, list order and status, To today and the
+  week text); a row away from the Day plan (and Work's due chip) says "Until DD.MM.YYYY" instead of its due. The item
   screen gives an all-day span an Ends day (`withSpanEnd`, ≤ 366 days; a new start keeps its length — `withSpanStart`)
   and lets a timed one end past 24 hours (`lengthToEnd`'s span limit, `clampSpanMinutes`).
 - **The month and the week (decided, P6):** #674's rule stays — a calendar day counts only items with a time. A
@@ -430,11 +450,26 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
   all-day row of the calendar). The range read adds the spans that started before the month (`fetchTimeBlocksRange`).
 - **D5 / D1 in the lists:** an imported one-off closed as missed reads "Missed" (dayItems' state, ToDoItem's pill), a
   past import arrives done and reads Done.
-- **D8:** the marks' `hidden` leaves an item out of the Day plan (`buildDayRows`' `hidden`), the month and week counts
-  and Upcoming (`useCalendarTasks`), the task rows (`ToDoItem`) and Work's card and list — in the view only; no task read
-  changed (`verify-item-screen-import` checks the reads, `phone-gateway` and `push-send`).
-- **Not built here:** Home's day overview and the brief show spans on their first day only (their reads are untouched);
-  the counts in a day's header still count a hidden item's task.
+- **D8:** the marks' `hidden` leaves an item out of the Day plan (`buildDayRows`' `hidden`) and its header's counts, the
+  month and week counts and Upcoming (`useCalendarTasks`), the task rows (`ToDoItem`), the Tasks tab's groups and their
+  counts (`TasksPanel`), all of Work (the page filters its read in the view: counts, columns, list, week), the item
+  screen's day ribbon (`DayTimeline`, which now also shows the spans that cover the day) and Home's overview
+  (`useTodayOverview`: its counts and what's next) — in the view only; no task read changed (`verify-item-screen-import`
+  checks the reads, `phone-gateway` and `push-send`).
+- **The filter (D10, review fix 08.12.2026):** `ImportFilterPicker` (its own file, loaded on its own so Daily stays in
+  its bundle budget) — one compact `FieldSelect` with Apple's logo and the choice's short word ("All", "Mine", "Shared",
+  a calendar, "None"), in the Day plan's header beside Add and in the month's header beside its count; it shows only when
+  a picked calendar has items. The choices (`importCardRules.importFilterChoices`): All iPhone calendars · Mine (not
+  shared) and Shared only (when a shared calendar is in) · each calendar with its dot · No iPhone events. It narrows only
+  iPhone events — the app's own items always show. A view rule with D8 (`useImportView`): the Day plan's rows and header
+  counts, the month's and the week's counts and Upcoming; never a task read (NEVER_HIDES). One choice per device
+  (`lasci.daily.iphoneFilter`, cleared at sign-out in `accountState.ts`), shared by both places; a calendar no longer
+  among the marks falls back to All.
+- **Not built here:** the brief, `phone-gateway` and `push-send` still include hidden or filtered items (NEVER_HIDES);
+  the brief shows a span on its first day only; Home's overview counts an accepted repeat's day of a hidden calendar
+  that nobody acted on yet (`repeatsToDoOn` reads the rules, not the marks); a slot with no task of an invited event
+  deletes from the Day plan's row without D11's question (an imported event always has its task, so the row is a task
+  row).
 
 ## §9 Security rules (every part)
 

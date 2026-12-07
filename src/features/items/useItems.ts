@@ -196,7 +196,7 @@ export interface DeleteQuestionWords {
   /** false: the screen's own dialog already asked. */
   ask?: boolean
   /** Runs once Undo put the item back (an iPhone event with invitees asks for its Send then — 220, D11). */
-  afterUndo?: () => void
+  afterUndo?: () => Promise<void> | void
 }
 
 /**

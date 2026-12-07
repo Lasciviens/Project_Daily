@@ -26,7 +26,7 @@ export interface SheetDeleteQuestion {
   /** The confirm button's word (D11: "Send" — an invited iPhone event's delete is sent to its invitees). */
   confirmLabel?: string
   /** Runs once Undo put it back (D11: an invited iPhone event asks for its Send then). */
-  afterUndo?: () => void
+  afterUndo?: () => Promise<void> | void
 }
 
 export function useSheetDelete() {

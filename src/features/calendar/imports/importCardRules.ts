@@ -319,11 +319,11 @@ export function importFilterChoices(calendars: readonly FilterCalendar[]): Filte
   return [
     { value: 'all', label: 'All iPhone calendars', short: 'All' },
     ...(shared ? [
-      { value: 'own' as const, label: 'Not shared', short: 'Not shared', hint: 'Leaves out the shared calendars’ events' },
-      { value: 'shared' as const, label: 'Shared only', short: 'Shared', hint: 'Only the shared calendars’ events' },
+      { value: 'own' as const, label: 'Mine (not shared)', short: 'Mine' },
+      { value: 'shared' as const, label: 'Shared only', short: 'Shared' },
     ] : []),
-    ...calendars.map(c => ({ value: `cal:${c.id}` as const, label: c.name, short: c.name, hint: `Only this calendar’s events${c.shared ? ' · Shared' : ''}`, color: c.color })),
-    { value: 'none', label: 'No iPhone events', short: 'None', hint: 'Only the app’s own items' },
+    ...calendars.map(c => ({ value: `cal:${c.id}` as const, label: c.name, short: c.name, hint: c.shared ? 'Shared' : undefined, color: c.color })),
+    { value: 'none', label: 'No iPhone events', short: 'None' },
   ]
 }
 

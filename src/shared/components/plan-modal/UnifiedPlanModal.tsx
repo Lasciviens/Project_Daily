@@ -1252,7 +1252,7 @@ export function UnifiedPlanModal({
     }
   }
   // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment (220, D11).
-  const undoAsks = (refs: ReturnType<typeof refNow>) => (importMark ? () => { void importSend.afterUndo(refs, shownTitle) } : undefined)
+  const undoAsks = (refs: ReturnType<typeof refNow>) => (importMark ? () => importSend.afterUndo(refs, shownTitle) : undefined)
 
   async function handleDelete() {
     // An invited iPhone event (D11): the delete asks the invitees' question about what waits now; a change held for

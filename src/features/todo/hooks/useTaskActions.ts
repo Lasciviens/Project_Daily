@@ -164,7 +164,7 @@ export function useTaskActions() {
     const refs = refsOf(task)
     const cached = importSend.markOf(refs)
     // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment.
-    const afterUndo = cached ? () => { void importSend.afterUndo(refs, task.title) } : undefined
+    const afterUndo = cached ? () => importSend.afterUndo(refs, task.title) : undefined
     const mark = cached ? await importSend.markNow(refs) : null
     if (mark?.readOnly) { toast.warning(READ_ONLY_TEXT); return }
     if (mark && mark.invitees > 0) {

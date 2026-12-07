@@ -41,7 +41,7 @@ export interface DeleteQuestion {
   done: string | ((snapshot: DeletedRows) => string)
   restored?: string
   /** Runs once Undo put the rows back (an iPhone event with invitees asks for its Send then — 220, D11). */
-  afterUndo?: () => void
+  afterUndo?: () => Promise<void> | void
 }
 
 /**

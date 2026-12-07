@@ -67,7 +67,7 @@ console.log('\n== 2. The item screen: read-only, the Calendar row, an accepted s
   eq([ro.readOnly, ro.header, ro.line, ro.invitees], [true, 'Shared read-only · change it on the iPhone', null, 0], 'a shared read-only calendar: read-only, its reason in the heading (once — no line under the title), never asks')
   eq(R.phoneScreen(mark({ readOnly: true }), 'all').header, 'Read-only · change it on the iPhone', 'a read-only calendar that isn\'t shared says so')
   eq(R.phoneScreen(mark(), 'all').header, null, '…any other: "Changes save by themselves"')
-  eq(R.phoneScreen(mark({ shared: true }), 'all').line, 'Shared calendar · the person who shared it sees your changes', 'a writable share: who sees a change')
+  eq(R.phoneScreen(mark({ shared: true }), 'all').line, 'Shared · the person who shared it sees changes', 'a writable share: who sees a change (one line on a phone)')
   eq(R.phoneScreen(mark(), 'all').line, null, 'an own calendar: no line')
   eq(R.phoneScreen(mark(), 'all').calendar, 'On your iPhone · Family', 'the Calendar row names the calendar, never an area')
   eq(R.phoneScreen(mark({ entity: 'plan' }), 'all').timeLocked, 'Change the time and the repeat of all days on the iPhone', 'an accepted series\' All days: time and repeat are the iPhone\'s (IT022)')

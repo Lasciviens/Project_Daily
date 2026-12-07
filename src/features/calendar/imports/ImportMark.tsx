@@ -13,16 +13,20 @@ export function CalendarDot({ color, className }: { color: string | null; classN
   return <span aria-hidden className={cx('inline-block h-2 w-2 shrink-0 rounded-full', !color && 'bg-fg-faint', className)} style={color ? { backgroundColor: color } : undefined} />
 }
 
-/** The mark itself. `named`: the calendar's name beside it (the item screen); else the name is its tooltip. */
+/**
+ * The mark itself. In a list: Apple's logo and the calendar's dot, nothing more (a row stays one line on a phone) — the
+ * calendar, Shared and Read-only are its tooltip and accessible name. `named` (the item screen's Calendar row): a pill
+ * with the calendar's name and "Shared".
+ */
 export function ImportBadge({ mark, named = false, className }: { mark: ImportMark; named?: boolean; className?: string }) {
   const words = importMarkWords(mark)
   return (
     <span data-tone="neutral" title={words} aria-label={words} role="img" data-import-mark=""
-      className={cx('tone-pill inline-flex min-w-0 max-w-full items-center gap-1', className)}>
+      className={cx('inline-flex min-w-0 max-w-full shrink-0 items-center gap-1', named ? 'tone-pill' : 'text-fg-muted', className)}>
       <span className="inline-flex h-3 w-3 shrink-0"><MarkIcon goes="apple" /></span>
       <CalendarDot color={mark.calendarColor} />
       {named && <Truncate className="min-w-0">{mark.calendarName}</Truncate>}
-      {mark.shared && <span aria-hidden className="shrink-0">Shared</span>}
+      {named && mark.shared && <span aria-hidden className="shrink-0">· Shared</span>}
     </span>
   )
 }

@@ -105,11 +105,11 @@ export function GoogleListRow({ value, typing, onPick, onNew, onType, onDone, op
  * Task (IT023). The category above is the app's own (D6/D7: it never moves the event).
  */
 export function ImportCalendarRow({ mark, text }: { mark: ImportMark; text: string }) {
+  // One mark carries it all — Apple, the calendar's colour and name, Shared; `text` is its accessible words.
   return (
     <Row label="Calendar">
-      <span className="flex min-w-0 shrink items-center justify-end gap-1.5 text-lead text-fg-muted">
-        <Truncate className="min-w-0">{text}</Truncate>
-        <ImportBadge mark={mark} />
+      <span className="flex min-w-0 shrink justify-end" title={text}>
+        <ImportBadge mark={mark} named />
       </span>
     </Row>
   )
@@ -122,7 +122,8 @@ export function ImportCalendarRow({ mark, text }: { mark: ImportMark; text: stri
 export function ImportSendLine({ invitees, busy, onAnswer }: { invitees: number; busy: boolean; onAnswer: (send: boolean) => void }) {
   return (
     <div className={`${LINE} flex flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2`}>
-      <p data-tone="warn" className="tone-text min-w-0 flex-1 text-meta">Waiting for your Send · {invitees} {invitees === 1 ? 'invitee' : 'invitees'}</p>
+      {/* One line on a phone: the invitees are in Send's question (its tip). */}
+      <p data-tone="warn" className="tone-text min-w-0 flex-1 text-meta">Waiting for your Send</p>
       <span className="flex shrink-0 gap-1.5">
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAnswer(false)} tip="Don't send — nothing changes on the iPhone">Don't send</Button>
         <Button size="sm" variant="primary" disabled={busy} onClick={() => onAnswer(true)} tip={`Send — ${inviteeQuestion(invitees)}`}>Send</Button>

@@ -331,7 +331,7 @@ export interface PhoneScreen {
 
 export const READ_ONLY_SHARED_TEXT = 'Shared read-only · change it on the iPhone'
 export const READ_ONLY_TEXT = 'Read-only · change it on the iPhone'
-export const SHARED_SEES_TEXT = 'Shared calendar · the person who shared it sees your changes'
+export const SHARED_SEES_TEXT = 'Shared · the person who shared it sees changes'
 export const SERIES_TIME_TEXT = 'Change the time and the repeat of all days on the iPhone'
 
 /** How the item screen draws an iPhone event (`scope`: a repeat opened on one day, or all of it). */

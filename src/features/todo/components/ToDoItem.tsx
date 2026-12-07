@@ -200,6 +200,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
               <span className={cx('text-body leading-snug', isDone || isCancelled ? 'text-fg-faint line-through' : 'text-fg', isDone && justDone && 'motion-strike-in')}>
                 {task.title}
               </span>
+              {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
+              <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />
             </div>
             <div className="ml-4 mt-1 flex flex-wrap items-center gap-1.5">
               {isCancelled && (!training && task.closed_reason === 'missed'
@@ -220,7 +222,6 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
                   {due.text}
                 </TonePill>
               )}
-              <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} />
               <TaskLabelPills task={task} />
               <WorkLogPill details={task.details} />
             </div>
