@@ -3914,8 +3914,8 @@ export const IMPORT_FIRST_MAX_OBJECTS = 2000
 export const IMPORT_GONE = 'Gone from the iPhone'
 /** D11: a change of an event with invitees waits for the owner's Send. */
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
-/** The 21st app delete in an hour and later ones: held until Send or Keep. */
-export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour — Send or Keep in Settings → Subscriptions'
+/** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
+export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Subscriptions'
 export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a fresh sign-in: sign out, sign in again, then pick it within 10 minutes'
 export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a fresh sign-in: sign out, sign in again, then send them within 10 minutes'
 /** A calendar's category (220's check) and the one an area calendar keeps (D4). */
@@ -3935,7 +3935,7 @@ export interface ImportListed { href: string; name: string; color: string | null
 /**
  * The event calendars directly below the calendar home, from its PROPFIND (iCloud's answer: input). `shared` is a
  * calendar someone else shares with the account (CalendarServer's resourcetype `shared`; one the owner shares out is
- * `shared-owner` and counts as the owner's own). A shared calendar is read-only unless its privileges name a write
+ * `shared-owner` and counts as the owner's own). Any calendar is read-only unless its privileges name a write
  * (no privilege set = read-only: never guessed writable). `sharedBy`: the sharer's name (or address) from `invite`.
  */
 export function importCalendarsOf(responses: DavResponse[], base: string, home: string): ImportListed[] {
@@ -3962,7 +3962,8 @@ export function importCalendarsOf(responses: DavResponse[], base: string, home: 
       name: importCleanText(xmlText(r.props, 'displayname') ?? '', 100, false) || 'Untitled',
       color: /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color) ? color.slice(0, 7).toUpperCase() : null,
       shared,
-      readOnly: shared && !writable,
+      // Any calendar the account can't write is read-only — a share, or one the account only subscribes to (guardian, 07.12.2026).
+      readOnly: !writable,
       sharedBy: shared && sharer ? sharer : null,
     })
   }
@@ -4077,15 +4078,15 @@ export function importPatchFields(names: readonly string[] | null | undefined): 
 /**
  * Undo's restore (§4) PUTs the object as last read, unchanged. P2's importGuard needs a field or an added line, so the
  * restore has its own last check: the object parses with the import's allow-list parser (caps, structure, text), it
- * holds one UID that isn't the app's own, and D11's rule as importGuard counts it — an object with an organizer or
+ * holds one UID — the event row's own, never the app's — and D11's rule as importGuard counts it — an object with an organizer or
  * invitees goes only with the owner's Send for exactly that many invitees. Throws IMPORT_GUARD.
  */
-export function importRestoreGuard(ics: string, inviteesConfirmed: number): void {
+export function importRestoreGuard(ics: string, inviteesConfirmed: number, expectedUid: string): void {
   const o = parseIcsObject(ics)
   if ('skip' in o || !o.events.length) throw new Error(IMPORT_GUARD)
   const uids = new Set(o.events.map(e => importText(o, e, 'UID') ?? ''))
   const uid = [...uids][0]
-  if (uids.size !== 1 || !uid || !IMPORT_UID_OK.test(uid) || isAppOwnUid(uid)) throw new Error(IMPORT_GUARD)
+  if (uids.size !== 1 || !uid || !IMPORT_UID_OK.test(uid) || isAppOwnUid(uid) || uid !== expectedUid) throw new Error(IMPORT_GUARD)
   const invited = o.events.reduce((n, e) => n + importInvitees(o, e).invitees + (e.props.has('ORGANIZER') ? 1 : 0), 0)
   const named = o.events.reduce((n, e) => n + importInvitees(o, e).invitees, 0)
   if (invited > 0 && inviteesConfirmed !== named) throw new Error(IMPORT_GUARD)
@@ -4909,8 +4910,17 @@ interface ImportApplyCtx {
   countIn?: { from: string; to: string; first: boolean } | null
 }
 
-/** The day (yyyymmdd) the first VEVENT of a raw object starts on; null when none can be seen. */
-const importStartDay = (ics: string) => /BEGIN:VEVENT[\s\S]*?\nDTSTART[^:\r\n]*:(\d{8})/.exec(ics)?.[1] ?? null
+/** The day (yyyymmdd) the first VEVENT of a raw object starts on; null when none can be seen. Runs on objects the parser
+ *  skipped (too big, hostile): only the capped head is looked at, with indexOf and one anchored match — never a regex that
+ *  scans the whole object from every BEGIN:VEVENT (guardian review, 07.12.2026: 0.96 MB took 3.9 s). */
+export function importStartDay(ics: string): string | null {
+  const head = ics.slice(0, IMPORT_OBJECT_MAX_BYTES)
+  const at = head.indexOf('BEGIN:VEVENT')
+  if (at < 0) return null
+  const d = head.indexOf('\nDTSTART', at)
+  if (d < 0) return null
+  return /^\nDTSTART[^:\r\n]{0,200}:(\d{8})/.exec(head.slice(d, d + 260))?.[1] ?? null
+}
 
 const countSkip = (ctx: ImportApplyCtx, calId: string, skip: string) => {
   const m = ctx.skips.get(calId) ?? {}
@@ -5307,13 +5317,37 @@ async function importTargetOfRow(db: Db, userId: string, q: ImportQueueRow, rest
     } else {
       const { data: b, error: be } = await db.from('time_blocks').select('schedule_block_id, occurrence_date').eq('user_id', userId).eq('id', q.entity_id).maybeSingle()
       if (be) throw fail()
-      if (b?.schedule_block_id && b.occurrence_date) { event = await byEntity('plan', b.schedule_block_id as string); day = b.occurrence_date as string }
+      if (b?.schedule_block_id && isIsoDay(b.occurrence_date)) {
+        event = await byEntity('plan', b.schedule_block_id as string)
+        day = b.occurrence_date as string
+        // The slot's plan and day are browser-writable: the override goes only on a day the accepted series' rule has
+        // (its except_dates aside — 142 puts a split-off day there), never on a day a row merely names (guardian, 07.12.2026).
+        if (event) {
+          const { data: p, error: pe } = await db.from('schedule_blocks')
+            .select('days_of_week, repeat_kind, repeat_interval, repeat_unit, repeat_dates, effective_from, repeat_until, repeat_count')
+            .eq('user_id', userId).eq('id', event.entity_id).maybeSingle()
+          if (pe) throw fail()
+          if (!p || !occursOn({ ...(p as unknown as RepeatRule), except_dates: [] }, day)) return null
+        }
+      }
     }
   }
   if (!event || (day !== null && event.entity !== 'plan')) return null
   const { data: cal, error } = await db.from('icloud_import_calendars').select(IMPORT_CALENDAR_COLS).eq('user_id', userId).eq('id', event.calendar_id).maybeSingle()
   if (error) throw fail()
   return cal ? { event, calendar: cal as ImportCalendarRow, day } : null
+}
+
+/**
+ * D11, read again right before a write goes out: the queue row as it is NOW must still be the change the owner's Send
+ * named (same requested_at, same invitees_ok_at). A change merged into the row after the drain read it (requested_at
+ * moved on) is never sent under the earlier change's Send (guardian review, 07.12.2026).
+ */
+async function importSendStill(db: Db, userId: string, q: ImportQueueRow): Promise<boolean> {
+  const { data, error } = await db.from('icloud_outbox').select('requested_at, invitees_ok_at')
+    .eq('id', q.id).eq('user_id', userId).maybeSingle()
+  if (error) throw new ICloudError('queue', 'The queue could not be read')
+  return !!data && data.requested_at === q.requested_at && data.invitees_ok_at === q.invitees_ok_at && importSendGiven(data as { requested_at: string; invitees_ok_at: string | null })
 }
 
 /** The event as iCloud has it now, read before every write: gone, or its text and version. Refused when iCloud answered
@@ -5370,10 +5404,14 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
   if (event.invitees > 0 && !importSendGiven(q)) return { wait: IMPORT_WAITING_FOR_SEND, nextTryAt: plusMs(7 * 86_400_000) }
   const inviteesConfirmed = event.invitees > 0 ? event.invitees : 0
   const now = new Date()
+  const waitForSend: ImportDrainOutcome = { wait: IMPORT_WAITING_FOR_SEND, nextTryAt: plusMs(7 * 86_400_000) }
+  /** Right before each write: D11's Send still names this very change (importSendStill). */
+  const sendStill = async () => event.invitees === 0 || await importSendStill(db, userId, q)
 
   if (restore) {
     if (!event.last_ics) return { result: 'none' } // its 30 days are over
-    importRestoreGuard(event.last_ics, inviteesConfirmed)
+    importRestoreGuard(event.last_ics, inviteesConfirmed, event.uid)
+    if (!(await sendStill())) return waitForSend
     const r = await dav(c, 'PUT', url, event.last_ics, { 'If-None-Match': '*' })
     const back = { state: 'linked', deleted_at: null, deleted_by: null }
     if (r.status === 412) {
@@ -5394,6 +5432,7 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
       if (!current.etag) throw new ICloudError('read', 'iCloud gave no version for this event — not written, tried again later')
       const x = importExceptions(current.ics, now, today)
       const ics = 'skip' in x || x.exceptDays.includes(day) ? current.ics : addImportExdate(current.ics, day, { now, inviteesConfirmed })
+      if (ics !== current.ics && !(await sendStill())) return waitForSend
       if (ics !== current.ics) await importWritten(db, userId, event.id, ics, await importPut(db, c, userId, url, ics, event.id, { 'If-Match': current.etag }))
       await db.from('icloud_import_days').delete().eq('user_id', userId).eq('event_id', event.id).eq('recurrence_id', day)
       return { result: ics !== current.ics ? 'put' : 'none' }
@@ -5409,6 +5448,7 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
       if (room <= 0) return { held: true }
     }
     if (!current.etag) throw new ICloudError('read', 'iCloud gave no version for this event — not deleted, tried again later')
+    if (!(await sendStill())) return waitForSend
     const r = await dav(c, 'DELETE', url, undefined, { 'If-Match': current.etag })
     if (r.status === 412) {
       await db.from('icloud_import_events').update({ refresh: true }).eq('id', event.id).eq('user_id', userId)
@@ -5420,6 +5460,10 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
       ...gone, last_ics: new TextEncoder().encode(current.ics).length <= IMPORT_OBJECT_MAX_BYTES ? current.ics : event.last_ics,
     }).eq('id', event.id).eq('user_id', userId)
     if (error) throw new ICloudError('store', 'An iPhone event was deleted, but the app could not note it')
+    // The first app delete of an Oslo day tells the owner (221 keeps one a day): a stolen session deleting under the
+    // hour's and the day's caps is never silent (guardian review, 07.12.2026).
+    const { error: ne } = await db.rpc('notify_icloud_import_changed', { p_user: userId, p_change: 'app_deletes', p_calendar: null, p_series: null })
+    if (ne) console.error(`icloud-calendar drain: the delete notice was not written (${ne.code ?? 'error'})`)
     return { result: 'removed' }
   }
 
@@ -5449,8 +5493,6 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
     const time = importItemTime(b as ImportItemRow)
     if (!time) throw new Error(IMPORT_GUARD)
     ics = upsertImportOverride(ics, day, { ...(f.includes('title') ? { title: ((t?.title as string | undefined) ?? b.title) as string } : {}), time }, { now, inviteesConfirmed })
-    const { error: de } = await db.from('icloud_import_days').upsert({ user_id: userId, event_id: event.id, recurrence_id: day, slot_id: q.entity_id }, { onConflict: 'event_id,recurrence_id' })
-    if (de) throw new ICloudError('store', 'An iPhone event\'s day could not be noted')
   } else {
     const { data: p, error } = await db.from('schedule_blocks')
       .select('id, title, notes, busy, show_as, place, alerts, url, travel_minutes, except_dates, days_of_week, repeat_kind, repeat_interval, repeat_unit, repeat_dates, effective_from, repeat_until, repeat_count')
@@ -5463,8 +5505,14 @@ async function drainImport(db: Db, c: Creds, userId: string, q: ImportQueueRow, 
     if (fields.includes('except')) ics = await importExdates(db, userId, p, ics, now, today, inviteesConfirmed)
   }
   if (ics === current.ics) return { result: 'none' }
+  if (!(await sendStill())) return waitForSend
   const etag = await importPut(db, c, userId, url, ics, event.id, { 'If-Match': current.etag })
   await importWritten(db, userId, event.id, ics, etag)
+  if (day && event.entity === 'plan') {
+    // The day's override is in the object now: noted, so the day keeps following it.
+    const { error: de } = await db.from('icloud_import_days').upsert({ user_id: userId, event_id: event.id, recurrence_id: day, slot_id: q.entity_id }, { onConflict: 'event_id,recurrence_id' })
+    if (de) throw new ICloudError('store', 'An iPhone event\'s day could not be noted')
+  }
   return { result: 'put' }
 }
 
