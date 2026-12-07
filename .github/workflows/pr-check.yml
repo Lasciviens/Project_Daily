@@ -617,6 +617,8 @@ jobs:
       # let-go notices, the two scoped readers, the rule in words. Runs twice. (The step above runs 221 on the real 220.)
       - name: iPhone calendar notices database scenarios
         run: node scripts/verify-db-icloud-import-notices.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
       # Migration 219 (daily fixes): a done task's Done on date — an edited completed_at is kept, a future one is
       # refused for a direct write (five minutes of clock slack) and clamped to now for a close another trigger derives
