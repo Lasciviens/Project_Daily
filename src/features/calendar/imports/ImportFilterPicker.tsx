@@ -27,7 +27,7 @@ export function ImportFilterPicker({ className }: { className?: string }) {
       buttonClassName={cx('btn-ghost btn-sm min-w-0 max-w-[11rem] gap-1 !px-2 data-[open]:bg-surface-hover', filter !== 'all' ? 'text-fg' : 'text-fg-muted', className)}>
       {() => (
         <>
-          <span aria-hidden className="inline-flex h-3.5 w-3.5 shrink-0"><MarkIcon goes="apple" /></span>
+          <span aria-hidden className="inline-flex h-3.5 w-3.5 shrink-0"><MarkIcon goes="apple" tint="bg-current" /></span>
           <Truncate className="min-w-0">{shown.short}</Truncate>
           <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
         </>

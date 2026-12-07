@@ -67,7 +67,9 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     answer · Accept or decline each one") has **Answer here** under its text: it reads that calendar's waiting series
     (the Settings card's `importList`, only when opened — it reads the iCloud home) and lists at most 10, each with the
     same Accept / Decline; an answered one leaves the list at once; the rest are "+N more in Subscriptions"
-    (owner-critic #4, 07.12.2026).
+    (owner-critic #4, 07.12.2026). Each listed repeat is one line at every width (design pass, 08.12.2026): its name and
+    repeat on the left, lined up with the notice's title, and Accept · Decline as words without icons on the right, so
+    Decline sits in one column (a repeat the app can't follow has Decline alone, in the same place).
   - Empty states ("You’re all caught up"; "No … notifications in the archive"); **More** for older ones (8 at a time in
     the drop-down, 30 on the page, which also loads more as its end scrolls into view; pages follow `created_at` and the
     id together, so notices made in the same instant are never skipped).

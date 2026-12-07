@@ -14,7 +14,8 @@ export function CalendarDot({ color, className }: { color: string | null; classN
 }
 
 /**
- * The mark itself. In a list: Apple's logo and the calendar's dot, nothing more (a row stays one line on a phone) — the
+ * The mark itself. In a list: Apple's logo (in the row's muted text colour, so it stays quieter than the title) and the
+ * calendar's dot, nothing more (a row stays one line on a phone) — the
  * calendar, Shared and Read-only are its tooltip and accessible name. `named` (the item screen's Calendar row): a pill
  * with the calendar's name and "Shared".
  */
@@ -23,7 +24,7 @@ export function ImportBadge({ mark, named = false, className }: { mark: ImportMa
   return (
     <span data-tone="neutral" title={words} aria-label={words} role="img" data-import-mark=""
       className={cx('inline-flex min-w-0 max-w-full shrink-0 items-center gap-1', named ? 'tone-pill' : 'text-fg-muted', className)}>
-      <span className="inline-flex h-3 w-3 shrink-0"><MarkIcon goes="apple" /></span>
+      <span className="inline-flex h-3 w-3 shrink-0"><MarkIcon goes="apple" tint="bg-current" /></span>
       <CalendarDot color={mark.calendarColor} />
       {named && <Truncate className="min-w-0">{mark.calendarName}</Truncate>}
       {named && mark.shared && <span aria-hidden className="shrink-0">· Shared</span>}

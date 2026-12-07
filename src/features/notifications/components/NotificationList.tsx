@@ -310,8 +310,10 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
 
 /** Accept / Decline of a repeating iPhone event, under its row's text (the series sheet and Settings use the same hook).
  *  An event the app can't follow offers only Decline (its extra says so). */
-function SeriesAnswerButtons({ seriesId, canAccept, className = 'ml-[2.875rem] mr-2 pb-2', onAnswered }: {
+function SeriesAnswerButtons({ seriesId, canAccept, className = 'ml-[2.875rem] mr-2 pb-2', icons = true, onAnswered }: {
   seriesId: string; canAccept: boolean; className?: string
+  /** The grouped list's rows: words only, so both buttons fit beside the event's name on a phone (one line a row). */
+  icons?: boolean
   /** After an answer the server took: the grouped list leaves the row out at once. */
   onAnswered?: () => void
 }) {
@@ -321,12 +323,12 @@ function SeriesAnswerButtons({ seriesId, canAccept, className = 'ml-[2.875rem] m
   return (
     <div className={cx('flex items-center gap-1.5', className)}>
       {canAccept && (
-        <Button size="sm" variant="secondary" icon={<Check />} tip="Accept · bring this repeating event into the app"
+        <Button size="sm" variant="secondary" icon={icons ? <Check /> : undefined} tip="Accept · bring this repeating event into the app"
           loading={busy === 'accept'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'accept' }, done)}>
           Accept
         </Button>
       )}
-      <Button size="sm" variant="ghost" icon={<X />} tip="Decline · never ask about it again"
+      <Button size="sm" variant="ghost" icon={icons ? <X /> : undefined} tip="Decline · never ask about it again"
         loading={busy === 'decline'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'decline' }, done)}>
         Decline
       </Button>
@@ -363,14 +365,16 @@ function CalendarSeriesList({ calendarId, onDone }: { calendarId: string; onDone
           ) : waiting.length === 0 ? <p className="px-1 py-1 text-meta text-fg-muted">None wait any more</p>
           : (
             <>
-              <ul aria-label="Repeating events to answer" className="flex flex-col divide-y divide-line border-l-2 border-line pl-3">
+              {/* One line a repeat, the buttons in one column at the right (Decline always in the same place); the
+                  names line up with the notice's title (pl-2), divided like the list around them. */}
+              <ul aria-label="Repeating events to answer" className="flex flex-col divide-y divide-line pl-2">
                 {shown.map(s => (
-                  <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5">
-                    <span className="flex min-w-[8rem] flex-1 flex-col">
+                  <li key={s.id} className="flex items-center gap-2 py-1.5">
+                    <span className="flex min-w-0 flex-1 flex-col">
                       <Truncate className="text-body text-fg">{s.summary}</Truncate>
                       <Truncate className={cx('text-meta', s.unsupported ? 'text-warn' : 'text-fg-muted')}>{s.unsupported ? SERIES_UNSUPPORTED_TEXT : s.words ?? 'Repeats'}</Truncate>
                     </span>
-                    <SeriesAnswerButtons seriesId={s.id} canAccept={canAccept(s)} className="shrink-0"
+                    <SeriesAnswerButtons seriesId={s.id} canAccept={canAccept(s)} className="shrink-0" icons={false}
                       onAnswered={() => setAnswered(a => new Set(a).add(s.id))} />
                   </li>
                 ))}

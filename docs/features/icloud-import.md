@@ -381,8 +381,10 @@ on the Settings page. Any new query keys go in `qk.icloud`.
   - Both need a recent sign-in, with the connect flow's note.
 - **The card's lines** (owner-critic #11): no line under the list ("Turning one off only hides…" is the switch's
   tooltip, and the toast says it) and none under each read-only calendar ("Read-only · change its events on the
-  iPhone" is the Read-only pill's tooltip). The pills: Shared, Read-only (any calendar the account can't write), "by X",
-  and **App calendar** for the app's own "Lasci · …" calendars (its tooltip says its category is its area's).
+  iPhone" is the Read-only pill's tooltip). The pills: Shared (`info`), Read-only (any calendar the account can't
+  write; `neutral` — a fact, not something that needs attention), "by X", and **App calendar** for the app's own
+  "Lasci · …" calendars (its tooltip says its category is its area's). The small line under a calendar wraps between
+  its facts, never inside one ("read 08.12.2026 00:45" stays whole; design pass 08.12.2026).
 - **Repeats answered in notifications** (owner-critic #4): a calendar's grouped notice (§3) has "Answer here" under it
   (`NotificationList`'s `CalendarSeriesList`). Opened, it reads `importList` (it reads the iCloud home, so only then,
   never in the background) and lists that calendar's waiting series (`seriesGroups(...).waiting`), at most 10, each with
@@ -427,7 +429,8 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
 
 **As built (P6, 07.12.2026):**
 - **One mark:** `calendar/imports/ImportMark.tsx` (`ImportBadge`, `ItemImportMark`). In a list it is only Apple's logo
-  and the calendar's colour dot, beside the title like a repeat's icon (a row stays one line on a phone); the calendar,
+  (in the muted text colour, so it stays quieter than the title; design pass 08.12.2026) and the calendar's colour dot,
+  beside the title like a repeat's icon (a row stays one line on a phone); the calendar,
   Shared and Read-only are its tooltip and accessible name (`itemRules.importMarkWords`). On the item screen's Calendar
   row it is one pill: Apple, the dot, the calendar's name and "· Shared". It is on the Day plan's rows (task rows, an
   accepted repeat's day, a span's later day), Upcoming, Work's card and list, and the item screen. Which item is which event comes only from the marks (`itemRules.importMarkOf`: the slot, the task, then
@@ -486,7 +489,7 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
   (`useTodayOverview`: its counts and what's next) — in the view only; no task read changed (`verify-item-screen-import`
   checks the reads, `phone-gateway` and `push-send`).
 - **The filter (D10, review fix 08.12.2026):** `ImportFilterPicker` (its own file, loaded on its own so Daily stays in
-  its bundle budget) — one compact `FieldSelect` with Apple's logo and the choice's short word ("All", "Mine", "Shared",
+  its bundle budget) — one compact `FieldSelect` with Apple's logo (in the button's text colour) and the choice's short word ("All", "Mine", "Shared",
   a calendar, "None"), in the Day plan's header beside Add and in the month's header beside its count; it shows only when
   a picked calendar has items. The choices (`importCardRules.importFilterChoices`): All iPhone calendars · Mine (not
   shared) and Shared only (when a shared calendar is in) · each calendar with its dot · No iPhone events. It narrows only

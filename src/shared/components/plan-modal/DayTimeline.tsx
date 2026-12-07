@@ -259,7 +259,9 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
                 <span aria-hidden onPointerDown={e => startDrag(e, 'start')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={cx(gripCls, narrow ? '-left-[14px] after:bg-accent-500' : 'left-0 after:bg-on-accent/75')} />
               )}
-              {width >= 86 && <span className="pointer-events-none block overflow-hidden whitespace-nowrap">{timeOfMinutes(start)}–{timeOfMinutes(end)}</span>}
+              {/* The times only where they fit whole ("18:00–19:30" in 12px semibold and the grips' 12px each side): at
+                  86px a 1 h 30 m bar cut them to "18:00–19:3". */}
+              {width >= 100 && <span className="pointer-events-none block overflow-hidden whitespace-nowrap">{timeOfMinutes(start)}–{timeOfMinutes(end)}</span>}
               {!locked && !crosses && (
                 <span aria-hidden onPointerDown={e => startDrag(e, 'end')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={cx(gripCls, narrow ? '-right-[14px] after:bg-accent-500' : 'right-0 after:bg-on-accent/75')} />

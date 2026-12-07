@@ -57,7 +57,8 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
   onCategory: (c: ImportCalendar, category: TimeBlockCategory) => void
 }) {
   const tick = tickState(c, pickedCount, max)
-  // Read-only is any calendar the account can't write, a share or not: its pill says so for both.
+  // Read-only is any calendar the account can't write, a share or not: its pill says so for both. A fact, not a
+  // problem: a neutral pill (THEME §2.4 — warn is for what needs attention).
   const marks = c.readOnly && !c.shared ? ['Read-only'] : shareMarks(c)
   const facts = calendarFacts(c, formatDateTime)
   return (
@@ -84,9 +85,12 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
         <div className="ml-[3.25rem] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-fg-muted">
           {c.area && <span title="App calendar: one of the app’s own “Lasci · …” calendars; its category is its area’s" className="flex"><TonePill tone="neutral">App calendar</TonePill></span>}
           {marks.map(m => m === 'Shared' || m === 'Read-only'
-            ? <span key={m} title={PILL_TIPS[m]} className="flex"><TonePill tone={m === 'Read-only' ? 'warn' : 'info'}>{m}</TonePill></span>
+            ? <span key={m} title={PILL_TIPS[m]} className="flex"><TonePill tone={m === 'Read-only' ? 'neutral' : 'info'}>{m}</TonePill></span>
             : <Truncate key={m} className="max-w-[10rem]">{m}</Truncate>)}
-          {facts.length > 0 && <span>{facts.join(' · ')}</span>}
+          {/* Each fact whole, its dot after it: the line wraps between facts, never inside "read 08.12.2026 00:45". */}
+          {facts.map((f, i) => (
+            <span key={f} className="whitespace-nowrap">{f}{i < facts.length - 1 && <span aria-hidden className="ml-1.5">·</span>}</span>
+          ))}
           <SkippedPeek c={c} />
         </div>
       )}
