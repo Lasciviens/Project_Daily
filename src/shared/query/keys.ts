@@ -415,6 +415,10 @@ export const qk = {
     itemSend: (entity: string, id: string, version: string) => ['icloud', 'item-send', entity, id, version] as const,
     /** The invite test's event as iCloud had it at the last action (only ever set by an action's answer, never fetched). */
     inviteTest: () => ['icloud', 'invite-test'] as const,
+    /** iPhone calendars in the app (P5): the picker's calendars, the repeats seen and the held deletes. */
+    importList: () => ['icloud', 'import-list'] as const,
+    /** Which items are iPhone events (app_icloud_import_marks, 220): for the item screen and the lists. */
+    importMarks: () => ['icloud', 'import-marks'] as const,
   },
   // Settings → Calendar: the app's calendars per area (calendar_prefs, 172).
   calendarPrefs: ['calendar-prefs'] as const,

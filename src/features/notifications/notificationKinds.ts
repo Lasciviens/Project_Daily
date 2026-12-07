@@ -53,7 +53,7 @@ const noticeDays = (today: string, day: string) =>
   Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
 const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
-const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** The five kinds about a library or bookmarked title (218, media_title_events). */
 const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
