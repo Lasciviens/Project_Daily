@@ -11,7 +11,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 - **P2** is `icloudImportRules.ts` (the pure rules). Built.
 - **P3** is the `icloud-calendar` edge function. Built.
 - **P4** is migration 221 (the notices) and the notice row. Built.
-- **P5** is the Settings card and the series sheet. To build.
+- **P5** is the Settings card and the series sheet. Built (§7 "As built").
 - **P6** is the item screen and the lists. Built (§8 "As built").
 
 ## The owner's words (07.12.2026)
@@ -37,7 +37,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 | D7 | A tick stays in the app. It never changes the iPhone event. The same goes for labels and priority. |
 | D8 | Unticking a calendar only hides its items and pauses its sync. Nothing is deleted or changed, in the app or on the iPhone. Ticking it again shows them again and resumes from the stored token. |
 | D9 | Events over several days come in (`time_blocks.end_date`). An all-day span keeps its last day. A timed event past midnight keeps its end day and time. Lists show such an item on every day it covers. A write-back keeps DTEND as edited. |
-| D10 | Shared calendars are offered. Each gets its own category and a "Shared" mark to filter by. A read-only share comes in read-only (guard IT021). A writable share is editable, and its edit confirm says that the person who shared it sees the change. |
+| D10 | Shared calendars are offered. Each gets its own category and a "Shared" mark. A read-only share comes in read-only (guard IT021). A writable share is editable. **As built:** the item screen of a writable share shows a line, "Shared calendar · the person who shared it sees your changes" (§8) — not a confirm before each save. A filter by "Shared" and by calendar in the lists is being built by the review fixes' UI part (§8 "The lists"). |
 | D11 | Events with invitees are editable. Every change or delete first asks: "This event has N invitees. iCloud will send them an update in your name. Send?" Only Yes sets that change's confirmation (`icloud_outbox.invitees_ok_at = requested_at`, through `app_icloud_import_confirm`). The server refuses to write an invited event without it and never writes one on its own. |
 | D12 | A new item made in the app still goes to its area's "Lasci · …" calendar. |
 
@@ -202,6 +202,8 @@ These are the owner's rule: "ask me first". A series never becomes items on its 
 3. **221's trigger makes the notice. P3 calls no producer for it.**
    - While the calendar has no `sync_token` (its first import), there is one `icloud_series_new` notice for the calendar. Its count is read live, and it is linked as `icloud_import_calendar`.
    - After that, one notice per series (`icloud_import_series`), at most 10 per account and Oslo day. Past 10, one notice per calendar and day.
+   - A calendar's notice (the first import's, or past 10) has no buttons of its own: "Answer here" under it lists that
+     calendar's waiting series, each with Accept / Decline (§7 "As built").
    - The notice route is `/settings?tab=subscriptions&series=<uuid>`, and P5 reads `series=`.
    - The extra line is the rule in words (`icloud_import_rule_words`, which mirrors `importRuleInWords`; `verify-notifications` checks that they agree). For an unsupported series it is "The app can’t follow this repeat yet", and the row offers only Decline.
 
@@ -333,8 +335,8 @@ The region may import only from the first region's files, and its names may not 
 
 ## §7 P5: Settings card and series sheet
 
-Files: `src/features/calendar/imports/` (`importApi.ts`, `useImport.ts`, `useSeriesAnswer.ts`, `useImportMarks.ts`,
-`ImportCalendarsCard.tsx`, `SeriesSheet.tsx`), `src/features/calendar/icloud/ICloudCard.tsx`, and the `series=` param
+Files: `src/features/calendar/imports/` (`importApi.ts`, `useImport.ts`, `useHeldDelete.ts`, `useSeriesAnswer.ts`,
+`useImportMarks.ts`, `ImportCalendarsCard.tsx`, `SeriesSheet.tsx`), `src/features/calendar/icloud/ICloudCard.tsx`, and the `series=` param
 on the Settings page. Any new query keys go in `qk.icloud`.
 
 - **`importApi.ts`** calls `call(action, body)` from `icloudApi.ts` for the five actions, and the
@@ -351,11 +353,38 @@ on the Settings page. Any new query keys go in `qk.icloud`.
 - **`SeriesSheet`** (a `SideDrawer` or `ModalShell`): the series' summary, its calendar, the rule in words (or why it
   can't be followed), and Accept / Decline (Decline only, when unsupported). It opens from `?series=<uuid>`. The uuid is checked against `NOTICE_UUID` and must be among `importList`'s series, else nothing opens.
 
+**As built (P5, and the review fixes of 07.12.2026):**
+- **Held deletes** (owner-critic #6): the buttons say what they do.
+  - The app's own deletes held past 20 an hour: **Send** (asks "Delete N events on the iPhone?", which "can't be undone",
+    then `heldRelease` with `send: true`) or **Keep**.
+  - A calendar's removals on the iPhone held at once: **Delete** (the items go from the app too) or **Keep**. Delete goes
+    through the one delete flow (`confirmDelete`): "Delete N items in the app?", then "N deleted · Undo". The server
+    deletes each item in its own save (`apply_icloud_import` `deleted`, audited), so the Undo is Activity's "Undo this
+    save" for those saves (`useHeldDelete.ts`): the items that left the calendar's marks between before and after the
+    call, the server's (`actor = 'service'`) DELETE rows of exactly those rows in the activity log
+    (`logsApi.fetchServerDeleteSaves`), then for each save the trial run and the run with that plan's fingerprint. A
+    save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
+    back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
+    Send). A past item stays as a record (`released`): "N deleted · M past kept as records".
+  - Both need a recent sign-in, with the connect flow's note.
+- **The card's lines** (owner-critic #11): no line under the list ("Turning one off only hides…" is the switch's
+  tooltip, and the toast says it) and none under each read-only calendar ("Read-only · change its events on the
+  iPhone" is the Read-only pill's tooltip). The pills: Shared, Read-only (any calendar the account can't write), "by X",
+  and **App calendar** for the app's own "Lasci · …" calendars (its tooltip says its category is its area's).
+- **Repeats answered in notifications** (owner-critic #4): a calendar's grouped notice (§3) has "Answer here" under it
+  (`NotificationList`'s `CalendarSeriesList`). Opened, it reads `importList` (it reads the iCloud home, so only then,
+  never in the background) and lists that calendar's waiting series (`seriesGroups(...).waiting`), at most 10, each with
+  the same Accept / Decline (`useSeriesAnswer`; Decline only when the app can't follow it). An answered one leaves the
+  list at once; the rest are "+N more in Subscriptions". The notice's second line is "Accept or decline each one" (also
+  the push's). No new SQL.
+
 ## §8 P6: item screen and lists
 
-Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, `DayAgendaRows.tsx`, `WeekStrip.tsx`,
-`MonthWidget.tsx`, `ToDoItem.tsx`, and the Someday rule. **P6 starts after the daily-fixes PR is merged**, because that PR changes
-`MonthWidget`, `WeekStrip` and `DayAgendaRows`.
+Files (as built): `src/shared/components/plan-modal/*` (`ItemForm`, `TimeSection`, `OptionsSection`, `UnifiedPlanModal`,
+`itemScreenRules`, `planForm`, `useItemAutosave`), `src/features/items/itemRules.ts`, the Day plan (`DayAgenda.tsx`,
+`DayAgendaRows.tsx`, `dayItems.ts`, `daySchedule.ts`, `scheduleApi.ts`), the month and week counts (`useCalendarTasks.ts`,
+`monthLines.ts` — `WeekStrip` and `MonthWidget` themselves are not changed), `ToDoItem.tsx`, `taskRules.ts` (Someday and
+overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
 
 **The item screen** for an imported item (from `useImportMarks`):
 - It shows the calendar's name and colour.
@@ -380,7 +409,8 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 - Items whose mark says `hidden` (D8) are left out **in the view** from the marks, never in a query (NEVER_HIDES: no
   filter in `fetchTasksForDay`, `fetchAllTasks`, `fetchTasksByWeek`, the brief, `phone-gateway`, `push-send`). A query
   may add the rows of spans that cover a day (that only adds rows).
-- "Shared" and the calendar name are filterable marks (D10).
+- "Shared" and the calendar name are filterable marks (D10). Not built by P6: the review fixes' UI part builds the
+  Shared / calendar filter (its PR describes it; this line is updated when it is merged).
 
 **As built (P6, 07.12.2026):**
 - **One mark:** `calendar/imports/ImportMark.tsx` (`ImportBadge`, `ItemImportMark`) — Apple's logo, the calendar's
@@ -421,8 +451,12 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 - **D8:** the marks' `hidden` leaves an item out of the Day plan (`buildDayRows`' `hidden`), the month and week counts
   and Upcoming (`useCalendarTasks`), the task rows (`ToDoItem`) and Work's card and list — in the view only; no task read
   changed (`verify-item-screen-import` checks the reads, `phone-gateway` and `push-send`).
-- **Not built here:** Home's day overview and the brief show spans on their first day only (their reads are untouched);
-  the counts in a day's header still count a hidden item's task.
+- **Not built here:**
+  - Home's day overview and the brief show spans on their first day only (their reads are untouched).
+  - The counts in a day's header still count a hidden item's task.
+  - No filter by "Shared" or by calendar in the lists yet (D10; being built, see "The lists").
+  - D10's "edit confirm" for a writable share: what was built is a line on the item screen, not a question at save.
+  - The brief, `phone-gateway` and `push-send` still include hidden items (NEVER_HIDES, §11).
 
 ## §9 Security rules (every part)
 
