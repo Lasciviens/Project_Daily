@@ -12,7 +12,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 - **P3** is the `icloud-calendar` edge function. Built.
 - **P4** is migration 221 (the notices) and the notice row. Built.
 - **P5** is the Settings card and the series sheet. To build.
-- **P6** is the item screen and the lists. To build.
+- **P6** is the item screen and the lists. Built (§8 "As built").
 
 ## The owner's words (07.12.2026)
 
@@ -382,6 +382,48 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
   may add the rows of spans that cover a day (that only adds rows).
 - "Shared" and the calendar name are filterable marks (D10).
 
+**As built (P6, 07.12.2026):**
+- **One mark:** `calendar/imports/ImportMark.tsx` (`ImportBadge`, `ItemImportMark`) — Apple's logo, the calendar's
+  colour, "Shared" for a shared calendar; its words (`itemRules.importMarkWords`) are its tooltip. It is on the Day plan's
+  rows (task rows, an accepted repeat's day, a span's later day), Upcoming, Work's card and list, and the item screen's
+  Calendar row. Which item is which event comes only from the marks (`itemRules.importMarkOf`: the slot, the task, then
+  the repeat), never from a row the browser can write.
+- **The item screen** (`itemScreenRules.phoneScreen`): the Calendar row is "On your iPhone · <calendar>" with the
+  mark (no area choice, no Google list); a read-only calendar's event shows every field disabled (a disabled fieldset)
+  with "Shared read-only · change it on the iPhone" or "Read-only · change it on the iPhone", saves nothing and has no
+  Delete; a writable share says "Shared calendar · the person who shared it sees your changes"; an accepted series' All
+  days has its Time group disabled with IT022's words. The Date switch is gone for an iPhone event (IT024). No red dot
+  (it is never an area copy).
+- **The save of an iPhone event** (`planForm.inputFromForm`, `iphone`): the zone, the place and the calendar fields
+  go only when changed on the screen, so a category or priority change (D7) queues nothing to the iPhone.
+- **D11 on the item screen:** with invitees, a change of the iPhone's fields (`itemScreenRules.PHONE_FIELDS`) is held
+  until the screen closes (its line: "Asks before sending · when you close it" — never a question per keystroke); closing
+  asks "Send this change?" with the owner's words. Send: the save, then `app_icloud_import_confirm(entity, id, true)` for
+  that change (a This day edit names the day's slot), then the queue is sent. Don't send (or Back): nothing is saved, and
+  a toast says "Not sent · nothing changed on the iPhone". The delete asks the same question with Send as its button, on
+  the item screen and on a list row (`useTaskActions.remove`); Yes deletes (Undo as every delete) and confirms. A change
+  still waiting (`confirm_needed`, e.g. an Undo's put-back) shows "Waiting for your Send · N invitees" with Send / Don't
+  send.
+- **Spans (D9):** `itemRules.spanLastDay` / `spanDay` (220's `icloud_import_last_day`). The Day plan reads the spans
+  that started before the day with a read of its own (`scheduleApi.fetchSpanBlocks`, `useSpanBlocks` — only adds rows)
+  and shows each later day as the item's own row ("Day 2 of 5", tickable — D5); its first day is never "On today". A
+  task of a span still on is never overdue, carried, offered Move to today or a Needs-a-decision row (`lastDay` in
+  `taskRules.isOverdueOn` / `carriedToToday` / `movesToToday` / `taskGroups`, `needsDecision`; the rows read the last
+  days through `useSpanLastDays`); a row away from the Day plan says "Until DD.MM.YYYY" instead of its due. The item
+  screen gives an all-day span an Ends day (`withSpanEnd`, ≤ 366 days; a new start keeps its length — `withSpanStart`)
+  and lets a timed one end past 24 hours (`lengthToEnd`'s span limit, `clampSpanMinutes`).
+- **The month and the week (decided, P6):** #674's rule stays — a calendar day counts only items with a time. A
+  timed span counts on every day it covers (as "00:00", and Upcoming says "Day 2" for its later days); an **all-day span
+  counts on no day**, like "Every task without a time" — it is the Day plan's Anytime row on each day it covers (the
+  all-day row of the calendar). The range read adds the spans that started before the month (`fetchTimeBlocksRange`).
+- **D5 / D1 in the lists:** an imported one-off closed as missed reads "Missed" (dayItems' state, ToDoItem's pill), a
+  past import arrives done and reads Done.
+- **D8:** the marks' `hidden` leaves an item out of the Day plan (`buildDayRows`' `hidden`), the month and week counts
+  and Upcoming (`useCalendarTasks`), the task rows (`ToDoItem`) and Work's card and list — in the view only; no task read
+  changed (`verify-item-screen-import` checks the reads, `phone-gateway` and `push-send`).
+- **Not built here:** Home's day overview and the brief show spans on their first day only (their reads are untouched);
+  the counts in a day's header still count a hidden item's task.
+
 ## §9 Security rules (every part)
 
 - Everything iCloud holds is input: someone else's invitation, a shared calendar, another client's file. Caps come
@@ -426,7 +468,7 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 | P3 | `supabase/functions/icloud-calendar/index.ts`, `docs/integrations/icloud-caldav.md`, `docs/backend/edge-functions.md`, `scripts/verify-icloud-import-function.cjs` | built |
 | P4 | `supabase/migrations/221_icloud_import_notices.sql`, the notification kinds, `NotificationList` Accept / Decline, the `useSeriesAnswer` stub, `scripts/db-tests/icloud-import-notices/`, `scripts/verify-db-icloud-import-notices.mjs` | built |
 | P5 | §7's files | built |
-| P6 | §8's files (after the daily-fixes PR) | to build |
+| P6 | §8's files, `ImportMark.tsx`, `scripts/verify-item-screen-import.cjs`, the harness's two marks RPCs | built |
 | Lead | `calendar-plan.md`, this file, `planning-calendar.md`, `tasks.md`, `delete-undo.md`, the rules, `docs/deploy-checklist.md` | — |
 
 **Checks:** `verify-db-icloud-import` runs 220 on the live item chain, then 221 on top (with the notification chain).

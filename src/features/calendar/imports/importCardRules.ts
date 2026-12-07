@@ -231,7 +231,8 @@ export function parseImportMarks(rows: unknown): ImportMark[] {
       calendarId: r.calendar_id.toLowerCase(),
       calendarName: cardText(r.calendar_name, 100) ?? 'iPhone calendar',
       calendarColor: typeof r.calendar_color === 'string' && COLOR.test(r.calendar_color) ? r.calendar_color.toUpperCase() : null,
-      readOnly: r.read_only === true, shared: r.shared === true || r.read_only === true, hidden: r.hidden === true,
+      // Shared and read-only are two facts (P6): a calendar the account can't write need not be a share (220).
+      readOnly: r.read_only === true, shared: r.shared === true, hidden: r.hidden === true,
       invitees: count(r.invitees) ?? 0, confirmNeeded: r.confirm_needed === true,
     })
   }

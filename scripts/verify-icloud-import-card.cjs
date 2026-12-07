@@ -120,7 +120,7 @@ const marks = R.parseImportMarks([
   { entity: 'plan', entity_id: 'nope', calendar_id: S },
 ])
 eq(marks.length, 1, 'only a slot or a plan with a uuid')
-eq([marks[0].entityId, marks[0].shared, marks[0].hidden, marks[0].invitees, marks[0].calendarColor, 'href' in marks[0]], [A, true, true, 2, '#FF0000', false], 'checked, no address')
+eq([marks[0].entityId, marks[0].readOnly, marks[0].shared, marks[0].hidden, marks[0].invitees, marks[0].calendarColor, 'href' in marks[0]], [A, true, false, true, 2, '#FF0000', false], 'checked, no address; read-only and shared are two facts (P6)')
 const idx = R.marksIndex(marks)
 eq([idx.byEntity.has(`slot:${A}`), idx.byTask.has(B)], [true, true], 'by entity:id and by task')
 eq(R.parseConfirmAnswer('dropped'), 'dropped', 'the confirm\'s answers')

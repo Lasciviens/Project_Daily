@@ -150,6 +150,12 @@ health number generated. Keep it that way (`AGENTS.md`: the repo is public).
   Read the function in `supabase/functions/<name>/index.ts` and answer as it does when
   the outside service isn't connected.
 
+- **iPhone calendars (220):** `tables: { app_icloud_import_marks: [ … ] }` makes those items iPhone events — rows as
+  220's `app_icloud_import_marks()` answers them (`entity`, `entity_id`, `task_id`, `calendar_name`, `calendar_color`,
+  `read_only`, `shared`, `hidden`, `invitees`, `confirm_needed`, `calendar_id`); `app_icloud_import_confirm` answers
+  `confirmed` / `dropped` for one with invitees. Give the imported slots `source_type: 'calendar'` (and `end_date`
+  for a span).
+
 What the PostgREST copy understands: column filters (`eq` … `ilike`, `in`, `is`,
 `cs`/`cd`/`ov`, `fts`, `not.`, `(any)`/`(all)`), `or=` / `and=` trees, JSON paths
 (`a->>b`), select with renamed columns, embeds (`!inner`, hints, spreads, nested),

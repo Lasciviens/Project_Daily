@@ -188,6 +188,14 @@ const RPCS = {
   },
 
   // 156: the app's own run of the day's repeats. The made-up data already holds today's tasks.
+  // iPhone calendars in the app (220): which items are iPhone events — a test passes them as the table
+  // `app_icloud_import_marks` (installMocks' tables: none by default); the D11 Send answers as the database does.
+  app_icloud_import_marks: (a, store) => store.tables.app_icloud_import_marks ?? [],
+  app_icloud_import_confirm: (a, store) => {
+    const m = (store.tables.app_icloud_import_marks ?? []).find(r => r.entity === a.p_entity && r.entity_id === a.p_id)
+    if (!m || !m.invitees) return 'not_needed'
+    return a.p_send ? 'confirmed' : 'dropped'
+  },
   app_repeat_days_today: (args) => ({ missed: 0, created: 0, skipped: 0, failed: 0, today: args.p_today ?? null }),
 
   // 155: Settings' "Convert old items" preview — nothing old to convert.

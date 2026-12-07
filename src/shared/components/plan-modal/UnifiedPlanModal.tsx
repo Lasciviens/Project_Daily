@@ -1214,7 +1214,7 @@ export function UnifiedPlanModal({
     const asks = !!phone?.invitees && !!importMark && phoneFieldsChanged(form as unknown as Record<string, unknown>, JSON.parse(autosave.savedKey) as Record<string, unknown>)
     if (asks && importMark && phone) {
       const send = await entityModal.confirm({
-        title: 'Send this change?', message: inviteeQuestion(phone.invitees), confirmLabel: 'Send', cancelLabel: "Don't send",
+        title: 'Send this change?', message: inviteeQuestion(phone.invitees), confirmLabel: 'Send', cancelLabel: "Don't send", destructive: false,
       })
       if (!send) {
         // No: nothing is saved — the iPhone and the app keep what they had.
