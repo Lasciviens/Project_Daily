@@ -3,11 +3,12 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { qk, STALE } from '../../../shared/query'
 import { fetchHevyRoutines, fetchHevyRoutineFolders, callHevyApi, createHevyRoutineFolder } from '../api/hevyApi'
 
-export function useHevyRoutines() {
+export function useHevyRoutines({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: qk.hevy.routines(),
     queryFn:  fetchHevyRoutines,
     staleTime: STALE.default,
+    enabled,
   })
 }
 

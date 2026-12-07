@@ -12,14 +12,14 @@ import type { CalendarPlanItem } from '../components/calendar/calendarModel'
  *  projected day with its task when it has one; a past day shows its stored
  *  day tasks only (calendarPlans.ts). The calendar, the session popup and
  *  Personal's Training card read it, so all see the same plans. */
-export function useTrainingPlansByDate(from: string, to: string): {
+export function useTrainingPlansByDate(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}): {
   data: Map<string, CalendarPlanItem[]>
   isLoading: boolean
   isError: boolean
 } {
-  const blocksQ = useTrainingBlocks(from, to)
+  const blocksQ = useTrainingBlocks(from, to, { enabled })
   const templatesQ = useScheduleBlocks()
-  const dayTasksQ = useTrainingDayTasks(from, to)
+  const dayTasksQ = useTrainingDayTasks(from, to, { enabled })
   const blocks = blocksQ.data
   const templates = templatesQ.data
   const dayTasks = dayTasksQ.data

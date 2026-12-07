@@ -31,6 +31,18 @@ for (const root of ['geolocation', 'nearby-stops', 'weather', 'signed-urls', 'ic
 check('the AI ledger\'s list and a call with its text are never kept',
   !R.keepsQuery(q({ queryKey: ['ai-calls', 'page', { job: '', outcome: '' }, 0] }), NOW) && !R.keepsQuery(q({ queryKey: ['ai-calls', 'call', 'x'] }), NOW))
 check('…while its numbers and settings are (no text in them)', R.keepsQuery(q({ queryKey: ['claude', 'usage', 'a', 'b'] }), NOW) && R.keepsQuery(q({ queryKey: ['claude', 'settings'] }), NOW))
+{
+  // The library's rows carry TMDB's whole answer (credits, providers, videos): the copy keeps only the language.
+  const tmdb = { original_language: 'no', credits: { cast: [{ name: 'Ola Nordmann' }] }, videos: { results: [] } }
+  const films = [{ id: 'e1', rating: 8, movie: { id: 'm1', title: 'Film', metadata_json: tmdb } }, { id: 'e2', movie: { id: 'm2', metadata_json: null } }]
+  const shows = [{ id: 't1', tv_series: { id: 's1', metadata_json: { ...tmdb, original_language: 'en' } } }]
+  assert.deepStrictEqual(R.keptData(['movies', 'user'], films), [{ id: 'e1', rating: 8, movie: { id: 'm1', title: 'Film', metadata_json: { original_language: 'no' } } }, { id: 'e2', movie: { id: 'm2', metadata_json: null } }])
+  assert.deepStrictEqual(R.keptData(['tv', 'user'], shows), [{ id: 't1', tv_series: { id: 's1', metadata_json: { original_language: 'en' } } }])
+  check('the library\'s rows keep only the original language of TMDB\'s answer (the one field the app reads)', true)
+  const other = [{ id: 'x', metadata_json: tmdb }]
+  check('…any other answer is kept as it is', R.keptData(['tasks', 'month'], other) === other && R.keptData(['movies', 'user'], null) === null)
+  check('…and the copy goes through keptData', /keptData\(q\.queryKey, q\.state\.data\)/.test(fs.readFileSync(path.join(__dirname, '../src/shared/query/persist.ts'), 'utf8')))
+}
 check('a key that does not start with a name is not kept', !R.keepsQuery(q({ queryKey: [{ a: 1 }] }), NOW) && !R.keepsQuery(q({ queryKey: [] }), NOW))
 check('health, tasks, shop and the diary are kept (the account\'s own pages)', ['health', 'tasks', 'shop', 'diary', 'schedule'].every(r => R.keepsQuery(q({ queryKey: [r] }), NOW)))
 

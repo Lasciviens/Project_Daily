@@ -13,7 +13,8 @@ import { CalendarDays } from 'lucide-react'
 import { DateNav } from '../../../shared/components/DateNav'
 import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
-import { isOpenTask } from '../../todo/taskRules'
+import { useCalendarTasks } from '../hooks/useCalendarTasks'
+import { upcomingTimed } from '../monthLines'
 import { formatLocalDate, mondayOfStr } from '../../../shared/utils/dateUtils'
 import { useFollowToday } from '../../../shared/hooks/useToday'
 import { usePrefetchWeek } from '../../home/hooks/usePrefetchWeek'
@@ -246,32 +247,25 @@ function PickedDay({ date, onOpenDay, onShowUpcoming }: { date: Date; onOpenDay:
   )
 }
 
-// Upcoming dated tasks (today onward) grouped by day. Tapping a day selects
+// Upcoming open tasks with a time (today onward) grouped by day, by the calendar's own rule — an anytime task is the
+// Day plan's only (owner, 07.12.2026: "Yes, drop them there too"; monthLines.upcomingTimed). Tapping a day selects
 // it in the calendar (in place, no navigation).
 function UpcomingActivities({ onPick }: { onPick: (d: Date) => void }) {
   const today = new Date()
-  const { data: tasks = [] } = useTasksByMonth(startOfMonth(today), endOfMonth(addDays(today, 45)))
   const todayStr = formatLocalDate(today)
-
-  const upcoming = tasks
-    .filter(t => t.due_date && t.due_date >= todayStr && isOpenTask(t))
-    .sort((a, b) => (a.due_date! < b.due_date! ? -1 : a.due_date! > b.due_date! ? 1 : (a.due_time ?? '') < (b.due_time ?? '') ? -1 : 1))
-
-  const byDay = new Map<string, typeof upcoming>()
-  for (const t of upcoming) {
-    const arr = byDay.get(t.due_date!) ?? []
-    arr.push(t)
-    byDay.set(t.due_date!, arr)
-  }
+  const end = endOfMonth(addDays(today, 45))
+  const { data: tasks } = useTasksByMonth(startOfMonth(today), end)
+  const { timed } = useCalendarTasks(todayStr, formatLocalDate(end), tasks)
+  const days = upcomingTimed(timed, todayStr)
 
   return (
     <Card>
       <CardHeader variant="label" icon={<CalendarDays />} title="Upcoming" />
-      {byDay.size === 0 ? (
+      {days.length === 0 ? (
         <p className="py-2 text-body text-fg-muted">Nothing scheduled ahead. Tap a day in the calendar to plan it.</p>
       ) : (
         <div className="flex flex-col gap-2">
-          {[...byDay.entries()].slice(0, 14).map(([dateStr, items]) => {
+          {days.slice(0, 14).map(([dateStr, items]) => {
             const d = new Date(dateStr + 'T00:00:00')
             return (
               <div key={dateStr}>
@@ -284,11 +278,10 @@ function UpcomingActivities({ onPick }: { onPick: (d: Date) => void }) {
                   {isSameDay(d, today) && <TonePill tone="accent">Today</TonePill>}
                 </button>
                 <ul className="flex flex-col gap-1 border-l-2 border-line pl-1">
-                  {items.map(t => (
-                    <li key={t.id} className="flex items-center gap-2 py-0.5 pl-2 text-body text-fg-2">
-                      {/* The time column is always reserved so the list keeps one left edge. */}
-                      <span className="w-10 shrink-0 text-meta tabular-nums text-fg-muted">{t.due_time?.slice(0, 5) ?? ''}</span>
-                      <Truncate>{t.title}</Truncate>
+                  {items.map(({ task, time }) => (
+                    <li key={task.id} className="flex items-center gap-2 py-0.5 pl-2 text-body text-fg-2">
+                      <span className="w-10 shrink-0 text-meta tabular-nums text-fg-muted">{time.slice(0, 5)}</span>
+                      <Truncate>{task.title}</Truncate>
                     </li>
                   ))}
                 </ul>

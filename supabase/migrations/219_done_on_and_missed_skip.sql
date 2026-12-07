@@ -7,7 +7,10 @@
 --    that is already closed (only NULL is refilled). What it lacked is a limit: a close time in the future is refused
 --    now, for EVERY writer (the item screen, the assistant, a Google Tasks pull, plain SQL), checked only when the write
 --    sets or changes completed_at (an old row is never blocked by an unrelated write). Five minutes of slack cover a
---    device's or an outside service's clock running ahead of the database's. "Not before the task was made" is the
+--    device's or an outside service's clock running ahead of the database's. A close further ahead that another
+--    trigger derives from an outside time (211's close_linked_plans from a Kobo reading or a game's last play, which accept device times up
+--    to a day ahead; a watch; a Hevy workout's end) is clamped to now instead (pg_trigger_depth() > 1): refusing it
+--    would roll back the sync's own write (up to 1000 reading events) and keep the sync failing. "Not before the task was made" is the
 --    item screen's limit only: the database's own writers date a close before created_at on purpose (156 closes a day
 --    split off after its day as missed at the last second of ITS day; a Google task made here later than Google closed
 --    it). A re-dated close moves no watch: 216's tick effect fires on a status change only, so a film or episode watch
@@ -55,10 +58,17 @@ begin
       -- Still closed; a write that blanked the stamp keeps the old one.
       new.completed_at := coalesce(old.completed_at, now());
     end if;
-    -- 219: a close time the write set is never in the future (a few minutes of clock slack).
+    -- 219: a close time the write set is never in the future (a few minutes of clock slack). A direct write (the
+    -- browser, an RPC, the Google pull) is refused; a close another trigger derived from an outside time (211's
+    -- close_linked_plans from a Kobo reading or a game's last play — both take device times up to a day ahead — a
+    -- watch, a Hevy workout's end) is clamped to now: refusing it would roll back the sync's own write.
     if new.completed_at > now() + interval '5 minutes'
        and (tg_op = 'INSERT' or new.completed_at is distinct from old.completed_at) then
-      raise exception 'A task can''t be done on a day that hasn''t come yet' using errcode = '23514';
+      if pg_trigger_depth() > 1 then
+        new.completed_at := now();
+      else
+        raise exception 'A task can''t be done on a day that hasn''t come yet' using errcode = '23514';
+      end if;
     end if;
   else
     new.completed_at := null;
