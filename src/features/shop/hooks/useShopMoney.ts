@@ -1,18 +1,19 @@
 import { useEffect, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { logError } from '../../../shared/utils/logError'
 import { qk, STALE } from '../../../shared/query'
 import {
-  createShopCost, createShopLink, deleteShopLinks, fetchShopCosts, fetchShopLinks,
+  createShopCost, createShopLink, deleteShopLinks, fetchShopCosts, fetchShopCostsSpentBetween, fetchShopItemsSpentBetween, fetchShopLinks,
   recordSale, undoSale, type SaleInput,
 } from '../api/shopApi'
 import { fillRates, type RatesOutcome } from '../api/shopPriceApi'
 import { moneyCtx, ratesPending, type MoneyCtx } from '../ownModel'
 import { useShopRates } from './useShopRates'
 import { SHOP_ROWS } from './useShop'
+import { localDayBoundsIso } from '../../training/workoutDates'
 import type { CreateShopCostInput, ShopItem, ShopItemCost } from '../types'
 
 // Money beside the rows (migration 137): the "Paid with money from" links,
@@ -24,6 +25,32 @@ export function useShopLinks() {
 
 export function useShopCosts({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: qk.shop.costs(), queryFn: fetchShopCosts, staleTime: STALE.short, enabled })
+}
+
+/** Personal → Month's Money line reads only its range (never every shop row and every cost): shared options, so
+ *  the month prefetches its neighbours with them. `from`/`to`: yyyy-MM-dd, both in. */
+export const shopItemsSpentQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.shop.itemsSpent(from, to),
+  queryFn: () => { const b = localDayBoundsIso(from, to); return fetchShopItemsSpentBetween(from, to, b.fromISO, b.toISO) },
+  staleTime: STALE.short,
+})
+export const shopCostsSpentQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.shop.costsSpent(from, to),
+  queryFn: () => fetchShopCostsSpentBetween(from, to),
+  staleTime: STALE.short,
+})
+
+/** The things and costs whose money falls in [from, to]: the things bought or gone in it, plus each cost's thing. */
+export function useShopSpentBetween(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}) {
+  const items = useQuery({ ...shopItemsSpentQuery(from, to), enabled })
+  const costs = useQuery({ ...shopCostsSpentQuery(from, to), enabled })
+  const data = useMemo(() => {
+    if (!items.data || !costs.data) return undefined
+    const byId = new Map(items.data.map(i => [i.id, i]))
+    for (const c of costs.data) if (c.item && !byId.has(c.item.id)) byId.set(c.item.id, c.item)
+    return { items: [...byId.values()], costs: costs.data as ShopItemCost[] }
+  }, [items.data, costs.data])
+  return { data, isLoading: items.isLoading || costs.isLoading, isError: items.isError || costs.isError }
 }
 
 /** Extra costs by item and today's rates — what every money sum needs beside the rows. */
