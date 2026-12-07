@@ -696,6 +696,26 @@ async function main() {
     [200, 25, true, null, true], 'Keep (no fresh sign-in): each item stays, let go; the token moves on, the hold is cleared')
   eq(keepMore.every(u => rows(STORE, 'time_blocks').some(b => b.title === `Keep ${keepMore.indexOf(u)}`)), true, '…the items are still in the app')
   void keep
+  // Send: the held removals are applied, and the answer names exactly the app rows they deleted (its Undo takes back
+  // only those — guardian review, 08.12.2026).
+  const sendMore = []
+  for (let i = 0; i < 22; i++) {
+    const uid = `S${String(i).padStart(2, '0')}-0000-4000-8000-000000000000`
+    CLOUD.put(W.home, `s${i}.ics`, golden('shared-calendar.ics').replace('4B5C6D7E-8F90-4A1B-2C3D-4E5F60718293', uid).replace('Kari: parents visit', `Send ${i}`))
+    sendMore.push(uid)
+  }
+  await call({ action: 'drain', look: true })
+  const sendRows = sendMore.map(u => eventOf(u)).filter(e => e?.state === 'linked')
+  const bystander = rows(STORE, 'icloud_import_events').find(e => e.state === 'linked' && e.calendar_id === id('Home') && !sendMore.includes(e.uid))
+  for (let i = 0; i < 22; i++) CLOUD.remove(W.home, `s${i}.ics`)
+  await call({ action: 'drain', look: true })
+  eq([sendRows.length, calRow('Home').held_removals], [22, 22], '22 more at once: held')
+  r = await call({ action: 'heldRelease', calendarId: id('Home'), send: true })
+  const want = sendRows.flatMap(e => [e.entity_id, ...(e.task_id ? [e.task_id] : [])]).sort()
+  eq([r.status, r.body.count, [...(r.body.deleted ?? [])].sort(), sendRows.every(e => e.state === 'deleted'), calRow('Home').held_removals],
+    [200, 22, want, true, null], 'Send: applied, and `deleted` names exactly the slots and tasks it deleted')
+  eq([!!bystander, (r.body.deleted ?? []).includes(bystander?.entity_id), (r.body.deleted ?? []).includes(bystander?.task_id)], [true, false, false],
+    '…never another event\'s rows')
 
   console.log('\n== A calendar gone from the iPhone; a token iCloud forgot ==')
   calRow('Work').picked = true

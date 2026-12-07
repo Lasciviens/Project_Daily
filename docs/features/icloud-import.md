@@ -281,7 +281,7 @@ All of these are browser callers, so the function checks `auth.getUser` + `isApp
 | `importPick` | `{ calendarId, picked: boolean, category? }` | `{ calendar: ImportCalendar }`. Turning a calendar on asks for a fresh sign-in: `signedInAt` within `FRESH_SIGN_IN_MS`, else 400 with `FRESH_SIGN_IN_TEXT`'s wording for picking. Turning one off needs nothing (D8 only hides). P5 then calls the existing `drain` so the first import starts. |
 | `importCategory` | `{ calendarId, category }` | `{ calendar }`. For the items brought in from then on. An item already in the app keeps its category (D6). Refused for an area calendar (its category is the area's). |
 | `seriesAnswer` | `{ id: uuid, answer: 'accept' \| 'decline' \| 'ask' }` | `{ result: 'accepted' \| 'declined' \| 'asked' \| 'not_asked' \| 'not_picked' \| 'not_ours' \| 'gone' \| 'ignored', planId?, why? }`. `gone`: the object is not on the iPhone any more, and the series row is deleted (221 archives its notice). |
-| `heldRelease` | `{ calendarId: uuid \| null, send: boolean }` | `{ count }`. `send: true` asks for a fresh sign-in. Then: <ul><li>`calendarId` null: the app's own deletes, `icloud_import_release_held(user, send)`.</li><li>A calendar with `send`: re-read its changes from the kept token and apply the held removals.</li><li>A calendar with Keep: set each held removal's event to `released` (the item stays), move the token on, and clear `held_removals`.</li><li>In all cases, finish with `notify_icloud_held_settle(user, calendarId)`.</li></ul> |
+| `heldRelease` | `{ calendarId: uuid \| null, send: boolean }` | `{ count, deleted: uuid[] }`. `deleted` names the app rows this call deleted — each removed event's slot or plan and its task, only for a real delete (a past event `released` keeps its item); empty for Keep and for the app's own deletes. The held Delete's Undo takes back only these. `send: true` asks for a fresh sign-in. Then: <ul><li>`calendarId` null: the app's own deletes, `icloud_import_release_held(user, send)`.</li><li>A calendar with `send`: re-read its changes from the kept token and apply the held removals.</li><li>A calendar with Keep: set each held removal's event to `released` (the item stays), move the token on, and clear `held_removals`.</li><li>In all cases, finish with `notify_icloud_held_settle(user, calendarId)`.</li></ul> |
 
 ```ts
 interface ImportCalendar {
@@ -372,8 +372,9 @@ on the Settings page. Any new query keys go in `qk.icloud`.
   - A calendar's removals on the iPhone held at once: **Delete** (the items go from the app too) or **Keep**. Delete goes
     through the one delete flow (`confirmDelete`): "Delete N items in the app?", then "N deleted · Undo". The server
     deletes each item in its own save (`apply_icloud_import` `deleted`, audited), so the Undo is Activity's "Undo this
-    save" for those saves (`useHeldDelete.ts`): the items that left the calendar's marks between before and after the
-    call, the server's (`actor = 'service'`) DELETE rows of exactly those rows in the activity log
+    save" for those saves (`useHeldDelete.ts`): the rows `heldRelease` names in `deleted` (never a guess from the marks
+    before and after — a mark that left at the same moment for another reason isn't this delete's; guardian review,
+    08.12.2026), the server's (`actor = 'service'`) DELETE rows of exactly those rows in the activity log
     (`logsApi.fetchServerDeleteSaves`), then for each save the trial run and the run with that plan's fingerprint. A
     save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
     back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
@@ -457,7 +458,12 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
   say) with `p_seen` = its `waiting_requested_at`; it confirms as many rows as the question covered (1, or 2 with the
   earlier one; any after stays waiting with its line). `changed` is said ("It changed again elsewhere after you were
   asked · nothing sent yet.") and asked again; Don't send then leaves it waiting. The Waiting line confirms only the row it
-  showed. A failed marks read confirms nothing ("Not sent yet · the item shows it with Send").
+  showed, and a line drawn without a waiting row confirms nothing. A failed marks read confirms nothing ("Not sent yet ·
+  the item shows it with Send") and never asks from the cached copy (guardian review, 08.12.2026: the question's
+  earlier change and its row count would be stale): the item screen's close then saves without the question and leaves
+  the change to the Waiting line; its delete, a repeat's delete, a row's delete and a list change of an invited event —
+  or any row change while the marks were never read — are refused ("Couldn't check what waits · nothing changed · try
+  again").
 - **Read-only on the lists** (IT021): no Move to today (ToDoItem, Work's card and list), no Skip this day, a slot only
   Edit…, and Needs a decision says "Read-only · change it on the iPhone" instead of its answers; a delete from a row is
   refused with those words.

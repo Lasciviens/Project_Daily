@@ -6,8 +6,7 @@ import { fetchServerDeleteSaves } from '../../developer/api/logsApi'
 import { applyUndo, fetchUndoPlan } from '../../developer/api/undoSaveApi'
 import { UNDO_OVERRIDES } from '../../developer/hooks/useUndoSave'
 import { drainICloudNow } from '../areas/appleAreas'
-import { fetchImportMarks, releaseHeld } from './importApi'
-import type { ImportMark } from './importCardRules'
+import { releaseHeld } from './importApi'
 import { refreshImported } from './useImport'
 
 // A calendar's held iPhone removals, Deleted in the app with an Undo (docs/features/icloud-import.md §7; owner-critic
@@ -17,11 +16,10 @@ import { refreshImported } from './useImport'
 /** What a calendar's held removals deleted in the app: how many, and the saves that put them back. */
 export interface HeldDeleted { count: number; saves: number[] }
 
-const markKey = (m: ImportMark) => `${m.entity}:${m.entityId}`
-
 /** A calendar's held iPhone removals, applied: its items go from the app too (owner-critic #6: Delete, with Undo).
  *  The server deletes each in its own save (220's `deleted`, audited), so the Undo is Activity's "Undo this save" for
- *  those saves: the items that left the calendar's marks, and the server's deletes of exactly those rows. Said by
+ *  those saves: the rows heldRelease names as deleted by this call (never a guess from the marks before and after — a
+ *  mark that left at the same moment for another reason isn't this delete's; guardian review, 08.12.2026). Said by
  *  confirmDelete ("N deleted · Undo"). */
 export function useHeldDelete() {
   const qc = useQueryClient()
@@ -31,13 +29,9 @@ export function useHeldDelete() {
     mutationFn: async ({ calendarId }: { calendarId: string }): Promise<HeldDeleted> => {
       // Wide enough for a device clock that is off; the rows are named exactly, so nothing else matches.
       const since = new Date(Date.now() - 30 * 60_000).toISOString()
-      const before = (await fetchImportMarks()).filter(m => m.calendarId === calendarId)
-      const count = await releaseHeld({ calendarId, send: true })
-      if (count === 0) return { count, saves: [] }
-      const left = new Set((await fetchImportMarks()).map(markKey))
-      const gone = before.filter(m => !left.has(markKey(m)))
-      const rows = gone.flatMap(m => (m.taskId ? [m.entityId, m.taskId] : [m.entityId]))
-      const saves = rows.length ? await fetchServerDeleteSaves(['tasks', 'time_blocks', 'schedule_blocks'], rows, since) : []
+      const { count, deleted } = await releaseHeld({ calendarId, send: true })
+      if (count === 0 || deleted.length === 0) return { count, saves: [] }
+      const saves = await fetchServerDeleteSaves(['tasks', 'time_blocks', 'schedule_blocks'], deleted, since)
       return { count, saves }
     },
     onSuccess: () => refreshImported(qc),
