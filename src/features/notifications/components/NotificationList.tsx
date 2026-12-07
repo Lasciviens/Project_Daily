@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, Check, ListFilter, MonitorPlay, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
+  CalendarRange, CalendarX2, Check, ListFilter, MonitorPlay, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
 } from 'lucide-react'
 import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -66,6 +66,7 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   streaming_arrival: <MonitorPlay />,
   icloud_series_new: <Repeat />,
   icloud_held: <ShieldAlert />,
+  icloud_import_changed: <CalendarX2 />,
 }
 // The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
 const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',

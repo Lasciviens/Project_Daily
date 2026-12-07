@@ -12,12 +12,17 @@
 --                         removals on the iPhone ("34 events deleted on the iPhone from Home held back"), unlinked for
 --                         the app's deletes to Apple Calendar ("21 deletes to Apple Calendar held back"). The count is
 --                         in the dedupe key the producer builds (as 217's ai_rolled_back keeps its job there).
+--    · icloud_import_changed  The import let something go, by a fixed reason code in the dedupe key: calendar_gone (a
+--                         picked calendar is gone from the iPhone: its items stay in the app, hidden; linked to the
+--                         calendar) or rule_unsupported (an accepted repeat's rule changed on the iPhone into one the app
+--                         can't follow: the repeat stays as it was; linked to the series). Default In app.
 -- 2. The series notices are made by the database, never by a caller: an insert into icloud_import_series in `asked` or
 --    `unsupported` makes one (a trigger; the import's code calls no producer for them). An answer (Accept or Decline,
 --    from the notice, the sheet or Settings) archives the series' notice and, once none of its calendar waits, the
 --    calendar's; a removed series or calendar archives its notices (217: nothing is deleted behind the owner's back).
--- 3. notify_icloud_held / notify_icloud_held_settle: the producer and the settle for held deletes (service role only,
---    codes and ids: the calendar's uuid, a count).
+-- 3. notify_icloud_held / notify_icloud_held_settle: the producer and the settle for held deletes; notify_icloud_import_changed
+--    the producer for the two let-go cases (service role only, codes and ids: an allow-listed reason, the calendar's or
+--    the series' uuid, checked as the account's own; a count).
 -- 4. The thing's name and the extra come from 220's server-only tables (the browser has no right on them) through two
 --    SECURITY DEFINER readers that answer only for the caller's own rows (or the service role's call): a series' cleaned
 --    summary, a calendar's name, the rule in words (built here from the stored app rule, never the raw RRULE), the count
@@ -48,7 +53,7 @@ alter table public.notifications add constraint notifications_kind_check check (
   'claude_key_expiring', 'claude_key_rejected', 'release_reminder', 'supplement_due', 'weekly_report_ready',
   'weekly_report_failed', 'ai_rolled_back', 'wish_period_start', 'morning_summary', 'weekly_digest',
   'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival',
-  'icloud_series_new', 'icloud_held'));
+  'icloud_series_new', 'icloud_held', 'icloud_import_changed'));
 alter table public.notifications drop constraint if exists notifications_link_kind_check;
 alter table public.notifications add constraint notifications_link_kind_check check (link_kind in (
   'shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item',
@@ -78,6 +83,7 @@ alter table public.notifications add constraint notifications_shape check (coale
   when 'streaming_arrival'    then link_kind = 'media_title_event' and service is null and due_on is null
   when 'icloud_series_new'    then link_kind in ('icloud_import_series', 'icloud_import_calendar') and service is null and due_on is null
   when 'icloud_held'          then (link_kind is null or link_kind = 'icloud_import_calendar') and service is null and due_on is null
+  when 'icloud_import_changed' then link_kind in ('icloud_import_calendar', 'icloud_import_series') and service is null and due_on is null
   else false end, false));
 
 alter table public.notification_prefs drop constraint if exists notification_prefs_kind_check;
@@ -86,7 +92,7 @@ alter table public.notification_prefs add constraint notification_prefs_kind_che
   'claude_key_expiring', 'claude_key_rejected', 'release_reminder', 'supplement_due', 'weekly_report_ready',
   'weekly_report_failed', 'ai_rolled_back', 'wish_period_start',
   'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival',
-  'icloud_series_new', 'icloud_held'));
+  'icloud_series_new', 'icloud_held', 'icloud_import_changed'));
 
 -- The code registry's defaults (src/features/notifications/notificationKinds.ts; verify-db-notification-center and
 -- verify-db-icloud-import-notices compare them).
@@ -119,6 +125,7 @@ as $$
     when 'streaming_arrival'    then 'in_app'
     when 'icloud_series_new'    then 'push_now'
     when 'icloud_held'          then 'push_now'
+    when 'icloud_import_changed' then 'in_app'
     else 'in_app' end
 $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
@@ -296,8 +303,9 @@ $$;
 revoke all on function public.notification_subject(uuid, text, uuid) from public, anon;
 grant execute on function public.notification_subject(uuid, text, uuid) to authenticated, service_role;
 
--- A notice's short extra (218's), plus a series' rule in words or a calendar's waiting count, and a held count (from
--- the dedupe key notify_icloud_held built: "in-34" or "out-21").
+-- A notice's short extra (218's), plus a series' rule in words or a calendar's waiting count, a held count (from the
+-- dedupe key notify_icloud_held built: "in-34" or "out-21") and a let-go reason code (calendar_gone, rule_unsupported:
+-- the registry builds the words from it).
 create or replace function public.notification_extra(p_user uuid, p_kind text, p_link_id uuid, p_dedupe text)
 returns text
 language sql
@@ -331,6 +339,8 @@ as $$
     when 'streaming_arrival' then (
       select e.provider from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
     when 'icloud_series_new' then public.icloud_import_notice_extra(p_user, p_link_id, p_dedupe)
+    when 'icloud_import_changed' then (
+      select case when split_part(p_dedupe, ':', 2) in ('calendar_gone', 'rule_unsupported') then split_part(p_dedupe, ':', 2) end)
     when 'icloud_held' then (
       select case when split_part(p_dedupe, ':', 2) ~ '^(in|out)-[1-9][0-9]{0,4}$' then split_part(split_part(p_dedupe, ':', 2), '-', 2) end)
   end
@@ -391,7 +401,8 @@ drop trigger if exists trg_icloud_import_series_notify on public.icloud_import_s
 create trigger trg_icloud_import_series_notify after insert on public.icloud_import_series
   for each row when (new.state in ('asked', 'unsupported')) execute function public.icloud_import_series_notify();
 
--- An answer (accepted or declined) archives the series' notice as acted on; a removed series archives it as read. Once
+-- An answer (accepted or declined) archives the series' notice as acted on; a removed series archives it (and a
+-- let-go notice about it) as read. Once
 -- none of the calendar's series waits, the calendar's question notices are archived too. Only the owner's own notices
 -- of that series and calendar (scoped to the written row's user_id); SECURITY INVOKER: the server writes these tables.
 create or replace function public.icloud_import_series_unnotify()
@@ -406,7 +417,8 @@ begin
   if tg_op = 'UPDATE' and new.state in ('asked', 'unsupported') then return null; end if;
   update public.notifications n
      set read_at = coalesce(n.read_at, now()), acted_at = case when v_acted then coalesce(n.acted_at, now()) else n.acted_at end
-   where n.user_id = old.user_id and n.kind = 'icloud_series_new' and n.link_kind = 'icloud_import_series' and n.link_id = old.id
+   where n.user_id = old.user_id and n.link_kind = 'icloud_import_series' and n.link_id = old.id
+     and (n.kind = 'icloud_series_new' or (tg_op = 'DELETE' and n.kind = 'icloud_import_changed'))
      and (n.read_at is null or (v_acted and n.acted_at is null));
   if not exists (select 1 from public.icloud_import_series s
                   where s.user_id = old.user_id and s.calendar_id = old.calendar_id and s.state in ('asked', 'unsupported')) then
@@ -490,3 +502,36 @@ as $$
 $$;
 revoke all on function public.notify_icloud_held_settle(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.notify_icloud_held_settle(uuid, uuid) to service_role;
+
+-- ── 6. Let go: a calendar gone, a repeat the app can't follow any more ───────
+
+-- The import let something go (P3 calls this): 'calendar_gone' names the calendar (its items stay, hidden), and
+-- 'rule_unsupported' the accepted series (the repeat stays as it was). The id must be the account's own; the reason is
+-- an allow-list and goes into the dedupe key with the Oslo day (one per thing and day), so the words are the registry's.
+create or replace function public.notify_icloud_import_changed(p_user uuid, p_change text, p_calendar uuid, p_series uuid,
+                                                               p_now timestamptz default now())
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_day text := to_char((p_now at time zone 'Europe/Oslo')::date, 'YYYY-MM-DD');
+begin
+  if p_change = 'calendar_gone' and p_calendar is not null and p_series is null then
+    if not exists (select 1 from public.icloud_import_calendars c where c.id = p_calendar and c.user_id = p_user) then return null; end if;
+    return public.notify_row(p_user, 'icloud_import_changed', 'icloud_import_calendar', p_calendar, null, null,
+      'icloud_import_changed:calendar_gone:' || p_calendar::text || ':' || v_day);
+  elsif p_change = 'rule_unsupported' and p_series is not null then
+    if not exists (select 1 from public.icloud_import_series s
+                    where s.id = p_series and s.user_id = p_user and (p_calendar is null or s.calendar_id = p_calendar)) then
+      return null;
+    end if;
+    return public.notify_row(p_user, 'icloud_import_changed', 'icloud_import_series', p_series, null, null,
+      'icloud_import_changed:rule_unsupported:' || p_series::text || ':' || v_day);
+  end if;
+  raise exception 'notify_icloud_import_changed: unknown change or ids' using errcode = '22023';
+end
+$$;
+revoke all on function public.notify_icloud_import_changed(uuid, text, uuid, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.notify_icloud_import_changed(uuid, text, uuid, uuid, timestamptz) to service_role;

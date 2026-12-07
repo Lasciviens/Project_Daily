@@ -49,7 +49,7 @@ check('the second line: the thing\'s name, else what to do', [K.noticeDetail(f('
 const REPORT = '33333333-3333-4333-8333-333333333333'
 check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => [k.kind, K.noticeRoute({ kind: k.kind, due_on: '2026-12-02', link_id: REPORT })]),
   [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'],
-    ['icloud_series_new', '/settings?tab=subscriptions'], ['icloud_held', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
+    ['icloud_series_new', '/settings?tab=subscriptions'], ['icloud_held', '/settings?tab=subscriptions'], ['icloud_import_changed', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
     ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
@@ -309,6 +309,16 @@ check('a series\' address carries only its checked uuid (lower case); anything e
   [K.noticeRoute(sf({ link_id: SERIES.toUpperCase() })), K.noticeRoute(sf({ link_id: 'https://evil.example/x' })), K.noticeRoute(sf({ link_id: `${SERIES}&next=//evil.example` })),
     K.noticeRoute({ kind: 'icloud_series_new', link_id: SERIES }), K.noticeRoute({ kind: 'icloud_series_new', link_kind: 'url', link_id: SERIES })],
   [`/settings?tab=subscriptions&series=${SERIES}`, '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions'])
+check('the import let something go (221): words from the fixed reason code (the link kind when it is missing), In app by default',
+  [K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: 'calendar_gone' }), today),
+    K.noticeDetail(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', extra: 'calendar_gone' })),
+    K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_series', subject: 'Gym', extra: 'rule_unsupported' }), today),
+    K.noticeDetail(f('icloud_import_changed', { link_kind: 'icloud_import_series', extra: 'rule_unsupported' })),
+    K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: '<b>' }), today),
+    K.noticeRoute(f('icloud_import_changed', { link_kind: 'icloud_import_series', link_id: SERIES })),
+    K.NOTICE_KINDS.find(k => k.kind === 'icloud_import_changed')?.defaultChannel, /\bicloud_import_changed: <CalendarX2 \/>/.test(list)],
+  ['Home is gone from your iPhone', 'Its items stay in the app, hidden', 'Repeat changed on the iPhone: Gym', 'The app can’t follow it · kept as it was',
+    'Home is gone from your iPhone', '/settings?tab=subscriptions', 'in_app', true])
 check('a name from iCloud reaches a push cut to printable text (bidi, control and line breaks out)', K.noticePushSubject('Gym\u202E\n\u0007 2'), 'Gym 2')
 check('the two kinds: Now by default, in the Calendar group with their icons; the two link kinds show; an unknown one is left out',
   [['icloud_series_new', 'icloud_held'].map(k => [K.NOTICE_KINDS.find(x => x.kind === k)?.defaultChannel, K.NOTICE_KINDS.find(x => x.kind === k)?.group]),

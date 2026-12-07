@@ -8,8 +8,8 @@
 
 Step 1 of that plan (approved by the owner) is migration `217`: every push is a notification row first, read = archived,
 and the center below. Steps 2–4 (TV and film alerts, a bookmark) are migration `218`: five new kinds in the same
-registry (`docs/features/media-alerts.md`). The iPhone calendar import (07.12.2026) adds two more in migration `221`:
-a new repeating iPhone event asks for Accept or Decline, and held deletes (below).
+registry (`docs/features/media-alerts.md`). The iPhone calendar import (07.12.2026) adds three more in migration `221`:
+a new repeating iPhone event asks for Accept or Decline, held deletes, and what the import let go (below).
 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
@@ -139,6 +139,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | the title's popup |
 | `icloud_series_new` | 221: a trigger on the import's `icloud_import_series` — a new repeating event in a picked iPhone calendar, waiting (`asked`, or `unsupported`: only Decline). One per series, "New repeating event: Gym · Every week on Mon" (the rule in words, built in SQL from the stored app rule, never the raw RRULE); on a calendar's first import one for the calendar instead, "8 repeating events on Home wait for your answer" (the count read live); at most 10 series notices per Oslo day, then one such calendar notice per calendar and day. An answer archives it as acted on; once none of a calendar's repeats waits, the calendar's is archived too | Now | the series sheet (`/settings?tab=subscriptions&series=<uuid>`); a calendar's: Settings → Subscriptions |
 | `icloud_held` | 221: `notify_icloud_held(user, calendar, count)` from the import — more than 20 deletes at once held back: removals on the iPhone ("Held back: 34 events deleted from Home on the iPhone", linked to the calendar) or the app's deletes to Apple Calendar ("Held back: 21 deletes to Apple Calendar", per account, more than 20 in an hour). One unread per way; Send or Keep (or the hold ending) archives it (`notify_icloud_held_settle`) | Now | Settings → Subscriptions (the Apple Calendar card) |
+| `icloud_import_changed` | 221: `notify_icloud_import_changed(user, change, calendar, series)` from the import — it let something go, by a fixed reason code (`calendar_gone` \| `rule_unsupported`, kept in the dedupe key with the Oslo day; the words are the registry's): "Home is gone from your iPhone · Its items stay in the app, hidden" (linked to the calendar) or "Repeat changed on the iPhone: Gym · The app can’t follow it · kept as it was" (linked to the accepted series). One per thing and day | In app | Settings → Subscriptions |
 
 **Opening a media alert (218):** a row in the center and a push both open the title's popup through one opener,
 `useOpenNoticeTitle` (`hooks/useNoticeLanding.ts`). A push lands on `/media?tmdb=<id>&type=<movie|tv>`: the Media page's

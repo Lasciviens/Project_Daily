@@ -160,12 +160,28 @@ select public.t_ok((select read_at is not null and acted_at is not null from pub
   and (select read_at is null from public.notifications where kind = 'icloud_held' and link_id is not null),
   'Send or Keep archives only that way''s held notice, as acted on');
 
+-- ── Let go: a calendar gone, a repeat the app can't follow any more ──────────
+select public.t_ok(public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', '70000000-0000-0000-0000-000000000002', null) is not null
+  and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', '70000000-0000-0000-0000-000000000002', null) is null
+  and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'rule_unsupported', null, '71000000-0000-0000-0000-000000000011') is not null
+  and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', '70000000-0000-0000-0000-000000000003', null) is null
+  and public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'rule_unsupported', '70000000-0000-0000-0000-000000000001', '71000000-0000-0000-0000-000000000011') is null
+  and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'evil', '70000000-0000-0000-0000-000000000002', null)$$) = '22023'
+  and public.t_refused($$select public.notify_icloud_import_changed('00000000-0000-0000-0000-000000000001', 'calendar_gone', null, '71000000-0000-0000-0000-000000000011')$$) = '22023',
+  'let go: one per thing and day, only the account''s own calendar or series (and the series'' own calendar), an allow-listed reason, the right id for it');
+select public.t_ok((select array_agg(link_kind || '/' || public.notification_extra(user_id, kind, link_id, dedupe_key) || '/' || public.notification_default_channel(kind) order by link_kind)
+                      from public.notifications where kind = 'icloud_import_changed')
+  = array['icloud_import_calendar/calendar_gone/in_app', 'icloud_import_series/rule_unsupported/in_app'],
+  'the reason code is the extra (the registry builds the words); In app by default');
+select public.t_ok(not has_function_privilege('authenticated', 'public.notify_icloud_import_changed(uuid, text, uuid, uuid, timestamptz)', 'execute'),
+  'the let-go producer is the server''s');
+
 -- ── A removed calendar archives the notices that name it ─────────────────────
 delete from public.icloud_import_calendars where id = '70000000-0000-0000-0000-000000000002';
 select public.t_ok(not exists (select 1 from public.notifications where link_id = '70000000-0000-0000-0000-000000000002' and read_at is null)
-  and (select count(*) from public.notifications where link_id = '70000000-0000-0000-0000-000000000002') = 2
-  and not exists (select 1 from public.notifications n where n.kind = 'icloud_series_new' and n.link_kind = 'icloud_import_series' and n.read_at is null),
-  'a removed calendar (and its series) archives every notice that names it, deleting none');
+  and (select count(*) from public.notifications where link_id = '70000000-0000-0000-0000-000000000002') = 3
+  and not exists (select 1 from public.notifications n where n.link_kind = 'icloud_import_series' and n.read_at is null),
+  'a removed calendar (and its series) archives every notice that names it — a let-go one too —, deleting none');
 reset role;
 
 -- ── The rule in words (a mirror of importRuleInWords: verify-notifications checks it gives these words) ──

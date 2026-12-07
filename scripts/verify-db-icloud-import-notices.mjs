@@ -44,7 +44,7 @@ const fail = msg => { console.error(`verify-db-icloud-import-notices: ${msg}`); 
       }
       if (!grant || grant[1].trim() !== 'authenticated, service_role') problems.push(`${f[1]}'s grant is ${grant?.[1]}`)
     }
-    if (/^public\.(notify_icloud_held|notify_icloud_held_settle|icloud_import_rule_words)$/.test(f[1]) && (!grant || grant[1].trim() !== 'service_role')) {
+    if (/^public\.(notify_icloud_held|notify_icloud_held_settle|notify_icloud_import_changed|icloud_import_rule_words)$/.test(f[1]) && (!grant || grant[1].trim() !== 'service_role')) {
       problems.push(`${f[1]} should be the service role's only`)
     }
     if (/^public\.icloud_import_(series|calendars)_(un)?notify$/.test(f[1]) && grant) problems.push(`${f[1]} (a trigger's) is granted`)
@@ -58,6 +58,10 @@ const fail = msg => { console.error(`verify-db-icloud-import-notices: ${msg}`); 
   if (!/v_sent < 10/.test(sql)) problems.push('no cap of 10 series notices a day')
   for (const k of ['icloud_series_new', 'icloud_held']) {
     if (!new RegExp(`when '${k}'\\s+then 'push_now'`).test(sql)) problems.push(`${k} is not Now by default`)
+  }
+  if (!/when 'icloud_import_changed'\s+then 'in_app'/.test(sql)) problems.push('icloud_import_changed is not In app by default')
+  if (!/when 'icloud_import_changed'\s+then link_kind in \('icloud_import_calendar', 'icloud_import_series'\) and service is null and due_on is null/.test(sql)) {
+    problems.push('icloud_import_changed\'s shape is not a calendar or a series')
   }
   if (!/when 'icloud_series_new'\s+then link_kind in \('icloud_import_series', 'icloud_import_calendar'\) and service is null and due_on is null/.test(sql)
     || !/when 'icloud_held'\s+then \(link_kind is null or link_kind = 'icloud_import_calendar'\) and service is null and due_on is null/.test(sql)) {
@@ -80,7 +84,7 @@ const fail = msg => { console.error(`verify-db-icloud-import-notices: ${msg}`); 
   const shapeKinds = kinds([...(lists.match(/notifications_shape check \(coalesce\(case kind([\s\S]*?)else false/)?.[1] ?? '').matchAll(/when '(\w+)'/g)].map(m => `'${m[1]}'`).join(','))
   const fixed = [...ts.matchAll(/\{ kind: '(\w+)', [^\n]*fixed: true \}/g)].map(m => m[1])
   const choosable = tsKinds?.split(',').filter(k => !fixed.includes(k)).join(',')
-  if (!tsKinds?.includes('icloud_series_new') || !tsKinds.includes('icloud_held') || checkKinds !== tsKinds || prefKinds !== choosable || shapeKinds !== tsKinds) {
+  if (!tsKinds?.includes('icloud_series_new') || !tsKinds.includes('icloud_held') || !tsKinds.includes('icloud_import_changed') || checkKinds !== tsKinds || prefKinds !== choosable || shapeKinds !== tsKinds) {
     problems.push(`the kinds differ (registry vs ${newest}): NoticeKind ${tsKinds}, notifications ${checkKinds}, prefs ${prefKinds}, shape ${shapeKinds}`)
   }
   const linkKinds = kinds(lists.match(/notifications_link_kind_check check \(link_kind in \(([^)]*)\)\)/)?.[1])
