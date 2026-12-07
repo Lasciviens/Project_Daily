@@ -29,7 +29,8 @@ import { rowsOf, type RowOverrides } from '../../../shared/utils/deletedRows'
 import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, openOnDay, sectionForDay } from '../taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { applyTaskPatch, taskUpdateMessage } from '../taskWrites'
 import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
 
@@ -262,6 +263,40 @@ export function useToggleTask() {
     // The schedule reads carry each block's task status (Training's "next session", the agenda's Done); a movie or
     // episode plan's watch (216) moves Media's lists.
     invalidates: ['taskGraph', 'media'],
+  })
+}
+
+/**
+ * Done on (owner, 07.12.2026: "i just forgot to mark it done so it is wrong that it was done today" — the owner chose
+ * "Today, change later"): a done task's close time moved to another day — "Done on 01.12.2026 · Undo" puts the time it
+ * had back. Only completed_at is written: every "done on a day" read follows it, and a watch the tick wrote keeps its
+ * own date (216 acts on a status change only — no re-dating of watches). The database refuses a future day (219).
+ */
+export function useSetDoneOn() {
+  const qc = useQueryClient()
+  const write = (id: string, at: string) => updateTask(id, { completed_at: at }).then(task => {
+    // Google Tasks' copy follows from 071's outbox, if this write queued anything.
+    syncGoogleTasksSoon({ taskId: id })
+    return task
+  })
+  const undo = useMutationWithFeedback({
+    action: 'set_done_on_undo',
+    mutationFn: ({ id, at }: { id: string; at: string }) => write(id, at),
+    onSuccess: task => putRowsInCache(qc, qk.tasks.all, [task]),
+    successMessage: task => `Done on ${formatDate(localDayOf(task.completed_at) ?? '')} again`,
+    invalidates: ['taskGraph'],
+  })
+  return useMutationWithFeedback({
+    action: 'set_done_on',
+    silent: 'its own toast with Undo says the new day',
+    mutationFn: ({ id, at }: { id: string; at: string; was: string | null }) => write(id, at),
+    onSuccess: (task, { id, was }) => {
+      putRowsInCache(qc, qk.tasks.all, [task])
+      const said = `Done on ${formatDate(localDayOf(task.completed_at) ?? '')}`
+      if (was) toast.undo(said, () => { undo.mutate({ id, at: was }) })
+      else toast.success(said)
+    },
+    invalidates: ['taskGraph'],
   })
 }
 

@@ -21,7 +21,7 @@ import { planFacts } from '../../training/plan/planFacts'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import type { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import type { TaskStatus } from '../../todo/types'
-import { hourLabel, repeatDayRequest, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
+import { hourLabel, repeatDayOffers, repeatDayRequest, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -30,7 +30,8 @@ import { zoneTag } from '../../../shared/utils/timeZone'
 //  mark when there is nothing to tick) · title · pills · ⋯ — so the list reads
 //  as one thing whatever table a row lives in:
 //   - a repeat's day: tick / skip / undo that one day (useRepeatDay — it says
-//     "Done for 15.10.2026 · Undo"), the Repeat mark, Missed / Skipped;
+//     "Done for 15.10.2026 · Undo"), the Repeat mark, Missed / Skipped (a
+//     skipped day has no tick, a missed one keeps its late tick — repeatDayOffers);
 //   - a training session: the session's own status and actions (unchanged);
 //   - a slot with no task (made before "Convert old items"): no tick, +30 min /
 //     next day / delete behind ⋯;
@@ -204,17 +205,21 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     ? modal.open({ kind: 'task', id: row.task.id })
     : modal.open(repeatDayRequest(r.scheduleBlockId, r.date)))
 
+  // A skipped day has no tick (only Undo skip in ⋯); a missed one keeps its late tick and Skip this day.
+  const offers = repeatDayOffers(row.state)
   const entries: MenuEntry[] = [
-    row.state === 'skipped'
+    offers.menu === 'undo-skip'
       ? { key: 'undo', label: 'Undo skip', icon: <Undo2 />, onSelect: () => act('undo') }
-      : row.state === 'done'
+      : offers.menu === 'not-done'
         ? { key: 'undo', label: 'Not done', icon: <Undo2 />, onSelect: () => act('undo') }
         : { key: 'skip', label: 'Skip this day', icon: <SkipForward />, onSelect: () => act('skip') },
     { key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open },
   ]
   return (
     <RowShell
-      lead={<Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} label={done ? 'Mark as not done' : 'Mark this day done'} />}
+      lead={offers.tick || pending
+        ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} label={done ? 'Mark as not done' : 'Mark this day done'} />
+        : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
       icons={<><RepeatMark rule={row.item?.template} day={r.date} />{active && <NowWord />}</>}
       pills={skipped ? <TonePill tone="neutral">Skipped</TonePill>

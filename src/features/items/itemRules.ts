@@ -377,13 +377,14 @@ export function describeSaved(input: ItemInput, saved: SavedItem, calendarApp: C
   return parts.join(' · ')
 }
 
-/** One day of a repeat: "Done for 15.10.2026", "Skipped 15.10.2026", "15.10.2026 open again". */
-export function describeRepeatDay(action: RepeatDayAction | 'remove' | 'restore', date: string): string {
+/** One day of a repeat: "Done for 15.10.2026", "Skipped 15.10.2026", "15.10.2026 open again" ("… back to missed" for a past day). */
+export function describeRepeatDay(action: RepeatDayAction | 'remove' | 'restore', date: string, missed = false): string {
   const d = formatDate(date)
   switch (action) {
     case 'done': return `Done for ${d}`
     case 'skip': return `Skipped ${d}`
-    case 'undo': return `${d} open again`
+    // A day that has passed goes back to Missed (219), never open.
+    case 'undo': return missed ? `${d} back to missed` : `${d} open again`
     case 'remove': return `${d} deleted`
     case 'restore': return `${d} back in the repeat`
   }

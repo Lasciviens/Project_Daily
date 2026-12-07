@@ -600,6 +600,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 219 (daily fixes): a done task's Done on date — an edited completed_at is kept, a future one is
+      # refused for every writer (five minutes of clock slack), an old row is never blocked, a re-dated movie tick moves
+      # no watch (216) — and Skip this day on a missed day (skipped with no slot, Undo back to Missed; a day still to come
+      # is 156's split as before). 219 runs twice.
+      - name: Done on and missed-day skip database scenarios
+        run: node scripts/verify-db-done-on.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each
