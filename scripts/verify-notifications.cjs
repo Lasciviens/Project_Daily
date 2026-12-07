@@ -298,7 +298,7 @@ check('a calendar\'s waiting repeats: the live count in plain English, and where
   [K.noticeTitle(cf({ extra: '8' }), today), K.noticeTitle(cf({ extra: '1' }), today), K.noticeTitle(cf({ extra: '0' }), today), K.noticeTitle(cf({ extra: 'x' }), today),
     K.noticeDetail(cf({ extra: '8' })), K.noticeRoute(cf())],
   ['8 repeating events on Home wait for your answer', '1 repeating event on Home waits for your answer', 'No repeating events on Home wait any more',
-    'Repeating events on Home wait for your answer', 'Accept or decline each in Subscriptions', '/settings?tab=subscriptions'])
+    'Repeating events on Home wait for your answer', 'Accept or decline each one', '/settings?tab=subscriptions'])
 check('held deletes: the count and the way they were going (from the iPhone: the calendar; from the app: none)',
   [K.noticeTitle(f('icloud_held', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: '34' }), today), K.noticeTitle(f('icloud_held', { extra: '21' }), today),
     K.noticeTitle(f('icloud_held', { extra: '1' }), today), K.noticeTitle(f('icloud_held', {}), today),
@@ -336,10 +336,17 @@ check('the row asks (owner, 07.12.2026: "comes to notifications. I accept or dec
   [/const asks = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_series' && !!n\.link_id && unread && !readOnly/.test(list),
     /\{asks && <SeriesAnswerButtons seriesId=\{n\.link_id!\} canAccept=\{n\.extra !== NOTICE_SERIES_UNSUPPORTED\} \/>\}/.test(list),
     /import \{ useSeriesAnswer \} from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(list), /const answer = useSeriesAnswer\(\)/.test(list),
-    /answer\.mutate\(\{ id: seriesId, answer: 'accept' \}\)/.test(list) && /answer\.mutate\(\{ id: seriesId, answer: 'decline' \}\)/.test(list),
+    /answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(list) && /answer\.mutate\(\{ id: seriesId, answer: 'decline' \}, done\)/.test(list),
     /tip="Accept · bring this repeating event into the app"/.test(list), /tip="Decline · never ask about it again"/.test(list),
     /useMutationWithFeedback\(/.test(read('src/features/calendar/imports/useSeriesAnswer.ts')), !/supabase/.test(list), K.NOTICE_SERIES_UNSUPPORTED],
   [true, true, true, true, true, true, true, true, true, 'The app can’t follow this repeat yet'])
+check('a calendar\'s grouped notice (owner-critic #4) lists its waiting repeats when opened, each with the same Accept / Decline, at most 10, then the rest in Subscriptions',
+  [/const asksEach = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_calendar' && isNoticeUuid\(n\.link_id\) && n\.extra !== '0' && unread && !readOnly/.test(list),
+    /\{asksEach && <CalendarSeriesList calendarId=\{n\.link_id!\.toLowerCase\(\)\} onDone=\{onDone\} \/>\}/.test(list),
+    /const q = useImportList\(\{ enabled: open \}\)/.test(list), /seriesGroups\(q\.data\?\.series \?\? \[\]\)\.waiting\.filter\(s => s\.calendarId === calendarId/.test(list),
+    /const SERIES_SHOWN = 10\b/.test(list) && /\+\{more\} more in Subscriptions/.test(list),
+    /<SeriesAnswerButtons seriesId=\{s\.id\} canAccept=\{canAccept\(s\)\}/.test(list)],
+  [true, true, true, true, true, true])
 check('push-send hands a claimed notice\'s link kind to the words and the address',
   /link_kind: typeof r\.link_kind === 'string' \? r\.link_kind : null/.test(pushSend), true)
 // The rule in words is SQL's (221's icloud_import_rule_words, a hand-mirrored copy of icloudImportRules.ts's

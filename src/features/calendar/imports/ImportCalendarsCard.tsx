@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronRight, RotateCcw, Send, Undo2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, RotateCcw, Send, Trash2, Undo2 } from 'lucide-react'
 import { Button, Skeleton, Switch, TonePill, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { CATEGORY_LABELS } from '../../../shared/components/plan-modal/planModal.config'
+import { confirmDelete } from '../../../shared/modals/deleteFlow'
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import type { TimeBlockCategory } from '../../daily/types'
@@ -15,6 +16,7 @@ import {
   skippedLines, skippedTotal, tickState, unsupportedReason, type ImportCalendar, type ImportList, type ImportSeries,
 } from './importCardRules'
 import { useHeldRelease, useImportCategory, useImportList, usePickImportCalendar } from './useImport'
+import { useHeldDelete, useUndoHeldDelete } from './useHeldDelete'
 import { useSeriesAnswer } from './useSeriesAnswer'
 import { SeriesSheet } from './SeriesSheet'
 
@@ -24,6 +26,12 @@ import { SeriesSheet } from './SeriesSheet'
 // listed. Turning a calendar off only hides its items (D8). `?series=<uuid>` (a notice's address) opens the series sheet.
 
 const CATEGORY_CHOICES: FieldChoice<TimeBlockCategory>[] = IMPORT_CATEGORIES.map(c => ({ value: c, label: CATEGORY_LABELS[c] }))
+
+/** The pills' words in full (owner-critic #11: a tooltip, not a line of its own under each calendar). */
+const PILL_TIPS: Record<'Shared' | 'Read-only', string> = {
+  Shared: 'Shared: a calendar someone shared with you · they see the changes made in it',
+  'Read-only': 'Read-only · change its events on the iPhone',
+}
 
 /** A calendar's own colour, as on the iPhone (the owner's data, not a theme colour). */
 function ColorDot({ color }: { color: string | null }) {
@@ -49,7 +57,8 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
   onCategory: (c: ImportCalendar, category: TimeBlockCategory) => void
 }) {
   const tick = tickState(c, pickedCount, max)
-  const marks = shareMarks(c)
+  // Read-only is any calendar the account can't write, a share or not: its pill says so for both.
+  const marks = c.readOnly && !c.shared ? ['Read-only'] : shareMarks(c)
   const facts = calendarFacts(c, formatDateTime)
   return (
     <li className="flex flex-col gap-0.5 py-1.5" data-calendar={c.id}>
@@ -73,21 +82,21 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
       </div>
       {(marks.length > 0 || facts.length > 0 || c.area || skippedTotal(c.skipped) > 0) && (
         <div className="ml-[3.25rem] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-fg-muted">
-          {c.area && <TonePill tone="neutral">App’s</TonePill>}
+          {c.area && <span title="App calendar: one of the app’s own “Lasci · …” calendars; its category is its area’s" className="flex"><TonePill tone="neutral">App calendar</TonePill></span>}
           {marks.map(m => m === 'Shared' || m === 'Read-only'
-            ? <TonePill key={m} tone={m === 'Read-only' ? 'warn' : 'info'}>{m}</TonePill>
+            ? <span key={m} title={PILL_TIPS[m]} className="flex"><TonePill tone={m === 'Read-only' ? 'warn' : 'info'}>{m}</TonePill></span>
             : <Truncate key={m} className="max-w-[10rem]">{m}</Truncate>)}
           {facts.length > 0 && <span>{facts.join(' · ')}</span>}
           <SkippedPeek c={c} />
         </div>
       )}
-      {c.readOnly && c.picked && <p className="ml-[3.25rem] text-meta text-fg-muted">Read-only · change its events on the iPhone</p>}
       {c.problem && <p role="alert" className="ml-[3.25rem] text-meta text-danger">{c.problem}</p>}
     </li>
   )
 }
 
-/** Deletes held back, both ways: the app's own past the 20 an hour, and a calendar's removals on the iPhone. */
+/** Deletes held back, both ways: the app's own past the 20 an hour (Send them to the iPhone), and a calendar's
+ *  removals on the iPhone (Delete the items in the app too, with Undo). Keep is the other answer to both. */
 function HeldRows({ list, busy, onRelease, onKeep }: {
   list: ImportList; busy: boolean
   onRelease: (calendarId: string | null, n: number, name: string | null) => void
@@ -107,8 +116,13 @@ function HeldRows({ list, busy, onRelease, onKeep }: {
             <span>{r.text}</span>
           </span>
           <span className="flex shrink-0 gap-1">
-            <Button size="sm" icon={<Send />} disabled={busy} onClick={() => onRelease(r.id, r.n, r.name)}
-              tip={r.id ? 'Release: delete these items in the app too' : 'Release: send these deletes to the iPhone'}>Release</Button>
+            {r.id ? (
+              <Button size="sm" icon={<Trash2 />} disabled={busy} onClick={() => onRelease(r.id, r.n, r.name)}
+                tip="Delete: these items go from the app too · Undo puts them back">Delete</Button>
+            ) : (
+              <Button size="sm" icon={<Send />} disabled={busy} onClick={() => onRelease(r.id, r.n, r.name)}
+                tip="Send: these deletes go to the iPhone">Send</Button>
+            )}
             <Button size="sm" variant="ghost" icon={<Undo2 />} disabled={busy} onClick={() => onKeep(r.id)}
               tip={r.id ? 'Keep: the items stay in the app' : 'Keep: nothing is deleted on the iPhone; the events come back'}>Keep</Button>
           </span>
@@ -189,12 +203,14 @@ export function ImportCalendarsCard() {
   const pick = usePickImportCalendar()
   const category = useImportCategory()
   const held = useHeldRelease()
-  // Bringing a calendar in and Release send something in the owner's name: a password sign-in in the last 10 minutes
+  const heldDelete = useHeldDelete()
+  const undoHeld = useUndoHeldDelete()
+  // Bringing a calendar in, and Delete or Send for held deletes, act in the owner's name: a password sign-in in the last 10 minutes
   // (the server checks the same). Asked at the tap, with the line the connect flow shows.
   const fresh = useSignedInFreshly()
-  const [needFresh, setNeedFresh] = useState<null | 'pick' | 'release'>(null)
+  const [needFresh, setNeedFresh] = useState<null | 'pick' | 'delete' | 'send'>(null)
   const { series, open } = useSeriesParam(list, !!list && !q.isFetching)
-  const busy = pick.isPending || category.isPending || held.isPending
+  const busy = pick.isPending || category.isPending || held.isPending || heldDelete.isPending
 
   function tick(c: ImportCalendar, on: boolean) {
     if (on && fresh.data === false) { setNeedFresh('pick'); return }
@@ -203,13 +219,26 @@ export function ImportCalendarsCard() {
   }
 
   async function release(calendarId: string | null, n: number, name: string | null) {
-    if (fresh.data === false) { setNeedFresh('release'); return }
+    if (fresh.data === false) { setNeedFresh(calendarId ? 'delete' : 'send'); return }
+    const items = `${n} item${n === 1 ? '' : 's'}`
+    if (calendarId) {
+      // The one delete flow: the question, "N deleted · Undo", and an Undo that takes back the server's saves.
+      await confirmDelete({
+        title: `Delete ${items} in the app?`,
+        message: `They were removed from "${name ?? 'the calendar'}" on the iPhone. Undo puts them back, here and on the iPhone.`,
+        remove: () => { setNeedFresh(null); return heldDelete.mutateAsync({ calendarId }) },
+        isEmpty: r => r.count === 0,
+        canUndo: r => r.saves.length > 0,
+        restore: r => undoHeld.mutateAsync(r.saves),
+        // One save per item deleted; a past item stays in the app as a record (220: `released`).
+        done: r => (r.saves.length >= r.count ? `${r.count} deleted` : `${r.saves.length} deleted · ${r.count - r.saves.length} past kept as records`),
+      })
+      return
+    }
     const ok = await entityModal.confirm({
-      title: calendarId ? `Delete ${n} item${n === 1 ? '' : 's'} in the app?` : `Delete ${n} event${n === 1 ? '' : 's'} on the iPhone?`,
-      message: calendarId
-        ? `They were removed from "${name ?? 'the calendar'}" on the iPhone. Activity keeps each one's title and day.`
-        : 'The events you deleted in the app go from Apple Calendar, on every device. This can’t be undone.',
-      confirmLabel: 'Delete',
+      title: `Delete ${n} event${n === 1 ? '' : 's'} on the iPhone?`,
+      message: 'The events you deleted in the app go from Apple Calendar, on every device. This can’t be undone.',
+      confirmLabel: 'Send',
       destructive: true,
     })
     if (ok) { setNeedFresh(null); held.mutate({ calendarId, send: true }) }
@@ -236,7 +265,7 @@ export function ImportCalendarsCard() {
         <>
           {needFresh && (
             <FreshSignInNote className="mt-1 text-meta text-warn"
-              what={needFresh === 'pick' ? 'bringing a calendar in' : 'releasing held deletes'} />
+              what={needFresh === 'pick' ? 'bringing a calendar in' : needFresh === 'delete' ? 'deleting held items' : 'sending held deletes'} />
           )}
           <HeldRows list={list} busy={busy} onRelease={(id, n, name) => void release(id, n, name)}
             onKeep={calendarId => held.mutate({ calendarId, send: false })} />
@@ -250,7 +279,6 @@ export function ImportCalendarsCard() {
               ))}
             </ul>
           )}
-          <p className="mt-1 text-meta text-fg-muted">Turning one off only hides its items; nothing is deleted, here or on the iPhone.</p>
           <SeriesRows list={list} onOpen={s => open(s.id)} />
         </>
       )}

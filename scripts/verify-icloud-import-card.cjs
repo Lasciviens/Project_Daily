@@ -136,7 +136,7 @@ const api = read(`${dir}/importApi.ts`)
 eq([...api.matchAll(/call<unknown>\('(\w+)'/g)].map(m => m[1]).sort(), ['heldRelease', 'importCategory', 'importList', 'importPick', 'seriesAnswer'], 'importApi names the five actions')
 eq([...api.matchAll(/supabase\.rpc\('(\w+)'/g)].map(m => m[1]).sort(), ['app_icloud_import_confirm', 'app_icloud_import_marks'], '…and only the two browser RPCs')
 ok(!/\bhref\b|\buid\b|etag|url\b/i.test(api.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'no address is sent or read by the browser')
-for (const f of ['useImport.ts', 'useSeriesAnswer.ts', 'useImportMarks.ts']) {
+for (const f of ['useImport.ts', 'useSeriesAnswer.ts', 'useImportMarks.ts', 'useHeldDelete.ts']) {
   const s = read(`${dir}/${f}`)
   ok(!/\buseMutation\(/.test(s) && /useMutationWithFeedback\(/.test(s), `${f}: every mutation is useMutationWithFeedback`)
   ok(!/queryKey:\s*\[/.test(s), `${f}: query keys only from qk`)
@@ -148,7 +148,24 @@ ok(/<FieldSelect/.test(card) && !/<select|ListboxOptions|ComboboxOptions/.test(c
 ok(/FreshSignInNote/.test(card) && /useSignedInFreshly/.test(card), 'bringing a calendar in asks for a fresh sign-in, with the connect flow\'s note')
 ok(/title=\{tick\.tip\}/.test(card), 'the tick\'s tooltip comes from tickState (D8 said there)')
 ok(/seriesFromParam\(asked, list\)/.test(card), '?series= goes through seriesFromParam')
-ok(/entityModal\.confirm/.test(card) && /This can’t be undone/.test(card), 'Release of the app\'s own deletes asks, and says it can\'t be undone')
+ok(/entityModal\.confirm/.test(card) && /This can’t be undone/.test(card), 'Send of the app\'s own deletes asks, and says it can\'t be undone')
+// owner-critic #6: the held deletes' buttons say what they do — Delete (the items in the app, with Undo) and Send (the
+// app's deletes to the iPhone); Keep stays.
+ok(/tip="Delete: these items go from the app too · Undo puts them back">Delete<\/Button>/.test(card) && /tip="Send: these deletes go to the iPhone">Send<\/Button>/.test(card)
+  && />Keep<\/Button>/.test(card) && !/>Release</.test(card) && !/'Release/.test(card), 'held deletes: Delete / Send / Keep, no "Release"')
+ok(/await confirmDelete\(\{/.test(card) && /remove: \(\) => \{[^}]*heldDelete\.mutateAsync\(\{ calendarId \}\)/.test(card) && /restore: r => undoHeld\.mutateAsync\(r\.saves\)/.test(card),
+  'a calendar\'s held Delete goes through the one delete flow, with Undo ("N deleted · Undo")')
+const heldDel = read(`${dir}/useHeldDelete.ts`)
+ok(/fetchServerDeleteSaves\(\['tasks', 'time_blocks', 'schedule_blocks'\], rows, since\)/.test(heldDel) && /fetchUndoPlan\(tx, UNDO_OVERRIDES\)/.test(heldDel)
+  && /applyUndo\(tx, plan\.confirm, UNDO_OVERRIDES\)/.test(heldDel) && /plan\.conflicts\.length > 0\) continue/.test(heldDel),
+  'its Undo is Activity\'s "Undo this save" for the server\'s deletes of exactly those rows, trial run first, never over a later change')
+ok(/\.eq\('operation', 'DELETE'\)\.eq\('actor', 'service'\)/.test(read('src/features/developer/api/logsApi.ts')), '…read from the activity log: the server\'s deletes only')
+ok(!/useHeldDelete|useUndoSave|undoSaveApi/.test(read(`${dir}/useImport.ts`)), 'the notification list\'s import (useImport) stays free of Activity\'s undo')
+// owner-critic #11: no filler lines; their words are tooltips.
+ok(!/Turning one off only hides its items/.test(card) && !/>Read-only · change its events on the iPhone</.test(card) && /'Read-only': 'Read-only · change its events on the iPhone'/.test(card),
+  'no line under the list or under each read-only calendar: the pill\'s tooltip says it')
+ok(/>App calendar<\/TonePill>/.test(card) && !/App’s</.test(card), 'the app\'s own calendars: an "App calendar" pill')
+ok(/c\.readOnly && !c\.shared \? \['Read-only'\] : shareMarks\(c\)/.test(card), 'a read-only calendar that isn\'t shared still shows Read-only')
 const sheet = read(`${dir}/SeriesSheet.tsx`)
 ok(/<ModalShell/.test(sheet) && !/@headlessui\/react/.test(sheet), 'the series sheet is a ModalShell')
 ok(/canAccept\(s\)/.test(sheet), 'Accept only when the rule is followed')
@@ -159,7 +176,7 @@ ok(/<FreshSignInNote what=\{renew/.test(icloud), 'connecting uses the same Fresh
 const mounts = execGrep('ImportCalendarsCard')
 eq(mounts, ['src/features/calendar/icloud/ICloudCard.tsx', `${dir}/ImportCalendarsCard.tsx`], 'nowhere else (Connections live in one place)')
 const notices = read('src/features/notifications/components/NotificationList.tsx')
-ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
+ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
 ok(/export const isNoticeUuid = [^\n]*NOTICE_UUID\.test\(x\)/.test(read('src/features/notifications/notificationKinds.ts')) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`)), 'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid)')
 
 function execGrep(word) {

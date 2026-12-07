@@ -69,3 +69,21 @@ export async function clearAuditLogs(): Promise<void> {
   const { error } = await supabase.from('audit_logs').delete().eq('user_id', user.id)
   if (error) throw error
 }
+
+/**
+ * The saves (activity-log transactions) that deleted these rows since `sinceIso`, made by the server (actor
+ * `service`): how a delete the server made can be taken back with "Undo this save" — the iPhone calendars' held
+ * removals (docs/features/icloud-import.md §5), each applied in its own save. Ids that are not uuids are left out.
+ */
+export async function fetchServerDeleteSaves(tables: readonly string[], rowIds: readonly string[], sinceIso: string): Promise<number[]> {
+  const ids = [...new Set(rowIds)].filter(x => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))
+  const out = new Set<number>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('audit_logs').select('tx_id')
+      .eq('operation', 'DELETE').eq('actor', 'service').in('table_name', [...tables]).in('row_id', ids.slice(i, i + 100))
+      .gte('created_at', sinceIso)
+    if (error) throw error
+    for (const r of (data ?? []) as { tx_id: unknown }[]) if (typeof r.tx_id === 'number' && Number.isSafeInteger(r.tx_id)) out.add(r.tx_id)
+  }
+  return [...out].sort((a, b) => b - a)
+}

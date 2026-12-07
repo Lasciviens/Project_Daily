@@ -20,7 +20,7 @@ function patchCalendar(qc: QueryClient, c: ImportCalendar) {
 }
 
 /** What the items' lists show changed: the marks, the list and every list of tasks and slots. */
-function refreshImported(qc: QueryClient) {
+export function refreshImported(qc: QueryClient) {
   for (const queryKey of [qk.icloud.all, qk.tasks.all, qk.schedule.all, qk.notifications.all]) void qc.invalidateQueries({ queryKey })
 }
 
