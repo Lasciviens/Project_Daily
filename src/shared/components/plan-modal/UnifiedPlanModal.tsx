@@ -771,7 +771,7 @@ import { useCalendarPrefs } from '../../../features/calendar/areas/useCalendarPr
 import { useAppleItemSend } from '../../../features/calendar/areas/useAppleItemSend'
 import type { DrainItemRef } from '../../../features/calendar/areas/appleSendRules'
 import { useICloudStatus } from '../../../features/calendar/icloud/useICloud'
-import { useImportMarks, useImportSend } from '../../../features/calendar/imports/useImportMarks'
+import { UNCHECKED_TEXT, useImportMarks, useImportSend, WAITS_TEXT } from '../../../features/calendar/imports/useImportMarks'
 import type { ImportMark } from '../../../features/calendar/imports/importCardRules'
 import { importMarkOf } from '../../../features/items/itemRules'
 import { fetchTimeBlocks, fetchScheduleBlocks } from '../../../features/daily/api/scheduleApi'
@@ -1215,20 +1215,27 @@ export function UnifiedPlanModal({
     // D11: a change of an invited iPhone event's own fields is sent only on the owner's Send — asked once, here.
     const asks = !!phone?.invitees && !!importMark && phoneFieldsChanged(form as unknown as Record<string, unknown>, JSON.parse(autosave.savedKey) as Record<string, unknown>)
     let rows = 1
+    let sends = asks
     if (asks && importMark) {
       // Asked about what waits now: a change made elsewhere already waiting is named in the question (and sent too).
-      const now = (await importSend.markNow(refNow())) ?? importMark
-      if (now.confirmNeeded) rows = 2
-      if (!(await importSend.ask(now, SEND_TITLE))) {
-        // No: nothing is saved — the iPhone and the app keep what they had.
-        toast.info(NOT_SENT_TEXT)
-        onClose()
-        return true
+      const { mark, fresh } = await importSend.markNow(refNow())
+      // The read failed: never a question from stale data — the change is saved and waits for the item's line.
+      if (!fresh) sends = false
+      else {
+        const now = mark ?? importMark
+        if (now.confirmNeeded) rows = 2
+        if (!(await importSend.ask(now, SEND_TITLE))) {
+          // No: nothing is saved — the iPhone and the app keep what they had.
+          toast.info(NOT_SENT_TEXT)
+          onClose()
+          return true
+        }
       }
     }
     const done = await autosave.flush()
     // The Send names the queue row the marks name now (a This day edit: the day's slot), as read now (p_seen).
-    if (asks && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE, rows)
+    if (sends && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE, rows)
+    else if (asks && done.kind === 'done') toast.info(WAITS_TEXT)
     // A failed save never traps the screen: the owner decides (the save's own toast said why). Back comes here too.
     const leave = done.kind !== 'failed' || await entityModal.confirm({
       title: 'Close without saving your last change?',
@@ -1260,7 +1267,10 @@ export function UnifiedPlanModal({
     if (phone?.invitees && importMark) {
       if (scheduleBlock && occurrenceDate) { setAskScope(true); return }
       const refs = refNow()
-      const now = (await importSend.markNow(refs)) ?? importMark
+      const { mark, fresh } = await importSend.markNow(refs)
+      // The read failed: never a question from stale data (a deleted item has no line to answer later).
+      if (!fresh) { toast.warning(UNCHECKED_TEXT); return }
+      const now = mark ?? importMark
       const result = await del.run(refs, scheduleBlock ? 'all' : 'item', {
         title: `Delete “${shownTitle}”?`, message: inviteeQuestion(now.invitees, { earlier: now.confirmNeeded }), confirmLabel: 'Send',
         afterUndo: undoAsks(refs),
@@ -1290,7 +1300,9 @@ export function UnifiedPlanModal({
     const invited = !!phone?.invitees && !!importMark
     let rows = 1
     if (invited && importMark) {
-      const now = (await importSend.markNow(refs)) ?? importMark
+      const { mark, fresh } = await importSend.markNow(refs)
+      if (!fresh) { toast.warning(UNCHECKED_TEXT); return }
+      const now = mark ?? importMark
       if (now.confirmNeeded) rows = 2
       if (!(await importSend.ask(now, title))) { toast.info(NOT_SENT_TEXT); return }
     }

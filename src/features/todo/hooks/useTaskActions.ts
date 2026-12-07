@@ -8,7 +8,7 @@ import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
 import { doneAtOnDay, doneOnBounds } from '../taskWrites'
 import type { Task, TaskStatus } from '../types'
-import { useImportSend } from '../../calendar/imports/useImportMarks'
+import { UNCHECKED_TEXT, useImportSend } from '../../calendar/imports/useImportMarks'
 import { inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT } from '../../../shared/components/plan-modal/itemScreenRules'
 import { toast } from '../../../app/store'
 
@@ -162,11 +162,13 @@ export function useTaskActions() {
   async function removeTask(task: Task): Promise<void> {
     if (isTrainingTask(task)) return quietly(session.deleteSession(planRefForTask(task)))
     const refs = refsOf(task)
-    const cached = importSend.markOf(refs)
-    // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment.
-    const afterUndo = cached ? () => importSend.afterUndo(refs, task.title) : undefined
-    const mark = cached ? await importSend.markNow(refs) : null
+    // Read now (marks not loaded yet too: an iPhone event is never taken for an app item); a failed read of an invited
+    // event refuses — the question would go by stale data.
+    const mark = await importSend.markForChange(refs)
+    if (mark === 'unchecked') { toast.warning(UNCHECKED_TEXT); return }
     if (mark?.readOnly) { toast.warning(READ_ONLY_TEXT); return }
+    // An iPhone event's Undo: an invited one's put-back asks for its Send at that moment.
+    const afterUndo = mark ? () => importSend.afterUndo(refs, task.title) : undefined
     if (mark && mark.invitees > 0) {
       const title = `Delete “${task.title}”?`
       const outcome = await remove.run([task.id], {

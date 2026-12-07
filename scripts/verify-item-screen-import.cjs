@@ -110,10 +110,27 @@ console.log('\n== 2b. D11: what waits, from the marks; the confirm\'s answers ==
   for (const fn of ['closeEdit', 'handleDelete', 'deleteRepeat']) {
     const body = modal.slice(modal.indexOf(`async function ${fn}`), modal.indexOf('\n  }\n', modal.indexOf(`async function ${fn}`)))
     ok(/importSend\.markNow/.test(body), `${fn}: reads the marks now before asking`)
+    ok(/const \{ mark, fresh \} = await importSend\.markNow/.test(body) && /!fresh/.test(body), `${fn}: a failed read never asks from the cached copy`)
   }
+  {
+    const close = modal.slice(modal.indexOf('async function closeEdit'), modal.indexOf('\n  }\n', modal.indexOf('async function closeEdit')))
+    ok(/if \(!fresh\) sends = false/.test(close) && /if \(sends && done\.kind === 'done'\) await importSend\.sendWaiting/.test(close) && /toast\.info\(WAITS_TEXT\)/.test(close),
+      'closeEdit, read failed: saved without the question or a Send — it waits for the item\'s line')
+    for (const fn of ['handleDelete', 'deleteRepeat']) {
+      const body = modal.slice(modal.indexOf(`async function ${fn}`), modal.indexOf('\n  }\n', modal.indexOf(`async function ${fn}`)))
+      ok(/if \(!fresh\) \{ toast\.warning\(UNCHECKED_TEXT\); return \}/.test(body), `${fn}, read failed: refused (a deleted item has no line to answer later)`)
+    }
+  }
+  ok(/fresh: !!l/.test(hook) && /'unchecked'/.test(hook) && /if \(mark === 'unchecked'\) \{ toast\.warning\(UNCHECKED_TEXT\); return 'refused' \}/.test(hook),
+    'markNow says whether it was read now; a list change of an invited event (or with marks never read) is refused when it wasn\'t')
+  ok(/if \(!shown\.waiting \|\| shown\.waiting\.requestedAt !== m\.waiting\.requestedAt\)/.test(hook), 'the Waiting line drawn without a row confirms nothing (refused)')
   ok(/importSend\.answer\(refNow\(\), importMark, send\)/.test(modal), 'the Waiting line answers the change it showed')
   const acts = src('src/features/todo/hooks/useTaskActions.ts')
-  ok(/importSend\.markNow/.test(acts) && /importSend\.run\(refsOf\(task\)/.test(acts), 'a list row\'s delete, move and skip: D11 from the marks as they are now')
+  ok(/importSend\.markForChange\(refs\)/.test(acts) && /importSend\.run\(refsOf\(task\)/.test(acts), 'a list row\'s delete, move and skip: D11 from the marks as they are now')
+  {
+    const rm = acts.slice(acts.indexOf('async function removeTask'), acts.indexOf('\n  }\n', acts.indexOf('async function removeTask')))
+    ok(!/importSend\.markOf\(/.test(rm) && /mark === 'unchecked'/.test(rm), 'a row\'s delete: marks not loaded are read first, never an iPhone task taken for an app item')
+  }
   ok(/afterUndo/.test(acts) && /afterUndo: undoAsks/.test(modal), 'an Undo of an invited event asks for its Send then (through the Undo flow)')
 }
 
@@ -139,6 +156,8 @@ console.log('\n== 2c. The iPhone filter (D10): a view rule, remembered on this d
   ok(/ImportFilterPicker/.test(src('src/features/daily/components/DayAgenda.tsx')) && /ImportFilterPicker/.test(src('src/features/daily/components/MonthWidget.tsx')), '…with the one dropdown in both')
   ok(/<FieldSelect/.test(src('src/features/calendar/imports/ImportFilterPicker.tsx')), 'the dropdown is the shared FieldSelect (THEME §8)')
   ok(src('src/security/accountState.ts').includes(`'${C.IMPORT_FILTER_KEY}'`), 'sign-out clears the remembered choice (it names a calendar)')
+  eq((/const IPHONE_FILTER_KEY = '([^']+)'/.exec(src('src/security/accountState.ts')) || [])[1], C.IMPORT_FILTER_KEY,
+    'accountState\'s IPHONE_FILTER_KEY is the same key as IMPORT_FILTER_KEY (a hand copy: a rename must change both)')
 }
 
 console.log('\n== 3. The save of an iPhone event: only what changed here (D7) ==')
