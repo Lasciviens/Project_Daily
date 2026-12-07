@@ -31,9 +31,8 @@ const OPEN = '// <icloud-shared>'
 const CLOSE = '// </icloud-shared>'
 const IMPORT_OPEN = '// <icloud-import-shared>'
 const IMPORT_CLOSE = '// </icloud-import-shared>'
-// Until the edge function's part places the import region's markers (after `// </icloud-shared>`), a missing pair
-// is reported, not a failure. Set to true in the same change that places them.
-const IMPORT_REGION_REQUIRED = false
+// The edge function's part (P3) placed the import region's markers (after `// </icloud-shared>`): a missing pair fails.
+const IMPORT_REGION_REQUIRED = true
 
 // One scope in the function: a private one-line helper two files both declare
 // (the same `pad`, `ISO_DAY`) is kept once; a name declared twice differently stops the copy.

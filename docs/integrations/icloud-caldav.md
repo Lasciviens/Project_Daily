@@ -178,6 +178,53 @@ The organizer is also an attendee with `ROLE=CHAIR` (as Apple's own clients writ
 - **Errors and logs** — refusals are the app's own sentences; iCloud's failures say only the status (`iCloud answered 412 …`), never its body; the log gets the error's kind only; addresses are shown only on the card and in the confirmations (the mutations don't log their input). The card's "Last problem" is left alone.
 - **No other path** — Ask AI and ✨ (the `claude` function) never call it; the drain never addresses it (its rows name only items); the read-back takes only `lasci-slot-`/`lasci-plan-<uuid>.ics` files, so this event is "not the app's" there and never rewritten or deleted; and the drain's INVITED guard is unchanged.
 
+## iPhone calendars in the app (220–221, P3, 07.12.2026)
+
+Every event of the calendars the owner picks comes into the app as an item, and an edit made in the app goes back to the iPhone (owner, 07.12.2026: "take everything from apple calendar, it should be editible"). The contract is `docs/features/icloud-import.md`; the pure rules (parser, rule mapping, patch, last guard) are `src/features/calendar/imports/icloudImportRules.ts`, generated into the function's `<icloud-import-shared>` block. Checked 07.12.2026 against RFC 4791 (calendar-query without `expand`, calendar-multiget, `time-range`), RFC 6578 (sync-collection), RFC 5545, Apple CalendarServer's sharing extensions (`CS:shared`, `CS:shared-owner`, `CS:invite`, the `http://calendarserver.org/ns/` namespace) and RFC 3744 `current-user-privilege-set`. **Not run live yet**: every shape below is the RFCs' and the golden samples' (`scripts/golden/icloud-import/`, made up), tested against a mock iCloud (`scripts/verify-icloud-import-function.cjs`).
+
+### Requests
+
+| Request | When | Notes |
+|---|---|---|
+| `PROPFIND <home>` (`Depth: 1`; `displayname`, `apple:calendar-color`, `resourcetype`, `C:supported-calendar-component-set`, `current-user-privilege-set`, `cs:invite`) | `importList`; every `look` drain (the timer, the app's opening) | the home's event calendars, each stored by its address **built from the stored home** (the path iCloud named, on the home's own host, exactly one segment below it — `importCalendarUrl`). A picked calendar missing from the answer is gone only when the answer named the home itself and at least one calendar (never from an empty or partial answer): un-picked, "Gone from the iPhone", `notify_icloud_import_changed('calendar_gone')` |
+| `PROPFIND <calendar>` (`Depth: 0`, `sync-token`) | a calendar's first import, before its first slice | the token is kept in `first_token` first, so nothing changed while the slices are read is missed; it becomes `sync_token` when the last slice is done |
+| `REPORT <calendar>` `calendar-query` (`Depth: 1`; `getetag`, `calendar-data`, **no `expand`**; `VEVENT` + `time-range` from Oslo midnights) | the first import: one month slice at a time from 6 months back to a year ahead (`importSlices`); the daily window move (`[window_to, today + 365)`) | a series stays ONE object (asked about, never expanded). `window_to` = the end of each finished slice; a run out of budget goes on from there. A series or a long event overlaps many slices: read once per run, counted once (in the slice its event starts in) |
+| `REPORT <calendar>` `sync-collection` (`Depth: 0`, the token, `sync-level 1`, `getetag`) | every drain, for a calendar whose first import is done | changed (200 + version) and removed (404) objects; 403/409/410/412 = the token is gone → the first import runs again over the window (**no deletion is ever inferred**). The token moves only when every change was handled |
+| `REPORT <calendar>` `calendar-multiget` (`getetag`, `calendar-data`, 40 per request) | after sync-collection | at most 120 objects a calendar a run (the rest next run, the token kept); an object whose version is the one the app already has (its own write, an earlier run) is not read again; events marked `refresh` (after Don't send or Keep) are read every run until applied |
+| `GET <event>` | before every write-back and every Accept of a series | the object now and its `ETag`; an answer for another path than the one built is refused; 404/410 = gone (the next read applies it) |
+| `PUT <event>` (`If-Match: <ETag just read>`) | an edit made in the app | only the named fields patched, every other line kept byte for byte, `importGuard` last. 412 = changed on the iPhone since: the row waits, the event is read again, the newer side wins (D3) |
+| `DELETE <event>` (`If-Match`) | an item deleted in the app | at most 20 an hour (`icloud_import_delete_room`); the 21st and later are **held** (`held_at`, `notify_icloud_held(null)`) until `heldRelease` Send (a fresh sign-in) or Keep. The object as it was is kept 30 days (`last_ics`) for Undo |
+| `PUT <event>` (`If-None-Match: *`, the object as last read, unchanged) | Undo of a delete (`restore`) | puts it back only where nothing is; 412 = something is there again: followed as it is, never overwritten |
+
+Every address comes only from the four server-only import tables (220, `REVOKE` from the browser), is checked where it enters (the database's guards: the stored home + one segment; the calendar + one `.ics` name) and **again at the moment of use** (`importEventUrl`: the calendar still picked, its address exactly the stored home + one segment, the event's exactly the calendar + one allowed file name — built and compared whole, never `startsWith`). Nothing the browser or the assistant can write names an address; answers, notices, logs and a calendar's `last_error` (its check refuses `https:`, `icloud.com`, `.ics`) carry none.
+
+### Fields read
+
+Per calendar: `displayname` (control and bidi characters out, ≤ 100), `apple:calendar-color` (`#RRGGBB`), `resourcetype` (`calendar`; `shared` = someone else's calendar shared with the account → "Shared"), the component set (VEVENT), `current-user-privilege-set` (a shared calendar is read-only unless it names `write`, `write-content` or `all`; **no privilege set = read-only**, never guessed writable), `cs:invite` → `organizer` → `common-name` (else its `mailto:` address) as "Shared by". Per object: the whole VEVENT set through P2's allow-list parser (`readImportObject`: caps first, then `UID`, `DTSTART`/`DTEND`/`DURATION` with `TZID`, `RRULE`/`RDATE`/`EXRULE`, `EXDATE`, `RECURRENCE-ID`, `SUMMARY`, `DESCRIPTION`, `LOCATION` + `X-APPLE-STRUCTURED-LOCATION`, `URL`, `VALARM`s, `TRANSP`, `X-APPLE-TRAVEL-*`, `ATTENDEE`/`ORGANIZER` (counted, D11), `STATUS`, `LAST-MODIFIED`, `SEQUENCE`), and its `getetag`.
+
+### Fields written
+
+Only what the app changed, as the queue names it (`icloud_outbox.import_fields`): `SUMMARY`; `DTSTART` + `DTEND` (or `DURATION`, as the event had it) and `SEQUENCE` + 1; `DESCRIPTION`; `LOCATION` + Apple's pin + travel time together; `VALARM`s; `URL`; `TRANSP`; `DTSTAMP` and `LAST-MODIFIED` on every write. A day of an accepted series moved in the app: a new override VEVENT (`RECURRENCE-ID`, a copy of the master's lines without the repeat). A day taken out of an accepted series: one `EXDATE` each — never on a day the app split off (142 puts that day in `except_dates` too: it is the override's). A plan's time, zone and rule are never written (IT022).
+
+### Fields deliberately not written
+
+`ATTENDEE`, `ORGANIZER`, `ATTACH`, `RRULE`, every `X-` line but Apple's pin and travel lines — kept byte for byte, never added or changed (`importGuard` refuses any line it didn't build). A tick, labels and priority stay in the app (D7). A day of a series keeps its other fields (place, alerts…) in the app only.
+
+### Traps
+
+- **D11 — invitees.** An event with invitees is written only with the owner's Send for exactly that change (`invitees_ok_at = requested_at`, set by `app_icloud_import_confirm`); without it the row waits ("Waiting for your Send", re-checked after 7 days), with no request at all. An event that gained invitees on the iPhone since the last read is refused by the last guard (the confirm named another count). An organizer-only event is written with `inviteesConfirmed: 0`.
+- **A read-only share** is never written (the row is dropped; the database's IT021 makes it unreachable).
+- **Removals.** More than 20 linked removals from one calendar in one read are held (none applied, the token kept, `notify_icloud_held(calendar)`); Send applies them (fresh sign-in), Keep lets each item go and stay, then the token moves. A move between calendars is followed (`op: 'move'`) only when the old object's removal is seen in the same run; otherwise the same UID in two calendars is two items.
+- **Budgets and the 150 s limit.** One drain: the read-back (25 s), the import (30 s; 8 s for a save's drain, so a save's own rows aren't held up), the sends (20 s; 8 s for a save's). Each budget is checked before a request starts, and one request may run its own 15 s past it: the worst case is about 25 + 15 + 30 + 15 + 20 + 15 = 120 s, under the function's 150 s (the lease is 150 s). The first import of a big calendar takes several runs (each run takes the slices that fit). Measured only against the mock (18 slices for the first import; the whole verify script, about 40 drains and the actions, in about 1.3 s); live timings are still to measure.
+- **Not applied, by design:** an object that reads as a skip (too big, unreadable, cancelled, an unknown zone, the app's own `lasci-` UID — D4) is counted on its calendar and not stored; a linked one that later reads as a skip is left as it is. A new object outside 6 months back to a year ahead is not brought in.
+- **The first import** brings at most 2,000 objects per calendar (the rest is said on the calendar's row).
+
+### Contract notes (P3, 07.12.2026)
+
+- P2's `importGuard` needs a field or an added line, so Undo's restore has its own last check in the function (`importRestoreGuard`: the import's parser, one UID that isn't the app's own, and D11's count rule as `importGuard` has it).
+- `importList`'s series carry `rule` (P2's `ImportRule`, as stored) beside `words`, for the sheet's next days.
+- *(to confirm live)* the sharing props above, whether every iPhone edit stamps `LAST-MODIFIED`, how iCloud shows a move between calendars, whether an `EXDATE` hides a day that has an override.
+
 ## Fields we read
 
 The read-back looks only for the properties above (present or not, and their values) in what `calendar-multiget` returns; Check changes reads each changed event's `SUMMARY` and `DTSTART` (a UTC time is shown on the Oslo clock). Stored in Phase 1: the test calendar's URL (saved before any event is written, so Remove can always find them), its sync token, and the last check's result (`last_check`: the steps, the calendar's name, the day, and per event what iCloud kept — no password, no URL), so the card still shows what to look for after the owner comes back from the Calendar app.
@@ -203,6 +250,8 @@ The read-back looks only for the properties above (present or not, and their val
 - **Disconnect deletes the stored copy only**; the app-specific password stays valid until it is revoked at account.apple.com. If the delete fails, the app says so instead of reporting a disconnect.
 
 ## Log
+
+- 07.12.2026 — **iPhone calendars in the app (P3, migrations 220–221):** `importList` / `importPick` / `importCategory` / `seriesAnswer` / `heldRelease`, the read-in inside the drain (first import in monthly slices, then sync-collection) and the write-back of imported items (section above). Tested against a mock iCloud only; not run live yet.
 
 - 25.11.2026 — **The invite test (migration 209):** Settings → Subscriptions → Invite test sends one event that invites 1–2 addresses (the owner as organizer, from iCloud's `calendar-user-address-set`), then Check / Rewrite / Remove guest / Delete; fixed UID and place in the Personal calendar, an address allow-list, a last guard of exact line shapes, 5 counted actions a day. Not run live yet (the checklist's row).
 - 24.11.2026 — **Default alerts** (owner: "Default alert on apple calendar should be none on everything"): researched (section above). The writer already put the no-alert marker on every event with no alert picked (since 30.10.2026, 2b-3a) — now checked on every builder path; the read-back leaves out a default-marked alarm (`X-APPLE-DEFAULT-ALARM:TRUE`) instead of taking it as the item's own alert; the owner's one-off SQL (checklist) sets every saved area alert and the all-day alert to none. No migration. Not run live (a real iPhone, live iCloud).

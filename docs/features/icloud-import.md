@@ -9,7 +9,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 **Parts:**
 - **P1** is migration 220 (the data). Built.
 - **P2** is `icloudImportRules.ts` (the pure rules). Built.
-- **P3** is the `icloud-calendar` edge function. To build.
+- **P3** is the `icloud-calendar` edge function. Built.
 - **P4** is migration 221 (the notices) and the notice row. Built.
 - **P5** is the Settings card and the series sheet. To build.
 - **P6** is the item screen and the lists. To build.
@@ -281,8 +281,22 @@ interface ImportSeries {
   state: 'asked' | 'accepted' | 'declined' | 'unsupported'
   words: string | null          // importRuleInWords(rule), null when unsupported
   unsupported: string | null    // an IMPORT_UNSUPPORTED key, 'several-days' or 'other'
+  rule: ImportRule | null       // P2's ImportRule as stored (icloud_import_series.rule), for the sheet's next days (P5, 07.12.2026)
 }
 ```
+
+**As built (P3, 07.12.2026) — where it differs from or adds to the above:**
+- `ImportSeries.rule` (added at P5's request). The calendar row carries no multi-day or other per-calendar count beyond `items`, `skipped` and `heldRemovals`.
+- `importPick` and `heldRelease` with `send: true` answer 400 with `IMPORT_PICK_SIGN_IN_TEXT` / `IMPORT_SEND_SIGN_IN_TEXT` without a fresh sign-in. `importCategory` is refused for an area calendar ("An app calendar keeps its area's category"). A calendar's own held removals (Send or Keep) run inside the drain's lease: a drain running answers 400 "Apple Calendar is syncing right now — try again in a minute".
+- `seriesAnswer` Accept of a series whose rule changed on the iPhone into one the app can't follow: the row is updated (`op: 'series'`) and the answer is `{ result: 'ignored', why: 'rule_unsupported' }`.
+- Undo's restore: P2's `importGuard` refuses an empty field list, so the function checks the object with its own `importRestoreGuard` (the import's parser, one UID that isn't the app's own, D11's count rule exactly as `importGuard` counts it).
+- A move between calendars is followed only when the old object's removal is in the same run (all calendars' reports are read first, so the iPhone's delete + new object of one move are). The same UID in two calendars otherwise stays two items. A one-off found by its UID at a new address of the same calendar is moved to it (`op: 'move'`).
+- The calendar-gone check runs on `look` drains only (the timer, the app's opening) and on `importList`, and only when the home's answer names the home itself and at least one calendar.
+- A save's drain gives the import 8 s (`IMPORT_NAMED_BUDGET_MS`), so the save's own rows go soon; the timer and the app's opening give it 30 s.
+- The first import counts a skip only in the slice its event starts in (a series or a long event overlaps many slices), and reads each object once per run.
+- Queue rows: a held delete (`held_at`) is never picked by the drain; a row waiting for D11's Send gets `next_try_at` + 7 days (`app_icloud_import_confirm` sets it to now). The D11 check compares `invitees_ok_at` with `requested_at` exactly as stored — the shape `app_icloud_import_confirm(p_entity, p_id, p_send)` in 220 writes.
+- A day of an accepted series takes only its time and title to the iPhone (an override); its other fields stay in the app. A day taken out (`except`) never gets an EXDATE where the app split off that day (142 puts it in `except_dates` too) or where the object already has an override.
+- A linked object that later reads as a skip (cancelled, too big…) is left as it is (counted only).
 
 ## §6 P2's contract (pure rules → the function)
 
@@ -396,7 +410,7 @@ Files: `src/shared/components/plan-modal/*`, `src/features/items/itemRules.ts`, 
 |---|---|---|
 | P1 | `supabase/migrations/220_icloud_import.sql`, `scripts/db-tests/icloud-import/`, `scripts/verify-db-icloud-import.mjs` | built |
 | P2 | `src/features/calendar/imports/icloudImportRules.ts`, `scripts/sync-icloud-shared.mjs`, `scripts/verify-icloud-import.cjs`, `scripts/golden/icloud-import/` | built |
-| P3 | `supabase/functions/icloud-calendar/index.ts`, `docs/integrations/icloud-caldav.md`, `docs/backend/edge-functions.md` | to build |
+| P3 | `supabase/functions/icloud-calendar/index.ts`, `docs/integrations/icloud-caldav.md`, `docs/backend/edge-functions.md`, `scripts/verify-icloud-import-function.cjs` | built |
 | P4 | `supabase/migrations/221_icloud_import_notices.sql`, the notification kinds, `NotificationList` Accept / Decline, the `useSeriesAnswer` stub, `scripts/db-tests/icloud-import-notices/`, `scripts/verify-db-icloud-import-notices.mjs` | built |
 | P5 | §7's files | to build |
 | P6 | §8's files (after the daily-fixes PR) | to build |
