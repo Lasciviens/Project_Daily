@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, ListFilter, MonitorPlay, Pill, Play, Settings2, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
+  CalendarRange, CalendarX2, Check, ListFilter, MonitorPlay, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
 } from 'lucide-react'
 import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -12,8 +12,10 @@ import { formatTime } from '../../../shared/utils/dateFormat'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
-  NOTICE_GROUPS, NOTICE_KINDS, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind, type NoticeTone,
+  NOTICE_GROUPS, NOTICE_KINDS, NOTICE_SERIES_UNSUPPORTED, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind,
+  type NoticeTone,
 } from '../notificationKinds'
+import { useSeriesAnswer } from '../../calendar/imports/useSeriesAnswer'
 import { groupNoticesByDay } from '../noticeDays'
 import { NOTICE_POSTER, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
@@ -33,7 +35,8 @@ import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 //     geometry so the two kinds of rows line up in one sheet.
 // Every row: its kind's icon and tone, a poster for a film or show, the title and the detail, its time; swipe left on
 // touch to archive it (or, in the Archive, to put it back), with the same action as a button on the row (mouse,
-// keyboard, Reduce Motion). A mode hides a part, never copies it.
+// keyboard, Reduce Motion). A mode hides a part, never copies it. An unread repeating iPhone event (221) adds Accept and
+// Decline on a line of their own (owner, 07.12.2026: "comes to notifications. I accept or decline.").
 
 export type NotificationListMode = 'dropdown' | 'page' | 'shop'
 
@@ -61,6 +64,9 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   title_trailer: <Play />,
   cinema_date: <Ticket />,
   streaming_arrival: <MonitorPlay />,
+  icloud_series_new: <Repeat />,
+  icloud_held: <ShieldAlert />,
+  icloud_import_changed: <CalendarX2 />,
 }
 // The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
 const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',
@@ -234,6 +240,8 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
   const tone = KIND_TONE[n.kind]
   // A morning summary or a digest opens on what its push said (217, its delivery record), not on today's page.
   const delivery = n.kind === 'morning_summary' || n.kind === 'weekly_digest'
+  // A repeating iPhone event still waiting (unread: an answer archives it, 221) asks right on its row.
+  const asks = n.kind === 'icloud_series_new' && n.link_kind === 'icloud_import_series' && !!n.link_id && unread && !readOnly
   const swipe = useSwipeAction(() => toggle(), !readOnly)
   const detail = noticeDetail(n)
   function toggle() { mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() }) }
@@ -288,8 +296,30 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
           </IconButton>
         )}
       </div>
+      {asks && <SeriesAnswerButtons seriesId={n.link_id!} canAccept={n.extra !== NOTICE_SERIES_UNSUPPORTED} />}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
     </li>
+  )
+}
+
+/** Accept / Decline of a repeating iPhone event, under its row's text (the series sheet and Settings use the same hook).
+ *  An event the app can't follow offers only Decline (its extra says so). */
+function SeriesAnswerButtons({ seriesId, canAccept }: { seriesId: string; canAccept: boolean }) {
+  const answer = useSeriesAnswer()
+  const busy = answer.isPending ? answer.variables?.answer : undefined
+  return (
+    <div className="ml-[2.875rem] mr-2 flex items-center gap-1.5 pb-2">
+      {canAccept && (
+        <Button size="sm" variant="secondary" icon={<Check />} tip="Accept · bring this repeating event into the app"
+          loading={busy === 'accept'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'accept' })}>
+          Accept
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" icon={<X />} tip="Decline · never ask about it again"
+        loading={busy === 'decline'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'decline' })}>
+        Decline
+      </Button>
+    </div>
   )
 }
 

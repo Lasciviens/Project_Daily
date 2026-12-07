@@ -5,8 +5,8 @@
 //
 // The block between the markers is copied verbatim into supabase/functions/push-send/index.ts (Deno can't import it;
 // scripts/verify-notifications.cjs compares the two) — change both. The kinds and defaults are also SQL's
-// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 218;
-// scripts/verify-db-media-alerts.mjs and verify-db-notification-center.mjs compare them).
+// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 221;
+// scripts/verify-db-notification-center.mjs and verify-db-icloud-import-notices.mjs compare them).
 
 // <notification-text>
 export type NoticeKind =
@@ -15,6 +15,7 @@ export type NoticeKind =
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
+  | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -26,12 +27,17 @@ export interface NoticeFacts {
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
-  /** The thing's id (a uuid column, checked again where an address is built); only the weekly report's address uses it. */
+  /** The thing's id (a uuid column, checked again where an address is built): the weekly report's and a repeating
+   *  iPhone event's address use it. */
   link_id?: string | null
+  /** What the id names (221: a repeating iPhone event's notice names the series or its calendar; a held delete names
+   *  the calendar or nothing). Compared with fixed words only, never put in an address. */
+  link_kind?: string | null
   /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
-   *  ("Season 3"), a streaming service's name. */
+   *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
+   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported). */
   extra?: string | null
   /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
   subject_tmdb?: number | null
@@ -51,6 +57,14 @@ const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** The five kinds about a library or bookmarked title (218, media_title_events). */
 const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+/** A repeating iPhone event's extra when the app can't follow its repeat (221's icloud_import_notice_extra, word for
+ *  word): only Decline is offered. */
+export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet'
+/** A count the server put in the extra (221: waiting repeats, held deletes); null when it is not one. */
+const noticeCount = (extra: string | null | undefined): number | null => (extra && /^\d{1,6}$/.test(extra) ? Number(extra) : null)
+/** Why the import let something go (221's reason code in the extra; else what the link names). */
+const noticeChange = (n: Pick<NoticeFacts, 'extra' | 'link_kind'>): 'calendar_gone' | 'rule_unsupported' =>
+  n.extra === 'calendar_gone' || n.extra === 'rule_unsupported' ? n.extra : n.link_kind === 'icloud_import_calendar' ? 'calendar_gone' : 'rule_unsupported'
 
 /** "today", "tomorrow", "in 7 days" or "on 10.12.2026" (passed), from the day it ends. */
 export function noticeWhen(today: string, day: string): string {
@@ -108,6 +122,27 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
     case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
     case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
+    // 221: "New repeating event: Gym"; "8 repeating events on Home wait for your answer" (the count is live).
+    case 'icloud_series_new': {
+      if (n.link_kind === 'icloud_import_series') return `New repeating event: ${n.subject ?? 'an iPhone event'}`
+      const left = noticeCount(n.extra), cal = n.subject ?? 'your iPhone'
+      if (left === null) return `Repeating events on ${cal} wait for your answer`
+      if (left === 0) return `No repeating events on ${cal} wait any more`
+      return left === 1 ? `1 repeating event on ${cal} waits for your answer` : `${left} repeating events on ${cal} wait for your answer`
+    }
+    // 221: "Held back: 34 events deleted from Home on the iPhone"; "Held back: 21 deletes to Apple Calendar".
+    case 'icloud_held': {
+      const count = noticeCount(n.extra)
+      if (n.link_kind === 'icloud_import_calendar') {
+        return `Held back: ${count ?? 'many'} event${count === 1 ? '' : 's'} deleted from ${n.subject ?? 'a calendar'} on the iPhone`
+      }
+      return `Held back: ${count ?? 'many'} delete${count === 1 ? '' : 's'} to Apple Calendar`
+    }
+    // 221: the import let something go — the reason is a fixed code (the link kind says the same when it is missing).
+    case 'icloud_import_changed':
+      return noticeChange(n) === 'calendar_gone'
+        ? `${n.subject ?? 'An iPhone calendar'} is gone from your iPhone`
+        : `Repeat changed on the iPhone: ${n.subject ?? 'an iPhone event'}`
     default: return 'Notification'
   }
 }
@@ -132,6 +167,14 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
+    // 221: the repeat in words (or that the app can't follow it); the buttons are on the row.
+    case 'icloud_series_new':
+      return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each in Subscriptions'
+    // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
+    case 'icloud_held':
+      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
+    case 'icloud_import_changed':
+      return noticeChange(n) === 'calendar_gone' ? 'Its items stay in the app, hidden' : 'The app can’t follow it · kept as it was'
     default: break
   }
   if (n.subject) return n.subject
@@ -149,8 +192,9 @@ export function noticeDetail(n: NoticeFacts): string {
 }
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
- *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD) and the weekly report's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'subject_tmdb' | 'subject_media'>): string {
+ *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD), the weekly report's uuid and a
+ *  repeating iPhone event's uuid. */
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind' | 'subject_tmdb' | 'subject_media'>): string {
   // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
   // one of two words, checked again here; else the Media page.
   if (TITLE_KINDS.includes(n.kind)) {
@@ -169,6 +213,11 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
     case 'wish_period_start': return '/wishes'
     case 'morning_summary': return '/home'
     case 'weekly_digest': return '/notifications'
+    // 221: a repeating iPhone event opens its sheet on Settings → Subscriptions (the uuid checked again); a calendar's
+    // waiting list and held deletes are on the Apple Calendar card there.
+    case 'icloud_series_new':
+      return n.link_kind === 'icloud_import_series' && n.link_id && NOTICE_UUID.test(n.link_id)
+        ? `/settings?tab=subscriptions&series=${n.link_id.toLowerCase()}` : '/settings?tab=subscriptions'
     default: return '/settings?tab=subscriptions'
   }
 }
@@ -250,7 +299,7 @@ export function noticeMorningLine(items: readonly NoticeFacts[], today: string):
 export type NoticeChannel = 'in_app' | NoticePush
 
 /** The type filter's groups (the center's "Type" list): a few the owner thinks in, each a fixed set of kinds. */
-export type NoticeGroup = 'accounts' | 'ai' | 'media' | 'food' | 'shop' | 'wishes' | 'summaries'
+export type NoticeGroup = 'accounts' | 'calendar' | 'ai' | 'media' | 'food' | 'shop' | 'wishes' | 'summaries'
 
 export interface NoticeKindInfo {
   kind: NoticeKind
@@ -276,6 +325,9 @@ export type NoticeTone = 'danger' | 'warn' | 'success' | 'info' | 'upcoming' | '
 export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger' },
   { kind: 'sign_in_expiring', label: 'A sign-in ends soon', hint: 'PlayStation’s sign-in token: 14, 7 and 1 days before it ends.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn' },
+  { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info' },
+  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn' },
+  { kind: 'icloud_import_changed', label: 'iPhone calendar let go', hint: 'A picked calendar is gone from the iPhone (its items stay, hidden), or an accepted repeat changed into one the app can’t follow (it stays as it was).', defaultChannel: 'in_app', group: 'calendar', tone: 'warn' },
   { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
   { kind: 'claude_key_expiring', label: 'Claude API key ends soon', hint: '14, 7 and 1 days before the end you typed on the Anthropic card.', defaultChannel: 'push_morning', group: 'ai', tone: 'warn' },
   { kind: 'weekly_report_ready', label: 'Weekly report ready', hint: 'Monday’s report on the week that ended, announced between 07:00 and 22:00.', defaultChannel: 'push_now', group: 'ai', tone: 'success' },
@@ -299,6 +351,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
 /** The type filter's choices, in order, with the kinds each one shows. */
 export const NOTICE_GROUPS: readonly { group: NoticeGroup; label: string }[] = [
   { group: 'accounts', label: 'Sign-ins' },
+  { group: 'calendar', label: 'Calendar' },
   { group: 'ai', label: 'AI' },
   { group: 'media', label: 'Films & TV' },
   { group: 'food', label: 'Supplements' },
