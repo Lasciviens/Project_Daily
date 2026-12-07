@@ -165,23 +165,32 @@ export function useImportSend() {
     }
   }, [confirm])
 
-  /** After the change the owner said Send to: confirm what waits now; a change made elsewhere meanwhile asks again. */
-  const sendWaiting = useCallback(async (refs: ItemRefs, title: string): Promise<ConfirmAnswer | null> => {
-    for (let round = 0; round < 3; round++) {
+  /**
+   * After the change the owner said Send to: confirm what waits now (the marks name the oldest waiting row first). `rows`:
+   * how many waiting rows the question covered — 1, or 2 when it named an earlier change too (a series' day slot and
+   * its plan wait as two rows); a row after those stays waiting with its line. A row that moved on asks again.
+   */
+  const sendWaiting = useCallback(async (refs: ItemRefs, title: string, rows = 1): Promise<ConfirmAnswer | null> => {
+    let last: ConfirmAnswer | null = null
+    for (let round = 0, sent = 0; round < rows + 2 && sent < rows; round++) {
       const l = await fresh()
-      if (!l) { toast.warning(WAITS_TEXT); return null }
+      if (!l) { toast.warning(WAITS_TEXT); return last }
       const m = importMarkOf(l, refs)
-      if (!m?.waiting) return null
+      if (!m?.waiting) return last
       const r = await confirmNow(m, true)
-      if (r !== 'changed') return r
+      if (r !== 'changed') {
+        if (r !== 'confirmed') return r
+        last = r
+        sent++
+        continue
+      }
       const again = await entityModal.confirm({
         title, message: `${CHANGED_TEXT} ${inviteeQuestion(m.invitees, { earlier: true })}`,
         confirmLabel: 'Send', cancelLabel: "Don't send", destructive: false,
       })
       if (!again) { toast.info(WAITS_TEXT); return 'changed' }
     }
-    toast.warning(WAITS_TEXT)
-    return 'changed'
+    return last
   }, [fresh, confirmNow])
 
   /**
@@ -195,7 +204,7 @@ export function useImportSend() {
     const invited = !!mark && mark.invitees > 0
     if (invited && !(await ask(mark, o.title))) { toast.info(NOT_SENT_TEXT); return 'kept' }
     try { await o.change() } catch { return 'failed' }
-    if (invited) await sendWaiting(refs, o.title)
+    if (invited) await sendWaiting(refs, o.title, mark.confirmNeeded ? 2 : 1)
     return 'done'
   }, [markOfRefs, loaded, markNow, ask, sendWaiting])
 

@@ -1214,9 +1214,11 @@ export function UnifiedPlanModal({
   async function closeEdit(): Promise<boolean> {
     // D11: a change of an invited iPhone event's own fields is sent only on the owner's Send — asked once, here.
     const asks = !!phone?.invitees && !!importMark && phoneFieldsChanged(form as unknown as Record<string, unknown>, JSON.parse(autosave.savedKey) as Record<string, unknown>)
+    let rows = 1
     if (asks && importMark) {
-      // Asked about what waits now: a change made elsewhere already waiting is named in the question.
+      // Asked about what waits now: a change made elsewhere already waiting is named in the question (and sent too).
       const now = (await importSend.markNow(refNow())) ?? importMark
+      if (now.confirmNeeded) rows = 2
       if (!(await importSend.ask(now, SEND_TITLE))) {
         // No: nothing is saved — the iPhone and the app keep what they had.
         toast.info(NOT_SENT_TEXT)
@@ -1226,7 +1228,7 @@ export function UnifiedPlanModal({
     }
     const done = await autosave.flush()
     // The Send names the queue row the marks name now (a This day edit: the day's slot), as read now (p_seen).
-    if (asks && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE)
+    if (asks && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE, rows)
     // A failed save never traps the screen: the owner decides (the save's own toast said why). Back comes here too.
     const leave = done.kind !== 'failed' || await entityModal.confirm({
       title: 'Close without saving your last change?',
@@ -1263,7 +1265,7 @@ export function UnifiedPlanModal({
         title: `Delete “${shownTitle}”?`, message: inviteeQuestion(now.invitees, { earlier: now.confirmNeeded }), confirmLabel: 'Send',
         afterUndo: undoAsks(refs),
       })
-      if (result === 'deleted') await importSend.sendWaiting(refs, `Delete “${shownTitle}”?`)
+      if (result === 'deleted') await importSend.sendWaiting(refs, `Delete “${shownTitle}”?`, now.confirmNeeded ? 2 : 1)
       if (result === 'kept') toast.info(NOT_SENT_TEXT)
       if (result === 'deleted' || result === 'gone') onClose()
       return
@@ -1286,12 +1288,14 @@ export function UnifiedPlanModal({
     const title = `Delete “${shownTitle}”?`
     // An invited series (D11): its day or all of it goes only on the owner's Send, asked about what waits now.
     const invited = !!phone?.invitees && !!importMark
+    let rows = 1
     if (invited && importMark) {
       const now = (await importSend.markNow(refs)) ?? importMark
+      if (now.confirmNeeded) rows = 2
       if (!(await importSend.ask(now, title))) { toast.info(NOT_SENT_TEXT); return }
     }
     const result = await del.run(refs, scope, { title, ask: false, occurrenceDate, afterUndo: undoAsks(refs) })
-    if (result === 'deleted' && invited) await importSend.sendWaiting(refs, title)
+    if (result === 'deleted' && invited) await importSend.sendWaiting(refs, title, rows)
     if (result === 'deleted' || result === 'gone') onClose()
   }
 

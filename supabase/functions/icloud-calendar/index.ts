@@ -2153,14 +2153,19 @@ function importCalendarQuery(from: string, to: string): string {
     + '</c:calendar-query>'
 }
 
-/** D1 (owner, 07.12.2026): an event whose last day has passed at import arrives done, completed at its end. */
-function arrivesDone(t: ImportedTime, today: string): { done: boolean; completedAt: string | null } {
-  const last = t.endDate ?? t.date
-  if (last >= today) return { done: false, completedAt: null }
-  const end = t.allDay || !t.timeZone || !t.startTime
-    ? importInstant(addDaysIso(last, 1), '00:00:00', SERVER_EVENT_TIME_ZONE)
-    : importInstant(t.date, `${t.startTime}:00`, t.timeZone) + (t.minutes ?? 0) * 60_000
-  return { done: true, completedAt: new Date(end).toISOString() }
+/**
+ * D1 (owner, 07.12.2026; owner-critic: "D1 exactly", icloud-import.md §1 — 220's icloud_import_make_item says the
+ * same): an event arrives done when its END INSTANT is at or before `now`, never by its day. Timed: its start in its
+ * own zone plus its minutes; all day: the midnight after its last day in Europe/Oslo. `completedAt` is that end — an
+ * all-day event's minus one second (its last Oslo day's last second, so "closed on a day" counts that day).
+ */
+function arrivesDone(t: ImportedTime, now: Date | number): { done: boolean; completedAt: string | null } {
+  const timed = !t.allDay && !!t.timeZone && !!t.startTime
+  const end = timed
+    ? importInstant(t.date, `${t.startTime}:00`, t.timeZone!) + (t.minutes ?? 0) * 60_000
+    : importInstant(addDaysIso(t.endDate ?? t.date, 1), '00:00:00', SERVER_EVENT_TIME_ZONE)
+  if (end > +now) return { done: false, completedAt: null }
+  return { done: true, completedAt: new Date(timed ? end : end - 1000).toISOString() }
 }
 
 // ── The address of an imported event (exact, never startsWith) ──────────────

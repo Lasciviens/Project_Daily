@@ -88,9 +88,20 @@ console.log('\n== iPhone samples, read ==')
   eq(obj('app-own.ics'), { skip: 'app-own' }, 'D4 — the app\'s own event (lasci-slot-…) in a picked calendar is the area writer\'s: skipped')
   eq(obj('override-only.ics'), { skip: 'override-only' }, 'one changed day of someone else\'s repeat, with no series: skipped')
   const past = obj('past.ics').master
-  eq(R.arrivesDone(past, today), { done: true, completedAt: '2026-09-15T09:00:00.000Z' }, 'D1 — an event whose day has passed at import arrives done, completed at its end')
-  eq(R.arrivesDone(obj('multi-day.ics').master, '2026-12-29'), { done: false, completedAt: null }, 'D1 — a multi-day event still running is not done')
-  eq(R.arrivesDone(obj('all-day.ics').master, '2026-12-25'), { done: true, completedAt: '2026-12-24T23:00:00.000Z' }, 'D1 — a past all-day event ends at midnight after its day (Oslo)')
+  // D1 exactly (icloud-import.md §1): the end instant against now, never the day; all day ends a second before midnight.
+  const at = iso => new Date(iso)
+  eq(R.arrivesDone(past, at('2026-12-07T12:00:00Z')), { done: true, completedAt: '2026-09-15T09:00:00.000Z' }, 'D1 — an event that ended before the import arrives done, completed at its end')
+  eq(R.arrivesDone(obj('multi-day.ics').master, at('2026-12-29T12:00:00Z')), { done: false, completedAt: null }, 'D1 — a multi-day event still running is not done')
+  eq(R.arrivesDone(obj('multi-day.ics').master, at('2026-12-30T23:00:00Z')), { done: true, completedAt: '2026-12-30T22:59:59.000Z' }, 'D1 — …done at the midnight after its last Oslo day, closed on that day')
+  eq(R.arrivesDone(obj('all-day.ics').master, at('2026-12-25T12:00:00Z')), { done: true, completedAt: '2026-12-24T22:59:59.000Z' }, 'D1 — a past all-day event is completed its last second (Oslo), so it closes on its day')
+  eq(R.arrivesDone(obj('all-day.ics').master, at('2026-12-24T22:00:00Z')), { done: false, completedAt: null }, 'D1 — …and is open while its day lasts')
+  const morning = { allDay: false, date: '2026-12-07', endDate: null, startTime: '08:00', endTime: '09:00', minutes: 60, timeZone: 'Europe/Oslo', usesDuration: false }
+  eq(R.arrivesDone(morning, at('2026-12-07T10:00:00Z')), { done: true, completedAt: '2026-12-07T08:00:00.000Z' }, 'D1 — an hour that ended this morning arrives done (the day is never the test)')
+  eq(R.arrivesDone(morning, at('2026-12-07T08:00:00Z')), { done: true, completedAt: '2026-12-07T08:00:00.000Z' }, 'D1 — at its end exactly: done (end <= now)')
+  eq(R.arrivesDone(morning, at('2026-12-07T07:59:00Z')), { done: false, completedAt: null }, 'D1 — a minute before its end: open')
+  const night = { ...morning, date: '2026-12-06', endDate: '2026-12-07', startTime: '23:00', endTime: '02:00', minutes: 180 }
+  eq(R.arrivesDone(night, at('2026-12-07T00:30:00Z')), { done: false, completedAt: null }, 'D1 — a timed event past midnight runs to its end, not its start day')
+  eq(R.arrivesDone({ ...morning, timeZone: 'America/New_York' }, at('2026-12-07T13:30:00Z')), { done: false, completedAt: null }, 'D1 — a timed end is read in the event\'s own zone')
 }
 
 console.log('\n== A series and its exceptions ==')

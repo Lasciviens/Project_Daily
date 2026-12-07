@@ -172,7 +172,7 @@ export function useTaskActions() {
       const outcome = await remove.run([task.id], {
         title, message: inviteeQuestion(mark.invitees, { earlier: mark.confirmNeeded }), confirmLabel: 'Send', done: 'Task deleted', afterUndo,
       })
-      if (outcome === 'deleted') await importSend.sendWaiting(refs, title)
+      if (outcome === 'deleted') await importSend.sendWaiting(refs, title, mark.confirmNeeded ? 2 : 1)
       else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
