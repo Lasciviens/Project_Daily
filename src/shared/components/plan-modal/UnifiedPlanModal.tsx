@@ -21,6 +21,17 @@
 //  └─────────────────────────────────────────────────────────────────────────────┘
 //
 //  CHANGELOG
+//  2026-12-07 · v35 · The work log (owner, 07.12.2026: "home or office, in and
+//                    out times"; migration 222). Work's fields (Where, In,
+//                    Out) are a category add-on like Media's. A repeat's day
+//                    (This day) now reads its fields from the day's task
+//                    (`dayTask`) — before, the sheet showed them empty and a
+//                    change wrote over what the day had. A save on This day
+//                    whose only change is those fields goes as
+//                    app_repeat_day_details (planForm.onlyDetailsChanged):
+//                    the day stays its repeat's — no split, no EXDATE, no
+//                    extra calendar event for a log. Any other change saves
+//                    as before (142's split).
 //  2026-11-28 · v34 · Dropdowns and the next episode (owner, 28.11.2026: "when
 //                    I select the tv serie it should by default bring next
 //                    episode"; "apply that to all dropdowns in task screen").
@@ -755,6 +766,7 @@ import { LinkedChip } from '../../../features/items/components/LinkedPlanChips'
 import { screenLinkOf, taskLinkOf } from '../../../features/items/linkKinds'
 import { cleanDetails } from '../../../features/items/categoryDetails'
 import { useLibraryEntryForPlan } from '../../../features/items/useItemDetails'
+import { useRepeatDayDetails } from '../../../features/items/useWorkLog'
 import { entityModal } from '../../modals/useEntityModal'
 import { Button, SegmentedControl, Skeleton } from '../../ui'
 import { todayStr } from '../../utils/dateUtils'
@@ -766,8 +778,8 @@ import { useItemAutosave, type AutosaveLine, type PersistResult } from './useIte
 import { useItemFill } from './useItemFill'
 import { ItemScreenEmbedContext } from './itemScreenEmbed'
 import {
-  applyQuickAdd, buildInitialForm, detailsProblem, formContentKey, formValuesKey, inputFromForm, keepQuickText, repeatEndIssue, repeatOfForm, revertedForm,
-  shapeOf, switchScope, urlProblem, type PlanForm, type QuickBase, type SheetItemInput,
+  applyQuickAdd, buildInitialForm, detailsOf, detailsProblem, formContentKey, formValuesKey, inputFromForm, keepQuickText, onlyDetailsChanged,
+  repeatEndIssue, repeatOfForm, revertedForm, shapeOf, switchScope, urlProblem, type PlanForm, type QuickBase, type SheetItemInput,
 } from './planForm'
 import { nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
@@ -807,7 +819,7 @@ function SaveLine({ line, onRetry, onUndo }: { line: AutosaveLine; onRetry: () =
 }
 
 export function UnifiedPlanModal({
-  open, onClose, mode = 'task', config, defaults, source, task, timeBlock, scheduleBlock, occurrenceDate, startScope,
+  open, onClose, mode = 'task', config, defaults, source, task, timeBlock, scheduleBlock, occurrenceDate, startScope, dayTask,
   onSaved, loading = false, loadError, onDeleteOverride,
 }: UnifiedPlanModalProps) {
   const editMode = !!task || !!timeBlock || !!scheduleBlock
@@ -833,8 +845,11 @@ export function UnifiedPlanModal({
     if (!task && !timeBlock && !scheduleBlock) return null
     const read = itemFromRows(task, timeBlock, scheduleBlock)
     // The task's category add-on fields (215): read as input; undefined on a database without 215 (never sent then).
-    return task && task.details !== undefined ? { ...read, details: cleanDetails(task.details) } : read
-  }, [task, timeBlock, scheduleBlock])
+    // A repeat's day: its own task's (222: a work day's log), none while the day has no task yet.
+    const own = task ?? (scheduleBlock && occurrenceDate ? dayTask : undefined)
+    return own && own.details !== undefined ? { ...read, details: cleanDetails(own.details) }
+      : scheduleBlock && occurrenceDate && dayTask === null ? { ...read, details: null } : read
+  }, [task, timeBlock, scheduleBlock, occurrenceDate, dayTask])
   // What each save after the first names: the slot (and task) an earlier save of this edit made or kept.
   const liveIds = useRef<Pick<ItemInput, 'taskId' | 'blockId'> | null>(null)
   // …and the slot itself for what the screen draws (the timeline leaves it out of the day's other things).
@@ -863,6 +878,8 @@ export function UnifiedPlanModal({
 
   const [first] = useState(seedAll)
   const [form, setForm] = useState<PlanForm>(first.form)
+  // A repeat's day whose only change since the last save is its add-on fields saves them alone (222).
+  const dayDetails = useRepeatDayDetails()
   // The form as the edit opened ("Undo changes" puts it back as one save).
   const [openedForm, setOpenedForm] = useState<PlanForm>(form)
   // Where it shows: Google needs its connection; an item whose area is on Apple Calendar (2b-2) doesn't — its choice
@@ -931,9 +948,9 @@ export function UnifiedPlanModal({
   // Re-seed whenever the sheet (re)opens or its rows change — adjusted during
   // render (not in an effect) so a stale form never paints. The seeded form is
   // what an edit starts from: nothing saves until it changes.
-  const [seed, setSeed] = useState(() => ({ open, task, timeBlock, scheduleBlock }))
-  if (seed.open !== open || seed.task !== task || seed.timeBlock !== timeBlock || seed.scheduleBlock !== scheduleBlock) {
-    setSeed({ open, task, timeBlock, scheduleBlock })
+  const [seed, setSeed] = useState(() => ({ open, task, timeBlock, scheduleBlock, dayTask }))
+  if (seed.open !== open || seed.task !== task || seed.timeBlock !== timeBlock || seed.scheduleBlock !== scheduleBlock || seed.dayTask !== dayTask) {
+    setSeed({ open, task, timeBlock, scheduleBlock, dayTask })
     if (open) {
       const s = seedAll()
       setForm(s.form)
@@ -1074,6 +1091,12 @@ export function UnifiedPlanModal({
   // An edit's one save of the form as it is now (useItemAutosave runs one at a time). useSaveItem toasts and logs
   // its own failure; a throw here only says "Not saved".
   async function persist(f: PlanForm): Promise<PersistResult> {
+    // One day of a repeat whose only change since the last save (the autosave's key of it) is its add-on fields — a
+    // work day's log: those alone, the day stays the repeat's (no split, no EXDATE, no extra event).
+    if (scheduleBlock && occurrenceDate && f.scope === 'day' && onlyDetailsChanged(autosave.savedKey, f)) {
+      await dayDetails.mutateAsync({ scheduleBlockId: scheduleBlock.id, date: occurrenceDate, details: detailsOf(f) })
+      return 'saved'
+    }
     const lastDay = savedDay.current ?? shownDay
     if (!(await confirmNoTwin(f, lastDay))) {
       // "Keep one": the session stays on its day.

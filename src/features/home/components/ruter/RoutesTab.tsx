@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { ArrowUpDown, LocateFixed, Plus, RefreshCw, Save, X } from 'lucide-react'
-import { quayLabel, type StopResult, type TransitPlace } from '../../api/ruterApi'
+import { quayLabel, type StopResult, type TransitPlace, type TripPattern } from '../../api/ruterApi'
 import { useTransitRoutes, type UserTransitRoute } from '../../hooks/useTransitRoutes'
 import { useTransitStops, type UserTransitStop } from '../../hooks/useTransitStops'
 import { useTransitRecentSearches, type RecentSearch } from '../../hooks/useTransitRecentSearches'
@@ -17,6 +17,8 @@ import { DateInput } from '../../../../shared/components/DateInput'
 import { todayStr as todayString } from '../../../../shared/utils/dateUtils'
 import { findPlace } from '../../transitPlaces'
 import { PlaceButtons } from './PlaceButtons'
+import { WorkTripButton } from './WorkTripButton'
+import { workDirectionOf } from '../../workTrip'
 
 interface RoutesTabProps {
   /** False while the surrounding widget/sheet is closed: no fetching then. */
@@ -405,6 +407,9 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
 
   // Left: the best trip's route; right: trips on other lines or stops (tripRoutes.ts).
   const groups = useMemo(() => groupTripsByRoute(filteredData ?? []), [filteredData])
+  // A trip planned to or from the saved Work place logs the work day (222): by the exact places the search was given.
+  const workDirection = search ? workDirectionOf(search.from, search.to, savedStops) : null
+  const workAction = (trip: TripPattern) => (workDirection ? <WorkTripButton trip={trip} direction={workDirection} /> : undefined)
 
   // Saved routes are plain stop→stop pairs (no via column).
   const canSave = !!(search && !search.via && search.from.kind === 'stop' && search.to.kind === 'stop')
@@ -796,7 +801,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
           </div>
         )
         const bestShown = groups.best.slice(0, bestSteps * step)
-          .map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Best' : undefined} />)
+          .map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Best' : undefined} action={workAction(trip)} />)
         const bestMore = <ShowMore total={groups.best.length} shown={bestSteps * step} step={step} onMore={() => setBestSteps(n => n + 1)} />
 
         if (!hasOther) return (
@@ -817,7 +822,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
             </section>
             {/* The first Alternative tag is the column's label (owner). */}
             <section aria-label="Other routes" className="min-w-0 space-y-2 @[44rem]:col-start-2 @[44rem]:row-start-2">
-              {groups.other.slice(0, otherSteps * step).map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Alternative' : undefined} />)}
+              {groups.other.slice(0, otherSteps * step).map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Alternative' : undefined} action={workAction(trip)} />)}
               <ShowMore total={groups.other.length} shown={otherSteps * step} step={step} onMore={() => setOtherSteps(n => n + 1)} />
             </section>
           </div>

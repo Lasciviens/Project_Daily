@@ -8,6 +8,7 @@ import { DOMAIN_LABEL } from '../domainColors'
 import { DOMAIN_TONE, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone } from '../taskTones'
 import { isOverdue, isTrainingTask, dueLabel, movesToToday } from '../taskRules'
 import { TaskLabelPills } from './TaskLabelPills'
+import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { todayStr, tomorrowStr } from '../../../shared/utils/dateUtils'
 import { windowRangeLabel } from '../../../shared/components/windowChips'
 import { useSwipeToReveal } from '../../../shared/hooks/useSwipeToReveal'
@@ -196,6 +197,7 @@ export function ToDoItem({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, i
                 </TonePill>
               )}
               <TaskLabelPills task={task} />
+              <WorkLogPill details={task.details} />
             </div>
             {/* Description gets its OWN line — sharing the chip row squeezed it
                 to a 1px-wide slot that rendered nothing on a phone. */}

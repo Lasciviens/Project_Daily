@@ -9,6 +9,8 @@ import { findPlace, PLACE_LABEL, type PlaceKind } from '../../transitPlaces'
 import { Button, IconButton, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { JourneySummaryStrip } from './TripCard'
 import { fmtTime, situationTone } from './transitUtils'
+import { WorkTripButton } from './WorkTripButton'
+import { workDirectionOf, type WorkDirection } from '../../workTrip'
 
 const TRIP_ROWS = 3
 // Trips are planned for "now"; a new 3-minute bucket plans again, so coming
@@ -36,14 +38,15 @@ function worstSituation(trip: TripPattern) {
   return best
 }
 
-function CompactTrip({ trip, now, onOpen }: { trip: TripPattern; now: number; onOpen: () => void }) {
+function CompactTrip({ trip, now, onOpen, work }: { trip: TripPattern; now: number; onOpen: () => void; work: WorkDirection | null }) {
   const depMs = new Date(trip.departure).getTime()
   const diffMin = Math.round((depMs - now) / 60_000)
   const durationMin = Math.round((new Date(trip.arrival).getTime() - depMs) / 60_000)
   const transfers = Math.max(0, trip.legs.filter(l => l.mode !== 'foot').length - 1)
   const alert = worstSituation(trip)
   return (
-    <button type="button" onClick={onOpen} className="block min-h-[44px] w-full py-2 text-left">
+    <div className="flex items-center gap-2">
+    <button type="button" onClick={onOpen} className="block min-h-[44px] min-w-0 flex-1 py-2 text-left">
       <span className="flex items-baseline justify-between gap-2">
         <span className={cx('text-body font-semibold', diffMin <= 0 ? 'text-danger' : 'text-accent-700')}>
           {diffMin <= 0 ? 'Leaving now' : diffMin <= 90 ? `Leave in ${diffMin} min` : `Leave at ${fmtTime(trip.departure)}`}
@@ -65,6 +68,9 @@ function CompactTrip({ trip, now, onOpen }: { trip: TripPattern; now: number; on
         </span>
       )}
     </button>
+    {/* A trip to or from the saved Work place logs the work day (222). */}
+    {work && <WorkTripButton trip={trip} direction={work} />}
+    </div>
   )
 }
 
@@ -94,6 +100,7 @@ export function CardTrips({ kind, stops, active, now, onMore }: {
     ? { kind: 'coords', lat: geo.data.lat, lon: geo.data.lon, name: 'Current location' }
     : fallback ? placeOf(fallback) : null
   const search = from && to ? { from, to, arriveBy: false, version } : null
+  const work = workDirectionOf(from, to, stops)
   const { data, isLoading, error, refetch, isFetching, dataUpdatedAt } = useTrips(search, { enabled: active })
 
   const trips = useMemo(
@@ -145,7 +152,7 @@ export function CardTrips({ kind, stops, active, now, onMore }: {
         <p className="py-2 text-body text-fg-muted">No trips to {placeName} right now.</p>
       ) : (
         <div className="divide-y divide-line">
-          {trips.map(t => <CompactTrip key={`${t.departure}-${t.arrival}-${t.legs.length}`} trip={t} now={now} onOpen={() => onMore(dest.id)} />)}
+          {trips.map(t => <CompactTrip key={`${t.departure}-${t.arrival}-${t.legs.length}`} trip={t} now={now} onOpen={() => onMore(dest.id)} work={work} />)}
         </div>
       )}
     </>

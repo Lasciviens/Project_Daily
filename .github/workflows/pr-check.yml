@@ -608,6 +608,16 @@ jobs:
         run: node scripts/verify-db-done-on.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 222 (the work log): Work's where / in / out in 215's details check (HH:MM, home | office, never beside
+      # Media's or Games' keys; 215's fields as before), one day of a repeat's fields with no split and no EXDATE
+      # (app_repeat_day_details), a trip to or from work logging the day both ways (app_work_trip: the repeat's day made
+      # with no slot, a dated Work item, a skipped day is none, a missed one is), its Undo (never over a later change),
+      # no work day, times out of range (another Oslo day, more than a day ahead), another account, nobody signed in. 222
+      # runs twice.
+      - name: Work log database scenarios
+        run: node scripts/verify-db-worklog.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

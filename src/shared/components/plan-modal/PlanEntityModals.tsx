@@ -12,7 +12,8 @@
 //                     day, no slot) → that day of its repeat, This day picked
 //    time-block id  → the block, and its task when it has one
 //    plan-block     → the same, by blockId
-//    schedule-block → the repeat (and the day it was opened on, if any)
+//    schedule-block → the repeat (and the day it was opened on, if any, with
+//                     the task that day already is — its add-on fields, 222)
 //  A create request (no id) renders at once.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,7 @@ import { isTrainingTask } from '../../../features/todo/taskRules'
 import type { Task } from '../../../features/todo/types'
 import type { ScheduleBlock, TimeBlock } from '../../../features/daily/types'
 import { useTrainingPlanActions } from '../../../features/training/hooks/useTrainingPlanActions'
+import { repeatDayTaskQuery } from '../../../features/items/useWorkLog'
 import { todayStr } from '../../utils/dateUtils'
 
 /** A training session's Delete is the session's own (asks, deletes task +
@@ -85,6 +87,18 @@ function useTaskSlot(taskId: string | undefined) {
 }
 
 /**
+ * The task a repeat's day already is (156), read fresh when the sheet opens and then frozen — null is a real answer
+ * ("no task yet"): the sheet's add-on fields (a work day's log, 222) are seeded from it once.
+ */
+function useRepeatDayTask(planId: string | undefined, date: string | null | undefined) {
+  const on = !!planId && !!date
+  const query = useQuery({ ...repeatDayTaskQuery(planId ?? '', date ?? ''), enabled: on })
+  const [snap, setSnap] = useState<{ task: Task | null } | undefined>(undefined)
+  if (on && snap === undefined && query.isSuccess && isFreshForMount(query)) setSnap({ task: query.data ?? null })
+  return { query, task: snap?.task, settled: !on || snap !== undefined }
+}
+
+/**
  * A repeat's day that is a task (156) and still that repeat's day — no slot,
  * on its own day, the day not taken out — is edited as that day of its repeat
  * (This day | All days, This day picked): opened as a plain task, a Repeat
@@ -113,7 +127,7 @@ export function TaskEntityModal({ request, onClose }: EntityModalProps<'task'>) 
     return (
       <UnifiedPlanModal
         open onClose={onClose} mode="recurring" scheduleBlock={repeatDay.plan} occurrenceDate={repeatDay.day} startScope="day"
-        config={taskEditorConfig(task, config)} onSaved={onSaved} onDeleteOverride={trainingDelete}
+        dayTask={task ?? null} config={taskEditorConfig(task, config)} onSaved={onSaved} onDeleteOverride={trainingDelete}
       />
     )
   }
@@ -184,11 +198,13 @@ export function ScheduleBlockEntityModal({ request, onClose }: EntityModalProps<
   const { id, defaults, config, source, onSaved, occurrenceDate, startScope } = request
   const query = useScheduleBlock(id)
   const scheduleBlock = useFirstLoaded(query.data, query)
-  const load = id ? loadStateOf(query, !!scheduleBlock, 'repeating item') : {}
+  const day = useRepeatDayTask(id, occurrenceDate)
+  const load = !id ? {} : !scheduleBlock ? loadStateOf(query, false, 'repeating item') : loadStateOf(day.query, day.settled, 'day')
   const trainingDelete = useTrainingDelete(undefined, scheduleBlock)
   return (
     <UnifiedPlanModal
       open onClose={onClose} mode="recurring" scheduleBlock={scheduleBlock} occurrenceDate={occurrenceDate} startScope={startScope}
+      dayTask={occurrenceDate ? day.task : undefined}
       config={config} defaults={defaults} source={source} onSaved={onSaved}
       onDeleteOverride={trainingDelete}
       {...load}

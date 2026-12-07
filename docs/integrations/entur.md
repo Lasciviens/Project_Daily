@@ -54,6 +54,8 @@ Called from the `claude` function (`supabase/claude-src/transit-lookup.ts`), onl
 | `properties.stopPlaceTypes` | `["onstreetBus","onstreetTram","metroStation"]` (stops only) | `GeoPlace.category` in plain words (`stopKinds`, the table below): the two most important, joined with ", ": "Metro station, Tram stop" |
 | `geometry.coordinates` | `[lon, lat]` (GeoJSON order) | `GeoPlace.lat` / `lon`; a place that isn't a stop is kept only with a point. An item's place keeps them (6 decimals) for Apple's map pin (`items/itemPlace.placeFromGeo`) |
 
+**The work log (migration 222, 07.12.2026).** A trip planned to or from the saved Work place logs the work day (`docs/features/work.md` → Work log). It reads only what the planner already reads: `tripPatterns[].expectedEndTime` (the arrival: "went to job is when i arrive to work") for Going and `expectedStartTime` (the trip's start: "Left time is when the transport starts") for Leaving — ISO 8601 with an offset, as `TripPattern.arrival` / `departure`. Which trip goes to or from Work comes from the request the app sent (the saved Work stop's `NSR:StopPlace` id or an address favourite's coordinates), never from a leg's place names. The time is input: `home/workTrip.workTripRequest` takes only an ISO date-time no more than a day ahead, and `app_work_trip` checks again that it is on the named Oslo day and not more than a day ahead before it stores its Oslo HH:MM. Nothing about the trip is stored but that time.
+
 Nothing is written to Entur. Saved stops (`user_transit_stops`) keep their `NSR:StopPlace` ids, which v3 did not change.
 
 ## Stop kinds (`stopPlaceTypes` → words)

@@ -11,7 +11,8 @@ import type { TimeBlockCategory } from '../../../features/daily/types'
 import type { TaskPriority, TaskDomain } from '../../../features/todo/types'
 import type { GoogleTarget, ItemInput, ItemLink, RepeatEnd, RepeatInput } from '../../../features/items/itemTypes'
 import {
-  cleanDetails, defaultType, detailFields, detailsOf as detailsDef, readAmount, type DetailCurrency, type ItemDetails, type MediaType,
+  cleanDetails, cleanTime, defaultType, detailFields, detailsOf as detailsDef, readAmount, type DetailCurrency, type ItemDetails,
+  type MediaType, type WorkPlace,
 } from '../../../features/items/categoryDetails'
 import type { QuickAddResult } from '../../../features/items/quickAdd'
 import { DOMAIN_LABEL } from '../../../features/todo/domainColors'
@@ -47,6 +48,10 @@ export interface DetailsForm {
   seats: string
   booking: string
   on: string
+  /** Work (222): where the day was worked (null = not said), and In / Out as typed (HH:MM; '' = none). */
+  where: WorkPlace | null
+  in: string
+  out: string
 }
 
 /** A title picked from TMDB's search that isn't in the library yet: added through the library's own add inside the
@@ -169,6 +174,9 @@ export function detailsForm(category: TimeBlockCategory, saved: ItemDetails | nu
     seats: d?.seats ?? '',
     booking: d?.booking ?? '',
     on: d?.on ?? '',
+    where: d?.where ?? null,
+    in: d?.in ?? '',
+    out: d?.out ?? '',
   }
 }
 
@@ -410,6 +418,7 @@ export function detailsOf(f: Pick<PlanForm, 'category' | 'details' | 'place'>): 
   const amount = readAmount(d.cost)
   return cleanDetails({
     type: d.type ?? undefined, with: d.with, seats: d.seats, booking: d.booking, on: d.on, cinema: f.place?.name,
+    where: d.where ?? undefined, in: cleanTime(d.in), out: cleanTime(d.out),
     cost: 'amount' in amount && amount.amount != null ? { amount: amount.amount, currency: d.currency } : undefined,
   }, f.category) ?? { category: f.category }
 }
@@ -442,11 +451,31 @@ export function withMediaType(f: Pick<PlanForm, 'category' | 'details' | 'link' 
   return { ...withDetails(f, { details: { type } }), ...(drop ? { link: null, pendingTitle: null, linkTouched: true } : {}) }
 }
 
-/** Why the details can't be saved as typed (a cost that isn't an amount), or null. */
+/** Why the details can't be saved as typed (a cost that isn't an amount, an In or Out that isn't a time), or null. */
 export function detailsProblem(f: Pick<PlanForm, 'category' | 'details'>): string | null {
-  if (!detailFields(f.category, f.details.type ?? undefined).includes('cost')) return null
+  const fields = detailFields(f.category, f.details.type ?? undefined)
+  for (const [field, word] of [['in', 'In'], ['out', 'Out']] as const) {
+    const typed = f.details[field].trim()
+    if (fields.includes(field) && typed && !cleanTime(typed)) return `${word} is a time like 08:12`
+  }
+  if (!fields.includes('cost')) return null
   const amount = readAmount(f.details.cost)
   return 'problem' in amount ? amount.problem : null
+}
+
+/**
+ * Only the category's add-on fields differ from what was saved (`savedKey`: the autosave's formContentKey of it — the
+ * same scope): one day of a repeat then saves them alone (222's app_repeat_day_details), so the day stays the
+ * repeat's — a log is not an edit of the day. Anything it can't tell is "no" (a full save, as before).
+ */
+export function onlyDetailsChanged(savedKey: string, now: PlanForm): boolean {
+  let saved: unknown
+  try { saved = JSON.parse(savedKey) } catch { return false }
+  if (!saved || typeof saved !== 'object') return false
+  const s = saved as Partial<PlanForm>
+  if (s.scope !== now.scope || !s.details || typeof s.details !== 'object') return false
+  return formContentKey(now) !== savedKey
+    && formContentKey({ ...now, details: s.details, detailsTouched: s.detailsTouched === true }) === savedKey
 }
 
 /**
