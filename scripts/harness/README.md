@@ -154,7 +154,7 @@ health number generated. Keep it that way (`AGENTS.md`: the repo is public).
   220's `app_icloud_import_marks()` answers them (`entity`, `entity_id`, `task_id`, `calendar_name`, `calendar_color`,
   `read_only`, `shared`, `hidden`, `invitees`, `confirm_needed`, `calendar_id`, and the waiting row: `waiting_entity`,
   `waiting_id`, `waiting_requested_at`); `app_icloud_import_confirm` answers `nothing` unless the mark has
-  `confirm_needed`, `changed` when `p_seen` isn't its `waiting_requested_at`, else `confirmed` / `dropped` — and the row
+  `confirm_needed`, refuses a missing `p_seen`, answers `changed` when `p_seen` isn't its `waiting_requested_at`, else `confirmed` / `dropped` — and the row
   stops waiting (a test's `waiting_next: [{ waiting_… }]` is the next row to wait, e.g. the owner's own change after
   an earlier one). Give the imported slots `source_type: 'calendar'` (and `end_date`
   for a span).

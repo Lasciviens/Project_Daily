@@ -193,15 +193,17 @@ const RPCS = {
   app_icloud_import_marks: (a, store) => store.tables.app_icloud_import_marks ?? [],
   // The waiting row is found by its own entity and id (waiting_*, or the mark's own when a test leaves them out); a
   // mark with nothing waiting answers 'nothing', a `p_seen` that is no longer its waiting_requested_at 'changed'
-  // (nothing set). An answered row stops waiting, so the marks read next show what waits after it.
+  // (nothing set). A missing `p_seen` is refused (22023), as the database does. An answered row stops waiting, so the
+  // marks read next show what waits after it.
   app_icloud_import_confirm: (a, store) => {
+    if (a.p_seen == null) throw new Error('app_icloud_import_confirm: a slot or a plan, its id, Send or not, and the change shown')
     const rows = store.tables.app_icloud_import_marks ?? []
     const m = rows.find(r => r.confirm_needed && (r.waiting_entity ?? r.entity) === a.p_entity && (r.waiting_id ?? r.entity_id) === a.p_id)
       ?? rows.find(r => r.entity === a.p_entity && r.entity_id === a.p_id)
     if (!m) return 'nothing'
     if (!m.invitees) return 'not_needed'
     if (!m.confirm_needed) return 'nothing'
-    if (a.p_seen != null && m.waiting_requested_at && Date.parse(a.p_seen) !== Date.parse(m.waiting_requested_at)) return 'changed'
+    if (m.waiting_requested_at && Date.parse(a.p_seen) !== Date.parse(m.waiting_requested_at)) return 'changed'
     const next = (m.waiting_next ?? []).shift()
     if (next) Object.assign(m, next)
     else Object.assign(m, { confirm_needed: false, waiting_entity: null, waiting_id: null, waiting_requested_at: null })

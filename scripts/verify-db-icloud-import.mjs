@@ -108,8 +108,12 @@ const fnOf = (text, name) => text.match(new RegExp(`create or replace function p
   }
   // D11: the Send names the change shown (p_seen → 'changed', nothing set), and the marks name the row waiting.
   const confirm = fnOf(src, 'app_icloud_import_confirm')
-  if (!/p_seen timestamptz default null/.test(confirm) || !/if p_seen is not null and p_seen is distinct from o\.requested_at then return 'changed'; end if;/.test(confirm)) {
+  if (!/if p_seen is distinct from o\.requested_at then return 'changed'; end if;/.test(confirm)) {
     problems.push("app_icloud_import_confirm doesn't answer 'changed' for a Send whose p_seen is no longer the row waiting")
+  }
+  // p_seen is required (guardian review, 08.12.2026): no default, and a null is refused — never "whatever waits now".
+  if (/p_seen timestamptz default/.test(confirm) || !/or p_seen is null then\s+raise exception[^;]*using errcode = '22023'/.test(confirm)) {
+    problems.push('app_icloud_import_confirm takes a missing p_seen (it must refuse a null with 22023)')
   }
   if (!/waiting_entity text, waiting_id uuid, waiting_requested_at timestamptz\)/.test(marks)) problems.push("app_icloud_import_marks doesn't name the row waiting for a Send")
   if (!/create trigger trg_icloud_import_send_due\s+before update on public\.icloud_outbox/.test(sql)) problems.push('a confirmed row can be parked by the drain (trg_icloud_import_send_due)')
