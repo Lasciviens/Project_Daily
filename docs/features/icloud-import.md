@@ -28,7 +28,7 @@ code is checked first and then this file is corrected. Neither is changed quietl
 
 | | Decision |
 |---|---|
-| D1 | The first import goes 6 months back. An event already past when it is imported arrives closed as done (`completed_at` = the event's end), never overdue or missed. After the import, D5 applies. |
+| D1 | The first import goes 6 months back. An event already past when it is imported arrives closed as done (`completed_at` = the event's end), never overdue or missed. "Past" is the event's end instant against now, never its day (§1, "D1 exactly"). After the import, D5 applies. |
 | D2 | It reaches 1 year ahead. The window moves every day. |
 | D3 | The newer change wins, field by field: the app's change time (`icloud_outbox.changed_at`) against iCloud's `LAST-MODIFIED`. A stamp in the future counts as now. A delete on either side beats an edit. Every delete on either side is logged in Activity with its title and day (the audit trigger on `tasks` and `time_blocks`). |
 | D4 | Events the owner made by hand inside the "Lasci · …" calendars come in like a picked calendar, with that area's category. The app's own files (UID `lasci-…@lasciviens.github.io`) stay with the 2c read-back and are never imported (P2 `isAppOwnUid` → skip `app-own`; 220 `apply_icloud_import` → `own`). |
@@ -88,11 +88,23 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
 - Undo of a delete queues `restore` while `last_ics` is kept. Undo is recognised only through `app_restore_rows` or `app_undo_steps`, read from the call stack.
 - A tick, a category or labels queue nothing (D7).
 
+**D1 exactly** (owner-critic, 07.12.2026; 220 `icloud_import_make_item`, and P2's `arrivesDone` must say the same):
+- The event's end instant:
+  - timed: its start (`date` + `time`) in its own `timeZone`, plus `minutes`;
+  - all-day: the midnight after its last day (`endDate`, else `date`) in Europe/Oslo.
+- It arrives done when that end is at or before now (`end <= now()`); otherwise it arrives open. The day is never the
+  test: an hour that ended this morning arrives done, not open until the day rules close it as missed.
+- `completed_at`: a timed event's end; an all-day event's end minus 1 second (the last second of its last Oslo day,
+  so "closed on a day", which reads `tasks.completed_at`, counts that day).
+- P2's mirror as built (`icloudImportRules.ts` `arrivesDone`, `last >= today`) still decides by the day, takes the
+  start day as a timed event's last day, and gives an all-day event the midnight itself as `completedAt`. It must
+  change to the rule above: `done = end <= now`, with `completedAt` = the end (all-day: minus 1 second).
+
 **The guards** (for every writer; they stand aside under `app.icloud_readback`):
 
 | Code | Refuses |
 |---|---|
-| IT021 | Any change or delete of an event in a read-only shared calendar |
+| IT021 | Any change or delete of an event in a read-only calendar, shared or not. Its words: "This calendar is read-only: change it on the iPhone" |
 | IT022 | Changing an accepted series' time, zone or rule in the app ("all days" time edits are refused for now) |
 | IT023 | An imported item becoming a Google Task |
 | IT024 | Deleting a one-off's slot while its task stays (delete the item instead) |
@@ -102,8 +114,8 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
 | Function | Caller | What it does |
 |---|---|---|
 | `apply_icloud_import(p_user, p_event, p_change jsonb, p_etag) → jsonb` | service role only | One change read from iCloud (shapes in §2 and §3). Scoped to the account and its calendar. Rechecks every value (`icloud_import_fields`). Sets `app.icloud_readback`, so nothing is queued back. |
-| `app_icloud_import_marks()` | browser | One row per linked item — and per deleted one whose Undo (`restore`) waits to be put back: `entity, entity_id, task_id, calendar_name, calendar_color, read_only, calendar_id, shared, hidden` (= calendar not picked, D8), `invitees`, `confirm_needed`. No address. |
-| `app_icloud_import_confirm(p_entity 'slot'\|'plan', p_id, p_send)` | browser | D11, also for an Undo waiting to be put back. Answers `confirmed`, `dropped` (an edit is dropped and `refresh` is set, so the iPhone's version comes back on the next read; an Undo not sent leaves the item in the app only — the event row is `released`), `not_needed` or `nothing`. |
+| `app_icloud_import_marks()` | browser | One row per linked item — and per deleted one whose Undo (`restore`) waits to be put back: `entity text, entity_id uuid, task_id uuid, calendar_name text, calendar_color text, read_only boolean, calendar_id uuid, shared boolean, hidden boolean` (= calendar not picked, D8), `invitees integer`, `confirm_needed boolean`, `waiting_entity text` (`slot` \| `plan`), `waiting_id uuid`, `waiting_requested_at timestamptz`. No address. The three `waiting_*` name the queue row waiting for the Send when `confirm_needed` is true (else null): for a series that may be one of its day slots, not the plan; when several wait, the oldest (`requested_at`), and the next shows once it is answered. An Undo of an invited event waiting to be put back shows here too (`confirm_needed`, its `restore` row), so the item screen can ask at Undo time. |
+| `app_icloud_import_confirm(p_entity text 'slot'\|'plan', p_id uuid, p_send boolean, p_seen timestamptz default null) → text` | browser | D11, also for an Undo waiting to be put back. The caller passes the mark's `waiting_entity`, `waiting_id` and `waiting_requested_at` (as `p_seen`). When `p_seen` is given and is no longer the row's `requested_at` (a newer change merged in since it was shown), it answers `changed` and sets nothing: the UI shows the marks again and asks again. Otherwise it answers `confirmed` (`invitees_ok_at = requested_at`, `next_try_at = now()`: the next drain sends it), `dropped` (an edit is dropped and `refresh` is set, so the iPhone's version comes back on the next read; an Undo not sent leaves the item in the app only — the event row is `released`), `not_needed` or `nothing`. The 3-argument call (no `p_seen`) still works and answers for the change waiting now; drop the default once the item screen passes `p_seen`. |
 | `icloud_import_delete_room(p_user) → int` | service role | How many deletes the app may still send now: the least of 20 minus app deletes in the last hour and 60 minus app deletes since Oslo's midnight (guardian review, 07.12.2026). |
 | `icloud_import_release_held(p_user, p_send) → int` | service role | The app's held deletes. Send sets `held_released` (sent past the 20). Keep drops the rows and sets `refresh` (the items come back on the next read). |
 | `icloud_import_day_rules(p_user, p_today)` | browser and service role | D5. Scoped to `auth.uid()` when called from the browser. Also clears `last_ics` 30 days after a delete. Runs from `repeat_days_run` (hourly) and `app_repeat_days_today`. |
@@ -294,7 +306,7 @@ interface ImportSeries {
 - The calendar-gone check runs on `look` drains only (the timer, the app's opening) and on `importList`, and only when the home's answer names the home itself and at least one calendar.
 - A save's drain gives the import 8 s (`IMPORT_NAMED_BUDGET_MS`), so the save's own rows go soon; the timer and the app's opening give it 30 s.
 - The first import counts a skip only in the slice its event starts in (a series or a long event overlaps many slices), and reads each object once per run.
-- Queue rows: a held delete (`held_at`) is never picked by the drain; a row waiting for D11's Send gets `next_try_at` + 7 days (`app_icloud_import_confirm` sets it to now). The D11 check compares `invitees_ok_at` with `requested_at` exactly as stored — the shape `app_icloud_import_confirm(p_entity, p_id, p_send)` in 220 writes.
+- Queue rows: a held delete (`held_at`) is never picked by the drain; a row waiting for D11's Send gets `next_try_at` + 7 days (`app_icloud_import_confirm` sets it to now). The D11 check compares `invitees_ok_at` with `requested_at` exactly as stored — the shape `app_icloud_import_confirm(p_entity, p_id, p_send, p_seen)` in 220 writes. A Send that lands while a drain which read the row before it is still running is never parked for those 7 days: 220's `trg_icloud_import_send_due` keeps a row whose Send names its stored change due now (it undoes only that park — a failed try keeps its retry time — and the drain still checks the Send before every write).
 - A day of an accepted series takes only its time and title to the iPhone (an override); its other fields stay in the app. A day taken out (`except`) never gets an EXDATE where the app split off that day (142 puts it in `except_dates` too) or where the object already has an override.
 - A linked object that later reads as a skip (cancelled, too big…) is left as it is (counted only).
 

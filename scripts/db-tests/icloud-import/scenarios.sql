@@ -103,9 +103,11 @@ select t_ok(t_refused($q$select public.apply_icloud_import(auth.uid(), null, '{"
 select t_ok(t_refused('select * from public.app_icloud_import_marks()') = 'done', 'I1 the marks are the browser''s one read');
 reset role;
 select t_ok(not has_function_privilege('anon', 'public.app_icloud_import_marks()', 'execute')
-        and not has_function_privilege('anon', 'public.app_icloud_import_confirm(text, uuid, boolean)', 'execute')
+        and not has_function_privilege('anon', 'public.app_icloud_import_confirm(text, uuid, boolean, timestamptz)', 'execute')
+        and has_function_privilege('authenticated', 'public.app_icloud_import_confirm(text, uuid, boolean, timestamptz)', 'execute')
+        and to_regprocedure('public.app_icloud_import_confirm(text, uuid, boolean)') is null
         and not has_function_privilege('anon', 'public.icloud_import_day_rules(uuid, date)', 'execute'),
-  'I1 a signed-out caller can call none of them');
+  'I1 a signed-out caller can call none of them (the Send is one function: the 3-argument call is its p_seen left out)');
 set test.uid = '00000000-0000-0000-0000-000000000003';
 set role authenticated;
 select t_ok(t_refused($q$select public.app_icloud_import_confirm('slot', gen_random_uuid(), true)$q$) = '42501'
@@ -250,9 +252,43 @@ begin
   perform t_ok(t.status = 'done' and t.completed_at = ((public.t_today() - 37)::timestamp at time zone 'Europe/Oslo') - interval '1 second',
     'I5 …an all-day one over three days, at the last second of its last day');
   insert into public.t_keep values ('past2', r);
-  r := public.t_apply(null, public.t_event('TODAY-1', 'home', 0, '{"time": "00:05", "minutes": 5}'));
+  -- D1 is the end instant against now(), never the day (owner-critic, 07.12.2026).
+  r := public.t_apply(null, public.t_event('TODAY-1', 'home', 0, '{"allDay": true}'));
   insert into public.t_keep values ('today1', r);
-  perform t_ok((public.t_task((r ->> 'taskId')::uuid)).status = 'open', 'I5 one earlier today stays open (its day hasn''t passed)');
+  perform t_ok((public.t_task((r ->> 'taskId')::uuid)).status = 'open', 'I5 an all-day event today stays open (its Oslo day hasn''t ended)');
+end $$;
+do $$
+declare
+  r jsonb; t public.tasks;
+  v_start timestamp := date_trunc('minute', (now() at time zone 'Europe/Oslo') - interval '61 minutes');
+  v_run   timestamp := date_trunc('minute', (now() at time zone 'Europe/Oslo') - interval '30 minutes');
+  v_ny    timestamp := date_trunc('minute', (now() at time zone 'America/New_York') - interval '30 minutes');
+begin
+  r := public.t_apply(null, public.t_event('ENDED-1', 'home', 0, jsonb_build_object('date', v_start::date, 'time', to_char(v_start, 'HH24:MI'), 'minutes', 60)));
+  t := public.t_task((r ->> 'taskId')::uuid);
+  perform t_ok(t.status = 'done' and t.completed_at = (v_start at time zone 'Europe/Oslo') + interval '60 minutes' and t.closed_reason is null,
+    'I5 an hour that ended a minute ago arrives done at its end — the same day, never open until the day rules call it missed');
+  r := public.t_apply(null, public.t_event('RUNNING-1', 'home', 0, jsonb_build_object('date', v_run::date, 'time', to_char(v_run, 'HH24:MI'), 'minutes', 120)));
+  perform t_ok((public.t_task((r ->> 'taskId')::uuid)).status = 'open' and (public.t_task((r ->> 'taskId')::uuid)).completed_at is null,
+    'I5 one still running arrives open');
+  -- Its own zone: 30 minutes into a two-hour event in New York is running, whatever the day in Oslo.
+  r := public.t_apply(null, public.t_event('RUNNING-NY', 'home', 0, jsonb_build_object('date', v_ny::date, 'time', to_char(v_ny, 'HH24:MI'),
+         'minutes', 120, 'timeZone', 'America/New_York')));
+  perform t_ok((public.t_task((r ->> 'taskId')::uuid)).status = 'open', 'I5 …its end is read in its own zone');
+  r := public.t_apply(null, public.t_event('ENDED-NY', 'home', 0, jsonb_build_object('date', (v_ny - interval '3 hours')::date,
+         'time', to_char(v_ny - interval '3 hours', 'HH24:MI'), 'minutes', 60, 'timeZone', 'America/New_York')));
+  t := public.t_task((r ->> 'taskId')::uuid);
+  perform t_ok(t.status = 'done' and t.completed_at = ((v_ny - interval '3 hours') at time zone 'America/New_York') + interval '60 minutes',
+    'I5 …and one over there is done at its own end');
+  r := public.t_apply(null, public.t_event('YDAY-1', 'home', -1, '{"allDay": true}'));
+  t := public.t_task((r ->> 'taskId')::uuid);
+  perform t_ok(t.status = 'done' and t.completed_at = (public.t_today()::timestamp at time zone 'Europe/Oslo') - interval '1 second',
+    'I5 an all-day event yesterday is over at Oslo''s midnight: done, at the last second of its day');
+  -- Out of the later scenarios' way, as the server's read would (nothing queued back).
+  set local app.icloud_readback = 'on';
+  delete from public.tasks where id in (select task_id from public.icloud_import_events where uid in ('ENDED-1', 'RUNNING-1', 'RUNNING-NY', 'ENDED-NY', 'YDAY-1'));
+  delete from public.time_blocks where id in (select entity_id from public.icloud_import_events where uid in ('ENDED-1', 'RUNNING-1', 'RUNNING-NY', 'ENDED-NY', 'YDAY-1'));
+  delete from public.icloud_import_events where uid in ('ENDED-1', 'RUNNING-1', 'RUNNING-NY', 'ENDED-NY', 'YDAY-1');
 end $$;
 
 -- ═══ I6. D9: a span over several days ═══════════════════════════════════════
@@ -516,12 +552,61 @@ update public.tasks set title = 'Dinner at 8' where id = t_id('inv', 'taskId');
 select t_ok((select invitees = 3 and confirm_needed and shared and not read_only and not hidden and calendar_name = 'Family'
                from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
   'I12 its change waits for the owner''s Send (marks: 3 invitees, Send needed, a shared calendar)');
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true) = 'confirmed', 'I12 Send confirms the change waiting now');
-select t_ok(not (select confirm_needed from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')), 'I12 …and nothing waits for a Send');
+-- D11 names the change shown (guardian review, 07.12.2026): the mark carries the queue row waiting, and the Send hands
+-- its requested_at back as p_seen.
+select t_ok((select waiting_entity = 'slot' and waiting_id = t_id('inv', 'entityId')
+                    and waiting_requested_at = (t_outbox('slot', t_id('inv', 'entityId'))).requested_at
+               from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId'))
+        and (select waiting_entity is null and waiting_id is null and waiting_requested_at is null and not confirm_needed
+               from public.app_icloud_import_marks() where entity_id = t_id('trip', 'entityId')),
+  'I12 the mark names the queue row waiting and the change it holds (its requested_at); none when nothing waits');
+insert into public.t_keep select 'inv_seen', to_jsonb(waiting_requested_at) from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId');
+-- A newer change merges into the row after the question was shown.
+update public.tasks set description = 'Bring dessert' where id = t_id('inv', 'taskId');
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true, (t_v('inv_seen') #>> '{}')::timestamptz) = 'changed'
+        and app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false, (t_v('inv_seen') #>> '{}')::timestamptz) = 'changed'
+        and (select confirm_needed and waiting_requested_at > (t_v('inv_seen') #>> '{}')::timestamptz
+               from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
+  'I12 a Send or Don''t send for a change no longer the one waiting answers "changed"…');
+reset role;
+set test.uid = 'none';
+select t_ok((select invitees_ok_at is null and import_fields = '{notes,title}' from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I12 …and sets nothing: the row waits, both changes in it, no Send');
+set role authenticated;
+reset test.uid;
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId'))) = 'confirmed',
+  'I12 Send for the change shown confirms it');
+select t_ok(not (select confirm_needed or waiting_id is not null from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
+  'I12 …and nothing waits for a Send');
+reset role;
+set test.uid = 'none';
+select t_ok((select next_try_at <= now() and last_error is null and invitees_ok_at = requested_at
+               from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I12 a Send makes the row due now: the next drain sends it');
+-- The drain read the row before the Send landed and parks it for 7 days after: a confirmed row is never parked.
+update public.icloud_outbox set next_try_at = now() + interval '7 days', last_error = 'Waiting for your Send'
+ where entity_id = t_id('inv', 'entityId') and requested_at = (select requested_at from public.icloud_outbox where entity_id = t_id('inv', 'entityId'));
+select t_ok((select next_try_at <= now() and last_error is null from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I12 …a drain that read it before the Send can''t park it for a week afterwards');
+update public.icloud_outbox set attempts = attempts + 1, next_try_at = now() + interval '2 minutes', last_error = 'iCloud answered 503'
+ where entity_id = t_id('inv', 'entityId');
+select t_ok((select next_try_at > now() + interval '1 minute' and last_error = 'iCloud answered 503' from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I12 …while a failed try keeps its retry time');
+update public.icloud_outbox set attempts = 0, next_try_at = now(), last_error = null where entity_id = t_id('inv', 'entityId');
+set role authenticated;
+reset test.uid;
 update public.time_blocks set start_time = '20:00' where id = t_id('inv', 'entityId');
 select t_ok((select confirm_needed from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
   'I12 …a later change needs a new Send');
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false) = 'dropped', 'I12 Don''t send drops it');
+reset role;
+set test.uid = 'none';
+update public.icloud_outbox set next_try_at = now() + interval '7 days', last_error = 'Waiting for your Send' where entity_id = t_id('inv', 'entityId');
+select t_ok((select next_try_at > now() + interval '6 days' and last_error = 'Waiting for your Send' from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I12 a change with no Send for it is parked as the drain says');
+set role authenticated;
+reset test.uid;
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false) = 'dropped', 'I12 Don''t send drops it (the 3-argument call still answers)');
 reset role;
 set test.uid = 'none';
 select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
@@ -892,21 +977,41 @@ begin
     'I19 …yesterday''s deletes don''t count today');
   delete from public.icloud_import_events where uid like 'CAP-%';
 end $$;
--- Undo of an invited event (sent delete, then Undo): the marks show it and the owner's Send reaches its restore.
-update public.icloud_import_events set state = 'deleted', deleted_by = 'app', deleted_at = now(), last_ics = 'BEGIN:VCALENDAR' where id = t_id('inv', 'eventId');
+-- Undo of an invited event (sent delete, then Undo through Undo's own door): the marks show it with the row waiting, so
+-- the item screen asks at Undo time (owner-critic #5), and the owner's Send reaches its restore.
 delete from public.icloud_outbox where entity_id = t_id('inv', 'entityId');
-insert into public.icloud_outbox (user_id, entity, entity_id, area, import_fields)
-values ('00000000-0000-0000-0000-000000000001', 'slot', t_id('inv', 'entityId'), null, array['restore']);
+update public.icloud_import_events set last_ics = 'BEGIN:VCALENDAR' where id = t_id('inv', 'eventId');
 set role authenticated;
 reset test.uid;
-select t_ok((select confirm_needed and invitees = 3 from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
-  'I19 an invited event''s Undo waiting to be put back shows in the marks, its Send needed');
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true) = 'confirmed',
+do $$ declare d jsonb; begin d := public.app_delete_rows('tasks', array[public.t_id('inv', 'taskId')::text]); insert into public.t_keep values ('inv_snap', d); end $$;
+reset role;
+set test.uid = 'none';
+-- The drain sent the DELETE after its Send (icloud-calendar marks the mapping and takes the row).
+update public.icloud_import_events set state = 'deleted', deleted_by = 'app', deleted_at = now() where id = t_id('inv', 'eventId');
+delete from public.icloud_outbox where entity_id = t_id('inv', 'entityId');
+set role authenticated;
+reset test.uid;
+do $$ begin perform public.app_restore_rows(public.t_v('inv_snap')); end $$;
+reset role;
+set test.uid = 'none';
+select t_ok((select import_fields = '{restore}' and invitees_ok_at is null from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I19 setup: Undo queued the invited event''s restore, with no Send');
+-- The drain finds no Send and parks it for 7 days.
+update public.icloud_outbox set next_try_at = now() + interval '7 days', last_error = 'Waiting for your Send' where entity_id = t_id('inv', 'entityId');
+set role authenticated;
+reset test.uid;
+select t_ok((select confirm_needed and invitees = 3 and waiting_entity = 'slot' and waiting_id = t_id('inv', 'entityId')
+                    and waiting_requested_at = (t_outbox('slot', t_id('inv', 'entityId'))).requested_at
+               from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId')),
+  'I19 an invited event''s Undo waiting to be put back shows in the marks, its Send needed, naming the restore waiting');
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId'))) = 'confirmed',
   'I19 …and the Send reaches it (not "not needed")');
 reset role;
 set test.uid = 'none';
-select t_ok((select invitees_ok_at = requested_at from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
-  'I19 …for exactly that restore');
+select t_ok((select invitees_ok_at = requested_at and next_try_at <= now() and last_error is null
+               from public.icloud_outbox where entity_id = t_id('inv', 'entityId')),
+  'I19 …for exactly that restore, due now: the 7-day park never holds a Send back');
 update public.icloud_outbox set invitees_ok_at = null where entity_id = t_id('inv', 'entityId');
 set role authenticated;
 reset test.uid;
@@ -916,3 +1021,65 @@ set test.uid = 'none';
 select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
         and (select state = 'released' from public.icloud_import_events where id = t_id('inv', 'eventId')),
   'I19 …the item stays in the app only, no longer following the deleted event');
+
+-- ═══ I20. Review fixes (07.12.2026) ═════════════════════════════════════════
+-- IT021's words are neutral: a read-only calendar need not be a share.
+set role authenticated;
+reset test.uid;
+do $$
+begin
+  update public.tasks set title = 'Mine now' where id = public.t_id('ro1', 'taskId');
+  perform t_ok(false, 'I20 setup: IT021 refused');
+exception when sqlstate 'IT021' then
+  perform t_ok(sqlerrm = 'This calendar is read-only: change it on the iPhone', 'I20 IT021 says "This calendar is read-only: change it on the iPhone"');
+end $$;
+reset role;
+set test.uid = 'none';
+-- A series with invitees: what waits for its Send may be one of its day slots, and the plan's mark names that row.
+do $$
+declare v_href text := (select href from public.icloud_import_calendars where id = public.t_id('home', 'id')); r jsonb; s jsonb;
+begin
+  r := public.t_apply(null, jsonb_build_object('op', 'series', 'calendarId', public.t_id('home', 'id'), 'uid', 'BOOK', 'href', v_href || 'BOOK.ics',
+         'summary', 'Book club', 'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 7)));
+  s := public.t_apply((r ->> 'seriesId')::uuid, jsonb_build_object('op', 'answer', 'answer', 'accept',
+         'rule', jsonb_build_object('repeat_kind', 'weekly', 'days_of_week', '[0,1,2,3,4,5,6]'::jsonb, 'effective_from', public.t_today() - 7),
+         'title', 'Book club', 'date', public.t_today() - 7, 'time', '19:00', 'minutes', 60, 'timeZone', 'Europe/Oslo', 'invitees', 2,
+         'days', jsonb_build_array(jsonb_build_object('recurrenceId', public.t_today() + 2, 'date', public.t_today() + 2, 'time', '20:00', 'minutes', 60, 'title', 'Book club (late)')),
+         'ics', 'BEGIN:VCALENDAR'));
+  insert into public.t_keep values ('book', s || jsonb_build_object('daySlot',
+    (select b.id from public.time_blocks b where b.schedule_block_id = (s ->> 'planId')::uuid and b.occurrence_date = public.t_today() + 2)));
+  perform t_ok(s ->> 'result' = 'accepted' and (select invitees = 2 from public.icloud_import_events where id = (s ->> 'eventId')::uuid)
+               and public.t_id('book', 'daySlot') is not null,
+    'I20 setup: an accepted series with invitees and a day moved on the iPhone');
+end $$;
+set role authenticated;
+reset test.uid;
+update public.time_blocks set title = 'Book club (on the roof)' where id = t_id('book', 'daySlot');
+select t_ok((select confirm_needed and waiting_entity = 'slot' and waiting_id = t_id('book', 'daySlot')
+                    and waiting_requested_at = (t_outbox('slot', t_id('book', 'daySlot'))).requested_at
+               from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId'))
+        and (t_outbox('plan', t_id('book', 'planId'))).id is null,
+  'I20 a series'' mark names the day slot actually waiting, not the plan');
+select t_ok(app_icloud_import_confirm('plan', t_id('book', 'planId'), true) = 'nothing',
+  'I20 …(a Send for the plan itself finds nothing of the plan''s waiting)');
+update public.schedule_blocks set title = 'Book club (Jernbanetorget)' where id = t_id('book', 'planId');
+select t_ok((select waiting_entity = 'slot' and waiting_id = t_id('book', 'daySlot')
+               from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId')),
+  'I20 …with the plan''s own change queued later, the oldest waits first');
+select t_ok(app_icloud_import_confirm('slot', t_id('book', 'daySlot'), true,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId'))) = 'confirmed',
+  'I20 Send with the row named confirms that day');
+select t_ok((select confirm_needed and waiting_entity = 'plan' and waiting_id = t_id('book', 'planId')
+                    and waiting_requested_at = (t_outbox('plan', t_id('book', 'planId'))).requested_at
+               from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId')),
+  'I20 …then the plan''s own change is the one waiting');
+select t_ok(app_icloud_import_confirm('plan', t_id('book', 'planId'), true,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId'))) = 'confirmed',
+  'I20 …Send for it confirms it');
+select t_ok(not (select confirm_needed or waiting_id is not null from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId')),
+  'I20 …and once both are sent, nothing waits');
+reset role;
+set test.uid = 'none';
+select t_ok((select bool_and(invitees_ok_at = requested_at and next_try_at <= now()) from public.icloud_outbox
+              where entity_id in (t_id('book', 'daySlot'), t_id('book', 'planId'))),
+  'I20 …both rows due now, each with its own Send');
