@@ -4,7 +4,7 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
 import { fetchTrainingSkips } from '../api/trainingSkipsApi'
 import { skipsFromWeek } from '../plan/skippedRoutines'
 
-export function useTrainingSkips() {
+export function useTrainingSkips({ enabled = true }: { enabled?: boolean } = {}) {
   const fromWeek = skipsFromWeek(useTodayStr())
-  return useQuery({ queryKey: qk.training.skips(fromWeek), queryFn: () => fetchTrainingSkips(fromWeek), staleTime: STALE.default })
+  return useQuery({ queryKey: qk.training.skips(fromWeek), queryFn: () => fetchTrainingSkips(fromWeek), staleTime: STALE.default, enabled })
 }

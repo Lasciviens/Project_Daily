@@ -39,6 +39,37 @@ export function keepsQuery(q: KeptQueryFacts, now: number): boolean {
   return q.dataUpdatedAt > 0 && now - q.dataUpdatedAt <= KEEP_MS
 }
 
+/** The film and series library's keys (qk.media.movies / qk.media.tv): the rows carry TMDB's whole answer. */
+const LIBRARY_ROOTS: ReadonlySet<string> = new Set(['movies', 'tv'])
+
+/** TMDB's whole answer (credits, providers, videos — tens of KB a title) narrowed to what the app reads of it. */
+function narrowTmdb(row: unknown): unknown {
+  if (!row || typeof row !== 'object' || !('metadata_json' in row)) return row
+  const meta = (row as { metadata_json?: unknown }).metadata_json
+  if (!meta || typeof meta !== 'object') return row
+  const lang = (meta as { original_language?: unknown }).original_language
+  return { ...row, metadata_json: typeof lang === 'string' ? { original_language: lang } : {} }
+}
+
+/**
+ * What one kept answer holds on the device: the library's rows keep of `metadata_json` only the original language
+ * (the one field the app reads, libraryModel) — the whole TMDB answer made the copy megabytes, written again after
+ * every change. Its own read (every kept answer is read again at start) brings the rest back. Anything else as it is.
+ */
+export function keptData(queryKey: readonly unknown[], data: unknown): unknown {
+  const root = queryKey[0]
+  if (typeof root !== 'string' || !LIBRARY_ROOTS.has(root) || !Array.isArray(data)) return data
+  return data.map(row => {
+    if (!row || typeof row !== 'object') return row
+    const r = row as { movie?: unknown; tv_series?: unknown }
+    return {
+      ...narrowTmdb(row) as object,
+      ...('movie' in r ? { movie: narrowTmdb(r.movie) } : {}),
+      ...('tv_series' in r ? { tv_series: narrowTmdb(r.tv_series) } : {}),
+    }
+  })
+}
+
 export interface KeptCopyFacts {
   /** The app build that wrote the copy (kept for the record; a copy outlives an update — see persist.ts). */
   build: string

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  The item screen's task rows (step 3 of docs/features/item-screen-plan.md):
-//  Waiting for and Parent, in Planning, on an edit of a task (not a repeat's
-//  rule). They were their own sheets and a chip's inline field; each still
+//  Waiting for, Parent and a done task's Done on, in Planning, on an edit of a
+//  task (not a repeat's rule). They were their own sheets and a chip's inline field; each still
 //  saves through its own one action, at once and with its own message — the
 //  status through useTaskActions().setStatus (Work's columns and cards use
 //  the same), the parent through ParentPicker's useSetParentTask (Google's
@@ -11,6 +11,9 @@
 
 import { useState, type ReactNode } from 'react'
 import { Truncate } from '../../ui'
+import { DateInput } from '../DateInput'
+import { localDayOf } from '../../utils/dateUtils'
+import { doneOnBounds } from '../../../features/todo/taskWrites'
 import { useSubtasks, useTaskById } from '../../../features/todo/hooks/useTodos'
 import { useTaskActions } from '../../../features/todo/hooks/useTaskActions'
 import { ParentPicker } from '../../../features/todo/components/ParentPicker'
@@ -82,6 +85,26 @@ export function MoveToTodayRow({ taskId, form, patch, today, mark }: {
       <button type="button" onClick={() => patch(moved)} title="To today: moves its day and its slot" className={chipClass('set')}>
         To today
       </button>
+    </Row>
+  )
+}
+
+/**
+ * Done on (owner, 07.12.2026: "i just forgot to mark it done so it is wrong that it was done today" — the owner chose
+ * "Today, change later"): a done task's day, changed here afterwards through useTaskActions().setDoneOn (it says
+ * "Done on 01.12.2026 · Undo"). From the day the task was made to today, never a future day. Not for a training session
+ * (done by its session or its Hevy workout). A movie or episode watch the tick wrote keeps its own date.
+ */
+export function DoneOnRow({ taskId, today, mark }: { taskId: string; today: string; mark?: ReactNode }) {
+  const { data: task } = useTaskById(taskId)
+  const act = useTaskActions()
+  const day = localDayOf(task?.completed_at)
+  if (!task || task.status !== 'done' || isTrainingTask(task) || !day) return null
+  const { min, max } = doneOnBounds(task, today)
+  return (
+    <Row label="Done on" mark={mark}>
+      <DateInput compact value={day} min={min} max={max} disabled={act.busy} aria-label="Done on"
+        onChange={next => { if (next) void act.setDoneOn(task, next) }} className="input-bare w-28 text-right text-lead" />
     </Row>
   )
 }

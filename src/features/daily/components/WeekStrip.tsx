@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cx } from '../../../shared/ui'
 import { addDays, addWeeks, format, startOfWeek, isToday, isSameDay, getISOWeek } from 'date-fns'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { useOpenOnDay, useTasksByWeek } from '../../todo/hooks/useTodos'
-import { useRepeatDays } from '../hooks/useSchedule'
+import { useTasksByWeek } from '../../todo/hooks/useTodos'
+import { useCalendarTasks } from '../hooks/useCalendarTasks'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  WeekStrip — the hero surface's top band: 7 fixed day cells for the week
@@ -30,13 +30,14 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
   const weekStart = addWeeks(startOfWeek(viewDate, { weekStartsOn: 1 }), offset)
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
-  const { data: tasks = [] } = useTasksByWeek(weekStart, addDays(weekStart, 6))
+  const weekEnd = addDays(weekStart, 6)
+  const { data: tasks } = useTasksByWeek(weekStart, weekEnd)
 
-  // The same open count as the day's list: its open tasks (taskRules.onDay)
-  // plus the repeat days still to do on it.
-  const openOn = useOpenOnDay(tasks)
-  const repeats = useRepeatDays(tasks)
-  const openCount = (d: Date) => { const day = format(d, 'yyyy-MM-dd'); return openOn(day) + repeats.toDoOn(day) }
+  // The month's rule (owner, 07.12.2026: "Every task without a time" stays off the calendar, and the week strip
+  // follows it): a day's number is its open tasks with a time that day plus the repeat days with a time still to
+  // do (useCalendarTasks). Anytime tasks — dated, undated or overdue — are the Day plan's ANYTIME rows only.
+  const calendar = useCalendarTasks(format(weekStart, 'yyyy-MM-dd'), format(weekEnd, 'yyyy-MM-dd'), tasks)
+  const openCount = (d: Date) => (tasks && calendar.answered ? calendar.countsOn(format(d, 'yyyy-MM-dd')).open : 0)
 
   const chevron = 'grid min-h-[44px] min-w-[32px] place-items-center rounded-control text-fg-faint transition-colors duration-150 hover:bg-surface-hover hover:text-fg'
 

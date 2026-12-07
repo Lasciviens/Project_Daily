@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { fetchHevyWorkouts, fetchHevyWorkoutsInRange, fetchHevyWorkoutDetail, callHevyApi } from '../api/hevyApi'
@@ -28,14 +28,14 @@ export function useRecentHevyWorkouts() {
 }
 
 /** Every workout performed on the local days [from, to] ('yyyy-MM-dd'). */
+export const hevyWorkoutsRangeQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.hevy.workoutsRange(from, to),
+  queryFn:  () => fetchHevyWorkoutsInRange(from, to),
+  staleTime: STALE.default,
+})
+
 export function useHevyWorkoutsRange(from: string, to: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: qk.hevy.workoutsRange(from, to),
-    queryFn:  () => fetchHevyWorkoutsInRange(from, to),
-    staleTime: STALE.default,
-    placeholderData: keepPreviousData,
-    enabled,
-  })
+  return useQuery({ ...hevyWorkoutsRangeQuery(from, to), placeholderData: keepPreviousData, enabled })
 }
 
 export function useHevyWorkoutDetail(id: string | null) {

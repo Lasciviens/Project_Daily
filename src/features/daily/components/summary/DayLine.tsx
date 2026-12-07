@@ -9,7 +9,7 @@ import { getWorkoutDuration } from '../../../training/components/calendar/calend
 import { makeWindow } from '../../../health/healthWindowStats'
 import { useMetricWindow } from '../../../health/hooks/useHealthWindow'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
-import { useWatchingGlance } from '../../../media/hooks/useYearReview'
+import { useWatchesBetween } from '../../../media/hooks/useWatchesBetween'
 import { useReadingEvents } from '../../../books/hooks/useLibrary'
 import { secondsByDay } from '../../../books/readingAggregate'
 import { useSubscriptions } from '../../../settings/hooks/useSubscriptions'
@@ -34,12 +34,13 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
   const win = useMemo(() => makeWindow(date, date, today), [date, today])
   const steps = useMetricWindow('step_count', win)
   const nut = useDayNutrition(date)
-  const watching = useWatchingGlance(date)
+  // The day's watches from one ranged read, never the library: the line shows on every tab (Month too).
+  const watching = useWatchesBetween(date, date)
   const reading = useReadingEvents(120)
   const { data: subs = [] } = useSubscriptions()
 
   const items = useMemo(() => {
-    const watched = watching.last30.filter(w => w.day === date)
+    const watched = watching.watches
     const minutes = (workouts.data ?? []).reduce((a, w) => a + (getWorkoutDuration(w) ?? 0), 0)
     // The Day plan's own counts (a repeat's day still to do counts as open there too).
     const counts = dayRowCounts(tasks.counts, repeatsToDoOn(templates, date, today, repeatDayKeys([...tasks.repeatDays, ...tasks.open, ...tasks.done, ...tasks.cancelled])))
@@ -52,7 +53,7 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
       readMinutes: Math.floor((secondsByDay(reading.data ?? []).get(date) ?? 0) / 60),
       renewals: subs.filter(s => s.active && s.renews_on === date).map(s => s.name || s.service),
     })
-  }, [tasks.counts, tasks.repeatDays, tasks.open, tasks.done, tasks.cancelled, templates, workouts.data, steps.summary.value, nut.data, watching.last30, reading.data, subs, date, today])
+  }, [tasks.counts, tasks.repeatDays, tasks.open, tasks.done, tasks.cancelled, templates, workouts.data, steps.summary.value, nut.data, watching.watches, reading.data, subs, date, today])
 
   const line = <MetaLine as="span" items={[lead, ...items]} className="tabular-nums" />
   if (!oneLine) return line

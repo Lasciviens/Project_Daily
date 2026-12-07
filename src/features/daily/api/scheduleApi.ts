@@ -3,6 +3,7 @@ import { requireUser } from '../../../shared/utils/requireUser'
 import type {
   ScheduleBlock, TimeBlock, CreateTimeBlockInput, UpdateTimeBlockInput,
 } from '../types'
+import type { Task } from '../../todo/types'
 
 
 export async function fetchScheduleBlocks(): Promise<ScheduleBlock[]> {
@@ -91,8 +92,14 @@ export async function fetchTrainingBlocksRange(from: string, to: string): Promis
   return ((data ?? []) as unknown as (TimeBlock & TaskEmbed)[]).map(withTaskState)
 }
 
-/** A slot as the month calendar counts it: its day, its kind and its task (a timed task counts on the Tasks line). */
-export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'>
+/** The columns of a slot's task the calendar counts it by (monthLines.calendarTaskCounts), and its title for the
+ *  month's Upcoming list (a slotted task the range's task read doesn't hold). */
+const MONTH_SLOT_TASK = 'id, title, status, due_date, due_time, completed_at, closed_reason, source_type, hevy_routine_id, schedule_block_id, occurrence_date'
+export type MonthSlotTask = Pick<Task, 'id' | 'title' | 'status' | 'due_date' | 'due_time' | 'completed_at' | 'closed_reason' | 'source_type' | 'hevy_routine_id' | 'schedule_block_id' | 'occurrence_date'>
+
+/** A slot as the calendars count it: its day, its start (null: no time), its kind and its task (a task with a time
+ *  counts on the Tasks line — the month and the week strip, monthLines.timedEntriesByDay). */
+export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'> & { start_time: string | null; task: MonthSlotTask | null }
 
 /** Every slot from `from` to `to` (inclusive), narrow columns, read in pages
  *  (PostgREST answers at most 1 000 rows a request). One read for a month. */
@@ -102,14 +109,14 @@ export async function fetchTimeBlocksRange(from: string, to: string): Promise<Mo
   for (let start = 0; ; start += PAGE) {
     const { data, error } = await supabase
       .from('time_blocks')
-      .select('id, date, category, task_id')
+      .select(`id, date, category, task_id, start_time, task:tasks(${MONTH_SLOT_TASK})`)
       .gte('date', from)
       .lte('date', to)
       .order('date', { ascending: true })
       .order('id', { ascending: true })
       .range(start, start + PAGE - 1)
     if (error) throw error
-    out.push(...((data ?? []) as MonthSlot[]))
+    out.push(...((data ?? []) as unknown as MonthSlot[]))
     if (!data || data.length < PAGE) return out
   }
 }

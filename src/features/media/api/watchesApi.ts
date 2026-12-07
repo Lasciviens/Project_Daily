@@ -90,3 +90,49 @@ export async function startRewatch(kind: 'movie' | 'tv', entryId: string): Promi
   if (typeof row?.round !== 'number' || typeof row.started_at !== 'string') throw new Error('Starting a rewatch gave no round back')
   return { round: row.round, startedAt: row.started_at, pickedUp: row.picked_up === true }
 }
+
+/** One dated watch in a range: what it was and its own moment. */
+export interface RangeWatch { kind: 'movie' | 'episode'; at: string }
+
+type CachedWatchRow = { watched_at: string | null; repeat_count: number | null; watches: { id: string }[] | null }
+
+/** Every page of a ranged read (PostgREST answers at most 1,000 rows a request), in one total order. */
+async function pages<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999)
+    if (error) throw error
+    const got = (data ?? []) as T[]
+    rows.push(...got)
+    if (got.length < 1000) return rows
+  }
+}
+
+/**
+ * Every dated watch from `fromIso` to `toIso` (both in: the local days' bounds, workoutDates.localDayBoundsIso) — the month calendar's Media line, counted as the
+ * year review counts them (yearReview.watchesBetween), without reading the library: the watches in the range
+ * (media_watches' (user_id, watched_at) index), plus the films and episodes whose date is in the range and that have
+ * no watch rows (a Watching or Dropped film keeps only its date; plays = 1 + repeat_count at that date). Narrow
+ * columns: no TMDB answer (metadata_json), no titles.
+ */
+export async function fetchWatchesInRange(fromIso: string, toIso: string): Promise<RangeWatch[]> {
+  const [watches, films, episodes] = await Promise.all([
+    pages<{ kind: 'movie' | 'episode'; watched_at: string }>((from, to) => supabase.from('media_watches')
+      .select('kind, watched_at').gte('watched_at', fromIso).lte('watched_at', toIso)
+      .order('watched_at', { ascending: true }).order('id', { ascending: true }).range(from, to)),
+    pages<CachedWatchRow>((from, to) => supabase.from('user_movie_entries')
+      .select('watched_at, repeat_count, watches:media_watches(id)').gte('watched_at', fromIso).lte('watched_at', toIso)
+      .in('status', ['completed', 'watching', 'dropped']).order('id', { ascending: true }).range(from, to)),
+    pages<CachedWatchRow>((from, to) => supabase.from('user_tv_episodes')
+      .select('watched_at, repeat_count, watches:media_watches(id)').gte('watched_at', fromIso).lte('watched_at', toIso)
+      .order('id', { ascending: true }).range(from, to)),
+  ])
+  const unwatched = (rows: CachedWatchRow[], kind: RangeWatch['kind']): RangeWatch[] => rows
+    .filter(r => r.watched_at && !(r.watches?.length))
+    .flatMap(r => Array.from({ length: 1 + Math.max(0, r.repeat_count ?? 0) }, () => ({ kind, at: r.watched_at! })))
+  return [
+    ...watches.filter(w => w.watched_at && (w.kind === 'movie' || w.kind === 'episode')).map(w => ({ kind: w.kind, at: w.watched_at })),
+    ...unwatched(films, 'movie'),
+    ...unwatched(episodes, 'episode'),
+  ]
+}

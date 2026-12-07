@@ -248,6 +248,17 @@ console.log('\n== 10. A repeat\'s day is a task on its day (156): ONE row, never
   const missed = day({ day: missedDay, templates: [water], tasks: { cancelled: [task('t-w14', { schedule_block_id: 'water', occurrence_date: missedDay, due_date: missedDay, status: 'cancelled', closed_reason: 'missed' })] } })
   eq([keys(missed.anytime), missed.anytime[0].state, missed.cancelled.length], [['water'], 'missed', 0],
     'closed as missed (156): Missed on its day — never Skipped, never a second row')
+  // Skip this day on a missed day (owner, 07.12.2026: "Skip works, no tick"): 219 clears the marker, so it reads Skipped.
+  const skippedLate = day({ day: missedDay, templates: [water], tasks: { cancelled: [task('t-w14', { schedule_block_id: 'water', occurrence_date: missedDay, due_date: missedDay, status: 'cancelled', closed_reason: null })] } })
+  eq([keys(skippedLate.cancelled), skippedLate.cancelled[0].state, skippedLate.anytime.length], [['water'], 'skipped', 0],
+    'a missed day skipped (219: the marker gone): Skipped on its day, one row')
+  eq([D.repeatDayOffers('skipped'), D.repeatDayOffers('missed'), D.repeatDayOffers('done'), D.repeatDayOffers('open')],
+    [{ tick: false, menu: 'undo-skip' }, { tick: true, menu: 'skip' }, { tick: true, menu: 'not-done' }, { tick: true, menu: 'skip' }],
+    'a skipped day has no tick (only Undo skip); a missed one keeps its late tick and offers Skip this day')
+  const rowsSrc = require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/components/DayAgendaRows.tsx'), 'utf8')
+  const repeatRow = rowsSrc.slice(rowsSrc.indexOf('export function RepeatRow'), rowsSrc.indexOf('// ── A planned training session'))
+  eq(/const offers = repeatDayOffers\(row\.state\)/.test(repeatRow) && /lead=\{offers\.tick \|\| pending\s*\?\s*<Tick[\s\S]*?:\s*<Mark /.test(repeatRow), true,
+    'RepeatRow draws its tick only where repeatDayOffers gives one (a skipped day: a mark in its place)')
   const moved = day({ day: '2026-10-16', tasks: { open: [task('t-moved', { schedule_block_id: 'water', occurrence_date: TODAY, due_date: '2026-10-16' })] } })
   eq([moved.anytime[0].kind, moved.anytime[0].repeat], ['repeat', { scheduleBlockId: 'water', date: TODAY, acted: true }],
     'a day\'s task moved off its day is still that repeat\'s day (its tick acts on its own day)')

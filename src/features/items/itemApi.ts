@@ -140,6 +140,8 @@ export interface RepeatDayAnswer {
   previousStatus: string | null
   blockEventId: string | null
   seriesEventId: string | null
+  /** An undo of a day that has passed: the day is Missed again (219), not open. */
+  missed: boolean
 }
 
 /** One day of a repeating item: done / skip / undo, or remove / restore ("only this day"). */
@@ -150,7 +152,7 @@ export async function repeatDay(scheduleBlockId: string, date: string, action: '
   return {
     scheduleBlockId, date, action, changed: r.changed === true, created: r.created === true,
     taskId: str(r.taskId), blockId: str(r.blockId), previousStatus: str(r.previousStatus),
-    blockEventId: str(r.blockEventId), seriesEventId: str(r.seriesEventId),
+    blockEventId: str(r.blockEventId), seriesEventId: str(r.seriesEventId), missed: r.missed === true,
   }
 }
 

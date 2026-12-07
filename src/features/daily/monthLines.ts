@@ -9,7 +9,7 @@
 import { add, minus, ZERO, type Amount } from '../shop/ownModel'
 import { amountWords } from '../shop/components/shopFormat'
 import { DAY_MARK_LABEL, type DayMark } from '../training/components/calendar/monthGridModel'
-import { isTrainingTask } from '../todo/taskRules'
+import { carriedToToday, isOpenTask, isTrainingTask } from '../todo/taskRules'
 import type { Task } from '../todo/types'
 
 /** The kinds, in the order their lines stand in every day. */
@@ -19,7 +19,7 @@ export type MonthKind = typeof MONTH_KINDS[number]
 /** The checkbox's word, its tooltip, and the category tint of its dot (THEME §2.5 — an identity, never a status).
  *  Plans is the slate (6): the plum (3) beside Training's violet (2) read as one purple at a dot's size. */
 export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; tint: 1 | 2 | 3 | 4 | 5 | 6 }> = {
-  tasks:    { label: 'Tasks',    tip: 'Tasks — open, done, missed and cancelled on each day', tint: 1 },
+  tasks:    { label: 'Tasks',    tip: 'Tasks — the ones with a time: open, done, missed and cancelled on each day', tint: 1 },
   training: { label: 'Training', tip: 'Training — trained, planned or missed', tint: 2 },
   plans:    { label: 'Plans',    tip: 'Plans — the day\'s slots', tint: 6 },
   media:    { label: 'Media',    tip: 'Media — films and episodes watched', tint: 4 },
@@ -63,6 +63,86 @@ export function moneyText(spent: Amount | null | undefined): string | null {
  *  and counts under Tasks again when it is hidden — each thing counts once (owner-critic, 25.11.2026). */
 export function onTasksLine(task: Pick<Task, 'source_type' | 'hevy_routine_id'>, trainingShown: boolean): boolean {
   return !trainingShown || !isTrainingTask(task)
+}
+
+// ── Tasks on a calendar day: only the ones with a time ──────────────────────
+// Owner, 07.12.2026, on anytime tasks: "tasks like those which are marked as anytime shows on the calendar. These
+// are just tasks. They should not be shown on calendar but still shown here" (the Day plan's ANYTIME list) — and
+// which ones: "Every task without a time". The month's days and the week strip count a task only where the day plan
+// gives it a time: its slot on that day (one with a start), its due time on its due day, or its repeat's time on the
+// repeat's day. A dated task with no time, an undated one and an overdue one (today's ANYTIME row) count on no day.
+// A display rule over rows already read: the task reads stay as they are (NEVER_HIDES).
+
+export type CalendarTask = Pick<Task, 'id' | 'status' | 'due_date' | 'due_time' | 'completed_at'>
+  & Partial<Pick<Task, 'closed_reason' | 'source_type' | 'hevy_routine_id' | 'schedule_block_id' | 'occurrence_date'>>
+
+/** A slot as the calendar reads it: its day, its start (null: no time) and its task (fetchTimeBlocksRange). */
+export interface CalendarSlot<T extends CalendarTask = CalendarTask> {
+  date:       string
+  start_time: string | null
+  task?:      T | null
+}
+
+/** A task with a time on a day, and that time (HH:MM:SS) — what Personal → Month's Upcoming list shows beside it. */
+export interface TimedEntry<T extends CalendarTask = CalendarTask> {
+  task: T
+  time: string
+}
+
+/**
+ * The tasks with a time on each day, each once a day: a slot with a start on that day (the slot's task), a due
+ * time on the due day, a repeat's day (156's task) on its own day when the repeat has a time (`timedPlans`: the
+ * repeats with a start, id → start). A task with a slot on one day and a due time on another is on both, as the day
+ * plan draws it; on one day by two of them, its time is the earliest. A slot's task is the range's own row when the
+ * range read has it (a tick patches that row, so the day's count follows at once); the slot's embedded copy only for
+ * a task the range read doesn't hold. The one rule for the month's days, the week strip and the month's Upcoming list.
+ */
+export function timedEntriesByDay<T extends CalendarTask>(tasks: readonly T[], slots: readonly CalendarSlot<T>[], timedPlans: ReadonlyMap<string, string>): Map<string, TimedEntry<T>[]> {
+  const out = new Map<string, TimedEntry<T>[]>()
+  const add = (day: string, task: T, time: string) => {
+    const list = out.get(day) ?? []
+    const i = list.findIndex(x => x.task.id === task.id)
+    if (i < 0) out.set(day, [...list, { task, time }])
+    else if (time < list[i].time) out.set(day, list.map((x, j) => (j === i ? { task: x.task, time } : x)))
+  }
+  const byId = new Map(tasks.map(t => [t.id, t]))
+  for (const s of slots) if (s.start_time && s.task) add(s.date, byId.get(s.task.id) ?? s.task, s.start_time)
+  for (const t of tasks) {
+    if (!t.due_date) continue
+    const planStart = t.schedule_block_id && t.occurrence_date === t.due_date ? timedPlans.get(t.schedule_block_id) : undefined
+    if (t.due_time) add(t.due_date, t, t.due_time)
+    else if (planStart) add(t.due_date, t, planStart)
+  }
+  return out
+}
+
+/** The open tasks with a time from `today` on, by day and then time — Personal → Month's Upcoming list (owner,
+ *  07.12.2026, asked whether it drops the anytime tasks too: "Yes, drop them there too"). Days in date order. */
+export function upcomingTimed<T extends CalendarTask>(byDay: ReadonlyMap<string, readonly TimedEntry<T>[]>, today: string): [string, TimedEntry<T>[]][] {
+  return [...byDay]
+    .filter(([day]) => day >= today)
+    .map(([day, list]): [string, TimedEntry<T>[]] => [day, list.filter(e => isOpenTask(e.task)).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))])
+    .filter(([, list]) => list.length > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+}
+
+/**
+ * How a day's timed tasks count, as the day plan's timed rows show them: open (a past day's open task that today's
+ * list carries counts nowhere — its live row is today's, and there it has no time; a repeat's day left open is
+ * missed), done, missed (156) and cancelled. A closed task counts on its timed day whatever day it was closed on —
+ * the calendar shows the plan's day (owner-critic, 07.12.2026: one rule for done, missed and cancelled).
+ */
+export function calendarTaskCounts(list: readonly CalendarTask[], day: string, today: string): { open: number; done: number; missed: number; cancelled: number } {
+  const c = { open: 0, done: 0, missed: 0, cancelled: 0 }
+  for (const t of list) {
+    if (isOpenTask(t)) {
+      if (t.schedule_block_id && t.occurrence_date) { if (day < today) c.missed++; else c.open++ }
+      else if (!carriedToToday(t, day, today)) c.open++
+    } else if (t.status === 'done') c.done++
+    else if (t.closed_reason === 'missed') c.missed++
+    else c.cancelled++
+  }
+  return c
 }
 
 /** The app's own slots per day with no task of their own: a timed task is the Tasks line's, a training slot the
@@ -155,11 +235,27 @@ export function lineRows(text: string, charsPerLine: number): 1 | 2 {
   return text.length > charsPerLine ? 2 : 1
 }
 
-/** The rows a day's room keeps: the most any day of the month has once every shown kind answered, else 3 — so the
- *  month fits one screen (owner-critic, 25.11.2026) and nothing moves when a read lands within it. */
+/** The rows a day's room keeps: the most any day of the month has once every shown kind answered — so the month fits
+ *  one screen (owner-critic, 25.11.2026). While reads are still coming it keeps `before` (the room the month took
+ *  last time on this device, else 3), or more once the lines already shown need it, so nothing moves when one lands. */
 export function monthLineRoom(perDay: readonly (readonly MonthSlotLine[])[], ready: boolean, charsPerLine = Infinity, before = 3): number {
-  if (!ready) return before
-  return Math.max(0, ...perDay.map(slots => slots.reduce((n, s) => n + (s.text ? lineRows(s.text, charsPerLine) : 0), 0)))
+  const most = Math.max(0, ...perDay.map(slots => slots.reduce((n, s) => n + (s.text ? lineRows(s.text, charsPerLine) : 0), 0)))
+  return ready ? most : Math.max(before, most)
+}
+
+/**
+ * The kinds whose lines show now: each as soon as its own reads and those of every shown kind above it have
+ * answered (or failed). A day's lines are one order (THEME §5), so a line only ever lands under the ones shown —
+ * never above them, pushing them down — while a quick kind still shows before a slower one below it.
+ */
+export function landedKinds(answered: Readonly<Record<MonthKind, boolean>>, hidden: readonly MonthKind[]): MonthKind[] {
+  const out: MonthKind[] = []
+  for (const k of MONTH_KINDS) {
+    if (hidden.includes(k)) continue
+    if (!answered[k]) break
+    out.push(k)
+  }
+  return out
 }
 
 /** What a day's button reads aloud and shows on hover: the date, then each shown line ("Wed 25.11.2026 — Tasks: 3 open; Training: Trained"). */
