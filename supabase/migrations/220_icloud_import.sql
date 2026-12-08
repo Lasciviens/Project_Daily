@@ -1583,11 +1583,11 @@ grant execute on function public.app_icloud_import_marks() to authenticated;
 -- caller's own queue row of an event with invitees; nothing else is ever written by this.
 -- p_seen (guardian review, 07.12.2026): the waiting row's requested_at the owner was shown (the marks'
 -- waiting_requested_at). When the row has moved on since — a newer change merged into it — the answer is 'changed' and
--- nothing is set: a Send (or Don't send) never covers a change the owner did not see. Null = the old 3-argument call
--- (answers for the change waiting now), kept until the item screen passes p_seen.
+-- nothing is set: a Send (or Don't send) never covers a change the owner did not see. p_seen is required (guardian
+-- review, 08.12.2026): a null is refused, so no call can answer for "whatever waits now".
 drop function if exists public.app_icloud_import_confirm(text, uuid, boolean);
-create or replace function public.app_icloud_import_confirm(p_entity text, p_id uuid, p_send boolean,
-                                                            p_seen timestamptz default null)
+drop function if exists public.app_icloud_import_confirm(text, uuid, boolean, timestamptz);
+create or replace function public.app_icloud_import_confirm(p_entity text, p_id uuid, p_send boolean, p_seen timestamptz)
 returns text
 language plpgsql
 security definer
@@ -1602,13 +1602,13 @@ begin
   if v_user is null or not coalesce(public.is_app_user(), false) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
-  if p_entity is null or p_entity not in ('slot', 'plan') or p_id is null or p_send is null then
-    raise exception 'app_icloud_import_confirm: a slot or a plan, its id and Send or not' using errcode = '22023';
+  if p_entity is null or p_entity not in ('slot', 'plan') or p_id is null or p_send is null or p_seen is null then
+    raise exception 'app_icloud_import_confirm: a slot or a plan, its id, Send or not, and the change shown' using errcode = '22023';
   end if;
   select * into o from public.icloud_outbox x
    where x.user_id = v_user and x.entity = p_entity and x.entity_id = p_id and x.import_fields is not null for update;
   if not found then return 'nothing'; end if;
-  if p_seen is not null and p_seen is distinct from o.requested_at then return 'changed'; end if;
+  if p_seen is distinct from o.requested_at then return 'changed'; end if;
   select * into m from public.icloud_import_events e
    where e.user_id = v_user and e.entity = p_entity and e.entity_id = p_id
      and (e.state = 'linked' or (e.state = 'deleted' and o.import_fields @> array['restore']));

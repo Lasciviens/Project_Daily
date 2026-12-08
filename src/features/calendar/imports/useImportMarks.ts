@@ -120,6 +120,9 @@ export function useConfirmImportChange() {
 export const WAITS_TEXT = 'Not sent yet · the item shows it with Send'
 const ANSWER_AGAIN = 'Check it and answer again.'
 
+/** A change refused because what waits couldn't be read (an invited event, or marks never read): nothing changed. */
+export const UNCHECKED_TEXT = "Couldn't check what waits · nothing changed · try again"
+
 export type SendOutcome = 'done' | 'kept' | 'refused' | 'failed'
 
 /**
@@ -144,10 +147,15 @@ export function useImportSend() {
     }
   }, [qc])
 
-  /** The item's mark as known now (the cached copy when the read fails: the question still goes by it). */
-  const markNow = useCallback(async (refs: ItemRefs): Promise<ImportMark | null> => {
+  /**
+   * The item's mark read now. `fresh` false: the read failed and `mark` is the cached copy (null when the marks were
+   * never read) — good for read-only, never for D11's question or a Send (guardian review, 08.12.2026: the question's
+   * "earlier change" and its row count would come from stale data). Callers don't ask then: an edit is saved and waits
+   * for the item's line (WAITS_TEXT); anything else is refused (UNCHECKED_TEXT).
+   */
+  const markNow = useCallback(async (refs: ItemRefs): Promise<{ mark: ImportMark | null; fresh: boolean }> => {
     const l = await fresh()
-    return importMarkOf(l ?? { markOf, markOfTask }, refs)
+    return { mark: importMarkOf(l ?? { markOf, markOfTask }, refs), fresh: !!l }
   }, [fresh, markOf, markOfTask])
 
   /** The cached mark (for drawing: a read-only event's list actions aren't offered). */
@@ -200,19 +208,32 @@ export function useImportSend() {
   }, [fresh, confirmNow])
 
   /**
+   * The item's mark for a change from a list, read now: null for an app item (the loaded marks don't name it — no read
+   * needed). Marks not read yet are read first, so an iPhone event is never taken for an app item. 'unchecked' when
+   * the read failed and the item may need D11's question (an invited event, or marks never read).
+   */
+  const markForChange = useCallback(async (refs: ItemRefs): Promise<ImportMark | null | 'unchecked'> => {
+    if (loaded && !markOfRefs(refs)) return null
+    const { mark, fresh: isFresh } = await markNow(refs)
+    if (!isFresh && (!loaded || (!!mark && !mark.readOnly && mark.invitees > 0))) return 'unchecked'
+    return mark
+  }, [loaded, markOfRefs, markNow])
+
+  /**
    * A change to an item from a list (move, skip …): an app item goes ahead; a read-only calendar's event is refused;
    * an invited event asks first, then confirms what waits. `change` rejects when its write failed (its mutation said
-   * why). Marks not read yet are read first, so an iPhone event is never taken for an app item.
+   * why). A failed read of an invited event's marks refuses (UNCHECKED_TEXT).
    */
   const run = useCallback(async (refs: ItemRefs, o: { title: string; change: () => Promise<unknown> }): Promise<SendOutcome> => {
-    const mark = markOfRefs(refs) || !loaded ? await markNow(refs) : null
+    const mark = await markForChange(refs)
+    if (mark === 'unchecked') { toast.warning(UNCHECKED_TEXT); return 'refused' }
     if (mark?.readOnly) { toast.warning(READ_ONLY_TEXT); return 'refused' }
     const invited = !!mark && mark.invitees > 0
     if (invited && !(await ask(mark, o.title))) { toast.info(NOT_SENT_TEXT); return 'kept' }
     try { await o.change() } catch { return 'failed' }
     if (invited) await sendWaiting(refs, o.title, mark.confirmNeeded ? 2 : 1)
     return 'done'
-  }, [markOfRefs, loaded, markNow, ask, sendWaiting])
+  }, [markForChange, ask, sendWaiting])
 
   /** The item's "Waiting for your Send" line: answers the change it showed, never one that came after. */
   const answer = useCallback(async (refs: ItemRefs, shown: ImportMark, send: boolean): Promise<void> => {
@@ -220,7 +241,8 @@ export function useImportSend() {
     if (!l) { toast.warning(`Couldn't check what waits · ${ANSWER_AGAIN.toLowerCase()}`); return }
     const m = importMarkOf(l, refs)
     if (!m?.waiting) { toast.info('Nothing waits to be sent'); return }
-    if (shown.waiting && shown.waiting.requestedAt !== m.waiting.requestedAt) { toast.warning(`${CHANGED_TEXT} ${ANSWER_AGAIN}`); return }
+    // Only the row the line showed (guardian review, 08.12.2026): a line drawn without one never confirms what came since.
+    if (!shown.waiting || shown.waiting.requestedAt !== m.waiting.requestedAt) { toast.warning(`${CHANGED_TEXT} ${ANSWER_AGAIN}`); return }
     if ((await confirmNow(m, send)) === 'changed') toast.warning(`${CHANGED_TEXT} ${ANSWER_AGAIN}`)
   }, [fresh, confirmNow])
 
@@ -237,5 +259,5 @@ export function useImportSend() {
     if ((await confirmNow(m, send)) === 'changed') toast.warning(`${CHANGED_TEXT} Answer it on the item.`)
   }, [fresh, confirmNow])
 
-  return { markOf: markOfRefs, markNow, ask, sendWaiting, run, answer, afterUndo, busy: confirm.isPending }
+  return { markOf: markOfRefs, markNow, markForChange, ask, sendWaiting, run, answer, afterUndo, busy: confirm.isPending }
 }

@@ -7,7 +7,7 @@ import type { TimeBlockCategory } from '../../daily/types'
 import { call } from '../icloud/icloudApi'
 import {
   parseCalendarAnswer, parseConfirmAnswer, parseHeldAnswer, parseImportList, parseImportMarks, parseSeriesAnswer,
-  type ConfirmAnswer, type ImportCalendar, type ImportList, type ImportMark, type SeriesAnswer, type SeriesAnswerResult,
+  type ConfirmAnswer, type HeldAnswer, type ImportCalendar, type ImportList, type ImportMark, type SeriesAnswer, type SeriesAnswerResult,
 } from './importCardRules'
 
 const notKnown = () => new Error('The answer from iCloud was not one the app knows')
@@ -40,7 +40,7 @@ export async function answerSeries(v: { id: string; answer: SeriesAnswer }): Pro
 }
 
 /** Held deletes: the app's own (`calendarId` null) or a calendar's removals; Send needs a recent sign-in. */
-export async function releaseHeld(v: { calendarId: string | null; send: boolean }): Promise<number> {
+export async function releaseHeld(v: { calendarId: string | null; send: boolean }): Promise<HeldAnswer> {
   return parseHeldAnswer(await call<unknown>('heldRelease', { calendarId: v.calendarId, send: v.send }))
 }
 

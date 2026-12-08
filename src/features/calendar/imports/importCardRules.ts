@@ -219,10 +219,16 @@ export function parseSeriesAnswer(x: unknown): SeriesAnswerResult {
   return { result: x.result as SeriesResult, planId: isId(x.planId) ? x.planId.toLowerCase() : null, why: cardText(x.why, 200) }
 }
 
-export function parseHeldAnswer(x: unknown): number {
+/** heldRelease's answer: how many were handled, and the app rows it deleted (a calendar's Send; its Undo takes back
+ *  only these). */
+export interface HeldAnswer { count: number; deleted: string[] }
+
+export function parseHeldAnswer(x: unknown): HeldAnswer {
   const n = isObj(x) ? count(x.count) : null
-  if (n === null) throw new Error('The answer from iCloud was not one the app knows')
-  return n
+  if (n === null || !isObj(x)) throw new Error('The answer from iCloud was not one the app knows')
+  // Checked where it enters: ids only (an Undo looks up saves by them), at most what a run can delete.
+  const deleted = Array.isArray(x.deleted) ? [...new Set(x.deleted.filter(isId).map(v => v.toLowerCase()))].slice(0, 5000) : []
+  return { count: n, deleted }
 }
 
 export function parseImportMarks(rows: unknown): ImportMark[] {

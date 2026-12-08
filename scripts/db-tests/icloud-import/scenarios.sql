@@ -107,10 +107,10 @@ select t_ok(not has_function_privilege('anon', 'public.app_icloud_import_marks()
         and has_function_privilege('authenticated', 'public.app_icloud_import_confirm(text, uuid, boolean, timestamptz)', 'execute')
         and to_regprocedure('public.app_icloud_import_confirm(text, uuid, boolean)') is null
         and not has_function_privilege('anon', 'public.icloud_import_day_rules(uuid, date)', 'execute'),
-  'I1 a signed-out caller can call none of them (the Send is one function: the 3-argument call is its p_seen left out)');
+  'I1 a signed-out caller can call none of them (the Send is one function, and it always names the change shown: p_seen)');
 set test.uid = '00000000-0000-0000-0000-000000000003';
 set role authenticated;
-select t_ok(t_refused($q$select public.app_icloud_import_confirm('slot', gen_random_uuid(), true)$q$) = '42501'
+select t_ok(t_refused($q$select public.app_icloud_import_confirm('slot', gen_random_uuid(), true, now())$q$) = '42501'
         and (select count(*) = 0 from public.app_icloud_import_marks()),
   'I1 an account the owner lock keeps out gets no marks and can''t confirm');
 reset role;
@@ -606,7 +606,9 @@ select t_ok((select next_try_at > now() + interval '6 days' and last_error = 'Wa
   'I12 a change with no Send for it is parked as the drain says');
 set role authenticated;
 reset test.uid;
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false) = 'dropped', 'I12 Don''t send drops it (the 3-argument call still answers)');
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId'))) = 'dropped',
+  'I12 Don''t send for the change shown drops it');
 reset role;
 set test.uid = 'none';
 select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
@@ -614,16 +616,22 @@ select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
   'I12 …and the event is read again as the iPhone has it');
 set role authenticated;
 reset test.uid;
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true) = 'nothing'
-        and t_refused($q$select public.app_icloud_import_confirm('workout', gen_random_uuid(), true)$q$) = '22023'
-        and t_refused($q$select public.app_icloud_import_confirm('slot', null, true)$q$) = '22023',
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), true, now()) = 'nothing'
+        and t_refused($q$select public.app_icloud_import_confirm('workout', gen_random_uuid(), true, now())$q$) = '22023'
+        and t_refused($q$select public.app_icloud_import_confirm('slot', null, true, now())$q$) = '22023',
   'I12 nothing waiting answers nothing; an unknown kind or no id is refused');
 update public.tasks set title = 'Trip north' where id = t_id('trip', 'taskId');
-select t_ok(app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true) = 'not_needed', 'I12 an event without invitees needs no Send');
+-- p_seen is required (guardian review, 08.12.2026): no call answers for "whatever waits now", even with a row waiting.
+select t_ok(t_refused($q$select public.app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true, null)$q$) = '22023'
+        and t_refused($q$select public.app_icloud_import_confirm('slot', t_id('trip', 'entityId'), false, null)$q$) = '22023'
+        and t_refused($q$select public.app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true)$q$) = '42883',
+  'I12 a Send or Don''t send without the change shown (a null p_seen, or the old 3-argument call) is refused');
+select t_ok(app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true, (t_outbox('slot', t_id('trip', 'entityId'))).requested_at) = 'not_needed',
+  'I12 an event without invitees needs no Send');
 reset role;
 set test.uid = '00000000-0000-0000-0000-000000000002';
 set role authenticated;
-select t_ok(app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true) = 'nothing'
+select t_ok(app_icloud_import_confirm('slot', t_id('trip', 'entityId'), true, now()) = 'nothing'
         and (select count(*) = 0 from public.app_icloud_import_marks()),
   'I12 another account confirms nothing of the owner''s and sees none of their marks');
 reset role;
@@ -1015,7 +1023,9 @@ select t_ok((select invitees_ok_at = requested_at and next_try_at <= now() and l
 update public.icloud_outbox set invitees_ok_at = null where entity_id = t_id('inv', 'entityId');
 set role authenticated;
 reset test.uid;
-select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false) = 'dropped', 'I19 Don''t send drops the restore');
+select t_ok(app_icloud_import_confirm('slot', t_id('inv', 'entityId'), false,
+              (select waiting_requested_at from public.app_icloud_import_marks() where entity_id = t_id('inv', 'entityId'))) = 'dropped',
+  'I19 Don''t send drops the restore');
 reset role;
 set test.uid = 'none';
 select t_ok((t_outbox('slot', t_id('inv', 'entityId'))).id is null
@@ -1060,7 +1070,7 @@ select t_ok((select confirm_needed and waiting_entity = 'slot' and waiting_id = 
                from public.app_icloud_import_marks() where entity = 'plan' and entity_id = t_id('book', 'planId'))
         and (t_outbox('plan', t_id('book', 'planId'))).id is null,
   'I20 a series'' mark names the day slot actually waiting, not the plan');
-select t_ok(app_icloud_import_confirm('plan', t_id('book', 'planId'), true) = 'nothing',
+select t_ok(app_icloud_import_confirm('plan', t_id('book', 'planId'), true, now()) = 'nothing',
   'I20 …(a Send for the plan itself finds nothing of the plan''s waiting)');
 update public.schedule_blocks set title = 'Book club (Jernbanetorget)' where id = t_id('book', 'planId');
 select t_ok((select waiting_entity = 'slot' and waiting_id = t_id('book', 'daySlot')

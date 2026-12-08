@@ -115,7 +115,7 @@ addresses). The browser and the assistant never see an href, a UID, an ETag or a
 |---|---|---|
 | `apply_icloud_import(p_user, p_event, p_change jsonb, p_etag) → jsonb` | service role only | One change read from iCloud (shapes in §2 and §3). Scoped to the account and its calendar. Rechecks every value (`icloud_import_fields`). Sets `app.icloud_readback`, so nothing is queued back. |
 | `app_icloud_import_marks()` | browser | One row per linked item — and per deleted one whose Undo (`restore`) waits to be put back: `entity text, entity_id uuid, task_id uuid, calendar_name text, calendar_color text, read_only boolean, calendar_id uuid, shared boolean, hidden boolean` (= calendar not picked, D8), `invitees integer`, `confirm_needed boolean`, `waiting_entity text` (`slot` \| `plan`), `waiting_id uuid`, `waiting_requested_at timestamptz`. No address. The three `waiting_*` name the queue row waiting for the Send when `confirm_needed` is true (else null): for a series that may be one of its day slots, not the plan; when several wait, the oldest (`requested_at`), and the next shows once it is answered. An Undo of an invited event waiting to be put back shows here too (`confirm_needed`, its `restore` row), so the item screen can ask at Undo time. |
-| `app_icloud_import_confirm(p_entity text 'slot'\|'plan', p_id uuid, p_send boolean, p_seen timestamptz default null) → text` | browser | D11, also for an Undo waiting to be put back. The caller passes the mark's `waiting_entity`, `waiting_id` and `waiting_requested_at` (as `p_seen`). When `p_seen` is given and is no longer the row's `requested_at` (a newer change merged in since it was shown), it answers `changed` and sets nothing: the UI shows the marks again and asks again. Otherwise it answers `confirmed` (`invitees_ok_at = requested_at`, `next_try_at = now()`: the next drain sends it), `dropped` (an edit is dropped and `refresh` is set, so the iPhone's version comes back on the next read; an Undo not sent leaves the item in the app only — the event row is `released`), `not_needed` or `nothing`. The 3-argument call (no `p_seen`) still works and answers for the change waiting now; drop the default once the item screen passes `p_seen`. |
+| `app_icloud_import_confirm(p_entity text 'slot'\|'plan', p_id uuid, p_send boolean, p_seen timestamptz) → text` | browser | D11, also for an Undo waiting to be put back. The caller passes the mark's `waiting_entity`, `waiting_id` and `waiting_requested_at` (as `p_seen`). `p_seen` is required: a null is refused with 22023 (guardian review, 08.12.2026 — no call answers for whatever waits now). When `p_seen` is no longer the row's `requested_at` (a newer change merged in since it was shown), it answers `changed` and sets nothing: the UI shows the marks again and asks again. Otherwise it answers `confirmed` (`invitees_ok_at = requested_at`, `next_try_at = now()`: the next drain sends it), `dropped` (an edit is dropped and `refresh` is set, so the iPhone's version comes back on the next read; an Undo not sent leaves the item in the app only — the event row is `released`), `not_needed` or `nothing`. |
 | `icloud_import_delete_room(p_user) → int` | service role | How many deletes the app may still send now: the least of 20 minus app deletes in the last hour and 60 minus app deletes since Oslo's midnight (guardian review, 07.12.2026). |
 | `icloud_import_release_held(p_user, p_send) → int` | service role | The app's held deletes. Send sets `held_released` (sent past the 20). Keep drops the rows and sets `refresh` (the items come back on the next read). |
 | `icloud_import_day_rules(p_user, p_today)` | browser and service role | D5. Scoped to `auth.uid()` when called from the browser. Also clears `last_ics` 30 days after a delete. Runs from `repeat_days_run` (hourly) and `app_repeat_days_today`. |
@@ -281,7 +281,7 @@ All of these are browser callers, so the function checks `auth.getUser` + `isApp
 | `importPick` | `{ calendarId, picked: boolean, category? }` | `{ calendar: ImportCalendar }`. Turning a calendar on asks for a fresh sign-in: `signedInAt` within `FRESH_SIGN_IN_MS`, else 400 with `FRESH_SIGN_IN_TEXT`'s wording for picking. Turning one off needs nothing (D8 only hides). P5 then calls the existing `drain` so the first import starts. |
 | `importCategory` | `{ calendarId, category }` | `{ calendar }`. For the items brought in from then on. An item already in the app keeps its category (D6). Refused for an area calendar (its category is the area's). |
 | `seriesAnswer` | `{ id: uuid, answer: 'accept' \| 'decline' \| 'ask' }` | `{ result: 'accepted' \| 'declined' \| 'asked' \| 'not_asked' \| 'not_picked' \| 'not_ours' \| 'gone' \| 'ignored', planId?, why? }`. `gone`: the object is not on the iPhone any more, and the series row is deleted (221 archives its notice). |
-| `heldRelease` | `{ calendarId: uuid \| null, send: boolean }` | `{ count }`. `send: true` asks for a fresh sign-in. Then: <ul><li>`calendarId` null: the app's own deletes, `icloud_import_release_held(user, send)`.</li><li>A calendar with `send`: re-read its changes from the kept token and apply the held removals.</li><li>A calendar with Keep: set each held removal's event to `released` (the item stays), move the token on, and clear `held_removals`.</li><li>In all cases, finish with `notify_icloud_held_settle(user, calendarId)`.</li></ul> |
+| `heldRelease` | `{ calendarId: uuid \| null, send: boolean }` | `{ count, deleted: uuid[] }`. `deleted` names the app rows this call deleted — each removed event's slot or plan and its task, only for a real delete (a past event `released` keeps its item); empty for Keep and for the app's own deletes. The held Delete's Undo takes back only these. `send: true` asks for a fresh sign-in. Then: <ul><li>`calendarId` null: the app's own deletes, `icloud_import_release_held(user, send)`.</li><li>A calendar with `send`: re-read its changes from the kept token and apply the held removals.</li><li>A calendar with Keep: set each held removal's event to `released` (the item stays), move the token on, and clear `held_removals`.</li><li>In all cases, finish with `notify_icloud_held_settle(user, calendarId)`.</li></ul> |
 
 ```ts
 interface ImportCalendar {
@@ -372,8 +372,9 @@ on the Settings page. Any new query keys go in `qk.icloud`.
   - A calendar's removals on the iPhone held at once: **Delete** (the items go from the app too) or **Keep**. Delete goes
     through the one delete flow (`confirmDelete`): "Delete N items in the app?", then "N deleted · Undo". The server
     deletes each item in its own save (`apply_icloud_import` `deleted`, audited), so the Undo is Activity's "Undo this
-    save" for those saves (`useHeldDelete.ts`): the items that left the calendar's marks between before and after the
-    call, the server's (`actor = 'service'`) DELETE rows of exactly those rows in the activity log
+    save" for those saves (`useHeldDelete.ts`): the rows `heldRelease` names in `deleted` (never a guess from the marks
+    before and after — a mark that left at the same moment for another reason isn't this delete's; guardian review,
+    08.12.2026), the server's (`actor = 'service'`) DELETE rows of exactly those rows in the activity log
     (`logsApi.fetchServerDeleteSaves`), then for each save the trial run and the run with that plan's fingerprint. A
     save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
     back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
@@ -411,7 +412,7 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
 - **Read-only** is any calendar the account can't write, a share or not; the line says "Read-only · change it on the iPhone"
   for a calendar that isn't shared.
 - **D11:** when `invitees > 0`, the save (and a delete, through `confirmDelete`) first asks "This event has N invitees.
-  iCloud will send them an update in your name. Send?" Yes → save, then `app_icloud_import_confirm(entity, id, true)`.
+  iCloud will send them an update in your name. Send?" Yes → save, then `app_icloud_import_confirm(entity, id, true, seen)`.
   No → nothing is saved. When the marks say `confirm_needed` (for example an Undo restore waiting — 220's marks and
   confirm read that deleted row too), the item shows a Send / Don't send line; Don't send on an Undo keeps the item in the
   app only.
@@ -460,7 +461,12 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
   say) with `p_seen` = its `waiting_requested_at`; it confirms as many rows as the question covered (1, or 2 with the
   earlier one; any after stays waiting with its line). `changed` is said ("It changed again elsewhere after you were
   asked · nothing sent yet.") and asked again; Don't send then leaves it waiting. The Waiting line confirms only the row it
-  showed. A failed marks read confirms nothing ("Not sent yet · the item shows it with Send").
+  showed, and a line drawn without a waiting row confirms nothing. A failed marks read confirms nothing ("Not sent yet ·
+  the item shows it with Send") and never asks from the cached copy (guardian review, 08.12.2026: the question's
+  earlier change and its row count would be stale): the item screen's close then saves without the question and leaves
+  the change to the Waiting line; its delete, a repeat's delete, a row's delete and a list change of an invited event —
+  or any row change while the marks were never read — are refused ("Couldn't check what waits · nothing changed · try
+  again").
 - **Read-only on the lists** (IT021): no Move to today (ToDoItem, Work's card and list), no Skip this day, a slot only
   Edit…, and Needs a decision says "Read-only · change it on the iPhone" instead of its answers; a delete from a row is
   refused with those words.

@@ -5032,9 +5032,11 @@ async function importHomeListing(c: Creds, home: string): Promise<{ listed: Impo
  * calendar-multiget, then — all calendars' changes collected first — moves and new objects before removals. More than
  * 20 linked removals from one calendar are held (none applied, the token kept) unless the owner answered: 'send'
  * applies them, 'keep' lets each item go and stay. The token moves only when everything in the answer was handled.
- * Answers the calendars whose token iCloud no longer knows (their first import starts again) and the removals handled.
+ * Answers the calendars whose token iCloud no longer knows (their first import starts again), the removals handled and
+ * the app rows exactly those removals deleted (each event's slot or plan and its task: heldRelease's Undo takes back
+ * only these — guardian review, 08.12.2026).
  */
-async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode: 'normal' | 'send' | 'keep'): Promise<{ restart: ImportCalendarRow[]; removals: number }> {
+async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode: 'normal' | 'send' | 'keep'): Promise<{ restart: ImportCalendarRow[]; removals: number; deleted: string[] }> {
   const restart: ImportCalendarRow[] = []
   const reports: { cal: ImportCalendarRow; changed: { url: string; etag: string | null }[]; removed: string[]; token: string | null; failed: boolean }[] = []
   for (const cal of cals) {
@@ -5053,7 +5055,7 @@ async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode
       await importCalendarProblem(run, cal, e)
     }
   }
-  if (!reports.length) return { restart, removals: 0 }
+  if (!reports.length) return { restart, removals: 0, deleted: [] }
 
   // Events the owner's Don't send or Keep asked to read again (refresh), with this run's changes.
   const { data: fresh, error: freshError } = await run.db.from('icloud_import_events').select('href, calendar_id')
@@ -5094,6 +5096,7 @@ async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode
     }
   }
   let removals = 0
+  const deleted: string[] = []
   for (const r of reports) {
     const linkedGone = r.removed.map(u => ctx.linked.get(u)).filter((row): row is ImportEventRow => !!row && row.calendar_id === r.cal.id && !ctx.movedIds.has(row.id))
     let held = false
@@ -5117,6 +5120,8 @@ async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode
         }
         const out = await importApply(run, row.id, { op: 'deleted' }, null)
         if (!out) { r.failed = true; continue }
+        // 'released' (a past event) keeps its item: only a real delete is named.
+        if (out.result === 'deleted') deleted.push(row.entity_id, ...(row.task_id ? [row.task_id] : []))
         removals++
         run.totals.applied++
       }
@@ -5139,7 +5144,7 @@ async function importIncremental(run: ImportRun, cals: ImportCalendarRow[], mode
       await run.db.rpc('notify_icloud_held_settle', { p_user: run.userId, p_calendar: r.cal.id })
     }
   }
-  return { restart, removals }
+  return { restart, removals, deleted }
 }
 
 /** A calendar's read failed (not the sign-in, not iCloud's rate limit): said on its row, the others go on. */
@@ -5718,9 +5723,10 @@ async function withImportLease<T>(db: Db, userId: string, fn: () => Promise<T>):
 
 /** heldRelease (§5): the app's held deletes (Send lets them go past the hour's 20, Keep drops them and the items come
  *  back), or one calendar's held iPhone removals (Send applies them, Keep lets each item go and stay); the notice is
- *  settled either way. */
-async function importHeldRelease(db: Db, c: Creds, userId: string, home: string, calendarId: string | null, send: boolean): Promise<{ count: number }> {
+ *  settled either way. `deleted`: the app rows this call deleted (a calendar's Send only), for its Undo. */
+async function importHeldRelease(db: Db, c: Creds, userId: string, home: string, calendarId: string | null, send: boolean): Promise<{ count: number; deleted: string[] }> {
   let count = 0
+  let deleted: string[] = []
   if (calendarId === null) {
     const { data, error } = await db.rpc('icloud_import_release_held', { p_user: userId, p_send: send })
     if (error) throw new ICloudError('store', 'The held deletes could not be changed — try again')
@@ -5736,15 +5742,16 @@ async function importHeldRelease(db: Db, c: Creds, userId: string, home: string,
           deadline: Date.now() + IMPORT_BUDGET_MS, stopped: false, totals: { calendars: 1, applied: 0, skipped: 0, failed: 0, held: 0, problem: null }, seen: new Set() }
         const r = await importIncremental(run, [cal], send ? 'send' : 'keep')
         if (run.totals.failed || run.stopped) throw new ImportRefusal('Not all of them could be handled now — try again in a minute')
-        return r.removals
+        return r
       })
       if ('busy' in leased) throw new ImportRefusal('Apple Calendar is syncing right now — try again in a minute')
-      count = leased.value
+      count = leased.value.removals
+      deleted = leased.value.deleted
     }
   }
   const { error } = await db.rpc('notify_icloud_held_settle', { p_user: userId, p_calendar: calendarId })
   if (error) console.error(`icloud-calendar heldRelease: the notice was not settled (${error.code ?? 'error'})`)
-  return { count }
+  return { count, deleted }
 }
 
 type DrainCounts = Record<DrainResult | 'failed', number>

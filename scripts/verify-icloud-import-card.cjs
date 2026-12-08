@@ -114,6 +114,14 @@ try { R.parseSeriesAnswer({ result: 'deleted_everything' }) } catch { threw = tr
 eq(threw, true, 'an unknown answer is an error, never a success')
 eq(R.parseSeriesAnswer({ result: 'accepted', planId: S.toUpperCase(), why: 'x' }).planId, S, 'planId checked as a uuid')
 eq([R.heldMessage(2, true, true), R.heldMessage(1, false, false)], ['2 deletes sent to the iPhone', '1 removal kept · the items stay'], 'held: Release and Keep say what happened')
+{
+  const A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000000000002'
+  eq(R.parseHeldAnswer({ count: 2, deleted: [A.toUpperCase(), B, 'x', 7, null, A] }), { count: 2, deleted: [A, B] }, 'heldRelease: the deleted rows, ids only (checked where they enter)')
+  eq(R.parseHeldAnswer({ count: 0 }), { count: 0, deleted: [] }, '…none named: nothing for the Undo')
+  let threw = false
+  try { R.parseHeldAnswer({ deleted: [A] }) } catch { threw = true }
+  eq(threw, true, '…an answer without its count is refused')
+}
 
 console.log('\n== The marks (for P6) ==')
 const marks = R.parseImportMarks([
@@ -158,7 +166,9 @@ ok(/tip="Delete: these items go from the app too · Undo puts them back">Delete<
 ok(/await confirmDelete\(\{/.test(card) && /remove: \(\) => \{[^}]*heldDelete\.mutateAsync\(\{ calendarId \}\)/.test(card) && /restore: r => undoHeld\.mutateAsync\(r\.saves\)/.test(card),
   'a calendar\'s held Delete goes through the one delete flow, with Undo ("N deleted · Undo")')
 const heldDel = read(`${dir}/useHeldDelete.ts`)
-ok(/fetchServerDeleteSaves\(\['tasks', 'time_blocks', 'schedule_blocks'\], rows, since\)/.test(heldDel) && /fetchUndoPlan\(tx, UNDO_OVERRIDES\)/.test(heldDel)
+ok(/const \{ count, deleted \} = await releaseHeld\(\{ calendarId, send: true \}\)/.test(heldDel) && !/fetchImportMarks/.test(heldDel),
+  'a held Delete\'s Undo takes the rows heldRelease says it deleted — never a guess from the marks before and after')
+ok(/fetchServerDeleteSaves\(\['tasks', 'time_blocks', 'schedule_blocks'\], deleted, since\)/.test(heldDel) && /fetchUndoPlan\(tx, UNDO_OVERRIDES\)/.test(heldDel)
   && /applyUndo\(tx, plan\.confirm, UNDO_OVERRIDES\)/.test(heldDel) && /plan\.conflicts\.length > 0\) continue/.test(heldDel),
   'its Undo is Activity\'s "Undo this save" for the server\'s deletes of exactly those rows, trial run first, never over a later change')
 ok(/\.eq\('operation', 'DELETE'\)\.eq\('actor', 'service'\)/.test(read('src/features/developer/api/logsApi.ts')), '…read from the activity log: the server\'s deletes only')

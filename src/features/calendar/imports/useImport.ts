@@ -4,7 +4,7 @@ import { qk, STALE } from '../../../shared/query'
 import { CATEGORY_LABELS } from '../../../shared/components/plan-modal/planModal.config'
 import { drainICloudNow } from '../areas/appleAreas'
 import { fetchImportList, pickImportCalendar, releaseHeld, setImportCategory } from './importApi'
-import { heldMessage, pickMessage, type ImportCalendar, type ImportList } from './importCardRules'
+import { heldMessage, pickMessage, type HeldAnswer, type ImportCalendar, type ImportList } from './importCardRules'
 
 // iPhone calendars in the app, P5: the Settings card's reads and actions (docs/features/icloud-import.md §5, §7).
 
@@ -60,7 +60,7 @@ export function useHeldRelease() {
   return useMutationWithFeedback({
     action: 'icloud_import_held',
     mutationFn: releaseHeld,
-    successMessage: (n: number, v) => heldMessage(n, v.send, v.calendarId === null),
+    successMessage: (r: HeldAnswer, v) => heldMessage(r.count, v.send, v.calendarId === null),
     onSuccess: () => refreshImported(qc),
     invalidates: [qk.icloud.all],
   })
