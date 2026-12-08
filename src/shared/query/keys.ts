@@ -77,6 +77,10 @@ export const qk = {
     byTask: (taskId: string) => ['schedule', 'by-task', taskId] as const,
     /** The one-off block a day of a weekly plan became (migration 142). */
     occurrence: (templateId: string, date: string) => ['schedule', 'occurrence', templateId, date] as const,
+    /** iPhone events over several days that started before a day and cover it (220, D9). */
+    spans: (date: string) => ['schedule', 'spans', date] as const,
+    /** The last day of each span still on from a day (220, D9): its task isn't overdue while it lasts. */
+    openSpans: (today: string) => ['schedule', 'open-spans', today] as const,
   },
 
   // Food: the diary (food_log_entries) is read under two roots today.
@@ -425,6 +429,10 @@ export const qk = {
     itemSend: (entity: string, id: string, version: string) => ['icloud', 'item-send', entity, id, version] as const,
     /** The invite test's event as iCloud had it at the last action (only ever set by an action's answer, never fetched). */
     inviteTest: () => ['icloud', 'invite-test'] as const,
+    /** iPhone calendars in the app (P5): the picker's calendars, the repeats seen and the held deletes. */
+    importList: () => ['icloud', 'import-list'] as const,
+    /** Which items are iPhone events (app_icloud_import_marks, 220): for the item screen and the lists. */
+    importMarks: () => ['icloud', 'import-marks'] as const,
   },
   // Settings → Calendar: the app's calendars per area (calendar_prefs, 172).
   calendarPrefs: ['calendar-prefs'] as const,

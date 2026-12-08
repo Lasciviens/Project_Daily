@@ -115,6 +115,9 @@ export interface TimeBlock extends ItemCalendarColumns {
   time_zone?:       string | null
   /** Where the slot happens (186): {name, locality?, lat?, lon?, id?} as stored — read through items/itemPlace.placeOfRow. */
   place?:           unknown
+  /** An iPhone event over several days (220, D9): an all-day one's last day, or a timed one's past 24 hours (kept from
+   *  its length by the database). Null/missing: one day. Read through itemRules.spanLastDay / spanDay. */
+  end_date?:        string | null
   /** The area whose Apple Calendar holds its event (173); null = none there. Read-only here (no assistant write names it). */
   icloud_area?:     string | null
   /** Its linked task's status — only on the training-range read

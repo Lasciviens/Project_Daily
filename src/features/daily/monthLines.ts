@@ -11,6 +11,7 @@ import { amountWords } from '../shop/components/shopFormat'
 import { DAY_MARK_LABEL, type DayMark } from '../training/components/calendar/monthGridModel'
 import { carriedToToday, isOpenTask, isTrainingTask } from '../todo/taskRules'
 import type { Task } from '../todo/types'
+import { spanDay, spanLaterDays, spanLastDay } from '../items/itemRules'
 
 /** The kinds, in the order their lines stand in every day. */
 export const MONTH_KINDS = ['tasks', 'training', 'plans', 'media', 'money'] as const
@@ -81,12 +82,17 @@ export interface CalendarSlot<T extends CalendarTask = CalendarTask> {
   date:       string
   start_time: string | null
   task?:      T | null
+  /** 220 (D9): an iPhone event over several days — its length and last day (fetchTimeBlocksRange). */
+  duration_minutes?: number
+  end_date?:  string | null
 }
 
 /** A task with a time on a day, and that time (HH:MM:SS) — what Personal → Month's Upcoming list shows beside it. */
 export interface TimedEntry<T extends CalendarTask = CalendarTask> {
   task: T
   time: string
+  /** A later day of an iPhone event over several days (220, D9): which day it is ("Day 2 of 3") — it runs from 00:00. */
+  span?: { n: number; of: number }
 }
 
 /**
@@ -99,14 +105,23 @@ export interface TimedEntry<T extends CalendarTask = CalendarTask> {
  */
 export function timedEntriesByDay<T extends CalendarTask>(tasks: readonly T[], slots: readonly CalendarSlot<T>[], timedPlans: ReadonlyMap<string, string>): Map<string, TimedEntry<T>[]> {
   const out = new Map<string, TimedEntry<T>[]>()
-  const add = (day: string, task: T, time: string) => {
+  const add = (day: string, task: T, time: string, span?: { n: number; of: number }) => {
     const list = out.get(day) ?? []
     const i = list.findIndex(x => x.task.id === task.id)
-    if (i < 0) out.set(day, [...list, { task, time }])
+    if (i < 0) out.set(day, [...list, span ? { task, time, span } : { task, time }])
     else if (time < list[i].time) out.set(day, list.map((x, j) => (j === i ? { task: x.task, time } : x)))
   }
   const byId = new Map(tasks.map(t => [t.id, t]))
-  for (const s of slots) if (s.start_time && s.task) add(s.date, byId.get(s.task.id) ?? s.task, s.start_time)
+  for (const s of slots) {
+    if (!s.start_time || !s.task) continue
+    const task = byId.get(s.task.id) ?? s.task
+    add(s.date, task, s.start_time)
+    // A timed iPhone event over several days (D9) counts on each day it covers (an all-day one has no time: none).
+    if (s.end_date && s.duration_minutes) {
+      const row = { date: s.date, start_time: s.start_time, duration_minutes: s.duration_minutes, end_date: s.end_date }
+      for (const d of spanLaterDays(row, '9999-12-31')) add(d, task, '00:00:00', spanDay(row, d) ?? undefined)
+    }
+  }
   for (const t of tasks) {
     if (!t.due_date) continue
     const planStart = t.schedule_block_id && t.occurrence_date === t.due_date ? timedPlans.get(t.schedule_block_id) : undefined
@@ -132,12 +147,15 @@ export function upcomingTimed<T extends CalendarTask>(byDay: ReadonlyMap<string,
  * missed), done, missed (156) and cancelled. A closed task counts on its timed day whatever day it was closed on —
  * the calendar shows the plan's day (owner-critic, 07.12.2026: one rule for done, missed and cancelled).
  */
-export function calendarTaskCounts(list: readonly CalendarTask[], day: string, today: string): { open: number; done: number; missed: number; cancelled: number } {
+export function calendarTaskCounts(
+  list: readonly CalendarTask[], day: string, today: string, lastDayOf?: (taskId: string) => string | null,
+): { open: number; done: number; missed: number; cancelled: number } {
   const c = { open: 0, done: 0, missed: 0, cancelled: 0 }
   for (const t of list) {
     if (isOpenTask(t)) {
       if (t.schedule_block_id && t.occurrence_date) { if (day < today) c.missed++; else c.open++ }
-      else if (!carriedToToday(t, day, today)) c.open++
+      // A span still on (D9) is open on each day it covers, never carried to today.
+      else if (!carriedToToday(t, day, today, lastDayOf?.(t.id))) c.open++
     } else if (t.status === 'done') c.done++
     else if (t.closed_reason === 'missed') c.missed++
     else c.cancelled++
@@ -283,4 +301,13 @@ export function hiddenOf(raw: string | null): MonthKind[] {
 export function toggleHidden(hidden: readonly MonthKind[], kind: MonthKind): MonthKind[] {
   const next = hidden.includes(kind) ? hidden.filter(k => k !== kind) : [...hidden, kind]
   return MONTH_KINDS.filter(k => next.includes(k))
+}
+
+/** Each span's last day by its task, from the range's slots (220, D9) — calendarTaskCounts' `lastDayOf`. */
+export function spanLastDays(slots: readonly CalendarSlot[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const s of slots) {
+    if (s.end_date && s.task) out.set(s.task.id, spanLastDay({ date: s.date, start_time: s.start_time, duration_minutes: s.duration_minutes ?? 0, end_date: s.end_date }))
+  }
+  return out
 }

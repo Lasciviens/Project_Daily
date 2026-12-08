@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { format } from 'date-fns'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import {
   AlertTriangle, Briefcase, CalendarArrowUp, Check, Clock3, CornerDownRight, MoreHorizontal, Pencil, Repeat,
@@ -25,6 +26,9 @@ import { hourLabel, repeatDayOffers, repeatDayRequest, rowTimeZone, untilLabel, 
 import { zoneTag } from '../../../shared/utils/timeZone'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { workLogOf } from '../../items/workLog'
+import { ImportBadge } from '../../calendar/imports/ImportMark'
+import { useImportMarks, useImportSend } from '../../calendar/imports/useImportMarks'
+import { importMarkOf, spanText } from '../../items/itemRules'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The rows of Daily's one day list (DayAgenda). A task row is the shared
@@ -203,6 +207,15 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const act = (action: RepeatDayAction) => {
     void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {})
   }
+  // An accepted iPhone repeat (220): a skipped day leaves the series on the iPhone too (an EXDATE) — never on a
+  // read-only calendar (IT021), and on an invited one only after D11's Send (useImportSend).
+  const importSend = useImportSend()
+  const skip = () => {
+    void importSend.run({ scheduleBlockId: r.scheduleBlockId, taskId: row.task?.id }, {
+      title: `Skip “${row.title}” on ${formatDate(r.date)}?`,
+      change: () => repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action: 'skip' }),
+    })
+  }
   // A day already acted on is its own task + slot (142): the sheet opens it
   // and offers This day / All days; a day nobody acted on opens the plan on that day.
   const open = () => (r.acted && row.task
@@ -210,28 +223,29 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     : modal.open(repeatDayRequest(r.scheduleBlockId, r.date)))
   // A Work repeat's day (222): its log is the day's own (This day), never the rule's.
   const workDay = row.item?.template?.category === 'work'
+  const mark = importMarkOf(useImportMarks(), { scheduleBlockId: r.scheduleBlockId, taskId: row.task?.id })
   const openDay = () => (r.acted && row.task
     ? modal.open({ kind: 'task', id: row.task.id })
     : modal.open({ ...repeatDayRequest(r.scheduleBlockId, r.date), startScope: 'day' }))
 
   // A skipped day has no tick (only Undo skip in ⋯); a missed one keeps its late tick and Skip this day.
   const offers = repeatDayOffers(row.state)
-  const entries: MenuEntry[] = [
+  const entries: MenuEntry[] = ([
     offers.menu === 'undo-skip'
       ? { key: 'undo', label: 'Undo skip', icon: <Undo2 />, onSelect: () => act('undo') }
       : offers.menu === 'not-done'
         ? { key: 'undo', label: 'Not done', icon: <Undo2 />, onSelect: () => act('undo') }
-        : { key: 'skip', label: 'Skip this day', icon: <SkipForward />, onSelect: () => act('skip') },
+        : mark?.readOnly ? null : { key: 'skip', label: 'Skip this day', icon: <SkipForward />, onSelect: skip },
     ...(workDay ? [{ key: 'work-log', label: 'Work log…', icon: <Briefcase />, onSelect: openDay }] : []),
     { key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open },
-  ]
+  ] as (MenuEntry | null)[]).filter((e): e is MenuEntry => !!e)
   return (
     <RowShell
       lead={offers.tick || pending
         ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} label={done ? 'Mark as not done' : 'Mark this day done'} />
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
-      icons={<><RepeatMark rule={row.item?.template} day={r.date} />{active && <NowWord />}</>}
+      icons={<><RepeatMark rule={row.item?.template} day={r.date} />{mark && <ImportBadge mark={mark} />}{active && <NowWord />}</>}
       pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) ? <>
         {skipped ? <TonePill tone="neutral">Skipped</TonePill>
           : row.state === 'missed' && !done ? <TonePill tone="danger">Missed</TonePill> : null}
@@ -327,12 +341,20 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
   const i = row.item!
   const date = i.block?.date ?? i.planDate
   const open = () => modal.open({ kind: 'time-block', id: i.canonicalId })
-  const entries: MenuEntry[] = [
+  // An iPhone event's slot (220): a read-only calendar's can't move or go (IT021) — only Edit…; an invited one's
+  // move asks D11's question first (useImportSend).
+  const importSend = useImportSend()
+  const refs = { blockId: i.canonicalId, taskId: i.taskId }
+  const readOnly = importSend.markOf(refs)?.readOnly === true
+  const move = (title: string, patch: { start_time?: string; date?: string }) => {
+    void importSend.run(refs, { title, change: () => update.mutateAsync({ id: i.canonicalId, patch }) })
+  }
+  const entries: MenuEntry[] = readOnly ? [{ key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open }] : [
     ...(row.startHour !== null ? [{
       key: 'later', label: '30 minutes later', icon: <Timer />,
-      onSelect: () => update.mutate({ id: i.canonicalId, patch: { start_time: `${hourLabel(Math.min(23.5, row.startHour! + 0.5))}:00` } }),
+      onSelect: () => move(`Move “${row.title}” 30 minutes later?`, { start_time: `${hourLabel(Math.min(23.5, row.startHour! + 0.5))}:00` }),
     }] : []),
-    { key: 'tomorrow', label: 'Move to the next day', icon: <CalendarArrowUp />, onSelect: () => update.mutate({ id: i.canonicalId, patch: { date: addDaysIso(date, 1) } }) },
+    { key: 'tomorrow', label: 'Move to the next day', icon: <CalendarArrowUp />, onSelect: () => move(`Move “${row.title}” to the next day?`, { date: addDaysIso(date, 1) }) },
     { key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open },
     {
       key: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, disabled: remove.busy,
@@ -367,11 +389,19 @@ export function LinkedTaskRow({ row }: { row: DayRow }) {
 
 /** The part after midnight of yesterday's slot, plan or event: it opens the same thing. */
 export function ContinuationRow({ row, onOpen, past }: { row: DayRow; onOpen: () => void; past: boolean }) {
+  const i = row.item
+  const mark = importMarkOf(useImportMarks(), {
+    blockId: i?.kind === 'block' ? i.canonicalId : null, taskId: i?.taskId, scheduleBlockId: i?.kind === 'recurring' ? i.canonicalId : null,
+  })
   return (
     <RowShell
-      lead={<Mark label="Continued from yesterday"><CornerDownRight /></Mark>}
+      lead={<Mark label={row.span ? 'Continued' : 'Continued from yesterday'}><CornerDownRight /></Mark>}
       title={row.title}
-      icons={row.repeat || row.item?.kind === 'recurring' ? <Repeat className="text-fg-muted" aria-label="Repeats" /> : undefined}
+      icons={row.repeat || i?.kind === 'recurring' || mark ? <>
+        {(row.repeat || i?.kind === 'recurring') && <Repeat className="text-fg-muted" aria-label="Repeats" />}
+        {mark && <ImportBadge mark={mark} />}
+      </> : undefined}
+      pills={row.span ? <TonePill tone="neutral">{spanText(row.span)}</TonePill> : undefined}
       onOpen={onOpen}
       dim={past || row.state === 'done' || row.state === 'skipped'}
     />

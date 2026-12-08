@@ -16,7 +16,8 @@ import { todayStr } from '../../utils/dateUtils'
 import { formatDurationMinutes } from '../../utils/formatDuration'
 import { buildDaySchedule } from '../../../features/daily/daySchedule'
 import { addDaysIso } from '../../../features/daily/recurrence'
-import { useScheduleBlocks, useTimeBlocks } from '../../../features/daily/hooks/useSchedule'
+import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../../../features/daily/hooks/useSchedule'
+import { useHiddenImport } from '../../../features/calendar/imports/useImportMarks'
 import { displayDate } from './planModal.config'
 import {
   DAY_MINUTES, dragTimes, endOf, nudgeTimes, overlapsOf, spanLanes, timeOfMinutes, timelineCentre,
@@ -49,18 +50,26 @@ function useDaySpans(day: string, own: { blockId?: string | null; scheduleBlockI
   const blocks = useTimeBlocks(day)
   const prevBlocks = useTimeBlocks(addDaysIso(day, -1))
   const templates = useScheduleBlocks()
+  // iPhone events over several days that started before the day and cover it (220, D9): a read that only adds rows.
+  const longer = useSpanBlocks(day)
+  // D8: an unticked iPhone calendar's items aren't among the day's other things (the view only, as the Day plan).
+  const hidden = useHiddenImport()
   const answered = blocks.isSuccess && templates.isSuccess
   const spans = useMemo<DaySpan[]>(() => {
     if (!blocks.data || !templates.data) return []
     const items = buildDaySchedule({
-      date: day, blocks: blocks.data, prevBlocks: prevBlocks.data ?? [], templates: templates.data,
+      date: day, blocks: blocks.data, prevBlocks: prevBlocks.data ?? [], templates: templates.data, spans: longer.data ?? [],
     })
     return items
       .filter(i => i.startHour >= 0)
+      .filter(i => !hidden({
+        taskId: i.taskId, blockId: i.kind === 'block' ? i.canonicalId : null,
+        scheduleBlockId: i.kind === 'recurring' ? i.canonicalId : i.block?.schedule_block_id ?? null,
+      }))
       .filter(i => i.canonicalId !== own.blockId && i.canonicalId !== own.scheduleBlockId
         && !(own.scheduleBlockId && i.block?.schedule_block_id === own.scheduleBlockId))
       .map(i => ({ id: i.id, title: i.title, start: Math.round(i.startHour * 60), end: Math.max(Math.round(i.endHour * 60), Math.round(i.startHour * 60) + 10) }))
-  }, [day, blocks.data, prevBlocks.data, templates.data, own.blockId, own.scheduleBlockId])
+  }, [day, blocks.data, prevBlocks.data, templates.data, longer.data, hidden, own.blockId, own.scheduleBlockId])
   return { spans, answered }
 }
 
@@ -250,7 +259,9 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
                 <span aria-hidden onPointerDown={e => startDrag(e, 'start')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={cx(gripCls, narrow ? '-left-[14px] after:bg-accent-500' : 'left-0 after:bg-on-accent/75')} />
               )}
-              {width >= 86 && <span className="pointer-events-none block overflow-hidden whitespace-nowrap">{timeOfMinutes(start)}–{timeOfMinutes(end)}</span>}
+              {/* The times only where they fit whole ("18:00–19:30" in 12px semibold and the grips' 12px each side): at
+                  86px a 1 h 30 m bar cut them to "18:00–19:3". */}
+              {width >= 100 && <span className="pointer-events-none block overflow-hidden whitespace-nowrap">{timeOfMinutes(start)}–{timeOfMinutes(end)}</span>}
               {!locked && !crosses && (
                 <span aria-hidden onPointerDown={e => startDrag(e, 'end')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={cx(gripCls, narrow ? '-right-[14px] after:bg-accent-500' : 'right-0 after:bg-on-accent/75')} />

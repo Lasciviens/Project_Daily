@@ -40,6 +40,8 @@ export interface DeleteQuestion {
   ask?: boolean
   done: string | ((snapshot: DeletedRows) => string)
   restored?: string
+  /** Runs once Undo put the rows back (an iPhone event with invitees asks for its Send then — 220, D11). */
+  afterUndo?: () => Promise<void> | void
 }
 
 /**
@@ -97,6 +99,7 @@ export function useRowsDelete(o: RowsDeleteOptions) {
       canUndo: snapshot => !snapshot?.too_big,
       done: snapshot => (typeof q.done === 'function' ? q.done(snapshot as DeletedRows) : q.done),
       restored: q.restored,
+      afterUndo: q.afterUndo,
     })
   }
 

@@ -8,7 +8,8 @@
 
 Step 1 of that plan (approved by the owner) is migration `217`: every push is a notification row first, read = archived,
 and the center below. Steps 2–4 (TV and film alerts, a bookmark) are migration `218`: five new kinds in the same
-registry (`docs/features/media-alerts.md`).
+registry (`docs/features/media-alerts.md`). The iPhone calendar import (07.12.2026) adds three more in migration `221`:
+a new repeating iPhone event asks for Accept or Decline, held deletes, and what the import let go (below).
 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
@@ -53,7 +54,22 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button.
   - **Read all** (with "N archived · Undo") — of the type the filter shows, or all; on the Archive tab it keeps its place
     but is hidden.
-  - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, AI, Films & TV, Supplements, Shop, Wishes, Summaries.
+  - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, Calendar, AI, Films & TV, Supplements, Shop, Wishes, Summaries.
+  - **A new repeating iPhone event asks on its row** (221; owner, 07.12.2026: "If app detects a new repeating thing it
+    should ask me first. comes to notifications. I accept or decline."): an unread `icloud_series_new` row about one
+    series has **Accept** and **Decline** on a line of their own under its text (tooltips "Accept · bring this
+    repeating event into the app" / "Decline · never ask about it again"). A repeat the app can't follow yet ("The app
+    can’t follow this repeat yet") offers only Decline. Both go through the one hook `useSeriesAnswer`
+    (`src/features/calendar/imports/`), which the series sheet and Settings use too; the server archives the notice (as
+    acted on) once the series is answered, wherever it was answered. Tapping the row opens the series sheet
+    (`/settings?tab=subscriptions&series=<uuid>`). iOS Web Push has no action buttons, so a push opens the sheet.
+    A calendar's grouped notice (its first import, or past 10 series a day: "8 repeating events on Home wait for your
+    answer · Accept or decline each one") has **Answer here** under its text: it reads that calendar's waiting series
+    (the Settings card's `importList`, only when opened — it reads the iCloud home) and lists at most 10, each with the
+    same Accept / Decline; an answered one leaves the list at once; the rest are "+N more in Subscriptions"
+    (owner-critic #4, 07.12.2026). Each listed repeat is one line at every width (design pass, 08.12.2026): its name and
+    repeat on the left, lined up with the notice's title, and Accept · Decline as words without icons on the right, so
+    Decline sits in one column (a repeat the app can't follow has Decline alone, in the same place).
   - Empty states ("You’re all caught up"; "No … notifications in the archive"); **More** for older ones (8 at a time in
     the drop-down, 30 on the page, which also loads more as its end scrolls into view; pages follow `created_at` and the
     id together, so notices made in the same instant are never skipped).
@@ -128,6 +144,9 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | the title's popup |
 | `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | the title's popup |
 | `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | the title's popup |
+| `icloud_series_new` | 221: a trigger on the import's `icloud_import_series` — a new repeating event in a picked iPhone calendar, waiting (`asked`, or `unsupported`: only Decline). One per series, "New repeating event: Gym · Every week on Mon" (the rule in words, built in SQL from the stored app rule, never the raw RRULE); on a calendar's first import one for the calendar instead, "8 repeating events on Home wait for your answer" (the count read live); at most 10 series notices per Oslo day, then one such calendar notice per calendar and day. An answer archives it as acted on; once none of a calendar's repeats waits, the calendar's is archived too | Now | the series sheet (`/settings?tab=subscriptions&series=<uuid>`); a calendar's: Settings → Subscriptions |
+| `icloud_held` | 221: `notify_icloud_held(user, calendar, count)` from the import — more than 20 deletes at once held back: removals on the iPhone ("Held back: 34 events deleted from Home on the iPhone", linked to the calendar) or the app's deletes to Apple Calendar ("Held back: 21 deletes to Apple Calendar", per account, more than 20 in an hour). One unread per way; the answer on the Apple Calendar card — Send or Keep for the app's deletes, Delete (with Undo) or Keep for the iPhone's removals — or the hold ending archives it (`notify_icloud_held_settle`) | Now | Settings → Subscriptions (the Apple Calendar card) |
+| `icloud_import_changed` | 221: `notify_icloud_import_changed(user, change, calendar, series)` from the import — it let something go, by a fixed reason code (`calendar_gone` \| `rule_unsupported` \| `app_deletes`, kept in the dedupe key with the Oslo day; the words are the registry's): "Home is gone from your iPhone · Its items stay in the app, hidden" (linked to the calendar), "Repeat changed on the iPhone: Gym · The app can’t follow it · kept as it was" (linked to the accepted series), or "The app deleted iPhone events today · Said once a day · Activity lists each one" (linked to nothing; asked after every delete the app sends, so steady deletes are never silent — guardian review, 07.12.2026). One per thing and day | In app | Settings → Subscriptions |
 
 **Opening a media alert (218):** a row in the center and a push both open the title's popup through one opener,
 `useOpenNoticeTitle` (`hooks/useNoticeLanding.ts`). A push lands on `/media?tmdb=<id>&type=<movie|tv>`: the Media page's
@@ -143,8 +162,19 @@ saw the push, so it adds no daily badge, and every past one stays readable there
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 218);
-`verify-db-notification-center` and `verify-db-media-alerts` compare them and the kind lists.
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 221);
+`verify-db-notification-center`, `verify-db-media-alerts` and `verify-db-icloud-import-notices` compare them and the kind lists.
+
+**The iPhone calendar kinds (221)** read their names from the import's server-only tables (220: the browser has no right
+on them) through two SECURITY DEFINER readers, `icloud_import_notice_name` and `icloud_import_notice_extra`: a series'
+summary or a calendar's name (cut to 200), the rule in words (`icloud_import_rule_words`, a hand-mirrored copy of
+`importRuleInWords` in `icloudImportRules.ts` — `repeatSummary` (a yearly one as "Every 12 months on the 14th", as the app says its own repeats — never a DD.MM day), then "· 10 times" or
+"· until 31.12.2026": `verify-notifications` checks the TypeScript gives the words the database scenarios expect), how many of
+a calendar's repeats wait, and nothing else — never an href, a uid or an etag. They answer only for the caller's own rows
+(`auth.uid()`), or for a call with no user outside the browser's role (push-send's claim). The held count is in the dedupe
+key the producer builds (`icloud_held:in-34:<calendar>:<day>`, `icloud_held:out-21:account:<day>`). A deleted event is
+not a notice: every delete, either way, is in Activity (the audit log; owner, 07.12.2026: "if deleted we still
+have/should have the log so its fine").
 
 ## How it is stored (212, 217)
 
@@ -278,6 +308,13 @@ block (`<notification-text>`: titles, second lines, routes, the push and the mor
   TMDB's fixed host (`posterUrl`), never a URL from a row.
 - **push-send** lost its browser path (a signed-in browser could make the phone show any text with any link) and its
   free-text cron path; every caller is a timer or `claude` with `{ trigger }` only.
+- **The iPhone calendar notices (221):** the browser can't write the import's tables, call `notify_icloud_held` or its
+  settle, or reach the triggers, so it can't make, re-point or archive these notices; Accept and Decline go through the
+  `icloud-calendar` function (a strict uuid and an allow-listed word). A row's address carries only the series' uuid,
+  checked again in `noticeRoute`. A series' summary and a calendar's name are iCloud's text (invitation spam too):
+  cleaned when stored, cut, shown as text, and through `noticePlain` before a push. The readers name `p_user` in every
+  query and give another account nothing. At most 10 series notices a day, so a calendar full of invitations can't flood
+  the bell.
 - Ask AI has no tool that reaches these tables.
 
 ## Checks
@@ -294,6 +331,12 @@ parts (tabs, type filter, Read all, day groups, swipe with its button) and the d
 runs 217 twice and its scenarios (the shapes, each producer, the settle triggers, the feed's tabs and posters, the
 browser's rights, the archived follow notice). `verify-supplement-doses` runs the real push-send supplements path with
 its notices; `verify-claude-function` checks the report and rollback notices.
+
+`verify-notifications` also checks (221) the two iPhone calendar kinds' words, routes and push, the row's Accept and
+Decline through `useSeriesAnswer`, and that `importRuleInWords` gives the words SQL's mirror is checked against;
+`verify-db-icloud-import-notices` runs 221 twice on stand-ins of 220's two tables and its scenarios (the shapes, the first
+import's one notice, one per series and the cap of 10, an answer or a removal archives, the readers' scoping, push-send's
+claim, held deletes and their settle, the rule in words; PR check with `DEPLOY_TEST_DB_URL`).
 
 `verify-notifications` (the registry's words and routes, the row check, the key's end day, the producers — PlayStation's
 refusal point too —, push-send's path and the verbatim block, one list for the bell, the page and Shop) and

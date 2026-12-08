@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Verification — notifications (migrations 212, 217, docs/features/notifications.md), the app's side — every push is a
+/* Verification — notifications (migrations 212, 217, 218, 221, docs/features/notifications.md), the app's side — every push is a
  * notification row first (217: only push-send signs a Web Push, and only from rows): the registry's words
  * and addresses (notificationKinds.ts, copied verbatim into push-send), the check every row passes before it shows
  * (notificationsApi.noticeFromRow), the Claude key's end day (keyExpiry.ts, the same days verify-db-notifications
@@ -48,14 +48,15 @@ check('the second line: the thing\'s name, else what to do', [K.noticeDetail(f('
   ['Dune', 'Connect it again in Settings → Subscriptions', 'Ends 03.12.2026 · make a new key in the Anthropic Console'])
 const REPORT = '33333333-3333-4333-8333-333333333333'
 check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => [k.kind, K.noticeRoute({ kind: k.kind, due_on: '2026-12-02', link_id: REPORT })]),
-  [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
+  [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'],
+    ['icloud_series_new', '/settings?tab=subscriptions'], ['icloud_held', '/settings?tab=subscriptions'], ['icloud_import_changed', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
     ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
     ['season_announced', '/media'], ['season_premiere', '/media'], ['cinema_date', '/media'], ['title_trailer', '/media'], ['streaming_arrival', '/media'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
-check('noticeRoute reads only the kind, a day, the report\'s uuid and a title\'s TMDB id and type — each checked again: anything else falls back to the fixed page',
-  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'subject_tmdb' \| 'subject_media'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+check('noticeRoute reads only the kind, a day, the report\'s uuid, a title\'s TMDB id and type and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind' \| 'subject_tmdb' \| 'subject_media'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
     K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
   [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
@@ -283,6 +284,102 @@ check('the five kinds: Films & TV in Settings and the type filter, each with its
 check('push-send hands a claimed title notice\'s TMDB id and type to noticeRoute, checked',
   [/subject_tmdb: typeof r\.subject_tmdb === 'number' && Number\.isInteger\(r\.subject_tmdb\) && r\.subject_tmdb > 0 \? r\.subject_tmdb : null/.test(pushSend),
     /subject_media: r\.subject_media === 'movie' \|\| r\.subject_media === 'tv' \? r\.subject_media : null/.test(pushSend)], [true, true])
+
+console.log('iPhone calendars: the repeating events and held deletes (221)')
+const SERIES = '44444444-4444-4444-8444-444444444444'
+const sf = (extra = {}) => f('icloud_series_new', { link_kind: 'icloud_import_series', link_id: SERIES, subject: 'Gym', ...extra })
+const cf = (extra = {}) => f('icloud_series_new', { link_kind: 'icloud_import_calendar', link_id: SERIES, subject: 'Home', ...extra })
+check('a new repeating event says its name and its repeat in words; the push carries both and opens its sheet',
+  [K.noticeTitle(sf({ extra: 'Every week on Mon' }), today), K.noticeDetail(sf({ extra: 'Every week on Mon' })), K.noticeDetail(sf()),
+    K.noticeTitle(sf({ subject: null }), today), K.noticePush([sf({ extra: 'Every week on Mon', id: REPORT })], 'now', today)],
+  ['New repeating event: Gym', 'Every week on Mon', 'Accept or decline it', 'New repeating event: an iPhone event',
+    { title: '🔔 New repeating event: Gym', body: 'Every week on Mon', url: `#/settings?tab=subscriptions&series=${SERIES}&notice=${REPORT}`, tag: 'notifications' }])
+check('a calendar\'s waiting repeats: the live count in plain English, and where to answer them',
+  [K.noticeTitle(cf({ extra: '8' }), today), K.noticeTitle(cf({ extra: '1' }), today), K.noticeTitle(cf({ extra: '0' }), today), K.noticeTitle(cf({ extra: 'x' }), today),
+    K.noticeDetail(cf({ extra: '8' })), K.noticeRoute(cf())],
+  ['8 repeating events on Home wait for your answer', '1 repeating event on Home waits for your answer', 'No repeating events on Home wait any more',
+    'Repeating events on Home wait for your answer', 'Accept or decline each one', '/settings?tab=subscriptions'])
+check('held deletes: the count and the way they were going (from the iPhone: the calendar; from the app: none)',
+  [K.noticeTitle(f('icloud_held', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: '34' }), today), K.noticeTitle(f('icloud_held', { extra: '21' }), today),
+    K.noticeTitle(f('icloud_held', { extra: '1' }), today), K.noticeTitle(f('icloud_held', {}), today),
+    K.noticeDetail(f('icloud_held', { extra: '21' })), K.noticeDetail(f('icloud_held', { link_kind: 'icloud_import_calendar', extra: '34' })), K.noticeRoute(f('icloud_held', { link_id: SERIES }))],
+  ['Held back: 34 events deleted from Home on the iPhone', 'Held back: 21 deletes to Apple Calendar', 'Held back: 1 delete to Apple Calendar', 'Held back: many deletes to Apple Calendar',
+    'Send or Keep them in Subscriptions', 'Nothing was deleted in the app', '/settings?tab=subscriptions'])
+check('a series\' address carries only its checked uuid (lower case); anything else, or a calendar link, goes to Subscriptions',
+  [K.noticeRoute(sf({ link_id: SERIES.toUpperCase() })), K.noticeRoute(sf({ link_id: 'https://evil.example/x' })), K.noticeRoute(sf({ link_id: `${SERIES}&next=//evil.example` })),
+    K.noticeRoute({ kind: 'icloud_series_new', link_id: SERIES }), K.noticeRoute({ kind: 'icloud_series_new', link_kind: 'url', link_id: SERIES })],
+  [`/settings?tab=subscriptions&series=${SERIES}`, '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions'])
+check('the import let something go (221): words from the fixed reason code (the link kind when it is missing), In app by default',
+  [K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: 'calendar_gone' }), today),
+    K.noticeDetail(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', extra: 'calendar_gone' })),
+    K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_series', subject: 'Gym', extra: 'rule_unsupported' }), today),
+    K.noticeDetail(f('icloud_import_changed', { link_kind: 'icloud_import_series', extra: 'rule_unsupported' })),
+    K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: '<b>' }), today),
+    K.noticeRoute(f('icloud_import_changed', { link_kind: 'icloud_import_series', link_id: SERIES })),
+    K.NOTICE_KINDS.find(k => k.kind === 'icloud_import_changed')?.defaultChannel, /\bicloud_import_changed: <CalendarX2 \/>/.test(list)],
+  ['Home is gone from your iPhone', 'Its items stay in the app, hidden', 'Repeat changed on the iPhone: Gym', 'The app can’t follow it · kept as it was',
+    'Home is gone from your iPhone', '/settings?tab=subscriptions', 'in_app', true])
+check('the app deleted iPhone events today (221, guardian review 07.12.2026): unlinked, from its reason code or the missing link, once a day',
+  [K.noticeTitle(f('icloud_import_changed', { extra: 'app_deletes' }), today), K.noticeDetail(f('icloud_import_changed', { extra: 'app_deletes' })),
+    K.noticeTitle(f('icloud_import_changed', {}), today), K.noticeRoute(f('icloud_import_changed', {}))],
+  ['The app deleted iPhone events today', 'Said once a day · Activity lists each one', 'The app deleted iPhone events today', '/settings?tab=subscriptions'])
+check('a name from iCloud reaches a push cut to printable text (bidi, control and line breaks out)', K.noticePushSubject('Gym\u202E\n\u0007 2'), 'Gym 2')
+check('the two kinds: Now by default, in the Calendar group with their icons; the two link kinds show; an unknown one is left out',
+  [['icloud_series_new', 'icloud_held'].map(k => [K.NOTICE_KINDS.find(x => x.kind === k)?.defaultChannel, K.NOTICE_KINDS.find(x => x.kind === k)?.group]),
+    K.NOTICE_GROUPS.find(g => g.group === 'calendar')?.label, /\bicloud_series_new: <Repeat \/>/.test(list) && /\bicloud_held: <ShieldAlert \/>/.test(list),
+    A.noticeFromRow({ ...row, kind: 'icloud_series_new', link_kind: 'icloud_import_series', subject_tmdb: null })?.link_kind,
+    A.noticeFromRow({ ...row, kind: 'icloud_held', link_kind: 'icloud_import_calendar', subject_tmdb: null })?.link_kind,
+    A.noticeFromRow({ ...row, kind: 'icloud_held', link_kind: null, link_id: null, subject_tmdb: null })?.link_kind,
+    A.noticeFromRow({ ...row, kind: 'icloud_series_new', link_kind: 'icloud_import_href' })],
+  [[['push_now', 'calendar'], ['push_now', 'calendar']], 'Calendar', true, 'icloud_import_series', 'icloud_import_calendar', null, null])
+check('the row asks (owner, 07.12.2026: "comes to notifications. I accept or decline."): Accept and Decline on an unread series notice, through the one hook; Decline only when the app can\'t follow the repeat',
+  [/const asks = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_series' && !!n\.link_id && unread && !readOnly/.test(list),
+    /\{asks && <SeriesAnswerButtons seriesId=\{n\.link_id!\} canAccept=\{n\.extra !== NOTICE_SERIES_UNSUPPORTED\} \/>\}/.test(list),
+    /import \{ useSeriesAnswer \} from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(list), /const answer = useSeriesAnswer\(\)/.test(list),
+    /answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(list) && /answer\.mutate\(\{ id: seriesId, answer: 'decline' \}, done\)/.test(list),
+    /tip="Accept · bring this repeating event into the app"/.test(list), /tip="Decline · never ask about it again"/.test(list),
+    /useMutationWithFeedback\(/.test(read('src/features/calendar/imports/useSeriesAnswer.ts')), !/supabase/.test(list), K.NOTICE_SERIES_UNSUPPORTED],
+  [true, true, true, true, true, true, true, true, true, 'The app can’t follow this repeat yet'])
+check('a calendar\'s grouped notice (owner-critic #4) lists its waiting repeats when opened, each with the same Accept / Decline, at most 10, then the rest in Subscriptions',
+  [/const asksEach = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_calendar' && isNoticeUuid\(n\.link_id\) && n\.extra !== '0' && unread && !readOnly/.test(list),
+    /\{asksEach && <CalendarSeriesList calendarId=\{n\.link_id!\.toLowerCase\(\)\} onDone=\{onDone\} \/>\}/.test(list),
+    /const q = useImportList\(\{ enabled: open \}\)/.test(list), /seriesGroups\(q\.data\?\.series \?\? \[\]\)\.waiting\.filter\(s => s\.calendarId === calendarId/.test(list),
+    /const SERIES_SHOWN = 10\b/.test(list) && /\+\{more\} more in Subscriptions/.test(list),
+    /<SeriesAnswerButtons seriesId=\{s\.id\} canAccept=\{canAccept\(s\)\}/.test(list)],
+  [true, true, true, true, true, true])
+check('push-send hands a claimed notice\'s link kind to the words and the address',
+  /link_kind: typeof r\.link_kind === 'string' \? r\.link_kind : null/.test(pushSend), true)
+// The rule in words is SQL's (221's icloud_import_rule_words, a hand-mirrored copy of icloudImportRules.ts's
+// importRuleInWords: repeatSummary — a yearly one in months, as the app's own repeats — and the end): the database scenarios expect these words from it, so the
+// TypeScript must give the same ones. Before Part P2's module is in the tree, repeatSummary is checked on the cases it
+// covers alone.
+const R = require('../src/features/daily/recurrence.ts')
+const rulesPath = path.join(root, 'src/features/calendar/imports/icloudImportRules.ts')
+const IR = fs.existsSync(rulesPath) ? require(rulesPath) : null
+const rule = o => ({ repeat_kind: 'weekly', days_of_week: [], repeat_interval: null, repeat_unit: null, effective_from: '2026-12-07', repeat_until: null, repeat_count: null, ...o })
+const WORDS = [
+  [{ days_of_week: [1] }, 'Every week on Mon'], [{ days_of_week: [3, 1] }, 'Every week on Mon and Wed'], [{ days_of_week: [0, 1, 2, 3, 4, 5, 6] }, 'Every day'],
+  [{ days_of_week: [1, 2, 3, 4, 5] }, 'Every weekday'], [{ days_of_week: [0, 2, 5] }, 'Every week on Tue, Fri and Sun'],
+  [{ repeat_kind: 'interval', repeat_interval: 3, repeat_unit: 'day' }, 'Every 3 days'],
+  [{ days_of_week: [2, 4], repeat_kind: 'interval', repeat_interval: 2, repeat_unit: 'week' }, 'Every 2 weeks on Tue and Thu'],
+  [{ repeat_kind: 'interval', repeat_interval: 1, repeat_unit: 'month', effective_from: '2026-12-14' }, 'Every month on the 14th'],
+  [{ repeat_kind: 'monthly', effective_from: '2026-12-22' }, 'Every month on the 22nd'],
+  [{ days_of_week: [2], repeat_kind: 'monthly', effective_from: '2026-12-13' }, 'Every month, the Tuesday nearest the 13th'],
+  [{ repeat_kind: 'monthly', effective_from: '2026-12-31' }, 'Every month on the 31st (or the last day)'],
+  [{ repeat_kind: 'monthly', effective_from: null }, 'Every month on the start date'],
+  [{ repeat_kind: 'interval', repeat_interval: 2, repeat_unit: 'week' }, 'Every 2 weeks, no day picked'],
+]
+const WORDS_P2 = [
+  [{ repeat_kind: 'interval', repeat_interval: 12, repeat_unit: 'month', effective_from: '2026-03-01' }, 'Every 12 months on the 1st'],
+  [{ repeat_kind: 'interval', repeat_interval: 24, repeat_unit: 'month', effective_from: '2026-03-14' }, 'Every 24 months on the 14th'],
+  [{ days_of_week: [1], repeat_count: 10 }, 'Every week on Mon · 10 times'], [{ days_of_week: [1], repeat_count: 1 }, 'Every week on Mon · 1 time'],
+  [{ repeat_kind: 'interval', repeat_interval: 3, repeat_unit: 'day', repeat_until: '2026-12-31' }, 'Every 3 days · until 31.12.2026'],
+]
+check(`${IR ? 'importRuleInWords' : 'repeatSummary (P2\'s importRuleInWords not in the tree yet)'} gives the words 221's icloud_import_rule_words is checked against (scripts/db-tests/icloud-import-notices)`,
+  (IR ? [...WORDS, ...WORDS_P2].map(([o]) => IR.importRuleInWords(rule(o))) : WORDS.map(([o]) => R.repeatSummary(rule(o)))),
+  (IR ? [...WORDS, ...WORDS_P2] : WORDS).map(([, w]) => w))
+const scen = read('scripts/db-tests/icloud-import-notices/scenarios.sql')
+check('…and the scenarios expect exactly those words from SQL', [...WORDS, ...WORDS_P2].every(([, w]) => scen.includes(`'${w}'`)), true)
 
 console.log('the day groups')
 const D = require('../src/features/notifications/noticeDays.ts')

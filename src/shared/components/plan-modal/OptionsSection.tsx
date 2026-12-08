@@ -9,12 +9,14 @@
 
 import type { ReactNode } from 'react'
 import { useGoogleTaskLists } from '../../../features/todo/hooks/useGoogleTaskLists'
-import { Truncate } from '../../ui'
+import { ImportBadge } from '../../../features/calendar/imports/ImportMark'
+import type { ImportMark } from '../../../features/calendar/imports/importCardRules'
+import { Button, Truncate } from '../../ui'
 import { googleChoices, googleTargetLabel, googleTargetProblem, type CalendarApp } from '../../../features/items/sheetRules'
 import type { GoogleTarget, ItemInput } from '../../../features/items/itemTypes'
 import { FieldMark, MarkIcon } from './FieldMark'
-import { NoteRow, Row, SelectRow } from './ItemRows'
-import { fieldGoes, type FieldGoes } from './itemScreenRules'
+import { LINE, NoteRow, Row, SelectRow } from './ItemRows'
+import { fieldGoes, inviteeQuestion, type FieldGoes } from './itemScreenRules'
 import { typingHints } from './fieldStyles'
 
 /** New list…'s place in the list (no Google list has this title: it isn't one a person types). */
@@ -94,5 +96,38 @@ export function GoogleListRow({ value, typing, onPick, onNew, onType, onDone, op
       shown={<Truncate className="min-w-0">{name ? `${name}${isNew ? ' · new' : ''}` : 'Pick one'}</Truncate>}
       footer={lists.length === 0 ? 'Your Google lists show here once Google Tasks has synced.' : undefined}
       onChange={v => (v === NEW_LIST ? onNew() : onPick(v))} />
+  )
+}
+
+/**
+ * An iPhone event's Calendar row (220, P6): the calendar it lives in — "On your iPhone · Family" with its mark (Apple,
+ * its colour, Shared) — never an area or a choice: it stays in that calendar (D12 is for new items), never a Google
+ * Task (IT023). The category above is the app's own (D6/D7: it never moves the event).
+ */
+export function ImportCalendarRow({ mark, text }: { mark: ImportMark; text: string }) {
+  // One mark carries it all — Apple, the calendar's colour and name, Shared; `text` is its accessible words.
+  return (
+    <Row label="Calendar">
+      <span className="flex min-w-0 shrink justify-end" title={text}>
+        <ImportBadge mark={mark} named />
+      </span>
+    </Row>
+  )
+}
+
+/**
+ * D11's waiting change (the marks' `confirm_needed` — an Undo's put-back, or a change nobody answered): the owner's
+ * Send or Don't send, in one line. Don't send leaves the iPhone as it is (an Undo's item then stays only in the app).
+ */
+export function ImportSendLine({ invitees, busy, onAnswer }: { invitees: number; busy: boolean; onAnswer: (send: boolean) => void }) {
+  return (
+    <div className={`${LINE} flex flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2`}>
+      {/* One line on a phone: the invitees are in Send's question (its tip). */}
+      <p data-tone="warn" className="tone-text min-w-0 flex-1 text-meta">Waiting for your Send</p>
+      <span className="flex shrink-0 gap-1.5">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAnswer(false)} tip="Don't send — nothing changes on the iPhone">Don't send</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onAnswer(true)} tip={`Send — ${inviteeQuestion(invitees)}`}>Send</Button>
+      </span>
+    </div>
   )
 }

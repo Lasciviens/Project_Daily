@@ -600,6 +600,26 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migrations 220 (iPhone calendars in the app) and 221 (their notices, on the notification chain): the four server-only
+      # tables closed to the browser, an address only exactly the home + one segment, a one-off read in (new, past at
+      # import, a span over several days, changed field by field, deleted — future and past), an edit queued with its
+      # fields and never as an area copy, the guards (read-only shares, a series' time and rule, Google Tasks, a slot
+      # without its item), the invitee Send, a delete and its Undo (only through Undo), held deletes, a repeating object
+      # asked / accepted / declined with its EXDATEs and overrides, the missed rule and the marks. Each runs twice.
+      - name: iPhone calendars database scenarios
+        run: node scripts/verify-db-icloud-import.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+      # Migration 221 (the iPhone calendars' notices) on its own setup (the notification chain, 220's two tables as far
+      # as 221 reads them): a new repeating event asks — one notice per calendar on its first import, then one per
+      # series, at most 10 a day —, an answer or a removal archives the question, held deletes and their settle, the
+      # let-go notices, the two scoped readers, the rule in words. Runs twice. (The step above runs 221 on the real 220.)
+      - name: iPhone calendar notices database scenarios
+        run: node scripts/verify-db-icloud-import-notices.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 219 (daily fixes): a done task's Done on date — an edited completed_at is kept, a future one is
       # refused for a direct write (five minutes of clock slack) and clamped to now for a close another trigger derives
       # (a Kobo reading or a game's play ahead still writes), an old row is never blocked, a re-dated movie tick moves

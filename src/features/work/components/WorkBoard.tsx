@@ -7,7 +7,9 @@ import type { Task, TaskStatus } from '../../todo/types'
 import { ChevronDown, Plus } from 'lucide-react'
 import { cx } from '../../../shared/ui'
 import WorkTaskCard from './WorkTaskCard'
-import { BOARD_COLUMNS, isOverdue, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
+import { BOARD_COLUMNS, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
+import { isOverdueOn } from '../../todo/taskRules'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { closedOn } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 
@@ -132,6 +134,8 @@ export default function WorkBoard({
   )
 
   const today = todayStr()
+  // An iPhone event over several days still on is never overdue: it stays in its column (220, D9).
+  const lastDayOf = useSpanLastDays()
   const columnTasks = Object.fromEntries(
     BOARD_COLUMNS.map(col => {
       let colTasks = tasks.filter(t => t.status === col.id)
@@ -139,7 +143,7 @@ export default function WorkBoard({
       if (col.id === 'done') colTasks = colTasks.filter(t => closedOn(t, today))
       // Overdue tasks live in the alert strip, not in To-do/Waiting columns…
       // except in_progress: actively-worked tasks stay visible on the board.
-      if (col.id === 'open' || col.id === 'waiting') colTasks = colTasks.filter(t => !isOverdue(t))
+      if (col.id === 'open' || col.id === 'waiting') colTasks = colTasks.filter(t => !isOverdueOn(t, today, lastDayOf(t.id)))
       return [col.id, sortTasks(colTasks)]
     })
   ) as Record<BoardStatus, Task[]>

@@ -19,6 +19,8 @@ import { STATUS_TONE } from '../../todo/taskTones'
 import type { Task, TaskStatus } from '../../todo/types'
 import { railToggleFrom, workLayout, type WorkSection } from '../workBoard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 
 /** The loading copy of the counts: "N done", "N active", "N overdue" pills' widths. */
 const COUNT_ROOM = ['w-[4.5rem]', 'w-[4.75rem]', 'w-[5.5rem]']
@@ -35,7 +37,13 @@ function usePersisted<T extends string>(key: string, initial: T): [T, (v: T) => 
 }
 
 export function WorkPage() {
-  const { data: tasks = [], isLoading, isError } = useWorkTasks()
+  const { data: read, isLoading, isError } = useWorkTasks()
+  // D8: an unticked iPhone calendar's items are left out of the whole page — its counts, columns and week too — in
+  // the view only (the read stays as it is: NEVER_HIDES).
+  const hidden = useHiddenImport()
+  const tasks = useMemo(() => (read ?? []).filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id })), [read, hidden])
+  // An iPhone event over several days still on is never overdue (220, D9).
+  const lastDayOf = useSpanLastDays()
   // THE task actions (useTaskActions) — the same as Daily's and Home's rows.
   const act = useTaskActions()
   const today = todayStr()
@@ -58,12 +66,12 @@ export function WorkPage() {
   ), [tasks, search, prioFilter])
 
   const overdueTasks = useMemo(
-    () => sortTasks(filtered.filter(t => isOverdueOn(t, today) && t.status !== 'in_progress')),
-    [filtered, today]
+    () => sortTasks(filtered.filter(t => isOverdueOn(t, today, lastDayOf(t.id)) && t.status !== 'in_progress')),
+    [filtered, today, lastDayOf]
   )
 
   // The same counts as Daily and Home (taskRules): done = closed today.
-  const counts = countTasks(tasks, today, today)
+  const counts = countTasks(tasks, today, today, t => lastDayOf(t.id))
   const overdueRoom = useRememberedFlag('work:overdue', counts.overdue > 0, !isLoading && !isError)
 
   // Cards and rows hand over an id; the actions take the task.
@@ -89,7 +97,7 @@ export function WorkPage() {
 
   const railOpen = rail === 'open'
   // Move to today (taskRules.movesToToday: an overdue item) — the same action as Daily's and Home's rows.
-  const moveToToday = useCallback((task: Task) => { void act.moveToToday(task) }, [act])
+  const moveToToday = useCallback((task: Task) => { void act.moveToToday(task, lastDayOf(task.id)) }, [act, lastDayOf])
   const cardActions = { onStatusChange: handleStatusChange, onDelete: handleDelete, onEdit: openEdit, onFocus: toggleFocus, onMoveToToday: moveToToday }
   // The command bar spans the page's content width, so it measures the same
   // step as the board below it: the rail toggle only exists in Board view

@@ -117,13 +117,14 @@ export function FieldMark({ goes, refused, always = false, className, row: named
   )
 }
 
-/** The picture alone (a list of where things go, the Calendar row's choices). Apple's logo takes the text colour. */
-export function MarkIcon({ goes }: { goes: FieldGoes }) {
+/** The picture alone (a list of where things go, the Calendar row's choices). Apple's logo is drawn in the text colour
+ *  (`bg-fg`); `tint` gives it another (`bg-current`: the colour of the text around it, as an iPhone event's quiet mark). */
+export function MarkIcon({ goes, tint = 'bg-fg' }: { goes: FieldGoes; tint?: string }) {
   if (goes === 'apple') {
     // Quoted: a build inlines the small SVG as a data URI with ' in it, which an unquoted url() can't hold (the mask
     // was dropped and the mark drew as a square).
     const mask = `url("${appleMark}")`
-    return <span aria-hidden className="h-full w-full bg-fg" style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
+    return <span aria-hidden className={cx('h-full w-full', tint)} style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
   }
   return <img src={goes === 'app' ? appMark : googleMark} alt="" aria-hidden className="h-full w-full" draggable={false} />
 }

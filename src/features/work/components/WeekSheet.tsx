@@ -7,16 +7,10 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import { isClosedTask, isOpenTask, isOverdueOn } from '../../todo/taskRules'
 import type { Task } from '../../todo/types'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { useWeeklyGoals, useWorkNote } from '../hooks/useWork'
 import { useWriteWeek } from '../../ai/claude/hooks/useAiFeatures'
 import { costNote, weekBounds, weekInput, type WeekRules } from '../../ai/claude/featureRules'
-
-// The task rules the week reads: all of them are taskRules' own (closed, open, overdue), never a test of this sheet's.
-const RULES: WeekRules = {
-  isClosed: t => isClosedTask(t as Task),
-  isOpen: t => isOpenTask(t as Task),
-  isOverdue: (t, today) => isOverdueOn(t as Task, today),
-}
 
 /**
  * "Write my week": a short status text for a manager or a team, built from this week's closed Work tasks, the Work
@@ -26,11 +20,19 @@ const RULES: WeekRules = {
  */
 export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: () => void }) {
   const today = todayStr()
+  // The task rules the week reads: all of them are taskRules' own (closed, open, overdue), never a test of this
+  // sheet's. An iPhone event over several days still on is never overdue (220, D9).
+  const lastDayOf = useSpanLastDays()
+  const rules = useMemo<WeekRules>(() => ({
+    isClosed: t => isClosedTask(t as Task),
+    isOpen: t => isOpenTask(t as Task),
+    isOverdue: (t, day) => isOverdueOn(t as Task, day, lastDayOf((t as Task).id)),
+  }), [lastDayOf])
   const { start, end } = weekBounds(today)
   const { data: goals = [], isLoading: goalsLoading } = useWeeklyGoals(start)
   const { data: note, isLoading: noteLoading } = useWorkNote()
   const write = useWriteWeek()
-  const input = useMemo(() => weekInput(tasks, goals, note?.content, today, RULES), [tasks, goals, note, today])
+  const input = useMemo(() => weekInput(tasks, goals, note?.content, today, rules), [tasks, goals, note, today, rules])
   const nothing = input.closed.length === 0 && input.open.length === 0 && input.goals.length === 0 && !input.notes
   const [text, setText] = useState('')
   const [cost, setCost] = useState<number | null>(null)

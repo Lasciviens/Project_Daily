@@ -195,6 +195,8 @@ export interface DeleteQuestionWords {
   confirmLabel?: string
   /** false: the screen's own dialog already asked. */
   ask?: boolean
+  /** Runs once Undo put the item back (an iPhone event with invitees asks for its Send then — 220, D11). */
+  afterUndo?: () => Promise<void> | void
 }
 
 /**
@@ -232,7 +234,7 @@ export function useDeleteItem() {
     const scope = opts.scope ?? 'item'
     const title = target.title ?? ''
     const words = (title0: string, message0: string) => ({
-      title: opts.title ?? title0, message: opts.message ?? message0, ask: opts.ask,
+      title: opts.title ?? title0, message: opts.message ?? message0, ask: opts.ask, afterUndo: opts.afterUndo,
       ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
     })
     if (scope === 'all' || (!target.taskId && !target.blockId && target.scheduleBlockId && scope !== 'day')) {

@@ -32,7 +32,7 @@ import {
   displayDate, isScheduleFieldHidden, pickRecurrence, recurrenceProblem, repeatAnchorOf, repeatPreview, withStartForRepeatChange,
   RECURRENCE_OPTIONS, RECURRING_EDIT_OPTIONS, type RepeatAnchor,
 } from './planModal.config'
-import { withAllDaySwitch, withCalendarField, withDate, withEnd, type PlanForm } from './planForm'
+import { withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
 import { END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
 import type { TaskSection } from '../../../features/todo/types'
 import type { PlanModalConfig, RecurrenceMode } from './planModal.types'
@@ -96,7 +96,8 @@ export function TimeSection({
   // A saved repeat shows its start only for a choice that counts from it (Monthly, every N).
   const showDate = !pickingDates && (savedKind !== 'repeat' || day || repeatAnchorOf(form) !== null)
   const canRepeat = !day && savedKind !== 'one-off' && !isScheduleFieldHidden('recurrence', config)
-  const allowNoDate = !repeating && !day
+  // An iPhone event keeps its day (IT024: its slot never goes while the item stays).
+  const allowNoDate = !repeating && !day && !form.spans
   const date = form.date ?? today
   const dated = !!form.date || repeating
   // The day goes where the item goes (a Google Task too); its time of day only to a calendar.
@@ -156,7 +157,7 @@ export function TimeSection({
           {open === 'sDate' && showDate && (
             <Panel label="The day it starts">
               <div className="flex flex-col items-center gap-1">
-                <DateCalendar compact value={date} onPick={d => { patch({ ...withDate(d), badEnd: null }); toggle(null) }} />
+                <DateCalendar compact value={date} onPick={d => { patch({ ...withDate(d), badEnd: null, ...withSpanStart(form, d) }); toggle(null) }} />
                 {allowNoDate && <p className="text-meta text-fg-muted">Goes to {filedUnder}</p>}
               </div>
             </Panel>
@@ -164,6 +165,25 @@ export function TimeSection({
           {open === 'sTime' && form.time && (
             <Panel label="The time it starts">
               <TimeWheel label="Starts" value={form.time} onChange={time => patch({ time, badEnd: null })} />
+            </Panel>
+          )}
+
+          {!form.time && form.spans && showDate && (
+            // An all-day iPhone event over several days (220, D9): its last day (the start day = one day).
+            <Row label="Ends" mark={timeMark}>
+              <span className="flex shrink-0 gap-1.5">
+                <Pill wide label={`Ends on ${displayDate(form.endDate ?? date)} — change the last day`} open={open === 'eDate'} onClick={() => toggle('eDate')}>
+                  {displayDate(form.endDate ?? date)}
+                </Pill>
+              </span>
+            </Row>
+          )}
+          {open === 'eDate' && !form.time && form.spans && showDate && (
+            <Panel label="The last day">
+              <div className="flex justify-center">
+                <DateCalendar compact value={form.endDate ?? date} min={date} max={addDaysIso(date, 366)}
+                  onPick={d => { patch(withSpanEnd(form, d)); toggle(null) }} />
+              </div>
             </Panel>
           )}
 
@@ -192,7 +212,7 @@ export function TimeSection({
           {open === 'eDate' && end && showDate && (
             <Panel label="The day it ends">
               <div className="flex justify-center">
-                <DateCalendar compact value={end.date} min={date} max={addDaysIso(date, 1)}
+                <DateCalendar compact value={end.date} min={date} max={addDaysIso(date, form.spans ? 366 : 1)}
                   onPick={d => { patch(withEnd(form, { date: d, time: end.time })); toggle(null) }} />
               </div>
             </Panel>
@@ -201,7 +221,7 @@ export function TimeSection({
             <Panel label="The time it ends">
               {/* No day shown (a saved weekly repeat): an end at or before the start is the next day. */}
               <TimeWheel label="Ends" value={end.time}
-                onChange={time => patch(withEnd({ date, time: form.time }, endOnWheel(showDate ? end.date : date, form.time ?? time, time, showDate)))} />
+                onChange={time => patch(withEnd({ date, time: form.time, spans: form.spans }, endOnWheel(showDate ? end.date : date, form.time ?? time, time, showDate)))} />
               <div className="flex justify-center">
                 <button type="button" onClick={() => { patch({ duration: null, badEnd: null }); toggle(null) }} className={chipClass('remove')} title="No end — doesn't block time">
                   No end

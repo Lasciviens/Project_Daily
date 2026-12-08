@@ -9,6 +9,9 @@ import { haptic } from '../../../shared/utils/haptics'
 import { DueChip, PriorityMark } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
+import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { useHiddenImport, useReadOnlyImport } from '../../calendar/imports/useImportMarks'
+import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { isOpenTask, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 
@@ -40,6 +43,14 @@ export default function WorkTaskCard({
   // PointerSensor only arms a drag once the pointer moves past its distance.
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: task.id })
   const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined
+  // D8: an unticked iPhone calendar's item is left out of the view.
+  const hidden = useHiddenImport()
+  // To today: an overdue item, not a span still on (220, D9), not a read-only iPhone calendar's event (IT021).
+  const lastDayOf = useSpanLastDays()
+  const readOnly = useReadOnlyImport()
+  const refs = { taskId: task.id, scheduleBlockId: task.schedule_block_id }
+  const toToday = movesToToday(task, todayStr(), lastDayOf(task.id)) && !readOnly(refs)
+  if (hidden(refs)) return null
 
   return (
     <div
@@ -75,6 +86,7 @@ export default function WorkTaskCard({
         <DueChip task={task} />
         <TaskLabelPills task={task} />
         <WorkLogPill details={task.details} />
+        <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} />
         {task.description && <AlignLeft aria-label="Has notes" className="h-3 w-3 text-fg-faint" />}
         {/* Who or what it waits for is the item screen's Waiting for row (step 3 of the item screen plan). */}
         {task.status === 'waiting' && (
@@ -139,7 +151,7 @@ export default function WorkTaskCard({
                 <Pencil aria-hidden className="h-4 w-4" /> Edit
               </button>
             </MenuItem>
-            {onMoveToToday && movesToToday(task, todayStr()) && (
+            {onMoveToToday && toToday && (
               <MenuItem>
                 <button type="button" onClick={() => onMoveToToday(task)} title="To today: moves its day and its slot" className="menu-item">
                   <CalendarArrowUp aria-hidden className="h-4 w-4" /> To today

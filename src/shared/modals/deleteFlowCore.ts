@@ -39,6 +39,9 @@ export interface DeleteFlow<S> {
   done: string | ((snapshot: S) => string)
   /** After Undo; default "Restored". */
   restored?: string
+  /** Runs once Undo put something back (an iPhone event with invitees asks for its Send then — 220, D11); "Restored"
+   *  is said when it is done, so a question it asks is never under the toast. */
+  afterUndo?: (snapshot: S) => Promise<void> | void
 }
 
 /** What an Undo answers: a note after "Restored", or what to say when nothing came back. */
@@ -87,9 +90,10 @@ export async function runDeleteFlow<S>(flow: DeleteFlow<S>, deps: DeleteFlowDeps
   deps.undoToast(text, () => {
     restore(snapshot).then(answer => {
       const done = flow.restored ?? 'Restored'
-      if (answer && typeof answer === 'object') deps.warning(answer.nothing)
-      else if (answer) deps.warning(`${done} · ${answer}`)
-      else deps.success(done)
+      if (answer && typeof answer === 'object') { deps.warning(answer.nothing); return }
+      const say = () => { if (answer) deps.warning(`${done} · ${answer}`); else deps.success(done) }
+      if (!flow.afterUndo) { say(); return }
+      Promise.resolve().then(() => flow.afterUndo!(snapshot)).then(say, say)
     }, () => undefined)
   })
   return 'deleted'

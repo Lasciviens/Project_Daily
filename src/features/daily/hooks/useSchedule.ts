@@ -1,7 +1,9 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import {
   fetchScheduleBlocks,
+  fetchOpenSpans,
+  fetchSpanBlocks,
   fetchTimeBlocks,
   fetchTimeBlock,
   fetchTimeBlockByTaskId,
@@ -17,6 +19,7 @@ import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { qk, STALE } from '../../../shared/query'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { repeatDayKeys, repeatDaysOn, repeatsToDoOn } from '../dayItems'
+import { spanLastDay } from '../../items/itemRules'
 import { TASK_GOOGLE_RESET, useDayTasks } from '../../todo/hooks/useTodos'
 import type { Task } from '../../todo/types'
 import type { UpdateTimeBlockInput } from '../types'
@@ -124,6 +127,26 @@ export const timeBlocksQuery = (dateStr: string) => queryOptions({
 
 export function useTimeBlocks(dateStr: string) {
   return useQuery(timeBlocksQuery(dateStr))
+}
+
+/** iPhone events over several days that started before `dateStr` and cover it (220, D9): the day plan's extra rows. */
+export function useSpanBlocks(dateStr: string) {
+  return useQuery({ queryKey: qk.schedule.spans(dateStr), queryFn: () => fetchSpanBlocks(dateStr), staleTime: STALE.default })
+}
+
+/**
+ * Each open span's last day by its task (220, D9): an iPhone event over several days is never overdue while it lasts
+ * (taskRules.isOverdueOn's `lastDay`). One small read shared by every row; empty before it answers (and before 220).
+ */
+export function useSpanLastDays() {
+  const today = todayStr()
+  const q = useQuery({ queryKey: qk.schedule.openSpans(today), queryFn: () => fetchOpenSpans(today), staleTime: STALE.default })
+  const byTask = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const b of q.data ?? []) if (b.task_id && b.end_date) m.set(b.task_id, spanLastDay({ ...b, end_date: b.end_date }))
+    return m
+  }, [q.data])
+  return useCallback((taskId: string | null | undefined) => (taskId ? byTask.get(taskId) ?? null : null), [byTask])
 }
 
 export const trainingBlocksQuery = (from: string, to: string) => queryOptions({

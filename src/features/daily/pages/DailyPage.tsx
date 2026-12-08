@@ -15,6 +15,8 @@ import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, Segment
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { upcomingTimed } from '../monthLines'
+import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { spanText } from '../../items/itemRules'
 import { formatLocalDate, mondayOfStr } from '../../../shared/utils/dateUtils'
 import { useFollowToday } from '../../../shared/hooks/useToday'
 import { usePrefetchWeek } from '../../home/hooks/usePrefetchWeek'
@@ -278,10 +280,14 @@ function UpcomingActivities({ onPick }: { onPick: (d: Date) => void }) {
                   {isSameDay(d, today) && <TonePill tone="accent">Today</TonePill>}
                 </button>
                 <ul className="flex flex-col gap-1 border-l-2 border-line pl-1">
-                  {items.map(({ task, time }) => (
+                  {items.map(({ task, time, span }) => (
                     <li key={task.id} className="flex items-center gap-2 py-0.5 pl-2 text-body text-fg-2">
-                      <span className="w-10 shrink-0 text-meta tabular-nums text-fg-muted">{time.slice(0, 5)}</span>
-                      <Truncate>{task.title}</Truncate>
+                      {/* A later day of an iPhone event over several days (D9): which day, not 00:00. */}
+                      <span className="w-10 shrink-0 text-meta tabular-nums text-fg-muted" title={span ? spanText(span) : undefined}>
+                        {span ? `Day ${span.n}` : time.slice(0, 5)}
+                      </span>
+                      <Truncate className="min-w-0">{task.title}</Truncate>
+                      <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="shrink-0" />
                     </li>
                   ))}
                 </ul>

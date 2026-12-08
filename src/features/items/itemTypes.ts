@@ -76,6 +76,9 @@ export interface ItemInput {
   travelMinutes?: number | null
   /** End Repeat of a repeat's rule (193): null = never. Absent = keep; ignored for one day of a repeat. */
   repeatEnd?: RepeatEnd | null
+  /** An iPhone event over several days (220, D9): an all-day one's last day (included); null = one day. Absent = keep
+   *  its span (a start moved keeps its length). Only an iPhone calendar's event takes one (the database refuses others). */
+  endDate?: string | null
   /** The task's origin (tasks.source_type vocabulary: tv_series, not
    *  tv_episode); `id` may be null (a training session with no routine). */
   source?: { type: string; id: string | null } | null

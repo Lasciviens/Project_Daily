@@ -85,7 +85,7 @@ console.log('answers and Undo')
   check('pick a day goes through useTaskActions.moveToDay (the one move), not a due-only patch',
     /pickDay: \(task: Task, day: string\) => actions\.moveToDay\(task, day\)/.test(hook) && !/pickDayPatch|due_date/.test(hook))
   check('…which is useMoveItemToDay, the path Move to today takes', /moveItem\.mutateAsync\(\{ task, day \}\)/.test(actions)
-    && /movesToToday\(task, today\) \? moveToDay\(task, today\)/.test(actions))
+    && /movesToToday\(task, today(, lastDay)?\) \? moveToDay\(task, today\)/.test(actions))
   const { movedToDay, itemAsMove, itemFromRows } = require('../src/features/items/itemRules')
   const t = { id: 't1', title: 'Fix the bike light', domain: 'personal', priority: 'medium', section: 'backlog', status: 'open', due_date: '2026-11-01', due_time: '18:00:00', source_type: 'manual' }
   const slot = { id: 'b1', date: '2026-11-01', title: 'Fix the bike light', start_time: '18:00:00', duration_minutes: 30, category: 'daily' }

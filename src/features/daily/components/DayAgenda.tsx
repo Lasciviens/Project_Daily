@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
-import { useScheduleBlocks, useTimeBlocks } from '../hooks/useSchedule'
+import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
+import { useImportFilter, useImportView } from '../../calendar/imports/useImportMarks'
+import { lazyPart } from '../../../shared/utils/lazyPage'
+import { spanLastDay } from '../../items/itemRules'
 import { useDayTasks, useTasksByIds, useTasksByWeek } from '../../todo/hooks/useTodos'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { useDayPlanContext } from '../../training/hooks/usePlanContext'
@@ -10,7 +13,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { useNewIds } from '../../../shared/hooks/useNewIds'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { isOpenTask } from '../../todo/taskRules'
+import { countTasks, isOpenTask } from '../../todo/taskRules'
 import { Button, KeepRoom, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -61,6 +64,12 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const { data: templates = [], isLoading: templatesLoading, isError: templatesError, refetch: refetchTemplates } = useScheduleBlocks()
   const { data: blocks = [], isLoading: blocksLoading, isError: blocksError, refetch: refetchBlocks } = useTimeBlocks(day)
   const { data: prevBlocks = [], isLoading: prevLoading, isError: prevError, refetch: refetchPrev } = useTimeBlocks(prevDay)
+  // iPhone events over several days that started before this day and cover it (220, D9): a read that only adds rows.
+  const { data: spans = [], isLoading: spansLoading, isError: spansError } = useSpanBlocks(day)
+  // D8 and the iPhone filter (D10): an unticked calendar's items, and those the filter leaves out, are left out of the
+  // view — rows and counts (the marks; the reads stay as they are: NEVER_HIDES).
+  const hidden = useImportView()
+  const { choices: filterChoices } = useImportFilter()
   // The two extras' reads (open wishes, this week's undated tasks) start with the day's. They are bands of their
   // own, never part of the list's order: the list doesn't wait for them, and each keeps its room while it loads
   // where it showed last time (THEME.md §5).
@@ -78,18 +87,18 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const dayList = useMemo(() => [...list.open, ...list.done, ...list.cancelled], [list.open, list.done, list.cancelled])
   const withRepeatDays = useMemo(() => [...list.repeatDays, ...dayList], [list.repeatDays, dayList])
   const items = useMemo(
-    () => buildDaySchedule({ date: day, blocks, prevBlocks, templates, dayTasks: withRepeatDays }),
-    [day, blocks, prevBlocks, templates, withRepeatDays],
+    () => buildDaySchedule({ date: day, blocks, prevBlocks, templates, dayTasks: withRepeatDays, spans: spansError ? [] : spans }),
+    [day, blocks, prevBlocks, templates, withRepeatDays, spans, spansError],
   )
   // A slot whose task is not on this day's list (its date is another day) still ticks: its task by id.
   const onList = new Set(dayList.map(t => t.id))
-  const linkedIds = [...new Set([...blocks, ...prevBlocks].map(b => b.task_id).filter((id): id is string => !!id && !onList.has(id)))].sort()
+  const linkedIds = [...new Set([...blocks, ...prevBlocks, ...spans].map(b => b.task_id).filter((id): id is string => !!id && !onList.has(id)))].sort()
   const linked = useTasksByIds(linkedIds)
   const linkedTasks = linked.data ?? []
-  const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays })
+  const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays, hidden })
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
   // answered, so a row never lands between rows already drawn.
-  const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading
+  const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading && !spansLoading
     && !(linkedIds.length > 0 && (linked.isLoading || linked.isPlaceholderData))
   // The loading copy is the day's first answer only. Once the list is drawn, a later read keeps the rows on screen:
   // a delete or a move takes a task off the cached list while its slot is still cached, so the slot's task is read
@@ -108,10 +117,16 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
     if (prevError) void refetchPrev()
   }
 
+  // An iPhone event over several days still on (D9) is never carried to today: its last day by its task.
+  const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
   // A repeat's day that is a task already counts with the tasks, never twice.
   // A past day's open tasks that today carries count on today, not here (their rows stay, "On today").
-  const counts = dayRowCounts(list.counts, repeatsToDoOn(templates, day, today, repeatDayKeys(withRepeatDays)),
-    list.open.filter(t => carriedToToday(t, day, today)).length)
+  const shownTasks = (ts: typeof list.open) => ts.filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
+  const shownOpen = shownTasks(list.open)
+  const shownDay = [...shownOpen, ...shownTasks(list.done), ...shownTasks(list.cancelled)]
+  const dayCounts = shownDay.length === dayList.length ? list.counts : countTasks(shownDay, day, today)
+  const counts = dayRowCounts(dayCounts, repeatsToDoOn(templates, day, today, repeatDayKeys(withRepeatDays)),
+    shownOpen.filter(t => carriedToToday(t, day, today, spanLast.get(t.id))).length)
   // Repeat days that passed with no tick: on their day, never carried over
   // (yesterday's tail past midnight is yesterday's day, not one of today's).
   const missed = [...rows.timed, ...rows.anytime].filter(r => r.kind === 'repeat' && r.state === 'missed' && !r.spillover).length
@@ -161,7 +176,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         return (
           <div className={cx(r.state !== 'open' && 'opacity-60')}>
             {/* A past day's row whose open task today's list carries (dayItems.carriedToToday): its old place. */}
-            <ToDoItem task={r.task} isNew={fresh.has(r.task.id)} carried={r.carried} />
+            <ToDoItem task={r.task} isNew={fresh.has(r.task.id)} carried={r.carried} span={r.span} />
           </div>
         )
     }
@@ -217,7 +232,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
             </Truncate>
           ))}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+          {filterChoices.length > 2 && <Suspense fallback={null}><ImportFilterPicker /></Suspense>}
           {addButton && <Button variant="primary" size="sm" icon={<Plus />} onClick={() => openAdd()}>Add</Button>}
         </div>
       </div>
@@ -288,6 +304,10 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
 
 /** A part that sits in the Anytime column from a 54rem card. */
 const RIGHT = 'min-w-0 @[54rem]:col-start-2'
+
+// The iPhone filter's dropdown (Headless UI's Listbox) loads on its own, only once there are iPhone calendars to pick
+// from: Daily's first download stays in its budget (verify-bundle-budget).
+const ImportFilterPicker = lazyPart('import-filter', () => import('../../calendar/imports/ImportFilterPicker').then(m => m.ImportFilterPicker))
 
 /**
  * The list's room before a day has ever loaded on this device (rem), by column count: about an empty day's (on a

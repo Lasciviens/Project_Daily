@@ -1,7 +1,7 @@
 import type { Task, TaskPriority, TaskStatus } from '../../todo/types'
 import type { Tone } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { isOverdue, dueLabel } from '../../todo/taskRules'
+import { isOverdue, isOverdueOn, dueLabel } from '../../todo/taskRules'
 import { PRIORITY_TONE, PRIORITY_LABEL, STATUS_TONE } from '../../todo/taskTones'
 
 export { todayStr, isOverdue, dueLabel, PRIORITY_TONE, PRIORITY_LABEL }
@@ -43,9 +43,10 @@ export function sortTasks(tasks: Task[]): Task[] {
 
 export const STATUS_CYCLE: TaskStatus[] = ['open', 'in_progress', 'waiting', 'done']
 
-/** Status shown for a task in the list view: overdue outranks its column. */
-export function taskStatusMeta(task: Task): { label: string; tone: Tone } {
-  if (isOverdue(task)) return { label: 'Overdue', tone: OVERDUE_TONE }
+/** Status shown for a task in the list view: overdue outranks its column (`lastDay`: an iPhone event over several
+ *  days — never overdue while it lasts, 220 D9). */
+export function taskStatusMeta(task: Task, lastDay?: string | null): { label: string; tone: Tone } {
+  if (isOverdueOn(task, todayStr(), lastDay)) return { label: 'Overdue', tone: OVERDUE_TONE }
   const col = BOARD_COLUMNS.find(c => c.id === task.status)
   return col ? { label: col.label, tone: col.tone } : { label: task.status, tone: 'neutral' }
 }

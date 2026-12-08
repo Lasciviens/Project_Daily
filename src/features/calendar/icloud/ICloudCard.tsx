@@ -5,6 +5,8 @@ import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate, formatDateTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { ConnectionCard } from '../../developer/components/ConnectionCard'
+import { ImportCalendarsCard } from '../imports/ImportCalendarsCard'
+import { FreshSignInNote } from './FreshSignInNote'
 import type { ICloudChanges, ICloudCheck, ICloudRead, ICloudReadRow, ICloudStatus } from './icloudApi'
 import { useConnectICloud, useDisconnectICloud, useICloudChanges, useICloudStatus, useReadICloud, useRemoveICloudTest, useRunICloudCheck, useSignedInFreshly } from './useICloud'
 
@@ -46,11 +48,7 @@ function ConnectForm({ renew, onDone }: { renew?: boolean; onDone?: () => void }
   // Asked first: Apple shows a new password only once, so the sign-in comes before it is made.
   const fresh = useSignedInFreshly()
   if (fresh.data === false) {
-    return (
-      <p role="alert" className="max-w-md text-meta text-warn">
-        For safety, {renew ? 'a new password' : 'connecting'} needs a sign-in to this app in the last 10 minutes. Sign out and in again first (Settings menu → Sign out) — before you make the Apple password, which Apple shows only once.
-      </p>
-    )
+    return <FreshSignInNote what={renew ? 'a new password' : 'connecting'} after="before you make the Apple password, which Apple shows only once" />
   }
   return (
     <form className="flex max-w-md flex-col gap-2" onSubmit={e => {
@@ -261,7 +259,7 @@ export function ICloudCard() {
 
   return (
     <ConnectionCard service="icloud" kind="user" icon={<Apple />} name="Apple Calendar (iCloud)" account={s?.appleId}
-      description="Writes straight into Apple Calendar through iCloud. The app's own calendars are set in Settings → Calendar; the check and the read below test what iCloud keeps and what the app can see."
+      description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick below. The app's own calendars are set in Settings → Calendar; the check and the read test what iCloud keeps and what the app can see."
       status={status.isLoading || status.isError ? 'unknown' : connected ? 'connected' : 'disconnected'}
       details={[
         s?.connectedAt ? `Since ${formatDateTime(s.connectedAt)}` : null,
@@ -299,6 +297,7 @@ export function ICloudCard() {
             </p>
           )}
           <ReadBackLine readBack={s?.readBack} />
+          <ImportCalendarsCard />
           {changes.data && <ChangesResult result={changes.data} />}
           {read.data && <ReadResult result={read.data} />}
           {result && <CheckResult result={result} />}

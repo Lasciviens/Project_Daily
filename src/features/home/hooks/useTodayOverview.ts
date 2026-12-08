@@ -3,7 +3,8 @@ import { useDayTasks } from '../../todo/hooks/useTodos'
 import { useTimeBlocks, useTrainingBlocks, useScheduleBlocks, useTrainingDayTasks } from '../../daily/hooks/useSchedule'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../../daily/daySchedule'
 import { dayRowCounts, repeatDayKeys, repeatsToDoOn } from '../../daily/dayItems'
-import type { TaskCounts } from '../../todo/taskRules'
+import { countTasks, type TaskCounts } from '../../todo/taskRules'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { mondayOfStr, shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useNow } from './useNow'
 import { pickNextTrainingSession, type NextTrainingSession } from '../../training/trainingPlanModel'
@@ -92,6 +93,9 @@ export function useTodayOverview(date: string = todayStr()): TodayOverview {
   const trainingQ = useTrainingBlocks(training.from, training.to)
   const trainingDaysQ = useTrainingDayTasks(training.from, training.to)
   const week = useTrainingWeek()
+  // D8: an unticked iPhone calendar's items are left out of the overview — its counts and what's next — in the view
+  // only (the reads stay as they are: NEVER_HIDES).
+  const hidden = useHiddenImport()
   // The clock ticks on today, so "Now" / "Next up" move on without a refetch.
   const nowMs = useNow(date === todayStr(), 60_000)
   // A failed read with nothing cached: the schedule is unknown.
@@ -110,11 +114,19 @@ export function useTodayOverview(date: string = todayStr()): TodayOverview {
 
     const templates: ScheduleBlock[] = templatesQ.data ?? []
     // A repeat's day that is a task (156) carries its state: a ticked one is never "next".
+    const shown = <T extends { id: string; schedule_block_id?: string | null }>(ts: readonly T[]) =>
+      ts.filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
+    const open = shown(dayTasks.open), done = shown(dayTasks.done), cancelled = shown(dayTasks.cancelled)
+    const anyHidden = open.length + done.length + cancelled.length !== dayTasks.open.length + dayTasks.done.length + dayTasks.cancelled.length
+    const counts = anyHidden ? countTasks([...open, ...done, ...cancelled], date, todayStr()) : dayTasks.counts
     const withRepeatDays = [...dayTasks.repeatDays, ...dayTasks.open, ...dayTasks.done, ...dayTasks.cancelled]
     const items = buildDaySchedule({
       date, blocks: blocksQ.data ?? [], prevBlocks: prevBlocksQ.data ?? [], templates,
       dayTasks: withRepeatDays,
-    })
+    }).filter(i => !hidden({
+      taskId: i.taskId, blockId: i.kind === 'block' ? i.canonicalId : null,
+      scheduleBlockId: i.kind === 'recurring' ? i.canonicalId : i.block?.schedule_block_id ?? null,
+    }))
     const upcoming: NextUpItem[] = aheadOnDay(items, isToday, nowHour).map(i => ({
       key: i.id, kind: i.kind, id: i.canonicalId, title: i.title, startHour: i.startHour, endHour: i.endHour,
       inProgress: i.inProgress, startLabel: hourLabel(i.startHour), taskId: i.taskId,
@@ -137,7 +149,7 @@ export function useTodayOverview(date: string = todayStr()): TodayOverview {
 
     return {
       // The Day plan's own counts: a repeat's day still to do is open there too.
-      tasks: { ...dayTasks.counts, ...dayRowCounts(dayTasks.counts, repeatsToDoOn(templates, date, todayStr(), repeatDayKeys(withRepeatDays))) },
+      tasks: { ...counts, ...dayRowCounts(counts, repeatsToDoOn(templates, date, todayStr(), repeatDayKeys(withRepeatDays))) },
       nextUp: upcoming[0] ?? null,
       upcoming,
       plannedMinutes: plannedMinutes(items),
@@ -153,6 +165,6 @@ export function useTodayOverview(date: string = todayStr()): TodayOverview {
       },
       scheduleRetrying,
     }
-  }, [date, nowMs, dayTasks.repeatDays, dayTasks.open, dayTasks.done, dayTasks.cancelled, dayTasks.counts, dayTasks.isLoading, blocksQ.data, blocksQ.isLoading, prevBlocksQ.data, prevBlocksQ.isLoading, templatesQ.data, templatesQ.isLoading, trainingQ.data, trainingQ.isLoading, trainingDaysQ.data, trainingDaysQ.isLoading, week.week, week.planOf,
+  }, [date, nowMs, dayTasks.repeatDays, dayTasks.open, dayTasks.done, dayTasks.cancelled, dayTasks.counts, dayTasks.isLoading, blocksQ.data, blocksQ.isLoading, prevBlocksQ.data, prevBlocksQ.isLoading, templatesQ.data, templatesQ.isLoading, hidden, trainingQ.data, trainingQ.isLoading, trainingDaysQ.data, trainingDaysQ.isLoading, week.week, week.planOf,
     blocksFailed, prevFailed, templatesFailed, refetchBlocks, refetchPrev, refetchTemplates, scheduleRetrying])
 }

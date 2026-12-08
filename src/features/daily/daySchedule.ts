@@ -10,7 +10,7 @@
 // rail and the agenda also summed "planned" time differently. Every surface
 // now builds the day with buildDaySchedule and asks aheadOnDay / plannedMinutes.
 
-import { projectOneOffBlocksForDay, projectRecurringBlocksForDay } from './components/dayAgendaProjection'
+import { projectOneOffBlocksForDay, projectRecurringBlocksForDay, projectSpansForDay } from './components/dayAgendaProjection'
 import type { ScheduleBlock, TimeBlock } from './types'
 import type { Task } from '../todo/types'
 
@@ -57,6 +57,9 @@ export function buildDaySchedule(input: {
   prevBlocks: readonly TimeBlock[]
   templates:  readonly ScheduleBlock[]
   dayTasks?:  readonly Pick<Task, 'id' | 'status' | 'schedule_block_id' | 'occurrence_date'>[]
+  /** Slots over several days (an iPhone calendar's, 220, D9) that started before `date` and cover it
+   *  (scheduleApi.fetchSpanBlocks): shown on each day they cover — a read that only adds rows. */
+  spans?:     readonly TimeBlock[]
 }): DayItem[] {
   const { date, blocks, prevBlocks, templates } = input
   const prevDay = shiftDay(date, -1)
@@ -79,8 +82,13 @@ export function buildDaySchedule(input: {
     })
   }
 
-  const blockById = new Map([...prevBlocks, ...blocks].map(b => [b.id, b]))
-  for (const p of projectOneOffBlocksForDay([...blocks], [...prevBlocks])) {
+  const spans = input.spans ?? []
+  const blockById = new Map([...spans, ...prevBlocks, ...blocks].map(b => [b.id, b]))
+  const seen = new Set<string>()
+  const projected = [...projectOneOffBlocksForDay([...blocks], [...prevBlocks]), ...projectSpansForDay(date, spans.map(b => ({ ...b, end_date: b.end_date ?? null })))]
+  for (const p of projected) {
+    if (seen.has(p.id)) continue
+    seen.add(p.id)
     const b = blockById.get(p.canonicalId)
     items.push({
       id: p.id, canonicalId: p.canonicalId, kind: 'block', title: p.title,

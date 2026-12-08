@@ -32,9 +32,11 @@ export type AutosaveLine =
 /** What closing found: nothing left, saved now, a form that can't be saved (closing drops it), or a failed save. */
 export type FlushResult = { kind: 'done' } | { kind: 'problem'; reason: string } | { kind: 'failed' }
 
-export function useItemAutosave({ enabled, form, problem, persist }: {
+export function useItemAutosave({ enabled, form, problem, persist, asksFirst = false }: {
   /** An edit whose rows are loaded. */
   enabled: boolean
+  /** D11: an iPhone event with invitees — a change of the iPhone's fields waits for the screen to close (it asks). */
+  asksFirst?: boolean
   form: PlanForm
   /** Why the form can't be saved as it is, or null. */
   problem: string | null
@@ -88,7 +90,7 @@ export function useItemAutosave({ enabled, form, problem, persist }: {
 
   const dirty = enabled && key !== savedKey
   // Only `flush` sends a held change (when the screen closes).
-  const hold = dirty ? heldChange(form, JSON.parse(savedKey) as Partial<PlanForm>) : null
+  const hold = dirty ? heldChange(form, JSON.parse(savedKey) as Partial<PlanForm>, { asksFirst }) : null
   useEffect(() => {
     if (!dirty || problem || hold || key === failedKey) return
     const id = window.setTimeout(() => { void run() }, AUTOSAVE_DELAY_MS)

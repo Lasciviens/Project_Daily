@@ -13,6 +13,7 @@ import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { useMonthKinds } from '../hooks/useMonthKinds'
+import { ImportFilterPicker } from '../../calendar/imports/ImportFilterPicker'
 import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
   MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayCounts, dayTexts, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
@@ -125,6 +126,8 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
           labelClassName="whitespace-nowrap text-lead font-semibold text-fg @[23rem]/monthhead:min-w-[120px]"
         />
         <div className="flex min-w-0 shrink items-center justify-end gap-1">
+          {/* The iPhone filter (D10): one compact dropdown, the Day plan's choice. */}
+          <ImportFilterPicker className="-mr-1" />
           {/* A failed read sits in the header row, so the grid under it never moves. */}
           {failed.length > 0 ? (
             <span role="alert" className="flex min-w-0 items-center gap-1 text-meta text-fg-muted">

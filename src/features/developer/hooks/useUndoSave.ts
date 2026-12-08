@@ -18,7 +18,7 @@ export type { UndoPlan } from '../api/undoSaveApi'
 // the undo share the overrides the one delete flow's Undo uses (144): a row
 // put back must not claim a Google Task or Apple Calendar event that was
 // deleted with it — it gets a new one right after (the follow-ups below).
-const UNDO_OVERRIDES: RowOverrides = { ...TASK_GOOGLE_RESET, ...BLOCK_EVENT_RESET, ...SERIES_EVENT_RESET }
+export const UNDO_OVERRIDES: RowOverrides = { ...TASK_GOOGLE_RESET, ...BLOCK_EVENT_RESET, ...SERIES_EVENT_RESET }
 
 /**
  * Opens the preview for one save, from any screen: an entity popup in the

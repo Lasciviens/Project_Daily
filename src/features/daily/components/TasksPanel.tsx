@@ -10,6 +10,8 @@ import { CheckCircle2 } from 'lucide-react'
 import { Card, EmptyState, PageBoard, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
+import { useSpanLastDays } from '../hooks/useSchedule'
+import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 
 // Aggregated "all my tasks" view for the Daily page (dev request "Tasks":
 // tasklarımı göremiyorum artık — geçmiş/açık/ilerideki tasklarımı güzel bir UI
@@ -55,12 +57,18 @@ function Section({ title, tasks, tone, fresh }: { title: string; tasks: Task[]; 
 }
 
 export function TasksPanel() {
-  const { data: tasks = [], isLoading } = useAllTasks()
+  const { data: read, isLoading } = useAllTasks()
+  // D8: an unticked iPhone calendar's items are left out of the groups and their counts — in the view only (the read
+  // stays as it is: NEVER_HIDES).
+  const hidden = useHiddenImport()
+  const tasks = useMemo(() => (read ?? []).filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id })), [read, hidden])
   const fresh = useNewIds(tasks.map(t => t.id), 'all', !isLoading)
   const today = formatLocalDate(new Date())
 
   // The groups come from the task rules every page shares (taskRules.taskGroups).
-  const g = useMemo(() => taskGroups(tasks, today), [tasks, today])
+  // An iPhone event over several days still on is today's, never overdue (220, D9).
+  const lastDayOf = useSpanLastDays()
+  const g = useMemo(() => taskGroups(tasks, today, lastDayOf), [tasks, today, lastDayOf])
   const decisions = useNeedsDecision(tasks)
 
   if (isLoading) {
