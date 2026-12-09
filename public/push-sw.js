@@ -25,17 +25,19 @@ self.addEventListener('notificationclick', (event) => {
   const rel = (event.notification.data && event.notification.data.url) || '#/home';
   const target = self.registration.scope + rel;
   event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // Focus first, while the tap still allows bringing a window forward (awaiting navigate() first could spend that
-    // permission); then go to the push's address. A window this worker doesn't control can't be navigated (navigate()
-    // throws), so the next window is tried, and last a new one opens at the address.
-    for (const c of wins) {
-      if (!('focus' in c)) continue;
-      try {
-        const w = (await c.focus()) || c;
-        await w.navigate(target);
-        return;
-      } catch (_e) { /* not this window */ }
+    // Only this app's own windows — the ones this worker controls. Another project on the same github.io origin is
+    // never brought forward (guardian, 09.12.2026: its navigate() would throw after the focus spent the tap's
+    // permission), and an app window can always be navigated.
+    const wins = await self.clients.matchAll({ type: 'window' });
+    const own = wins.find((c) => 'focus' in c);
+    if (own) {
+      // Focus first, while the tap still allows bringing a window forward (awaiting navigate() first could spend that
+      // permission); then go to the push's address. If navigating fails, the window stays as it is, in front: never a
+      // second window.
+      let w = own;
+      try { w = (await own.focus()) || own; } catch (_e) { /* not allowed: still try to go there */ }
+      try { await w.navigate(target); } catch (_e) { /* the app stays where it was */ }
+      return;
     }
     if (self.clients.openWindow) await self.clients.openWindow(target);
   })());

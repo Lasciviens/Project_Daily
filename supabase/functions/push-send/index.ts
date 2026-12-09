@@ -250,7 +250,7 @@ export function supplementReminder(doses: readonly ReminderDose[]): { title: str
   if (doses.length === 0) return null
   const at = (d: ReminderDose) => String(d.dose_time).slice(0, 5)
   const what = (d: ReminderDose) => `${d.title} ${d.dose_label}`
-  const tag = doses.map(d => `dose:${d.schedule_id}:${d.dose_date}:${at(d)}`).sort().join(',')
+  const tag = `supplements:${doses[0].dose_date}`
   if (doses.length === 1) {
     const d = doses[0]
     return {
@@ -277,7 +277,7 @@ export function supplementReminder(doses: readonly ReminderDose[]): { title: str
  *  subscription) puts its stamps back, so the next run tries again while the
  *  dose's window is open — a 'once' reminder used to be lost for good
  *  (audit 28.10.2026). */
-async function sendSupplementReminders(userId: string): Promise<{ sent: number; doses: number }> {
+async function sendSupplementReminders(userId: string): Promise<{ sent: number; doses: number; devicesUnknown?: true }> {
   const before = await doseReminderStamps(userId)
   // The claim stamps exactly this time, so the undo below finds its own stamps only.
   const stamp = new Date().toISOString()
@@ -294,14 +294,14 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
   const doses = await pushNowDoses(userId, claimed, stamp)
   const msg = supplementReminder(doses)
   if (!msg) return { sent: 0, doses: 0 }
-  let sent = 0
+  let res: Delivery = { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
   try {
-    sent = (await sendToAll(userId, msg)).sent
+    res = await sendToAll(userId, msg)
   } finally {
     // Without the state read first there is nothing safe to put back: the stamp stays.
-    if (sent === 0 && before) await unclaimReminders(userId, doses, stamp, before)
+    if (res.sent === 0 && before) await unclaimReminders(userId, doses, stamp, before)
   }
-  return { sent, doses: doses.length }
+  return { sent: res.sent, doses: doses.length, ...(res.devicesUnknown ? { devicesUnknown: true as const } : {}) }
 }
 
 /** Writes each claimed dose's supplement_due notice and keeps the doses whose channel is Now (the database stamps
@@ -698,7 +698,7 @@ async function recordDelivery(userId: string, kind: 'morning_summary' | 'weekly_
  *  the claim takes at most 50). No device took it: the stamps go back. The digest is recorded as its own notice once it
  *  went (or there is no device: the bell has its notices); one no device took is not the week's — no record, and its
  *  notices wait for the next morning run (retryWeeklyDigest). `asOf` claims the notices made up to then (that retry). */
-async function sendNotices(userId: string, digest: 'now' | 'weekly', asOf?: string): Promise<{ sent: number; notices: number }> {
+async function sendNotices(userId: string, digest: 'now' | 'weekly', asOf?: string): Promise<Sent> {
   const stamp = asOf ?? new Date().toISOString()
   const items = await claimNotices(userId, digest === 'weekly' ? 'push_weekly' : 'push_now', stamp)
   const today = osloToday()
@@ -714,8 +714,12 @@ async function sendNotices(userId: string, digest: 'now' | 'weekly', asOf?: stri
   if (digest === 'weekly' && !noDeviceTook(res)) {
     await recordDelivery(userId, 'weekly_digest', msg.title, noticePushLines(items, today), items.map(n => n.id), new Date().toISOString())
   }
-  return { sent: res.sent, notices: items.length }
+  return { sent: res.sent, notices: items.length, ...(res.devicesUnknown ? { devicesUnknown: true as const } : {}) }
 }
+
+/** What a Now or digest run sent; `devicesUnknown` when the devices could not be read (nothing went: answered 503). */
+type Sent = { sent: number; notices: number; devicesUnknown?: true }
+const NOTHING_SENT: Sent = { sent: 0, notices: 0 }
 
 /** The latest Monday 08:00 in Oslo at or before `now` (the weekly digest's time, winter or summer time). */
 function lastDigestTime(now: Date): Date {
@@ -735,14 +739,14 @@ function lastDigestTime(now: Date): Date {
  *  week later, and its notices had left the 8-day window by then). Only while this week has no digest on record (it is
  *  recorded once a device took it), only the Weekly notices made before Monday 08:00 (Oslo) that still wait, and never
  *  within the digest's own hour, so the Monday job and this run never split one week in two. */
-async function retryWeeklyDigest(userId: string): Promise<{ sent: number; notices: number }> {
+async function retryWeeklyDigest(userId: string): Promise<Sent> {
   const since = lastDigestTime(new Date())
-  if (Date.now() - since.getTime() < 60 * 60_000) return { sent: 0, notices: 0 }
+  if (Date.now() - since.getTime() < 60 * 60_000) return NOTHING_SENT
   const week = since.toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
   const { data, error } = await supabase.from('notifications').select('id')
     .eq('user_id', userId).eq('kind', 'weekly_digest').gte('due_on', week).limit(1)
-  if (error) { console.error(`push-send: could not read this week's digest (${error.code ?? 'error'})`); return { sent: 0, notices: 0 } }
-  if ((data ?? []).length) return { sent: 0, notices: 0 }
+  if (error) { console.error(`push-send: could not read this week's digest (${error.code ?? 'error'})`); return NOTHING_SENT }
+  if ((data ?? []).length) return NOTHING_SENT
   return sendNotices(userId, 'weekly', since.toISOString())
 }
 
@@ -756,16 +760,22 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
   const morning = await buildMorning(userId, noticeMorningLine(notices, today))
   // Nothing to say (every line switched off, no Morning notice): no blank "Good morning", no record. Now still goes.
   if (morning.lines.length === 0) return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'empty' }
+  // The devices first: when they can't be read nothing goes, so no "delivered" record is written for it (fails closed).
+  const devices = await liveSubscriptions(userId)
+  if (!devices) {
+    await unclaimNotices(userId, notices, stamp)
+    return { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
+  }
   // The morning push is itself a notice (217): recorded with its words before it goes, so the center keeps every
-  // morning's. The record is also the day's guard (09.12.2026: a second run sent a second morning push): already there
-  // means this day's push went, so none goes again and the Morning notices claimed here wait for tomorrow's.
+  // morning's. The record is also the day's guard (09.12.2026: a second run could send a second morning push): already
+  // there means this day's push went, so none goes again and the Morning notices claimed here wait for tomorrow's.
   if (await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp) === 'already') {
     await unclaimNotices(userId, notices, stamp)
     return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' }
   }
   // url is scope-relative — the service worker prepends registration.scope (…/Project_Daily/), so the hash route
   // resolves under the PWA base. The tag is the day's, so it never replaces another push.
-  const res = await sendToAll(userId, { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` })
+  const res = await sendTo(devices, { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` })
   if (noDeviceTook(res)) await unclaimNotices(userId, notices, stamp)
   return res
 }
@@ -815,7 +825,11 @@ type Delivery = { sent: number; pruned: number; devices: number; devicesUnknown:
 const noDeviceTook = (r: Delivery) => r.sent === 0 && (r.devices > 0 || r.devicesUnknown)
 
 async function sendToAll(userId: string, payload: AnyRecord): Promise<Delivery> {
-  const live = await liveSubscriptions(userId)
+  return sendTo(await liveSubscriptions(userId), payload)
+}
+
+/** Sends to the devices liveSubscriptions read (null: they could not be read, so none). */
+async function sendTo(live: AnyRecord[] | null, payload: AnyRecord): Promise<Delivery> {
   if (!live) return { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
   const subs = live.filter(s => {
     const ok = isPushService(String(s.endpoint ?? ''))
@@ -856,6 +870,14 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0
 }
 
+/** A run's answer: 200, or 503 with ok false when the devices could not be read (nothing went; the cron's
+ *  net._http_response shows it — failing closed is never silent). */
+function answer(res: AnyRecord & { devicesUnknown?: boolean }, devicesUnknown = !!res.devicesUnknown): Response {
+  return devicesUnknown
+    ? json({ ok: false, error: 'the push devices could not be read: nothing sent', ...res }, 503)
+    : json({ ok: true, ...res })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (req.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405)
@@ -873,7 +895,7 @@ Deno.serve(async (req) => {
   // The supplement reminder job (only the cron: a run stamps what it reminds of).
   if (body.trigger === 'supplements') {
     try {
-      return json({ ok: true, ...(await sendSupplementReminders(userId)) })
+      return answer(await sendSupplementReminders(userId))
     } catch (e) {
       return json({ ok: false, error: (e as Error).message }, 500)
     }
@@ -882,7 +904,7 @@ Deno.serve(async (req) => {
   // The notifications jobs (only the cron: a run stamps what it pushes).
   if (body.trigger === 'notifications') {
     try {
-      return json({ ok: true, ...(await sendNotices(userId, body.digest === 'weekly' ? 'weekly' : 'now')) })
+      return answer(await sendNotices(userId, body.digest === 'weekly' ? 'weekly' : 'now'))
     } catch (e) {
       return json({ ok: false, error: (e as Error).message }, 500)
     }
@@ -896,10 +918,10 @@ Deno.serve(async (req) => {
   try {
     const res = await sendMorning(userId)
     // The Now notices waiting (a release reminder made above among them) go out with the morning, each run's one push.
-    const now = await sendNotices(userId, 'now').catch(() => ({ sent: 0, notices: 0 }))
+    const now = await sendNotices(userId, 'now').catch(() => NOTHING_SENT)
     // A Monday digest no device took goes again now.
-    const digest = await retryWeeklyDigest(userId).catch(() => ({ sent: 0, notices: 0 }))
-    return json({ ok: true, ...res, releases, now, digest })
+    const digest = await retryWeeklyDigest(userId).catch(() => NOTHING_SENT)
+    return answer({ ...res, releases, now, digest }, res.devicesUnknown || !!now.devicesUnknown || !!digest.devicesUnknown)
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500)
   }

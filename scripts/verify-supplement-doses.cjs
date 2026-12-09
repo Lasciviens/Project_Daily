@@ -198,13 +198,13 @@ check('"+ time": 08:00 → 20:00, then 21:00', [F.nextTime(['08:00']), F.nextTim
 
 console.log('the reminder push and its link')
 const r1 = P.supplementReminder([{ schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: '2026-10-16', dose_time: '08:00:00' }])
-check('one dose: "Kreatin 5 g not taken yet (08:00)", opening its sheet; its own tag (a repeat of it replaces the last and alerts again, another dose\'s never hides it — 09.12.2026)', [r1.title, r1.url, r1.tag, r1.renotify],
-  ['💊 Kreatin 5 g not taken yet (08:00)', '#/recipes?dose=s1&day=2026-10-16&at=08%3A00', 'dose:s1:2026-10-16:08:00', true])
+check('one dose: "Kreatin 5 g not taken yet (08:00)", opening its sheet; the day\'s tag (the newest reminder replaces the last and alerts again — 09.12.2026: one tag a day)', [r1.title, r1.url, r1.tag, r1.renotify],
+  ['💊 Kreatin 5 g not taken yet (08:00)', '#/recipes?dose=s1&day=2026-10-16&at=08%3A00', 'supplements:2026-10-16', true])
 const r2 = P.supplementReminder([
   { schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: '2026-10-16', dose_time: '08:00:00' },
   { schedule_id: 's2', title: 'Omega-3', dose_label: '2 capsules', dose_date: '2026-10-16', dose_time: '09:00:00' }])
-check('several: one notification listing them, opening the day\'s doses, tagged with each dose', [r2.title, r2.body, r2.url, r2.tag],
-  ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16', 'dose:s1:2026-10-16:08:00,dose:s2:2026-10-16:09:00'])
+check('several: one notification listing them, opening the day\'s doses, with the same day\'s tag (never stacked beside a single dose\'s)', [r2.title, r2.body, r2.url, r2.tag, r1.tag === r2.tag],
+  ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16', 'supplements:2026-10-16', true])
 check('none: no push', P.supplementReminder([]), null)
 const parse = u => P.parseDoseLink(new URLSearchParams(u.split('?')[1]))
 check('the card reads both links back', [parse(r1.url), parse(r2.url)], [{ date: '2026-10-16', scheduleId: 's1', time: '08:00' }, { date: '2026-10-16', scheduleId: null, time: null }])
@@ -260,7 +260,7 @@ async function reminderRuns() {
       return q
     },
     rpc: async (name, args) => {
-      if (name === 'push_live_subscriptions') return { data: subs, error: null }
+      if (name === 'push_live_subscriptions') return subs === 'error' ? { data: null, error: { code: '42883', message: 'boom' } } : { data: subs, error: null }
       // 217: each claimed dose becomes a supplement_due notice; the answer is the kind's channel.
       if (name === 'notify_supplement_due') { notices.push(args); return { data: channel, error: null } }
       if (name !== 'supplement_reminders_claim') return { data: null, error: { message: 'unexpected rpc' } }
@@ -283,7 +283,7 @@ async function reminderRuns() {
   const run = async (setup) => {
     state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; notices = []; channel = setup.channel ?? 'push_now'
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify({ trigger: 'supplements' }) }))
-    return { body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices] }
+    return { status: res.status, body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices] }
   }
   const phone = [{ id: 'p1', endpoint: 'https://web.push.apple.com/abc', p256dh: 'x', auth: 'y' }]
   const failing = async () => { throw Object.assign(new Error('push service 503'), { statusCode: 503 }) }
@@ -300,6 +300,10 @@ async function reminderRuns() {
   check('the push service fails: a first reminder is unstamped (claimed again next run)', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent], [0, null, 0])
   r = await run({ state: [], subs: [], send: ok })
   check('no live subscription: the reminder is unstamped too', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent], [0, null, 0])
+  let tried = 0
+  r = await run({ state: [], subs: 'error', send: async () => { tried++; return { statusCode: 201 } } })
+  check('the devices can\'t be read (09.12.2026: fails closed, never silent): nothing is sent, the reminder is unstamped, and the run answers 503',
+    [tried, r.row?.last_reminded_at, r.status, r.body.ok], [0, null, 503, false])
   const T0 = `${today}T07:00:00.000Z`
   r = await run({ state: [{ user_id: OWNER, schedule_id: 's1', dose_date: today, dose_time: '08:00:00', last_reminded_at: T0, reminders_sent: 2 }], subs: phone, send: failing })
   check('until_taken: a failed repeat puts the previous stamp and count back', [r.row?.last_reminded_at, r.row?.reminders_sent], [T0, 2])

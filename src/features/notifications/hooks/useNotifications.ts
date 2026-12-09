@@ -63,7 +63,7 @@ export function useNoticeFeed(o: { tab: NoticeTab; group: NoticeGroup | 'all'; p
     queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
     queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
     initialPageParam: null as NoticeCursor | null,
-    getNextPageParam: (last): NoticeCursor | undefined => last.next ?? undefined,
+    getNextPageParam: (last): NoticeCursor | undefined => last?.next ?? undefined,
     staleTime: STALE.short,
     enabled: o.enabled,
   })
@@ -82,29 +82,35 @@ export function useShopNotices(enabled = true) {
   })
 }
 
-type MarkNotices = { ids: string[]; read: boolean }
-/** "Archived", "Back in Unread"; several: "3 archived", "3 back in Unread". */
-const markWords = (v: MarkNotices) => (v.ids.length > 1 ? `${v.ids.length} ${v.read ? 'archived' : 'back in Unread'}` : v.read ? 'Archived' : 'Back in Unread')
-
-/** Archive a row's notices (read), or put them back in Unread, with "Archived · Undo" (217: read = archived). One
- *  notice, or the missed doses collapsed into one row (owner, 09.12.2026: "Collapse them to one."), all at once. */
+/** Archive one notice (read), or put it back in Unread, with "Archived · Undo" (217: read = archived). */
 export function useMarkNotice() {
   const qc = useQueryClient()
   const back = useMutationWithFeedback({
     action: 'notice_read_undo',
-    successMessage: (_r: void, v: MarkNotices) => markWords(v),
-    mutationFn: (v: MarkNotices) => setNoticesRead(v.ids, v.read),
+    successMessage: (_r: void, v: { id: string; read: boolean }) => (v.read ? 'Archived' : 'Back in Unread'),
+    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
     invalidates: NOTICE_READS,
   })
   return useMutationWithFeedback({
     action: 'notice_read',
     silent: 'its own toast reports it with Undo',
-    mutationFn: (v: MarkNotices) => setNoticesRead(v.ids, v.read),
-    onSuccess: (_r: void, v: MarkNotices) => {
-      takeOutOfLists(qc, v.ids)
-      toast.undo(markWords(v), () => back.mutate({ ids: v.ids, read: !v.read }))
+    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
+    onSuccess: (_r: void, v: { id: string; read: boolean }) => {
+      takeOutOfLists(qc, [v.id])
+      toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read }))
     },
     invalidates: NOTICE_READS,
+  })
+}
+
+/** How many notices of one kind are unread — every one, not only the loaded rows (the missed doses' collapsed row:
+ *  its title and Archive all cover them all). */
+export function useUnreadOfKind(kind: NoticeKind, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.notifications.unreadKind(kind),
+    queryFn: () => fetchUnreadCount([kind]),
+    staleTime: STALE.short,
+    enabled,
   })
 }
 

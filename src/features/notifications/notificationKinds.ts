@@ -335,6 +335,9 @@ export interface NoticeKindInfo {
   tone: NoticeTone
   /** The push itself (the morning push, Monday's digest): its row records it, so it has no channel to choose. */
   fixed?: true
+  /** It waits for an answer or a fix, and the database archives it when that comes (`NOTICE_WAITS`): opening it marks
+   *  it acted on only, so it stays in Unread until then — or until the owner archives it by hand. */
+  waits?: true
 }
 
 /** The THEME tones a notice uses (shared/ui's Tone, written out: this file imports nothing). */
@@ -344,17 +347,17 @@ export type NoticeTone = 'danger' | 'warn' | 'success' | 'info' | 'upcoming' | '
  *  "Every thing goes through notfications in the app and then settings decide …"); the morning push and Monday's digest
  *  are deliveries of them. A default equals what the owner got before the kind existed. */
 export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
-  { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger' },
+  { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger', waits: true },
   { kind: 'sign_in_expiring', label: 'A sign-in ends soon', hint: 'PlayStation’s sign-in token: 14, 7 and 1 days before it ends.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn' },
-  { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info' },
-  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn' },
+  { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info', waits: true },
+  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn', waits: true },
   { kind: 'icloud_import_changed', label: 'iPhone calendar let go', hint: 'A picked calendar is gone from the iPhone (its items stay, hidden), an accepted repeat changed into one the app can’t follow (it stays as it was), or the app deleted iPhone events today (said once a day).', defaultChannel: 'in_app', group: 'calendar', tone: 'warn' },
-  { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
+  { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger', waits: true },
   { kind: 'claude_key_expiring', label: 'Claude API key ends soon', hint: '14, 7 and 1 days before the end you typed on the Anthropic card.', defaultChannel: 'push_morning', group: 'ai', tone: 'warn' },
   { kind: 'weekly_report_ready', label: 'Weekly report ready', hint: 'Monday’s report on the week that ended, announced between 07:00 and 22:00.', defaultChannel: 'push_now', group: 'ai', tone: 'success' },
   { kind: 'weekly_report_failed', label: 'Weekly report failed', hint: 'The week’s report could not be made (Developer → AI → Learn shows why).', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
   { kind: 'ai_rolled_back', label: 'AI learning rolled back', hint: 'A learned change made more corrections, so the earlier setup came back by itself.', defaultChannel: 'push_now', group: 'ai', tone: 'warn' },
-  { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn' },
+  { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn', waits: true },
   { kind: 'shop_bought_draft', label: 'Bought through a plan', hint: 'A ticked Shop plan marked a thing bought: check the purchase (also in Shop → Needs a look).', defaultChannel: 'in_app', group: 'shop', tone: 'info' },
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
@@ -387,6 +390,15 @@ export const isNoticeGroup = (g: unknown): g is NoticeGroup => typeof g === 'str
 export const SHOP_NOTICE_KINDS: readonly NoticeKind[] = ['shop_bought_draft']
 
 export const NOTICE_KIND_SET: ReadonlySet<string> = new Set(NOTICE_KINDS.map(k => k.kind))
+
+/** The kinds that wait for an answer or a fix (`waits`), each archived by the database when it comes: a sign-in that
+ *  stopped working by a fresh sign-in (or TMDB answering again), a rejected Claude key by Anthropic answering a call, a
+ *  missed dose by taking or skipping it (or 223's night job, the day after), a new repeating iPhone event by Accept or
+ *  Decline, held iPhone deletes by Send or Keep (or the hold ending). Opening one — its row or its push — marks it acted
+ *  on only, and it stays in Unread (09.12.2026, a lead decision: 217 read it on opening; the owner's report: "when I
+ *  open the notification centre it does not show unseen ones.. Some how they disappears."). The one list both the row
+ *  and the push read, through setNoticeActed. */
+export const NOTICE_WAITS: ReadonlySet<NoticeKind> = new Set(NOTICE_KINDS.filter(k => k.waits).map(k => k.kind))
 export const isNoticeKind = (k: unknown): k is NoticeKind => typeof k === 'string' && NOTICE_KIND_SET.has(k)
 export const NOTICE_SERVICE_SET: ReadonlySet<string> = new Set(Object.keys(NOTICE_SERVICE_NAMES))
 

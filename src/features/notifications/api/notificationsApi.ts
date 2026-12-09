@@ -1,7 +1,7 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import {
-  NOTICE_KIND_SET, NOTICE_SERVICE_SET, isNoticeChannel, isNoticeKind,
+  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind,
   type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
@@ -39,6 +39,16 @@ export interface NoticeCursor { at: string; id: string }
 
 /** One page of a tab: its rows, and where the next page starts (null at the end). */
 export interface NoticePage { rows: Notice[]; next: NoticeCursor | null }
+
+/** The rows of a paged list's pages, read defensively: a page of another shape (a copy kept on the device by an older
+ *  build: a plain row list; or anything else) gives its rows or none, never undefined. */
+export function feedRows(pages: unknown): Notice[] {
+  if (!Array.isArray(pages)) return []
+  return pages.flatMap((p: unknown) => {
+    const rows = Array.isArray(p) ? p : p && typeof p === 'object' && Array.isArray((p as { rows?: unknown }).rows) ? (p as { rows: unknown[] }).rows : []
+    return rows.filter((r): r is Notice => !!r && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && isNoticeKind((r as { kind?: unknown }).kind))
+  })
+}
 
 /** A TMDB poster path as TMDB gives it — a path, never a URL (the database checks the same pattern). */
 export const NOTICE_POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
@@ -169,13 +179,21 @@ export async function markAllNoticesRead(kinds?: readonly NoticeKind[]): Promise
   return ((data ?? []) as { id: unknown }[]).map(r => String(r.id))
 }
 
-/** Opened from the notice: read, and acted on (212's acted_at; before 212 only read). */
+/** Opened from the notice (its row, or its own push): read and acted on (212's acted_at; before 212 only read) — except a
+ *  kind that waits for an answer or a fix (NOTICE_WAITS), which is only marked acted on and stays in Unread until the
+ *  database archives it (or the owner does). The row's kind isn't known to a push, so both writes go, each matching only
+ *  its own kinds. */
 export async function setNoticeActed(id: string): Promise<void> {
   const user = await requireUser()
   const now = new Date().toISOString()
-  const { error } = await supabase.from('notifications').update({ read_at: now, acted_at: now }).eq('id', id).eq('user_id', user.id)
-  if (error && isMissingColumn(error)) return setNoticesRead([id], true)
-  if (error) throw error
+  const waits = [...NOTICE_WAITS]
+  const [done, waiting] = await Promise.all([
+    supabase.from('notifications').update({ read_at: now, acted_at: now }).eq('id', id).eq('user_id', user.id).not('kind', 'in', `(${waits.join(',')})`),
+    supabase.from('notifications').update({ acted_at: now }).eq('id', id).eq('user_id', user.id).in('kind', waits),
+  ])
+  if (done.error && isMissingColumn(done.error)) return setNoticesRead([id], true)
+  if (done.error) throw done.error
+  if (waiting.error && !isMissingColumn(waiting.error)) throw waiting.error
 }
 
 // ── Where each kind goes ─────────────────────────────────────────────────────

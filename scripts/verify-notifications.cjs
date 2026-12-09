@@ -185,13 +185,13 @@ check('Now: several notices are one push per run (212\'s behaviour, unchanged); 
 const morningFn = (pushSend.match(/async function sendMorning\([\s\S]*?\n\}\n/) || [''])[0]
 check('the morning push is itself a notice, recorded with its title and lines before it goes (morning_summary); a day\'s record already there means no second push (09.12.2026)',
   [morningFn.indexOf("await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp) === 'already'") > 0,
-    morningFn.indexOf("await recordDelivery(userId, 'morning_summary'") < morningFn.indexOf('await sendToAll(userId,'),
+    morningFn.indexOf("await recordDelivery(userId, 'morning_summary'") < morningFn.indexOf('await sendTo(devices,'),
     /=== 'already'\) \{\n\s+await unclaimNotices\(userId, notices, stamp\)\n\s+return \{ sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' \}/.test(morningFn),
     /return data \? 'new' : 'already'/.test(pushSend)], [true, true, true, true])
 check('no blank morning push: with no line to say, no push and no record — the Now notices still go',
   /if \(morning\.lines\.length === 0\) return \{ sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'empty' \}/.test(morningFn)
     && morningFn.indexOf('if (morning.lines.length === 0)') < morningFn.indexOf("await recordDelivery(userId, 'morning_summary'")
-    && morningFn.indexOf('if (morning.lines.length === 0)') < morningFn.indexOf('await sendToAll(userId,')
+    && morningFn.indexOf('if (morning.lines.length === 0)') < morningFn.indexOf('await sendTo(devices,')
     && morningCase.indexOf('await sendMorning(userId)') < morningCase.indexOf("await sendNotices(userId, 'now')"), true)
 check('the morning push is English and its lines are the owner\'s choice (217: notification_morning_lines)',
   [/title: '🌅 Good morning'/.test(pushSend), !/Günaydın/.test(pushSend), /from\('notification_morning_lines'\)/.test(pushSend), /if \(want\.tasks\)/.test(pushSend), /if \(want\.training\)/.test(pushSend), /if \(want\.supplements\)/.test(pushSend)],
@@ -228,7 +228,7 @@ const pushTriggers = fs.readdirSync(path.join(root, 'supabase/migrations')).filt
 check('the timers call push-send only with a trigger it delivers rows for (morning, supplements, notifications)',
   [...new Set(pushTriggers)].sort(), ["'trigger', 'morning'", "'trigger', 'notifications'", "'trigger', 'notifications', 'digest', 'weekly'", "'trigger', 'supplements'"])
 check('push-send takes no title, body or address from a request; it sends only what it built from rows (three senders)',
-  [!/body\.(title|body|url)\b/.test(pushSend), (pushSend.match(/await sendToAll\(/g) || []).length, /if \(body\.trigger !== 'morning'\) return json\(\{ ok: false, error: 'unknown trigger' \}, 400\)/.test(pushSend),
+  [!/body\.(title|body|url)\b/.test(pushSend), (pushSend.match(/await sendToAll\(|await sendTo\(devices,/g) || []).length, /if \(body\.trigger !== 'morning'\) return json\(\{ ok: false, error: 'unknown trigger' \}, 400\)/.test(pushSend),
     /const doses = await pushNowDoses\(userId, claimed, stamp\)/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /rpc\('notifications_release_due'/.test(pushSend)],
   [true, 3, true, true, true, true])
 const claudeParts = ['main.ts', 'batch.ts', 'learn-save.ts'].map(f => read(`supabase/claude-src/${f}`)).join('\n')
@@ -457,9 +457,9 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   check('2. …a plain paged list still works as before', qc.getQueryData(['x']).pages, [[{ id: 'b' }]])
   const hooks = read('src/features/notifications/hooks/useNotifications.ts')
   check('2. the feed\'s next page comes from its page; a changed count refreshes every list (the bell calls it; a refresh already running is kept)',
-    [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
+    [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\?\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
       /if \(last\.current !== undefined && last\.current !== count\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)/.test(hooks),
-      /useFeedFollowsUnread\(answer\)/.test(read('src/features/notifications/components/NotificationBell.tsx')), /feed\.data\?\.pages\.flatMap\(p => p\.rows\)/.test(list)],
+      /useFeedFollowsUnread\(answer\)/.test(read('src/features/notifications/components/NotificationBell.tsx')), /feedRows\(feed\.data\?\.pages\)/.test(list)],
     [true, true, true, true, true])
 
   // The missed doses collapse into one row (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse.").
@@ -469,23 +469,117 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   const listed = [other('o1'), dose('d3', '2026-12-09'), other('o2'), dose('d2', '2026-12-08'), dose('d1', '2026-12-07'), dose('r1', '2026-12-06', '2026-12-06T10:00:00Z')]
   check('collapse: two or more unread doses are one line at the newest one\'s place, the rest keep their lines and order (a read dose too)',
     CO.collapseDoses(listed).map(l => (l.doses ? `doses:${l.n.id}:${l.doses.map(d => d.id).join('+')}` : l.n.id)), ['o1', 'doses:d3:d3+d2+d1', 'o2', 'r1'])
-  check('collapse: a single dose stays a normal row; none, nothing changes',
-    [CO.collapseDoses([other('o1'), dose('d1', '2026-12-07')]).map(l => !!l.doses), CO.collapseDoses([]).length], [[false, false], 0])
-  check('collapse: the row says how many and the newest one (its name, time and amount: its day is the heading above it)',
-    [CO.dosesTitle(3), CO.dosesDetail(dose('d3', '2026-12-09')), CO.dosesDetail({ ...dose('d3', '2026-12-09'), subject: null, extra: null })],
-    ['3 doses not taken yet', 'Latest: Kreatin · 08:00 · 5 g', 'Latest: a supplement · Dose of 09.12.2026 · take, skip or snooze it'])
-  check('collapse: every mode renders the lines (the feed read is unchanged); the row opens into its doses, each a normal row with its own actions; its Archive and swipe archive them all, with Undo',
-    [/const lines = collapseDoses\(rows\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{l\.doses\}/g) || []).length,
+  check('collapse: a single dose stays a normal row, unless more are unread than loaded (the kind\'s count); none, nothing changes',
+    [CO.collapseDoses([other('o1'), dose('d1', '2026-12-07')]).map(l => !!l.doses), CO.collapseDoses([other('o1'), dose('d1', '2026-12-07')], 10).map(l => l.doses?.length ?? 0),
+      CO.collapseDoses([other('o1')], 10).map(l => !!l.doses), CO.collapseDoses([]).length], [[false, false], [0, 1], [false], 0])
+  check('collapse: the title counts every unread dose; the second line names each supplement once, newest first, with its time — two, then how many more',
+    [CO.dosesTitle(10), CO.dosesDetail([dose('d3', 'x'), { ...dose('d2', 'x'), subject: 'Omega-3', extra: '07:00 · 2 capsules' }, dose('d1', 'x'), { ...dose('d0', 'x'), subject: 'Magnesium', extra: null }]),
+      CO.dosesDetail([dose('d3', 'x'), dose('d2', 'x')]), CO.dosesDetail([{ subject: null, extra: '08:00 · 5 g' }])],
+    ['10 doses not taken yet', 'Kreatin 08:00 · Omega-3 07:00 +1', 'Kreatin 08:00', 'A supplement 08:00'])
+  check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (More)',
+    [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
+      /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
       /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
-      /\{doses && open && \(\n\s+<ul aria-label="The missed doses"[^>]*>\n\s+\{doses\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} \/>\)\}/.test(list),
-      /mark\.mutate\(\{ ids: doses \? doses\.map\(d => d\.id\) : \[n\.id\], read: unread \}/.test(list), /toast\.undo\(markWords\(v\), \(\) => back\.mutate\(\{ ids: v\.ids, read: !v\.read \}\)\)/.test(hooks),
-      /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(hooks)],
-    [true, 2, true, true, true, true, true, true])
+      /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} \/>\)\}/.test(list),
+      /\{doses\.total > doses\.rows\.length && \(/.test(list) && /onClick=\{doses\.onMore\}>\+\{doses\.total - doses\.rows\.length\} more<\/Button>/.test(list),
+      /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],
+    [true, true, 2, true, true, true, true, true, 'supplement_due'])
+  check('collapse: its Archive and swipe archive every unread dose, loaded or not, through Read all of the kind ("N archived · Undo", Undo brings back exactly those ids); the armed swipe says "Archive all"',
+    [/if \(doses\) archiveAll\.mutate\(\[DOSE_KIND\], \{ onError: \(\) => swipe\.reset\(\) \}\)/.test(list), /const archiveAll = useMarkAllNoticesRead\(\)/.test(list),
+      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(ids\)\)/.test(hooks),
+      /mutationFn: \(ids: string\[\]\) => setNoticesRead\(ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
+      /label=\{doses \? `Archive all \$\{doses\.total\}: /.test(list), /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(hooks)],
+    [true, true, true, true, true, true, true, true])
+  calls.length = 0
+  fakeSupabase.from = () => chain({ data: [{ id: 'd1' }, { id: 'd2' }], error: null })
+  const archived = await A.markAllNoticesRead(['supplement_due'])
+  check('…markAllNoticesRead of the kind: every unread one of it, and answers the ids it archived', [archived, calls.find(c => c[0] === 'in'), calls.some(c => c[0] === 'is' && c[1] === 'read_at')],
+    [['d1', 'd2'], ['in', 'kind', ['supplement_due']], true])
+
+  // 1. The kept cache (persist.ts) may hold an older build's feed: a new page shape never crashes on it.
+  const { qk } = require('../src/shared/query/keys.ts')
+  check('1. the list\'s key changed with its page shape (v2), still under the prefix every list refresh uses',
+    [qk.notifications.feed('list', 'unread', 'all', 8), JSON.stringify(qk.notifications.feed('list', 'unread', 'all', 8).slice(0, 2)) === JSON.stringify(qk.notifications.feeds())],
+    [['notifications', 'feed', 'v2', 'list', 'unread', 'all', 8], true])
+  let threw = null
+  let oldRows = []
+  try {
+    oldRows = A.feedRows([[{ ...row }], undefined, 5, { rows: [{ ...row, id: '11111112-1111-1111-1111-111111111111' }, null, { id: 3 }], next: null }, { nope: true }])
+    CO.collapseDoses(oldRows)
+    CO.collapseDoses(A.feedRows(undefined))
+  } catch (e) { threw = String(e) }
+  check('1. an older build\'s page (a plain row list), a missing or odd page or row: the rows it has, never a crash', [threw, oldRows.map(r => r.id)],
+    [null, [row.id, '11111112-1111-1111-1111-111111111111']])
+
+  // 4. The kinds that wait for an answer or a fix.
+  const WAITS = ['claude_key_rejected', 'icloud_held', 'icloud_series_new', 'sign_in_failed', 'supplement_due']
+  check('4. the kinds that wait for an answer or a fix: one list in the registry', [...K.NOTICE_WAITS].sort(), WAITS)
+  const mig = (n) => read(`supabase/migrations/${fs.readdirSync(path.join(root, 'supabase/migrations')).find(f => f.startsWith(`${n}_`))}`)
+  check('4. …each has a path in the database that archives it (its answer or its settle), so none sits in Unread for ever',
+    [/n\.kind = 'sign_in_failed'/.test(mig(214)) && /sign_in_failed' and n\.service = 'tmdb' and n\.read_at is null/.test(mig(218)),
+      /when 'anthropic' then 'claude_key_rejected'/.test(mig(218)),
+      /function public\.supplement_taken_settle\(\)[\s\S]*?n\.kind = 'supplement_due' and n\.read_at is null/.test(mig(217)) && /function public\.supplement_skipped_settle\(\)[\s\S]*?n\.kind = 'supplement_due'/.test(mig(217)),
+      /trg_icloud_import_series_answered/.test(mig(221)) && /n\.kind = 'icloud_series_new'/.test(mig(221)),
+      /Send or Keep \(or the hold ending by itself\) archives that direction's held notice/.test(mig(221)) && /n\.kind = 'icloud_held' and n\.link_id is not distinct from p_calendar and n\.read_at is null/.test(mig(221)),
+      ['sign_in_expiring', 'claude_key_expiring', 'weekly_report_failed'].every(k => !K.NOTICE_WAITS.has(k))],
+    [true, true, true, true, true, true])
+  calls.length = 0
+  const updates = []
+  fakeSupabase.from = () => { const c = []; updates.push(c); const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res({ error: null }) : (...a) => { c.push([k, ...a]); return q }) }); return q }
+  await A.setNoticeActed(REPORT)
+  const upd = (u) => u.find(x => x[0] === 'update')?.[1]
+  check('4. opening one (its row or its push: setNoticeActed) marks a waiting kind acted on only, and every other kind read and acted',
+    [updates.length, Object.keys(upd(updates[0])).sort(), updates[0].find(x => x[0] === 'not'), Object.keys(upd(updates[1])), updates[1].find(x => x[0] === 'in')],
+    [2, ['acted_at', 'read_at'], ['not', 'kind', 'in', `(${[...K.NOTICE_WAITS].join(',')})`], ['acted_at'], ['in', 'kind', [...K.NOTICE_WAITS]]])
+  const apiSrc = read('src/features/notifications/api/notificationsApi.ts')
+  check('4. …the push landing and the row tap both go through that one write, which reads the one list; the row asks once',
+    [/const \{ mutate \} = useActOnNotice\(\)/.test(landing), /mutationFn: \(id: string\) => setNoticeActed\(id\)/.test(hooks), /const act = useActOnNotice\(\)/.test(list),
+      /if \(NOTICE_WAITS\.has\(n\.kind\) \? !n\.acted_at : !n\.acted_at \|\| unread\) act\.mutate\(n\.id\)/.test(list), /const waits = \[\.\.\.NOTICE_WAITS\]/.test(apiSrc),
+      /export const NOTICE_WAITS: ReadonlySet<NoticeKind> = new Set\(NOTICE_KINDS\.filter\(k => k\.waits\)\.map\(k => k\.kind\)\)/.test(read('src/features/notifications/notificationKinds.ts'))],
+    [true, true, true, true, true, true])
+
+  // 5. Tapping a push (public/push-sw.js), run in node.
+  await pushTapRuns()
 
   await pushSendRuns()
   console.log(`\n${ok} passed, ${bad} failed`)
   process.exit(bad ? 1 : 0)
 })().catch(e => { console.log(`  ✗ threw — ${e?.stack ?? e}`); process.exit(1) })
+
+// public/push-sw.js's tap handler, run in node on a stand-in worker: which window it brings forward and where it goes.
+async function pushTapRuns() {
+  console.log('tapping a push (public/push-sw.js)')
+  const SCOPE = 'https://lasciviens.github.io/Project_Daily/'
+  const src = read('public/push-sw.js')
+  const tap = async (wins, navigateThrows = false) => {
+    const did = []
+    const win = (w) => ({ url: w.url, controlled: w.controlled,
+      focus: async () => { did.push(['focus', w.url]); return win(w) },
+      navigate: async (u) => { did.push(['navigate', w.url, u]); if (navigateThrows) throw new TypeError('not controlled'); return null } })
+    const handlers = {}
+    const self = {
+      addEventListener: (type, fn) => { handlers[type] = fn },
+      registration: { scope: SCOPE },
+      // The browser's own rule: without includeUncontrolled, only the windows this worker controls.
+      clients: { matchAll: async (opts) => wins.filter(w => w.controlled || opts?.includeUncontrolled).map(win), openWindow: async (u) => { did.push(['openWindow', u]); return null } },
+    }
+    new Function('self', src)(self)
+    let done
+    handlers.notificationclick({ notification: { close: () => did.push(['close']), data: { url: '#/notifications' } }, waitUntil: (p) => { done = p } })
+    await done
+    return did
+  }
+  const app = { url: `${SCOPE}#/home`, controlled: true }
+  const other = { url: 'https://lasciviens.github.io/another-project/', controlled: false }
+  check('the app\'s window: focused first, then sent to the push\'s address', await tap([app]),
+    [['close'], ['focus', app.url], ['navigate', app.url, `${SCOPE}#/notifications`]])
+  check('a window of another project on the same github.io origin is never focused: a new app window opens', await tap([other]),
+    [['close'], ['openWindow', `${SCOPE}#/notifications`]])
+  check('no window: a new one opens at the address', await tap([]), [['close'], ['openWindow', `${SCOPE}#/notifications`]])
+  check('navigating fails: the app stays in front as it was — never a second window', await tap([app], true),
+    [['close'], ['focus', app.url], ['navigate', app.url, `${SCOPE}#/notifications`]])
+  check('only the windows this worker controls are asked for', [/includeUncontrolled/.test(src.replace(/\/\/.*$/gm, '')), /matchAll\(\{ type: 'window' \}\)/.test(src)], [false, true])
+}
 
 // The REAL push-send handler (TypeScript stripped) on a stand-in database, push service and clock: the morning push,
 // the Now push and the digest as the cron calls them.
@@ -500,10 +594,14 @@ async function pushSendRuns() {
   async function run(o) {
     const T = Date.parse(o.at)
     const FakeDate = class extends Date { constructor(...a) { if (a.length) super(...a); else super(T) } static now() { return T } }
-    const log = [], rpcs = [], sent = []
+    const log = [], rpcs = [], sent = [], reads = []
+    // Every read and write through from() is kept with its filters (eq, gte, lte, …), in order with the rpcs.
     const chain = (table) => {
       const answer = table === 'notifications' ? { data: o.digestOnRecord ? [{ id: 'd' }] : [], error: null } : { data: [], error: null }
-      const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res(answer) : k === 'maybeSingle' ? () => ({ then: (res) => res({ data: null, error: null }) }) : () => q) })
+      const ops = []
+      reads.push({ table, ops })
+      rpcs.push(['from', table, ops])
+      const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res(answer) : k === 'maybeSingle' ? () => ({ then: (res) => res({ data: null, error: null }) }) : (...a) => { ops.push([k, ...a]); return q }) })
       return q
     }
     const db = {
@@ -522,7 +620,7 @@ async function pushSendRuns() {
       setVapidDetails: () => {},
       sendNotification: async (sub, payload) => {
         rpcs.push(['send', JSON.parse(payload)])
-        if (o.send === 'fail') throw Object.assign(new Error(`Received unexpected response code ${sub.endpoint} ${sub.keys.p256dh}`), { statusCode: 503, endpoint: sub.endpoint, body: sub.keys.auth })
+        if (o.send === 'fail' || o.send === 'gone') throw Object.assign(new Error(`Received unexpected response code ${sub.endpoint} ${sub.keys.p256dh}`), { statusCode: o.send === 'gone' ? 410 : 503, endpoint: sub.endpoint, body: sub.keys.auth })
         sent.push(JSON.parse(payload))
         return { statusCode: 201 }
       },
@@ -533,7 +631,7 @@ async function pushSendRuns() {
     new Function('Deno', 'createClient', 'webpush', 'Date', 'console', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush, FakeDate, con)
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify(o.body) }))
     const idx = (pred) => rpcs.findIndex(pred)
-    return { body: await res.json(), rpcs, sent, log, idx }
+    return { status: res.status, body: await res.json(), rpcs, sent, log, idx, reads }
   }
   const morning = { trigger: 'morning' }
   const WED = '2026-12-09T07:00:00Z'
@@ -557,6 +655,25 @@ async function pushSendRuns() {
     [r.rpcs.filter(x => x[0] === 'send').length, r.rpcs.find(x => x[0] === 'notifications_unclaim')?.[1].p_ids, r.log.some(l => /push_live_subscriptions failed \(42883\): no push sent/.test(l)),
       /from\('push_subscriptions'\)\s*\.select/.test(pushSend)],
     [0, [N1, W1], true, false])
+  check('3. …and says so: 503 with ok false and a short reason (the cron\'s net._http_response shows it)', [r.status, r.body.ok, r.body.error], [503, false, 'the push devices could not be read: nothing sent'])
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, live: { data: null, error: { code: '42883' } }, digestOnRecord: true })
+  check('3. the morning reads the devices before its record: when they can\'t be read, no "delivered" record is written, its Morning notices go back, and it answers 503',
+    [r.rpcs.some(x => x[0] === 'notify_delivery'), r.rpcs.find(x => x[0] === 'notifications_unclaim')?.[1].p_ids, r.rpcs.filter(x => x[0] === 'send').length, r.status, r.body.ok],
+    [false, [M1], 0, 503, false])
+  r = await run({ at: WED, body: morning, digestOnRecord: true })
+  check('3. …and in a run that went, the devices are read before the record, which comes before the push; 200',
+    [r.idx(x => x[0] === 'push_live_subscriptions') < r.idx(x => x[0] === 'notify_delivery'), r.idx(x => x[0] === 'notify_delivery') < r.idx(x => x[0] === 'send'), r.status], [true, true, 200])
+  const newestLive = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
+    .filter(f => /function public\.push_live_subscriptions\(/.test(read(`supabase/migrations/${f}`))).pop()
+  const liveSig = (read(`supabase/migrations/${newestLive}`).match(/function public\.push_live_subscriptions\(([^)]*)\)\s*returns table \(([^)]*)\)/) || [])
+  check('3. the stand-in answers as the newest push_live_subscriptions does (its argument and its columns), and push-send asks it that way',
+    [newestLive, liveSig[1], liveSig[2], Object.keys(phone[0]), /rpc\('push_live_subscriptions', \{ p_user: userId \}\)/.test(pushSend)],
+    ['223_push_devices.sql', 'p_user uuid', 'id uuid, endpoint text, p256dh text, auth text', ['id', 'endpoint', 'p256dh', 'auth'], true])
+  r = await run({ at: WED, body: { trigger: 'notifications' }, claims: { push_now: [notice(N1, 'sign_in_failed')] }, send: 'gone' })
+  const prune = r.reads.find(x => x.table === 'push_subscriptions')
+  check('7. a gone subscription (410) is removed — that row only — and logged with the status code only',
+    [prune?.ops.map(x => x[0]), prune?.ops.find(x => x[0] === 'eq'), r.log.some(l => /removed a gone subscription \(410\)/.test(l)), r.log.join('\n').includes('PRIVATE'), r.body.ok],
+    [['delete', 'eq'], ['eq', 'id', 'p1'], true, false, true])
   r = await run({ at: WED, body: { trigger: 'notifications' }, claims: { push_now: [notice(N1, 'sign_in_failed')] }, send: 'fail' })
   const said = r.log.join('\n')
   check('7. a refused push is logged with its status code only — never the endpoint or the keys; its notice is claimed again',
@@ -582,6 +699,10 @@ async function pushSendRuns() {
   check('9. the next morning run sends a digest no device took: the Weekly notices made before Monday 08:00 Oslo, while the week has no digest on record',
     [r.rpcs.find(weeklyClaim)?.[1].p_now, r.sent.find(p => /This week/.test(p.title))?.tag, r.rpcs.some(x => x[0] === 'notify_delivery' && x[1].p_kind === 'weekly_digest')],
     ['2026-12-07T07:00:00.000Z', 'digest:2026-12-09', true])
+  const onRecord = r.reads.find(x => x.table === 'notifications')
+  check('7. …"on record" reads this account\'s weekly_digest notices from Monday (Oslo) on, before the claim',
+    [onRecord?.ops.filter(x => ['eq', 'gte', 'lte'].includes(x[0])), r.rpcs.findIndex(x => x[0] === 'from' && x[1] === 'notifications') < r.rpcs.findIndex(weeklyClaim)],
+    [[['eq', 'user_id', OWNER], ['eq', 'kind', 'weekly_digest'], ['gte', 'due_on', '2026-12-07']], true])
   r = await run({ at: WED, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] }, digestOnRecord: true })
   check('9. …not when this week\'s digest went (it is on record)', r.rpcs.some(weeklyClaim), false)
   r = await run({ at: MON, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] } })
