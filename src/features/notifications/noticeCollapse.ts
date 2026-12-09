@@ -28,9 +28,11 @@ export function dosesTitle(count: number): string {
   return `${count} doses not taken yet`
 }
 
-/** The collapsed row's second line: the newest dose — its name and its own detail ("Latest: Kreatin · 08:00 · 5 g ·
- *  dose of 09.12.2026"). */
+/** The collapsed row's second line: the newest dose — its name and its time and amount ("Latest: Kreatin · 08:00 · 5
+ *  g"; its day is the heading the row sits under, so one line holds it on the phone); without them, its own detail. */
 export function dosesDetail(newest: NoticeFacts): string {
+  const name = newest.subject ?? 'a supplement'
+  if (newest.extra) return `Latest: ${name} · ${newest.extra}`
   const detail = noticeDetail(newest)
-  return `Latest: ${newest.subject ?? 'a supplement'}${detail ? ` · ${detail}` : ''}`
+  return `Latest: ${name}${detail ? ` · ${detail}` : ''}`
 }

@@ -471,9 +471,9 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     CO.collapseDoses(listed).map(l => (l.doses ? `doses:${l.n.id}:${l.doses.map(d => d.id).join('+')}` : l.n.id)), ['o1', 'doses:d3:d3+d2+d1', 'o2', 'r1'])
   check('collapse: a single dose stays a normal row; none, nothing changes',
     [CO.collapseDoses([other('o1'), dose('d1', '2026-12-07')]).map(l => !!l.doses), CO.collapseDoses([]).length], [[false, false], 0])
-  check('collapse: the row says how many and the newest one\'s own detail',
+  check('collapse: the row says how many and the newest one (its name, time and amount: its day is the heading above it)',
     [CO.dosesTitle(3), CO.dosesDetail(dose('d3', '2026-12-09')), CO.dosesDetail({ ...dose('d3', '2026-12-09'), subject: null, extra: null })],
-    ['3 doses not taken yet', 'Latest: Kreatin · 08:00 · 5 g · dose of 09.12.2026', 'Latest: a supplement · Dose of 09.12.2026 · take, skip or snooze it'])
+    ['3 doses not taken yet', 'Latest: Kreatin · 08:00 · 5 g', 'Latest: a supplement · Dose of 09.12.2026 · take, skip or snooze it'])
   check('collapse: every mode renders the lines (the feed read is unchanged); the row opens into its doses, each a normal row with its own actions; its Archive and swipe archive them all, with Undo',
     [/const lines = collapseDoses\(rows\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{l\.doses\}/g) || []).length,
       /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
