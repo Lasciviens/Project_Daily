@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
@@ -6,7 +7,7 @@ import { qk } from '../../../shared/query/keys'
 import { removeRowsFromCache, removeRowsFromPagedCache } from '../../../shared/query/cachePatch'
 import { STALE } from '../../../shared/query/stale'
 import {
-  fetchDelivery, fetchMorningLines, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLine,
+  fetchDelivery, fetchMorningLines, fetchNoticePage, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLine,
   saveNoticePref, setNoticeActed, setNoticesRead,
 } from '../api/notificationsApi'
 import { MORNING_LINES_DEFAULT, type MorningLines, type NoticeCursor, type NoticeTab } from '../api/notificationsApi'
@@ -33,23 +34,36 @@ export function useUnreadNotices(group: NoticeGroup | 'all' = 'all') {
   })
 }
 
+/** The center's lists follow the bell's count (09.12.2026: the badge counted notices the list did not show yet): when
+ *  the count changes — a notice came, or one was read elsewhere —, every cached list is refreshed (the shown one now,
+ *  the others when next shown). A refresh already running is not started over. Called by the bell, which the shell
+ *  always shows. */
+export function useFeedFollowsUnread(count: number | undefined) {
+  const qc = useQueryClient()
+  const last = useRef(count)
+  useEffect(() => {
+    if (count === undefined) return
+    if (last.current !== undefined && last.current !== count) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
+    last.current = count
+  }, [count, qc])
+}
+
 /** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
- *  other tab. */
+ *  other tab. A page keeps where the next one starts, so a row taken out never takes More away. */
 function takeOutOfLists(qc: QueryClient, ids: readonly string[]) {
   const set = new Set(ids)
-  removeRowsFromPagedCache(qc, ['notifications', 'feed'], set)
-  removeRowsFromCache(qc, ['notifications', 'feed'], set)
+  removeRowsFromPagedCache(qc, qk.notifications.feeds(), set)
+  removeRowsFromCache(qc, qk.notifications.feeds(), set)
 }
 
 /** The center's list (the bell's drop-down and the page): one tab — Unread or Archive —, every kind or one type, a page
- *  at a time, newest first. */
+ *  at a time, newest first. Each page knows where the next starts from what the database answered. */
 export function useNoticeFeed(o: { tab: NoticeTab; group: NoticeGroup | 'all'; pageSize: number; enabled: boolean }) {
   return useInfiniteQuery({
     queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
-    queryFn: ({ pageParam }) => fetchNotices({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
+    queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
     initialPageParam: null as NoticeCursor | null,
-    getNextPageParam: (last): NoticeCursor | undefined =>
-      (last.length < o.pageSize ? undefined : { at: last[last.length - 1].created_at, id: last[last.length - 1].id }),
+    getNextPageParam: (last): NoticeCursor | undefined => last.next ?? undefined,
     staleTime: STALE.short,
     enabled: o.enabled,
   })
@@ -68,22 +82,27 @@ export function useShopNotices(enabled = true) {
   })
 }
 
-/** Archive one notice (read), or put it back in Unread, with "Archived · Undo" (217: read = archived). */
+type MarkNotices = { ids: string[]; read: boolean }
+/** "Archived", "Back in Unread"; several: "3 archived", "3 back in Unread". */
+const markWords = (v: MarkNotices) => (v.ids.length > 1 ? `${v.ids.length} ${v.read ? 'archived' : 'back in Unread'}` : v.read ? 'Archived' : 'Back in Unread')
+
+/** Archive a row's notices (read), or put them back in Unread, with "Archived · Undo" (217: read = archived). One
+ *  notice, or the missed doses collapsed into one row (owner, 09.12.2026: "Collapse them to one."), all at once. */
 export function useMarkNotice() {
   const qc = useQueryClient()
   const back = useMutationWithFeedback({
     action: 'notice_read_undo',
-    successMessage: (_r: void, v: { id: string; read: boolean }) => (v.read ? 'Archived' : 'Back in Unread'),
-    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
+    successMessage: (_r: void, v: MarkNotices) => markWords(v),
+    mutationFn: (v: MarkNotices) => setNoticesRead(v.ids, v.read),
     invalidates: NOTICE_READS,
   })
   return useMutationWithFeedback({
     action: 'notice_read',
     silent: 'its own toast reports it with Undo',
-    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
-    onSuccess: (_r: void, v: { id: string; read: boolean }) => {
-      takeOutOfLists(qc, [v.id])
-      toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read }))
+    mutationFn: (v: MarkNotices) => setNoticesRead(v.ids, v.read),
+    onSuccess: (_r: void, v: MarkNotices) => {
+      takeOutOfLists(qc, v.ids)
+      toast.undo(markWords(v), () => back.mutate({ ids: v.ids, read: !v.read }))
     },
     invalidates: NOTICE_READS,
   })
@@ -110,22 +129,13 @@ export function useMarkAllNoticesRead() {
   })
 }
 
-/** Opening the thing from a notice marks it read and acted on; the thing opening is the visible result. */
+/** Opening the thing from a notice — its row, or its own push (useNoticeLanding) — marks it read and acted on; the thing
+ *  opening is the visible result. */
 export function useActOnNotice() {
   return useMutationWithFeedback({
     action: 'notice_acted',
     silent: 'opening the thing is the visible result',
     mutationFn: (id: string) => setNoticeActed(id),
-    invalidates: NOTICE_READS,
-  })
-}
-
-/** Opening a push reads the notices it delivered (their ids in its address; useNoticeLanding checks them). */
-export function useReadPushedNotices() {
-  return useMutationWithFeedback({
-    action: 'notice_read_from_push',
-    silent: 'opening the push is the visible result',
-    mutationFn: (ids: string[]) => setNoticesRead(ids, true),
     invalidates: NOTICE_READS,
   })
 }

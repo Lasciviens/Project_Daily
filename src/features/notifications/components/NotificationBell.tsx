@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react'
 import { Skeleton, cx } from '../../../shared/ui'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
-import { useUnreadNotices } from '../hooks/useNotifications'
+import { useFeedFollowsUnread, useUnreadNotices } from '../hooks/useNotifications'
 
 // The center's list is its own download (217 made it a full center: tabs, the type list, swipe): the shell carries only
 // the bell and its count, and the list loads at the first quiet moment after a page is drawn, so opening is instant.
@@ -17,7 +17,10 @@ const LIST_PARTS = [NotificationList] as const
  * like the top bar's Ask AI and Requests; `header`: a plain icon button like the phone header's.
  */
 export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
-  const unread = useUnreadNotices().data ?? 0
+  const answer = useUnreadNotices().data
+  // A changed count refreshes the lists, so the drop-down never opens on an older list than the badge.
+  useFeedFollowsUnread(answer)
+  const unread = answer ?? 0
   useIdlePreload(LIST_PARTS)
   const label = unread ? `Notifications: ${unread} unread` : 'Notifications'
   const count = unread > 99 ? '99+' : String(unread)

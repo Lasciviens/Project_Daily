@@ -50,11 +50,25 @@ export function removeRowsFromCache(qc: QueryClient, root: QueryKey, ids: Readon
   }
 }
 
-/** Takes rows out of every cached paged list (an infinite query's `{ pages: Row[][] }`) under `root`. */
+/** A page that carries its rows beside its own cursor (`{ rows, next }`): taking rows out keeps the cursor, so a row
+ *  taken out of a full page never ends the list early. */
+const isRowPage = (v: unknown): v is { rows: Row[] } =>
+  !!v && typeof v === 'object' && isRowList((v as { rows?: unknown }).rows)
+
+/** Takes rows out of every cached paged list (an infinite query's `{ pages: Row[][] }` or `{ pages: { rows: Row[] }[] }`)
+ *  under `root`. */
 export function removeRowsFromPagedCache(qc: QueryClient, root: QueryKey, ids: ReadonlySet<string>): void {
   for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
     const pages = (data as { pages?: unknown } | undefined)?.pages
-    if (!Array.isArray(pages) || !pages.every(isRowList) || !pages.some(p => p.some(r => ids.has(r.id)))) continue
-    qc.setQueryData(key, { ...(data as object), pages: pages.map(p => p.filter(r => !ids.has(r.id))) })
+    if (!Array.isArray(pages)) continue
+    const lists = pages.map(p => (isRowList(p) ? p : isRowPage(p) ? p.rows : null))
+    if (lists.some(l => l === null) || !lists.some(l => l!.some(r => ids.has(r.id)))) continue
+    qc.setQueryData(key, {
+      ...(data as object),
+      pages: pages.map((p, i) => {
+        const rows = lists[i]!.filter(r => !ids.has(r.id))
+        return isRowList(p) ? rows : { ...(p as object), rows }
+      }),
+    })
   }
 }

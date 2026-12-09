@@ -12,6 +12,8 @@ const LEAVE_MS = 180
  * when the device allows motion (`useMotion`), at once when Reduce Motion is on. Short of it the row springs back.
  * Pointer capture starts only once the move is clearly sideways (useSwipeToReveal's lesson: capturing on pointerdown
  * turned every tap on a child button into a tap on the row), and the click that ends a swipe is swallowed.
+ * A cancelled touch (the browser took the gesture over: a scroll, a system swipe, a call) springs back and never acts —
+ * only letting go does (09.12.2026: a cancel used to count as letting go, so a row could archive by itself).
  * `reset` brings a row back when its action failed.
  */
 export function useSwipeAction(onCommit: () => void, enabled = true) {
@@ -74,6 +76,17 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
     last.current = 0
   }, [motion, onCommit])
 
+  // No click follows a cancelled pointer, so nothing is swallowed either.
+  const cancel = useCallback(() => {
+    if (!start.current) return
+    start.current = null
+    axis.current = null
+    last.current = 0
+    setDragging(false)
+    setArmed(false)
+    setDx(0)
+  }, [])
+
   const onClickCapture = useCallback((e: MouseEvent) => {
     if (!swallow.current) return
     swallow.current = false
@@ -96,6 +109,6 @@ export function useSwipeAction(onCommit: () => void, enabled = true) {
     /** The action ran (the row has left). */
     gone,
     reset,
-    rowProps: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: end, onClickCapture, style },
+    rowProps: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: cancel, onClickCapture, style },
   }
 }

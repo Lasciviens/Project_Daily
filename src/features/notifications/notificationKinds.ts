@@ -33,7 +33,8 @@ export interface NoticeFacts {
   /** What the id names (221: a repeating iPhone event's notice names the series or its calendar; a held delete names
    *  the calendar or nothing). Compared with fixed words only, never put in an address. */
   link_kind?: string | null
-  /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
+  /** The notice's own id: a single notice's push carries it in its address and its tag, so tapping the push reads that
+   *  notice (checked as a uuid). */
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
@@ -230,34 +231,42 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
   }
 }
 
-/** An address with the notices a push carries (`notice=<id>` for one, `notices=<id>,…` for several, at most 50): opening
- *  the push reads them (the app checks each as a uuid again). An id that is not a uuid is left out. */
-export function withNoticeIds(address: string, ids: readonly (string | null | undefined)[]): string {
-  const ok = ids.filter((x): x is string => !!x && NOTICE_UUID.test(x)).slice(0, 50).map(x => x.toLowerCase())
-  if (!ok.length) return address
-  return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
+/** A notice's id as a push may carry it: a uuid, lower case; null for anything else. */
+const noticePushId = (id: string | null | undefined): string | null => (id && NOTICE_UUID.test(id) ? id.toLowerCase() : null)
+
+/** An address with the one notice a push is about (`notice=<id>`): tapping the push reads that notice, as opening its row
+ *  does (the app checks it as a uuid again). An id that is not a uuid is left out. Only a single-notice push carries one
+ *  (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they disappears." —
+ *  a combined push used to read every notice it named, seen or not). */
+export function withNoticeId(address: string, id: string | null | undefined): string {
+  const ok = noticePushId(id)
+  return ok ? `${address}${address.includes('?') ? '&' : '?'}notice=${ok}` : address
 }
 
 /** The credit a push about a streaming service carries (JustWatch's terms, through TMDB's watch providers). */
 export const NOTICE_JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
 
 /** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
- *  are none. Its words are also the delivery record of a digest (noticePushLines). */
+ *  are none. Its words are also the delivery record of a digest (noticePushLines). Each push has its own tag (what a
+ *  newer push with the same tag replaces on the lock screen), so a newer one never hides an unseen older one: a notice's
+ *  `notice:<id>`, a combined push's `notices:<its first id>`, the digest's `digest:<day>`. Only a single notice's push
+ *  carries its id in the address; a combined push and the digest open the center, where each stays unread until opened. */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   // A streaming service is JustWatch's data (via TMDB): a push that carries one credits it (the center's row does so on
   // its own, NotificationList's DATA_CREDIT).
   const credit = items.some(n => n.kind === 'streaming_arrival') ? ` · ${NOTICE_JUSTWATCH_CREDIT}` : ''
+  const first = noticePushId(items[0].id)
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeId(noticeRoute(n), first)}`, tag: first ? `notice:${first}` : 'notifications' }
   }
   const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
     body: `${lines.join(' · ')}${credit}`,
-    url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
-    tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
+    url: '#/notifications',
+    tag: digest === 'weekly' ? `digest:${today}` : first ? `notices:${first}` : 'notifications',
   }
 }
 

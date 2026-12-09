@@ -198,13 +198,13 @@ check('"+ time": 08:00 → 20:00, then 21:00', [F.nextTime(['08:00']), F.nextTim
 
 console.log('the reminder push and its link')
 const r1 = P.supplementReminder([{ schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: '2026-10-16', dose_time: '08:00:00' }])
-check('one dose: "Kreatin 5 g not taken yet (08:00)", opening its sheet; it replaces the last reminder and alerts again', [r1.title, r1.url, r1.tag, r1.renotify],
-  ['💊 Kreatin 5 g not taken yet (08:00)', '#/recipes?dose=s1&day=2026-10-16&at=08%3A00', 'supplement-reminder', true])
+check('one dose: "Kreatin 5 g not taken yet (08:00)", opening its sheet; its own tag (a repeat of it replaces the last and alerts again, another dose\'s never hides it — 09.12.2026)', [r1.title, r1.url, r1.tag, r1.renotify],
+  ['💊 Kreatin 5 g not taken yet (08:00)', '#/recipes?dose=s1&day=2026-10-16&at=08%3A00', 'dose:s1:2026-10-16:08:00', true])
 const r2 = P.supplementReminder([
   { schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: '2026-10-16', dose_time: '08:00:00' },
   { schedule_id: 's2', title: 'Omega-3', dose_label: '2 capsules', dose_date: '2026-10-16', dose_time: '09:00:00' }])
-check('several: one notification listing them, opening the day\'s doses', [r2.title, r2.body, r2.url],
-  ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16'])
+check('several: one notification listing them, opening the day\'s doses, tagged with each dose', [r2.title, r2.body, r2.url, r2.tag],
+  ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16', 'dose:s1:2026-10-16:08:00,dose:s2:2026-10-16:09:00'])
 check('none: no push', P.supplementReminder([]), null)
 const parse = u => P.parseDoseLink(new URLSearchParams(u.split('?')[1]))
 check('the card reads both links back', [parse(r1.url), parse(r2.url)], [{ date: '2026-10-16', scheduleId: 's1', time: '08:00' }, { date: '2026-10-16', scheduleId: null, time: null }])

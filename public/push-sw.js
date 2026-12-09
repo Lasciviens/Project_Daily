@@ -11,6 +11,8 @@ self.addEventListener('push', (event) => {
     icon: self.registration.scope + 'logo.svg',
     badge: self.registration.scope + 'favicon.svg',
     data: { url: d.url || '#/home' },
+    // Each push names its own tag (a notice, a dose, the day's morning push or digest), so a newer push never
+    // replaces an unseen older one; the fallback is only for a payload without one.
     tag: d.tag || 'lascis',
     // A reminder that replaces the last one with the same tag still alerts
     // (supplement reminders, migration 160); renotify needs a tag, which is set.
@@ -24,9 +26,17 @@ self.addEventListener('notificationclick', (event) => {
   const target = self.registration.scope + rel;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // Focus first, while the tap still allows bringing a window forward (awaiting navigate() first could spend that
+    // permission); then go to the push's address. A window this worker doesn't control can't be navigated (navigate()
+    // throws), so the next window is tried, and last a new one opens at the address.
     for (const c of wins) {
-      if ('focus' in c) { try { await c.navigate(target); } catch (_e) { /* cross-origin guard */ } return c.focus(); }
+      if (!('focus' in c)) continue;
+      try {
+        const w = (await c.focus()) || c;
+        await w.navigate(target);
+        return;
+      } catch (_e) { /* not this window */ }
     }
-    if (self.clients.openWindow) return self.clients.openWindow(target);
+    if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });
