@@ -302,6 +302,31 @@ const RPCS = {
     for (const t of store.rows('tasks')) for (const l of t.labels || []) uses.set(l, (uses.get(l) || 0) + 1)
     return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, n]) => ({ label, uses: n }))
   },
+
+  // 223: the account's push devices. A made-up row carries its kind and name itself (the database reads them from the
+  // user agent); the list never answers an address or keys. Removal and its Undo flip removed_at, as the database does.
+  push_devices: (a, store) => store.rows('push_subscriptions')
+    .filter(r => !r.removed_at)
+    .map(r => ({
+      id: r.id, device_kind: r.device_kind ?? 'desktop', device_name: r.device_name ?? 'Unknown device',
+      created_at: r.created_at, last_seen_at: r.last_seen_at ?? r.created_at,
+      this_device: !!a.p_device_id && r.device_id === a.p_device_id, signed_in: r.signed_in !== false,
+    }))
+    .sort((x, y) => Number(y.this_device) - Number(x.this_device) || y.last_seen_at.localeCompare(x.last_seen_at)),
+  push_devices_remove: (a, store) => {
+    const ids = new Set(a.p_ids || [])
+    const out = []
+    for (const r of store.rows('push_subscriptions')) if (ids.has(r.id) && !r.removed_at) { r.removed_at = new Date().toISOString(); out.push(r.id) }
+    return out
+  },
+  push_devices_restore: (a, store) => {
+    const ids = new Set(a.p_ids || [])
+    let n = 0
+    for (const r of store.rows('push_subscriptions')) if (ids.has(r.id) && r.removed_at) { r.removed_at = null; n++ }
+    return n
+  },
+  push_subscription_save: () => 'saved',
+  push_subscription_forget: () => 0,
 }
 
 module.exports = { RPCS }

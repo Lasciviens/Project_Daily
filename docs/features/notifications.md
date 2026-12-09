@@ -14,6 +14,9 @@ a new repeating iPhone event asks for Accept or Decline, held deletes, and what 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
 table itself is `211`'s. Migration `214` (27.11.2026) added PlayStation's refused sign-in and the feed's kinds for Shop.
+Migration `223` (09.12.2026, the full check of the center) keeps one push subscription per install, pushes only to
+phones, lists the devices in Settings, re-opens a dose notice its repeat reminder pushes again and archives a missed
+dose's notice the next day (**Devices** and **Dose notices** below).
 
 ## The push inventory (03.12.2026: before → after)
 
@@ -118,7 +121,8 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
   report's uuid, both typed columns checked again in `noticeRoute`.
 - **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): this device's push switch (moved
-  here from Appearance; first on the phone) and **What the app tells you** — every kind with a picker: **In app** (only the bell),
+  here from Appearance; first on the phone) with the account's **Devices** under it (223, below) and **What the app
+  tells you** — every kind with a picker: **In app** (only the bell),
   **Now** (a push within 15 minutes), **Morning** (one line in the morning push), **Weekly** (Monday's 08:00 digest).
   The list is the code registry, grouped by the center's types, so it is also how the owner sees what the app watches.
   A kind with no choice saved goes where its default says.
@@ -268,6 +272,63 @@ have/should have the log so its fine").
   trigger reads the notice). The notice call is in try/catch: a failed notice never turns `reauth_required` into a 500. The nightly 14/7/1-day
   warnings (`sign_in_expiring`) still come before the npsso's own end day.
 
+## Devices (223, 09.12.2026)
+
+> Owner, 09.12.2026: "Do a full check of notification center. It does not work properly. One example as attached it
+> sendes duplicate notification." — on which devices get pushes: "Push only to mobile." — on a list of devices in
+> Settings: "Yes".
+
+- **Why the same push came three times:** `push-send` posts each message to every row `push_live_subscriptions` returns.
+  Rows were unique only by `(user_id, endpoint)`, the app saved its current endpoint on every start and nothing removed
+  the same install's older endpoints, and a row stayed live while its login session existed — so one iPhone held three
+  live rows.
+- **One subscription per install:** `push_subscriptions.device_id` is a uuid the app makes once per install and keeps
+  in this browser (`localStorage` `lasci.push.deviceId`, `src/shared/push/pushApi.ts`; checked when read). Every save goes
+  through `push_subscription_save` (SECURITY INVOKER, scoped to `auth.uid()`): the app's start (`refreshThisDevicePush`)
+  and turning notifications on (`usePushNotifications`). It keeps one row per install — the install's older endpoints
+  go, and so do the older rows the same login saved before the install had an id (a login session is one browser's), so
+  the owner's duplicate rows go at his iPhone's first start on 223. Rows of another login on the same phone (before a
+  sign-out) get no push anyway (140) and are left for the owner's one-off clean-up or the list's Remove.
+- **The install id stays across a sign-out** (a decision of this PR, not the owner's): it names the install, not the
+  account. Every row is the signed-in account's own (row level security), so the next account on the install saves and
+  lists its own rows only. Sign-out and turning notifications off delete this install's rows (`push_subscription_forget`:
+  its id or its address).
+- **Push only to mobile** (owner, 09.12.2026: "Push only to mobile."): `device_kind` (`mobile` | `desktop`) is the
+  server's reading of the stored user agent, written by the trigger on every write (no writer sets it): iPhone, iPod,
+  iPad and an Android phone are mobile; an iPad that asks for the desktop site sends a Mac's user agent, so a Mac user
+  agent from a touch screen (`touch_screen`: the browser's `navigator.maxTouchPoints > 1`) is an iPad; an Android tablet,
+  a Mac, Windows and Linux are desktop. `push_live_subscriptions` returns mobile rows only. **The Mac no longer gets
+  pushes:** its row stays stored and listed ("No pushes: not a phone"); everything still lands in the bell.
+- **The devices list** (Settings → Notifications, under this device's switch): each device as "iPhone" with "Last opened
+  09.12.2026" (the app's last start there), "This device" on the install's own row (first), and why one gets no push —
+  "No pushes: not a phone", or "No pushes: signed out" (its login ended, 140's rule). `push_devices` (SECURITY DEFINER
+  only because the login check reads `auth.sessions`; it checks `auth.uid()` and `is_app_user()` and reads only the
+  caller's rows) answers safe fields only: the row's id, kind, a short name built in SQL from fixed words ("Mac · Chrome",
+  never the user agent's own text), when it was added and last opened, this-device and signed-in — never the address,
+  the keys or the user agent. Hidden before 223.
+- **Remove, with Undo:** another device's 🗑 asks "Remove Mac · Chrome?", then "Mac · Chrome removed · Undo"
+  (`confirmDelete`, `useRemovePushDevice`). A removal sets `removed_at` (`push_devices_remove`): no push, not listed; the
+  Undo clears it (`push_devices_restore`) — so the keys never travel to the browser for an Undo. The trigger keeps a row's
+  own login and last-opened time when only `removed_at` changes (the device removing it is another one). A removed
+  install that opens the app is answered "removed" by the save and lets go of its own subscription, so its switch reads
+  off; only turning notifications on there brings it back (`p_turn_on`). This device has no 🗑: the switch above turns it
+  off (one job, one control). No audit trigger on `push_subscriptions` (068: device bookkeeping), so a removal is not in
+  Activity.
+- **Before 223** the app saves with the old upsert and forgets by address (both marked: remove once 223 is live).
+
+## Dose notices (223)
+
+> Owner, 09.12.2026, on missed dose notices: "Collapse them to one. And allow to uncollapse. Than arhvive next day".
+
+- **A repeat reminder re-opens its notice:** `notify_row` does nothing on an existing dedupe key, so a repeat reminder
+  for a dose whose notice the owner had opened came as a push while the bell showed nothing unread. `notify_supplement_due`
+  now makes that notice unread again (`read_at` and `acted_at` cleared) while the dose is still open — not taken, not
+  skipped (the settle triggers' own match) and on its own Oslo day — so the push and the bell agree.
+- **The next-day archive:** the nightly job (`notifications_daily`, 05:40 UTC) archives the unread `supplement_due`
+  notices of a past Oslo day (`read_at`, never a delete). One that waits for its Morning or Weekly push (not pushed yet,
+  inside that push's window) stays until the push carried it, and goes the night after. Collapsing a day's missed doses
+  into one row, and opening it up again, is the center's screen; nothing stored changes for it.
+
 ## Delivery (B3)
 
 - `lascis-notifications-push` (every 15 minutes) calls `push-send` `{trigger: 'notifications'}` only when a `push_now`
@@ -353,9 +414,25 @@ have/should have the log so its fine").
   cleaned when stored, cut, shown as text, and through `noticePlain` before a push. The readers name `p_user` in every
   query and give another account nothing. At most 10 series notices a day, so a calendar full of invitations can't flood
   the bell.
+- **Push devices (223):** a stolen session could already write its own `push_subscriptions` rows (068's policy); the
+  new functions save, list, remove, restore or forget only the caller's rows (`auth.uid()`, row level security, the
+  owner lock). The saved address must be a browser push service exactly as `push-send` allows (`https`, the host, a
+  path; no port, no user part) and is checked again there before any POST; the keys are base64url of a bounded length;
+  the user agent is kept printable and cut to 512 characters, and only the kind and the list's fixed words are read from
+  it. `device_kind` decides delivery, not access: a forged "mobile" user agent only sends the owner's own pushes to a
+  subscription the attacker could already register, and a push still needs `push-send`'s VAPID key. The list never
+  answers an address, a key or the user agent. The browser cannot call `push_live_subscriptions` or the login check.
 - Ask AI has no tool that reaches these tables.
 
 ## Checks
+
+`verify-db-notif-fix` (223, PR check with `DEPLOY_TEST_DB_URL`) runs 223 twice on the notification chain and 068/140's
+`push_subscriptions` with the owner's duplicate rows, then 217's own scenarios on it and its own: the kinds read from
+user agents (an iPad asking for the desktop site is mobile), one row per install (a replaced endpoint, the same login's
+older rows), phones only, the saved address and keys checked, another account and the owner lock, the list without an
+address, key or user agent, a removal and its Undo (the row keeps its own login), a removed install told on its next
+start, a repeat dose reminder re-opening its notice (never a taken, skipped or past one), the next-day archive (a Morning
+notice waits for its push) and the owner's one-off SQL for the stored duplicates.
 
 `verify-notifications` also checks (217, review round): one push per run for several Now notices, the id in a single
 notice's push address, the morning push's English title and the owner's lines, every browser text through `noticePlain`, the

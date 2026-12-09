@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '../../integrations/supabase/client'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../app/store'
+import { qk } from '../query/keys'
+import { forgetPushSubscription, savePushSubscription } from '../push/pushApi'
 
 // Web Push subscription lifecycle for the installed PWA. Requests permission,
-// subscribes via the browser PushManager with our VAPID public key, and stores
-// the subscription in push_subscriptions (owner RLS). The push-send edge
-// function later signs a VAPID push to it. iOS only supports this in a
+// subscribes via the browser PushManager with our VAPID public key, and saves
+// the subscription as this install's one row (push_subscription_save, 223). The
+// push-send edge function later signs a VAPID push to it — to phones only
+// (owner, 09.12.2026: "Push only to mobile."). iOS only supports this in a
 // home-screen-installed PWA (not a Safari tab).
 const VAPID_PUBLIC = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
@@ -23,6 +26,7 @@ export function usePushNotifications() {
     && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
 
   useEffect(() => {
     if (!supported) return
@@ -46,20 +50,17 @@ export function usePushNotifications() {
         // but a plain Uint8Array is Uint8Array<ArrayBufferLike> — same bytes at runtime.
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC) as BufferSource,
       })
-      const j = sub.toJSON()
-      const { error } = await supabase.from('push_subscriptions').upsert({
-        endpoint: sub.endpoint,
-        p256dh: j.keys?.p256dh,
-        auth: j.keys?.auth,
-        user_agent: navigator.userAgent,
-      }, { onConflict: 'user_id,endpoint' })
-      if (error) throw error
+      // Turned on here: a removal of this device from the list is over.
+      await savePushSubscription(sub, true)
       setEnabled(true)
       toast.success('Notifications enabled ✓')
     } catch (e) {
       toast.error((e as Error).message ?? 'Could not enable notifications')
-    } finally { setBusy(false) }
-  }, [supported])
+    } finally {
+      setBusy(false)
+      void qc.invalidateQueries({ queryKey: qk.pushDevices.all })
+    }
+  }, [supported, qc])
 
   const disable = useCallback(async () => {
     if (!supported) return
@@ -68,15 +69,19 @@ export function usePushNotifications() {
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.getSubscription()
       if (sub) {
-        await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+        // The browser's unsubscribe is what stops the pushes: a row left behind is answered 410 and pruned by push-send.
+        await forgetPushSubscription(sub.endpoint).catch(() => undefined)
         await sub.unsubscribe()
       }
       setEnabled(false)
       toast.success('Notifications turned off')
     } catch (e) {
       toast.error((e as Error).message ?? 'Could not turn off notifications')
-    } finally { setBusy(false) }
-  }, [supported])
+    } finally {
+      setBusy(false)
+      void qc.invalidateQueries({ queryKey: qk.pushDevices.all })
+    }
+  }, [supported, qc])
 
   return { supported, enabled, busy, enable, disable }
 }
