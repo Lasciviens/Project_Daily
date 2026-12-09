@@ -144,7 +144,8 @@ export function NotificationsControl({ className = 'menu-item' }: { className?: 
         <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />
         <span className="flex-1 text-left">{push.busy ? 'Working…' : push.enabled ? 'Turn off notifications' : 'Turn on notifications'}</span>
       </button>
-      {push.enabled && <p className="px-2.5 pb-1 text-meta text-fg-muted">Your morning brief arrives on the lock screen.</p>}
+      {/* 223: only phones get pushes (owner, 09.12.2026: "Push only to mobile."), so a computer's switch promises none. */}
+      {push.enabled && <p className="px-2.5 pb-1 text-meta text-fg-muted">Pushes arrive on a phone's lock screen.</p>}
     </>
   )
 }
