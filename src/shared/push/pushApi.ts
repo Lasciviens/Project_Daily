@@ -3,14 +3,13 @@ import { supabase } from '../../integrations/supabase/client'
 // This browser's Web Push subscription and the account's devices (migration 223; docs/features/notifications.md →
 // Devices). One row per install: the install's id is made once and kept in this browser. It names the install, not the
 // account, so signing out keeps it (src/security/accountState.ts): every row belongs to the signed-in account, and
-// another account on this install saves and lists its own rows only. The browser never reads a device's address or
-// keys back: the list (push_devices) answers safe fields, a removal and its Undo flip a flag on the server.
+// another account on this install saves and lists its own rows only. Since 223 the browser has no rights on the table
+// itself (owner, 09.12.2026: "Yes, remove it (Recommended)"): these functions are its only way in, and none answers a
+// device's address or keys.
 
 const DEVICE_ID_KEY = 'lasci.push.deviceId'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 let pageDeviceId: string | null = null
-
-const functionMissing = (e: { code?: string } | null) => e?.code === 'PGRST202' || e?.code === '42883'
 
 /** This install's id, read and checked (a value that isn't a uuid is replaced); `make` creates one when there is none.
  *  Without storage it lives as long as the page. */
@@ -29,6 +28,9 @@ export function thisDeviceId(make = true): string | null {
   }
 }
 
+/** iPadOS asks for the desktop site with a Mac's user agent; its touch screen tells it apart (223). */
+const touchScreen = () => (navigator.maxTouchPoints ?? 0) > 1
+
 export type PushSaveAnswer = 'saved' | 'removed'
 
 /**
@@ -45,31 +47,40 @@ export async function savePushSubscription(sub: PushSubscription, turnOn: boolea
     p_p256dh: keys.p256dh,
     p_auth: keys.auth,
     p_user_agent: navigator.userAgent,
-    // iPadOS asks for the desktop site with a Mac's user agent; its touch screen tells it apart (223).
-    p_touch: (navigator.maxTouchPoints ?? 0) > 1,
+    p_touch: touchScreen(),
     p_turn_on: turnOn,
   })
-  if (!error) return data === 'removed' ? 'removed' : 'saved'
-  if (!functionMissing(error)) throw error
-  // Before migration 223: the old upsert by address. Remove this fallback once 223 is live.
-  const old = await supabase.from('push_subscriptions').upsert({
-    endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, user_agent: navigator.userAgent,
-  }, { onConflict: 'user_id,endpoint' })
-  if (old.error) throw old.error
-  return 'saved'
+  if (error) throw error
+  return data === 'removed' ? 'removed' : 'saved'
 }
 
-/** This install's rows go (notifications turned off here, signing out, a removal this install was told about). */
+/** This install's rows go — by its install id, and by its address when the browser still has one (notifications turned
+ *  off here, signing out, a removal this install was told about). */
 export async function forgetPushSubscription(endpoint: string | null): Promise<void> {
-  const { error } = await supabase.rpc('push_subscription_forget', { p_device_id: thisDeviceId(false), p_endpoint: endpoint })
-  if (!error) return
-  if (!functionMissing(error) || !endpoint) throw error
-  // Before migration 223: the row of this address. Remove this fallback once 223 is live.
-  const old = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
-  if (old.error) throw old.error
+  const deviceId = thisDeviceId(false)
+  if (!deviceId && !endpoint) return
+  const { error } = await supabase.rpc('push_subscription_forget', { p_device_id: deviceId, p_endpoint: endpoint })
+  if (error) throw error
 }
 
 export type PushDeviceKind = 'mobile' | 'desktop'
+
+/** This device's kind by the database's own rule (push_device_kind, 223): only mobile devices get pushes. */
+export async function fetchThisDeviceKind(): Promise<PushDeviceKind> {
+  const { data, error } = await supabase.rpc('push_device_kind', { p_user_agent: navigator.userAgent, p_touch: touchScreen() })
+  if (error) throw error
+  return data === 'desktop' ? 'desktop' : 'mobile'
+}
+
+/** This browser's push subscription, or null (none, or — with `waitMs` — no service worker answered in time). */
+export async function readThisSubscription(waitMs?: number): Promise<PushSubscription | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null
+  const reg = waitMs === undefined ? await navigator.serviceWorker.ready : await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>(resolve => setTimeout(() => resolve(null), waitMs)),
+  ])
+  return reg ? reg.pushManager.getSubscription() : null
+}
 
 /** One subscribed device as the list shows it: never its address, keys or user agent. */
 export interface PushDevice {
@@ -100,28 +111,23 @@ export function pushDeviceFromRow(r: unknown): PushDevice | null {
   }
 }
 
-/** The account's subscribed devices, this one first; null before migration 223 (the list is not shown). */
-export async function fetchPushDevices(): Promise<PushDevice[] | null> {
+/** The account's subscribed devices, this one first. */
+export async function fetchPushDevices(): Promise<PushDevice[]> {
   const { data, error } = await supabase.rpc('push_devices', { p_device_id: thisDeviceId(false) })
-  if (error) {
-    if (functionMissing(error)) return null
-    throw error
-  }
+  if (error) throw error
   return (Array.isArray(data) ? data : []).map(pushDeviceFromRow).filter((d): d is PushDevice => d !== null)
 }
-
-const notApplied = () => new Error('Migration 223 is not applied yet: devices can\'t be removed')
 
 /** Removes devices from the list (no push, not listed); answers the ids it removed. */
 export async function removePushDevices(ids: readonly string[]): Promise<string[]> {
   const { data, error } = await supabase.rpc('push_devices_remove', { p_ids: [...ids] })
-  if (error) throw functionMissing(error) ? notApplied() : error
+  if (error) throw error
   return Array.isArray(data) ? data.filter((x): x is string => typeof x === 'string') : []
 }
 
 /** The removal's Undo; answers how many came back. */
 export async function restorePushDevices(ids: readonly string[]): Promise<number> {
   const { data, error } = await supabase.rpc('push_devices_restore', { p_ids: [...ids] })
-  if (error) throw functionMissing(error) ? notApplied() : error
+  if (error) throw error
   return typeof data === 'number' ? data : 0
 }

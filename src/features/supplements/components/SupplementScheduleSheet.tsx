@@ -202,11 +202,11 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
             {form.remind === 'once' && <span className="text-meta text-fg-muted">at the dose's time</span>}
           </div>
         </FactRow>
-        {form.remind !== 'off' && (!push.supported || !push.enabled) && (
+        {form.remind !== 'off' && (!push.supported || !push.enabled || push.mobile === false) && (
           <p className="text-meta text-fg-muted">
-            {push.supported
-              ? 'Reminders arrive as notifications once they are on for this device: menu → Turn on notifications.'
-              : 'This browser shows no reminders — they reach the app installed on the iPhone home screen, with notifications on.'}
+            {!push.supported || push.mobile === false
+              ? 'Reminders go as pushes to mobile devices only — the app on the phone, with notifications on.'
+              : 'Reminders arrive as notifications once they are on for this device: menu → Turn on notifications.'}
           </p>
         )}
 

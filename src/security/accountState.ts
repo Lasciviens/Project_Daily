@@ -1,8 +1,8 @@
-import { useCalendarStore } from '../app/store'
+import { toast, useCalendarStore } from '../app/store'
 import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
 import { forgetKeptAnswers } from '../shared/query/persist'
-import { forgetPushSubscription, savePushSubscription } from '../shared/push/pushApi'
+import { forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
 
 // What signing out must leave behind (security audit 10.10.2026). Before this,
 // sign-out only ended the Supabase session: the Google token, the AI chat, the
@@ -29,17 +29,13 @@ const PUSH_LOOKUP_MS = 3000
 
 /** Stops the morning brief for this device. Runs while the session still works. */
 export async function forgetThisDevicePush(): Promise<void> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   try {
-    const reg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>(resolve => setTimeout(() => resolve(null), PUSH_LOOKUP_MS)),
-    ])
-    const sub = reg ? await reg.pushManager.getSubscription() : null
+    const sub = await readThisSubscription(PUSH_LOOKUP_MS).catch(() => null)
     // The browser keeps its subscription, so signing in again re-registers it
     // (refreshThisDevicePush saves it on the next app start). This install's
-    // rows go (223: by its install id too, so an older address of it goes as well).
-    if (sub) await forgetPushSubscription(sub.endpoint)
+    // rows go by its install id (223) — also when the browser has no
+    // subscription any more — and by its address when it has one.
+    await forgetPushSubscription(sub?.endpoint ?? null)
   } catch { /* never blocks sign-out */ }
 }
 
@@ -48,21 +44,21 @@ export async function forgetThisDevicePush(): Promise<void> {
  * install; the login session and time are stamped by 140's trigger), so a
  * signed-in device keeps its brief and one that signs back in gets it again.
  * A device removed from Settings → Notifications' list is told so here: its
- * browser stops the subscription, so its switch reads off until notifications
- * are turned on there again. Answers whether the account's devices changed.
+ * browser lets go of the subscription and the owner is told once, so every
+ * switch reads off until notifications are turned on there again. Answers
+ * whether the account's devices changed.
  */
 export async function refreshThisDevicePush(): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return false
   try {
-    const reg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>(resolve => setTimeout(() => resolve(null), PUSH_LOOKUP_MS)),
-    ])
-    const sub = reg ? await reg.pushManager.getSubscription() : null
+    const sub = await readThisSubscription(PUSH_LOOKUP_MS)
     if (!sub) return false
     if (await savePushSubscription(sub, false) === 'removed') {
       // Only once the browser let go: until then the server keeps saying "removed".
-      if (await sub.unsubscribe()) await forgetPushSubscription(sub.endpoint)
+      if (await sub.unsubscribe()) {
+        await forgetPushSubscription(sub.endpoint)
+        toast.info('Removed on another device — notifications are off here.')
+      }
     }
     return true
   } catch { return false /* best effort */ }
