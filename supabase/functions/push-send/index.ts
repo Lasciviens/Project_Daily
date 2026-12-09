@@ -273,10 +273,13 @@ export function supplementReminder(doses: readonly ReminderDose[]): { title: str
 
 /** The doses whose reminder is due, stamped as reminded by the claim (one run
  *  at a time), as ONE notification. Missing RPC (before 160) → nothing.
- *  A run that reached no device (a push service error, or no live
- *  subscription) puts its stamps back, so the next run tries again while the
+ *  A run whose push no device took (a push service error, or the devices could
+ *  not be read) puts its stamps back, so the next run tries again while the
  *  dose's window is open — a 'once' reminder used to be lost for good
- *  (audit 28.10.2026). */
+ *  (audit 28.10.2026). With no device at all the claim stays, as sendNotices
+ *  does (09.12.2026: before, the same reminder could be claimed again every
+ *  15 minutes); the dose's notice is in the bell. A push a device took re-opens
+ *  each of its doses' notices (223's notify_supplement_reopen). */
 async function sendSupplementReminders(userId: string): Promise<{ sent: number; doses: number; devicesUnknown?: true }> {
   const before = await doseReminderStamps(userId)
   // The claim stamps exactly this time, so the undo below finds its own stamps only.
@@ -299,13 +302,27 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
     res = await sendToAll(userId, msg)
   } finally {
     // Without the state read first there is nothing safe to put back: the stamp stays.
-    if (res.sent === 0 && before) await unclaimReminders(userId, doses, stamp, before)
+    if (noDeviceTook(res) && before) await unclaimReminders(userId, doses, stamp, before)
   }
+  if (res.sent > 0) await reopenDoses(userId, doses, stamp)
   return { sent: res.sent, doses: doses.length, ...(res.devicesUnknown ? { devicesUnknown: true as const } : {}) }
 }
 
+/** After a dose push at least one device took: each of its doses' notices is unread again while the dose is still open
+ *  (223's notify_supplement_reopen — a repeat reminder for a notice the owner already opened), once per dose. Never
+ *  before the push went: a reminder that reached no one re-opens nothing. A failure is logged by its code only. */
+async function reopenDoses(userId: string, doses: readonly ReminderDose[], stamp: string): Promise<void> {
+  for (const d of doses) {
+    const { error } = await supabase.rpc('notify_supplement_reopen', {
+      p_user: userId, p_schedule: d.schedule_id, p_date: d.dose_date, p_time: String(d.dose_time).slice(0, 5), p_now: stamp,
+    })
+    if (error) console.error(`push-send: notify_supplement_reopen failed (${error.code ?? 'error'})`)
+  }
+}
+
 /** Writes each claimed dose's supplement_due notice and keeps the doses whose channel is Now (the database stamps
- *  those notices as pushed). A notice that could not be written is still reminded of (the push was the promise). */
+ *  those notices as pushed). A notice that could not be written is still reminded of (the push was the promise); one the
+ *  database answers 'settled' (taken before its notice existed, 223) — or any other channel — is not pushed. */
 async function pushNowDoses(userId: string, doses: readonly ReminderDose[], stamp: string): Promise<ReminderDose[]> {
   const out: ReminderDose[] = []
   for (const d of doses) {
@@ -735,13 +752,16 @@ function lastDigestTime(now: Date): Date {
   return at.getTime() <= now.getTime() ? at : osloEight(noticeAddDays(monday, -7))
 }
 
-/** Monday's digest that no device took goes again with the next morning push (09.12.2026: before, the next try was a
- *  week later, and its notices had left the 8-day window by then). Only while this week has no digest on record (it is
- *  recorded once a device took it), only the Weekly notices made before Monday 08:00 (Oslo) that still wait, and never
- *  within the digest's own hour, so the Monday job and this run never split one week in two. */
+/** Monday's digest that no device took goes again with Tuesday's morning push (09.12.2026: before, the next try was a
+ *  week later, when its notices could have left the 8-day window). Only on the Tuesday run (the Oslo day after the
+ *  digest's Monday), only while that week has no digest on record (it is recorded once a device took it), and only the
+ *  Weekly notices made before Monday 08:00 (Oslo) that still wait — so a kind switched to Weekly mid-week never makes a
+ *  surprise digest on a Thursday, and the Monday job and this run never split one week in two. What is left waits for
+ *  the next Monday's digest. */
 async function retryWeeklyDigest(userId: string): Promise<Sent> {
-  const since = lastDigestTime(new Date())
-  if (Date.now() - since.getTime() < 60 * 60_000) return NOTHING_SENT
+  const now = new Date()
+  if (new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })}T12:00:00Z`).getUTCDay() !== 2) return NOTHING_SENT
+  const since = lastDigestTime(now)
   const week = since.toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
   const { data, error } = await supabase.from('notifications').select('id')
     .eq('user_id', userId).eq('kind', 'weekly_digest').gte('due_on', week).limit(1)
@@ -919,7 +939,7 @@ Deno.serve(async (req) => {
     const res = await sendMorning(userId)
     // The Now notices waiting (a release reminder made above among them) go out with the morning, each run's one push.
     const now = await sendNotices(userId, 'now').catch(() => NOTHING_SENT)
-    // A Monday digest no device took goes again now.
+    // A Monday digest no device took goes again on Tuesday.
     const digest = await retryWeeklyDigest(userId).catch(() => NOTHING_SENT)
     return answer({ ...res, releases, now, digest }, res.devicesUnknown || !!now.devicesUnknown || !!digest.devicesUnknown)
   } catch (e) {

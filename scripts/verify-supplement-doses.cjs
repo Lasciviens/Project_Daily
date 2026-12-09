@@ -216,7 +216,7 @@ check('push-send: the supplements trigger claims, makes each dose a notice first
   [/body\.trigger === 'supplements'/.test(pushSend), /const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null/.test(pushSend),
     /rpc\('supplement_reminders_claim'/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /sendToAll\(userId, msg\)/.test(pushSend)], [true, true, true, true, true])
 check('push-sw passes the payload\'s tag and renotify on (a newer reminder replaces the last and still alerts)',
-  [/tag: d\.tag/.test(read('public/push-sw.js')), /renotify: d\.renotify === true/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
+  [/const tag = d\.tag \|\| 'lascis'/.test(read('public/push-sw.js')) && /\n\s+tag,\n/.test(read('public/push-sw.js')), /renotify: d\.renotify === true/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
 
 console.log('phone-gateway and the popups')
 const gw = read('supabase/functions/phone-gateway/index.ts')
@@ -235,7 +235,7 @@ check('both popups are entity modal kinds', ['supplement-schedule', 'supplement-
 async function reminderRuns() {
   console.log('push-send: a reminder that reached no device is claimed again next run')
   const OWNER = 'owner', SECRET = 'cron-secret-123456'
-  let state, subs, sendImpl, claims, notices, channel = 'push_now'
+  let state, subs, sendImpl, claims, notices, reopens, reopenError, channel = 'push_now'
   // The claim hands out today's doses (Oslo), and push-send reads their state from yesterday on.
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
   const due = [{ schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: today, dose_time: '08:00:00' }]
@@ -263,6 +263,8 @@ async function reminderRuns() {
       if (name === 'push_live_subscriptions') return subs === 'error' ? { data: null, error: { code: '42883', message: 'boom' } } : { data: subs, error: null }
       // 217: each claimed dose becomes a supplement_due notice; the answer is the kind's channel.
       if (name === 'notify_supplement_due') { notices.push(args); return { data: channel, error: null } }
+      // 223: after a dose push a device took, each dose's notice is re-opened (unread again while the dose is open).
+      if (name === 'notify_supplement_reopen') { reopens.push(args); return reopenError ? { data: null, error: reopenError } : { data: true, error: null } }
       if (name !== 'supplement_reminders_claim') return { data: null, error: { message: 'unexpected rpc' } }
       claims.push(args)
       for (const d of due) {
@@ -281,9 +283,9 @@ async function reminderRuns() {
   const webpush = { setVapidDetails: () => {}, sendNotification: (...a) => sendImpl(...a) }
   new Function('Deno', 'createClient', 'webpush', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush)
   const run = async (setup) => {
-    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; notices = []; channel = setup.channel ?? 'push_now'
+    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; notices = []; reopens = []; reopenError = setup.reopenError ?? null; channel = setup.channel ?? 'push_now'
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify({ trigger: 'supplements' }) }))
-    return { status: res.status, body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices] }
+    return { status: res.status, body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices], reopens: [...reopens] }
   }
   const phone = [{ id: 'p1', endpoint: 'https://web.push.apple.com/abc', p256dh: 'x', auth: 'y' }]
   const failing = async () => { throw Object.assign(new Error('push service 503'), { statusCode: 503 }) }
@@ -296,14 +298,25 @@ async function reminderRuns() {
   let pushes = 0
   r = await run({ state: [], subs: phone, send: async () => { pushes++; return { statusCode: 201 } }, channel: 'in_app' })
   check('217: a dose whose channel is In app (or Morning, Weekly) is a notice and no push here', [r.notices.length, pushes, r.body.sent], [1, 0, 0])
+  check('223: the push a device took re-opens its dose\'s notice, once, after it went (schedule, day, HH:MM, the run\'s stamp)',
+    [(await run({ state: [], subs: phone, send: ok })).reopens.map(a => [a.p_user, a.p_schedule, a.p_date, a.p_time, !!a.p_now])], [[[OWNER, 's1', today, '08:00', true]]])
+  r = await run({ state: [], subs: phone, send: ok, channel: 'settled' })
+  check('223: a dose the database answers "settled" (taken before its notice existed) is not pushed, nor re-opened', [r.body.sent, r.reopens.length], [0, 0])
+  const errors = []
+  const quiet = console.error
+  console.error = (...a) => errors.push(a.join(' '))
+  r = await run({ state: [], subs: phone, send: ok, reopenError: { code: 'P0001', message: 'private detail' } })
+  console.error = quiet
+  check('…a re-open that fails is logged by its error code only; the push still counts as sent', [r.body.sent, errors.some(e => /notify_supplement_reopen failed \(P0001\)/.test(e)), errors.join(' ').includes('private detail')], [1, true, false])
   r = await run({ state: [], subs: phone, send: failing })
-  check('the push service fails: a first reminder is unstamped (claimed again next run)', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent], [0, null, 0])
+  check('the push service fails: a first reminder is unstamped (claimed again next run), and nothing is re-opened', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent, r.reopens.length], [0, null, 0, 0])
   r = await run({ state: [], subs: [], send: ok })
-  check('no live subscription: the reminder is unstamped too', [r.body.sent, r.row?.last_reminded_at, r.row?.reminders_sent], [0, null, 0])
+  check('no live device at all: the claim stays (09.12.2026: before, the same reminder could be claimed again every 15 minutes; the notice is in the bell), nothing is re-opened',
+    [r.body.sent, r.row?.last_reminded_at === r.stamp && !!r.stamp, r.row?.reminders_sent, r.reopens.length, r.status], [0, true, 1, 0, 200])
   let tried = 0
   r = await run({ state: [], subs: 'error', send: async () => { tried++; return { statusCode: 201 } } })
   check('the devices can\'t be read (09.12.2026: fails closed, never silent): nothing is sent, the reminder is unstamped, and the run answers 503',
-    [tried, r.row?.last_reminded_at, r.status, r.body.ok], [0, null, 503, false])
+    [tried, r.row?.last_reminded_at, r.status, r.body.ok, r.reopens.length], [0, null, 503, false, 0])
   const T0 = `${today}T07:00:00.000Z`
   r = await run({ state: [{ user_id: OWNER, schedule_id: 's1', dose_date: today, dose_time: '08:00:00', last_reminded_at: T0, reminders_sent: 2 }], subs: phone, send: failing })
   check('until_taken: a failed repeat puts the previous stamp and count back', [r.row?.last_reminded_at, r.row?.reminders_sent], [T0, 2])

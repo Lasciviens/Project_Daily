@@ -579,6 +579,25 @@ async function pushTapRuns() {
   check('navigating fails: the app stays in front as it was — never a second window', await tap([app], true),
     [['close'], ['focus', app.url], ['navigate', app.url, `${SCOPE}#/notifications`]])
   check('only the windows this worker controls are asked for', [/includeUncontrolled/.test(src.replace(/\/\/.*$/gm, '')), /matchAll\(\{ type: 'window' \}\)/.test(src)], [false, true])
+
+  const arrive = async (payload, getNotifications) => {
+    const did = []
+    const handlers = {}
+    const registration = { scope: SCOPE, showNotification: async (title, o) => { did.push(['show', title, o.tag, o.renotify]) } }
+    if (getNotifications !== undefined) registration.getNotifications = getNotifications(did)
+    new Function('self', src)({ addEventListener: (type, fn) => { handlers[type] = fn }, registration, clients: {} })
+    let done
+    handlers.push({ data: { json: () => payload }, waitUntil: (p) => { done = p } })
+    await done
+    return did
+  }
+  const shown = (did) => async (o) => { did.push(['ask', o.tag]); return [{ close: () => did.push(['close', 'a']) }, { close: () => did.push(['close', 'b']) }] }
+  check('a push closes the shown notifications with its tag first, then shows itself (a repeat dose reminder replaces the last where the tag alone may not)',
+    await arrive({ title: '💊 Kreatin 5 g not taken yet (08:00)', tag: 'supplements:2026-12-09', renotify: true }, shown),
+    [['ask', 'supplements:2026-12-09'], ['close', 'a'], ['close', 'b'], ['show', '💊 Kreatin 5 g not taken yet (08:00)', 'supplements:2026-12-09', true]])
+  check('…where getNotifications is missing or fails (the iPhone may lack it), it still shows, with the tag alone',
+    [await arrive({ title: 'x', tag: 'notice:1' }), await arrive({ title: 'x', tag: 'notice:1' }, () => async () => { throw new Error('nope') })],
+    [[['show', 'x', 'notice:1', false]], [['show', 'x', 'notice:1', false]]])
 }
 
 // The REAL push-send handler (TypeScript stripped) on a stand-in database, push service and clock: the morning push,
@@ -695,20 +714,20 @@ async function pushSendRuns() {
   check('9. …with no device at all it is recorded too (the bell has its notices), and nothing is claimed again', [r.rpcs.some(x => x[0] === 'notify_delivery'), r.rpcs.some(x => x[0] === 'notifications_unclaim')], [true, false])
 
   const weeklyClaim = (x) => x[0] === 'notifications_claim' && x[1].p_channel === 'push_weekly'
-  r = await run({ at: WED, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title', { subject: 'Heat' })] } })
-  check('9. the next morning run sends a digest no device took: the Weekly notices made before Monday 08:00 Oslo, while the week has no digest on record',
+  const TUE = '2026-12-08T07:00:00Z'
+  r = await run({ at: TUE, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title', { subject: 'Heat' })] } })
+  check('9. Tuesday\'s morning run sends a digest no device took: the Weekly notices made before Monday 08:00 Oslo, while that week has no digest on record',
     [r.rpcs.find(weeklyClaim)?.[1].p_now, r.sent.find(p => /This week/.test(p.title))?.tag, r.rpcs.some(x => x[0] === 'notify_delivery' && x[1].p_kind === 'weekly_digest')],
-    ['2026-12-07T07:00:00.000Z', 'digest:2026-12-09', true])
+    ['2026-12-07T07:00:00.000Z', 'digest:2026-12-08', true])
   const onRecord = r.reads.find(x => x.table === 'notifications')
   check('7. …"on record" reads this account\'s weekly_digest notices from Monday (Oslo) on, before the claim',
     [onRecord?.ops.filter(x => ['eq', 'gte', 'lte'].includes(x[0])), r.rpcs.findIndex(x => x[0] === 'from' && x[1] === 'notifications') < r.rpcs.findIndex(weeklyClaim)],
     [[['eq', 'user_id', OWNER], ['eq', 'kind', 'weekly_digest'], ['gte', 'due_on', '2026-12-07']], true])
-  r = await run({ at: WED, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] }, digestOnRecord: true })
-  check('9. …not when this week\'s digest went (it is on record)', r.rpcs.some(weeklyClaim), false)
-  r = await run({ at: MON, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] } })
-  check('9. …never within the digest\'s own hour (Monday 08:00 Oslo in winter is the morning push\'s time too), so one week is never split in two', r.rpcs.some(weeklyClaim), false)
-  r = await run({ at: '2026-06-08T07:00:00Z', body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] } })
-  check('9. …in summer time the 09:00 morning run is an hour after the digest, and retries it', r.rpcs.find(weeklyClaim)?.[1].p_now, '2026-06-08T06:00:00.000Z')
-  r = await run({ at: '2026-12-13T07:00:00Z', body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] } })
-  check('9. …on Sunday it still looks back to Monday 07.12 08:00', r.rpcs.find(weeklyClaim)?.[1].p_now, '2026-12-07T07:00:00.000Z')
+  r = await run({ at: TUE, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] }, digestOnRecord: true })
+  check('9. …not when that week\'s digest went (it is on record)', r.rpcs.some(weeklyClaim), false)
+  const runsOn = async (at) => (await run({ at, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] } })).rpcs.find(weeklyClaim)?.[1].p_now ?? 'none'
+  check('9. …only on Tuesday: never on Monday (winter 08:00 or summer 09:00: the digest\'s own day), never mid-week (a kind switched to Weekly makes no Thursday digest), never on Sunday',
+    [await runsOn(MON), await runsOn('2026-06-08T07:00:00Z'), await runsOn(WED), await runsOn('2026-12-10T07:00:00Z'), await runsOn('2026-12-13T07:00:00Z')],
+    ['none', 'none', 'none', 'none', 'none'])
+  check('9. …in summer time too, on Tuesday, back to Monday 08:00 Oslo (06:00 UTC)', await runsOn('2026-06-09T06:00:00Z'), '2026-06-08T06:00:00.000Z')
 }

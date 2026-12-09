@@ -6,18 +6,24 @@ self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (_e) { d = {}; }
   const title = d.title || "Lasci's Board";
-  event.waitUntil(self.registration.showNotification(title, {
-    body: d.body || '',
-    icon: self.registration.scope + 'logo.svg',
-    badge: self.registration.scope + 'favicon.svg',
-    data: { url: d.url || '#/home' },
-    // Each push names its own tag (a notice, a dose, the day's morning push or digest), so a newer push never
-    // replaces an unseen older one; the fallback is only for a payload without one.
-    tag: d.tag || 'lascis',
-    // A reminder that replaces the last one with the same tag still alerts
-    // (supplement reminders, migration 160); renotify needs a tag, which is set.
-    renotify: d.renotify === true,
-  }));
+  // Each push names its tag (a notice's, a combined push's, the day's supplement reminder, morning push or digest);
+  // the fallback is only for a payload without one.
+  const tag = d.tag || 'lascis';
+  event.waitUntil((async () => {
+    // A newer push with the same tag replaces the last: those still shown are closed first, where a tag alone may not
+    // replace them (09.12.2026; getNotifications may be missing on the iPhone — then the tag alone).
+    try { (await self.registration.getNotifications({ tag })).forEach((n) => n.close()); } catch (_e) { /* the tag alone */ }
+    await self.registration.showNotification(title, {
+      body: d.body || '',
+      icon: self.registration.scope + 'logo.svg',
+      badge: self.registration.scope + 'favicon.svg',
+      data: { url: d.url || '#/home' },
+      tag,
+      // A reminder that replaces the last one with the same tag still alerts
+      // (supplement reminders, migration 160); renotify needs a tag, which is set.
+      renotify: d.renotify === true,
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
