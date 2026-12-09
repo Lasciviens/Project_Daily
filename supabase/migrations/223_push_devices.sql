@@ -208,7 +208,7 @@ $$;
 revoke all on function public.push_session_live(uuid, uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.push_session_live(uuid, uuid, timestamptz) to service_role;
 
--- push-send's read (140): now phones only, and never a row removed from the list (B, C). Same result columns.
+-- push-send's read (140): now mobile devices only, and never a row removed from the list (B, C). Same result columns.
 create or replace function public.push_live_subscriptions(p_user uuid)
 returns table (id uuid, endpoint text, p256dh text, auth text)
 language sql
