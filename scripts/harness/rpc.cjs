@@ -327,6 +327,8 @@ const RPCS = {
   },
   push_subscription_save: () => 'saved',
   push_subscription_forget: () => 0,
+  // 223's rule for this device's kind (the database's push_device_kind): a computer shows "mobile devices only".
+  push_device_kind: a => (/iPhone|iPod|iPad|Android/.test(a.p_user_agent || '') || (/Macintosh/.test(a.p_user_agent || '') && a.p_touch) ? 'mobile' : 'desktop'),
 }
 
 module.exports = { RPCS }

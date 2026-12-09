@@ -36,9 +36,11 @@ user **server-side via the service role** — the same pattern as `hevy-sync` / 
    - delivery is best-effort and may be minutes late;
    - **one subscription per install** (migration `223`): the app keeps an install id in the browser and saves its
      subscription as that install's one row on every start (the browser may hand out a new address; the install's
-     older ones go), so one phone gets one push per send. **Only phones get pushes** (owner, 09.12.2026: "Push only to
-     mobile."): iPhone, iPad and an Android phone; a Mac stays listed in Settings → Notifications → Devices without
-     pushes. The list shows each device and removes one with Undo (`docs/features/notifications.md` → Devices).
+     older ones go), so one device gets one push per send. **Only mobile devices get pushes** (owner, 09.12.2026: "Push
+     only to mobile."; read as phones and tablets — the lead's reading): iPhone, iPad and every Android device; a Mac
+     stays listed in Settings → Notifications → Devices without pushes, and its switch says "Pushes go to mobile
+     devices only". The list shows each device and removes one with Undo (`docs/features/notifications.md` → Devices).
+
 3. **Web Share Target is unsupported on iOS.** "Share a photo into the app to log it" would need a native Share
    Extension, i.e. a real App Store app. Don't plan around it.
 4. **Scriptable widgets:**
@@ -85,6 +87,9 @@ in-dashboard before any of them drives a decision.
   `push-send`).
 - **The 12th action**, `import_body_composition` (migration `085`), takes the numbers an on-device OCR Shortcut reads
   from a smart-scale report photo; it is validated and stored server-side, never by the AI.
-- **09.12.2026 — push only to mobile** (owner: "Push only to mobile."; on a list of devices in Settings: "Yes"). One
-  iPhone had three live subscription rows, so each push came three times; migration `223` keeps one row per install,
-  sends to phones only and lists the devices in Settings → Notifications.
+- **09.12.2026 — push only to mobile** (owner: "Push only to mobile."). The owner's screenshot showed three identical
+  pushes arriving together; the likely cause (not confirmed on the live data) is several live subscription rows of one
+  phone. Migration `223` keeps one row per install, sends to mobile devices only (phones and tablets — the lead's
+  reading) and closes the push table to the browser (owner: "Yes, remove it (Recommended)"). A list of the devices in
+  Settings → Notifications, with Remove, was the lead's proposal, which the owner accepted on 09.12.2026: "Yes
+  (Recommended)".

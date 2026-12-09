@@ -88,8 +88,10 @@ Settings → Subscriptions has a read-only **Anthropic** card (the Claude layer'
 
 ## Notifications tab and the Claude key's dates (212, 26.11.2026)
 
-**Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`) holds this device's push switch (it was
-the Appearance tab's second card; Appearance now has only Look) and every kind of notification with where it goes —
+**Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`) holds the **Devices** card — this
+device's push switch (it was the Appearance tab's second card; Appearance now has only Look; on a computer it says
+"Pushes go to mobile devices only") and every device with notifications on, each with Remove and Undo (223,
+`docs/features/notifications.md` → Devices) — and every kind of notification with where it goes —
 In app, Now, Morning or Weekly. The **Anthropic** card has the Claude key's dates: Made on (default today), Lasts (days
 or months), an optional Last 4, the end day shown before the save, Save and Clear (asks, then Undo). The app warns 14, 7
 and 1 days before the end and when Anthropic rejects the key; the key itself is never read. Details:

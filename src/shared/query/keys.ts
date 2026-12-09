@@ -64,9 +64,15 @@ export const qk = {
     /** The Claude API key's dates (212's integration_expiry). */
     keyDates: () => ['notifications', 'key-dates'] as const,
   },
-  /** The account's push devices (223's push_devices): Settings → Notifications. Its own root: a notice's change
-   *  never refreshes it. */
-  pushDevices: { all: ['push-devices'] as const },
+  /** Push devices (223): the account's list (push_devices, Settings → Notifications), this device's kind (only mobile
+   *  devices get pushes) and whether this browser holds a subscription (every push switch reads it). Their own root: a
+   *  notice's change never refreshes them; a save, a removal or the app's start refreshes all three. */
+  pushDevices: {
+    all: ['push-devices'] as const,
+    list: () => ['push-devices', 'list'] as const,
+    kind: () => ['push-devices', 'kind'] as const,
+    subscription: () => ['push-devices', 'subscription'] as const,
+  },
   googleTaskLists: { all: ['google-task-lists'] as const },
   googleTasks: {
     all: ['google-tasks'] as const,

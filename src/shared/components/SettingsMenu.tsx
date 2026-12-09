@@ -122,7 +122,8 @@ export function AccentSwatches() {
   )
 }
 
-/** Web Push toggle, or why it isn't available here. `className` styles the button row. */
+/** Web Push toggle, or why it isn't available here — the one control every way in renders (the avatar menu, the More
+ *  sheet, Settings → Notifications). `className` styles the button row. */
 export function NotificationsControl({ className = 'menu-item' }: { className?: string }) {
   const push = usePushNotifications()
   if (!push.supported) {
@@ -131,6 +132,10 @@ export function NotificationsControl({ className = 'menu-item' }: { className?: 
         Notifications aren't supported here. On iOS, add the site to your Home Screen first.
       </p>
     )
+  }
+  // 223 (owner, 09.12.2026: "Push only to mobile."): a computer's switch would subscribe a browser no push reaches.
+  if (push.mobile === false) {
+    return <p className="px-2.5 py-1.5 text-meta text-fg-muted">Pushes go to mobile devices only</p>
   }
   const Icon = push.enabled ? BellOff : Bell
   return (
@@ -144,8 +149,7 @@ export function NotificationsControl({ className = 'menu-item' }: { className?: 
         <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />
         <span className="flex-1 text-left">{push.busy ? 'Working…' : push.enabled ? 'Turn off notifications' : 'Turn on notifications'}</span>
       </button>
-      {/* 223: only phones get pushes (owner, 09.12.2026: "Push only to mobile."), so a computer's switch promises none. */}
-      {push.enabled && <p className="px-2.5 pb-1 text-meta text-fg-muted">Pushes arrive on a phone's lock screen.</p>}
+      {push.enabled && <p className="px-2.5 pb-1 text-meta text-fg-muted">Pushes arrive on this device's lock screen.</p>}
     </>
   )
 }
