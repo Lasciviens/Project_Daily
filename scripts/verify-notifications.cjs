@@ -476,12 +476,12 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     [CO.dosesTitle(10), CO.dosesDetail([dose('d3', 'x'), { ...dose('d2', 'x'), subject: 'Omega-3', extra: '07:00 · 2 capsules' }, dose('d1', 'x'), { ...dose('d0', 'x'), subject: 'Magnesium', extra: null }]),
       CO.dosesDetail([dose('d3', 'x'), dose('d2', 'x')]), CO.dosesDetail([{ subject: null, extra: '08:00 · 5 g' }])],
     ['10 doses not taken yet', 'Kreatin 08:00 · Omega-3 07:00 +1', 'Kreatin 08:00', 'A supplement 08:00'])
-  check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (More)',
+  check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (a count: the list\'s own More loads them)',
     [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
       /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
       /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} \/>\)\}/.test(list),
-      /\{doses\.total > doses\.rows\.length && \(/.test(list) && /onClick=\{doses\.onMore\}>\+\{doses\.total - doses\.rows\.length\} more<\/Button>/.test(list),
+      /\{doses\.total > doses\.rows\.length && \(/.test(list) && /<span className="px-1\.5 text-meta text-fg-muted">\+\{doses\.total - doses\.rows\.length\} more<\/span>/.test(list) && !/doses\.onMore/.test(list),
       /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],
     [true, true, 2, true, true, true, true, true, 'supplement_due'])
   check('collapse: its Archive and swipe archive every unread dose, loaded or not, through Read all of the kind ("N archived · Undo", Undo brings back exactly those ids); the armed swipe says "Archive all"',

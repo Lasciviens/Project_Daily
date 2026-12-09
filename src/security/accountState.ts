@@ -2,7 +2,7 @@ import { toast, useCalendarStore } from '../app/store'
 import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
 import { forgetKeptAnswers } from '../shared/query/persist'
-import { forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
+import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
 
 // What signing out must leave behind (security audit 10.10.2026). Before this,
 // sign-out only ended the Supabase session: the Google token, the AI chat, the
@@ -57,7 +57,9 @@ export async function refreshThisDevicePush(): Promise<boolean> {
       // Only once the browser let go: until then the server keeps saying "removed".
       if (await sub.unsubscribe()) {
         await forgetPushSubscription(sub.endpoint)
-        toast.info('Removed on another device — notifications are off here.')
+        // A computer may have removed itself (it has no switch, only its row's Remove): no "another device" there.
+        const kind = await fetchThisDeviceKind().catch(() => 'mobile' as const)
+        toast.info(kind === 'desktop' ? 'Removed from the devices list — no pushes here.' : 'Removed on another device — notifications are off here.')
       }
     }
     return true

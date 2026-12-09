@@ -536,6 +536,20 @@ select public.t_ok(not exists (select 1 from public.push_live_subscriptions('000
   'the keyless removed row gets no push');
 set role authenticated;
 set test.session = '5e000000-0000-0000-0000-000000000001';
+select public.t_ok(public.push_devices_restore(array['b1000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000002']::uuid[]) = 0,
+  'Undo is the toast''s, not a revival: a keyless row removed 40 days ago, or one removed 10 days ago, can''t be restored');
+reset test.session;
+reset role;
+select public.t_ok((select removed_at is not null from public.push_subscriptions where id = 'b1000000-0000-0000-0000-000000000001')
+  and not exists (select 1 from public.push_live_subscriptions('00000000-0000-0000-0000-000000000001') where endpoint = 'https://web.push.apple.com/R40'),
+  '…it stays removed and never shows up live');
+set test.uid = 'none';
+update public.push_subscriptions set p256dh = '', auth = '' where id = 'b1000000-0000-0000-0000-000000000005';
+reset test.uid;
+select public.t_ok(not exists (select 1 from public.push_live_subscriptions('00000000-0000-0000-0000-000000000001') where endpoint = 'https://web.push.apple.com/L40'),
+  'a last line: a row without its keys never reaches push-send, whatever else it says');
+set role authenticated;
+set test.session = '5e000000-0000-0000-0000-000000000001';
 select public.t_ok(public.push_subscription_save('d2000000-0000-0000-0000-000000000001', 'https://web.push.apple.com/R40-NEW', repeat('B', 87), repeat('a', 22),
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', false, false) = 'removed',
   'the removed install, back after 40 days, is still answered "removed"');

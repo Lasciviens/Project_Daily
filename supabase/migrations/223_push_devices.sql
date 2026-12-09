@@ -45,7 +45,7 @@
 -- E. The next-day archive. notifications_tidy, a new daily job at 07:30 UTC — after the morning push — archives (read_at,
 --    never a delete) the unread dose notices of a past Oslo day, so a Morning one goes the morning its push carried it.
 --    Only dose notices: every other kind stays unread until opened. One still waiting for its push stays (a Weekly one
---    until Monday's digest carried it — a builder's decision).
+--    until Monday's digest carried it — a lead decision, 09.12.2026).
 -- F. The browser loses its table rights on push_subscriptions (owner, 09.12.2026, asked "Remove it in this PR?" about
 --    the browser's direct permission on the push table: "Yes, remove it (Recommended)"). Before, anon and authenticated
 --    held select, insert, update and delete (Supabase's default of 068's time), so the browser and Ask AI's ask_database
@@ -57,9 +57,11 @@
 --    browser (and push_devices reads auth.sessions). The service role keeps its rights (push-send reads and prunes).
 --    A website still on the old build fails quietly: its start-up save and its sign-out delete ignore the refusal;
 --    turning notifications on shows the refusal until it updates.
--- I. The tidy keeps push_subscriptions small: a row removed more than 30 days ago loses its keys but keeps its address
---    and install id (they answer a returning install "removed"; a removed row is never deleted); a row whose login has
---    ended and whose device has not opened the app for 30 days goes (never a live one).
+-- I. The tidy keeps push_subscriptions small (a lead decision, 09.12.2026): a row removed more than 30 days ago loses its
+--    keys but keeps its address and install id (they answer a returning install "removed"; the tidy never deletes a
+--    removed row — forgetting the install, or turning notifications on there, does); a row whose login has ended and
+--    whose device has not opened the app for 30 days goes (never a live one). A removal's Undo works for an hour and
+--    never on a row whose keys are gone.
 --
 -- Security (what an attacker controlling each input could do): a stolen browser session can no longer touch the table
 -- (F); through the five functions it can save, list, remove, restore or forget only its own account's rows (auth.uid(),
@@ -71,7 +73,8 @@
 -- endpoint is checked against the browser push services here and again in push-send before any POST. The list never returns the endpoint, the keys or the user agent; its name is fixed words. No new table; no
 -- audit trigger on push_subscriptions (068: churny device bookkeeping, not the owner's typing). Not in app_undo_links:
 -- nothing here names an outside copy. Ask AI's ask_database runs as the caller and is refused the table (42501, F); it
--- has no tool that calls the five functions.
+-- can read the device list through push_devices (safe fields only); its read-only transaction refuses the four
+-- writers; the live list, the tidy and the dose functions are not granted to it.
 
 do $$
 begin
@@ -222,6 +225,8 @@ as $$
      and s.device_kind = 'mobile'
      and s.removed_at is null
      and public.push_session_live(s.user_id, s.session_id, s.last_seen_at)
+     -- A last line: a row without its keys (a long-removed one the tidy cleared) never reaches a push.
+     and s.p256dh <> '' and s.auth <> ''
 $$;
 revoke all on function public.push_live_subscriptions(uuid) from public, anon, authenticated;
 grant execute on function public.push_live_subscriptions(uuid) to service_role;
@@ -267,6 +272,9 @@ begin
   end if;
   -- The browser's own words: printable, at most 512 characters. Only the kind and the list's fixed name are read from it.
   v_ua := nullif(left(regexp_replace(coalesce(p_user_agent, ''), '[[:cntrl:]]', '', 'g'), 512), '');
+  -- One save per install at a time (p_device_id is never null here): two saves at once (the app's start and the switch)
+  -- must not both keep a row. Each statement after the lock sees what the other one committed.
+  perform pg_advisory_xact_lock(hashtext(v_user::text || ':' || p_device_id::text));
 
   if coalesce(p_turn_on, false) then
     delete from public.push_subscriptions s
@@ -391,7 +399,9 @@ begin
     raise exception 'push_devices_restore: not an app user' using errcode = '42501';
   end if;
   update public.push_subscriptions s set removed_at = null
-   where s.user_id = v_user and s.id = any (coalesce(p_ids, '{}')) and s.removed_at is not null;
+   where s.user_id = v_user and s.id = any (coalesce(p_ids, '{}')) and s.removed_at is not null
+     -- The toast's Undo, not a revival: within the hour, and never a row whose keys the tidy cleared.
+     and s.removed_at > now() - interval '1 hour' and s.p256dh <> '' and s.auth <> '';
   get diagnostics v_n = row_count;
   return v_n;
 end
@@ -497,10 +507,11 @@ grant execute on function public.notify_supplement_reopen(uuid, uuid, date, time
 --    next day"). Only supplement_due: every other kind the morning push names stays unread until it is opened. A notice
 --    its Morning push has carried (pushed_at), a Now one (its reminder pushed it) and an In app one go; one still
 --    waiting for its push stays — a Morning one whose push failed goes the next day, a Weekly one after Monday's digest
---    carried it (a builder's decision: the digest must not lose it).
+--    carried it (a lead decision, 09.12.2026: the digest must not lose it).
 -- I: push_subscriptions stays small. A row removed from the list more than 30 days ago keeps its address and install id
 --    (they answer a returning install "removed") but loses its keys; a row whose login has ended (140's rule) and whose
---    device has not opened the app for 30 days goes. A removed row is never deleted here; a live row never.
+--    device has not opened the app for 30 days goes. The tidy never deletes a removed row (forgetting the install, or
+--    turning notifications on there, does); a live row never. (A lead decision, 09.12.2026.)
 create or replace function public.notifications_tidy(p_now timestamptz default now())
 returns integer
 language plpgsql

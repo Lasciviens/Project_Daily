@@ -45,8 +45,9 @@ export function useRemovePushDevice() {
   function run(device: PushDevice) {
     return confirmDelete<string[]>({
       title: `Remove ${device.name} (opened ${formatDate(device.lastSeenAt)})?`,
-      message: getsPushes(device)
-        ? 'It gets no more pushes. Turning notifications on there brings it back.'
+      // A computer has no switch (pushes go to mobile devices only): nothing there brings it back.
+      message: device.kind !== 'mobile' ? undefined
+        : getsPushes(device) ? 'It gets no more pushes. Turning notifications on there brings it back.'
         : 'Turning notifications on there brings it back.',
       confirmLabel: 'Remove',
       remove: () => remove.mutateAsync([device.id]),

@@ -6,7 +6,8 @@ import { useActOnNotice } from './useNotifications'
 
 /** Tapping a single notice's push reads that notice and marks it acted on, as opening its row does (the one hook,
  *  useActOnNotice). A combined push, the morning push and the digest carry no ids, and an older push's `notices=` list
- *  reads nothing (owner, 09.12.2026: tapped pushes archived notices never seen). The ids leave the address either way,
+ *  reads nothing (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they
+ *  disappears." — the lead's diagnosis: a tapped push archived notices never seen). The ids leave the address either way,
  *  so a reload or Back reads nothing again. Called once by the shell (useAppBootstrap). */
 export function useNoticeLanding() {
   const { pathname, search } = useLocation()

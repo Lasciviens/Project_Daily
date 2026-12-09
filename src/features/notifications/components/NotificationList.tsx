@@ -103,8 +103,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   // The missed doses' own count — every unread one, not only the loaded rows (the collapsed row's title and Archive all).
   const doseCount = useUnreadOfKind(DOSE_KIND, !shop && tab === 'unread' && rows.some(n => n.kind === DOSE_KIND && !n.read_at)).data ?? 0
   const lines = collapseDoses(rows, tab === 'unread' ? doseCount : 0)
-  const moreDoses = !shop && feed.hasNextPage ? () => void feed.fetchNextPage() : undefined
-  const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length), onMore: moreDoses } : null)
+  const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
   const readAll = useMarkAllNoticesRead()
   const today = todayStr()
 
@@ -238,9 +237,10 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
 
 function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
   n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
-  /** The missed doses this row stands for (collapseDoses; `n` is the newest loaded one): the loaded rows it opens into,
-   *  how many are unread in all, and More for the rest. Its Archive and swipe archive every unread dose. */
-  doses?: { rows: readonly Notice[]; total: number; onMore?: () => void } | null
+  /** The missed doses this row stands for (collapseDoses; `n` is the newest loaded one): the loaded rows it opens into
+   *  and how many are unread in all ("+N more" is a count: the list's own More loads them). Its Archive and swipe archive
+   *  every unread dose. */
+  doses?: { rows: readonly Notice[]; total: number } | null
   /** Listed under a digest: opens the usual way, without its own archive button or swipe. */
   readOnly?: boolean
 }) {
@@ -334,11 +334,8 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
         <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
           {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} />)}
           {doses.total > doses.rows.length && (
-            <li className="flex px-1 pb-1">
-              {doses.onMore
-                ? <Button size="sm" variant="ghost" tip="More: load the older doses (as the list's More does)" onClick={doses.onMore}>+{doses.total - doses.rows.length} more</Button>
-                : <span className="px-1.5 text-meta text-fg-muted">+{doses.total - doses.rows.length} more</span>}
-            </li>
+            // A count, not a second More: the list's own More, right below, loads the rest (critic, 09.12.2026).
+            <li className="flex px-1 pb-1"><span className="px-1.5 text-meta text-fg-muted">+{doses.total - doses.rows.length} more</span></li>
           )}
         </ul>
       )}

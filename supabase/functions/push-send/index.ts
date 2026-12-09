@@ -593,7 +593,7 @@ const noticePushId = (id: string | null | undefined): string | null => (id && NO
 /** An address with the one notice a push is about (`notice=<id>`): tapping the push reads that notice, as opening its row
  *  does (the app checks it as a uuid again). An id that is not a uuid is left out. Only a single-notice push carries one
  *  (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they disappears." —
- *  a combined push used to read every notice it named, seen or not). */
+ *  the lead's diagnosis: a combined push used to read every notice it named, seen or not). */
 export function withNoticeId(address: string, id: string | null | undefined): string {
   const ok = noticePushId(id)
   return ok ? `${address}${address.includes('?') ? '&' : '?'}notice=${ok}` : address

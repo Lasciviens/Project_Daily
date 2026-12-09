@@ -65,8 +65,10 @@ the pg_cron job `lascis-morning-push` that calls it daily. The service worker
 7. **On the iPhone** — open the app as an **installed PWA** (Safari → Share →
    **Add to Home Screen**, if it isn't already) → tap **More** in the tab bar →
    **Turn on notifications** → **Allow**. A toast says "Notifications enabled ✓".
-   On a computer the same row is in the avatar menu (top right) and on
-   **Settings → Appearance → Notifications**.
+   The same row is in the avatar menu (top right) and on **Settings →
+   Notifications → Devices**. Pushes go to mobile devices only (migration
+   `223`; owner, 09.12.2026: "Push only to mobile."): on a computer there is
+   no switch — the row says "Pushes go to mobile devices only".
 
 ---
 
@@ -79,9 +81,13 @@ select net.http_post(
   body := jsonb_build_object('trigger','morning')
 );
 ```
-The notification should reach your phone within seconds to minutes. `push-send`
-returns `{ok, sent, pruned, reminders}` — `sent > 0` means it hit a live
-subscription.
+The notification should reach your phone within seconds to minutes. This test
+**is the day's morning push**: it is recorded as that day's `morning_summary`, so
+if the morning push already went today it sends nothing (it answers `morning: 'already sent today'`; and the 07:00 one does
+not go after a test on the same Oslo day). `push-send` returns
+`{ok, sent, pruned, reminders}` — `sent > 0` means it hit a live mobile
+subscription; it answers `503` with `ok: false` when the devices could not be
+read (no push at all, never "every stored row").
 
 ## Notes
 - Works only in the **home-screen-installed PWA** (not a Safari tab), iOS 16.4+.

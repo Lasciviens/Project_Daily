@@ -65,6 +65,12 @@ const BROWSER_DOORS = ['public.push_devices', 'public.push_subscription_save', '
   // Push only to mobile, and never a removed row.
   const live = sql.match(/create or replace function public\.push_live_subscriptions[\s\S]*?\$\$;/)?.[0] ?? ''
   if (!/s\.device_kind = 'mobile'/.test(live) || !/s\.removed_at is null/.test(live)) problems.push('push_live_subscriptions is not mobile devices only')
+  // A row without keys never reaches a push; Undo is the toast's (an hour, keys intact); one save per install at a time.
+  if (!/s\.p256dh <> '' and s\.auth <> ''/.test(live)) problems.push('push_live_subscriptions lacks the keys guard')
+  const restore = sql.match(/create or replace function public\.push_devices_restore[\s\S]*?\$\$;/)?.[0] ?? ''
+  if (!/s\.removed_at > now\(\) - interval '1 hour' and s\.p256dh <> '' and s\.auth <> ''/.test(restore)) problems.push('push_devices_restore can revive an old or keyless row')
+  const save = sql.match(/create or replace function public\.push_subscription_save[\s\S]*?\$\$;/)?.[0] ?? ''
+  if (!/perform pg_advisory_xact_lock\(hashtext\(v_user::text \|\| ':' \|\| p_device_id::text\)\);\s+if coalesce\(p_turn_on/.test(save)) problems.push('push_subscription_save does not lock the install before it reads')
   // The tidy never deletes a removed row (it answers a returning install) and never a live one.
   const tidy = sql.match(/create or replace function public\.notifications_tidy[\s\S]*?\$\$;/)?.[0] ?? ''
   const prune = tidy.match(/delete from public\.push_subscriptions s\s+where ([^;]*);/)?.[1] ?? ''
