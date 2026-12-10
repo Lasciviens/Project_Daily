@@ -1,12 +1,14 @@
-// A push's address carries the notices it delivered (217: `notice=<id>` or `notices=<id>,…`, notificationKinds'
-// withNoticeIds), so opening the push reads them. The address is input like any other: only uuids, at most 50. Pure.
+// A single notice's push carries that notice's id in its address (`notice=<id>`, notificationKinds' withNoticeId), so
+// tapping it reads that one notice, as opening its row does. A combined push, the morning push and the digest carry none
+// (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they disappears.");
+// an older push's `notices=<id>,…` is only taken out of the address. The address is input like any other: one uuid. Pure.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The notice ids an address carries (each a uuid, once, at most 50). */
-export function noticeIdsFromSearch(q: URLSearchParams): string[] {
-  const raw = [...q.getAll('notice'), ...q.getAll('notices').flatMap(v => v.split(','))].map(x => x.trim().toLowerCase())
-  return [...new Set(raw.filter(x => UUID.test(x)))].slice(0, 50)
+/** The one notice an address names (`notice=<uuid>`, lower case); null for none, anything else, or more than one. */
+export function noticeIdFromSearch(q: URLSearchParams): string | null {
+  const all = q.getAll('notice').map(x => x.trim().toLowerCase())
+  return all.length === 1 && UUID.test(all[0]) ? all[0] : null
 }
 
 /** The title a push about a film or show opens (218: noticeRoute's `/media?tmdb=<id>&type=<movie|tv>`), or null. The

@@ -45,10 +45,16 @@ export const qk = {
   notifications: {
     all: ['notifications'] as const,
     /** The newest notices of a tab (unread or archive) and type: the center's list (the bell and the page), or Shop's
-     *  (its kinds, unread); `size` is the page size (the bell's first page is shorter). */
-    feed: (scope: 'list' | 'shop', tab: 'unread' | 'archive', group: string, size: number) => ['notifications', 'feed', scope, tab, group, size] as const,
+     *  (its kinds, unread); `size` is the page size (the bell's first page is shorter). `v2`: the list's pages carry
+     *  their own cursor (`{ rows, next }`, 09.12.2026) — a copy kept on the device from before (`Notice[][]`) sits
+     *  under the old key and is never read as one. */
+    feed: (scope: 'list' | 'shop', tab: 'unread' | 'archive', group: string, size: number) => ['notifications', 'feed', 'v2', scope, tab, group, size] as const,
+    /** Every cached list of the center and Shop's (the prefix of `feed`). */
+    feeds: () => ['notifications', 'feed'] as const,
     /** The unread count: every kind (the bell), or one type of the center's filter. */
     unread: (group = 'all') => ['notifications', 'unread', group] as const,
+    /** The unread count of one kind (the missed doses' collapsed row). */
+    unreadKind: (kind: string) => ['notifications', 'unread-kind', kind] as const,
     /** What a morning push or a digest said (217's notification_deliveries), by its notice. */
     delivery: (noticeId: string) => ['notifications', 'delivery', noticeId] as const,
     /** The morning push's own lines (217's notification_morning_lines). */
@@ -57,6 +63,15 @@ export const qk = {
     prefs: () => ['notifications', 'prefs'] as const,
     /** The Claude API key's dates (212's integration_expiry). */
     keyDates: () => ['notifications', 'key-dates'] as const,
+  },
+  /** Push devices (223): the account's list (push_devices, Settings → Notifications), this device's kind (only mobile
+   *  devices get pushes) and whether this browser holds a subscription (every push switch reads it). Their own root: a
+   *  notice's change never refreshes them; a save, a removal or the app's start refreshes all three. */
+  pushDevices: {
+    all: ['push-devices'] as const,
+    list: () => ['push-devices', 'list'] as const,
+    kind: () => ['push-devices', 'kind'] as const,
+    subscription: () => ['push-devices', 'subscription'] as const,
   },
   googleTaskLists: { all: ['google-task-lists'] as const },
   googleTasks: {

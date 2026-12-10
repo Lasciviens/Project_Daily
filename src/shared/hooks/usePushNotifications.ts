@@ -1,12 +1,20 @@
-import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '../../integrations/supabase/client'
-import { toast } from '../../app/store'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { qk } from '../query/keys'
+import { STALE } from '../query/stale'
+import { useMutationWithFeedback } from './useMutationWithFeedback'
+import { useThisDeviceKind } from './usePushDevices'
+import { forgetPushSubscription, readThisSubscription, savePushSubscription } from '../push/pushApi'
 
 // Web Push subscription lifecycle for the installed PWA. Requests permission,
-// subscribes via the browser PushManager with our VAPID public key, and stores
-// the subscription in push_subscriptions (owner RLS). The push-send edge
-// function later signs a VAPID push to it. iOS only supports this in a
-// home-screen-installed PWA (not a Safari tab).
+// subscribes via the browser PushManager with our VAPID public key, and saves
+// the subscription as this install's one row (push_subscription_save, 223). The
+// push-send edge function later signs a VAPID push to it — to mobile devices
+// only (owner, 09.12.2026: "Push only to mobile."); `mobile` is this device's
+// kind by the database's own rule, so a computer shows that instead of a switch
+// that would never bring a push. iOS only supports this in a home-screen-installed
+// PWA (not a Safari tab). Whether this browser is subscribed is one query every
+// switch reads (qk.pushDevices.subscription), so a let-go at the app's start
+// (accountState.refreshThisDevicePush) or a change in one switch shows in all.
 const VAPID_PUBLIC = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
 function urlBase64ToUint8Array(base64: string): Uint8Array {
@@ -21,24 +29,29 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
 export function usePushNotifications() {
   const supported = typeof window !== 'undefined'
     && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
-  const [enabled, setEnabled] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
+  const kind = useThisDeviceKind()
+  const subscribed = useQuery({
+    queryKey: qk.pushDevices.subscription(),
+    queryFn: async () => !!(await readThisSubscription()),
+    enabled: supported,
+    staleTime: STALE.never,
+    // Not kept on the device: the browser's own answer is the truth at every start.
+    gcTime: 0,
+  })
+  const setSubscribed = (on: boolean) => qc.setQueryData(qk.pushDevices.subscription(), on)
 
-  useEffect(() => {
-    if (!supported) return
-    navigator.serviceWorker.ready
-      .then(reg => reg.pushManager.getSubscription())
-      .then(sub => setEnabled(!!sub))
-      .catch(() => { /* not ready yet */ })
-  }, [supported])
-
-  const enable = useCallback(async () => {
-    if (!supported) { toast.error('Push notifications are not supported on this device (added as a PWA?)'); return }
-    if (!VAPID_PUBLIC) { toast.error('VAPID public key is not configured'); return }
-    setBusy(true)
-    try {
+  const turnOn = useMutationWithFeedback<void, void>({
+    action: 'push_turn_on',
+    successMessage: 'Notifications enabled ✓',
+    errorFallback: 'Could not enable notifications',
+    // The subscription's keys are the browser's own: never into the error log.
+    logPayload: false,
+    mutationFn: async () => {
+      if (!supported) throw new Error('Push notifications are not supported on this device (added as a PWA?)')
+      if (!VAPID_PUBLIC) throw new Error('VAPID public key is not configured')
       const perm = await Notification.requestPermission()
-      if (perm !== 'granted') { toast.error('Notification permission was not granted'); return }
+      if (perm !== 'granted') throw new Error('Notification permission was not granted')
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -46,37 +59,35 @@ export function usePushNotifications() {
         // but a plain Uint8Array is Uint8Array<ArrayBufferLike> — same bytes at runtime.
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC) as BufferSource,
       })
-      const j = sub.toJSON()
-      const { error } = await supabase.from('push_subscriptions').upsert({
-        endpoint: sub.endpoint,
-        p256dh: j.keys?.p256dh,
-        auth: j.keys?.auth,
-        user_agent: navigator.userAgent,
-      }, { onConflict: 'user_id,endpoint' })
-      if (error) throw error
-      setEnabled(true)
-      toast.success('Notifications enabled ✓')
-    } catch (e) {
-      toast.error((e as Error).message ?? 'Could not enable notifications')
-    } finally { setBusy(false) }
-  }, [supported])
+      // Turned on here: a removal of this device from the list is over.
+      await savePushSubscription(sub, true)
+    },
+    onSuccess: () => setSubscribed(true),
+    invalidates: [qk.pushDevices.list()],
+  })
 
-  const disable = useCallback(async () => {
-    if (!supported) return
-    setBusy(true)
-    try {
-      const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.getSubscription()
-      if (sub) {
-        await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
-        await sub.unsubscribe()
-      }
-      setEnabled(false)
-      toast.success('Notifications turned off')
-    } catch (e) {
-      toast.error((e as Error).message ?? 'Could not turn off notifications')
-    } finally { setBusy(false) }
-  }, [supported])
+  const turnOff = useMutationWithFeedback<void, void>({
+    action: 'push_turn_off',
+    successMessage: 'Notifications turned off',
+    errorFallback: 'Could not turn off notifications',
+    mutationFn: async () => {
+      const sub = await readThisSubscription()
+      // The account forgets this install first: if that fails, nothing changed and the error says so.
+      await forgetPushSubscription(sub?.endpoint ?? null)
+      if (sub) await sub.unsubscribe()
+    },
+    onSuccess: () => setSubscribed(false),
+    invalidates: [qk.pushDevices.list()],
+  })
 
-  return { supported, enabled, busy, enable, disable }
+  return {
+    supported,
+    /** false: a computer — pushes go to mobile devices only. Undefined until known. */
+    mobile: kind === undefined ? undefined : kind === 'mobile',
+    enabled: subscribed.data === true,
+    busy: turnOn.isPending || turnOff.isPending,
+    // Each reports its own result (toast); the promise never rejects for the caller.
+    enable: () => turnOn.mutateAsync().catch(() => undefined),
+    disable: () => turnOff.mutateAsync().catch(() => undefined),
+  }
 }

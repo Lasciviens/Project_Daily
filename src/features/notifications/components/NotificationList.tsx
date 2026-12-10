@@ -12,16 +12,18 @@ import { formatTime } from '../../../shared/utils/dateFormat'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
-  NOTICE_GROUPS, NOTICE_KINDS, NOTICE_SERIES_UNSUPPORTED, isNoticeUuid, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind,
+  NOTICE_GROUPS, NOTICE_KINDS, NOTICE_SERIES_UNSUPPORTED, NOTICE_WAITS, isNoticeUuid, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind,
   type NoticeTone,
 } from '../notificationKinds'
 import { useSeriesAnswer } from '../../calendar/imports/useSeriesAnswer'
 import { useImportList } from '../../calendar/imports/useImport'
 import { SERIES_UNSUPPORTED_TEXT, canAccept, seriesGroups } from '../../calendar/imports/importCardRules'
 import { groupNoticesByDay } from '../noticeDays'
-import { NOTICE_POSTER, type Notice, type NoticeTab } from '../api/notificationsApi'
+import { DOSE_KIND, collapseDoses, dosesDetail, dosesTitle } from '../noticeCollapse'
+import { NOTICE_POSTER, feedRows, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
   DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
+  useUnreadOfKind,
   useUnreadNotices,
 } from '../hooks/useNotifications'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
@@ -40,6 +42,10 @@ import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 // keyboard, Reduce Motion). A mode hides a part, never copies it. An unread repeating iPhone event (221) adds Accept and
 // Decline on a line of their own (owner, 07.12.2026: "comes to notifications. I accept or decline."); a calendar's
 // grouped notice (its first import, or past 10 a day) opens a list of its waiting repeats, each with the same buttons.
+// Two or more missed doses (unread supplement_due) are one row in every mode (owner, 09.12.2026: "Collapse them to one.
+// And allow to uncollapse."; noticeCollapse.ts): its count is every unread dose's, it opens into the single rows, each
+// with its own actions ("+N more" when not all are loaded), and its Archive and swipe archive every unread dose, with
+// "N archived · Undo".
 
 export type NotificationListMode = 'dropdown' | 'page' | 'shop'
 
@@ -92,7 +98,12 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   // The Unread tab's count and Read all follow the type filter (owner-critic C16).
   const unread = useUnreadNotices(group).data ?? 0
   const q = shop ? shopQ : feed
-  const rows: Notice[] = shop ? (shopQ.data ?? []) : (feed.data?.pages.flat() ?? [])
+  // Read defensively: a page of another shape (an older build's kept copy) gives no rows, never a crash.
+  const rows: Notice[] = shop ? (shopQ.data ?? []) : feedRows(feed.data?.pages)
+  // The missed doses' own count — every unread one, not only the loaded rows (the collapsed row's title and Archive all).
+  const doseCount = useUnreadOfKind(DOSE_KIND, !shop && tab === 'unread' && rows.some(n => n.kind === DOSE_KIND && !n.read_at)).data ?? 0
+  const lines = collapseDoses(rows, tab === 'unread' ? doseCount : 0)
+  const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
   const readAll = useMarkAllNoticesRead()
   const today = todayStr()
 
@@ -165,15 +176,15 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
         <EmptyCenter tab={tab} group={group} compact={!page} />
       ) : shop ? (
         <ul className="-mx-2 flex flex-col">
-          {rows.map(n => <NoticeRow key={n.id} n={n} today={today} mode={mode} onDone={onDone} />)}
+          {lines.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
         </ul>
       ) : (
         <div className="flex flex-col gap-1">
-          {groupNoticesByDay(rows, n => localDayOf(n.created_at) ?? today, today).map(g => (
+          {groupNoticesByDay(lines, l => localDayOf(l.n.created_at) ?? today, today).map(g => (
             <section key={g.day} aria-label={g.label}>
               <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', page ? 'px-2' : 'px-2.5')}>{g.label}</h3>
               <ul className="flex flex-col">
-                {g.rows.map(n => <NoticeRow key={n.id} n={n} today={today} mode={mode} onDone={onDone} />)}
+                {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
               </ul>
             </section>
           ))}
@@ -224,8 +235,12 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
   )
 }
 
-function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
+function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
   n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
+  /** The missed doses this row stands for (collapseDoses; `n` is the newest loaded one): the loaded rows it opens into
+   *  and how many are unread in all ("+N more" is a count: the list's own More loads them). Its Archive and swipe archive
+   *  every unread dose. */
+  doses?: { rows: readonly Notice[]; total: number } | null
   /** Listed under a digest: opens the usual way, without its own archive button or swipe. */
   readOnly?: boolean
 }) {
@@ -234,6 +249,7 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
   const navigate = useNavigate()
   const act = useActOnNotice()
   const mark = useMarkNotice()
+  const archiveAll = useMarkAllNoticesRead()
   const [open, setOpen] = useState(false)
   const [posterGone, setPosterGone] = useState(false)
   const unread = !n.read_at
@@ -248,14 +264,21 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
   // A calendar's grouped notice: its waiting repeats, answered one by one under it (owner-critic #4).
   const asksEach = n.kind === 'icloud_series_new' && n.link_kind === 'icloud_import_calendar' && isNoticeUuid(n.link_id) && n.extra !== '0' && unread && !readOnly
   const swipe = useSwipeAction(() => toggle(), !readOnly)
-  const detail = noticeDetail(n)
-  function toggle() { mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() }) }
+  const detail = doses ? dosesDetail(doses.rows) : noticeDetail(n)
+  function toggle() {
+    // The collapsed doses: every unread dose, loaded or not, with "N archived · Undo" (Undo brings back exactly those).
+    if (doses) archiveAll.mutate([DOSE_KIND], { onError: () => swipe.reset() })
+    else mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() })
+  }
   const poster = !posterGone && n.subject_poster && NOTICE_POSTER.test(n.subject_poster) ? posterUrl(n.subject_poster, 'w92') : null
 
   // The way to the thing is fixed per kind (notificationKinds.ts): a Shop thing or a film opens its own popup, the
   // rest their page. Never a URL from the row.
   function openThing() {
-    if (!n.acted_at || unread) act.mutate(n.id)
+    // The collapsed doses open into their rows; each of those opens its own dose.
+    if (doses) { setOpen(o => !o); return }
+    // A notice that waits for an answer or a fix (NOTICE_WAITS) is only marked acted on, once: it stays in Unread.
+    if (NOTICE_WAITS.has(n.kind) ? !n.acted_at : !n.acted_at || unread) act.mutate(n.id)
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
@@ -270,11 +293,11 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
         <span aria-hidden data-tone={swipe.armed ? (unread ? 'success' : 'info') : undefined}
           className={cx('absolute inset-0 flex items-center justify-end gap-1.5 rounded-row pr-4 text-meta font-semibold [&_svg]:h-4 [&_svg]:w-4',
             swipe.armed ? 'tone-soft tone-text' : 'bg-surface-2 text-fg-muted')}>
-          {unread ? <Archive /> : <Inbox />}{unread ? 'Archive' : 'Unread'}
+          {unread ? <Archive /> : <Inbox />}{doses ? 'Archive all' : unread ? 'Archive' : 'Unread'}
         </span>
       )}
       <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-surface')}>
-        <button type="button" onClick={openThing} aria-expanded={delivery ? open : undefined}
+        <button type="button" onClick={openThing} aria-expanded={delivery || doses ? open : undefined}
           className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
           {/* A film's or show's poster takes the icon's place, so every row's text starts at the same line. */}
           {poster ? (
@@ -288,15 +311,18 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
           )}
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-start gap-2">
-              <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{noticeTitle(n, today)}</Truncate>
+              <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{doses ? dosesTitle(doses.total) : noticeTitle(n, today)}</Truncate>
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
+              {doses && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
             {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (
-          <IconButton size="sm" className="shrink-0" label={unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'} onClick={toggle}>
+          <IconButton size="sm" className="shrink-0" onClick={toggle}
+            label={doses ? `Archive all ${doses.total}: move every missed dose to the archive (or swipe it left)`
+              : unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'}>
             {unread ? <Archive /> : <Inbox />}
           </IconButton>
         )}
@@ -304,6 +330,15 @@ function NoticeRow({ n, today, mode, onDone, readOnly = false }: {
       {asks && <SeriesAnswerButtons seriesId={n.link_id!} canAccept={n.extra !== NOTICE_SERIES_UNSUPPORTED} />}
       {asksEach && <CalendarSeriesList calendarId={n.link_id!.toLowerCase()} onDone={onDone} />}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
+      {doses && open && (
+        <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
+          {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} />)}
+          {doses.total > doses.rows.length && (
+            // A count, not a second More: the list's own More, right below, loads the rest (critic, 09.12.2026).
+            <li className="flex px-1 pb-1"><span className="px-1.5 text-meta text-fg-muted">+{doses.total - doses.rows.length} more</span></li>
+          )}
+        </ul>
+      )}
     </li>
   )
 }

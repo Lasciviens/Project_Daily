@@ -66,8 +66,10 @@ export function ReleaseReminderButton({ type, tmdbId, title, posterPath, tmdbDat
                 {OFFSET_LABEL[o]}
               </label>
             ))}
-            {push.supported && !push.enabled && (
-              <p data-tone="warn" className="tone-text text-micro">Push is off on this device — turn it on in the ⚙ menu → Notifications (on the phone: the installed app).</p>
+            {push.mobile === false ? (
+              <p className="text-micro text-fg-muted">Pushes go to mobile devices only — the app on the phone, with notifications on.</p>
+            ) : push.supported && !push.enabled && (
+              <p data-tone="warn" className="tone-text text-micro">Push is off on this device — turn it on in the ⚙ menu → Notifications.</p>
             )}
             <div className="flex justify-end gap-2 pt-1">
               <Button size="sm" variant="ghost" onClick={() => close()}>Cancel</Button>

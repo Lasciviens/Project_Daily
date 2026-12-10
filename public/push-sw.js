@@ -6,16 +6,24 @@ self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (_e) { d = {}; }
   const title = d.title || "Lasci's Board";
-  event.waitUntil(self.registration.showNotification(title, {
-    body: d.body || '',
-    icon: self.registration.scope + 'logo.svg',
-    badge: self.registration.scope + 'favicon.svg',
-    data: { url: d.url || '#/home' },
-    tag: d.tag || 'lascis',
-    // A reminder that replaces the last one with the same tag still alerts
-    // (supplement reminders, migration 160); renotify needs a tag, which is set.
-    renotify: d.renotify === true,
-  }));
+  // Each push names its tag (a notice's, a combined push's, the day's supplement reminder, morning push or digest);
+  // the fallback is only for a payload without one.
+  const tag = d.tag || 'lascis';
+  event.waitUntil((async () => {
+    // A newer push with the same tag replaces the last: those still shown are closed first, where a tag alone may not
+    // replace them (09.12.2026; getNotifications may be missing on the iPhone — then the tag alone).
+    try { (await self.registration.getNotifications({ tag })).forEach((n) => n.close()); } catch (_e) { /* the tag alone */ }
+    await self.registration.showNotification(title, {
+      body: d.body || '',
+      icon: self.registration.scope + 'logo.svg',
+      badge: self.registration.scope + 'favicon.svg',
+      data: { url: d.url || '#/home' },
+      tag,
+      // A reminder that replaces the last one with the same tag still alerts
+      // (supplement reminders, migration 160); renotify needs a tag, which is set.
+      renotify: d.renotify === true,
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -23,10 +31,20 @@ self.addEventListener('notificationclick', (event) => {
   const rel = (event.notification.data && event.notification.data.url) || '#/home';
   const target = self.registration.scope + rel;
   event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of wins) {
-      if ('focus' in c) { try { await c.navigate(target); } catch (_e) { /* cross-origin guard */ } return c.focus(); }
+    // Only this app's own windows — the ones this worker controls. Another project on the same github.io origin is
+    // never brought forward (guardian, 09.12.2026: its navigate() would throw after the focus spent the tap's
+    // permission), and an app window can always be navigated.
+    const wins = await self.clients.matchAll({ type: 'window' });
+    const own = wins.find((c) => 'focus' in c);
+    if (own) {
+      // Focus first, while the tap still allows bringing a window forward (awaiting navigate() first could spend that
+      // permission); then go to the push's address. If navigating fails, the window stays as it is, in front: never a
+      // second window.
+      let w = own;
+      try { w = (await own.focus()) || own; } catch (_e) { /* not allowed: still try to go there */ }
+      try { await w.navigate(target); } catch (_e) { /* the app stays where it was */ }
+      return;
     }
-    if (self.clients.openWindow) return self.clients.openWindow(target);
+    if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });

@@ -33,7 +33,8 @@ export interface NoticeFacts {
   /** What the id names (221: a repeating iPhone event's notice names the series or its calendar; a held delete names
    *  the calendar or nothing). Compared with fixed words only, never put in an address. */
   link_kind?: string | null
-  /** The notice's own id: a push carries it in its address, so opening the push reads the notice (checked as a uuid). */
+  /** The notice's own id: a single notice's push carries it in its address and its tag, so tapping the push reads that
+   *  notice (checked as a uuid). */
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
@@ -230,34 +231,42 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
   }
 }
 
-/** An address with the notices a push carries (`notice=<id>` for one, `notices=<id>,…` for several, at most 50): opening
- *  the push reads them (the app checks each as a uuid again). An id that is not a uuid is left out. */
-export function withNoticeIds(address: string, ids: readonly (string | null | undefined)[]): string {
-  const ok = ids.filter((x): x is string => !!x && NOTICE_UUID.test(x)).slice(0, 50).map(x => x.toLowerCase())
-  if (!ok.length) return address
-  return `${address}${address.includes('?') ? '&' : '?'}${ok.length === 1 ? `notice=${ok[0]}` : `notices=${ok.join(',')}`}`
+/** A notice's id as a push may carry it: a uuid, lower case; null for anything else. */
+const noticePushId = (id: string | null | undefined): string | null => (id && NOTICE_UUID.test(id) ? id.toLowerCase() : null)
+
+/** An address with the one notice a push is about (`notice=<id>`): tapping the push reads that notice, as opening its row
+ *  does (the app checks it as a uuid again). An id that is not a uuid is left out. Only a single-notice push carries one
+ *  (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they disappears." —
+ *  the lead's diagnosis: a combined push used to read every notice it named, seen or not). */
+export function withNoticeId(address: string, id: string | null | undefined): string {
+  const ok = noticePushId(id)
+  return ok ? `${address}${address.includes('?') ? '&' : '?'}notice=${ok}` : address
 }
 
 /** The credit a push about a streaming service carries (JustWatch's terms, through TMDB's watch providers). */
 export const NOTICE_JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
 
 /** One push for the notices a run claimed (212: Now's several are one push, as the weekly digest is); null when there
- *  are none. Its words are also the delivery record of a digest (noticePushLines). */
+ *  are none. Its words are also the delivery record of a digest (noticePushLines). Each push has its own tag (what a
+ *  newer push with the same tag replaces on the lock screen), so a newer one never hides an unseen older one: a notice's
+ *  `notice:<id>`, a combined push's `notices:<its first id>`, the digest's `digest:<day>`. Only a single notice's push
+ *  carries its id in the address; a combined push and the digest open the center, where each stays unread until opened. */
 export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekly', today: string): { title: string; body: string; url: string; tag: string } | null {
   if (items.length === 0) return null
   // A streaming service is JustWatch's data (via TMDB): a push that carries one credits it (the center's row does so on
   // its own, NotificationList's DATA_CREDIT).
   const credit = items.some(n => n.kind === 'streaming_arrival') ? ` · ${NOTICE_JUSTWATCH_CREDIT}` : ''
+  const first = noticePushId(items[0].id)
   if (items.length === 1 && digest === 'now') {
     const n = items[0]
-    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeIds(noticeRoute(n), [n.id])}`, tag: 'notifications' }
+    return { title: `🔔 ${noticeTitle(n, today)}`, body: `${noticeDetail(n)}${credit}`, url: `#${withNoticeId(noticeRoute(n), first)}`, tag: first ? `notice:${first}` : 'notifications' }
   }
   const lines = noticePushLines(items, today)
   return {
     title: digest === 'weekly' ? `🔔 This week: ${items.length} notification${items.length === 1 ? '' : 's'}` : `🔔 ${items.length} notifications`,
     body: `${lines.join(' · ')}${credit}`,
-    url: `#${withNoticeIds('/notifications', items.map(n => n.id))}`,
-    tag: digest === 'weekly' ? 'notifications-weekly' : 'notifications',
+    url: '#/notifications',
+    tag: digest === 'weekly' ? `digest:${today}` : first ? `notices:${first}` : 'notifications',
   }
 }
 
@@ -326,6 +335,9 @@ export interface NoticeKindInfo {
   tone: NoticeTone
   /** The push itself (the morning push, Monday's digest): its row records it, so it has no channel to choose. */
   fixed?: true
+  /** It waits for an answer or a fix, and the database archives it when that comes (`NOTICE_WAITS`): opening it marks
+   *  it acted on only, so it stays in Unread until then — or until the owner archives it by hand. */
+  waits?: true
 }
 
 /** The THEME tones a notice uses (shared/ui's Tone, written out: this file imports nothing). */
@@ -335,17 +347,17 @@ export type NoticeTone = 'danger' | 'warn' | 'success' | 'info' | 'upcoming' | '
  *  "Every thing goes through notfications in the app and then settings decide …"); the morning push and Monday's digest
  *  are deliveries of them. A default equals what the owner got before the kind existed. */
 export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
-  { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger' },
+  { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger', waits: true },
   { kind: 'sign_in_expiring', label: 'A sign-in ends soon', hint: 'PlayStation’s sign-in token: 14, 7 and 1 days before it ends.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn' },
-  { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info' },
-  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn' },
+  { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info', waits: true },
+  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn', waits: true },
   { kind: 'icloud_import_changed', label: 'iPhone calendar let go', hint: 'A picked calendar is gone from the iPhone (its items stay, hidden), an accepted repeat changed into one the app can’t follow (it stays as it was), or the app deleted iPhone events today (said once a day).', defaultChannel: 'in_app', group: 'calendar', tone: 'warn' },
-  { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
+  { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger', waits: true },
   { kind: 'claude_key_expiring', label: 'Claude API key ends soon', hint: '14, 7 and 1 days before the end you typed on the Anthropic card.', defaultChannel: 'push_morning', group: 'ai', tone: 'warn' },
   { kind: 'weekly_report_ready', label: 'Weekly report ready', hint: 'Monday’s report on the week that ended, announced between 07:00 and 22:00.', defaultChannel: 'push_now', group: 'ai', tone: 'success' },
   { kind: 'weekly_report_failed', label: 'Weekly report failed', hint: 'The week’s report could not be made (Developer → AI → Learn shows why).', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
   { kind: 'ai_rolled_back', label: 'AI learning rolled back', hint: 'A learned change made more corrections, so the earlier setup came back by itself.', defaultChannel: 'push_now', group: 'ai', tone: 'warn' },
-  { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn' },
+  { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn', waits: true },
   { kind: 'shop_bought_draft', label: 'Bought through a plan', hint: 'A ticked Shop plan marked a thing bought: check the purchase (also in Shop → Needs a look).', defaultChannel: 'in_app', group: 'shop', tone: 'info' },
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
@@ -378,6 +390,15 @@ export const isNoticeGroup = (g: unknown): g is NoticeGroup => typeof g === 'str
 export const SHOP_NOTICE_KINDS: readonly NoticeKind[] = ['shop_bought_draft']
 
 export const NOTICE_KIND_SET: ReadonlySet<string> = new Set(NOTICE_KINDS.map(k => k.kind))
+
+/** The kinds that wait for an answer or a fix (`waits`), each archived by the database when it comes: a sign-in that
+ *  stopped working by a fresh sign-in (or TMDB answering again), a rejected Claude key by Anthropic answering a call, a
+ *  missed dose by taking or skipping it (or 223's night job, the day after), a new repeating iPhone event by Accept or
+ *  Decline, held iPhone deletes by Send or Keep (or the hold ending). Opening one — its row or its push — marks it acted
+ *  on only, and it stays in Unread (09.12.2026, a lead decision: 217 read it on opening; the owner's report: "when I
+ *  open the notification centre it does not show unseen ones.. Some how they disappears."). The one list both the row
+ *  and the push read, through setNoticeActed. */
+export const NOTICE_WAITS: ReadonlySet<NoticeKind> = new Set(NOTICE_KINDS.filter(k => k.waits).map(k => k.kind))
 export const isNoticeKind = (k: unknown): k is NoticeKind => typeof k === 'string' && NOTICE_KIND_SET.has(k)
 export const NOTICE_SERVICE_SET: ReadonlySet<string> = new Set(Object.keys(NOTICE_SERVICE_NAMES))
 

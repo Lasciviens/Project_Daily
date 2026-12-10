@@ -1,8 +1,8 @@
-import { supabase } from '../integrations/supabase/client'
-import { useCalendarStore } from '../app/store'
+import { toast, useCalendarStore } from '../app/store'
 import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
 import { forgetKeptAnswers } from '../shared/query/persist'
+import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
 
 // What signing out must leave behind (security audit 10.10.2026). Before this,
 // sign-out only ended the Supabase session: the Google token, the AI chat, the
@@ -10,6 +10,8 @@ import { forgetKeptAnswers } from '../shared/query/persist'
 // so the next account in this browser inherited them and the brief kept coming.
 // Drafts (Dev Requests, a Shop chain being built, the Diary's unsaved words) stay on purpose — nothing
 // typed is ever lost, and a session that expires lands here too.
+// This install's push id (shared/push/pushApi.ts, 'lasci.push.deviceId', 223) stays too: it names the install, not the
+// account — every row it marks is the signed-in account's own, and the next account here saves and lists its own.
 
 // Kept here as text so the shell doesn't load the Games code; the verify script
 // checks the stores still use these names.
@@ -27,39 +29,41 @@ const PUSH_LOOKUP_MS = 3000
 
 /** Stops the morning brief for this device. Runs while the session still works. */
 export async function forgetThisDevicePush(): Promise<void> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   try {
-    const reg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>(resolve => setTimeout(() => resolve(null), PUSH_LOOKUP_MS)),
-    ])
-    const sub = reg ? await reg.pushManager.getSubscription() : null
+    const sub = await readThisSubscription(PUSH_LOOKUP_MS).catch(() => null)
     // The browser keeps its subscription, so signing in again re-registers it
-    // (refreshThisDevicePush re-stamps the row on the next app start).
-    if (sub) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+    // (refreshThisDevicePush saves it on the next app start). This install's
+    // rows go by its install id (223) — also when the browser has no
+    // subscription any more — and by its address when it has one.
+    await forgetPushSubscription(sub?.endpoint ?? null)
   } catch { /* never blocks sign-out */ }
 }
 
 /**
- * Re-stamps this device's subscription row on every app start (last_seen_at,
- * and the current login session — migration 140 stamps it from the JWT), so a
+ * Saves this device's subscription on every app start (223: one row per
+ * install; the login session and time are stamped by 140's trigger), so a
  * signed-in device keeps its brief and one that signs back in gets it again.
+ * A device removed from Settings → Notifications' list is told so here: its
+ * browser lets go of the subscription and the owner is told once, so every
+ * switch reads off until notifications are turned on there again. Answers
+ * whether the account's devices changed.
  */
-export async function refreshThisDevicePush(): Promise<void> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return
+export async function refreshThisDevicePush(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return false
   try {
-    const reg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>(resolve => setTimeout(() => resolve(null), PUSH_LOOKUP_MS)),
-    ])
-    const sub = reg ? await reg.pushManager.getSubscription() : null
-    if (!sub) return
-    const j = sub.toJSON()
-    if (!j.keys?.p256dh || !j.keys?.auth) return
-    await supabase.from('push_subscriptions').upsert({
-      endpoint: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent,
-    }, { onConflict: 'user_id,endpoint' })
-  } catch { /* best effort */ }
+    const sub = await readThisSubscription(PUSH_LOOKUP_MS)
+    if (!sub) return false
+    if (await savePushSubscription(sub, false) === 'removed') {
+      // Only once the browser let go: until then the server keeps saying "removed".
+      if (await sub.unsubscribe()) {
+        await forgetPushSubscription(sub.endpoint)
+        // A computer may have removed itself (it has no switch, only its row's Remove): no "another device" there.
+        const kind = await fetchThisDeviceKind().catch(() => 'mobile' as const)
+        toast.info(kind === 'desktop' ? 'Removed from the devices list — no pushes here.' : 'Removed on another device — notifications are off here.')
+      }
+    }
+    return true
+  } catch { return false /* best effort */ }
 }
 
 /** Clears state that belongs to the account that just signed out. */

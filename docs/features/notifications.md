@@ -14,6 +14,10 @@ a new repeating iPhone event asks for Accept or Decline, held deletes, and what 
 The owner asked for one place where the app tells him what needs a look, and for the choice of how each kind reaches
 him ("Notifications B1–B3", one PR, 26.11.2026; the plan's owner decisions of 25.11.2026). Migration `212`; the
 table itself is `211`'s. Migration `214` (27.11.2026) added PlayStation's refused sign-in and the feed's kinds for Shop.
+Migration `223` (09.12.2026, the full check of the center) keeps one push subscription per install, pushes only to
+mobile devices, lists the devices in Settings, closes the push table to the browser, re-opens a dose notice when a
+repeat reminder really went out as a push and archives a missed dose's notice the next morning (**Devices** and **Dose
+notices** below).
 
 ## The push inventory (03.12.2026: before → after)
 
@@ -23,7 +27,7 @@ still comes by default (a new kind's default channel is today's behaviour); each
 | What | Before (file) | After |
 |---|---|---|
 | The morning push (07:00 UTC, `lascis-morning-push`, 068) | `push-send` `buildMorning`: tasks, next training, a wish period starting today, supplements not taken, and the Morning notices as one line | A delivery of rows that is **itself a row**: kind `morning_summary`, one per Oslo day, written read (the owner saw the push) as it is sent (`notify_delivery`), with what it said kept in `notification_deliveries`. Its summary lines are today's state, each switchable (Settings → Notifications → Morning push, all on by default); the Morning notices are its "🔔" line; the wish line is a row (`wish_period_start`, one per period); the title is English ("🌅 Good morning") |
-| Monday's digest (08:00 Oslo, `lascis-notifications-weekly`, 212) | `push-send`: the Weekly notices as one push | Still one push, **itself a row**: kind `weekly_digest`, written read as it is sent, with its words and the ids of the notices it carried kept |
+| Monday's digest (08:00 Oslo, `lascis-notifications-weekly`, 212) | `push-send`: the Weekly notices as one push | Still one push, **itself a row**: kind `weekly_digest`, written read once a device took it (09.12.2026: one no device took is not the week's — Tuesday's morning run sends it again), with its words and the ids of the notices it carried kept |
 | Release reminders (122) | `push-send` `sendReleaseReminders`, one push per title at the morning run, `sent_offsets` marked after a push | Kind `release_reminder` (default **Now**): the morning run first calls `notifications_release_due` (the same rule, in SQL), then sends the Now notices at once — same time as before |
 | A wish period starting (069) | a line of the morning push per period ("❄️ This winter starts today — 3 things on your list"), worked out in `push-send` | Kind `wish_period_start` (default **Morning**), written by the nightly job (05:40 UTC), **one per period** with its name and count, as the line was |
 | Supplement reminders (160, every 15 minutes) | `push-send` `sendSupplementReminders`, its own push (💊, renotify, dose link) | Kind `supplement_due` (default **Now**): each claimed dose calls `notify_supplement_due`; Now keeps the reminder's own push (words, link, renotify) and stamps the row pushed; taking or skipping the dose archives it |
@@ -51,7 +55,22 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     **Home** (today as it is now), a digest lists the notices it carried (read-only rows that open the usual way). A
     wish period's row has no second line (its title says it all).
   - **Swipe left** on touch to archive (in the Archive: back to Unread); past a third of the row it is armed and turns
-    green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button.
+    green; the row slides out, at once with Reduce Motion. Every row also has the same action as a button. Only
+    letting go acts: a touch the browser cancels (it took the gesture over: a scroll, a system swipe) springs back
+    (09.12.2026; before, a cancel counted as letting go).
+  - **Missed doses are one row** (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse. Than arhvive next
+    day"): two or more unread `supplement_due` notices show as one row at the newest loaded one's place — "10 doses not
+    taken yet · Creatine 08:00 · Omega-3 07:00 +1", its time and a chevron. The title counts **every** unread dose, not
+    only the loaded rows (its own count, `fetchUnreadCount(['supplement_due'])` under `qk.notifications.unreadKind`;
+    the kind, not the Supplements type, which holds two kinds); the second line names each supplement once, newest
+    first, with its newest dose's time — two, then how many more. Tapping it opens the loaded dose rows under it, each
+    with its own Archive and swipe; a dose row opens the day's due doses (`/recipes?dose=due&day=<day>`, its route);
+    when fewer are loaded than the count, "+N more" loads the next page (as the list's More does). Its own Archive and
+    swipe (armed, it says "Archive all") archive **every** unread dose, loaded or not, through Read all of the kind
+    (`useMarkAllNoticesRead(['supplement_due'])`, which answers the ids it archived): "10 archived · Undo", and Undo
+    brings back exactly those. One unread dose stays a normal row (unless the count says more wait); a read dose (the
+    Archive tab) is never collapsed. Every mode does this (`collapseDoses` in `noticeCollapse.ts`, a view rule: the feed
+    read is unchanged). Past days' dose notices go to Archive the next morning, after the morning push (`notifications_tidy`, 223).
   - **Read all** (with "N archived · Undo") — of the type the filter shows, or all; on the Archive tab it keeps its place
     but is hidden.
   - **Type** filter (the shared field list, `FieldSelect`): Sign-ins, Calendar, AI, Films & TV, Supplements, Shop, Wishes, Summaries.
@@ -73,15 +92,28 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   - Empty states ("You’re all caught up"; "No … notifications in the archive"); **More** for older ones (8 at a time in
     the drop-down, 30 on the page, which also loads more as its end scrolls into view; pages follow `created_at` and the
     id together, so notices made in the same instant are never skipped).
-  - **Opening a push reads what it delivered:** its address carries the notice ids (`notice=<id>`, or `notices=<id>,…`
-    for a combined push, the morning push and the digest; at most 50); the shell (`useNoticeLanding`) checks each as a
-    uuid, marks them read and takes them out of the address. A dose reminder carries none: taking or skipping the dose
-    archives it.
+  - **Tapping a single notice's push reads that notice** (a lead decision, 09.12.2026; why — the owner's report: "when I
+    open the notification centre it does not show unseen ones.. Some how they disappears."): its address carries
+    `notice=<id>`; the shell (`useNoticeLanding`) checks it as a uuid, marks it read and acted on — as opening its row
+    does (`useActOnNotice`), so a kind that waits for an answer or a fix is only marked acted on (below) — and takes it
+    out of the address. A combined push ("🔔 3 notifications"), the morning push and the digest carry **no ids**: they open the
+    center or Home, and every notice they named stays unread until the owner opens or archives it. An older push still
+    on a lock screen with `notices=<id>,…` reads nothing (the list is only taken out of the address). This replaces
+    217's rule that opening any push read every notice it delivered (owner-critic C6), which archived notices the owner
+    never saw. A dose reminder carries none: taking or skipping the dose archives it.
   - Archiving, Unread and Read all take the rows out of the cached lists at once (`removeRowsFromPagedCache`); the
-    refresh brings them into the other tab.
+    refresh brings them into the other tab. Each page keeps where the next one starts (`fetchNoticePage`'s `next`, from
+    the rows the database answered), so a row taken out — or one of a kind this build can't show — never takes **More**
+    away. The answers the app showed are kept on the device across updates (`src/shared/query/persist.ts`), so the
+    list's key carries its page shape (`v2` in `qk.notifications.feed`, still under `qk.notifications.feeds()`) and its
+    pages are read defensively (`feedRows`): an older build's kept copy (`Notice[][]`) is never read as the new shape and
+    never crashes the list.
   - The drop-down's list is its own download (`lazyPart`, preloaded when the app is idle): the shell carries only the bell.
 - **The bell** sits next to the avatar in the top bar and in the phone header (`NotificationBell`). A red count shows
-  the unread notifications (99+ above 99); it is read again every 5 minutes and when the app comes back to the front.
+  the unread notifications (99+ above 99) of the kinds this build can show — a kind a newer database knows is never
+  counted, so the badge never promises a row the list leaves out; it is read again every 5 minutes and when the app
+  comes back to the front. When the count changes, every cached list of the center refreshes (`useFeedFollowsUnread`:
+  the shown one at once, the others when next shown), so the drop-down never opens on an older list than the badge.
   Tapping it opens a drop-down (Headless UI Popover) with the center: a first line with **See all** and a ⚙ link to
   Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is.
   The drop-down is at most the screen's height less the phone's bars and scrolls inside (the phone held sideways). In the top bar the bell is bordered like Ask AI and Requests; in the phone
@@ -94,13 +126,30 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   button, More), never copies it. `shop` is the unread notices of the Shop's kinds (`SHOP_NOTICE_KINDS`, today
   `shop_bought_draft`), compact: no header and no day groups, each row's **Archive** button and swipe (with Undo),
   nothing at all when there are none.
-- **Opening a notice** marks it read and acted on, then opens the thing by the kind's fixed way: a Shop thing opens its
+- **A notice that waits for an answer or a fix stays in Unread when opened** (a lead decision, 09.12.2026, changing
+  217's "opening the thing marks it read and acted" for these kinds; why — the owner's report: "when I open the
+  notification centre it does not show unseen ones.. Some how they disappears."). Opening one — its row or its push —
+  marks it acted on only (`setNoticeActed`, reading the one list `NOTICE_WAITS`, the registry's `waits: true`); it
+  leaves Unread when the database archives it, or when the owner archives it by hand (its button, a swipe, Read all).
+  Each has such a path, so none sits in Unread for ever:
+  - `sign_in_failed`: its settle — a fresh sign-in written for that service (212/214's `sign_in_settle`), or TMDB
+    answering again (218's `media_watch_apply`);
+  - `claude_key_rejected`: its settle — Anthropic answering a call again (`claude` calls `notify_service_settle`);
+  - `supplement_due`: the dose taken or skipped (217's settle triggers), or 223's night job the day after;
+  - `icloud_series_new`: its answer, Accept or Decline (or the series or calendar removed; a calendar's grouped notice
+    when none of its series waits), 221;
+  - `icloud_held`: its answer, Send or Keep, or the hold ending by itself (221).
+  Not these: `sign_in_expiring` and `claude_key_expiring` (their settle fires only when a new end date is written, and
+  each 14/7/1-day mark is a new notice, so they would pile up in Unread), `weekly_report_failed` (only a re-run of that
+  week archives it), and the film news (opening it is seeing it: one "read" with What's new).
+- **Opening a notice** marks it read and acted on (a waiting kind: acted on only, above), then opens the thing by the kind's fixed way: a Shop thing opens its
   popup by id at its Purchase, a followed film or a release reminder its title popup by its TMDB id (film or show),
   everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
   ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
   report's uuid, both typed columns checked again in `noticeRoute`.
 - **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): this device's push switch (moved
-  here from Appearance; first on the phone) and **What the app tells you** — every kind with a picker: **In app** (only the bell),
+  here from Appearance; first on the phone) in the **Devices** card with the account's devices under it (223, below)
+  and **What the app tells you** — every kind with a picker: **In app** (only the bell),
   **Now** (a push within 15 minutes), **Morning** (one line in the morning push), **Weekly** (Monday's 08:00 digest).
   The list is the code registry, grouped by the center's types, so it is also how the owner sees what the app watches.
   A kind with no choice saved goes where its default says.
@@ -250,18 +299,136 @@ have/should have the log so its fine").
   trigger reads the notice). The notice call is in try/catch: a failed notice never turns `reauth_required` into a 500. The nightly 14/7/1-day
   warnings (`sign_in_expiring`) still come before the npsso's own end day.
 
+## Devices (223, 09.12.2026)
+
+> Owner, 09.12.2026: "Do a full check of notification center. It does not work properly. One example as attached it
+> sendes duplicate notification." — on which devices get pushes: "Push only to mobile." A list of the devices in
+> Settings, with Remove, was the lead's proposal, which the owner accepted on 09.12.2026: "Yes (Recommended)".
+
+- **The likely cause of the duplicates** (not confirmed on the live data): the owner's screenshot shows three identical
+  pushes, all stamped "now" — they arrived together, not as hourly repeats. `push-send` posts each message to every row
+  `push_live_subscriptions` returns; rows were unique only by `(user_id, endpoint)`, the app saved its current endpoint
+  on every start and nothing removed the same install's older endpoints, and a row stayed live while its login existed
+  — so one phone could hold several live rows.
+- **One subscription per install:** `push_subscriptions.device_id` is a uuid the app makes once per install and keeps
+  in this browser (`localStorage` `lasci.push.deviceId`, `src/shared/push/pushApi.ts`; checked when read). Every save goes
+  through `push_subscription_save`: the app's start (`refreshThisDevicePush`) and turning notifications on
+  (`usePushNotifications`). It keeps one row per install — the install's older endpoints go, and so do the rows saved
+  before 223 (no install id) that this login saved or that name the same kind of device ("iPhone", "Mac · Chrome"),
+  whatever their login or system version: every real install saves itself again on its next start. So the stored
+  duplicates go at the iPhone's first start on the new version. A removed row is never cleared this way (it carries its
+  removal).
+- **The install id stays across a sign-out** (a decision of this PR, not the owner's): it names the install, not the
+  account. Every row is the signed-in account's own, so the next account on the install saves and lists its own rows
+  only. Sign-out and turning notifications off delete this install's rows (`push_subscription_forget`: by its install
+  id, and by its address when the browser still has one); a failed delete on turning off is reported and nothing
+  changes.
+- **Push only to mobile** (owner, 09.12.2026: "Push only to mobile."): `device_kind` (`mobile` | `desktop`) is the
+  server's reading of the stored user agent, written by the trigger on every write (no writer sets it). **Mobile is
+  read as phones and tablets — the lead's reading of the owner's word:** iPhone, iPod, iPad and every Android device
+  (tablets too); an iPad that asks for the desktop site sends a Mac's user agent, so a Mac user agent from a touch
+  screen (`touch_screen`: the browser's `navigator.maxTouchPoints > 1`) is an iPad. Every computer (Mac, Windows,
+  Linux, Chromebook) is desktop. `push_live_subscriptions` returns mobile rows only. **The Mac no longer gets
+  pushes:** its row stays stored and listed ("Not mobile"); everything still lands in the bell. On a computer the
+  app asks the same rule (`push_device_kind`) and shows "Pushes go to mobile devices only" where the switch was — in
+  the avatar menu, the More sheet and Settings (one control, `NotificationsControl`) — and the supplement and release
+  reminder hints say so too.
+- **The Devices card** (Settings → Notifications): this device's switch on top (with one line, "Pushes arrive on this
+  device's lock screen.", when it is on), then **With notifications on**: each device as "iPhone" with "Opened
+  09.12.2026 · Not mobile" or "· Signed out" (its login ended, 140's rule) on one line, "This device" on the install's
+  own row (first). **Telling a stale row:** the phone in hand is "This device"; another row of the same kind whose
+  "Opened" date stopped (it is not opened any more) is an old registration — remove it. `push_devices` answers safe
+  fields only: the row's id, kind, a short name built in SQL from fixed words ("Mac · Chrome", never the user agent's
+  own text), when it was added and last opened, this-device and signed-in — never the address, the keys or the user
+  agent.
+- **Remove, with Undo:** a device's 🗑 asks "Remove iPhone (opened 09.12.2026)?" ("It gets no more pushes" only when it
+  would have got one; "Turning notifications on there brings it back" only for a mobile device — a computer has no
+  switch), then "iPhone removed · Undo" (`confirmDelete`, `useRemovePushDevice`). A removal sets `removed_at`
+  (`push_devices_remove`): no push, not listed; the Undo clears it (`push_devices_restore`) — so the keys never travel to
+  the browser for an Undo. The trigger keeps a row's own login and last-opened time only when a write changes
+  `removed_at` and nothing else; any other write by a browser login is stamped with that login, so a row rewritten and
+  flipped in one write follows the writer's login and dies with it (guardian, 09.12.2026). A removed install that opens
+  the app is answered "removed" by the save, lets go of its own subscription and says "Removed on another device —
+  notifications are off here." once (a computer, which may have removed itself: "Removed from the devices list — no
+  pushes here."); every switch on its screen re-reads (one query, `qk.pushDevices.subscription`).
+  Only turning notifications on there brings it back (`p_turn_on`). This device's own row has no 🗑 on a phone (the
+  switch above turns it off); on a computer, which has no switch, it has one. No audit trigger on `push_subscriptions`
+  (068: device bookkeeping), so a removal is not in Activity.
+- **The tidy** (`notifications_tidy`, 07:30 UTC daily; a lead decision, 09.12.2026): a row removed more than 30 days ago
+  loses its keys but keeps its address and install id, so a returning install is still told "removed" (the tidy never
+  deletes a removed row; forgetting the install, or turning notifications on there, does); a row whose login has ended
+  and whose device has not opened the app for 30 days goes (never a live one). A removal's Undo works within the hour
+  and never on a row whose keys are gone, and `push_live_subscriptions` never answers a row without its keys.
+- **One save per install at a time:** the save takes a lock on the account and install first, so two saves at once
+  (the app's start and the switch) never both keep a row.
+- **The browser has no rights on the table** (owner, 09.12.2026, asked "Remove it in this PR?" about the browser's
+  direct permission on the push table: "Yes, remove it (Recommended)"). Before, the browser held select, insert, update
+  and delete (Supabase's default of 068's time), so it — and Ask AI's `ask_database`, which runs with the caller's
+  rights — could read every row's address and keys, and a direct write skipped every check of 223. Now five functions
+  are its only way in: `push_devices` reads; `push_subscription_save`, `push_subscription_forget`,
+  `push_devices_remove` and `push_devices_restore` write. Each is SECURITY DEFINER with `search_path ''`, refuses a call
+  with no account (28000) or outside the owner lock (42501; `push_devices` answers nothing) and names the caller's
+  `user_id` in every statement. The service role keeps its rights (`push-send` reads and prunes). **An installed app
+  still on the old build** fails quietly until it updates (it waits for the background or 10 idle minutes): its
+  start-up save and its sign-out delete ignore the refusal; turning notifications on there shows the refusal as an
+  error.
+
+## Dose notices (223)
+
+> Owner, 09.12.2026, on missed dose notices: "Collapse them to one. And allow to uncollapse. Than arhvive next day".
+
+- **A repeat reminder that really went out as a push re-opens its notice** (a lead decision, 09.12.2026, also for a
+  notice the owner had archived): `notify_row` does nothing on an existing
+  dedupe key, so a repeat reminder for a dose whose notice the owner had opened came as a push while the bell showed
+  nothing unread. `push-send` calls `notify_supplement_reopen` after a dose push at least one device took; it makes the
+  notice unread again (`read_at` and `acted_at` cleared) only when the kind goes Now, the dose is still open (not taken,
+  not skipped — the settle triggers' own match) and it is the dose's own Oslo day — so the push and the bell agree. A
+  claim alone never re-opens (In app, Morning and Weekly get no reminder push; a run whose push no device took puts its
+  claim back; with no device at all the claim stays — a lead decision, 09.12.2026). `notify_supplement_due` answers `settled` for a dose taken or skipped between the claim and its call
+  (its settle trigger ran before the notice existed): the notice is archived at once and `push-send` pushes nothing.
+- **The next-day archive:** `notifications_tidy` (pg_cron `lascis-notifications-tidy`, 07:30 UTC — half an hour after
+  the morning push, 068's 07:00 UTC) archives the unread `supplement_due` notices of a past Oslo day (`read_at`, never a
+  delete): a Now one (its reminder pushed it), an In app one, and a Morning one the morning push has carried — so a
+  Morning dose notice of day D goes on D+1, after D+1's morning push. Only dose notices: every other kind the morning
+  push names stays unread until it is opened. One still waiting for its push stays (a Morning one whose push failed goes
+  the next morning after a push carried it); **a Weekly one waits for Monday's digest** (a lead decision, 09.12.2026:
+  the digest must not lose it). Collapsing a day's missed doses into one row, and opening it up again, is the center's
+  screen; nothing stored changes for it.
+
 ## Delivery (B3)
 
 - `lascis-notifications-push` (every 15 minutes) calls `push-send` `{trigger: 'notifications'}` only when a `push_now`
   notice waits (`notifications_push_due`). `push-send` claims them (`notifications_claim`: unread, not pushed, made in
   the last 2 days, `FOR UPDATE SKIP LOCKED`, at most 50, stamped `pushed_at`) and sends **one** push: one notice → its
-  own title, second line and page; several → "🔔 3 notifications" with the first four, to `/notifications` (217: the
-  address carries the ids it delivered).
+  own title, second line and page (its address carries `notice=<id>`); several → "🔔 3 notifications" with the first
+  four, to `/notifications`, with **no ids** (since 09.12.2026: each notice stays unread until it is opened).
 - `lascis-notifications-weekly` wakes at 06:00 and 07:00 UTC on Monday and goes on only in the hour that is 08 in Oslo
   (winter or summer time): `{trigger: 'notifications', digest: 'weekly'}` sends the `push_weekly` notices of the last
-  8 days as one digest.
+  8 days as one digest. It is recorded (`weekly_digest`) only once a device took it, or when there is no device (the
+  bell has its notices). **A digest no device took** (09.12.2026: before, it was recorded first and its next try was a
+  week later, when its notices could have left the 8-day window) has no record and its stamps go back; **Tuesday's**
+  morning run (a lead decision, 09.12.2026: Tuesday only) (`retryWeeklyDigest`, the Oslo day after the Monday) claims the Weekly notices made before Monday 08:00
+  Oslo that still wait and sends them as the digest — only on Tuesday and only while that week has no digest on record
+  (the record query: `kind = 'weekly_digest'`, `due_on` from that Monday). Never another day: a kind switched to Weekly
+  mid-week makes no surprise digest on a Thursday, and the Monday job and the retry never split one week in two.
+  Whatever is still left waits for the next Monday's digest.
 - The morning push (068's `lascis-morning-push`) carries the `push_morning` notices of the last 2 days as
-  **one line** ("🔔 PlayStation sign-in ends in 7 days, … +1") — no second push.
+  **one line** ("🔔 PlayStation sign-in ends in 7 days, … +1") — no second push. **One per Oslo day** (09.12.2026: a second run on
+  the same day could send a second one): it reads the devices first (none readable: nothing is recorded or sent, below),
+  then is recorded before it goes, and when `notify_delivery` answers null (the day's `morning_summary` is there
+  already) no second morning push goes; the Morning notices that run claimed go back for tomorrow's. A record that fails
+  (an error) still lets the push go.
+- **Tags** (what a newer push with the same tag replaces on the lock screen): a notice's push `notice:<id>`, a
+  combined Now push `notices:<its first id>`, the morning push `morning:<day>`, the digest `digest:<day>` — a lead
+  decision (09.12.2026) that changes the lock screen: Now pushes no longer replace each other (before, every Now push
+  shared `notifications`, and the morning push `lascis`), so each stays until it is seen. The supplement reminder keeps
+  one tag a day, `supplements:<YYYY-MM-DD>` (Oslo; it shared `supplement-reminder` before): the newest reminder
+  replaces the last, and "Kreatin not taken yet (08:00)" never stacks with "2 supplements not taken yet". Before it
+  shows a push, the worker closes the notifications still shown with the same tag (`getNotifications({ tag })`, in
+  try/catch: the iPhone may lack it, and then the tag alone). **Unconfirmed on the iPhone**, as `renotify` is: whether
+  a same-tag push replaces the last there. The owner's 09.12.2026 screenshot shows three identical "💊 Kreatin 5 g not
+  taken yet (17:15)" pushes, all stamped "now", under the old shared tag `supplement-reminder`; they may have come from
+  separate subscriptions of one phone (223 keeps one per install), and a tag replaces only within one.
 - **217:** the morning run first turns due release reminders into notices, then sends the morning push, then the
   waiting Now notices (one push), so a release reminder still comes with the morning. The supplements run makes each
   claimed dose a `supplement_due` notice and pushes only the doses whose channel is Now (the reminder's own push, with
@@ -273,8 +440,25 @@ have/should have the log so its fine").
   and supplement titles, a dose's label, a thing's name. `push-send` has no
   other path: no title, body or address is ever taken from a request, and only the cron secret is accepted.
 - When the push services took no push, the stamps go back (`notifications_unclaim`) and the next run tries again; with
-  no device at all the stamps stay (the bell has the notice). A notice read in the app before its push is never
-  pushed. The notifications path is the cron's only (`x-cron-secret`, `PUSH_CRON_SECRET` from Vault inside the job).
+  no device at all the stamps stay (the bell has the notice) — the supplement reminder's claim too (a lead decision,
+  09.12.2026: before,
+  it went back, so with no live phone the same reminder could be claimed again every 15 minutes). A dose push at least one
+  device took then re-opens each of its doses' notices (223's `notify_supplement_reopen`, once per dose; a failure is
+  logged by its code only); `notify_supplement_due` may answer `settled` (taken before its notice existed), and only
+  `push_now` (or an error) is pushed. A notice read in the app before its push is never pushed. The notifications
+  path is the cron's only (`x-cron-secret`, `PUSH_CRON_SECRET` from Vault inside the job).
+- **Fails closed, and says so** (09.12.2026): when `push_live_subscriptions` can't be read, no push goes, the claimed
+  stamps go back (before, it sent to every stored subscription, signed-out devices too), and the run answers **HTTP
+  503** with `ok: false` and "the push devices could not be read: nothing sent", so the cron's `net._http_response`
+  shows it. The morning push reads the devices **before** its delivery record, so no "delivered" morning is recorded
+  for a push that never went. A push the service refuses is logged with its **status code only** (`push-send: the push
+  service refused a push (503)`), never the endpoint or the keys; a gone one (404/410) is removed, and that is logged
+  the same way.
+- **Tapping a push** (`public/push-sw.js`): the worker asks only for the windows it controls — this app's — never
+  another project's on the shared `lasciviens.github.io` origin (guardian, 09.12.2026: focusing that one would spend
+  the tap's permission and its `navigate()` would fail). It focuses the app's window first — while the tap still allows
+  it — then navigates it to the push's address; if navigating fails, the window stays in front as it was (never a
+  second window). With no app window, a new one opens at the address.
 - iOS: a push reaches only the app installed on the home screen with notifications on; every push shows a visible
   notification; it can arrive minutes late; nothing runs while the app is closed, so the server does all the work
   (`docs/iphone-web-integration.md`). No app-icon badge yet (the Badging API is a possible later step).
@@ -315,12 +499,39 @@ have/should have the log so its fine").
   cleaned when stored, cut, shown as text, and through `noticePlain` before a push. The readers name `p_user` in every
   query and give another account nothing. At most 10 series notices a day, so a calendar full of invitations can't flood
   the bell.
-- Ask AI has no tool that reaches these tables.
+- **Push devices (223):** a stolen session can no longer touch `push_subscriptions` itself (the revoke, above); through
+  the five functions it can save, list, remove, restore or forget only its own account's rows (`auth.uid()`, the owner
+  lock, `user_id` in every statement). A row it saves is stamped with its own login, so revoking that login ends the
+  row's pushes. The saved address must be a browser push service exactly as `push-send` allows (`https`, the host, a
+  path; no port, no user part) and is checked again there before any POST; the keys are base64url of a bounded length;
+  the user agent is kept printable and cut to 512 characters, and only the kind and the list's fixed words are read from
+  it. `device_kind` decides delivery, not access: a forged "mobile" user agent only sends the owner's own pushes to a
+  subscription the attacker could register anyway, and a push still needs `push-send`'s VAPID key; a forged kind of
+  device in a save can at most clear the owner's own pre-223 rows of that kind, which each real install saves again.
+  The list never answers an address, a key or the user agent. The browser cannot call `push_live_subscriptions`, the
+  login check, the dose producers or the tidy.
+- **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
+  reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
+  the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the
+  live list, the tidy and the dose functions are not granted to it.
 
 ## Checks
 
-`verify-notifications` also checks (217, review round): one push per run for several Now notices, the ids in a push's
-address, the morning push's English title and the owner's lines, every browser text through `noticePlain`, the
+`verify-db-notif-fix` (223, PR check with `DEPLOY_TEST_DB_URL`) runs 223 twice on the notification chain and 068/140's
+`push_subscriptions` with an iPhone's several live rows (two logins, an older iOS), then 217's own scenarios on it and
+its own: the kinds read from user agents (an iPad asking for the desktop site and an Android tablet are mobile), one row
+per install (a replaced endpoint, the same login's older rows, pre-223 rows of the same kind of device, never a removed
+one), mobile only, the saved address and keys checked, the browser's table rights gone (a read, an insert, an update, a
+delete each refused), each writer refusing no account and an account outside the owner lock, another account, the list
+without an address, key or user agent, a removal and its Undo (the row keeps its own login), a rewrite flipped in one
+write following the writer's login, a removed install told on its next start, `settled` for a dose already taken, the
+re-open only after a Now push (never In app, Morning, a taken, skipped or past dose), the next-day archive after the
+morning push (a Morning dose notice the same morning, a sign-in warning in the same push left unread, a Weekly one
+waiting) and the tidy (keys cleared on a long-removed row that still answers "removed", an ended login's old row
+deleted, a live row never).
+
+`verify-notifications` also checks (217, review round): one push per run for several Now notices, the id in a single
+notice's push address, the morning push's English title and the owner's lines, every browser text through `noticePlain`, the
 morning summary and digest recorded with their words. `verify-db-notification-center` also runs the delivery records
 (read, words checked, another account's none, the browser can't write), the morning lines, one wish notice per period
 and the feed's paging by time and id. `verify-media-reminders` checks the marks, that the rule is SQL's and the words.
@@ -331,6 +542,20 @@ parts (tabs, type filter, Read all, day groups, swipe with its button) and the d
 runs 217 twice and its scenarios (the shapes, each producer, the settle triggers, the feed's tabs and posters, the
 browser's rights, the archived follow notice). `verify-supplement-doses` runs the real push-send supplements path with
 its notices; `verify-claude-function` checks the report and rollback notices.
+
+`verify-notifications` also checks (09.12.2026) that only a single notice's push carries its id and the landing reads
+only that one (through `useActOnNotice`), each push's tag, the badge's known kinds, the page cursor kept when a row
+leaves, an older build's kept page (never a crash) and the list's `v2` key, the lists following the count, the swipe's
+cancel, the collapsed doses (the rule, the kind's count, Archive all through Read all of the kind), the waiting kinds
+(one list, each one's archiving path in the SQL, the two writes of `setNoticeActed`, read by the push landing and the
+row), runs `public/push-sw.js` in node (the app's window focused then navigated, another project's never focused, no
+window → `openWindow`, a failed navigate → no second window, same-tag notifications closed before a push shows), and
+runs the **real** `push-send` on a stand-in database, push service and clock: no second morning push when
+`notify_delivery` answers null, failing closed with a 503 and the devices read before the morning record, a stand-in
+that answers as 223's `push_live_subscriptions`, status-only logs, the 410 prune, the digest recorded only once a
+device took it, and its retry on Tuesday only (the record query's filters; not on Monday, mid-week or Sunday; summer
+and winter time). `verify-supplement-doses` checks the dose reminder's day tag, the claim kept with no device, the
+503, `settled`, and the re-open after a push a device took.
 
 `verify-notifications` also checks (221) the two iPhone calendar kinds' words, routes and push, the row's Accept and
 Decline through `useSeriesAnswer`, and that `importRuleInWords` gives the words SQL's mirror is checked against;

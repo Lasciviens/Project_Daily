@@ -1,7 +1,7 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import {
-  NOTICE_SERVICE_SET, isNoticeChannel, isNoticeKind,
+  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind,
   type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
@@ -36,6 +36,19 @@ export interface Notice extends NoticeFacts {
 
 /** Where the next page starts: the last row's time and id (217: created_at and id together, so none is skipped). */
 export interface NoticeCursor { at: string; id: string }
+
+/** One page of a tab: its rows, and where the next page starts (null at the end). */
+export interface NoticePage { rows: Notice[]; next: NoticeCursor | null }
+
+/** The rows of a paged list's pages, read defensively: a page of another shape (a copy kept on the device by an older
+ *  build: a plain row list; or anything else) gives its rows or none, never undefined. */
+export function feedRows(pages: unknown): Notice[] {
+  if (!Array.isArray(pages)) return []
+  return pages.flatMap((p: unknown) => {
+    const rows = Array.isArray(p) ? p : p && typeof p === 'object' && Array.isArray((p as { rows?: unknown }).rows) ? (p as { rows: unknown[] }).rows : []
+    return rows.filter((r): r is Notice => !!r && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && isNoticeKind((r as { kind?: unknown }).kind))
+  })
+}
 
 /** A TMDB poster path as TMDB gives it — a path, never a URL (the database checks the same pattern). */
 export const NOTICE_POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/
@@ -78,11 +91,28 @@ export function noticeFromRow(r: Record<string, unknown>): Notice | null {
 const clean = (rows: unknown): Notice[] =>
   (Array.isArray(rows) ? rows : []).map(r => noticeFromRow(r as Record<string, unknown>)).filter((n): n is Notice => n !== null)
 
+/** Where the page after `raw` starts: from the rows the database answered, so a row this build can't show (a newer
+ *  kind) or one archived later never ends the list early; null when the answer was not a full page. */
+function nextCursor(raw: unknown, limit: number): NoticeCursor | null {
+  const rows = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []
+  if (rows.length < limit) return null
+  const last = rows[rows.length - 1]
+  const at = stamp(last?.created_at), id = str(last?.id)
+  return at && id && UUID.test(id) ? { at, id } : null
+}
+
+type NoticeQuery = { limit: number; before?: NoticeCursor | null; tab: NoticeTab | 'any'; kinds?: readonly NoticeKind[]; ids?: readonly string[] }
+
 /** The newest notices of a tab, a page at a time (older ones with `before`); `kinds` narrows them (the type filter,
  *  Shop's own kinds). */
-export async function fetchNotices(o: { limit: number; before?: NoticeCursor | null; tab: NoticeTab | 'any'; kinds?: readonly NoticeKind[]; ids?: readonly string[] }): Promise<Notice[]> {
+export async function fetchNotices(o: NoticeQuery): Promise<Notice[]> {
+  return (await fetchNoticePage(o)).rows
+}
+
+/** fetchNotices with where the next page starts (the center's paged list). */
+export async function fetchNoticePage(o: NoticeQuery): Promise<NoticePage> {
   const ids = o.ids?.filter(x => UUID.test(x)).slice(0, 50)
-  if (o.ids && !ids?.length) return []
+  if (o.ids && !ids?.length) return { rows: [], next: null }
   const archived = o.tab === 'archive'
   // `p_kinds`, `p_archived` and `p_before_id` only when asked for: a database before 214 / 217 has no such argument (its
   // feed answers the other reads).
@@ -92,11 +122,12 @@ export async function fetchNotices(o: { limit: number; before?: NoticeCursor | n
     ...(archived ? { p_archived: true } : {}), ...(o.before ? { p_before_id: o.before.id } : {}), ...(ids ? { p_ids: ids } : {}),
   })
   if (!error) {
-    return clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (!ids || ids.includes(n.id)) && (any || (archived ? !!n.read_at : !n.read_at)))
+    const rows = clean(data).filter(n => (!o.kinds || o.kinds.includes(n.kind)) && (!ids || ids.includes(n.id)) && (any || (archived ? !!n.read_at : !n.read_at)))
+    return { rows, next: nextCursor(data, o.limit) }
   }
   // A list by ids needs 217's feed: before it, none.
-  if (ids) return []
-  if (isMissingTable(error)) return []
+  if (ids) return { rows: [], next: null }
+  if (isMissingTable(error)) return { rows: [], next: null }
   if (!isMissingFunction(error)) throw error
   // Before 212 (or, asked for kinds, before 214; for the archive, before 217): 211's columns, no names. Remove once 217
   // is live.
@@ -107,16 +138,18 @@ export async function fetchNotices(o: { limit: number; before?: NoticeCursor | n
   if (o.kinds) q = q.in('kind', [...o.kinds])
   const old = await q
   if (old.error) {
-    if (isMissingTable(old.error)) return []
+    if (isMissingTable(old.error)) return { rows: [], next: null }
     throw old.error
   }
-  return clean(old.data)
+  return { rows: clean(old.data), next: nextCursor(old.data, o.limit) }
 }
 
-/** How many notices are unread (the bell's count; the center's Unread tab: of the type the filter shows). */
+/** How many notices are unread (the bell's count; the center's Unread tab: of the type the filter shows) — only of the
+ *  kinds this build can show: a kind a newer database knows is never counted, so the badge never promises a row the
+ *  list leaves out (noticeFromRow drops an unknown kind). */
 export async function fetchUnreadCount(kinds?: readonly NoticeKind[]): Promise<number> {
-  let q = supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
-  if (kinds) q = q.in('kind', [...kinds])
+  const q = supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+    .in('kind', kinds ? [...kinds] : [...NOTICE_KIND_SET])
   const { count, error } = await q
   if (error) {
     if (isMissingTable(error)) return 0
@@ -146,13 +179,21 @@ export async function markAllNoticesRead(kinds?: readonly NoticeKind[]): Promise
   return ((data ?? []) as { id: unknown }[]).map(r => String(r.id))
 }
 
-/** Opened from the notice: read, and acted on (212's acted_at; before 212 only read). */
+/** Opened from the notice (its row, or its own push): read and acted on (212's acted_at; before 212 only read) — except a
+ *  kind that waits for an answer or a fix (NOTICE_WAITS), which is only marked acted on and stays in Unread until the
+ *  database archives it (or the owner does). The row's kind isn't known to a push, so both writes go, each matching only
+ *  its own kinds. */
 export async function setNoticeActed(id: string): Promise<void> {
   const user = await requireUser()
   const now = new Date().toISOString()
-  const { error } = await supabase.from('notifications').update({ read_at: now, acted_at: now }).eq('id', id).eq('user_id', user.id)
-  if (error && isMissingColumn(error)) return setNoticesRead([id], true)
-  if (error) throw error
+  const waits = [...NOTICE_WAITS]
+  const [done, waiting] = await Promise.all([
+    supabase.from('notifications').update({ read_at: now, acted_at: now }).eq('id', id).eq('user_id', user.id).not('kind', 'in', `(${waits.join(',')})`),
+    supabase.from('notifications').update({ acted_at: now }).eq('id', id).eq('user_id', user.id).in('kind', waits),
+  ])
+  if (done.error && isMissingColumn(done.error)) return setNoticesRead([id], true)
+  if (done.error) throw done.error
+  if (waiting.error && !isMissingColumn(waiting.error)) throw waiting.error
 }
 
 // ── Where each kind goes ─────────────────────────────────────────────────────

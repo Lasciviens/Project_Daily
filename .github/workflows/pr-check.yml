@@ -639,6 +639,18 @@ jobs:
         run: node scripts/verify-db-worklog.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 223 (push devices and two dose-notice fixes): one subscription per install (an endpoint the browser
+      # replaced, the older rows of the same login, pre-223 rows of the same kind of device, never a removed one), push
+      # only to mobile devices (an iPad asking for the desktop site, every Android device), the browser's table rights
+      # gone and its five checked doors, the saved address and keys checked, another account's rows and the owner lock,
+      # the devices list with no endpoint, key or user agent, a removal and its Undo (the row keeps its own login; never
+      # an old or keyless row), a rewrite flipped in one write following the writer's login, a removed install told on
+      # its next start; 'settled' for a dose already taken, the re-open only after a Now push, the next-day archive after
+      # the morning push, and the devices' tidy. 223 runs twice; 217's own scenarios still pass on it.
+      - name: Push devices and dose notices database scenarios
+        run: node scripts/verify-db-notif-fix.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

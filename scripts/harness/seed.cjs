@@ -13,6 +13,8 @@
 const crypto = require('node:crypto')
 
 const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'ola.nordmann@example.com', name: 'Ola Nordmann' }
+/** The made-up iPhone's install id (223): a test that puts it in localStorage ('lasci.push.deviceId') is that iPhone. */
+const HARNESS_PUSH_DEVICE = 'd1000000-0000-4000-8000-000000000001'
 const ZONE = 'Europe/Oslo'
 
 // Embeds the naming rules in postgrest.cjs can't infer.
@@ -1068,7 +1070,14 @@ function buildTables(now = new Date()) {
   tables.calendar_prefs = []
   tables.google_task_lists = []
   tables.diary_entries = [{ user_id: owner, day: day(-1), body: 'Long walk along the river after dinner. Slept well.', updated_at: at(-1, '22:40') }]
-  tables.push_subscriptions = []
+  // 223: the devices list (Settings → Notifications). The mock's rows carry their kind and name (the database reads
+  // them from the user agent) and never an address a page could show. The iPhone is "this device" when the browser's
+  // install id (localStorage 'lasci.push.deviceId') is HARNESS_PUSH_DEVICE.
+  tables.push_subscriptions = [
+    { id: 'c1000000-0000-4000-8000-000000000001', user_id: owner, device_id: HARNESS_PUSH_DEVICE, device_kind: 'mobile', device_name: 'iPhone', created_at: at(-40, '08:00'), last_seen_at: at(0, '07:30') },
+    { id: 'c1000000-0000-4000-8000-000000000002', user_id: owner, device_id: null, device_kind: 'desktop', device_name: 'Mac · Chrome', created_at: at(-60, '09:00'), last_seen_at: at(-1, '21:10') },
+    { id: 'c1000000-0000-4000-8000-000000000003', user_id: owner, device_id: null, device_kind: 'mobile', device_name: 'iPhone', created_at: at(-90, '08:00'), last_seen_at: at(-30, '07:45'), signed_in: false },
+  ]
 
   // ── Developer → AI: the ledger and the owner's AI settings (migration 194) ──
   // Ten days of ✨: mostly answered, each other outcome once, two runs on the stronger model. Calls stopped
@@ -1274,4 +1283,4 @@ function buildTables(now = new Date()) {
   return tables
 }
 
-module.exports = { OWNER, RELATIONS, DEFAULTS, buildTables, osloDay, osloInstant, addDays }
+module.exports = { OWNER, HARNESS_PUSH_DEVICE, RELATIONS, DEFAULTS, buildTables, osloDay, osloInstant, addDays }

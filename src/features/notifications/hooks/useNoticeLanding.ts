@@ -1,24 +1,27 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useEntityModal } from '../../../shared/modals'
-import { noticeIdsFromSearch, noticeTitleFromSearch } from '../noticeLanding'
-import { useReadPushedNotices } from './useNotifications'
+import { noticeIdFromSearch, noticeTitleFromSearch } from '../noticeLanding'
+import { useActOnNotice } from './useNotifications'
 
-/** Opening a push reads the notices it delivered (217; owner-critic C6), then takes their ids out of the address so a
- *  reload or Back reads nothing again. Called once by the shell (useAppBootstrap). */
+/** Tapping a single notice's push reads that notice and marks it acted on, as opening its row does (the one hook,
+ *  useActOnNotice). A combined push, the morning push and the digest carry no ids, and an older push's `notices=` list
+ *  reads nothing (owner, 09.12.2026: "when I open the notification centre it does not show unseen ones.. Some how they
+ *  disappears." — the lead's diagnosis: a tapped push archived notices never seen). The ids leave the address either way,
+ *  so a reload or Back reads nothing again. Called once by the shell (useAppBootstrap). */
 export function useNoticeLanding() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const { mutate } = useReadPushedNotices()
+  const { mutate } = useActOnNotice()
   useEffect(() => {
     const q = new URLSearchParams(search)
     if (!q.has('notice') && !q.has('notices')) return
-    const ids = noticeIdsFromSearch(q)
+    const id = noticeIdFromSearch(q)
     q.delete('notice')
     q.delete('notices')
     const rest = q.toString()
     navigate({ pathname, search: rest ? `?${rest}` : '' }, { replace: true })
-    if (ids.length) mutate(ids)
+    if (id) mutate(id)
   }, [pathname, search, navigate, mutate])
 }
 

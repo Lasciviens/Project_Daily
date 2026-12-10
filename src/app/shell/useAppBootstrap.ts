@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAutoRefreshCalendarToken } from '../../features/calendar/hooks/useCalendar'
 import { useICloudDrainOnOpen } from '../../features/calendar/hooks/useICloudDrainOnOpen'
 import { useGoogleTasksBackgroundSync } from '../../features/todo/hooks/useGoogleTasksSync'
@@ -6,6 +7,7 @@ import { useRepeatDaysOnOpen } from '../../features/items/useItems'
 import { useFootballSyncOnOpen } from '../../features/football/hooks/footballSync'
 import { refreshThisDevicePush } from '../../security/accountState'
 import { useNoticeLanding } from '../../features/notifications/hooks/useNoticeLanding'
+import { qk } from '../../shared/query/keys'
 
 /**
  * App-wide side effects that must run on every shell route, whatever is on
@@ -25,6 +27,10 @@ export function useAppBootstrap() {
   useFootballSyncOnOpen()
   // A push opened the app: the notices it delivered are read (217; their ids ride in its address).
   useNoticeLanding()
-  // Keeps this device's morning brief tied to the current login (security audit).
-  useEffect(() => { void refreshThisDevicePush() }, [])
+  // Keeps this device's morning brief tied to the current login (security audit); 223: one row per install, and a
+  // device removed from Settings → Notifications lets go here. The devices list then reads the saved row.
+  const qc = useQueryClient()
+  useEffect(() => {
+    void refreshThisDevicePush().then(changed => { if (changed) void qc.invalidateQueries({ queryKey: qk.pushDevices.all }) })
+  }, [qc])
 }
