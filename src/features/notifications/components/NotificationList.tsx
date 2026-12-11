@@ -371,7 +371,7 @@ function SeriesAnswerButtons({ seriesId, canAccept, className = 'ml-[2.875rem] m
   )
 }
 
-/** At most this many repeats under a grouped notice; the rest are in Subscriptions. */
+/** At most this many repeats under a grouped notice; the rest are in Settings → Calendar. */
 const SERIES_SHOWN = 10
 
 /** A calendar's waiting repeats under its grouped notice, each with Accept / Decline. Read when opened, from the
@@ -415,9 +415,9 @@ function CalendarSeriesList({ calendarId, onDone }: { calendarId: string; onDone
                 ))}
               </ul>
               {more > 0 && (
-                <Link to="/settings?tab=subscriptions" onClick={onDone} className="btn-ghost btn-sm self-start text-accent-600"
-                  title="Subscriptions: every repeating event waiting, on the Apple Calendar card">
-                  +{more} more in Subscriptions
+                <Link to="/settings?tab=calendar" onClick={onDone} className="btn-ghost btn-sm self-start text-accent-600"
+                  title="Calendar: every repeating event waiting, on the iPhone calendars card in Settings → Calendar">
+                  +{more} more in Calendar
                 </Link>
               )}
             </>

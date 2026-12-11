@@ -51,7 +51,7 @@ check('the second line: the thing\'s name, else what to do', [K.noticeDetail(f('
 const REPORT = '33333333-3333-4333-8333-333333333333'
 check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => [k.kind, K.noticeRoute({ kind: k.kind, due_on: '2026-12-02', link_id: REPORT })]),
   [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'],
-    ['icloud_series_new', '/settings?tab=subscriptions'], ['icloud_held', '/settings?tab=subscriptions'], ['icloud_import_changed', '/settings?tab=subscriptions'], ['claude_key_rejected', '/settings?tab=subscriptions'],
+    ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
     ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
@@ -317,22 +317,22 @@ check('a new repeating event says its name and its repeat in words; the push car
   [K.noticeTitle(sf({ extra: 'Every week on Mon' }), today), K.noticeDetail(sf({ extra: 'Every week on Mon' })), K.noticeDetail(sf()),
     K.noticeTitle(sf({ subject: null }), today), K.noticePush([sf({ extra: 'Every week on Mon', id: REPORT })], 'now', today)],
   ['New repeating event: Gym', 'Every week on Mon', 'Accept or decline it', 'New repeating event: an iPhone event',
-    { title: '🔔 New repeating event: Gym', body: 'Every week on Mon', url: `#/settings?tab=subscriptions&series=${SERIES}&notice=${REPORT}`, tag: `notice:${REPORT}` }])
+    { title: '🔔 New repeating event: Gym', body: 'Every week on Mon', url: `#/settings?tab=calendar&series=${SERIES}&notice=${REPORT}`, tag: `notice:${REPORT}` }])
 check('a calendar\'s waiting repeats: the live count in plain English, and where to answer them',
   [K.noticeTitle(cf({ extra: '8' }), today), K.noticeTitle(cf({ extra: '1' }), today), K.noticeTitle(cf({ extra: '0' }), today), K.noticeTitle(cf({ extra: 'x' }), today),
     K.noticeDetail(cf({ extra: '8' })), K.noticeRoute(cf())],
   ['8 repeating events on Home wait for your answer', '1 repeating event on Home waits for your answer', 'No repeating events on Home wait any more',
-    'Repeating events on Home wait for your answer', 'Accept or decline each one', '/settings?tab=subscriptions'])
+    'Repeating events on Home wait for your answer', 'Accept or decline each one', '/settings?tab=calendar'])
 check('held deletes: the count and the way they were going (from the iPhone: the calendar; from the app: none)',
   [K.noticeTitle(f('icloud_held', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: '34' }), today), K.noticeTitle(f('icloud_held', { extra: '21' }), today),
     K.noticeTitle(f('icloud_held', { extra: '1' }), today), K.noticeTitle(f('icloud_held', {}), today),
     K.noticeDetail(f('icloud_held', { extra: '21' })), K.noticeDetail(f('icloud_held', { link_kind: 'icloud_import_calendar', extra: '34' })), K.noticeRoute(f('icloud_held', { link_id: SERIES }))],
   ['Held back: 34 events deleted from Home on the iPhone', 'Held back: 21 deletes to Apple Calendar', 'Held back: 1 delete to Apple Calendar', 'Held back: many deletes to Apple Calendar',
-    'Send or Keep them in Subscriptions', 'Nothing was deleted in the app', '/settings?tab=subscriptions'])
-check('a series\' address carries only its checked uuid (lower case); anything else, or a calendar link, goes to Subscriptions',
+    'Send or Keep them in Settings → Calendar', 'Nothing was deleted in the app', '/settings?tab=calendar'])
+check('a series\' address carries only its checked uuid (lower case); anything else, or a calendar link, goes to Settings → Calendar (moved from Subscriptions, 11.12.2026)',
   [K.noticeRoute(sf({ link_id: SERIES.toUpperCase() })), K.noticeRoute(sf({ link_id: 'https://evil.example/x' })), K.noticeRoute(sf({ link_id: `${SERIES}&next=//evil.example` })),
     K.noticeRoute({ kind: 'icloud_series_new', link_id: SERIES }), K.noticeRoute({ kind: 'icloud_series_new', link_kind: 'url', link_id: SERIES })],
-  [`/settings?tab=subscriptions&series=${SERIES}`, '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions'])
+  [`/settings?tab=calendar&series=${SERIES}`, '/settings?tab=calendar', '/settings?tab=calendar', '/settings?tab=calendar', '/settings?tab=calendar'])
 check('the import let something go (221): words from the fixed reason code (the link kind when it is missing), In app by default',
   [K.noticeTitle(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', subject: 'Home', extra: 'calendar_gone' }), today),
     K.noticeDetail(f('icloud_import_changed', { link_kind: 'icloud_import_calendar', extra: 'calendar_gone' })),
@@ -342,11 +342,11 @@ check('the import let something go (221): words from the fixed reason code (the 
     K.noticeRoute(f('icloud_import_changed', { link_kind: 'icloud_import_series', link_id: SERIES })),
     K.NOTICE_KINDS.find(k => k.kind === 'icloud_import_changed')?.defaultChannel, /\bicloud_import_changed: <CalendarX2 \/>/.test(list)],
   ['Home is gone from your iPhone', 'Its items stay in the app, hidden', 'Repeat changed on the iPhone: Gym', 'The app can’t follow it · kept as it was',
-    'Home is gone from your iPhone', '/settings?tab=subscriptions', 'in_app', true])
+    'Home is gone from your iPhone', '/settings?tab=calendar', 'in_app', true])
 check('the app deleted iPhone events today (221, guardian review 07.12.2026): unlinked, from its reason code or the missing link, once a day',
   [K.noticeTitle(f('icloud_import_changed', { extra: 'app_deletes' }), today), K.noticeDetail(f('icloud_import_changed', { extra: 'app_deletes' })),
     K.noticeTitle(f('icloud_import_changed', {}), today), K.noticeRoute(f('icloud_import_changed', {}))],
-  ['The app deleted iPhone events today', 'Said once a day · Activity lists each one', 'The app deleted iPhone events today', '/settings?tab=subscriptions'])
+  ['The app deleted iPhone events today', 'Said once a day · Activity lists each one', 'The app deleted iPhone events today', '/settings?tab=calendar'])
 check('a name from iCloud reaches a push cut to printable text (bidi, control and line breaks out)', K.noticePushSubject('Gym\u202E\n\u0007 2'), 'Gym 2')
 check('the two kinds: Now by default, in the Calendar group with their icons; the two link kinds show; an unknown one is left out',
   [['icloud_series_new', 'icloud_held'].map(k => [K.NOTICE_KINDS.find(x => x.kind === k)?.defaultChannel, K.NOTICE_KINDS.find(x => x.kind === k)?.group]),
@@ -364,11 +364,11 @@ check('the row asks (owner, 07.12.2026: "comes to notifications. I accept or dec
     /tip="Accept · bring this repeating event into the app"/.test(list), /tip="Decline · never ask about it again"/.test(list),
     /useMutationWithFeedback\(/.test(read('src/features/calendar/imports/useSeriesAnswer.ts')), !/supabase/.test(list), K.NOTICE_SERIES_UNSUPPORTED],
   [true, true, true, true, true, true, true, true, true, 'The app can’t follow this repeat yet'])
-check('a calendar\'s grouped notice (owner-critic #4) lists its waiting repeats when opened, each with the same Accept / Decline, at most 10, then the rest in Subscriptions',
+check('a calendar\'s grouped notice (owner-critic #4) lists its waiting repeats when opened, each with the same Accept / Decline, at most 10, then the rest in Settings → Calendar',
   [/const asksEach = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_calendar' && isNoticeUuid\(n\.link_id\) && n\.extra !== '0' && unread && !readOnly/.test(list),
     /\{asksEach && <CalendarSeriesList calendarId=\{n\.link_id!\.toLowerCase\(\)\} onDone=\{onDone\} \/>\}/.test(list),
     /const q = useImportList\(\{ enabled: open \}\)/.test(list), /seriesGroups\(q\.data\?\.series \?\? \[\]\)\.waiting\.filter\(s => s\.calendarId === calendarId/.test(list),
-    /const SERIES_SHOWN = 10\b/.test(list) && /\+\{more\} more in Subscriptions/.test(list),
+    /const SERIES_SHOWN = 10\b/.test(list) && /<Link to="\/settings\?tab=calendar"[^>]*>\s*\+\{more\} more in Calendar\s*<\/Link>/.test(list),
     /<SeriesAnswerButtons seriesId=\{s\.id\} canAccept=\{canAccept\(s\)\}/.test(list)],
   [true, true, true, true, true, true])
 check('push-send hands a claimed notice\'s link kind to the words and the address',

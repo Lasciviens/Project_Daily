@@ -173,12 +173,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
     // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
-    // notice lists each one with its buttons under the row (NotificationList), and Subscriptions lists them all.
+    // notice lists each one with its buttons under the row (NotificationList), and Settings → Calendar lists them all.
     case 'icloud_series_new':
       return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each one'
-    // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
+    // Short enough for one line on the phone: the row opens Settings → Calendar, where the iPhone calendars card is.
     case 'icloud_held':
-      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
+      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Settings → Calendar'
     case 'icloud_import_changed': {
       const why = noticeChange(n)
       if (why === 'app_deletes') return 'Said once a day · Activity lists each one'
@@ -222,11 +222,14 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
     case 'wish_period_start': return '/wishes'
     case 'morning_summary': return '/home'
     case 'weekly_digest': return '/notifications'
-    // 221: a repeating iPhone event opens its sheet on Settings → Subscriptions (the uuid checked again); a calendar's
-    // waiting list and held deletes are on the Apple Calendar card there.
+    // 221: a repeating iPhone event opens its sheet on Settings → Calendar (the uuid checked again); a calendar's
+    // waiting list, held deletes and what the import let go are on the iPhone calendars card there (moved from
+    // Subscriptions on 11.12.2026; Settings reads an older push's `tab=subscriptions&series=` as Calendar).
     case 'icloud_series_new':
       return n.link_kind === 'icloud_import_series' && n.link_id && NOTICE_UUID.test(n.link_id)
-        ? `/settings?tab=subscriptions&series=${n.link_id.toLowerCase()}` : '/settings?tab=subscriptions'
+        ? `/settings?tab=calendar&series=${n.link_id.toLowerCase()}` : '/settings?tab=calendar'
+    case 'icloud_held': case 'icloud_import_changed': return '/settings?tab=calendar'
+    // The sign-in and key notices: their cards are on Settings → Subscriptions.
     default: return '/settings?tab=subscriptions'
   }
 }
@@ -350,7 +353,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger', waits: true },
   { kind: 'sign_in_expiring', label: 'A sign-in ends soon', hint: 'PlayStation’s sign-in token: 14, 7 and 1 days before it ends.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn' },
   { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info', waits: true },
-  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the Apple Calendar card in Subscriptions shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn', waits: true },
+  { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the iPhone calendars card in Settings → Calendar shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn', waits: true },
   { kind: 'icloud_import_changed', label: 'iPhone calendar let go', hint: 'A picked calendar is gone from the iPhone (its items stay, hidden), an accepted repeat changed into one the app can’t follow (it stays as it was), or the app deleted iPhone events today (said once a day).', defaultChannel: 'in_app', group: 'calendar', tone: 'warn' },
   { kind: 'claude_key_rejected', label: 'Claude API key rejected', hint: 'Anthropic refused the server’s key: the AI features stop until it is replaced.', defaultChannel: 'push_now', group: 'ai', tone: 'danger', waits: true },
   { kind: 'claude_key_expiring', label: 'Claude API key ends soon', hint: '14, 7 and 1 days before the end you typed on the Anthropic card.', defaultChannel: 'push_morning', group: 'ai', tone: 'warn' },
