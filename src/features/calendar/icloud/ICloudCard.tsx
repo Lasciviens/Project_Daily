@@ -275,7 +275,7 @@ export function ICloudCard() {
 
   return (
     <ConnectionCard service="icloud" kind="user" icon={<Apple />} name="Apple Calendar (iCloud)" account={s?.appleId}
-      description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick. The app's own calendars and the iPhone calendars are set in Settings → Calendar; the check and the read test what iCloud keeps and what the app can see."
+      description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick. The check and the read test what iCloud keeps and what the app can see."
       status={status.isLoading || status.isError ? 'unknown' : connected ? 'connected' : 'disconnected'}
       details={[
         s?.connectedAt ? `Since ${formatDateTime(s.connectedAt)}` : null,

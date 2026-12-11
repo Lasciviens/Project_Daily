@@ -417,7 +417,7 @@ function CalendarSeriesList({ calendarId, onDone }: { calendarId: string; onDone
               {more > 0 && (
                 <Link to="/settings?tab=calendar" onClick={onDone} className="btn-ghost btn-sm self-start text-accent-600"
                   title="Calendar: every repeating event waiting, on the iPhone calendars card in Settings → Calendar">
-                  +{more} more in Calendar
+                  +{more} more in Settings
                 </Link>
               )}
             </>

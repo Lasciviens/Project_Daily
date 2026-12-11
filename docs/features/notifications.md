@@ -87,7 +87,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     A calendar's grouped notice (its first import, or past 10 series a day: "8 repeating events on Home wait for your
     answer · Accept or decline each one") has **Answer here** under its text: it reads that calendar's waiting series
     (the Settings card's `importList`, only when opened — it reads the iCloud home) and lists at most 10, each with the
-    same Accept / Decline; an answered one leaves the list at once; the rest are "+N more in Calendar"
+    same Accept / Decline; an answered one leaves the list at once; the rest are "+N more in Settings" (it opens Settings → Calendar)
     (owner-critic #4, 07.12.2026). Each listed repeat is one line at every width (design pass, 08.12.2026): its name and
     repeat on the left, lined up with the notice's title, and Accept · Decline as words without icons on the right, so
     Decline sits in one column (a repeat the app can't follow has Decline alone, in the same place).

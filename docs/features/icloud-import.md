@@ -373,7 +373,7 @@ says what it does. As built:
   it.
 - The notices go there: `icloud_series_new` to `/settings?tab=calendar&series=<uuid>` (a calendar's: `/settings?tab=calendar`),
   `icloud_held` and `icloud_import_changed` to `/settings?tab=calendar`, each named in `noticeRoute` (the sign-in and
-  key kinds stay on Subscriptions); "+N more in Calendar" under a grouped notice; the reason a held app delete waits
+  key kinds stay on Subscriptions); "+N more in Settings" (Settings → Calendar) under a grouped notice; the reason a held app delete waits
   with (`IMPORT_HELD`, in `icloud-calendar`) says "Send or Keep in Settings → Calendar". A push or notice sent before carries
   `tab=subscriptions&series=<uuid>`: `SettingsPage` opens it on Calendar and replaces the address (`series=` kept,
   after the shell has taken `notice=` out), so its sheet still opens.
@@ -422,7 +422,7 @@ says what it does. As built:
   (`NotificationList`'s `CalendarSeriesList`). Opened, it reads `importList` (it reads the iCloud home, so only then,
   never in the background) and lists that calendar's waiting series (`seriesGroups(...).waiting`), at most 10, each with
   the same Accept / Decline (`useSeriesAnswer`; Decline only when the app can't follow it). An answered one leaves the
-  list at once; the rest are "+N more in Calendar" (Subscriptions until 11.12.2026). The notice's second line is "Accept or decline each one" (also
+  list at once; the rest are "+N more in Settings", opening Settings → Calendar (Subscriptions until 11.12.2026). The notice's second line is "Accept or decline each one" (also
   the push's). No new SQL.
 
 ## §8 P6: item screen and lists

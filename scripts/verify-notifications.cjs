@@ -328,7 +328,7 @@ check('held deletes: the count and the way they were going (from the iPhone: the
     K.noticeTitle(f('icloud_held', { extra: '1' }), today), K.noticeTitle(f('icloud_held', {}), today),
     K.noticeDetail(f('icloud_held', { extra: '21' })), K.noticeDetail(f('icloud_held', { link_kind: 'icloud_import_calendar', extra: '34' })), K.noticeRoute(f('icloud_held', { link_id: SERIES }))],
   ['Held back: 34 events deleted from Home on the iPhone', 'Held back: 21 deletes to Apple Calendar', 'Held back: 1 delete to Apple Calendar', 'Held back: many deletes to Apple Calendar',
-    'Send or Keep them in Settings → Calendar', 'Nothing was deleted in the app', '/settings?tab=calendar'])
+    'Send or Keep them in Settings', 'Nothing was deleted in the app', '/settings?tab=calendar'])
 check('a series\' address carries only its checked uuid (lower case); anything else, or a calendar link, goes to Settings → Calendar (moved from Subscriptions, 11.12.2026)',
   [K.noticeRoute(sf({ link_id: SERIES.toUpperCase() })), K.noticeRoute(sf({ link_id: 'https://evil.example/x' })), K.noticeRoute(sf({ link_id: `${SERIES}&next=//evil.example` })),
     K.noticeRoute({ kind: 'icloud_series_new', link_id: SERIES }), K.noticeRoute({ kind: 'icloud_series_new', link_kind: 'url', link_id: SERIES })],
@@ -368,7 +368,7 @@ check('a calendar\'s grouped notice (owner-critic #4) lists its waiting repeats 
   [/const asksEach = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_calendar' && isNoticeUuid\(n\.link_id\) && n\.extra !== '0' && unread && !readOnly/.test(list),
     /\{asksEach && <CalendarSeriesList calendarId=\{n\.link_id!\.toLowerCase\(\)\} onDone=\{onDone\} \/>\}/.test(list),
     /const q = useImportList\(\{ enabled: open \}\)/.test(list), /seriesGroups\(q\.data\?\.series \?\? \[\]\)\.waiting\.filter\(s => s\.calendarId === calendarId/.test(list),
-    /const SERIES_SHOWN = 10\b/.test(list) && /<Link to="\/settings\?tab=calendar"[^>]*>\s*\+\{more\} more in Calendar\s*<\/Link>/.test(list),
+    /const SERIES_SHOWN = 10\b/.test(list) && /<Link to="\/settings\?tab=calendar"[^>]*>\s*\+\{more\} more in Settings\s*<\/Link>/.test(list),
     /<SeriesAnswerButtons seriesId=\{s\.id\} canAccept=\{canAccept\(s\)\}/.test(list)],
   [true, true, true, true, true, true])
 check('push-send hands a claimed notice\'s link kind to the words and the address',

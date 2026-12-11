@@ -178,7 +178,7 @@ export function noticeDetail(n: NoticeFacts): string {
       return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each one'
     // Short enough for one line on the phone: the row opens Settings → Calendar, where the iPhone calendars card is.
     case 'icloud_held':
-      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Settings → Calendar'
+      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Settings'
     case 'icloud_import_changed': {
       const why = noticeChange(n)
       if (why === 'app_deletes') return 'Said once a day · Activity lists each one'
