@@ -18,7 +18,7 @@ import { BLOCK_EVENT_RESET, SERIES_EVENT_RESET } from '../../calendar/areas/rest
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { qk, STALE } from '../../../shared/query'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { repeatDayKeys, repeatDaysOn, repeatsToDoOn } from '../dayItems'
+import { repeatDayKeys, repeatDayTitlesOn, repeatDaysOn, repeatsToDoOn } from '../dayItems'
 import { spanLastDay } from '../../items/itemRules'
 import { TASK_GOOGLE_RESET, useDayTasks } from '../../todo/hooks/useTodos'
 import type { Task } from '../../todo/types'
@@ -64,6 +64,11 @@ export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = f
     toDoOn: (day: string) => repeatsToDoOn(templates, day, today, asTasks),
     /** Repeat days that passed with no task of their own (no tick, no split): missed on their day (156). */
     missedOn: (day: string) => (day < today ? repeatDaysOn(templates, day, asTasks) : 0),
+    /** The titles behind toDoOn and missedOn (the same split: from today on to do, before today missed). */
+    titlesOn: (day: string) => {
+      const titles = repeatDayTitlesOn(templates, day, asTasks)
+      return day < today ? { toDo: [], missed: titles } : { toDo: titles, missed: [] }
+    },
     timedPlans,
     ready: !!allTemplates && todayList.ready,
     isError: templatesQ.isError || todayList.isError,

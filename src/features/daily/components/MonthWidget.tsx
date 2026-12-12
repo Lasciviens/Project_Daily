@@ -12,15 +12,18 @@ import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
-import { useMonthKinds } from '../hooks/useMonthKinds'
 import { ImportFilterPicker } from '../../calendar/imports/ImportFilterPicker'
 import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
-  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayCounts, dayTexts, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
+  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
 } from '../monthLines'
 import { monthRoomKey } from '../dailyBoards'
 
 interface Props {
+  /** The kinds hidden on this device and the checkbox's toggle (useMonthKinds — kept by the page, so the picked
+   *  day's What happened follows the same checkboxes). */
+  hidden:         readonly MonthKind[]
+  onToggle:       (kind: MonthKind) => void
   onDayClick?:    (date: Date) => void
   highlightDate?: Date
   /** Larger day numbers — used by the Month tab. */
@@ -30,9 +33,10 @@ interface Props {
 // Personal → Month (owner, 25.11.2026: "Bigger calendar. Text under dates
 // about the insight. I want to see overview on my month. It should be well
 // visible." + "some checkbox to hide or show categories"): under each date one
-// short line per kind (monthLines.ts) where the grid is wide enough, tiny
-// coloured counts per kind on a phone (upright or sideways) or a narrow grid.
-export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
+// short line per kind (monthLines.ts) — an emoji and a name (owner, 11.12.2026:
+// "small emojis please and better naming") — where the grid is wide enough, the
+// kinds' emoji marks on a phone (upright or sideways) or a narrow grid.
+export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }: Props) {
   const [viewDate, setViewDate] = useState(new Date())
 
   // Structurally independent of the day view, but its position still follows
@@ -53,7 +57,6 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
   const fromStr    = format(monthStart, 'yyyy-MM-dd')
   const toStr      = format(monthEnd, 'yyyy-MM-dd')
 
-  const { hidden, toggle } = useMonthKinds()
   const tasksQ = useTasksByMonth(monthStart, monthEnd, { enabled: !hidden.includes('tasks') })
   const lines = useMonthLines(fromStr, toStr, hidden)
   const neighbour = (d: Date) => ({ from: format(startOfMonth(d), 'yyyy-MM-dd'), to: format(endOfMonth(d), 'yyyy-MM-dd') })
@@ -93,17 +96,18 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
   const { ref: gridRef, width: gridWidth } = useElementWidthRem()
   const withLines = !phone && (gridWidth ?? 0) >= 34
   const slotsOf = (dateStr: string) => {
-    const facts = { tasks: tasksLanded ? calendar.countsOn(dateStr) : undefined, ...lines.factsOf(dateStr) }
+    const facts = { tasks: tasksLanded ? { ...calendar.countsOn(dateStr), names: calendar.namesOn(dateStr) } : undefined, ...lines.factsOf(dateStr) }
     // A kind not landed yet (or hidden) has no slot yet.
-    return shownSlots(dayTexts(facts), MONTH_KINDS.filter(k => !landed.includes(k)), dayCounts(facts))
+    return shownSlots(dayLines(facts), MONTH_KINDS.filter(k => !landed.includes(k)))
   }
   const monthSlots = new Map(monthDays.map(day => [day, slotsOf(day)]))
   // Each day keeps room for the most lines any day of the month has, so the month fits one screen; while lines are
-  // still coming, the room the month took last time on this device (3 at first). A phone's counts take one row, two
+  // still coming, the room the month took last time on this device (3 at first). A phone's marks take one row, two
   // on a narrow grid with more than three kinds shown.
   // About how many 12px characters a day's line holds: a day is a seventh of the grid less the 0.25rem gaps, its
-  // padding (0.75rem) and the dot (0.625rem); a character is about 0.41rem. A longer line wraps once.
-  const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.375) / 0.41)
+  // padding (0.75rem) and the emoji with its gap (1.125rem); a character is about 0.41rem. A longer counts line wraps
+  // once; a name is cut on its one line.
+  const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.875) / 0.41)
   const maxRoom = 2 * (MONTH_KINDS.length - hidden.length)
   const roomSoFar = Math.min(monthLineRoom([...monthSlots.values()], true, charsPerLine), maxRoom)
   const before = useRememberedCount(`${monthRoomKey(phone)}:lines`, roomSoFar, allLanded && withLines && !failed.length, 3)
@@ -141,7 +145,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
       </div>
       </div>
 
-      <KindPicker hidden={hidden} onToggle={toggle} />
+      <KindPicker hidden={hidden} onToggle={onToggle} />
 
       <div ref={gridRef}>
         <div className="mb-1 grid grid-cols-7">
@@ -189,7 +193,7 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
                 </span>
                 {inMonth && hidden.length < MONTH_KINDS.length && (withLines
                   ? <DayLines slots={slots} room={lineRoom} />
-                  : <DayCounts slots={allLanded ? slots : []} rows={countRows} />)}
+                  : <DayMarks slots={allLanded ? slots : []} rows={countRows} />)}
               </button>
             )
           })}
@@ -200,41 +204,40 @@ export function MonthWidget({ onDayClick, highlightDate, big }: Props) {
   )
 }
 
-/** One checkbox per kind, the box in the kind's tint: the key to the dots and lines below. */
+/** One checkbox per kind, its emoji before the word and the box in the kind's tint: the key to the days below. */
 function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onToggle: (k: MonthKind) => void }) {
   return (
     <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-0 sm:gap-x-4">
       {MONTH_KINDS.map(k => (
-        <Checkbox key={k} checked={!hidden.includes(k)} onChange={() => onToggle(k)} label={MONTH_KIND[k].label} tip={MONTH_KIND[k].tip} tint={MONTH_KIND[k].tint} />
+        <Checkbox key={k} checked={!hidden.includes(k)} onChange={() => onToggle(k)} label={MONTH_KIND[k].label} mark={MONTH_KIND[k].emoji} tip={MONTH_KIND[k].tip} tint={MONTH_KIND[k].tint} />
       ))}
     </div>
   )
 }
 
-/** A phone or a narrow grid (owner, 25.11.2026: "tiny counts" instead of dots): each kind's number for the day in its
- *  own tint, in the kinds' order; the room for `rows` rows is kept and the numbers show once every shown kind has
- *  landed — they share one centred row, so a number landing later would slide the others (THEME §5). */
-function DayCounts({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
+/** A phone or a narrow grid (owner, 11.12.2026, asked what a phone's day shows: "Emoji marks" — "For example 🏋️ 📺 💸
+ *  in each day, without names. The names are in the What happened list when you tap the day."): one emoji per kind
+ *  with something, in the kinds' order; the room for `rows` rows is kept and the marks show once every shown kind
+ *  has landed — they share one centred row, so a mark landing later would slide the others (THEME §5). */
+function DayMarks({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
   return (
-    <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center gap-x-1 text-micro font-semibold leading-3 tabular-nums', rows === 2 ? 'h-6' : 'h-3')}>
-      {slots.filter(s => s.count > 0).map(s => (
-        <span key={s.kind} data-tint={MONTH_KIND[s.kind].tint} className="tint-ink">{s.count}</span>
-      ))}
+    <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center text-micro leading-3', rows === 2 ? 'h-6' : 'h-3')}>
+      {dayMarks(slots).map(m => <span key={m.kind} className="w-3.5 text-center">{m.emoji}</span>)}
     </span>
   )
 }
 
-/** A wide grid: the day's lines, one per kind with something, in the kinds' order, 12px. Every day keeps `room`
- *  lines (1rem each: the most any day of the month has) and each line shows once its kind has landed (`slots`: the
- *  kinds landed so far, top down — landedKinds), so no line moves down when a later read lands. */
+/** A wide grid: the day's lines, one per kind with something, in the kinds' order, 12px, each led by its emoji.
+ *  Every day keeps `room` lines (1rem each: the most any day of the month has) and each line shows once its kind has
+ *  landed (`slots`: the kinds landed so far, top down — landedKinds), so no line moves down when a later read lands. */
 function DayLines({ slots, room }: { slots: readonly MonthSlotLine[]; room: number }) {
   if (room <= 0) return null
   return (
     <span aria-hidden className="mt-0.5 flex min-w-0 flex-col text-left text-meta text-fg-2" style={{ minHeight: `${room}rem` }}>
-      {slots.filter(s => s.text).map(s => (
-        <span key={s.kind} className="flex min-h-4 min-w-0 items-start gap-1 leading-4">
-          <span data-tint={MONTH_KIND[s.kind].tint} className="tint-dot mt-[0.3125rem] h-1.5 w-1.5 shrink-0 rounded-full" />
-          <Truncate lines={2} className="min-w-0">{s.text}</Truncate>
+      {slots.flatMap(s => (s.line ? [{ kind: s.kind, line: s.line }] : [])).map(({ kind, line }) => (
+        <span key={kind} className="flex min-h-4 min-w-0 items-start gap-1 leading-4">
+          <span className="w-3.5 shrink-0 text-center">{line.emoji}</span>
+          <Truncate lines={line.wraps ? 2 : 1} className="min-w-0">{line.text}</Truncate>
         </span>
       ))}
     </span>

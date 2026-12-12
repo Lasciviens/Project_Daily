@@ -10,11 +10,11 @@ import { stravaActivitiesQuery, useStravaActivities } from '../../training/hooks
 import { useTrainingPlansByDate } from '../../training/hooks/useTrainingPlans'
 import { usePlanContext } from '../../training/hooks/usePlanContext'
 import { localDayBoundsIso } from '../../training/workoutDates'
-import { dayDataFor, type CalendarPlanItem } from '../../training/components/calendar/calendarModel'
+import { dayDataFor, getWorkoutDuration, type CalendarPlanItem } from '../../training/components/calendar/calendarModel'
 import { planStartHHMM } from '../../training/components/calendar/calendarSessions'
-import { dayMarkOf } from '../../training/components/calendar/monthGridModel'
 import { tasksByMonthQuery } from '../../todo/hooks/useTodos'
-import { mediaByDay, moneyByDay, moneyCountByDay, plansByDay, type MonthDayFacts, type MonthKind } from '../monthLines'
+import { mediaByDay, moneyByDay, plansByDay, type MonthDayFacts, type MonthKind, type TrainingThing } from '../monthLines'
+import { moneyName, type HappenedInput, type HappenedMoney } from '../monthHappened'
 import { timeBlocksRangeQuery, trainingBlocksQuery, trainingDayTasksQuery, useTimeBlocksRange } from './useSchedule'
 
 /** Strava's month read: the local days' bounds, at most 500 activities. */
@@ -57,34 +57,61 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
   const workoutsIn = workouts.isPlaceholderData ? undefined : workouts.data
   const activitiesIn = activities.isPlaceholderData ? undefined : activities.data
 
+  // Each day as Training's month calendar has it (dayDataFor): its workouts, the plans no workout that day covered
+  // (with THE status, and the other day a workout closed one on), and its Strava activities — those no plan covered
+  // (a plan an activity covered is done by it: the plan names it).
   const training = useMemo(() => {
-    const out = new Map<string, { sessions: number; mark: ReturnType<typeof dayMarkOf> }>()
+    const out = new Map<string, { things: TrainingThing[]; unplanned: NonNullable<HappenedInput['workouts']>; activities: NonNullable<HappenedInput['activities']> }>()
     if (!workoutsIn && !plans.data.size) return out
     for (let d = new Date(`${from}T12:00:00`); ; d.setDate(d.getDate() + 1)) {
       const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       if (day > to) break
       const data = dayDataFor(day, new Date(d), workoutsIn ?? [], activitiesIn ?? [], plans.data, today, skips, routineOfPlan)
-      const mark = dayMarkOf(data)
-      if (data.sessions.length || mark) out.set(day, { sessions: data.sessions.length, mark })
+      const activities = data.openPlans.some(o => o.session.doneBy === 'activity') ? [] : data.activities
+      const things: TrainingThing[] = [
+        ...data.sessions.map(s => ({ kind: 'workout' as const, title: s.workout.title })),
+        ...data.openPlans.map(o => ({ kind: 'plan' as const, title: o.plan.title, state: o.status, elsewhere: o.doneByOther ? { date: o.doneByOther.date, shift: o.doneByOther.shift } : null })),
+        ...activities.map(a => ({ kind: 'activity' as const, title: a.title })),
+      ]
+      if (!things.length) continue
+      out.set(day, {
+        things,
+        unplanned: data.sessions.filter(s => s.plans.length === 0).map(s => ({ id: s.workout.id, title: s.workout.title, start_time: s.workout.start_time, minutes: getWorkoutDuration(s.workout) })),
+        activities: activities.map(a => ({ id: a.id, title: a.title, start_date: a.start_date, minutes: a.duration_seconds ? Math.round(a.duration_seconds / 60) : null })),
+      })
     }
     return out
   }, [from, to, workoutsIn, activitiesIn, plans.data, today, skips, routineOfPlan])
 
-  const planCounts = useMemo(() => plansByDay(slots.data ?? []), [slots.data])
+  const planTitles = useMemo(() => plansByDay(slots.data ?? []), [slots.data])
   const watched = useMemo(() => mediaByDay(media.watches), [media.watches])
   const spent = useMemo(() => {
-    if (!money.data) return { sums: new Map(), counts: new Map<string, number>() }
+    const byDay = new Map<string, HappenedMoney[]>()
+    if (!money.data) return { sums: new Map(), byDay }
     const events = moneyEvents(money.data.items, moneyCtx(money.data.costs, null), from.slice(0, 7), to.slice(0, 7))
-    return { sums: moneyByDay(events), counts: moneyCountByDay(events) }
+    const titles = new Map(money.data.items.map(i => [i.id, i.title]))
+    for (const e of events) {
+      if (e.kind === 'sold') continue
+      byDay.set(e.day, [...(byDay.get(e.day) ?? []), { key: e.key, id: e.id, kind: e.kind, label: e.label, amount: e.amount, title: titles.get(e.id) ?? null }])
+    }
+    return { sums: moneyByDay(events), byDay }
   }, [money.data, from, to])
 
   const factsOf = useCallback((day: string): Omit<MonthDayFacts, 'tasks'> => ({
-    training: training.get(day),
-    plans:    planCounts.get(day),
+    training: training.get(day)?.things,
+    plans:    planTitles.get(day),
     media:    watched.get(day),
     money:    spent.sums.get(day),
-    moneyItems: spent.counts.get(day),
-  }), [training, planCounts, watched, spent])
+    moneyNames: spent.byDay.get(day)?.map(moneyName),
+  }), [training, planTitles, watched, spent])
+
+  /** The picked day's What happened (monthHappened.happenedRows): the kinds shown, from the same reads. */
+  const happenedOn = useCallback((day: string): HappenedInput => ({
+    watches:    hidden.includes('media') ? undefined : watched.get(day),
+    money:      hidden.includes('money') ? undefined : spent.byDay.get(day),
+    workouts:   hidden.includes('training') ? undefined : training.get(day)?.unplanned,
+    activities: hidden.includes('training') ? undefined : training.get(day)?.activities,
+  }), [training, watched, spent, hidden])
 
   // A failed read is named, never read as "nothing" (THEME §5); Try again reads the failed ones again.
   const failed: MonthKind[] = []
@@ -104,7 +131,7 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
     money:    !!money.data || money.isError,
   }
 
-  return { factsOf, failed, retry, answered }
+  return { factsOf, happenedOn, failed, retry, answered }
 }
 
 /** Reads a month's shown kinds into the cache without showing them (a neighbouring month, so the arrows switch at
