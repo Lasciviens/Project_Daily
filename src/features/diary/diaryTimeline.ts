@@ -7,6 +7,8 @@
 import { mealsBySlot } from '../daily/foodGlance'
 import { eatenTotals, splitTitleQty, type MacroAmounts } from '../recipes/foodIngredients'
 import { MEAL_USUAL_TIME, eatenTimeLabel } from '../recipes/components/foodLogUtils'
+import { episodeCode } from '../daily/monthLines'
+import type { HappenedOpen } from './happenedOpen'
 
 export type DiaryKind = 'food' | 'training' | 'watched' | 'reading' | 'game' | 'task' | 'planned'
 
@@ -18,6 +20,9 @@ export interface DiaryRow {
   title:  string
   /** Only what the icon doesn't already say: minutes, an episode, a plan's outcome. */
   detail: string | null
+  /** What tapping the row opens — a watch's film or show, a Hevy workout's session — as on the Month tab's picked
+   *  day (HappenedList). */
+  open?:  HappenedOpen
 }
 
 export interface DiaryInput {
@@ -49,7 +54,6 @@ const usualMinutes = (slot: string) => {
   const t = (MEAL_USUAL_TIME as Record<string, string | undefined>)[slot]
   return t ? clockMinutes(t) : 24 * 60
 }
-const code = (s?: number, e?: number) => (s != null && e != null ? `S${pad(s)}E${pad(e)}` : null)
 const MEDIA_TASK = new Set(['movie', 'tv_series', 'media'])
 
 /** A plan's outcome, read as Daily reads it (dayItems: a passed repeat day is Missed, never Skipped). */
@@ -104,7 +108,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     const t = w.start_time ? local(w.start_time) : null
     if (t && t.day !== input.day) continue
     shownWorkouts.add(w.id)
-    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: w.minutes ? `${w.minutes} min` : null }, t?.minutes ?? 24 * 60)
+    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: w.minutes ? `${w.minutes} min` : null, open: { kind: 'workout', id: w.id } }, t?.minutes ?? 24 * 60)
   }
 
   const watchedTitles: string[] = []
@@ -112,7 +116,9 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (w.day !== input.day) return
     const t = local(w.at)
     watchedTitles.push(w.title)
-    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '–', title: w.title, detail: w.kind === 'episode' ? code(w.season, w.episode) : null }, t?.minutes ?? 24 * 60)
+    // The episode as the owner writes it, "S2E11" (owner, 11.12.2026) — the Month's own code (monthLines.episodeCode).
+    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '–', title: w.title, detail: w.kind === 'episode' ? episodeCode(w.season, w.episode) : null,
+      ...(Number.isInteger(w.tmdbId) ? { open: { kind: 'media' as const, tmdbId: w.tmdbId, mediaType: w.kind === 'movie' ? 'movie' as const : 'tv' as const } } : {}) }, t?.minutes ?? 24 * 60)
   })
 
   // Reading: one row per book, from its first page turn that day, with the day's minutes.

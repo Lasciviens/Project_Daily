@@ -26,6 +26,9 @@ const RELATIONS = {
   'user_tv_episodes.user_tv_entries': { kind: 'one', local: 'tv_entry_id', foreign: 'id' },
   'user_movie_entries.media_watches': { kind: 'many', local: 'id', foreign: 'movie_entry_id' },
   'user_tv_episodes.media_watches': { kind: 'many', local: 'id', foreign: 'episode_id' },
+  // A watch's film entry and show (Personal → Month's Media line names them).
+  'media_watches.user_movie_entries': { kind: 'one', local: 'movie_entry_id', foreign: 'id' },
+  'media_watches.tv_series': { kind: 'one', local: 'tv_series_id', foreign: 'id' },
   // A cost's thing (Personal → Month's Money line reads each cost with it).
   'shop_item_costs.shop_items': { kind: 'one', local: 'item_id', foreign: 'id' },
   // Hevy's foreign keys (migration 024) whose column isn't named after its table.
