@@ -181,12 +181,29 @@ ok(/c\.readOnly && !c\.shared \? \['Read-only'\] : shareMarks\(c\)/.test(card), 
 const sheet = read(`${dir}/SeriesSheet.tsx`)
 ok(/<ModalShell/.test(sheet) && !/@headlessui\/react/.test(sheet), 'the series sheet is a ModalShell')
 ok(/canAccept\(s\)/.test(sheet), 'Accept only when the rule is followed')
+// The list moved to Settings → Calendar (11.12.2026: the lead's proposal "Move it to Calendar (Recommended)", which the
+// owner chose): one card there, under the app's calendars, only while iCloud is connected; Subscriptions' Apple Calendar
+// card keeps connect, disconnect and status, and one line that links to it.
 const icloud = read('src/features/calendar/icloud/ICloudCard.tsx')
 const connected = icloud.slice(icloud.indexOf("!connected ? <ConnectForm />"))
-ok(/<ImportCalendarsCard \/>/.test(connected) && (icloud.match(/<ImportCalendarsCard/g) || []).length === 1, 'the card is mounted once, inside the connected Apple Calendar card')
+ok(!/<ImportCalendarsCard/.test(icloud) && /<IphoneCalendarsLine \/>/.test(connected), 'the Apple Calendar card has no list: one line, inside its connected part…')
+ok(/useImportList\(\{ enabled: false \}\)/.test(icloud) && /<Link key="to" to="\/settings\?tab=calendar"/.test(icloud),
+  '…that links to Settings → Calendar, with a count only from a list already read (never a read of the iCloud home for it)')
 ok(/<FreshSignInNote what=\{renew/.test(icloud), 'connecting uses the same FreshSignInNote')
+const calTab = read('src/features/settings/components/CalendarTab.tsx')
+ok(/if \(connected\) return <ImportCalendarsCard \/>/.test(calTab) && /status\.isLoading && room \? <ImportCalendarsCard waiting \/> : null/.test(calTab)
+  && /areas: <AreasCard \/>, iphone: <IphoneCalendars \/>, itemScreen: <ItemScreenCard \/>/.test(calTab),
+  'Settings → Calendar renders the one card under the app\'s calendars, only while iCloud is connected (its room kept while the connection is read)')
+ok(/1: \['areas', 'iphone', 'itemScreen'\]/.test(read('src/features/settings/settingsBoards.ts')), '…in that order on the board')
+ok(/const q = useImportList\(\{ enabled: !waiting \}\)/.test(card) && /<CardHeader icon=\{<Smartphone \/>\} title="iPhone calendars"/.test(card) && !/<h3/.test(card),
+  'its own card: the header names it once, and nothing is read while it waits for the connection')
 const mounts = execGrep('ImportCalendarsCard')
-eq(mounts, ['src/features/calendar/icloud/ICloudCard.tsx', `${dir}/ImportCalendarsCard.tsx`], 'nowhere else (Connections live in one place)')
+eq(mounts, [`${dir}/ImportCalendarsCard.tsx`, 'src/features/settings/components/CalendarTab.tsx'], 'nowhere else (one component, rendered once)')
+const settingsPage = read('src/features/settings/pages/SettingsPage.tsx')
+ok(/const movedSeries = params\.get\('tab'\) === 'subscriptions' && params\.has\('series'\)/.test(settingsPage)
+  && /const raw = movedSeries \? 'calendar'/.test(settingsPage)
+  && /if \(movedSeries && !noticeIn\) setParams\(p => \{ const n = new URLSearchParams\(p\); n\.set\('tab', 'calendar'\); return n \}, \{ replace: true \}\)/.test(settingsPage),
+  'an older push or notice (`?tab=subscriptions&series=<uuid>`) opens Calendar with its sheet: the address replaced, series= kept, after the shell took notice= out')
 const notices = read('src/features/notifications/components/NotificationList.tsx')
 ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
 ok(/export const isNoticeUuid = [^\n]*NOTICE_UUID\.test\(x\)/.test(read('src/features/notifications/notificationKinds.ts')) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`)), 'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid)')
