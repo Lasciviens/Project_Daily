@@ -92,6 +92,7 @@ class ICloud {
     const u = new URL(url)
     if (u.hostname !== 'p01-caldav.icloud.com') return { status: 404, body: '' }
     if (method === 'PROPFIND' && url === HOME) {
+      if (this.failHome) return { status: 500, body: '<error>at https://p01-caldav.icloud.com/x.ics</error>' }
       const rs = [this.ok(new URL(HOME).pathname, '<resourcetype><collection/></resourcetype>')]
       for (const c of this.cals.values()) {
         rs.push(this.ok(new URL(c.url).pathname, `<displayname>${esc(c.name)}</displayname><A:calendar-color xmlns:A="http://apple.com/ns/ical/">${c.color}</A:calendar-color>`
@@ -744,6 +745,29 @@ async function main() {
   await call({ action: 'drain', look: true })
   eq([Date.now() - t0 < 2_000, (calRow('Home').skipped['too-big'] ?? 0) - skippedBefore], [true, 1],
     '23,000 BEGIN:VEVENT lines (322 KB): skipped as too big and counted, the run is not held up')
+
+  console.log('\n== A whole import run that fails is shown, then cleared (owner, 12.12.2026: "the apple calendar is not syncing") ==')
+  const homeErrorBefore = calRow('Home').last_error
+  // A calendar's own, older problem (read a moment ago, so the save's run below doesn't read it again).
+  const OWN = 'iCloud answered 503 when this calendar was read'
+  Object.assign(calRow('Family'), { picked: true, last_error: OWN, last_read_at: new Date().toISOString() })
+  CLOUD.failHome = true
+  r = await call({ action: 'drain', look: true })
+  CLOUD.failHome = false
+  const runText = calRow('Home').last_error
+  const others = rows(STORE, 'icloud_import_calendars').filter(c => c.picked && c.name !== 'Family')
+  eq([r.status, /^Last read failed 07\.12\.2026 \d\d:\d\d — iCloud answered 500 when asked for the calendars$/.test(runText ?? ''),
+    others.length > 0 && others.every(c => c.last_error === runText), NO_ADDRESS(runText)],
+  [200, true, true, true], 'the home listing failing on the timer\'s or the app\'s run: every picked calendar keeps "Last read failed DD.MM.YYYY HH:MM — why" (the app\'s own text, no address)')
+  eq(calRow('Family').last_error, OWN, '…never over a calendar\'s own problem: that stays until the calendar is read')
+  r = await call({ action: 'importList' })
+  eq([r.status, r.body.runProblem === runText, r.body.calendars.filter(c => c.picked && c.name !== 'Family').every(c => c.problem === null),
+    r.body.calendars.find(c => c.name === 'Family').problem], [200, true, true, OWN],
+    'importList says it once (runProblem), not as each calendar\'s own problem; a calendar\'s own problem is still its own')
+  r = await call({ action: 'drain', look: false })
+  const after = await call({ action: 'importList' })
+  eq([r.status, calRow('Home').last_error === homeErrorBefore || calRow('Home').last_error === null, after.body.runProblem, calRow('Family').last_error],
+    [200, true, null, OWN], 'the next run that gets as far as the calendars clears the run\'s line only — the older calendar problem survives it')
 
   console.log('\n== The timer ==')
   r = await cron()

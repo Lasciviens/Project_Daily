@@ -65,6 +65,8 @@ eq(list.calendars[1].skipped, { 'too-big': 2 }, 'only known skip reasons with a 
 eq(list.calendars[1].heldRemovals, null, 'no held removals: null')
 eq(list.series.map(s => s.id), [S], 'series of an unknown calendar or state are dropped')
 eq([list.held.out, list.max], [3, 10], 'held deletes counted; max never above 10')
+eq([list.runProblem, R.parseImportList({ calendars: [], series: [], runProblem: ' Last read failed 12.12.2026 01:20 —\u202e why ' }).runProblem],
+  [null, 'Last read failed 12.12.2026 01:20 — why'], 'runProblem: null when absent; cleaned text when there')
 eq(R.parseImportList({ calendars: 'x', series: [] }), null, 'not the shape: null (the card says it couldn\'t read)')
 eq(R.parseCalendarAnswer({ calendar: cal({ picked: true }) }).picked, true, 'importPick\'s { calendar }')
 eq(R.parseCalendarAnswer({ calendars: [] }), null, '…anything else: null')
@@ -155,7 +157,40 @@ const keys = read('src/shared/query/keys.ts')
 ok(/importList: \(\) => \['icloud', 'import-list'\]/.test(keys) && /importMarks: \(\) => \['icloud', 'import-marks'\]/.test(keys), 'the keys live under qk.icloud (never kept on the device: persistRules NEVER_KEPT)')
 const card = read(`${dir}/ImportCalendarsCard.tsx`)
 ok(/<FieldSelect/.test(card) && !/<select|ListboxOptions|ComboboxOptions/.test(card), 'the category is the shared FieldSelect (THEME §8)')
-ok(/FreshSignInNote/.test(card) && /useSignedInFreshly/.test(card), 'bringing a calendar in asks for a fresh sign-in, with the connect flow\'s note')
+ok(/FreshSignInNote/.test(card) && /useFreshNow/.test(card), 'bringing a calendar in asks for a fresh sign-in, with the connect flow\'s note')
+// The fresh sign-in is asked right there (owner, 12.12.2026: "it asks me to sign out and in all the time"): the
+// password, in the one shared component, then the tap runs again. Read from the token at the tap, never a 30 s old copy.
+ok(/const freshNow = useFreshNow\(\)/.test(card) && /if \(await freshNow\(\)/.test(card)
+  && /if \(on && !\(await freshOr\('pick', \(\) => void tick\(c, true\)\)\)\) return/.test(card)
+  && /if \(!\(await freshOr\(calendarId \? 'delete' : 'send', \(\) => void release\(calendarId, n, name\)\)\)\) return/.test(card)
+  && /onConfirmed=\{\(\) => \{ const \{ retry \} = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(card),
+  'pick, Delete and Send ask the token at the tap; without a fresh sign-in the password is asked and the tap runs again')
+const freshNote = read('src/features/calendar/icloud/FreshSignInNote.tsx')
+ok(/useConfirmPassword\(\{ retried: !!onConfirmed \}\)/.test(freshNote) && /type="password" autoComplete="current-password"/.test(freshNote)
+  && /onSuccess: \(\) => onConfirmed\?\.\(\), onSettled: \(\) => setPassword\(''\)/.test(freshNote) && !/Settings menu → Sign out|Sign out and in again/.test(freshNote),
+  'FreshSignInNote asks the sign-in password in place (no sign-out), forgets it after each try, then runs the action')
+const icloudHooks = read('src/features/calendar/icloud/useICloud.ts')
+const confirmHook = icloudHooks.slice(icloudHooks.indexOf('export function useConfirmPassword'), icloudHooks.indexOf('export function useConnectICloud'))
+ok(/logPayload: false/.test(confirmHook) && /gcTime: 0/.test(confirmHook) && /setQueryData\(qk\.icloud\.freshSignIn\(\), true\)/.test(confirmHook) && /mutationFn: \(password: string\) => confirmPassword\(password\)/.test(confirmHook),
+  'the password never reaches the error log (logPayload: false) nor stays in the mutation cache (gcTime: 0); a confirmed one marks the session fresh')
+ok(/\.\.\.\(retried \? \{ silent: 'the retried action reports its result' \} : \{ successMessage: 'Password confirmed' \}\)/.test(confirmHook)
+  && /useConfirmPassword\(\{ retried: !!onConfirmed \}\)/.test(freshNote),
+  'a confirmed password says "Password confirmed" unless the tap that asked runs again and reports its own result')
+ok(/<input type="email" autoComplete="username" value=\{email\} readOnly hidden/.test(freshNote), 'the form carries the account\'s email as its username (Keychain offers the saved password)')
+const icloudApiSrc = read('src/features/calendar/icloud/icloudApi.ts')
+const confirmFn = icloudApiSrc.slice(icloudApiSrc.indexOf('export async function confirmPassword'), icloudApiSrc.indexOf('export const disconnectICloud'))
+ok(/const email = data\.session\?\.user\.email/.test(confirmFn) && /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/.test(confirmFn)
+  && /throw new Error\(error\.code === 'invalid_credentials' \? 'Wrong password' : error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
+  'the confirm is a Supabase password sign-in with the account\'s own email; Supabase\'s answer is the error; the password is never kept, logged or put in a URL')
+const invite = read('src/features/calendar/icloud/InviteTestCard.tsx')
+ok(/<FreshSignInNote className="mt-2" what=/.test(invite) && /onConfirmed=\{\(\) => \{ const retry = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(invite)
+  && ['sendIt', 'rewriteIt'].every(f => new RegExp(`if \\(!\\(await freshOr\\(\\(\\) => void ${f}\\(\\)\\)\\)\\) return`).test(invite))
+  && /if \(!\(await freshOr\(\(\) => void removeGuest\(email\)\)\)\) return/.test(invite) && /const freshNow = useFreshNow\(\)/.test(invite) && !/useSignedInFreshly/.test(invite),
+  'the invite test asks the token at the tap (useFreshNow) and the same FreshSignInNote, then runs the tap again')
+ok(/\{list\.runProblem && <p role="alert" className="mb-1 text-meta text-danger">\{list\.runProblem\}<\/p>\}/.test(card),
+  'a whole import run that failed shows once above the list (never silent; owner, 12.12.2026)')
+const fnSrc = read('supabase/functions/icloud-calendar/index.ts')
+ok(!/SIGN_IN_TEXT = '[^'\n]*sign out/i.test(fnSrc), 'the server\'s fresh sign-in refusals never send the owner to sign out')
 ok(/title=\{tick\.tip\}/.test(card), 'the tick\'s tooltip comes from tickState (D8 said there)')
 ok(/seriesFromParam\(asked, list\)/.test(card), '?series= goes through seriesFromParam')
 ok(/entityModal\.confirm/.test(card) && /This can’t be undone/.test(card), 'Send of the app\'s own deletes asks, and says it can\'t be undone')
@@ -163,7 +198,7 @@ ok(/entityModal\.confirm/.test(card) && /This can’t be undone/.test(card), 'Se
 // app's deletes to the iPhone); Keep stays.
 ok(/tip="Delete: these items go from the app too · Undo puts them back">Delete<\/Button>/.test(card) && /tip="Send: these deletes go to the iPhone">Send<\/Button>/.test(card)
   && />Keep<\/Button>/.test(card) && !/>Release</.test(card) && !/'Release/.test(card), 'held deletes: Delete / Send / Keep, no "Release"')
-ok(/await confirmDelete\(\{/.test(card) && /remove: \(\) => \{[^}]*heldDelete\.mutateAsync\(\{ calendarId \}\)/.test(card) && /restore: r => undoHeld\.mutateAsync\(r\.saves\)/.test(card),
+ok(/await confirmDelete\(\{/.test(card) && /remove: \(\) => heldDelete\.mutateAsync\(\{ calendarId \}\)/.test(card) && /restore: r => undoHeld\.mutateAsync\(r\.saves\)/.test(card),
   'a calendar\'s held Delete goes through the one delete flow, with Undo ("N deleted · Undo")')
 const heldDel = read(`${dir}/useHeldDelete.ts`)
 ok(/const \{ count, deleted \} = await releaseHeld\(\{ calendarId, send: true \}\)/.test(heldDel) && !/fetchImportMarks/.test(heldDel),

@@ -203,6 +203,14 @@ Read-in runs inside the existing drain lease. In `drainAccount` the order is:
   - call `notify_icloud_import_changed(user, 'calendar_gone', calendarId, null)`.
 - Events with `refresh = true` (after Don't send, or Keep) are read again with multiget every run until an `upsert` or `plan` clears the flag.
 - The "Lasci · …" area calendars (D4) are read by this same path. Objects with a `lasci-` UID are skipped, and the read-back keeps handling them.
+- **A whole run that fails** before any calendar is read (the home's listing, the picked calendars' read, a fault in
+  the app's code) is never silent (owner, 12.12.2026: "the apple calendar is not syncing"): before, it went only into
+  the drain's answer, which the timer reduces to counts and the browser ignores. Now every picked calendar's
+  `last_error` that is empty or already a run's line gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM —
+  why" on Oslo's clock, the reason the app's own text (`importProblemText`: never an address); a calendar's own problem
+  is never overwritten — and `importList` answers it once as `runProblem` (not as each
+  calendar's `problem`); the card shows it as one line above the list. The next run that gets as far as the calendars
+  clears it (`IMPORT_RUN_FAILED`). An existing column: no migration (`verify-icloud-import-function`).
 
 ## §3 Repeating events
 
@@ -391,6 +399,17 @@ says what it does. As built:
   Apple Calendar card on Settings → Subscriptions):
   - Each calendar shows its colour dot, name, "Shared" (and "Read-only", "by X"), a category picker (default Other), a tick, item counts and skip counts, its last read and its problem.
   - The tick is limited to 10. Ticking asks for a fresh sign-in, using the same component the connect flow uses.
+  - **The fresh sign-in, asked in place** (owner, 12.12.2026: "also this shit is not working... it asks me to sign out
+    and in all the time"): the card reads the session's token at the tap (`useFreshNow`, never the 30-second copy).
+    Without a password entry in the last 10 minutes, `FreshSignInNote` asks for the password the owner signs in to the
+    app with — a Supabase `signInWithPassword` with the account's own email (`confirmPassword`; its wrong-password code
+    reads "Wrong password", its rate limit as Supabase words it; `logPayload: false` and `gcTime: 0`, never kept; the
+    form carries the email as a hidden username so the iPhone's Keychain offers the saved password) — and the tap runs
+    again once it is confirmed, reporting its own result; where nothing runs again (connect, a new Apple password) the
+    toast says "Password confirmed". Before,
+    the only way through was Settings menu → Sign out (which also signed out every other device) and back, within 10
+    minutes of every pick, Delete or Send. The server's check is unchanged. The same component asks for connect, a new
+    Apple password and the invite test's Send, Rewrite and Remove guest (asked at the tap too, then run again).
   - Unticking says "Hidden; nothing is deleted".
   - The held deletes, both ways, with Send / Keep (`heldRelease`).
   - The series waiting, then the declined ones with "Ask again".
@@ -411,7 +430,7 @@ says what it does. As built:
     save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
     back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
     Send). A past item stays as a record (`released`): "N deleted · M past kept as records".
-  - Both need a recent sign-in, with the connect flow's note.
+  - Both need a recent sign-in, asked in place with the connect flow's `FreshSignInNote` (the password, then the tap again).
 - **The card's lines** (owner-critic #11): no line under the list ("Turning one off only hides…" is the switch's
   tooltip, and the toast says it) and none under each read-only calendar ("Read-only · change its events on the
   iPhone" is the Read-only pill's tooltip). The pills: Shared (`info`), Read-only (any calendar the account can't
@@ -568,7 +587,7 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
     under the caps are never silent.
   - Of the iPhone's removals, more than 20 at once are held.
   - Undo recreates only from `last_ics` (≤ 30 days), with `If-None-Match: *`.
-- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does.
+- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does: a password entry in the token's `amr` in the last 10 minutes. The card gets one by asking for the password in place (a stolen session has no password, so it gets no fresh entry).
 - `apply_icloud_import`, the release, the delete room and the producers are service role only. SECURITY DEFINER
   functions have `search_path = ''` and every query names the row's user. The browser gets only `app_icloud_import_marks`,
   `app_icloud_import_confirm`, `icloud_import_day_rules` (scoped to `auth.uid()`) and `icloud_import_rule_ok`.
