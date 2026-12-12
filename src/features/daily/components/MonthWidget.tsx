@@ -15,7 +15,7 @@ import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { ImportFilterPicker } from '../../calendar/imports/ImportFilterPicker'
 import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
-  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, monthLineRoom, shownSlots, type MonthKind, type MonthSlotLine,
+  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, lineFit, monthLineRoom, shownSlots, type MonthKind, type MonthLine, type MonthSlotLine,
 } from '../monthLines'
 import { monthRoomKey } from '../dailyBoards'
 
@@ -105,8 +105,8 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   // still coming, the room the month took last time on this device (3 at first). A phone's marks take one row, two
   // on a narrow grid with more than three kinds shown.
   // About how many 12px characters a day's line holds: a day is a seventh of the grid less the 0.25rem gaps, its
-  // padding (0.75rem) and the emoji with its gap (1.125rem); a character is about 0.41rem. A longer counts line wraps
-  // once; a name is cut on its one line.
+  // padding (0.75rem) and the emoji with its gap (1.125rem); a character is about 0.41rem. A name is cut, never its
+  // tail; with too little room for both the tail goes to a second row (monthLines.lineFit).
   const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.875) / 0.41)
   const maxRoom = 2 * (MONTH_KINDS.length - hidden.length)
   const roomSoFar = Math.min(monthLineRoom([...monthSlots.values()], true, charsPerLine), maxRoom)
@@ -192,7 +192,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
                   {format(day, 'd')}
                 </span>
                 {inMonth && hidden.length < MONTH_KINDS.length && (withLines
-                  ? <DayLines slots={slots} room={lineRoom} />
+                  ? <DayLines slots={slots} room={lineRoom} charsPerLine={charsPerLine} />
                   : <DayMarks slots={allLanded ? slots : []} rows={countRows} />)}
               </button>
             )
@@ -230,16 +230,30 @@ function DayMarks({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 
 /** A wide grid: the day's lines, one per kind with something, in the kinds' order, 12px, each led by its emoji.
  *  Every day keeps `room` lines (1rem each: the most any day of the month has) and each line shows once its kind has
  *  landed (`slots`: the kinds landed so far, top down — landedKinds), so no line moves down when a later read lands. */
-function DayLines({ slots, room }: { slots: readonly MonthSlotLine[]; room: number }) {
+function DayLines({ slots, room, charsPerLine }: { slots: readonly MonthSlotLine[]; room: number; charsPerLine: number }) {
   if (room <= 0) return null
   return (
     <span aria-hidden className="mt-0.5 flex min-w-0 flex-col text-left text-meta text-fg-2" style={{ minHeight: `${room}rem` }}>
       {slots.flatMap(s => (s.line ? [{ kind: s.kind, line: s.line }] : [])).map(({ kind, line }) => (
         <span key={kind} className="flex min-h-4 min-w-0 items-start gap-1 leading-4">
           <span className="w-3.5 shrink-0 text-center">{line.emoji}</span>
-          <Truncate lines={line.wraps ? 2 : 1} className="min-w-0">{line.text}</Truncate>
+          <LineText line={line} charsPerLine={charsPerLine} />
         </span>
       ))}
+    </span>
+  )
+}
+
+/** One line's words: the name cut where the day ends, its tail (the state word, ✓, S2E11, "+N") never — beside it, or
+ *  on the next row when the day is too narrow for both; the Tasks counts wrap once (monthLines.lineFit). */
+function LineText({ line, charsPerLine }: { line: MonthLine; charsPerLine: number }) {
+  const fit = lineFit(line, charsPerLine)
+  if (fit.form === 'counts') return <Truncate lines={2} className="min-w-0">{fit.text}</Truncate>
+  const tail = line.tail && <span className="shrink-0 whitespace-nowrap">{line.tail}</span>
+  return (
+    <span className={cx('flex min-w-0', fit.form === 'wrap' ? 'flex-col' : 'gap-1')}>
+      <Truncate className="min-w-0">{line.name}</Truncate>
+      {tail}
     </span>
   )
 }

@@ -1,18 +1,15 @@
 // Personal → Month: what happened on the picked day besides its Day plan (owner, 11.12.2026: "if there is a dot on
 // calendar it should also be on side so i see what i have done that day."). The rows the Day plan has none of: every
-// film and episode watched, every purchase, cost and refund the day's Money line counts, and the workouts and Strava
-// activities no plan that day covered (a covered one is a Day plan row already — each thing once). Pure, over the
+// film and episode watched, every purchase, cost and refund the day's Money line counts, the workouts no plan that day
+// covered (a covered one is a Day plan row already — each thing once) and every Strava activity, as Training's day
+// list shows them (DayDetailPanel; a plan done by one still says "Done on Strava" in the Day plan). Pure, over the
 // month's own reads (useMonthLines) — no read of its own (scripts/verify-month-lines.cjs).
 
 import { amountWords } from '../shop/components/shopFormat'
 import { minus, ZERO, type Amount } from '../shop/ownModel'
 import { EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, stripLeadEmoji, watchOrder, type MonthWatch } from './monthLines'
 
-/** What tapping a row opens: the media popup by TMDB id, a Shop thing, a Hevy workout's session; null: nothing. */
-export type HappenedOpen =
-  | { kind: 'media'; tmdbId: number; mediaType: 'movie' | 'tv' }
-  | { kind: 'shop-item'; id: string }
-  | { kind: 'workout'; id: string }
+import type { HappenedOpen } from '../diary/happenedOpen'
 
 export interface HappenedRow {
   key:    string
@@ -23,6 +20,7 @@ export interface HappenedRow {
   what:   string
   title:  string
   detail: string | null
+  /** What tapping the row opens (HappenedList); null: nothing (a Strava activity, a watch with no TMDB id). */
   open:   HappenedOpen | null
 }
 
@@ -57,7 +55,7 @@ export interface HappenedInput {
   money?:      readonly HappenedMoney[]
   /** The day's Hevy workouts no plan that day covered. */
   workouts?:   readonly { id: string; title: string; start_time: string | null; minutes: number | null }[]
-  /** The day's Strava activities no plan that day covered. */
+  /** The day's Strava activities, every one. */
   activities?: readonly { id: string; title: string; start_date: string | null; minutes: number | null }[]
 }
 

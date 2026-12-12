@@ -161,7 +161,7 @@ function DiaryTimelineCard({ day }: { day: string }) {
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
             <HappenedList rows={rows.map(r => ({
-              key: r.key, when: r.when, mark: ICON[r.kind], markLabel: LABEL[r.kind], title: r.title, titleLines: r.kind === 'food' ? 2 : 1, detail: r.detail,
+              key: r.key, when: r.when, mark: ICON[r.kind], markLabel: LABEL[r.kind], title: r.title, titleLines: r.kind === 'food' ? 2 : 1, detail: r.detail, open: r.open,
             }))} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
