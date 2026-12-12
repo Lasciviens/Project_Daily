@@ -58,11 +58,11 @@ eq(G.aboutMinutes(42.4), '≈ 42 min', 'under an hour: minutes')
 eq(G.aboutMinutes(60), '≈ 1 h', 'a whole hour')
 eq(G.aboutMinutes(310), '≈ 5 h 10 min', 'hours and minutes')
 eq(G.dayLineItems({
-  tasks: { done: 3, total: 5 }, trainedMinutes: 41, steps: 8944.4, kcal: 1840, watched: { episodes: 2, films: 1 }, readMinutes: 12, renewals: ['Netflix'],
-}), ['3 of 5 tasks done', 'trained 41 min', '8,944 steps', '1,840 kcal', '2 episodes + 1 film', 'read 12 min', 'Netflix renews'], 'the day line, in its fixed order')
-eq(G.dayLineItems({ tasks: { done: 0, total: 0 }, trainedMinutes: 0, steps: null, kcal: 0, watched: { episodes: 0, films: 0 }, readMinutes: 0 }), [],
+  tasks: { done: 3, total: 5 }, trainedMinutes: 41, steps: 8944.4, kcal: 1840, watched: 'Dune +2', readMinutes: 12, renewals: ['Netflix'],
+}), ['3 of 5 tasks done', 'trained 41 min', '8,944 steps', '1,840 kcal', 'watched Dune +2', 'read 12 min', 'Netflix renews'], 'the day line, in its fixed order')
+eq(G.dayLineItems({ tasks: { done: 0, total: 0 }, trainedMinutes: 0, steps: null, kcal: 0, watched: null, readMinutes: 0 }), [],
   'an empty day: nothing (the line says "nothing logged yet")')
-eq(G.dayLineItems({ watched: { episodes: 1, films: 0 } }), ['1 episode'], 'one episode: singular')
+eq(G.dayLineItems({ watched: 'Severance S2E11' }), ['watched Severance S2E11'], 'what was watched by name, never a count (owner, 11.12.2026: "1 film is not a good one neither")')
 eq(G.pickBySeed([], 'x'), null, 'no picks from an empty watchlist')
 eq(G.pickBySeed(['a', 'b', 'c'], '2026-10-26:0:film'), G.pickBySeed(['a', 'b', 'c'], '2026-10-26:0:film'), 'the same pick all day')
 

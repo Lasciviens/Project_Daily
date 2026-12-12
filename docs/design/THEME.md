@@ -173,8 +173,9 @@ const c = useChartColors()
   its id (`wishTile.tintOf`); no category is the slate. Never a status, never the accent.
   `.tint-dot` is the tint solid (a small identity mark) and `.tint-check` a checkbox in the tint when the box is
   the key to that colour — Personal → Month's kinds (tasks 1, training 2, plans 6, media 4, money 5; Plans is the slate, as the
-  plum beside Training's violet read as one purple): the dots and tiny counts under a date and the checkboxes
-  that show or hide them.
+  plum beside Training's violet read as one purple): the checkboxes that show or hide them. Under a date the kinds
+  are marked by their emoji, not the tint (owner, 11.12.2026: "only dots is not helpful, small emojis please" — the
+  exception in §5 Icons); the box keeps its tint beside the emoji.
 - **Identity colours stay literal**: third-party brand colours (a transit operator's line colour, a
   fitness service's brand orange) and physiological categories that users know by colour (sleep
   stages) are data, not chrome. Keep them in one constant per feature.
@@ -298,7 +299,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | List row | `<ListRow leading title subtitle meta trailing onClick />` (`.row`, `.row-interactive`) |
 | An ordered list (the owner's order) | `<DragReorderList ids onMove label nameOf as layout disabled>` + `useDragReorderRow(id, { handle })` + `<ReorderControls>` (`shared/ui/dragReorder/`), saved through `useOrderSave` (`shared/hooks/`) — the one drag to reorder (owner, 25.11.2026: "Yes, all lists"); see "Drag to reorder" below |
 | On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day) |
-| Tick a choice | `<Checkbox checked onChange label tip tint>` (`shared/ui`): the browser's checkbox with its word, the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour (Personal → Month's kinds) |
+| Tick a choice | `<Checkbox checked onChange label tip tint mark>` (`shared/ui`): the browser's checkbox with its word, the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour, and `mark` the emoji before the word when it is the key to that emoji (Personal → Month's kinds; not read aloud) |
 | Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers |
 | Sub-views of a tab | `SegmentedControl size="sm"` at the right end of the page's tab row (own row with the page actions below `lg`), value in `?view=` — Training Log / Library |
 | Filter tabs with counts | `.pill-tab` + `.count-badge`, horizontally scrollable row (`.scroll-x`) |
@@ -392,7 +393,12 @@ varies from run to run, so compare a few runs, not one.
 **Icons.** `lucide-react` only. 16px inside buttons and rows, 18px in icon buttons, 20px in nav,
 22px in the phone tab bar; `strokeWidth` 2 (1.8–1.9 in the phone chrome). Icons are `aria-hidden` next to a
 text label. Emoji are allowed only as user-facing *content* (a meal slot, a season chip), never as
-UI chrome or section markers.
+UI chrome or section markers. **One exception, by the owner's word:** Personal → Month's kinds are marked by an
+emoji (owner, 11.12.2026: "Also, only dots is not helpful, small emojis please and better naming.") — 📋 Tasks,
+🏋️ Training, 🗓️ Plans, 🎬 / 📺 Media (a film / an episode), 💸 Money (`monthLines.MONTH_KIND`): before each line under a
+date, as the phone's marks in a day (the owner's choice "Emoji marks": "For example 🏋️ 📺 💸 in each day, without
+names"), before each checkbox's word (`Checkbox mark`, the key) and in the picked day's What happened rows. They are
+never read aloud (the day's accessible name says every name in words) and go nowhere else.
 
 ---
 

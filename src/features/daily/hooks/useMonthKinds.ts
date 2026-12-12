@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { hiddenOf, toggleHidden, type MonthKind } from '../monthLines'
+import { hiddenOf, toggleHidden, type MonthKind } from '../monthKinds'
 
 /** Which kinds the month calendar hides: remembered on this device (a view choice,
  *  like Owned's layout) and cleared at sign-out (security/accountState.ts). */

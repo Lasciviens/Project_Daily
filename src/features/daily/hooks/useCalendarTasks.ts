@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { calendarTaskCounts, onTasksLine, spanLastDays, timedEntriesByDay } from '../monthLines'
+import { calendarTaskCounts, onTasksLine, spanLastDays, taskStatesOn, timedEntriesByDay, type TaskOnDay } from '../monthLines'
 import { useImportView } from '../../calendar/imports/useImportMarks'
 import type { Task } from '../../todo/types'
 import { useRepeatDays, useTimeBlocksRange } from './useSchedule'
@@ -34,8 +34,18 @@ export function useCalendarTasks(from: string, to: string, tasks: readonly Task[
     const c = calendarTaskCounts((timed.get(day) ?? []).map(e => e.task), day, today, id => lastDays.get(id) ?? null)
     return { ...c, open: c.open + repeats.toDoOn(day), missed: c.missed + repeats.missedOn(day) }
   }, [timed, today, repeats, lastDays])
+  /** The same day's tasks by name with their state (the month's Tasks line names one task — owner, 11.12.2026). */
+  const namesOn = useCallback((day: string): TaskOnDay[] => {
+    const r = repeats.titlesOn(day)
+    return [
+      ...taskStatesOn((timed.get(day) ?? []).map(e => e.task), day, today, id => lastDays.get(id) ?? null),
+      ...r.toDo.map(title => ({ title, state: 'open' as const })),
+      ...r.missed.map(title => ({ title, state: 'missed' as const })),
+    ]
+  }, [timed, today, repeats, lastDays])
   return {
     countsOn,
+    namesOn,
     timed,
     /** The slots and the repeats have answered (or failed); the caller adds its own task read. */
     answered: (repeats.ready || repeats.isError) && (slots.data !== undefined || slots.isError),

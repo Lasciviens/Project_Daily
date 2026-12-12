@@ -133,6 +133,8 @@ export type MonthSlotTask = Pick<Task, 'id' | 'title' | 'status' | 'due_date' | 
 /** A slot as the calendars count it: its day, its start (null: no time), its kind and its task (a task with a time
  *  counts on the Tasks line — the month and the week strip, monthLines.timedEntriesByDay). */
 export type MonthSlot = Pick<TimeBlock, 'id' | 'date' | 'category' | 'task_id'> & {
+  /** The slot's own title — the month's Plans line names it (owner, 11.12.2026: "better naming"). */
+  title?: string | null
   start_time: string | null
   task: MonthSlotTask | null
   /** 220 (D9): an iPhone event over several days — counted on each day it covers (monthLines.timedEntriesByDay). */
@@ -146,7 +148,7 @@ export async function fetchTimeBlocksRange(from: string, to: string): Promise<Mo
   const PAGE = 1000
   const out: MonthSlot[] = []
   // 220: a span's length and last day ride along (an older database without end_date: the columns before it).
-  let cols = `id, date, category, task_id, start_time, duration_minutes, end_date, task:tasks(${MONTH_SLOT_TASK})`
+  let cols = `id, date, title, category, task_id, start_time, duration_minutes, end_date, task:tasks(${MONTH_SLOT_TASK})`
   for (let start = 0; ; start += PAGE) {
     let { data, error } = await supabase
       .from('time_blocks')
@@ -157,7 +159,7 @@ export async function fetchTimeBlocksRange(from: string, to: string): Promise<Mo
       .order('id', { ascending: true })
       .range(start, start + PAGE - 1)
     if (error && isMissingColumn(error) && cols.includes('end_date')) {
-      cols = `id, date, category, task_id, start_time, task:tasks(${MONTH_SLOT_TASK})`
+      cols = `id, date, title, category, task_id, start_time, task:tasks(${MONTH_SLOT_TASK})`
       ;({ data, error } = await supabase.from('time_blocks').select(cols).gte('date', from).lte('date', to)
         .order('date', { ascending: true }).order('id', { ascending: true }).range(start, start + PAGE - 1))
     }

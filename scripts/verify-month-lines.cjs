@@ -3,10 +3,12 @@
  * Verification — Personal → Month's lines under the dates
  * (src/features/daily/monthLines.ts, owner 25.11.2026: "Text under dates about
  * the insight. I want to see overview on my month." + "some checkbox to hide or
- * show categories"): the counts per kind per day, each from its feature's own
- * rule (Training's day marks, Shop's spent, the year review's watches), the
- * kinds hidden and shown, the stored choice, and that the month reads each
- * kind once — never one read per day. Runs the real module through sucrase.
+ * show categories"): the lines per kind per day — an emoji and a name (owner,
+ * 11.12.2026: "small emojis please and better naming") — each from its
+ * feature's own rule (Training's session states, Shop's spent, the year
+ * review's watches), the phone's emoji marks, the picked day's What happened,
+ * the kinds hidden and shown, the stored choice, and that the month reads each
+ * kind once — never one read per day. Runs the real modules through sucrase.
  *
  *   Run:  node scripts/verify-month-lines.cjs
  */
@@ -15,6 +17,7 @@ require('sucrase/register')
 const fs = require('fs')
 const path = require('path')
 const M = require('../src/features/daily/monthLines')
+const H = require('../src/features/daily/monthHappened')
 
 let passed = 0, failed = 0
 function eq(got, want, name) {
@@ -30,40 +33,82 @@ eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].label), ['Tasks', 'Training', 'Plans',
 ok(M.MONTH_KINDS.every(k => M.MONTH_KIND[k].tip.startsWith(M.MONTH_KIND[k].label)), 'each tooltip starts with its own word (short buttons)')
 eq(new Set(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].tint)).size, 5, 'each kind its own tint')
 ok(M.MONTH_KIND.plans.tint === 6 && M.MONTH_KIND.training.tint === 2, "Plans is the slate, clearly apart from Training's violet (the plum read as the same purple)")
+eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].emoji), ['📋', '🏋️', '🗓️', '🎬📺', '💸'], 'each kind its emoji (owner, 11.12.2026: "small emojis please") — the key on its checkbox (Media: 🎬 a film, 📺 an episode)')
 
-console.log('Lines per kind')
+console.log('Names, not counts (owner, 11.12.2026)')
+eq(M.stripLeadEmoji('📺 Severance S2E11'), 'Severance S2E11', 'a title that starts with an emoji (an episode plan, planThis.ts) loses it: the line has its own')
+eq(M.stripLeadEmoji('🏋️ Lower A'), 'Lower A', '…an emoji with its variation selector too')
+eq(M.stripLeadEmoji('🎬🍿 Dune'), '🍿 Dune', '…only one')
+eq(M.stripLeadEmoji('Lower A 💪'), 'Lower A 💪', '…never one inside the title')
+eq(M.stripLeadEmoji('📺'), '📺', '…and never the whole title')
+eq(M.episodeCode(2, 11), 'S2E11', 'an episode reads S2E11 — the owner\'s way, no leading zeros')
+eq(M.episodeCode(1, 3), 'S1E3', '…S1E3, never S01E03')
+eq(M.episodeCode(null, 3), null, '…none without a season')
 eq(M.tasksText(3, 0), '3 open', 'tasks: "3 open"')
 eq(M.tasksText(3, 2), '3 open · 2 done', 'tasks: open and done')
-eq(M.tasksText(0, 1), '1 done', 'tasks: only done')
-eq(M.tasksText(0, 0), null, 'tasks: nothing → no line')
 eq(M.tasksText(0, 1, 2, 1), '1 done · 2 missed · 1 cancelled', 'tasks: a past day keeps its record — missed and cancelled are said (owner-critic, 25.11.2026)')
-eq(M.tasksText(0, 0, 1, 0), '1 missed', 'tasks: only missed')
-eq(M.tasksText(0, 0, 0, 1), '1 cancelled', 'tasks: only cancelled')
-eq(M.trainingText(1, 'done'), 'Trained', 'training: a workout → Trained')
-eq(M.trainingText(2, 'done'), 'Trained ×2', 'training: two workouts')
-eq(M.trainingText(0, 'upcoming'), 'Planned', "training: a future plan in Training's own words")
-eq(M.trainingText(0, 'missed'), 'Missed plan', 'training: a missed plan')
-eq(M.trainingText(0, null), null, 'training: nothing → no line')
-eq(M.plansText(1), '1 plan', 'plans: one')
-eq(M.plansText(2), '2 plans', 'plans: the app\'s own slots only (Google Calendar went, 25.11.2026)')
-eq(M.plansText(0), null, 'plans: nothing → no line')
-eq(M.mediaText(1, 3), '1 film · 3 ep', 'media: films and episodes, short enough for a day\'s line')
-eq(M.mediaText(0, 1), '1 ep', 'media: one episode')
+eq(M.tasksText(0, 0), null, 'tasks: nothing → no line')
+{
+  const one = (state) => M.tasksLine({ open: state === 'open' ? 1 : 0, done: state === 'done' ? 1 : 0, missed: state === 'missed' ? 1 : 0, cancelled: state === 'cancelled' ? 1 : 0 }, [{ title: 'Job Power', state }])
+  eq(['open', 'done', 'missed', 'cancelled'].map(k => one(k).text), ['Job Power', 'Job Power · Done', 'Job Power · Missed', 'Job Power · Cancelled'], 'tasks: one task by its name — open no word, else Done / Missed / Cancelled')
+  eq(one('missed').emoji, '📋', '…led by the Tasks emoji')
+  const several = M.tasksLine({ open: 2, done: 1, missed: 1, cancelled: 0 }, [{ title: 'A', state: 'open' }, { title: 'B', state: 'open' }, { title: 'C', state: 'done' }, { title: 'D', state: 'missed' }])
+  eq([several.text, several.said], ['2 open · 1 done · 1 missed', 'A, B, C · Done, D · Missed'], 'tasks: several by their counts; the day\'s button names every one')
+  eq(M.tasksLine({ open: 0, done: 0 }), null, 'tasks: none → no line')
+}
+{
+  const plan = (state, o = {}) => ({ kind: 'plan', title: 'Lower A', state, ...o })
+  const line = (...things) => M.trainingLine(things)?.text
+  eq(line({ kind: 'workout', title: 'Lower A' }), 'Lower A ✓', 'training: a workout done → "Lower A ✓"')
+  eq(line({ kind: 'workout', title: 'Lower A' }, { kind: 'workout', title: 'Run club' }), 'Lower A ✓ +1', '…two workouts: "+1"')
+  eq(line(plan('upcoming')), 'Lower A', 'training: planned (upcoming) → its name, never "Planned" (owner: "what is planned? no one knows before clicking")')
+  eq(line(plan('today')), 'Lower A', '…planned today → its name')
+  eq(line(plan('now')), 'Lower A', '…on now → its name')
+  eq(line(plan('pending')), 'Lower A · Still open', 'training: pending → "· Still open" (SESSION_LABEL)')
+  eq(line(plan('missed')), 'Lower A · Missed', 'training: missed → "· Missed" (SESSION_LABEL, never a warn tone: a line has none)')
+  eq(line(plan('skipped')), 'Lower A · Skipped', 'training: skipped → "· Skipped"')
+  eq(line(plan('done')), 'Lower A ✓', 'training: a plan done by hand or by a Strava activity → "✓"')
+  eq(line(plan('done', { elsewhere: { date: '2026-11-26', shift: 2 } })), 'Lower A ✓ +2d', 'training: done on another day → "✓ +2d" (shiftShort)')
+  eq(line(plan('done', { elsewhere: { date: '2026-11-22', shift: -2 } })), 'Lower A ✓ −2d', '…two days early → "✓ −2d"')
+  eq(line({ kind: 'activity', title: 'Morning Run' }), 'Morning Run ✓', 'training: a Strava-only day gets a line by the activity\'s name — done: ✓')
+  eq(line(plan('skipped', { title: 'Upper B' }), plan('missed'), { kind: 'workout', title: 'Run club' }), 'Run club ✓ +2', 'training: what was done leads, then the day-mark order; "+N" for the rest')
+  eq(line(plan('upcoming', { title: '🏋️ Upper A' })), 'Upper A', 'training: a title\'s own emoji is dropped')
+  eq(M.trainingLine([plan('done', { elsewhere: { date: '2026-11-26', shift: 2 } }), plan('missed', { title: 'Upper B' })]).said,
+    'Upper B · Missed, Lower A · Done 26.11.2026 · 2 days late', 'training: the day\'s button says every session in Training\'s own words (doneWord)')
+  eq(M.trainingLine([]), null, 'training: nothing → no line')
+  eq(M.trainingLine([plan('upcoming')]).emoji, '🏋️', '…led by the Training emoji')
+}
+eq(M.plansLine(['Dentist']), { emoji: '🗓️', name: 'Dentist', tail: '', text: 'Dentist', said: 'Dentist' }, 'plans: the slot by its title')
+eq(M.plansLine(['📺 Severance S2E11', 'Dentist', 'Haircut']).text, 'Severance S2E11 +2', 'plans: the first slot, "+N" for the rest; a title\'s emoji dropped')
+eq(M.plansLine([]), null, 'plans: nothing → no line')
+{
+  const film = (title, at) => ({ kind: 'movie', title, at, tmdbId: 1 })
+  const ep = (title, s, e, at) => ({ kind: 'episode', title, season: s, episode: e, at, tmdbId: 2 })
+  eq(M.mediaLine([film('Dune', '2026-11-03T20:00:00Z')]), { emoji: '🎬', name: 'Dune', tail: '', text: 'Dune', said: 'Dune' }, 'media: a film by its name — never "1 film" (owner, 11.12.2026)')
+  eq(M.mediaLine([ep('Severance', 2, 11, '2026-11-03T20:00:00Z')]), { emoji: '📺', name: 'Severance', tail: 'S2E11', text: 'Severance S2E11', said: 'Severance S2E11' }, 'media: an episode → "📺 Severance S2E11"')
+  const many = M.mediaLine([ep('Severance', 2, 11, '2026-11-03T20:00:00Z'), ep('Severance', 2, 12, '2026-11-03T21:00:00Z'), film('Dune', '2026-11-03T23:00:00Z')])
+  eq([many.emoji, many.text, many.said], ['🎬', 'Dune +2', 'Dune, Severance S2E11, Severance S2E12'], 'media: several — a film first, "+N" for the rest; the button names every one')
+  eq(M.mediaLine([ep('Severance', 2, 11, '2026-11-03T20:00:00Z'), ep('Severance', 2, 12, '2026-11-03T21:00:00Z'), ep('Severance', 2, 13, '2026-11-03T22:00:00Z')]).text,
+    'Severance S2E13 +2', 'media: only episodes — the latest leads ("📺 Severance S2E11 +2", the owner\'s choice)')
+  eq(M.mediaLine([{ kind: 'episode', title: null, season: null, episode: null, at: '2026-11-03T20:00:00Z' }]).text, 'A show', 'media: a watch whose title is not known still shows, never a blank')
+  eq(M.mediaLine([]), null, 'media: nothing → no line')
+}
 eq(M.moneyText(known(3290)), '3 290 NOK', "money: Shop's wording")
 eq(M.moneyText({ nok: 0, missing: 1, pending: 0 }), 'Amount unknown', 'money: a price missing is never 0')
 eq(M.moneyText(undefined), null, 'money: nothing spent → no line')
+eq(M.moneyLine(known(3290), ['Desk lamp', 'Desk lamp · Wall mount']), { emoji: '💸', name: '3 290 NOK', tail: '', text: '3 290 NOK', said: '3 290 NOK — Desk lamp, Desk lamp · Wall mount' }, 'money: "💸 3 290 NOK"; the button names what it was spent on')
 
-console.log('Counts per day')
+console.log('Per day')
 {
   const p = M.plansByDay([
-    { date: '2026-11-03', category: 'personal' },
-    { date: '2026-11-03', category: 'work' },
-    { date: '2026-11-03', category: 'training' },
-    { date: '2026-11-04', category: 'personal' },
-    { date: '2026-11-04', category: 'personal', task_id: 'task-1' },
+    { date: '2026-11-03', category: 'personal', title: 'Haircut', start_time: '15:00:00' },
+    { date: '2026-11-03', category: 'work', title: 'Stand-up', start_time: '09:00:00' },
+    { date: '2026-11-03', category: 'training', title: 'Lower A', start_time: '07:00:00' },
+    { date: '2026-11-04', category: 'personal', title: 'Dentist', start_time: null },
+    { date: '2026-11-04', category: 'personal', task_id: 'task-1', title: 'Call', start_time: '08:00:00' },
   ])
-  eq(p.get('2026-11-03'), { slots: 2 }, "the day's slots; a training slot is the training line's")
-  eq(p.get('2026-11-04'), { slots: 1 }, "a day with one slot; a timed task's slot is the Tasks line's, never counted twice (owner-critic, 25.11.2026)")
+  eq(p.get('2026-11-03'), { titles: ['Stand-up', 'Haircut'] }, "the day's slots by title, by start; a training slot is the training line's")
+  eq(p.get('2026-11-04'), { titles: ['Dentist'] }, "a timed task's slot is the Tasks line's, never named twice (owner-critic, 25.11.2026)")
   eq(p.has('2026-11-06'), false, 'a day with nothing has no entry')
   const hook = require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/hooks/useMonthLines.ts'), 'utf8')
   eq(/useCalendar|calendar\/hooks/.test(hook), false, 'the month reads no Google Calendar events')
@@ -73,8 +118,8 @@ console.log('Counts per day')
     { day: '2026-11-03', kind: 'movie' }, { day: '2026-11-03', kind: 'episode' }, { day: '2026-11-03', kind: 'episode' },
     { day: '2026-11-04', kind: 'episode' },
   ])
-  eq(w.get('2026-11-03'), { films: 1, episodes: 2 }, 'every watch on its own day')
-  eq(w.get('2026-11-04'), { films: 0, episodes: 1 }, 'another day')
+  eq(w.get('2026-11-03').length, 3, 'every watch on its own day')
+  eq(w.get('2026-11-04').length, 1, 'another day')
 }
 {
   const m = M.moneyByDay([
@@ -90,25 +135,42 @@ console.log('Counts per day')
   eq(M.moneyText(m.get('2026-11-04')), '−300 NOK', 'a refund day reads as minus')
 }
 
-console.log('The phone\'s counts and the room a day keeps')
+console.log('The phone\'s marks and the room a day keeps')
 {
-  const facts = { tasks: { open: 2, done: 1, missed: 1, cancelled: 0 }, training: { sessions: 0, mark: 'upcoming' }, plans: { slots: 3 },
-    media: { films: 1, episodes: 2 }, money: known(500), moneyItems: 2 }
-  eq(M.dayCounts(facts), { tasks: 4, training: 1, plans: 3, media: 3, money: 2 }, 'a count per kind: task rows, workouts (1 for a plan mark), slots, watches, money events')
-  eq(M.dayCounts({}), { tasks: 0, training: 0, plans: 0, media: 0, money: 0 }, 'nothing that day: no counts')
-  eq(M.shownSlots(M.dayTexts(facts), ['plans'], M.dayCounts(facts)).map(s => [s.kind, s.count]), [['tasks', 4], ['training', 1], ['media', 3], ['money', 2]], 'a slot carries its count; a hidden kind has none')
-  const mc = M.moneyCountByDay([{ day: '2026-11-03', kind: 'bought' }, { day: '2026-11-03', kind: 'cost' }, { day: '2026-11-03', kind: 'sold' }, { day: '2026-11-04', kind: 'refund' }])
-  eq([mc.get('2026-11-03'), mc.get('2026-11-04')], [2, 1], 'money events per day: purchases, costs and refunds, never a sale')
-  const day = (n) => M.shownSlots(M.dayTexts({ tasks: { open: n >= 1 ? 1 : 0, done: 0 }, plans: n >= 2 ? { slots: 1 } : undefined, media: n >= 3 ? { films: 1, episodes: 0 } : undefined }), [])
+  const facts = { tasks: { open: 2, done: 1, missed: 1, cancelled: 0 }, training: [{ kind: 'plan', title: 'Lower A', state: 'upcoming' }], plans: { titles: ['Haircut'] },
+    media: [{ kind: 'episode', title: 'Severance', season: 2, episode: 11, at: '2026-11-03T20:00:00Z' }], money: known(500) }
+  eq(M.dayMarks(M.shownSlots(M.dayLines(facts), [])).map(m => m.emoji), ['📋', '🏋️', '🗓️', '📺', '💸'], 'a phone\'s day: one emoji per kind with something, in the kinds\' order — the line\'s own (📺 for an episode)')
+  eq(M.dayMarks(M.shownSlots(M.dayLines(facts), ['plans', 'money'])).map(m => m.kind), ['tasks', 'training', 'media'], '…a hidden kind has no mark')
+  eq(M.dayMarks(M.shownSlots(M.dayLines({}), [])), [], 'nothing that day: no marks')
+  const day = (n) => M.shownSlots(M.dayLines({ tasks: { open: n >= 1 ? 1 : 0, done: 0 }, plans: n >= 2 ? { titles: ['Haircut'] } : undefined, media: n >= 3 ? [{ kind: 'movie', title: 'Dune', at: '2026-11-03T20:00:00Z' }] : undefined }), [])
   eq(M.monthLineRoom([day(0), day(2), day(1)], true), 2, 'a day keeps room for the most lines any day of the month has')
   eq(M.monthLineRoom([day(3)], false), 3, '…3 lines until every read answered')
   eq(M.monthLineRoom([day(1)], false, Infinity, 2), 2, '…while reads are coming: the room the month took last time on this device')
   eq(M.monthLineRoom([day(3)], false, Infinity, 2), 3, '…or more, once the lines already shown need it (never cut)')
   eq(M.monthLineRoom([day(0)], true), 0, 'an empty month keeps no line room')
-  const long = [{ kind: 'tasks', text: '1 done · 2 missed · 1 cancelled', count: 4 }, { kind: 'plans', text: '1 plan', count: 1 }]
-  eq([M.lineRows('1 done · 2 missed · 1 cancelled', 16), M.lineRows('1 plan', 16)], [2, 1], 'a line longer than the day wraps once (1469), a short one keeps one row')
-  eq(M.monthLineRoom([long], true, 16), 3, "the room counts a wrapped line's two rows")
-  eq(M.monthLineRoom([long], true, 40), 2, '…and one row where the day is wide enough (1795)')
+  const counts = M.tasksLine({ open: 0, done: 1, missed: 2, cancelled: 1 })
+  const long = [{ kind: 'tasks', line: counts }, { kind: 'plans', line: M.plansLine(['Haircut']) }, { kind: 'media', line: M.mediaLine([{ kind: 'movie', title: 'The Extraordinarily Long Voyage', at: '2026-11-03T20:00:00Z' }]) }]
+  eq([M.lineRows(counts, 16), M.lineRows(M.plansLine(['Haircut']), 16)], [2, 1], 'a counts line longer than the day wraps once (1469), a short one keeps one row')
+  eq(M.lineFit(long[2].line, 16), { form: 'line', text: 'The Extraordinarily Long Voyage', rows: 1 }, '…a name with no tail is cut on its one line')
+  eq(M.monthLineRoom([long], true, 16), 4, "the room counts a wrapped counts line's two rows")
+  eq(M.monthLineRoom([long], true, 40), 3, '…and one row where the day is wide enough (1795)')
+}
+
+console.log('The tail is never cut (owner-critic, 11.12.2026: a cut "· Missed" read as open)')
+{
+  const missed = M.tasksLine({ open: 0, done: 0, missed: 1 }, [{ title: 'Stretch and foam roll', state: 'missed' }])
+  eq([missed.name, missed.tail, missed.counts], ['Stretch and foam roll', '· Missed', '1 missed'], 'a line keeps its name and its tail apart; one task carries its counts form')
+  eq(M.lineFit(missed, 30), { form: 'line', text: 'Stretch and foam roll · Missed', rows: 1 }, 'room for both: one row')
+  eq(M.lineFit(missed, 16), { form: 'line', text: 'Stretch and foam roll · Missed', rows: 1 }, 'the name cut, the tail whole: at least 6 characters of name beside "· Missed" (16 wide)')
+  eq(M.lineFit(missed, 12), { form: 'counts', text: '1 missed', rows: 1 }, 'too narrow to name it with its word: one task falls back to the counts — never an open-looking name (1469)')
+  const ep = M.mediaLine([1, 2, 3].map(n => ({ kind: 'episode', title: 'Severance', season: 2, episode: 10 + n, at: `2026-11-03T2${n}:00:00Z` })))
+  eq([ep.name, ep.tail], ['Severance', 'S2E13 +2'], 'media: the show is the name, "S2E13 +2" the tail')
+  eq(M.lineFit(ep, 18), { form: 'line', text: 'Severance S2E13 +2', rows: 1 }, '…fits: one row')
+  eq(M.lineFit(ep, 12), { form: 'wrap', text: 'Severance S2E13 +2', rows: 2 }, '…too narrow: the tail whole on a second row (S2E11 shows on the laptop too)')
+  eq(M.lineRows(ep, 12), 2, '…and the room counts it')
+  eq(M.lineFit(M.trainingLine([{ kind: 'plan', title: 'Lower A', state: 'missed' }]), 12), { form: 'wrap', text: 'Lower A · Missed', rows: 2 }, 'training: "Lower A · Missed" — the state word on its own row when the day is narrow')
+  eq(M.lineFit(M.plansLine(['Dentist']), 4), { form: 'line', text: 'Dentist', rows: 1 }, 'a line with no tail never wraps')
+  eq(M.MIN_NAME_CHARS, 6, 'at least 6 characters of a name beside its tail')
 }
 
 console.log('Each kind shows as it lands, under the ones above it')
@@ -196,13 +258,17 @@ console.log('Training counts once')
 
 console.log('Hiding and showing')
 {
-  const texts = M.dayTexts({ tasks: { open: 3, done: 0 }, training: { sessions: 1, mark: 'done' }, media: { films: 0, episodes: 2 } })
-  eq(texts, { tasks: '3 open', training: 'Trained', plans: null, media: '2 ep', money: null }, 'one text per kind; a kind not read is null')
-  eq(M.shownSlots(texts, []).map(s => s.kind), ['tasks', 'training', 'plans', 'media', 'money'], 'every kind has its slot, empty ones kept (the room never changes with the data)')
-  eq(M.shownSlots(texts, ['training', 'money']).map(s => [s.kind, s.text]), [['tasks', '3 open'], ['plans', null], ['media', '2 ep']], 'a hidden kind has no slot and no line')
-  eq(M.shownSlots(texts, [...M.MONTH_KINDS]), [], 'all hidden: no lines')
-  eq(M.dayAccessibleName('Wednesday 25.11.2026', M.shownSlots(texts, ['training'])), 'Wednesday 25.11.2026 — Tasks: 3 open; Media: 2 ep', 'the button reads the date, then each shown line')
-  eq(M.dayAccessibleName('Wednesday 25.11.2026', M.shownSlots(M.dayTexts({}), [])), 'Wednesday 25.11.2026', 'an empty day reads just the date')
+  const lines = M.dayLines({ tasks: { open: 1, done: 0, names: [{ title: 'Job Power', state: 'open' }] }, training: [{ kind: 'workout', title: 'Lower A' }],
+    media: [{ kind: 'episode', title: 'Severance', season: 2, episode: 11, at: '2026-11-03T20:00:00Z' }, { kind: 'movie', title: 'Dune', at: '2026-11-03T22:00:00Z' }] })
+  eq(Object.fromEntries(Object.entries(lines).map(([k, l]) => [k, l && `${l.emoji} ${l.text}`])),
+    { tasks: '📋 Job Power', training: '🏋️ Lower A ✓', plans: null, media: '🎬 Dune +1', money: null }, 'one line per kind, an emoji and a name; a kind not read is null')
+  eq(M.shownSlots(lines, []).map(s => s.kind), ['tasks', 'training', 'plans', 'media', 'money'], 'every kind has its slot, empty ones kept (the room never changes with the data)')
+  eq(M.shownSlots(lines, ['training', 'money']).map(s => [s.kind, s.line?.text ?? null]), [['tasks', 'Job Power'], ['plans', null], ['media', 'Dune +1']], 'a hidden kind has no slot and no line')
+  eq(M.shownSlots(lines, [...M.MONTH_KINDS]), [], 'all hidden: no lines')
+  const name = M.dayAccessibleName('Wednesday 25.11.2026', M.shownSlots(lines, ['training']))
+  eq(name, 'Wednesday 25.11.2026 — Tasks: Job Power; Media: Dune, Severance S2E11', 'the button reads the date, then every name of each shown kind')
+  ok(!/\p{Extended_Pictographic}/u.test(name), '…with no emoji')
+  eq(M.dayAccessibleName('Wednesday 25.11.2026', M.shownSlots(M.dayLines({}), [])), 'Wednesday 25.11.2026', 'an empty day reads just the date')
 }
 eq(M.toggleHidden([], 'money'), ['money'], 'hide one')
 eq(M.toggleHidden(['money', 'tasks'], 'training'), ['tasks', 'training', 'money'], 'hidden kinds stay in the kinds order')
@@ -211,6 +277,40 @@ eq(M.hiddenOf(JSON.stringify(['money', 'media'])), ['media', 'money'], 'the stor
 eq(M.hiddenOf('not json'), [], 'a broken value shows every kind')
 eq(M.hiddenOf(JSON.stringify(['money', 'weather', 3])), ['money'], 'an unknown kind is dropped')
 eq(M.hiddenOf(null), [], 'nothing stored: every kind shows')
+
+console.log('The picked day\'s What happened (owner, 11.12.2026: "if there is a dot on calendar it should also be on side")')
+{
+  const rows = H.happenedRows({
+    watches: [
+      { kind: 'episode', title: 'Severance', season: 2, episode: 11, at: '2026-11-03T20:15:00+01:00', tmdbId: 95396 },
+      { kind: 'movie', title: 'Dune', at: '2026-11-03T22:40:00+01:00', tmdbId: 438631 },
+      { kind: 'movie', title: null, at: '2026-11-03T23:10:00+01:00', tmdbId: null },
+    ],
+    money: [
+      { key: 'b:1', id: 'item-1', kind: 'bought', label: null, amount: known(3290), title: 'Desk lamp' },
+      { key: 'c:2', id: 'item-1', kind: 'cost', label: 'Wall mount', amount: known(200), title: 'Desk lamp' },
+      { key: 'g:3', id: 'item-2', kind: 'refund', label: null, amount: known(300), title: 'Kettle' },
+      { key: 'g:4', id: 'item-3', kind: 'sold', label: null, amount: known(900), title: 'Old phone' },
+    ],
+    workouts: [{ id: 'w1', title: 'Lower A', start_time: '2026-11-03T07:05:00+01:00', minutes: 52 }],
+    activities: [{ id: 'a1', title: 'Morning Run', start_date: '2026-11-03T06:10:00+01:00', minutes: 31 }],
+  })
+  eq(rows.map(r => [r.when, r.emoji, r.title, r.detail]), [
+    ['06:10', '🏋️', 'Morning Run', '31 min'],
+    ['07:05', '🏋️', 'Lower A', '52 min'],
+    ['20:15', '📺', 'Severance', 'S2E11'],
+    ['22:40', '🎬', 'Dune', null],
+    ['23:10', '🎬', 'A film', null],
+    ['', '💸', 'Desk lamp', '3 290 NOK'],
+    ['', '💸', 'Desk lamp · Wall mount', '200 NOK'],
+    ['', '💸', 'Kettle · Refund', '−300 NOK'],
+  ], 'time · emoji · name · detail, by time; every watch (S2E11), every purchase, cost and refund the cell counts (never a sale), the workouts and activities no plan covered; money (a day, no time) last')
+  eq(rows.map(r => r.open), [null, { kind: 'workout', id: 'w1' }, { kind: 'media', tmdbId: 95396, mediaType: 'tv' }, { kind: 'media', tmdbId: 438631, mediaType: 'movie' }, null,
+    { kind: 'shop-item', id: 'item-1' }, { kind: 'shop-item', id: 'item-1' }, { kind: 'shop-item', id: 'item-2' }],
+    'each row opens its thing: the show or film by TMDB id, the Shop thing, the workout\'s session (a Strava activity and a watch with no id open nothing)')
+  eq(H.happenedRows({}), [], 'nothing that day: no rows')
+  eq(H.moneyName({ kind: 'cost', label: null, title: 'Desk lamp' }), 'Desk lamp · Cost', 'a cost with no label is "Cost"')
+}
 
 console.log('Reads: once per month, never per day; the choice is per device and cleared at sign-out')
 {
@@ -223,8 +323,22 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   ok(!/useShopItems\(|useShopCosts\(|useYearReview|useMovies|useTVSeries/.test(hook) && !/useWatchingGlance|useYearReview/.test(src('src/features/daily/components/summary/DayLine.tsx')), 'the month never reads a whole library or every shop row (owner, 07.12.2026: "it takes so long time to load the month why?")')
   const watchApi = src('src/features/media/api/watchesApi.ts')
   const ranged = watchApi.slice(watchApi.indexOf('export async function fetchWatchesInRange'))
-  ok(/from\('media_watches'\)\s*\.select\('kind, watched_at'\)\.gte\('watched_at', fromIso\)\.lte\('watched_at', toIso\)/.test(ranged) && !/metadata_json|movies\(|tv_series\(/.test(ranged),
-    "the Media line reads the month's watches (media_watches by watched_at), never the TMDB answers")
+  {
+    // The names (owner, 11.12.2026: "write the name there with emoji. if its a series; then show series name and S2E11"):
+    // each read takes only the named title columns — a film's or show's title and TMDB id, an episode's season and
+    // number — never TMDB's whole answer (metadata_json, tens of KB a title: the month's slow load, 07.12.2026).
+    const selects = [...ranged.slice(0, ranged.indexOf('\n}\n')).matchAll(/\.select\('([^']*)'\)/g)].map(m => m[1])
+    const allowed = new Set(['kind', 'watched_at', 'repeat_count', 'season_number', 'episode_number', 'id', 'title', 'tmdb_id'])
+    const columns = sel => sel.replace(/[a-z_]+:/g, '').replace(/[a-z_]+\(/g, ',').replace(/\)/g, ',').split(',').map(c => c.trim()).filter(Boolean)
+    eq(selects, [
+      'kind, watched_at, season_number, episode_number, movie:user_movie_entries(movie:movies(title, tmdb_id)), tv_series(title, tmdb_id)',
+      'watched_at, repeat_count, watches:media_watches(id), movie:movies(title, tmdb_id)',
+      'watched_at, repeat_count, season_number, episode_number, watches:media_watches(id), tv_series(title, tmdb_id)',
+    ], 'the Media line reads the month\'s watches (media_watches by watched_at) and the dated films and episodes with no watch rows, each with its title')
+    ok(selects.every(sel => columns(sel).every(c => allowed.has(c))) && !/metadata_json|\*/.test(ranged.slice(0, ranged.indexOf('\n}\n'))),
+      '…only the named title columns, never metadata_json or a whole row')
+    ok(/from\('media_watches'\)\s*\.select\('[^']*'\)\.gte\('watched_at', fromIso\)\.lte\('watched_at', toIso\)/.test(ranged), '…in the month only')
+  }
   const shopApi = src('src/features/shop/api/shopApi.ts')
   ok(/fetchShopItemsSpentBetween[\s\S]{0,600}\.eq\('status', 'bought'\)[\s\S]{0,300}disposed_on\.gte/.test(shopApi) && /fetchShopCostsSpentBetween[\s\S]{0,400}\.gte\('spent_on', from\)/.test(shopApi), "the Money line reads the month's bought or gone things and costs")
   ok(/useNeighbourMonths\(neighbour\(subMonths\(viewDate, 1\)\), neighbour\(addMonths\(viewDate, 1\)\), hidden, allLanded\)/.test(widget), 'the month before and after are read once this month has landed, so the arrows switch at once')
@@ -255,11 +369,36 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   }
   ok(/workouts\.isError \|\| activities\.isError \|\| plans\.isError/.test(hook), 'a failed Strava read names Training as not loaded')
   ok(/const lineRoom = allLanded \? roomSoFar : Math\.min\(monthLineRoom\(\[\.\.\.monthSlots\.values\(\)\], false, charsPerLine, before\)/.test(widget)
-    && /useRememberedCount\(`\$\{monthRoomKey\(phone\)\}:lines`/.test(widget) && /<Truncate lines=\{2\}/.test(widget) && /!inMonth && 'self-start'/.test(widget),
+    && /useRememberedCount\(`\$\{monthRoomKey\(phone\)\}:lines`/.test(widget) && /<LineText line=\{line\} charsPerLine=\{charsPerLine\} \/>/.test(widget) && /<Truncate className="min-w-0">\{line\.name\}<\/Truncate>\s*\{tail\}/.test(widget) && /<span className="shrink-0 whitespace-nowrap">\{line\.tail\}<\/span>/.test(widget) && /!inMonth && 'self-start'/.test(widget),
     'each day keeps the month\'s most lines (while reads come: the room it took last time); a day of another month is its number only')
-  ok(/landedKinds\(\{ tasks:/.test(widget) && /shownSlots\(dayTexts\(facts\), MONTH_KINDS\.filter\(k => !landed\.includes\(k\)\)/.test(widget), 'each kind\'s line shows as soon as it and the kinds above it have landed')
+  ok(/landedKinds\(\{ tasks:/.test(widget) && /shownSlots\(dayLines\(facts\), MONTH_KINDS\.filter\(k => !landed\.includes\(k\)\)/.test(widget), 'each kind\'s line shows as soon as it and the kinds above it have landed')
+  ok(/names: calendar\.namesOn\(dateStr\)/.test(widget) && /taskStatesOn\(/.test(calendarHook) && /calendarTaskCounts\(\[t\], day, today, lastDayOf\)/.test(src('src/features/daily/monthLines.ts')),
+    'a task\'s word (Done, Missed, Cancelled) comes from the one count rule (calendarTaskCounts), never a status check of its own')
   ok(/text-meta text-fg-2" style=\{\{ minHeight: `\$\{room\}rem` \}\}/.test(widget) && !/text-micro'\)/.test(widget), 'the lines are 12px at every grid width (no 11px step)')
-  ok(/<DayCounts slots=\{allLanded \? slots : \[\]\}/.test(widget) && !/DayDots/.test(widget) && /className="tint-ink">\{s\.count\}/.test(widget), 'a phone shows tiny counts in each kind\'s tint, never dots')
+  ok(/<DayMarks slots=\{allLanded \? slots : \[\]\}/.test(widget) && !/DayDots|DayCounts|tint-dot/.test(widget) && /dayMarks\(slots\)\.map/.test(widget),
+    'a phone shows the kinds\' emoji marks, no names (owner, 11.12.2026: "Emoji marks"); the wide grid an emoji in place of the tint dot')
+  ok(/mark=\{MONTH_KIND\[k\]\.emoji\}/.test(widget), 'each checkbox carries its kind\'s emoji: the key')
+  {
+    const page = src('src/features/daily/pages/DailyPage.tsx')
+    const side = src('src/features/daily/components/MonthDayHappened.tsx')
+    const section = page.slice(page.indexOf('function MonthSection'), page.indexOf('function DayCardHeader'))
+    ok(/const \{ hidden, toggle \} = useMonthKinds\(\)/.test(section) && /<MonthWidget big hidden=\{hidden\} onToggle=\{toggle\}/.test(section) && !/useMonthKinds\(/.test(widget),
+      'the kinds\' choice is kept by the Month tab (MonthSection): the calendar and the picked day follow the same checkboxes')
+    ok(/<MonthDayHappened date=\{date\} hidden=\{hidden\} \/>/.test(page.slice(page.indexOf('function PickedDay'))) && /lazyPart\('daily-month-day'/.test(page),
+      'the picked day lists What happened after its Day plan, loaded apart from Daily\'s first download')
+    ok(/useMonthLines\(from, to, hidden\)/.test(side) && !/useQuery|use[A-Z]\w*Range\(|useWatchesBetween|useShopSpentBetween/.test(side),
+      '…from the month\'s own reads (the same keys: no read of its own, never one per day)')
+    ok(/<HappenedList rows=/.test(side) && /<HappenedList rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
+      'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
+    ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
+    ok(/<KeepRoom ids=\{`dailyMonthDay:\$\{day\}`\}/.test(side), '…and it keeps the room the day\'s part took last time while the reads come (as the Day plan does)')
+    ok(/data\.activities\.slice\(byActivity\)/.test(hook) && /activities: data\.activities\.map/.test(hook),
+      'every Strava activity is in What happened (as Training\'s day list); the line leaves out only the ones a plan done by an activity stands for')
+    const list = src('src/features/diary/components/HappenedList.tsx')
+    ok(/modal\.open\(\{ kind: 'media'/.test(list) && /kind: 'training-session', workoutId/.test(list) && /open: r\.open/.test(src('src/features/diary/components/DiaryView.tsx')),
+      'the one list opens what a row names, for the Diary and the Month alike')
+    ok(/aria-label=\{tip\}/.test(list) && /r\.markLabel/.test(list.slice(list.indexOf('const tip'))), '…its button\'s name keeps the row\'s kind and time')
+  }
   ok(!/min-h-\[44px\]/.test(widget) && !/pointer:coarse/.test(src('src/shared/ui/Checkbox.tsx')), 'no 44px touch step on the day buttons or the checkboxes')
   ok(/title=\{name\}/.test(widget) && /aria-label=\{name\}/.test(widget), 'a day\'s button shows its lines in words on hover (title) and reads them aloud')
   ok(widget.indexOf('role="alert"') > 0 && widget.indexOf('role="alert"') < widget.indexOf('<KindPicker'), 'a failed read sits in the header row (the grid never moves)')

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BookOpen, CalendarClock, CircleCheck, Clapperboard, Dumbbell, Gamepad2, History, NotebookPen, UtensilsCrossed } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard, Skeleton, Truncate } from '../../../shared/ui'
+import { Button, Card, CardHeader, PageBoard, Skeleton } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { DIARY_BOARD, type DiarySection } from '../../daily/dailyBoards'
@@ -15,6 +15,7 @@ import { useLastPlayed } from '../../games/hooks/useGames'
 import { useDiaryEntry, useSaveDiaryEntry } from '../hooks/useDiary'
 import { readDiaryDraft, writeDiaryDraft } from '../diaryDrafts'
 import { buildDiary, type DiaryKind } from '../diaryTimeline'
+import { HappenedList } from './HappenedList'
 
 // Personal → Diary (owner, 29.10.2026): the day in the owner's own words, and
 // what the app knows happened that day — eaten, trained, watched, read,
@@ -159,16 +160,9 @@ function DiaryTimelineCard({ day }: { day: string }) {
           {rows.length === 0 ? (
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
-            <ol className="flex flex-col divide-y divide-line">
-              {rows.map(r => (
-                <li key={r.key} className="flex min-w-0 items-start gap-2 py-1.5">
-                  <span className="w-[2.6rem] shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.when}</span>
-                  <span aria-label={LABEL[r.kind]} className="shrink-0 pt-0.5 text-fg-muted [&_svg]:h-4 [&_svg]:w-4">{ICON[r.kind]}</span>
-                  <Truncate lines={r.kind === 'food' ? 2 : 1} className="min-w-0 flex-1 text-body text-fg">{r.title}</Truncate>
-                  {r.detail && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.detail}</span>}
-                </li>
-              ))}
-            </ol>
+            <HappenedList rows={rows.map(r => ({
+              key: r.key, when: r.when, mark: ICON[r.kind], markLabel: LABEL[r.kind], title: r.title, titleLines: r.kind === 'food' ? 2 : 1, detail: r.detail, open: r.open,
+            }))} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
         </>

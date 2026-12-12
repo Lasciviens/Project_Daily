@@ -15,11 +15,13 @@ import { secondsByDay } from '../../../books/readingAggregate'
 import { useSubscriptions } from '../../../settings/hooks/useSubscriptions'
 import { dayFoodTotals } from '../../foodGlance'
 import { dayLineItems } from '../../personalGlance'
+import { mediaLine } from '../../monthLines'
 
 // The day in one line, under the date in Personal's header (owner,
 // 26.10.2026: "I should see basically a daily summary for anything I plan or
-// do"): tasks done of the day's, training, steps, food, what was watched and
-// read, and a subscription renewing that day — only what the day has. Every
+// do"): tasks done of the day's, training, steps, food, what was watched (by
+// name, as the month's Media line names it — owner, 11.12.2026) and read, and a
+// subscription renewing that day — only what the day has. Every
 // figure is the one its card (or the Day plan) shows; this line only puts
 // them side by side. In the header it shows at every width (beside the
 // schedule too) and never moves the cards.
@@ -49,7 +51,7 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
       trainedMinutes: minutes,
       steps: steps.summary.value,
       kcal: date <= today ? dayFoodTotals(nut.data?.meals ?? [], date, today).calories : null,
-      watched: { episodes: watched.filter(w => w.kind === 'episode').length, films: watched.filter(w => w.kind === 'movie').length },
+      watched: mediaLine(watched)?.text ?? null,
       readMinutes: Math.floor((secondsByDay(reading.data ?? []).get(date) ?? 0) / 60),
       renewals: subs.filter(s => s.active && s.renews_on === date).map(s => s.name || s.service),
     })

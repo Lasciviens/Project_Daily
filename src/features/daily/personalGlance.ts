@@ -90,7 +90,8 @@ export function dayLineItems(parts: {
   trainedMinutes?: number | null
   steps?: number | null
   kcal?: number | null
-  watched?: { episodes: number; films: number } | null
+  /** What was watched, by name as the month's Media line names it ("Dune", "Severance S2E11 +2"; monthLines.mediaLine). */
+  watched?: string | null
   readMinutes?: number | null
   renewals?: readonly string[]
 }): string[] {
@@ -100,13 +101,9 @@ export function dayLineItems(parts: {
   if (parts.trainedMinutes != null && parts.trainedMinutes > 0) out.push(`trained ${Math.round(parts.trainedMinutes)} min`)
   if (parts.steps != null && parts.steps > 0) out.push(`${Math.round(parts.steps).toLocaleString('en-GB')} steps`)
   if (parts.kcal != null && parts.kcal > 0) out.push(`${Math.round(parts.kcal).toLocaleString('en-GB')} kcal`)
-  const w = parts.watched
-  if (w && w.episodes + w.films > 0) {
-    out.push([
-      w.episodes ? `${w.episodes} episode${w.episodes === 1 ? '' : 's'}` : null,
-      w.films ? `${w.films} film${w.films === 1 ? '' : 's'}` : null,
-    ].filter(Boolean).join(' + '))
-  }
+  // By name, never a count (owner, 11.12.2026: "1 film is not a good one neither. 1? you dont need to show count of
+  // watched movie. write the name there").
+  if (parts.watched) out.push(`watched ${parts.watched}`)
   if (parts.readMinutes != null && parts.readMinutes > 0) out.push(`read ${Math.round(parts.readMinutes)} min`)
   for (const name of parts.renewals ?? []) out.push(`${name} renews`)
   return out
