@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { useEntityModal } from '../../../shared/modals'
 import { Truncate } from '../../../shared/ui'
+import type { HappenedOpen } from '../happenedOpen'
 
 /** One row of a day's "What happened": its time, a mark (an icon or an emoji) with what it says, a title and a
- *  short detail; `onOpen` makes the row a button that opens the thing. */
+ *  short detail; `open` makes the row a button that opens the thing. */
 export interface HappenedListRow {
   key:     string
   /** "HH:MM"; '' or '–' when the thing has no time. */
@@ -14,9 +16,7 @@ export interface HappenedListRow {
   /** Lines the title may take before it is cut (a meal lists its foods: 2). */
   titleLines?: 1 | 2
   detail?: string | null
-  onOpen?: () => void
-  /** The button's description (its tooltip and accessible name), when the row opens something. */
-  openTip?: string
+  open?: HappenedOpen | null
 }
 
 /**
@@ -25,6 +25,12 @@ export interface HappenedListRow {
  * calendar it should also be on side so i see what i have done that day."). Each caller builds its own rows.
  */
 export function HappenedList({ rows }: { rows: readonly HappenedListRow[] }) {
+  const modal = useEntityModal()
+  const openThing = (o: HappenedOpen) => {
+    if (o.kind === 'media') modal.open({ kind: 'media', tmdbId: o.tmdbId, mediaType: o.mediaType })
+    else if (o.kind === 'shop-item') modal.open({ kind: 'shop-item', id: o.id })
+    else modal.open({ kind: 'training-session', workoutId: o.id })
+  }
   return (
     <ol className="flex flex-col divide-y divide-line">
       {rows.map(r => {
@@ -36,10 +42,14 @@ export function HappenedList({ rows }: { rows: readonly HappenedListRow[] }) {
             {r.detail && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.detail}</span>}
           </>
         )
+        const open = r.open
+        // The button's name keeps what the row says: the thing, its kind and its time ("Open The Archive · S2E6 —
+        // Watched an episode at 21:00").
+        const tip = `Open ${[r.title, r.detail].filter(Boolean).join(' · ')} — ${r.markLabel}${r.when && r.when !== '–' ? ` at ${r.when}` : ''}`
         return (
           <li key={r.key}>
-            {r.onOpen ? (
-              <button type="button" onClick={r.onOpen} title={r.openTip} aria-label={r.openTip}
+            {open ? (
+              <button type="button" onClick={() => openThing(open)} title={tip} aria-label={tip}
                 className="row-interactive -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-start gap-2 rounded-control px-1 py-1.5 text-left transition-colors duration-100">
                 {inner}
               </button>

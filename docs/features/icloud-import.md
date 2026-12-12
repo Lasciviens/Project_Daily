@@ -436,6 +436,8 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
   row it is one pill: Apple, the dot, the calendar's name and "· Shared". It is on the Day plan's rows (task rows, an
   accepted repeat's day, a span's later day), Upcoming, Work's card and list, and the item screen. Which item is which event comes only from the marks (`itemRules.importMarkOf`: the slot, the task, then
   the repeat), never from a row the browser can write.
+  The calendar's colour dot stays beside a row's own dots (owner, 11.12.2026, asked whether to drop the second
+  calendar-colour dot on iPhone-event rows: "No, multiple dots are better to see how busy i am").
 - **The item screen** (`itemScreenRules.phoneScreen`): the Calendar row is the named mark (no area choice, no Google
   list). A read-only calendar's event (review fix, 08.12.2026 — owner-critic #3/#8): its iPhone fields — title, Location,
   Time, Alerts, Show As, URL, Notes — are disabled fieldsets, there is no ✨ and no Delete, and the heading's second line

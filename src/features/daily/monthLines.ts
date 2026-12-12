@@ -30,7 +30,7 @@ export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; emoji: 
   tasks:    { label: 'Tasks',    emoji: '📋', tip: 'Tasks — the ones with a time: open, done, missed and cancelled on each day', tint: 1 },
   training: { label: 'Training', emoji: '🏋️', tip: 'Training — workouts done, and sessions planned, still open, missed or skipped', tint: 2 },
   plans:    { label: 'Plans',    emoji: '🗓️', tip: 'Plans — the day\'s slots', tint: 6 },
-  media:    { label: 'Media',    emoji: '🎬', tip: 'Media — films and episodes watched', tint: 4 },
+  media:    { label: 'Media',    emoji: '🎬📺', tip: 'Media — films (🎬) and episodes (📺) watched', tint: 4 },
   money:    { label: 'Money',    emoji: '💸', tip: 'Money — spent in Shop (purchases and costs, less refunds)', tint: 5 },
 }
 
@@ -38,16 +38,16 @@ export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; emoji: 
 export const FILM_EMOJI = '🎬'
 export const EPISODE_EMOJI = '📺'
 
-/** One day's line for one kind: its emoji, the short text under the date, and every name in words (the day's
- *  button reads it aloud and shows it on hover — no emoji there). A name stays on one line, cut where the day ends
- *  (the owner's choice "First name + count": "One line: "📺 Severance S2E11 +2". The month stays compact, and every
- *  title is in the side list."); only the Tasks counts (`wraps`) wrap once rather than lose a count (owner-critic,
- *  25.11.2026: "1 done · 2 missed · 1 cancelled" at 1469). */
-export interface MonthLine { emoji: string; text: string; said: string; wraps?: boolean }
+/** One day's line for one kind: its emoji, its name and the part after the name (`tail`: the state word, ✓, S2E11,
+ *  "+N" — never cut: a missed task must never read as open), the whole text, and every name in words (the day's
+ *  button reads it aloud and shows it on hover — no emoji there). `wraps`: the Tasks counts, which wrap once rather
+ *  than lose a count (owner-critic, 25.11.2026: "1 done · 2 missed · 1 cancelled" at 1469). `counts`: the Tasks
+ *  line's counts form, for a day too narrow to name its one task with its word ("1 missed"). */
+export interface MonthLine { emoji: string; name: string; tail: string; text: string; said: string; wraps?: boolean; counts?: string }
 
 /** A line from its name and what follows it (its state, S2E11, "+N"). */
-const line = (emoji: string, name: string, tail: string, said: string, wraps = false): MonthLine =>
-  ({ emoji, text: tail ? `${name} ${tail}` : name, said, ...(wraps ? { wraps } : {}) })
+const line = (emoji: string, name: string, tail: string, said: string, extra: Pick<MonthLine, 'wraps' | 'counts'> = {}): MonthLine =>
+  ({ emoji, name, tail, text: tail ? `${name} ${tail}` : name, said, ...extra })
 
 /** A title with one leading emoji taken off (an episode plan starts "📺 ", planThis.ts): the line has its own. */
 export function stripLeadEmoji(title: string): string {
@@ -83,13 +83,13 @@ export function tasksLine(c: { open: number; done: number; missed?: number; canc
   if (!text) return null
   const total = c.open + c.done + (c.missed ?? 0) + (c.cancelled ?? 0)
   const emoji = MONTH_KIND.tasks.emoji
-  if (total === 1 && names.length === 1) return line(emoji, stripLeadEmoji(names[0].title), taskTail(names[0]), taskSaid(names[0]))
-  return line(emoji, text, '', names.length === total ? names.map(taskSaid).join(', ') : text, true)
+  if (total === 1 && names.length === 1) return line(emoji, stripLeadEmoji(names[0].title), taskTail(names[0]), taskSaid(names[0]), { counts: text })
+  return line(emoji, text, '', names.length === total ? names.map(taskSaid).join(', ') : text, { wraps: true })
 }
 
 /** One training session on a day, as Training's calendar has it (dayDataFor): a workout done that day; a plan no
  *  workout that day covered, with THE status (sessionState) and, when a workout on another day closed it, that day
- *  and the shift; or a Strava activity no plan covered. */
+ *  and the shift; or a Strava activity (one a plan names as done by it is that plan's). */
 export type TrainingThing =
   | { kind: 'workout'; title: string }
   | { kind: 'plan'; title: string; state: SessionState; elsewhere?: { date: string; shift: number } | null }
@@ -104,10 +104,10 @@ function trainingRank(t: TrainingThing): number {
   return { done: 1, now: 3, today: 3, pending: 4, missed: 5, upcoming: 6, skipped: 8 }[t.state]
 }
 
-/** "Lower A ✓", "Lower A", "Lower A · Still open", "Lower A · Missed", "Lower A · Skipped", "Lower A ✓ +2d" — the
+/** "Lower A ✓", "Morning Run ✓" (a Strava activity is done), "Lower A", "Lower A · Still open", "Lower A · Missed", "Lower A · Skipped", "Lower A ✓ +2d" — the
  *  state words are Training's own (SESSION_LABEL, shiftShort); missed is never a warning (training rule). */
 function trainingTail(t: TrainingThing): string {
-  if (t.kind !== 'plan') return t.kind === 'workout' ? '✓' : ''
+  if (t.kind !== 'plan') return '✓'
   if (t.elsewhere) return joined('✓', shiftShort(t.elsewhere.shift))
   if (t.state === 'done') return '✓'
   if (t.state === 'pending' || t.state === 'missed' || t.state === 'skipped') return `· ${SESSION_LABEL[t.state]}`
@@ -382,11 +382,29 @@ export function dayMarks(slots: readonly MonthSlotLine[]): { kind: MonthKind; em
   return slots.flatMap(s => (s.line ? [{ kind: s.kind, emoji: s.line.emoji }] : []))
 }
 
-/** How many rows a line takes in a day `charsPerLine` characters wide: one (a name is cut on its one line), or two
- *  for a counts line longer than that (it wraps once rather than lose a count — "1 done · 2 missed · 1 cancelled" at
- *  1469; owner-critic, 25.11.2026). */
-export function lineRows(line: Pick<MonthLine, 'text' | 'wraps'>, charsPerLine: number): 1 | 2 {
-  return line.wraps && [...line.text].length > charsPerLine ? 2 : 1
+/** The fewest characters of a name worth showing beside its tail on one line ("Stret…" + "· Missed"). */
+export const MIN_NAME_CHARS = 6
+
+const chars = (s: string) => [...s].length
+
+/**
+ * How a line sits in a day `charsPerLine` characters wide — its tail (state word, ✓, S2E11, "+N") is never cut:
+ * - `line`: the name and its tail on one row, the name cut where it must (at least MIN_NAME_CHARS of it left);
+ * - `counts`: the Tasks counts — the counts line itself, or the counts form of one task too long to name with its
+ *   word ("1 missed") — on one row, or two when longer (wrapping once rather than losing a count);
+ * - `wrap`: any other line with too little room: the name on one row, its tail whole on the next.
+ */
+export function lineFit(l: Pick<MonthLine, 'text' | 'tail' | 'wraps' | 'counts'>, charsPerLine: number): { form: 'line' | 'counts' | 'wrap'; text: string; rows: 1 | 2 } {
+  const rowsOf = (text: string): 1 | 2 => (chars(text) > charsPerLine ? 2 : 1)
+  if (l.wraps) return { form: 'counts', text: l.text, rows: rowsOf(l.text) }
+  if (!l.tail || chars(l.text) <= charsPerLine || charsPerLine - chars(l.tail) - 1 >= MIN_NAME_CHARS) return { form: 'line', text: l.text, rows: 1 }
+  if (l.counts) return { form: 'counts', text: l.counts, rows: rowsOf(l.counts) }
+  return { form: 'wrap', text: l.text, rows: 2 }
+}
+
+/** How many rows a line takes in a day `charsPerLine` characters wide (lineFit). */
+export function lineRows(l: Pick<MonthLine, 'text' | 'tail' | 'wraps' | 'counts'>, charsPerLine: number): 1 | 2 {
+  return lineFit(l, charsPerLine).rows
 }
 
 /** The rows a day's room keeps: the most any day of the month has once every shown kind answered — so the month fits

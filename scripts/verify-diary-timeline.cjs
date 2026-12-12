@@ -65,7 +65,7 @@ eq(rows.map(r => `${r.when}|${r.kind}|${r.title}|${r.detail ?? ''}`), [
   '|food|Dinner · Pizza|900 kcal',
   '19:00|planned|Groceries|',
   '20:00|game|Hades|',
-  '21:15|watched|Game of Thrones|S03E04',
+  '21:15|watched|Game of Thrones|S3E4',
   '22:05|reading|Dune|25 min',
 ], 'the day in time order: meals at their usual hour, Oslo clock times, nothing from another day, one row per thing')
 eq(rows.filter(r => r.title === 'Lower B').length, 1, 'a planned session that synced shows once, as Trained (not also Planned and Done)')
@@ -75,6 +75,10 @@ eq(rows.find(r => r.title === 'Stretch').detail, 'missed', "a repeat's day that 
 eq(rows.some(r => r.title === 'Anytime thing'), false, 'a plan with no time is not a moment of the day')
 eq(rows.some(r => r.kind === 'reading' && r.title === 'A book'), false, 'a book read under a minute is left out')
 eq(new Set(rows.map(r => r.key)).size, rows.length, 'every row has its own key')
+eq(rows.find(r => r.kind === 'watched').detail, 'S3E4', 'an episode reads as the owner writes it, S3E4 — the Month\'s code (owner, 11.12.2026: "S2E11 like this")')
+eq([rows.find(r => r.kind === 'watched').open, rows.find(r => r.kind === 'training').open], [{ kind: 'media', tmdbId: 1399, mediaType: 'tv' }, { kind: 'workout', id: 'w1' }],
+  'a watch opens its show or film by TMDB id and a workout its session — as the Month tab\'s picked day (same job, one component)')
+eq(rows.filter(r => r.open).length, 2, '…nothing else opens (money and Strava come with Phase 2)')
 
 // Food's own meal reading (foodGlance.mealsBySlot): exact values added, rounded once; its names; every food listed.
 const exact = v => ({ calories: v, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sugar_g: 0 })
