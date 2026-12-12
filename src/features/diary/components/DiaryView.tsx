@@ -8,6 +8,7 @@ import { readDiaryDraft, writeDiaryDraft } from '../diaryDrafts'
 import { diaryMark } from '../diaryTimeline'
 import { useDiaryDay } from '../hooks/useDiaryDay'
 import { HappenedList } from './HappenedList'
+import { DiaryChecksCard } from './DiaryChecksCard'
 
 // Personal → Diary (owner, 29.10.2026): the day in the owner's own words, and
 // what the app knows happened that day — slept, ate, trained, watched, read,
@@ -17,6 +18,9 @@ import { HappenedList } from './HappenedList'
 
 export function DiaryView({ day }: { day: string }) {
   const sections: Record<DiarySection, ReactNode> = {
+    // Check your day (owner, 11.12.2026: "if something is missing are seems faulty it should ask me questions with
+    // easy, short, quick answers or if wanted detailed ones."): nothing when nothing needs asking.
+    checks: <DiaryChecksCard day={day} />,
     entry: <DiaryEntryCard day={day} />,
     timeline: <DiaryTimelineCard day={day} />,
   }
