@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { MetaLine, TonePill } from '../../../shared/ui'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import {
@@ -32,7 +33,8 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
   const win = useRangeWindow(range)
   const isDay = win.isDay
   const sleep = useSleepWindow(win)
-  const [form, setForm] = useState<{ date: string; hours: number | null } | null>(null)
+  const [form, setForm] = useState<{ date: string; hours: number | null; suggested?: number | null } | null>(null)
+  useAddNightLink(isDay, anchor, setForm)
 
   const inWindow = sleep.nights.filter(n => n.date >= win.from && n.date <= win.to)
   const points = sleep.points.filter(p => { const k = sleepNightKey(p); return k >= win.from && k <= win.to })
@@ -123,7 +125,7 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
         <p className="text-meta text-fg-muted">The Watch's data for this night is replaced by your manual entry.</p>
       )}
 
-      {form && <ManualSleepForm key={form.date} initialDate={form.date} initialHours={form.hours} onClose={() => setForm(null)} />}
+      {form && <ManualSleepForm key={form.date} initialDate={form.date} initialHours={form.hours} suggestedHours={form.suggested} onClose={() => setForm(null)} />}
       {!form && (
         <button title={isDay && manual.has(anchor) ? 'Fix — correct this night by hand' : 'Add night — add a night by hand'} type="button" onClick={() => openForm(isDay ? anchor : todayStr())}
           className="btn-ghost btn-sm self-start px-2 text-meta">
@@ -158,4 +160,18 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
       <SleepRawRows points={points} />
     </SectionCard>
   )
+}
+
+/** `?addNight=7` (Diary → Check your day's "No sleep recorded?" answers; owner, 12.12.2026: "No, open the form"): the
+ *  day's "Add night" form opens once, started with that length — nothing is saved until Save. The link's mark leaves
+ *  the address at once, so a reload or Back never opens it again. Only whole hours 1–24 are taken. */
+function useAddNightLink(isDay: boolean, anchor: string, open: (f: { date: string; hours: null; suggested: number | null }) => void) {
+  const [params, setParams] = useSearchParams()
+  const raw = params.get('addNight')
+  useEffect(() => {
+    if (raw == null) return
+    const h = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN
+    if (isDay) open({ date: anchor, hours: null, suggested: h >= 1 && h <= 24 ? h : null })
+    setParams(p => { const n = new URLSearchParams(p); n.delete('addNight'); return n }, { replace: true })
+  }, [raw, isDay, anchor, open, setParams])
 }

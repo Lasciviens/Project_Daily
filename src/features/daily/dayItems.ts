@@ -134,7 +134,7 @@ function taskState(status: TaskStatus | null | undefined, closedReason?: string 
 
 /** A repeat's day: done / skipped / missed (its task — 156 closes a day that
  *  passed unticked as missed), else missed once the day is over. */
-function repeatState(task: Pick<RowTask, 'status' | 'closed_reason'> | null | undefined, date: string, today: string): RowState {
+export function repeatState(task: Pick<RowTask, 'status' | 'closed_reason'> | null | undefined, date: string, today: string): RowState {
   if (task?.status === 'done') return 'done'
   if (task?.status === 'cancelled') return task.closed_reason === 'missed' ? 'missed' : 'skipped'
   return date < today ? 'missed' : 'open'
