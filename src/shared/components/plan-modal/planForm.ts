@@ -10,9 +10,10 @@
 import type { TimeBlockCategory } from '../../../features/daily/types'
 import type { TaskPriority, TaskDomain } from '../../../features/todo/types'
 import type { GoogleTarget, ItemInput, ItemLink, RepeatEnd, RepeatInput } from '../../../features/items/itemTypes'
+import { jobReasonProblem } from '../../../features/items/jobDay'
 import {
   cleanDetails, cleanTime, defaultType, detailFields, detailsOf as detailsDef, readAmount, type DetailCurrency, type ItemDetails,
-  type MediaType, type WorkPlace,
+  type MediaType, type WorkWhere,
 } from '../../../features/items/categoryDetails'
 import type { QuickAddResult } from '../../../features/items/quickAdd'
 import { DOMAIN_LABEL } from '../../../features/todo/domainColors'
@@ -48,10 +49,12 @@ export interface DetailsForm {
   seats: string
   booking: string
   on: string
-  /** Work (222): where the day was worked (null = not said), and In / Out as typed (HH:MM; '' = none). */
-  where: WorkPlace | null
+  /** Work (222): where the day was worked (null = not said; On leave since 225), and In / Out as typed (HH:MM; '' = none). */
+  where: WorkWhere | null
   in: string
   out: string
+  /** On leave's reason as typed (225; '' = none) — kept only beside On leave. */
+  why: string
 }
 
 /** A title picked from TMDB's search that isn't in the library yet: added through the library's own add inside the
@@ -182,6 +185,7 @@ export function detailsForm(category: TimeBlockCategory, saved: ItemDetails | nu
     where: d?.where ?? null,
     in: d?.in ?? '',
     out: d?.out ?? '',
+    why: d?.why ?? '',
   }
 }
 
@@ -434,7 +438,7 @@ export function detailsOf(f: Pick<PlanForm, 'category' | 'details' | 'place'>): 
   const amount = readAmount(d.cost)
   return cleanDetails({
     type: d.type ?? undefined, with: d.with, seats: d.seats, booking: d.booking, on: d.on, cinema: f.place?.name,
-    where: d.where ?? undefined, in: cleanTime(d.in), out: cleanTime(d.out),
+    where: d.where ?? undefined, in: cleanTime(d.in), out: cleanTime(d.out), why: d.why,
     cost: 'amount' in amount && amount.amount != null ? { amount: amount.amount, currency: d.currency } : undefined,
   }, f.category) ?? { category: f.category }
 }
@@ -474,6 +478,9 @@ export function detailsProblem(f: Pick<PlanForm, 'category' | 'details'>): strin
     const typed = f.details[field].trim()
     if (fields.includes(field) && typed && !cleanTime(typed)) return `${word} is a time like 08:12`
   }
+  // On leave's reason (225): what the database takes, or why not.
+  const why = fields.includes('where') && f.details.where === 'leave' ? jobReasonProblem(f.details.why) : null
+  if (why) return `Why: ${why}`
   if (!fields.includes('cost')) return null
   const amount = readAmount(f.details.cost)
   return 'problem' in amount ? amount.problem : null

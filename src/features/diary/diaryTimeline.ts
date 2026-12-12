@@ -1,37 +1,141 @@
 // What happened on one day, for Personal → Diary (owner, 29.10.2026: "what
 // where with whom and when I have eaten, watched, played, trained, planned,
-// done tasks… Like a diary"). Pure: every row comes from a feature's own
-// data, read as that feature reads it — nothing here is stored or counted
-// again (scripts/verify-diary-timeline.cjs).
+// done tasks… Like a diary"; 11.12.2026: "Also add more auto things I have done
+// that day on diary. Like a auto diary about what i did how was my day my
+// health... when i woke up when i slept when i was at work(if)"). Pure: every
+// row comes from a feature's own data, read as that feature reads it — nothing
+// here is stored or counted again (scripts/verify-diary-timeline.cjs).
 
-import { mealsBySlot } from '../daily/foodGlance'
+import { litres, mealsBySlot } from '../daily/foodGlance'
 import { eatenTotals, splitTitleQty, type MacroAmounts } from '../recipes/foodIngredients'
 import { MEAL_USUAL_TIME, eatenTimeLabel } from '../recipes/components/foodLogUtils'
+import { EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, moneyByDay, moneyText } from '../daily/monthLines'
+import { moneyAmountWords, moneyName, type HappenedMoney } from '../daily/monthHappened'
+import { occursOn, type RepeatRule } from '../daily/recurrence'
+import { extractSleepSessions, formatSleepHours, manualNightKeys, sleepNightKey } from '../health/healthAggregate'
+import { nightEndingOn } from '../health/healthDateLabels'
+import { nightBounds } from '../health/healthTrendStats'
+import { isStrengthWorkout } from '../health/workoutKinds'
+import { isTrainingSessionRow } from '../training/workoutHealthMatch'
+import { workLogLine, workLogOf, WORK_WHERE_LABEL } from '../items/workLog'
+import { spanDay, spanText, type ItemRefs } from '../items/itemRules'
+import type { HealthMetric } from '../health/api/healthApi'
+import type { Amount } from '../shop/ownModel'
+import type { HappenedOpen } from './happenedOpen'
 
-export type DiaryKind = 'food' | 'training' | 'watched' | 'reading' | 'game' | 'task' | 'planned'
+export type DiaryKind =
+  | 'food' | 'training' | 'watched' | 'reading' | 'game' | 'task' | 'planned'
+  | 'sleep' | 'health' | 'weight' | 'workout' | 'supplement' | 'work' | 'money' | 'closed'
+
+/** Each kind's emoji and what it says (read aloud in its place) — the Month's emoji where the kind is the Month's
+ *  (monthLines.MONTH_KIND), so the one row list (HappenedList) marks a thing the same way on both. */
+export const DIARY_MARK: Record<DiaryKind, { emoji: string; label: string }> = {
+  food:       { emoji: '🍽️', label: 'Ate' },
+  training:   { emoji: MONTH_KIND.training.emoji, label: 'Trained' },
+  watched:    { emoji: EPISODE_EMOJI, label: 'Watched' },
+  reading:    { emoji: '📖', label: 'Read' },
+  game:       { emoji: '🎮', label: 'Played' },
+  task:       { emoji: '✅', label: 'Done' },
+  planned:    { emoji: MONTH_KIND.plans.emoji, label: 'Planned' },
+  sleep:      { emoji: '😴', label: 'Slept' },
+  health:     { emoji: '❤️', label: 'Health' },
+  weight:     { emoji: '⚖️', label: 'Weighed' },
+  workout:    { emoji: '🏃', label: 'Workout' },
+  supplement: { emoji: '💊', label: 'Supplements' },
+  work:       { emoji: '💼', label: 'Work' },
+  money:      { emoji: MONTH_KIND.money.emoji, label: 'Spent' },
+  closed:     { emoji: '✖️', label: 'Not done' },
+}
+
+/** A row's emoji and words: a film is 🎬, an episode 📺 (the Month's), a refund says so. */
+export function diaryMark(row: Pick<DiaryRow, 'kind' | 'key'>): { emoji: string; label: string } {
+  if (row.kind === 'watched' && row.key.startsWith('watched:movie')) return { emoji: FILM_EMOJI, label: 'Watched a film' }
+  if (row.kind === 'watched') return { emoji: EPISODE_EMOJI, label: 'Watched an episode' }
+  if (row.kind === 'money' && row.key.startsWith('money:g:')) return { emoji: DIARY_MARK.money.emoji, label: 'Refund' }
+  return DIARY_MARK[row.kind]
+}
 
 export interface DiaryRow {
   key:    string
   kind:   DiaryKind
-  /** "HH:MM"; a meal's is the time it was logged (181) — empty for a log from before that (it sits at its meal's usual hour). */
+  /** "HH:MM"; a meal's is the time it was logged (181) — empty for a log from before that (it sits at its meal's
+   *  usual hour), and for a thing of the whole day (health, money, supplements). */
   when:   string
   title:  string
-  /** Only what the icon doesn't already say: minutes, an episode, a plan's outcome. */
+  /** Only what the mark doesn't already say: minutes, an episode, a plan's outcome, "so far". */
   detail: string | null
+  /** Lines the title may take (a meal lists its foods, the health row its numbers): 2. */
+  lines?: 2
+  /** What tapping the row opens — a watch's film or show, a Hevy workout's session, a task, a slot, a Shop thing… —
+   *  as on the Month tab's picked day (HappenedList). */
+  open?:  HappenedOpen
+}
+
+/** The night filed under a day (the health rule: the night you woke up from), as the Diary says it. */
+export interface DiaryNight {
+  /** Hours asleep — the Health page's own total for that night (computeSleepSummary). */
+  total:  number
+  /** "23:40" / "07:10" from the Watch's sessions (nightBounds); null for a manual night or one without times. */
+  bed:    string | null
+  wake:   string | null
+  /** Entered by hand (a manual night replaces the Watch's, the sleep contract). */
+  manual: boolean
+}
+
+type TaskRow = {
+  id: string; title: string; completed_at: string | null; source_type?: string | null; hevy_workout_id?: string | null
+  schedule_block_id?: string | null; occurrence_date?: string | null; status?: string | null; closed_reason?: string | null
+  details?: unknown
 }
 
 export interface DiaryInput {
   /** yyyy-MM-dd */
   day: string
-  /** Eaten lines only (Food's diary, never a planned row). */
-  meals: readonly ({ id: string; source: 'plan' | 'log'; meal_slot: string; title: string; exact?: MacroAmounts; eaten_time?: string | null } & MacroAmounts)[]
+  /** yyyy-MM-dd; when it is `day`, the day's running numbers say "so far". */
+  today?: string
+  /** Eaten lines only (Food's diary, never a planned row). A taken dose's line (`logEntry.supplement_schedule_id`)
+   *  is the Supplements row's, not a meal's, once the doses have loaded. */
+  meals: readonly ({ id: string; source: 'plan' | 'log'; meal_slot: string; title: string; exact?: MacroAmounts; eaten_time?: string | null; logEntry?: { supplement_schedule_id?: string | null } | null } & MacroAmounts)[]
   workouts: readonly { id: string; title: string; start_time: string | null; minutes: number | null }[]
   watches: readonly { at: string; day: string; kind: 'movie' | 'episode'; title: string; season?: number; episode?: number; tmdbId: number }[]
   reading: readonly { book_id: string; started_at: string; duration_seconds: number }[]
   bookTitles: ReadonlyMap<string, string>
-  tasksDone: readonly { id: string; title: string; completed_at: string | null; source_type?: string | null; hevy_workout_id?: string | null }[]
-  planned: readonly { id: string; title: string; start_time: string | null; task_id?: string | null; task_status?: string | null; task_closed_reason?: string | null; task_workout_id?: string | null }[]
+  tasksDone: readonly TaskRow[]
+  planned: readonly {
+    id: string; title: string; start_time: string | null; task_id?: string | null; task_status?: string | null; task_closed_reason?: string | null
+    task_workout_id?: string | null; date?: string; end_date?: string | null; duration_minutes?: number; schedule_block_id?: string | null
+  }[]
   lastPlayed: { title: string; last_played_at: string } | null
+  /** iPhone events over several days that began before `day` and still cover it (useSpanBlocks): a row on each day,
+   *  "Day 2 of 5", as the Day plan shows them. */
+  spans?: DiaryInput['planned']
+  /** The day's tasks closed without being done (useDayTasks().cancelled): Missed, Skipped or Cancelled. */
+  tasksClosed?: readonly TaskRow[]
+  /** An iPhone calendar the owner unticked: its items are left out of the view, as the Day plan leaves them
+   *  (useHiddenImport, D8) — never a filter on a read. */
+  hidden?: (refs: ItemRefs) => boolean
+  /** The night filed under `day` (diaryNight); null: none recorded. */
+  sleep?: DiaryNight | null
+  /** The day's Health numbers (the Health page's Day view and Daily's Health card: the same window hooks). */
+  health?: { steps: number | null; activeKcal: number | null; restingHr: number | null; hrv: number | null } | null
+  /** The newest merged weight on or before `day` (useLatestBodyweight): a row only on the day it was weighed. */
+  weight?: { kg: number; date: string; sourceLabel: string } | null
+  /** Apple Health workouts that started that day; a Training session's Apple row is left out (the health rule). */
+  healthWorkouts?: readonly {
+    id: string; name: string; start_time: string | null; end_time: string | null; duration_seconds: number | null; kcal: number | null
+    hevy_workout_id?: string | null; source_app?: string | null
+  }[]
+  /** The day's supplement doses with their states (supplementDoses.dosesOn); null: not loaded (dose lines stay food). */
+  doses?: readonly { scheduleId: string; title: string; time: string; status: 'taken' | 'skipped' | 'due' | 'upcoming' | 'missed' }[] | null
+  /** The repeats (useScheduleBlocks): a Work one that occurs on `day` is the work row, with its day's task. */
+  repeats?: readonly ({ id: string; title: string; category: string; start_time: string | null } & RepeatRule)[]
+  /** The day's repeat-day tasks (useDayTasks().repeatDays): a work day's state and its log. */
+  repeatDays?: readonly TaskRow[]
+  /** Shop's money events of the day (moneyEvents, a sale left out by the rows), with their things' titles. */
+  money?: readonly (HappenedMoney & { day: string })[] | null
+  /** The day's water (ml) and the calorie goal, for the header only. */
+  waterMl?: number | null
+  kcalGoal?: number | null
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -49,7 +153,6 @@ const usualMinutes = (slot: string) => {
   const t = (MEAL_USUAL_TIME as Record<string, string | undefined>)[slot]
   return t ? clockMinutes(t) : 24 * 60
 }
-const code = (s?: number, e?: number) => (s != null && e != null ? `S${pad(s)}E${pad(e)}` : null)
 const MEDIA_TASK = new Set(['movie', 'tv_series', 'media'])
 
 /** A plan's outcome, read as Daily reads it (dayItems: a passed repeat day is Missed, never Skipped). */
@@ -59,23 +162,101 @@ function plannedState(p: DiaryInput['planned'][number]): string | null {
   return null
 }
 
+/** A closed task's word: Missed (a day that passed unticked, 156), Skipped (a repeat's day the owner skipped), else
+ *  Cancelled — as Daily reads them (dayItems.taskState / repeatState). */
+function closedWord(t: TaskRow): 'missed' | 'skipped' | 'cancelled' {
+  if (t.closed_reason === 'missed') return 'missed'
+  return t.schedule_block_id && t.occurrence_date ? 'skipped' : 'cancelled'
+}
+
+/** A repeat's day as Daily reads it (dayItems.repeatState): its task's state, else missed once the day is over. */
+function repeatDayState(task: TaskRow | null | undefined, day: string, today: string | undefined): 'done' | 'skipped' | 'missed' | 'open' {
+  if (task?.status === 'done') return 'done'
+  if (task?.status === 'cancelled') return task.closed_reason === 'missed' ? 'missed' : 'skipped'
+  return today && day < today ? 'missed' : 'open'
+}
+
+const isTrainingTask = (t: TaskRow) => t.source_type === 'training_session'
+const taskOpen = (t: TaskRow): HappenedOpen => (isTrainingTask(t) ? { kind: 'training-task', taskId: t.id } : { kind: 'task', id: t.id })
+const round = (n: number, d = 0) => { const p = 10 ** d; return Math.round(n * p) / p }
+const count = (n: number) => round(n).toLocaleString('en-GB')
+/** A no-break space: a count stays with its word when a two-line title wraps ("1 missed", "rest HR 54"). */
+const NB = '\u00a0'
+/** A day-long thing (health, money) sorts after every moment of the day. */
+const LAST = 24 * 60
+
+/** The night filed under `day` — the night you woke up from, never an older one (nightEndingOn) — with its bed and
+ *  wake times from the Watch's merged sessions (the Health page's nightBounds over the points of that night). */
+export function diaryNight(points: readonly HealthMetric[], nights: readonly { date: string; total: number }[], day: string): DiaryNight | null {
+  const night = nightEndingOn(nights, day)
+  if (!night) return null
+  const own = points.filter(p => sleepNightKey(p) === day)
+  const manual = manualNightKeys(own).has(day)
+  const b = manual ? null : nightBounds(extractSleepSessions(own, day))
+  const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+  return { total: night.total, bed: b ? clock(b.onsetMs) : null, wake: b ? clock(b.wakeMs) : null, manual }
+}
+
+/** The work day on `day`: a Work repeat that occurs then (recurrence.occursOn, the only test) and its day's task —
+ *  the task's state and its log (items/workLog). A skipped day is listed (its task is the work day's, never a
+ *  Skipped row) and shows nothing — unless it was skipped On leave (225): then it says so. A day skipped today or
+ *  ahead left the repeat (142's split): its task still makes it the repeat's day. */
+function workDays(input: DiaryInput) {
+  const out: { plan: NonNullable<DiaryInput['repeats']>[number]; task: TaskRow | null; state: ReturnType<typeof repeatDayState> }[] = []
+  for (const plan of input.repeats ?? []) {
+    if (plan.category !== 'work') continue
+    if (input.hidden?.({ scheduleBlockId: plan.id })) continue
+    const task = (input.repeatDays ?? []).find(t => t.schedule_block_id === plan.id && t.occurrence_date === input.day) ?? null
+    if (!task && !occursOn(plan, input.day)) continue
+    out.push({ plan, task, state: repeatDayState(task, input.day, input.today) })
+  }
+  return out
+}
+
+/** "Office", "Acme" — the place logged, else the repeat's own name ("Work" itself says nothing new). */
+function workName(title: string, log: ReturnType<typeof workLogOf>): string | null {
+  if (log?.where) return WORK_WHERE_LABEL[log.where]
+  const t = title.trim()
+  return t && t.toLowerCase() !== 'work' ? t : null
+}
+
+/** "08:12–16:05", "in 08:12" — the log's times without the place (the title has it). */
+const workTimes = (log: ReturnType<typeof workLogOf>) => (log ? workLogLine({ in: log.in, out: log.out }) || null : null)
+
 /**
  * The day's rows in time order (a meal at its usual hour); a row with no time
  * sorts last. One thing is one row: a done task with its slot that day shows
  * once, at the slot; a training session that synced shows once, as Trained;
  * a done episode or film task that already shows as Watched doesn't show
- * again as Done.
+ * again as Done; a taken dose shows in the Supplements row, not as food; a work
+ * day's task is the Work row; a Training session's Apple Health row is the
+ * session's.
  */
 export function buildDiary(input: DiaryInput): DiaryRow[] {
   const rows: { row: DiaryRow; sort: number }[] = []
   const push = (row: DiaryRow, sort: number) => rows.push({ row, sort })
+  const soFar = input.today === input.day
+  const hidden = (refs: ItemRefs) => !!input.hidden?.(refs)
+
+  // The night you woke up from: bed → wake, at the wake time (a manual night has no times and comes first).
+  if (input.sleep) {
+    const n = input.sleep
+    push({
+      key: 'sleep', kind: 'sleep', when: n.wake ?? '', detail: formatSleepHours(n.total),
+      title: n.manual ? 'Slept (entered by hand)' : n.bed && n.wake ? `Slept ${n.bed} → ${n.wake}` : 'Slept',
+      open: { kind: 'page', to: `/health?date=${input.day}&period=day&section=sleep` },
+    }, n.wake ? clockMinutes(n.wake) : -1)
+  }
+
+  // A taken dose's food line is the Supplements row's (each thing once) — while the doses are there to show it.
+  const meals = input.doses ? input.meals.filter(m => !m.logEntry?.supplement_schedule_id) : input.meals
 
   // Food's own grouping and eaten kcal (foodGlance.mealsBySlot), every food listed by name (no amounts). A meal sits
   // at the time it was logged (181 — owner, 31.10.2026: "log times … so I can see on my diary"): foods logged
   // within MEAL_GAP_MINUTES of each other are one sitting, one row at its first time (a breakfast tapped in over a
   // few minutes stays one row); a longer gap starts another (a 10:30 and a 16:05 snack). A log from before 181 has
   // no time and sits at its meal's usual hour.
-  for (const g of mealsBySlot(input.meals)) {
+  for (const g of mealsBySlot(meals)) {
     const sittings: { time: string; items: typeof g.items }[] = []
     const timed = g.items
       .map(m => ({ m, t: eatenTimeLabel(m.eaten_time) }))
@@ -93,9 +274,22 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     for (const s of sittings) {
       const kcal = sittings.length === 1 ? g.kcal : eatenTotals(s.items).calories
       push({
-        key: s.time ? `food:${g.slot}:${s.time}` : `food:${g.slot}`, kind: 'food', when: s.time,
+        key: s.time ? `food:${g.slot}:${s.time}` : `food:${g.slot}`, kind: 'food', when: s.time, lines: 2,
         title: `${g.name} · ${s.items.map(m => splitTitleQty(m.title).name).join(', ')}`, detail: kcal > 0 ? `${kcal} kcal` : null,
       }, s.time ? clockMinutes(s.time) : usualMinutes(g.slot))
+    }
+  }
+
+  // Supplements: one row for the day's doses (supplementDoses' states) — taken and skipped; missed on a past day only
+  // (dosesOn says so); a dose still to come today is the reminders' job, not the diary's.
+  if (input.doses) {
+    const doses = input.doses.filter(d => d.status === 'taken' || d.status === 'skipped' || d.status === 'missed')
+    if (doses.length) {
+      const n = (s: string) => doses.filter(d => d.status === s).length
+      const names = [...new Set(doses.map(d => d.title))]
+      // The counts go in the title (two lines), not the detail: beside a long detail the names would be cut to nothing.
+      const counts = (['taken', 'skipped', 'missed'] as const).filter(w => n(w)).map(w => `${n(w)}${NB}${w}`)
+      push({ key: 'supplements', kind: 'supplement', when: '', title: [names.join(', '), ...counts].join(' · '), detail: null, lines: 2 }, usualMinutes('supplement'))
     }
   }
 
@@ -104,7 +298,20 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     const t = w.start_time ? local(w.start_time) : null
     if (t && t.day !== input.day) continue
     shownWorkouts.add(w.id)
-    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: w.minutes ? `${w.minutes} min` : null }, t?.minutes ?? 24 * 60)
+    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: w.minutes ? `${w.minutes} min` : null, open: { kind: 'workout', id: w.id } }, t?.minutes ?? 24 * 60)
+  }
+
+  // Apple Health's own workouts (a walk, a ride): a Training session's Apple row is the session's (Trained above).
+  for (const w of input.healthWorkouts ?? []) {
+    if (isTrainingSessionRow(w, isStrengthWorkout)) continue
+    const t = w.start_time ? local(w.start_time) : null
+    if (!t || t.day !== input.day) continue
+    const minutes = w.duration_seconds ? Math.round(w.duration_seconds / 60) : null
+    push({
+      key: `workout:${w.id}`, kind: 'workout', when: t.hhmm, title: w.name || 'Workout',
+      detail: [minutes ? `${minutes} min` : '', w.kcal != null ? `${round(w.kcal)} kcal` : ''].filter(Boolean).join(' · ') || null,
+      open: { kind: 'health-workout', id: w.id },
+    }, t.minutes)
   }
 
   const watchedTitles: string[] = []
@@ -112,7 +319,9 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (w.day !== input.day) return
     const t = local(w.at)
     watchedTitles.push(w.title)
-    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '–', title: w.title, detail: w.kind === 'episode' ? code(w.season, w.episode) : null }, t?.minutes ?? 24 * 60)
+    // The episode as the owner writes it, "S2E11" (owner, 11.12.2026) — the Month's own code (monthLines.episodeCode).
+    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '–', title: w.title, detail: w.kind === 'episode' ? episodeCode(w.season, w.episode) : null,
+      ...(Number.isInteger(w.tmdbId) ? { open: { kind: 'media' as const, tmdbId: w.tmdbId, mediaType: w.kind === 'movie' ? 'movie' as const : 'tv' as const } } : {}) }, t?.minutes ?? 24 * 60)
   })
 
   // Reading: one row per book, from its first page turn that day, with the day's minutes.
@@ -130,7 +339,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
   for (const [id, b] of books) {
     const minutes = Math.round(b.seconds / 60)
     if (minutes < 1) continue
-    push({ key: `reading:${id}`, kind: 'reading', when: b.hhmm, title: input.bookTitles.get(id) ?? 'A book', detail: `${minutes} min` }, b.first)
+    push({ key: `reading:${id}`, kind: 'reading', when: b.hhmm, title: input.bookTitles.get(id) ?? 'A book', detail: `${minutes} min`, open: { kind: 'book', id } }, b.first)
   }
 
   if (input.lastPlayed) {
@@ -138,24 +347,123 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (t && t.day === input.day) push({ key: 'game:last', kind: 'game', when: t.hhmm, title: input.lastPlayed.title, detail: null }, t.minutes)
   }
 
+  // Work: the day of a Work repeat, at its In time (else the repeat's start), with the log's times (owner,
+  // 07.12.2026: "home or office, in and out times"). Its day's task is this row, never also Done or Missed.
+  const workTasks = new Set<string>()
+  for (const { plan, task, state } of workDays(input)) {
+    if (task) workTasks.add(task.id)
+    const log = workLogOf(task?.details)
+    if (state === 'skipped' && log?.where !== 'leave') continue
+    const name = workName(plan.title, log)
+    const at = log?.in ?? plan.start_time?.slice(0, 5) ?? ''
+    push({
+      key: `work:${plan.id}`, kind: 'work', when: at, title: name ? `Work · ${name}` : 'Work',
+      detail: state === 'missed' ? 'missed' : log?.where === 'leave' ? log.why ?? null : workTimes(log), open: { kind: 'repeat-day', id: plan.id, date: input.day },
+    }, at ? clockMinutes(at) : LAST)
+  }
+
+  // Slots with a time, and an iPhone event over several days on each of its days ("Day 2 of 5", as the Day plan).
   const slotted = new Set<string>()
-  for (const p of input.planned) {
-    if (!p.start_time) continue
+  for (const p of [...input.planned, ...(input.spans ?? [])]) {
+    const span = p.end_date && p.date ? spanDay({ date: p.date, end_date: p.end_date, start_time: p.start_time, duration_minutes: p.duration_minutes ?? 0 }, input.day) : null
+    if (!p.start_time && !span) continue
+    if (hidden({ taskId: p.task_id ?? null, blockId: p.id, scheduleBlockId: p.schedule_block_id ?? null })) {
+      if (p.task_id) slotted.add(p.task_id)
+      continue
+    }
     if (p.task_id) slotted.add(p.task_id)
     // A training slot whose session synced shows as its workout (Trained), once.
     if (p.task_workout_id && shownWorkouts.has(p.task_workout_id)) continue
-    const hhmm = p.start_time.slice(0, 5)
-    push({ key: `planned:${p.id}`, kind: p.task_status === 'done' ? 'task' : 'planned', when: hhmm, title: p.title, detail: p.task_status === 'done' ? null : plannedState(p) }, clockMinutes(hhmm))
+    // A later day of a span runs from midnight; an all-day one has no time.
+    const later = !!span && p.date !== input.day
+    const hhmm = !later && p.start_time ? p.start_time.slice(0, 5) : ''
+    const done = p.task_status === 'done'
+    push({
+      key: `planned:${p.id}`, kind: done ? 'task' : 'planned', when: hhmm, title: p.title,
+      detail: [span ? spanText(span) : '', done ? '' : plannedState(p) ?? ''].filter(Boolean).join(' · ') || null,
+      open: { kind: 'plan-block', blockId: p.id },
+    }, hhmm ? clockMinutes(hhmm) : -1)
   }
 
   for (const task of input.tasksDone) {
-    if (slotted.has(task.id)) continue
+    if (slotted.has(task.id) || workTasks.has(task.id)) continue
+    if (hidden({ taskId: task.id, scheduleBlockId: task.schedule_block_id ?? null })) continue
     if (task.source_type === 'training_session' && task.hevy_workout_id && shownWorkouts.has(task.hevy_workout_id)) continue
     if (task.source_type && MEDIA_TASK.has(task.source_type) && watchedTitles.some(w => task.title.includes(w))) continue
     const t = task.completed_at ? local(task.completed_at) : null
     if (t && t.day !== input.day) continue
-    push({ key: `task:${task.id}`, kind: 'task', when: t?.hhmm ?? '–', title: task.title, detail: null }, t?.minutes ?? 24 * 60)
+    push({ key: `task:${task.id}`, kind: 'task', when: t?.hhmm ?? '–', title: task.title, detail: null, open: taskOpen(task) }, t?.minutes ?? 24 * 60)
   }
 
-  return rows.sort((a, b) => a.sort - b.sort).map(r => r.row)
+  // Missed, skipped and cancelled: a missed day's time is the database's close, not the owner's — it has none here.
+  for (const task of input.tasksClosed ?? []) {
+    if (slotted.has(task.id) || workTasks.has(task.id)) continue
+    if (hidden({ taskId: task.id, scheduleBlockId: task.schedule_block_id ?? null })) continue
+    const word = closedWord(task)
+    const t = word !== 'missed' && task.completed_at ? local(task.completed_at) : null
+    if (t && t.day !== input.day) continue
+    push({ key: `closed:${task.id}`, kind: 'closed', when: t?.hhmm ?? '', title: task.title, detail: word, open: taskOpen(task) }, t?.minutes ?? LAST)
+  }
+
+  // The day's Health numbers, as the Health card shows them; today's are "so far".
+  const h = input.health
+  if (h) {
+    const parts = [
+      h.steps != null ? `${count(h.steps)}${NB}steps` : '',
+      h.activeKcal != null ? `${count(h.activeKcal)}${NB}active${NB}kcal` : '',
+      h.restingHr != null ? `rest${NB}HR${NB}${round(h.restingHr)}` : '',
+      h.hrv != null ? `HRV${NB}${round(h.hrv)}${NB}ms` : '',
+    ].filter(Boolean)
+    if (parts.length) {
+      push({ key: 'health', kind: 'health', when: '', title: parts.join(' · '), lines: 2, detail: soFar ? 'so far' : null,
+        open: { kind: 'page', to: `/health?date=${input.day}&period=day` } }, LAST)
+    }
+  }
+
+  // A weigh-in day: the one merged series' value (scale first), with where it came from.
+  if (input.weight && input.weight.date === input.day) {
+    push({ key: 'weight', kind: 'weight', when: '', title: `Weighed ${round(input.weight.kg, 1)} kg`, detail: input.weight.sourceLabel,
+      open: { kind: 'page', to: `/health?date=${input.day}&period=day&section=body` } }, LAST)
+  }
+
+  // Money: each purchase, cost and refund the Month's money line counts (Shop's moneyEvents; a sale is not spending).
+  for (const e of input.money ?? []) {
+    if (e.day !== input.day || e.kind === 'sold') continue
+    push({ key: `money:${e.key}`, kind: 'money', when: '', title: moneyName(e), detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id } }, LAST + 1)
+  }
+
+  return rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.sort - b.sort || a.i - b.i).map(r => r.row)
+}
+
+/**
+ * The line above the rows: the day in a few of its features' own numbers, each only when it exists —
+ * "Slept 7h 12m · 9,840 steps · Work 08:12–16:05 · 1933 of 2200 kcal · 2.10 L water · 2 workouts · Spent 3 290 NOK".
+ * Nothing is worked out here: the night's total, Health's steps, the work log, Food's eaten kcal (eatenTotals, the
+ * same as Food · Today) and the goal, the water tracker's litres, the workout rows, Shop's day sum (moneyByDay).
+ * Today's steps and kcal say "so far". `rows`: buildDiary's rows of the same input. The parts, each kept whole on
+ * screen (the line wraps between them, never inside one).
+ */
+export function diarySummary(input: DiaryInput, rows: readonly DiaryRow[]): string[] {
+  const soFar = input.today === input.day ? ' so far' : ''
+  const parts: string[] = []
+  if (input.sleep) parts.push(`Slept ${formatSleepHours(input.sleep.total)}`)
+  if (input.health?.steps != null) parts.push(`${count(input.health.steps)} steps${soFar}`)
+  for (const { task, state } of workDays(input)) {
+    if (state === 'missed' || state === 'skipped') continue
+    const log = workLogOf(task?.details)
+    const times = workTimes(log)
+    // "Work 08:12–16:05"; a day still going says what is logged ("Work · in 08:12").
+    parts.push(log?.in && log.out ? `Work ${times}` : times ? `Work · ${times}` : log?.where ? `Work · ${WORK_WHERE_LABEL[log.where]}` : 'Work')
+  }
+  if (input.meals.length) {
+    const eaten = eatenTotals(input.meals).calories
+    parts.push(`${eaten}${input.kcalGoal ? ` of ${input.kcalGoal}` : ''} kcal${soFar}`)
+  }
+  if (input.waterMl) parts.push(`${litres(input.waterMl)} L water`)
+  const workouts = rows.filter(r => r.kind === 'training' || r.kind === 'workout').length
+  if (workouts) parts.push(`${workouts} ${workouts === 1 ? 'workout' : 'workouts'}`)
+  const spent: Amount | undefined = input.money ? moneyByDay(input.money.filter(e => e.day === input.day)).get(input.day) : undefined
+  const spentText = moneyText(spent)
+  if (spentText) parts.push(`Spent ${spentText}`)
+  return parts
 }

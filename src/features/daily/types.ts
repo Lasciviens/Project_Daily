@@ -54,6 +54,8 @@ export interface ScheduleBlock extends ItemCalendarColumns {
   repeat_until?: string | null
   /** End Repeat "after N times" (193): 1–999; null = no count. */
   repeat_count?: number | null
+  /** My job (225): the one Work repeat whose day asks Home / Office / On leave when ticked. Missing before 225. */
+  is_job?: boolean
   /** Retired with Google Calendar (148 → 208): always null. */
   google_calendar_from?: string | null
   /** One item (155; missing before it): false = a time with no length —

@@ -153,20 +153,24 @@ export function useMoveItemToDay() {
   })
 }
 
+/** One day of a repeat, sent: the RPC, then Apple Calendar and Google Tasks follow. The one send of useRepeatDay —
+ *  the job day's answer (useJobDay) uses it for the tick or skip it makes with the Where. */
+export async function sendRepeatDay(v: Pick<RepeatDayInput, 'scheduleBlockId' | 'date' | 'action'>): Promise<RepeatDayAnswer> {
+  const answer = await repeatDay(v.scheduleBlockId, v.date, v.action, todayStr())
+  // The day's change in Apple Calendar (its EXDATE, its own event) was queued by the triggers: sent shortly.
+  drainICloudSoon()
+  // A day on Google Tasks (the iPhone widget) follows now, not at the next sync.
+  if (answer.changed && answer.taskId) syncGoogleTasksSoon({ taskId: answer.taskId })
+  return answer
+}
+
 /**
  * One day of ANY repeating item: done / skip (each says its result with
  * Undo: "Done for 15.10.2026 · Undo") and undo. The day becomes an item of
  * its own the first time (142); a double tap changes nothing.
  */
 export function useRepeatDay() {
-  const run = async (v: RepeatDayInput): Promise<RepeatDayAnswer> => {
-    const answer = await repeatDay(v.scheduleBlockId, v.date, v.action, todayStr())
-    // The day's change in Apple Calendar (its EXDATE, its own event) was queued by the triggers: sent shortly.
-    drainICloudSoon()
-    // A day on Google Tasks (the iPhone widget) follows now, not at the next sync.
-    if (answer.changed && answer.taskId) syncGoogleTasksSoon({ taskId: answer.taskId })
-    return answer
-  }
+  const run = sendRepeatDay
   const undo = useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
     action: 'repeat_day_undo',
     mutationFn: run,

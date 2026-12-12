@@ -11,10 +11,12 @@ import { TasksPanel } from '../components/TasksPanel'
 import { DailyHeroArt } from '../components/DailyHeroArt'
 import { CalendarDays } from 'lucide-react'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
+import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { upcomingTimed } from '../monthLines'
+import { useMonthKinds } from '../hooks/useMonthKinds'
+import type { MonthKind } from '../monthKinds'
 import { ItemImportMark } from '../../calendar/imports/ImportMark'
 import { spanText } from '../../items/itemRules'
 import { formatLocalDate, mondayOfStr } from '../../../shared/utils/dateUtils'
@@ -23,7 +25,6 @@ import { usePrefetchWeek } from '../../home/hooks/usePrefetchWeek'
 import { DAY_BOARD, MONTH_BOARD, glanceInColumn, monthRoomKey, type DaySection, type PickerSection } from '../dailyBoards'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
-import { DiaryView } from '../../diary/components/DiaryView'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 
@@ -40,7 +41,12 @@ type Mode = 'day' | 'month' | 'tasks' | 'diary'
 // Shop's and the year review's rules), so it loads on its own, read ahead once the page
 // has settled (the view always opens on Today) — Daily's first download stays in budget.
 const MonthWidget = lazyPart('daily-month', () => import('../components/MonthWidget').then(m => m.MonthWidget))
-const LATER_PARTS = [MonthWidget]
+// The picked day's What happened reads the month's lines too, so it loads with them, apart from the first download.
+const MonthDayHappened = lazyPart('daily-month-day', () => import('../components/MonthDayHappened').then(m => m.MonthDayHappened))
+// The Diary reads every feature's day (health, supplements, Shop's money, the work log …), so it loads on its own
+// too, read ahead with the month.
+const DiaryView = lazyPart('daily-diary', () => import('../../diary/components/DiaryView').then(m => m.DiaryView))
+const LATER_PARTS = [MonthWidget, MonthDayHappened, DiaryView]
 /** The switcher's cell: Today lights only on today's day view; another day lights none. */
 type Period = 'today' | 'month' | 'tasks' | 'diary' | 'other'
 
@@ -137,7 +143,7 @@ export function DailyPage() {
       {mode === 'day' && <DaySection date={viewDate} onDayClick={handleDayClick} onOpenTasks={() => setMode('tasks')} />}
       {mode === 'month' && <MonthSection onDayClick={handleDayClick} selectedDate={viewDate} />}
       {mode === 'tasks' && <TasksPanel />}
-      {mode === 'diary' && <DiaryView day={formatLocalDate(viewDate)} />}
+      {mode === 'diary' && <Suspense fallback={<SkeletonTab />}><DiaryView day={formatLocalDate(viewDate)} /></Suspense>}
       </div>
     </PageContainer>
   )
@@ -192,6 +198,8 @@ function DayHero({ date, onDayClick }: { date: Date; onDayClick: (d: Date) => vo
 function MonthSection({ onDayClick, selectedDate }: { onDayClick: (d: Date) => void; selectedDate: Date }) {
   const [picked, setPicked] = useState<Date | null>(!isToday(selectedDate) ? selectedDate : null)
   const focus = picked ?? new Date()
+  // The kinds shown are the calendar's checkboxes; the picked day's What happened follows them.
+  const { hidden, toggle } = useMonthKinds()
 
   // Until its code is in (only before the idle read-ahead): a card of the calendar's own height — the one it took
   // last time on this device (KeepRoom in MonthWidget), else about a month's with three lines a day.
@@ -199,11 +207,11 @@ function MonthSection({ onDayClick, selectedDate }: { onDayClick: (d: Date) => v
   const monthRoom = rememberedLayout(monthRoomKey(phone))
   const picker = (
     <Suspense fallback={<Card aria-busy="true" style={{ minHeight: `${typeof monthRoom === 'number' && monthRoom > 0 ? monthRoom : phone ? 24 : 40}rem` }} />}>
-      <MonthWidget big onDayClick={setPicked} highlightDate={picked ?? undefined} />
+      <MonthWidget big hidden={hidden} onToggle={toggle} onDayClick={setPicked} highlightDate={picked ?? undefined} />
     </Suspense>
   )
   const pickedOrUpcoming = picked
-    ? <PickedDay date={picked} onOpenDay={() => onDayClick(picked)} onShowUpcoming={() => setPicked(null)} />
+    ? <PickedDay date={picked} hidden={hidden} onOpenDay={() => onDayClick(picked)} onShowUpcoming={() => setPicked(null)} />
     : <UpcomingActivities onPick={setPicked} />
 
   const sections: Record<PickerSection, ReactNode> = {
@@ -216,7 +224,7 @@ function MonthSection({ onDayClick, selectedDate }: { onDayClick: (d: Date) => v
     ),
     picker,
     pickedOrUpcoming,
-    picked: <PickedDay date={focus} onOpenDay={() => onDayClick(focus)} />,
+    picked: <PickedDay date={focus} hidden={hidden} onOpenDay={() => onDayClick(focus)} />,
     upcoming: <UpcomingActivities onPick={setPicked} />,
   }
   return <PageBoard sections={sections} layout={MONTH_BOARD} />
@@ -235,9 +243,10 @@ function DayCardHeader({ title, children }: { title: string; children?: ReactNod
   )
 }
 
-// The picked day's schedule in one card (its top lines up with the cards beside it).
-// With two actions in a 24rem pane the long date would be cut, so it shortens.
-function PickedDay({ date, onOpenDay, onShowUpcoming }: { date: Date; onOpenDay: () => void; onShowUpcoming?: () => void }) {
+// The picked day's schedule in one card (its top lines up with the cards beside it), then what else the day's cell
+// shows — watched, spent, trained without a plan (MonthDayHappened). With two actions in a 24rem pane the long date
+// would be cut, so it shortens.
+function PickedDay({ date, hidden, onOpenDay, onShowUpcoming }: { date: Date; hidden: readonly MonthKind[]; onOpenDay: () => void; onShowUpcoming?: () => void }) {
   return (
     <Card padded={false} className="min-w-0 overflow-hidden">
       <DayCardHeader title={formatWeekdayDate(date, onShowUpcoming ? 'short' : 'long')}>
@@ -245,6 +254,7 @@ function PickedDay({ date, onOpenDay, onShowUpcoming }: { date: Date; onOpenDay:
         {onShowUpcoming && <Button variant="ghost" size="sm" onClick={onShowUpcoming}>Upcoming</Button>}
       </DayCardHeader>
       <DayAgenda date={date} bare />
+      <Suspense fallback={null}><MonthDayHappened date={date} hidden={hidden} /></Suspense>
     </Card>
   )
 }

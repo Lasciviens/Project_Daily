@@ -134,7 +134,7 @@ function taskState(status: TaskStatus | null | undefined, closedReason?: string 
 
 /** A repeat's day: done / skipped / missed (its task — 156 closes a day that
  *  passed unticked as missed), else missed once the day is over. */
-function repeatState(task: Pick<RowTask, 'status' | 'closed_reason'> | null | undefined, date: string, today: string): RowState {
+export function repeatState(task: Pick<RowTask, 'status' | 'closed_reason'> | null | undefined, date: string, today: string): RowState {
   if (task?.status === 'done') return 'done'
   if (task?.status === 'cancelled') return task.closed_reason === 'missed' ? 'missed' : 'skipped'
   return date < today ? 'missed' : 'open'
@@ -341,8 +341,13 @@ export function dayRowCounts(taskCounts: { open: number; done: number }, repeats
  *  repeat days that are tasks already (repeatDayKeys — 156 makes each day's
  *  task on its day): they count as tasks, never twice. */
 export function repeatDaysOn(templates: readonly RecurringBlockLike[], day: string, asTasks?: ReadonlySet<string>): number {
+  return repeatDayTitlesOn(templates, day, asTasks).length
+}
+
+/** The titles of those repeat days (repeatDaysOn's own list) — what Personal → Month's Tasks line names. */
+export function repeatDayTitlesOn(templates: readonly RecurringBlockLike[], day: string, asTasks?: ReadonlySet<string>): string[] {
   return projectRecurringBlocksForDay(day, templates)
-    .filter(p => !p.spillover && !asTasks?.has(repeatDayKey(p.canonicalId, day))).length
+    .filter(p => !p.spillover && !asTasks?.has(repeatDayKey(p.canonicalId, day))).map(p => p.title)
 }
 
 /**

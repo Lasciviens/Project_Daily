@@ -298,6 +298,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 224: Check your day's answers (allow-listed codes and
+      # answers, a strict subject, the owner's note, one row per day, check
+      # and subject, audited with Activity's Undo, row level security, the
+      # owner lock, nothing for anon; the lists equal diaryCheckTypes.ts's).
+      - name: Diary checks database scenarios
+        run: node scripts/verify-db-diary-checks.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 171: iCloud credentials — a token table only the service
       # role reads and writes (no browser access), with the owner lock.
       - name: iCloud credentials database scenarios
@@ -637,6 +646,14 @@ jobs:
       # runs twice.
       - name: Work log database scenarios
         run: node scripts/verify-db-worklog.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 225 (the job day's question on tick): My job — one Work repeat per account for every writer
+      # (app_set_job, a direct write, a category change, an insert), On leave and its reason in the details check (only
+      # beside leave, its bounds), a skipped day holding them, and a trip logging the job's day (never another Work
+      # repeat's or a dated Work item; with no job, 222's rule — 222's own scenarios run first). 225 runs twice.
+      - name: Job day database scenarios
+        run: node scripts/verify-db-job-day.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
       # Migration 223 (push devices and two dose-notice fixes): one subscription per install (an endpoint the browser

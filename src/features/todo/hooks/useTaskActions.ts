@@ -3,6 +3,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
 import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
+import { useJobDayQuestion } from '../../items/useJobDayQuestion'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
@@ -55,6 +56,7 @@ export function useTaskActions() {
   const remove = useDeleteTask()
   const session = useTrainingPlanActions()
   const repeatDay = useRepeatDay()
+  const askJob = useJobDayQuestion()
   const moveItem = useMoveItemToDay()
   const doneOn = useSetDoneOn()
   // An iPhone event (220): a read-only calendar's can't be moved or deleted here (IT021); an invited one's move and
@@ -72,6 +74,8 @@ export function useTaskActions() {
       return quietly(done ? session.markDone(plan) : session.reopen(plan))
     }
     const day = repeatDayOf(task)
+    // The job's day with no Where yet asks Home / Office / On leave first (225); its answer does the tick.
+    if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id })) return Promise.resolve()
     if (day) return quietly(repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo', title: task.title }))
     return quietly(toggle.mutateAsync({ id: task.id, isDone: done }))
   }

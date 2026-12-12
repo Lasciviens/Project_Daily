@@ -1,28 +1,26 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BookOpen, CalendarClock, CircleCheck, Clapperboard, Dumbbell, Gamepad2, History, NotebookPen, UtensilsCrossed } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard, Skeleton, Truncate } from '../../../shared/ui'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { History, NotebookPen } from 'lucide-react'
+import { Button, Card, CardHeader, PageBoard, Skeleton } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { DIARY_BOARD, type DiarySection } from '../../daily/dailyBoards'
-import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
-import { useTimeBlocks } from '../../daily/hooks/useSchedule'
-import { useDayTasks } from '../../todo/hooks/useTodos'
-import { useHevyWorkoutsRange } from '../../training/hooks/useHevyWorkouts'
-import { getWorkoutDuration } from '../../training/components/calendar/calendarModel'
-import { useWatchingGlance } from '../../media/hooks/useYearReview'
-import { useLibrary, useReadingEvents } from '../../books/hooks/useLibrary'
-import { useLastPlayed } from '../../games/hooks/useGames'
 import { useDiaryEntry, useSaveDiaryEntry } from '../hooks/useDiary'
 import { readDiaryDraft, writeDiaryDraft } from '../diaryDrafts'
-import { buildDiary, type DiaryKind } from '../diaryTimeline'
+import { diaryMark } from '../diaryTimeline'
+import { useDiaryDay } from '../hooks/useDiaryDay'
+import { HappenedList } from './HappenedList'
+import { DiaryChecksCard } from './DiaryChecksCard'
 
 // Personal → Diary (owner, 29.10.2026): the day in the owner's own words, and
-// what the app knows happened that day — eaten, trained, watched, read,
-// played, done, planned. The words are the only thing stored (diary_entries,
+// what the app knows happened that day — slept, ate, trained, watched, read,
+// played, worked, spent, done, planned (owner, 12.12.2026: "more things that you can
+// pull from the rest of the app"). The words are the only thing stored (diary_entries,
 // 170); the rest is read from each feature, so it never disagrees with them.
 
 export function DiaryView({ day }: { day: string }) {
   const sections: Record<DiarySection, ReactNode> = {
+    // Check your day (owner, 11.12.2026: "if something is missing are seems faulty it should ask me questions with
+    // easy, short, quick answers or if wanted detailed ones."): nothing when nothing needs asking.
+    checks: <DiaryChecksCard day={day} />,
     entry: <DiaryEntryCard day={day} />,
     timeline: <DiaryTimelineCard day={day} />,
   }
@@ -98,54 +96,8 @@ function DiaryEntryCard({ day }: { day: string }) {
   )
 }
 
-const ICON: Record<DiaryKind, ReactNode> = {
-  food: <UtensilsCrossed />,
-  training: <Dumbbell />,
-  watched: <Clapperboard />,
-  reading: <BookOpen />,
-  game: <Gamepad2 />,
-  task: <CircleCheck />,
-  planned: <CalendarClock />,
-}
-
-const LABEL: Record<DiaryKind, string> = {
-  food: 'Ate', training: 'Trained', watched: 'Watched', reading: 'Read', game: 'Played', task: 'Done', planned: 'Planned',
-}
-
 function DiaryTimelineCard({ day }: { day: string }) {
-  const daysAgo = Math.round((Date.parse(`${todayStr()}T12:00:00`) - Date.parse(`${day}T12:00:00`)) / 86_400_000)
-  const nut = useDayNutrition(day)
-  const workouts = useHevyWorkoutsRange(day, day)
-  const watching = useWatchingGlance(day)
-  // The reading window the Personal card and Books → Stats already share.
-  const reading = useReadingEvents(daysAgo < 120 ? 120 : 400)
-  const library = useLibrary()
-  const tasks = useDayTasks(day)
-  const blocks = useTimeBlocks(day)
-  const lastPlayed = useLastPlayed(day)
-
-  const rows = useMemo(() => buildDiary({
-    day,
-    meals: (nut.data?.meals ?? []).filter(m => m.source === 'log'),
-    workouts: (workouts.data ?? []).map(w => ({ id: w.id, title: w.title, start_time: w.start_time, minutes: getWorkoutDuration(w) })),
-    watches: watching.last30,
-    reading: reading.data ?? [],
-    bookTitles: new Map((library.data ?? []).map(b => [b.id, b.title])),
-    tasksDone: tasks.done,
-    planned: blocks.data ?? [],
-    lastPlayed: lastPlayed.data ?? null,
-  }), [day, nut.data, workouts.data, watching.last30, reading.data, library.data, tasks.done, blocks.data, lastPlayed.data])
-
-  // Every source counts: none pops in later, and one that fails is named, never read as "nothing".
-  const sources = [
-    { name: 'Food', loading: nut.isLoading, failed: nut.isError },
-    { name: 'Training', loading: workouts.isLoading, failed: workouts.isError },
-    { name: 'Watching', loading: watching.loading, failed: watching.failed },
-    { name: 'Reading', loading: reading.isLoading || library.isLoading, failed: reading.isError || library.isError },
-    { name: 'Tasks', loading: tasks.isLoading, failed: tasks.isError },
-    { name: 'Plans', loading: blocks.isLoading, failed: blocks.isError },
-    { name: 'Games', loading: lastPlayed.isLoading, failed: lastPlayed.isError },
-  ]
+  const { rows, summary, sources } = useDiaryDay(day)
   const loading = sources.some(x => x.loading)
   const failed = sources.filter(x => x.failed).map(x => x.name)
 
@@ -156,19 +108,19 @@ function DiaryTimelineCard({ day }: { day: string }) {
         <div className="flex flex-col gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-6 w-full" />)}</div>
       ) : (
         <>
+          {/* The app's own numbers, never cut: a few short parts that wrap between them, never inside one. */}
+          {summary.length > 0 && (
+            <p className="mb-1 text-meta tabular-nums text-fg-2">
+              {summary.map((part, i) => <Fragment key={part}>{i > 0 && ' · '}<span className="whitespace-nowrap">{part}</span></Fragment>)}
+            </p>
+          )}
           {rows.length === 0 ? (
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
-            <ol className="flex flex-col divide-y divide-line">
-              {rows.map(r => (
-                <li key={r.key} className="flex min-w-0 items-start gap-2 py-1.5">
-                  <span className="w-[2.6rem] shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.when}</span>
-                  <span aria-label={LABEL[r.kind]} className="shrink-0 pt-0.5 text-fg-muted [&_svg]:h-4 [&_svg]:w-4">{ICON[r.kind]}</span>
-                  <Truncate lines={r.kind === 'food' ? 2 : 1} className="min-w-0 flex-1 text-body text-fg">{r.title}</Truncate>
-                  {r.detail && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.detail}</span>}
-                </li>
-              ))}
-            </ol>
+            <HappenedList rows={rows.map(r => {
+              const mark = diaryMark(r)
+              return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open }
+            })} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
         </>

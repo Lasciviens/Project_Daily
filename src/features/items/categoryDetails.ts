@@ -14,6 +14,10 @@
 // Work (migration 222; owner, 07.12.2026: "home or office, in and out times"): a work day's log — Where (Home / Office),
 // In and Out (HH:MM). A day's log, so never on a repeat's rule: a repeat's day keeps it on the day's task. A trip to or
 // from the saved Work place fills it (items/workLog.ts, app_work_trip).
+//
+// On leave (migration 225; owner, 12.12.2026: "3d option is on leave (when choosed ask why -optional)" … "And lastly
+// mark it skipped"): the job day's third answer — Where `leave` and, if typed, its reason `why` (only beside leave).
+// The day is skipped through useRepeatDay's skip; these fields only say why (items/jobDay.ts).
 import type { TimeBlockCategory } from '../daily/types'
 import type { ItemLinkKind } from './itemTypes'
 
@@ -26,11 +30,14 @@ export type DetailCurrency = typeof DETAIL_CURRENCIES[number]
 /** Where a work day was worked (222). */
 export const WORK_PLACES = ['home', 'office'] as const
 export type WorkPlace = typeof WORK_PLACES[number]
+/** What Where may hold (225): a place, or On leave (the job day skipped). */
+export const WORK_WHERE = [...WORK_PLACES, 'leave'] as const
+export type WorkWhere = typeof WORK_WHERE[number]
 /** A time of day as the work log keeps it (222's task_details_hhmm_ok): HH:MM, 24 h. */
 export const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 
-/** 215's bounds: a name, how many names, seats / booking / cinema, On, the largest cost. */
-export const DETAIL_LIMITS = { name: 40, names: 10, text: 60, on: 30, amount: 1_000_000 } as const
+/** 215's bounds: a name, how many names, seats / booking / cinema, On, the largest cost; 225's On leave reason. */
+export const DETAIL_LIMITS = { name: 40, names: 10, text: 60, on: 30, amount: 1_000_000, why: 100 } as const
 
 /** What tasks.details holds (215): the category's add-on fields — and, for an item with no slot or repeat, its
  *  category and a cinema trip's cinema. */
@@ -44,10 +51,12 @@ export interface ItemDetails {
   on?: string
   /** A cinema trip's cinema, by name — kept here only for an item with no slot (one with a slot has its place). */
   cinema?: string
-  /** Work (222): where the day was worked, and when the owner came in and left (HH:MM). */
-  where?: WorkPlace
+  /** Work (222): where the day was worked (or On leave, 225), and when the owner came in and left (HH:MM). */
+  where?: WorkWhere
   in?: string
   out?: string
+  /** On leave's reason (225), as typed: only beside `where: 'leave'`. */
+  why?: string
 }
 
 /** A field the Details section draws. `thing` is the link (a movie or show, a game); `cinema` names the Location row. */
@@ -91,8 +100,8 @@ export const CATEGORY_DETAILS: Partial<Record<TimeBlockCategory, CategoryDetails
 const STORED: Partial<Record<DetailField, StoredKey>> = {
   with: 'with', cost: 'cost', seats: 'seats', booking: 'booking', on: 'on', cinema: 'cinema', where: 'where', in: 'in', out: 'out',
 }
-/** Work's keys (222): never beside Media's or Games'. */
-const WORK_KEYS = ['where', 'in', 'out'] as const
+/** Work's keys (222, and 225's reason): never beside Media's or Games'. */
+const WORK_KEYS = ['where', 'in', 'out', 'why'] as const
 
 export function detailsOf(category: TimeBlockCategory): CategoryDetailsDef | null {
   return CATEGORY_DETAILS[category] ?? null
@@ -186,10 +195,12 @@ export function cleanDetails(raw: unknown, category?: TimeBlockCategory | null):
     if (!key) continue
     if (key === 'with') { const v = cleanNames(r.with); if (v) out.with = v }
     else if (key === 'cost') { const v = cleanCost(r.cost); if (v) out.cost = v }
-    else if (key === 'where') { if (WORK_PLACES.includes(r.where as WorkPlace)) out.where = r.where as WorkPlace }
+    else if (key === 'where') { if (WORK_WHERE.includes(r.where as WorkWhere)) out.where = r.where as WorkWhere }
     else if (key === 'in' || key === 'out') { const v = typeof r[key] === 'string' && HHMM.test(r[key] as string) ? r[key] as string : undefined; if (v) out[key] = v }
     else { const k = key as 'seats' | 'booking' | 'on' | 'cinema'; const v = cleanText(r[k], k === 'on' ? DETAIL_LIMITS.on : DETAIL_LIMITS.text); if (v) out[k] = v }
   }
+  // On leave's reason (225): only beside leave — never a field of its own on the screen's list.
+  if (out.where === 'leave') { const v = cleanText(r.why, DETAIL_LIMITS.why); if (v) out.why = v }
   return out
 }
 
