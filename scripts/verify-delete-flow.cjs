@@ -227,6 +227,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   // here until it goes through the flow or is counted with its reason.
   const ALLOWED_RAW_DELETES = {
     'src/features/ai/chat/chatApi.ts': [1, 'the Undo of a task or food line Ask AI just added after the owner\'s Confirm (removeCreatedRow): the undo itself, nothing to ask'],
+    'src/features/diary/api/diaryChecksApi.ts': [1, 'Undo of a Check your day answer (224): "Noted · Undo" takes the answer just stored back — the undo itself, nothing to ask'],
     'src/features/health/api/sleepConfirmApi.ts': [1, 'Undo of "It\'s complete" (164): takes the confirmation back from the toast\'s Undo — the undo itself, nothing to ask'],
     'src/shared/utils/logError.ts': [1, 'trims old error logs'],
     'src/shared/utils/deletedRows.ts': [1, 'the shared delete itself (fallback before migration 144)'],
