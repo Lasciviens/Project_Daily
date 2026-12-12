@@ -3920,7 +3920,7 @@ export const IMPORT_GONE = 'Gone from the iPhone'
 /** D11: a change of an event with invitees waits for the owner's Send. */
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
 /** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
-export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Subscriptions'
+export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Calendar'
 export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then pick it again'
 export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a password sign-in in the last 10 minutes: confirm your password in the card, then send them again'
 /** A calendar's category (220's check) and the one an area calendar keeps (D4). */

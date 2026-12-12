@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Apple, CalendarSearch, Check, KeyRound, RefreshCw, Repeat, Trash2, Unplug, Users, X } from 'lucide-react'
-import { Button, ToneDot, TonePill, Truncate } from '../../../shared/ui'
+import { Button, MetaLine, ToneDot, TonePill, Truncate } from '../../../shared/ui'
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate, formatDateTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { ConnectionCard } from '../../developer/components/ConnectionCard'
-import { ImportCalendarsCard } from '../imports/ImportCalendarsCard'
+import { useImportList } from '../imports/useImport'
 import { FreshSignInNote } from './FreshSignInNote'
 import type { ICloudChanges, ICloudCheck, ICloudRead, ICloudReadRow, ICloudStatus } from './icloudApi'
 import { useConnectICloud, useDisconnectICloud, useICloudChanges, useICloudStatus, useReadICloud, useRemoveICloudTest, useRunICloudCheck, useSignedInFreshly } from './useICloud'
@@ -206,6 +207,21 @@ function ReadBackLine({ readBack }: { readBack: ICloudStatus['readBack'] }) {
   )
 }
 
+/** Where the iPhone calendars are picked: their list moved to Settings → Calendar (11.12.2026, the lead's proposal "Move it
+ *  to Calendar (Recommended)", which the owner chose); this card keeps connect, disconnect and status. The count only
+ *  when the list was already read in this visit: the list reads the iCloud home, so never a read just for this line. */
+function IphoneCalendarsLine() {
+  const list = useImportList({ enabled: false }).data
+  const picked = list?.calendars.filter(c => c.picked).length
+  return (
+    <MetaLine className="mt-1 text-meta text-fg-muted" items={[
+      'iPhone calendars',
+      list && `${picked} of ${list.max} in`,
+      <Link key="to" to="/settings?tab=calendar" className="font-semibold text-accent-600" title="Settings → Calendar: pick the iPhone calendars that come into the app">Settings → Calendar</Link>,
+    ]} />
+  )
+}
+
 export function ICloudCard() {
   const status = useICloudStatus()
   const disconnect = useDisconnectICloud()
@@ -260,7 +276,7 @@ export function ICloudCard() {
 
   return (
     <ConnectionCard service="icloud" kind="user" icon={<Apple />} name="Apple Calendar (iCloud)" account={s?.appleId}
-      description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick below. The app's own calendars are set in Settings → Calendar; the check and the read test what iCloud keeps and what the app can see."
+      description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick. The check and the read test what iCloud keeps and what the app can see."
       status={status.isLoading || status.isError ? 'unknown' : connected ? 'connected' : 'disconnected'}
       details={[
         s?.connectedAt ? `Since ${formatDateTime(s.connectedAt)}` : null,
@@ -298,7 +314,7 @@ export function ICloudCard() {
             </p>
           )}
           <ReadBackLine readBack={s?.readBack} />
-          <ImportCalendarsCard />
+          <IphoneCalendarsLine />
           {changes.data && <ChangesResult result={changes.data} />}
           {read.data && <ReadResult result={read.data} />}
           {result && <CheckResult result={result} />}
