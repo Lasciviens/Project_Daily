@@ -65,6 +65,8 @@ eq(list.calendars[1].skipped, { 'too-big': 2 }, 'only known skip reasons with a 
 eq(list.calendars[1].heldRemovals, null, 'no held removals: null')
 eq(list.series.map(s => s.id), [S], 'series of an unknown calendar or state are dropped')
 eq([list.held.out, list.max], [3, 10], 'held deletes counted; max never above 10')
+eq([list.runProblem, R.parseImportList({ calendars: [], series: [], runProblem: ' Last read failed 12.12.2026 01:20 —\u202e why ' }).runProblem],
+  [null, 'Last read failed 12.12.2026 01:20 — why'], 'runProblem: null when absent; cleaned text when there')
 eq(R.parseImportList({ calendars: 'x', series: [] }), null, 'not the shape: null (the card says it couldn\'t read)')
 eq(R.parseCalendarAnswer({ calendar: cal({ picked: true }) }).picked, true, 'importPick\'s { calendar }')
 eq(R.parseCalendarAnswer({ calendars: [] }), null, '…anything else: null')
@@ -177,6 +179,8 @@ ok(/const email = data\.session\?\.user\.email/.test(confirmFn) && /supabase\.au
   && /throw new Error\(error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
   'the confirm is a Supabase password sign-in with the account\'s own email; Supabase\'s answer is the error; the password is never kept, logged or put in a URL')
 ok(/<FreshSignInNote className="mt-2" what=/.test(read('src/features/calendar/icloud/InviteTestCard.tsx')), 'the invite test asks with the same FreshSignInNote')
+ok(/\{list\.runProblem && <p role="alert" className="mb-1 text-meta text-danger">\{list\.runProblem\}<\/p>\}/.test(card),
+  'a whole import run that failed shows once above the list (never silent; owner, 12.12.2026)')
 const fnSrc = read('supabase/functions/icloud-calendar/index.ts')
 ok(!/SIGN_IN_TEXT = '[^'\n]*sign out/i.test(fnSrc), 'the server\'s fresh sign-in refusals never send the owner to sign out')
 ok(/title=\{tick\.tip\}/.test(card), 'the tick\'s tooltip comes from tickState (D8 said there)')

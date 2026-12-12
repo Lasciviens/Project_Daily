@@ -203,6 +203,13 @@ Read-in runs inside the existing drain lease. In `drainAccount` the order is:
   - call `notify_icloud_import_changed(user, 'calendar_gone', calendarId, null)`.
 - Events with `refresh = true` (after Don't send, or Keep) are read again with multiget every run until an `upsert` or `plan` clears the flag.
 - The "Lasci · …" area calendars (D4) are read by this same path. Objects with a `lasci-` UID are skipped, and the read-back keeps handling them.
+- **A whole run that fails** before any calendar is read (the home's listing, the picked calendars' read, a fault in
+  the app's code) is never silent (owner, 12.12.2026: "the apple calendar is not syncing"): before, it went only into
+  the drain's answer, which the timer reduces to counts and the browser ignores. Now every picked calendar's
+  `last_error` gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM — why" on Oslo's clock, the reason the
+  app's own text (`importProblemText`: never an address) — and `importList` answers it once as `runProblem` (not as each
+  calendar's `problem`); the card shows it as one line above the list. The next run that gets as far as the calendars
+  clears it (`IMPORT_RUN_FAILED`). An existing column: no migration (`verify-icloud-import-function`).
 
 ## §3 Repeating events
 

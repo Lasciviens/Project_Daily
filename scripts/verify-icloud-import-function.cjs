@@ -92,6 +92,7 @@ class ICloud {
     const u = new URL(url)
     if (u.hostname !== 'p01-caldav.icloud.com') return { status: 404, body: '' }
     if (method === 'PROPFIND' && url === HOME) {
+      if (this.failHome) return { status: 500, body: '<error>at https://p01-caldav.icloud.com/x.ics</error>' }
       const rs = [this.ok(new URL(HOME).pathname, '<resourcetype><collection/></resourcetype>')]
       for (const c of this.cals.values()) {
         rs.push(this.ok(new URL(c.url).pathname, `<displayname>${esc(c.name)}</displayname><A:calendar-color xmlns:A="http://apple.com/ns/ical/">${c.color}</A:calendar-color>`
@@ -744,6 +745,23 @@ async function main() {
   await call({ action: 'drain', look: true })
   eq([Date.now() - t0 < 2_000, (calRow('Home').skipped['too-big'] ?? 0) - skippedBefore], [true, 1],
     '23,000 BEGIN:VEVENT lines (322 KB): skipped as too big and counted, the run is not held up')
+
+  console.log('\n== A whole import run that fails is shown, then cleared (owner, 12.12.2026: "the apple calendar is not syncing") ==')
+  const homeErrorBefore = calRow('Home').last_error
+  CLOUD.failHome = true
+  r = await call({ action: 'drain', look: true })
+  CLOUD.failHome = false
+  const runText = calRow('Home').last_error
+  eq([r.status, /^Last read failed 07\.12\.2026 \d\d:\d\d — iCloud answered 500 when asked for the calendars$/.test(runText ?? ''),
+    rows(STORE, 'icloud_import_calendars').filter(c => c.picked).every(c => c.last_error === runText), NO_ADDRESS(runText)],
+  [200, true, true, true], 'the home listing failing on the timer\'s or the app\'s run: every picked calendar keeps "Last read failed DD.MM.YYYY HH:MM — why" (the app\'s own text, no address)')
+  r = await call({ action: 'importList' })
+  eq([r.status, r.body.runProblem === runText, r.body.calendars.filter(c => c.picked).every(c => c.problem === null)], [200, true, true],
+    'importList says it once (runProblem), not as each calendar\'s own problem')
+  r = await call({ action: 'drain', look: true })
+  const after = await call({ action: 'importList' })
+  eq([r.status, calRow('Home').last_error === homeErrorBefore || calRow('Home').last_error === null, after.body.runProblem], [200, true, null],
+    'the next run that gets as far as the calendars clears it')
 
   console.log('\n== The timer ==')
   r = await cron()

@@ -286,6 +286,7 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
                 what={needFresh.kind === 'pick' ? 'bringing a calendar in' : needFresh.kind === 'delete' ? 'deleting held items' : 'sending held deletes'}
                 onConfirmed={() => { const { retry } = needFresh; setNeedFresh(null); retry() }} />
             )}
+            {list.runProblem && <p role="alert" className="mb-1 text-meta text-danger">{list.runProblem}</p>}
             <HeldRows list={list} busy={busy} onRelease={(id, n, name) => void release(id, n, name)}
               onKeep={calendarId => held.mutate({ calendarId, send: false })} />
             {list.calendars.length === 0 ? (

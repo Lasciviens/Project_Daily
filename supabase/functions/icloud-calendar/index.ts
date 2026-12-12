@@ -3917,6 +3917,18 @@ export const IMPORT_MAX_REMOVED = 20
 export const IMPORT_FIRST_MAX_OBJECTS = 2000
 /** A picked calendar not in the home's listing any more (§2). */
 export const IMPORT_GONE = 'Gone from the iPhone'
+/** A whole import run failed before any calendar was read (the home's listing, the picked calendars' read, an app
+ *  fault): kept on every picked calendar's `last_error` with this start, shown once on the card (`runProblem`), and
+ *  cleared by the next run that gets that far (owner, 12.12.2026: "the apple calendar is not syncing" — never silent). */
+export const IMPORT_RUN_FAILED = 'Last read failed'
+/** "Last read failed 12.12.2026 01:20 — <reason>" on Oslo's clock; the reason is the app's own text (importProblemText). */
+export function importRunFailedText(at: Date, why: string): string {
+  const { day, time } = osloClock(at)
+  const [y, m, d] = day.split('-')
+  return `${IMPORT_RUN_FAILED} ${d}.${m}.${y} ${time} — ${importProblemText(why)}`.slice(0, 500)
+}
+export const isImportRunFailed = (text: string | null | undefined): text is string =>
+  typeof text === 'string' && text.startsWith(`${IMPORT_RUN_FAILED} `)
 /** D11: a change of an event with invitees waits for the owner's Send. */
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
 /** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
@@ -5273,6 +5285,11 @@ async function importAccount(db: Db, c: Creds, userId: string, home: string | nu
       cals = cals.filter(x => present.has(x.href))
     }
   }
+  // This run got as far as the calendars: an earlier run's whole failure is over (a calendar's own problem stays).
+  if (cals.some(x => isImportRunFailed(x.last_error))) {
+    await db.from('icloud_import_calendars').update({ last_error: null }).eq('user_id', userId).eq('picked', true).like('last_error', `${IMPORT_RUN_FAILED} %`)
+    for (const x of cals) if (isImportRunFailed(x.last_error)) x.last_error = null
+  }
   // Each calendar's address, checked again at the moment of use: exactly the stored home plus one segment.
   const usable: ImportCalendarRow[] = []
   for (const cal of cals) {
@@ -5607,7 +5624,7 @@ async function importCalendarOut(db: Db, userId: string, r: ImportCalendarRow, a
   return {
     id: r.id, name: r.name, color: r.color, category: r.category, picked: r.picked, shared: r.shared, readOnly: r.read_only, sharedBy: r.shared_by,
     area: importAreaOf(r.href, areaCals), gone: listed ? !listed.has(r.href) : (!r.picked && r.last_error === IMPORT_GONE),
-    firstDone: !!r.sync_token, items: count ?? 0, lastReadAt: r.last_read_at, problem: r.last_error,
+    firstDone: !!r.sync_token, items: count ?? 0, lastReadAt: r.last_read_at, problem: isImportRunFailed(r.last_error) ? null : r.last_error,
     skipped: mergedSkips(r.skipped, undefined), heldRemovals: r.held_removals,
   }
 }
@@ -5651,7 +5668,9 @@ async function importListAction(db: Db, c: Creds, userId: string, home: string, 
     return { id: s.id, calendarId: s.calendar_id, summary: s.summary, state: s.state, words, unsupported: s.unsupported ?? null, rule: importRuleOut(s.rule) }
   })
   const { count } = await db.from('icloud_outbox').select('id', { count: 'exact', head: true }).eq('user_id', userId).not('held_at', 'is', null)
-  return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS }
+  // A whole run's failure is the same on every picked calendar: said once, above the list.
+  const runProblem = ((rows ?? []) as ImportCalendarRow[]).find(r => r.picked && isImportRunFailed(r.last_error))?.last_error ?? null
+  return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS, runProblem }
 }
 
 /** A stored rule as the answer carries it: exactly ImportRule's keys, each checked again (a value that isn't one: no rule). */
@@ -5790,7 +5809,11 @@ async function drainAccount(db: Db, userId: string, creds: Creds, areaCals: Reco
     } catch (e) {
       if (e instanceof ICloudError && (e.code === 'auth' || e.code === 'busy')) throw e
       if (!(e instanceof ICloudError)) console.error(`icloud-calendar import: app fault ${faultFrames(e)}`)
-      imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: importProblemText(stepFailureText(e)) }
+      const why = importProblemText(stepFailureText(e))
+      imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: why }
+      // Kept where the card shows it (the timer's and the app's runs answer no one); a failed write changes nothing else.
+      await db.from('icloud_import_calendars').update({ last_error: importRunFailedText(new Date(), why) })
+        .eq('user_id', userId).eq('picked', true).then(() => undefined, () => undefined)
     }
     const started = Date.now() // the send's own time budget starts after the read-back and the import
     // A monthly kind's RDATE list runs a year ahead: renewed when under 90 days are left.
