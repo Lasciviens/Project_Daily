@@ -648,6 +648,14 @@ jobs:
         run: node scripts/verify-db-worklog.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 225 (the job day's question on tick): My job — one Work repeat per account for every writer
+      # (app_set_job, a direct write, a category change, an insert), On leave and its reason in the details check (only
+      # beside leave, its bounds), a skipped day holding them, and a trip logging the job's day (never another Work
+      # repeat's or a dated Work item; with no job, 222's rule — 222's own scenarios run first). 225 runs twice.
+      - name: Job day database scenarios
+        run: node scripts/verify-db-job-day.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
       # Migration 223 (push devices and two dose-notice fixes): one subscription per install (an endpoint the browser
       # replaced, the older rows of the same login, pre-223 rows of the same kind of device, never a removed one), push
       # only to mobile devices (an iPad asking for the desktop site, every Android device), the browser's table rights

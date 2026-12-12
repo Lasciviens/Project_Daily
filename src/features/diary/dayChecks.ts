@@ -61,6 +61,8 @@ export interface WorkRepeat extends RepeatRule {
   category: string
   start_time: string | null
   end_time: string | null
+  /** My job (225): when one repeat is marked, only it is the work day asked about. */
+  is_job?: boolean
 }
 
 /** A repeat's day's task, when it is one (156), as `repeatDayTaskQuery` reads it. */
@@ -158,9 +160,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** A uuid as the database's `subject` check wants it (lower case), else ''. */
 const subjectId = (id: string) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : '')
 
-/** The work repeats that occur on `day` (`occursOn`, the one test). The card reads each one's day task. */
+/** The work repeats that occur on `day` (`occursOn`, the one test): the job alone when one is marked (225 — owner,
+ *  12.12.2026: "So just this one spesfic task should be like this not other work tasks"), else every Work repeat. The
+ *  card reads each one's day task. */
 export function workRepeatsOn<R extends WorkRepeat>(repeats: readonly R[], day: string): R[] {
-  return repeats.filter(r => r.category === 'work' && occursOn(r, day))
+  const work = repeats.filter(r => r.category === 'work')
+  const job = work.find(r => r.is_job === true)
+  return (job ? [job] : work).filter(r => occursOn(r, day))
 }
 
 /** A work day of today may be asked about only once its planned end + 30 min has passed (a repeat with no time, or
@@ -216,7 +222,8 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
         add({ code: 'work_where', subject, work, question: `Work day (${repeat.title}): where?` })
         continue
       }
-      if (log?.in && log?.out) continue
+      // On leave (225) is answered: no times to ask.
+      if (log?.where === 'leave' || (log?.in && log?.out)) continue
       const start = hhmm(repeat.start_time), end = hhmm(repeat.end_time)
       const planned = start && end && start < end ? { in: log?.in ?? start, out: log?.out ?? end } : null
       const missing = !log?.in && !log?.out ? 'in and out' : !log?.in ? 'in' : 'out'

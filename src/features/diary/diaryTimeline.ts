@@ -17,7 +17,7 @@ import { nightEndingOn } from '../health/healthDateLabels'
 import { nightBounds } from '../health/healthTrendStats'
 import { isStrengthWorkout } from '../health/workoutKinds'
 import { isTrainingSessionRow } from '../training/workoutHealthMatch'
-import { workLogLine, workLogOf, WORK_PLACE_LABEL } from '../items/workLog'
+import { workLogLine, workLogOf, WORK_WHERE_LABEL } from '../items/workLog'
 import { spanDay, spanText, type ItemRefs } from '../items/itemRules'
 import type { HealthMetric } from '../health/api/healthApi'
 import type { Amount } from '../shop/ownModel'
@@ -199,13 +199,15 @@ export function diaryNight(points: readonly HealthMetric[], nights: readonly { d
 
 /** The work day on `day`: a Work repeat that occurs then (recurrence.occursOn, the only test) and its day's task —
  *  the task's state and its log (items/workLog). A skipped day is listed (its task is the work day's, never a
- *  Skipped row) and shows nothing. */
+ *  Skipped row) and shows nothing — unless it was skipped On leave (225): then it says so. A day skipped today or
+ *  ahead left the repeat (142's split): its task still makes it the repeat's day. */
 function workDays(input: DiaryInput) {
   const out: { plan: NonNullable<DiaryInput['repeats']>[number]; task: TaskRow | null; state: ReturnType<typeof repeatDayState> }[] = []
   for (const plan of input.repeats ?? []) {
-    if (plan.category !== 'work' || !occursOn(plan, input.day)) continue
+    if (plan.category !== 'work') continue
     if (input.hidden?.({ scheduleBlockId: plan.id })) continue
     const task = (input.repeatDays ?? []).find(t => t.schedule_block_id === plan.id && t.occurrence_date === input.day) ?? null
+    if (!task && !occursOn(plan, input.day)) continue
     out.push({ plan, task, state: repeatDayState(task, input.day, input.today) })
   }
   return out
@@ -213,7 +215,7 @@ function workDays(input: DiaryInput) {
 
 /** "Office", "Acme" — the place logged, else the repeat's own name ("Work" itself says nothing new). */
 function workName(title: string, log: ReturnType<typeof workLogOf>): string | null {
-  if (log?.where) return WORK_PLACE_LABEL[log.where]
+  if (log?.where) return WORK_WHERE_LABEL[log.where]
   const t = title.trim()
   return t && t.toLowerCase() !== 'work' ? t : null
 }
@@ -350,13 +352,13 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
   const workTasks = new Set<string>()
   for (const { plan, task, state } of workDays(input)) {
     if (task) workTasks.add(task.id)
-    if (state === 'skipped') continue
     const log = workLogOf(task?.details)
+    if (state === 'skipped' && log?.where !== 'leave') continue
     const name = workName(plan.title, log)
     const at = log?.in ?? plan.start_time?.slice(0, 5) ?? ''
     push({
       key: `work:${plan.id}`, kind: 'work', when: at, title: name ? `Work · ${name}` : 'Work',
-      detail: state === 'missed' ? 'missed' : workTimes(log), open: { kind: 'repeat-day', id: plan.id, date: input.day },
+      detail: state === 'missed' ? 'missed' : log?.where === 'leave' ? log.why ?? null : workTimes(log), open: { kind: 'repeat-day', id: plan.id, date: input.day },
     }, at ? clockMinutes(at) : LAST)
   }
 
@@ -451,7 +453,7 @@ export function diarySummary(input: DiaryInput, rows: readonly DiaryRow[]): stri
     const log = workLogOf(task?.details)
     const times = workTimes(log)
     // "Work 08:12–16:05"; a day still going says what is logged ("Work · in 08:12").
-    parts.push(log?.in && log.out ? `Work ${times}` : times ? `Work · ${times}` : log?.where ? `Work · ${WORK_PLACE_LABEL[log.where]}` : 'Work')
+    parts.push(log?.in && log.out ? `Work ${times}` : times ? `Work · ${times}` : log?.where ? `Work · ${WORK_WHERE_LABEL[log.where]}` : 'Work')
   }
   if (input.meals.length) {
     const eaten = eatenTotals(input.meals).calories

@@ -7,7 +7,6 @@ import { useEntityModal } from '../../../shared/modals'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useConfirmSleepNight } from '../../health/hooks/useSleepConfirmations'
-import { useRepeatDay } from '../../items/useItems'
 import { useSetWorkDayLog } from '../../items/useWorkLog'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
 import { useSkipDose, useTakeDoses } from '../../supplements/hooks/useSupplements'
@@ -167,14 +166,13 @@ function useCheckActions(day: string, today: string) {
   const answerQ = useAnswerDiaryCheck()
   const confirm = useConfirmSleepNight()
   const workLog = useSetWorkDayLog()
-  const repeatDay = useRepeatDay()
   const training = useTrainingPlanActions()
   const take = useTakeDoses()
   const skipDose = useSkipDose()
   const sleepPage = (hours?: number) => navigate(`/health?date=${day}&period=day&section=sleep${hours ? `&addNight=${hours}` : ''}`)
   return {
-    day, today, navigate, modal, sleepPage, confirm, workLog, repeatDay, training, take, skipDose,
-    busy: answerQ.isPending || confirm.isPending || workLog.isPending || repeatDay.isPending || training.busy || take.isPending || skipDose.isPending,
+    day, today, navigate, modal, sleepPage, confirm, workLog, training, take, skipDose,
+    busy: answerQ.isPending || confirm.isPending || workLog.isPending || training.busy || take.isPending || skipDose.isPending,
     /** A stored answer ("Fine", "Not tracked", "Not sure", a note): part C's hook says it with Undo. */
     answer: (c: { code: DiaryCheckCode; subject: string }, answer: DiaryCheckAnswer, note: string | null = null, done?: () => void) =>
       answerQ.mutate({ day, checkCode: c.code, subject: c.subject, answer, note }, { onSuccess: () => done?.() }),
@@ -220,7 +218,8 @@ function answersFor(c: DayCheck<Dose>, a: Actions): { chips: Chip[]; more: Omit<
           chips: [
             { label: 'Office', tip: 'Office — worked at the office that day', run: () => a.workLog.mutate({ scheduleBlockId: repeat.id, date: a.day, log: { where: 'office' } }) },
             { label: 'Home', tip: 'Home — worked from home that day', run: () => a.workLog.mutate({ scheduleBlockId: repeat.id, date: a.day, log: { where: 'home' } }) },
-            { label: 'Day off', tip: 'Day off — skip this work day', run: () => a.repeatDay.mutate({ scheduleBlockId: repeat.id, date: a.day, action: 'skip' }) },
+            // The job day's On leave (225): the same question, opened on its reason — Skip day skips the day with it.
+            { label: 'On leave', tip: 'On leave — skip this work day (say why if you like)', run: () => a.modal.open({ kind: 'job-day', scheduleBlockId: repeat.id, date: a.day, title: repeat.title, leave: true }) },
           ],
           more,
         }

@@ -153,7 +153,7 @@ const caseOf = code => {
   const next = card.slice(i + 6).search(/\n {4}case '|\n {2}\}\n\}/)
   return i < 0 ? '' : card.slice(i, i + 6 + next)
 }
-for (const hook of ['useAnswerDiaryCheck', 'useConfirmSleepNight', 'useSetWorkDayLog', 'useRepeatDay', 'useTrainingPlanActions', 'useTakeDoses', 'useSkipDose', 'useEntityModal']) {
+for (const hook of ['useAnswerDiaryCheck', 'useConfirmSleepNight', 'useSetWorkDayLog', 'useTrainingPlanActions', 'useTakeDoses', 'useSkipDose', 'useEntityModal']) {
   ok(new RegExp(`\\b${hook}\\(\\)`).test(card), `the card calls ${hook}()`)
 }
 ok(!/useAddManualSleep|addManualSleep/.test(card), 'no sleep length is saved from the card (owner, 12.12.2026: "No, open the form")')
@@ -161,7 +161,7 @@ ok(/sleepPage\(h\)/.test(caseOf('sleep_missing')) && /addNight=/.test(card), '6 
 ok(/'not_tracked'/.test(caseOf('sleep_missing')), 'C1 Not tracked stores not_tracked')
 ok(/confirm\.mutate/.test(caseOf('sleep_cut')), 'C2 It\'s complete → useConfirmSleepNight')
 ok(/'fine'/.test(caseOf('sleep_odd')), 'C3 Right stores fine')
-ok(/workLog\.mutate[\s\S]*'office'[\s\S]*'home'[\s\S]*repeatDay\.mutate\([^)]*action: 'skip'/.test(caseOf('work_times')), 'C4a Office / Home → the work log, Day off → useRepeatDay skip')
+ok(/workLog\.mutate[\s\S]*'office'[\s\S]*'home'[\s\S]*label: 'On leave'[^\n]*modal\.open\(\{ kind: 'job-day'[^\n]*leave: true/.test(caseOf('work_times')), 'C4a Office / Home → the work log, On leave → the job day\'s question on its reason (skip + optional why, 225)')
 ok(/training\.markDone[\s\S]*training\.openSkip[\s\S]*training\.openMove/.test(caseOf('training_open')), 'C5 Did it / Skipped / Moved → the session\'s own actions')
 ok(/take\.mutate[\s\S]*skipDose\.mutate/.test(caseOf('dose_open')), 'C6 Taken / Skipped → the dose\'s own actions')
 ok(/kind: 'food-log'/.test(caseOf('food_none')) && /'not_tracked'/.test(caseOf('food_none')), 'C7 Log food → Food\'s sheet, Not tracked stores not_tracked')

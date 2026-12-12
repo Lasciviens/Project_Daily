@@ -146,7 +146,7 @@ const modal = src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')
 const entity = src('src/shared/components/plan-modal/PlanEntityModals.tsx')
 const det = src('src/shared/components/plan-modal/DetailsSection.tsx')
 check('the item screen draws Work\'s fields in the one Details section (Where a segmented control, In / Out times)',
-  /fields\.includes\('where'\)/.test(det) && /<SegmentedControl<WorkPlace>/.test(det) && /<TimeRow label="In"/.test(det) && /<TimeRow label="Out"/.test(det))
+  /fields\.includes\('where'\)/.test(det) && /<SegmentedControl<WorkWhere>/.test(det) && /<TimeRow label="In"/.test(det) && /<TimeRow label="Out"/.test(det))
 check('a repeat\'s day opens with its own task\'s fields (Daily\'s row → schedule-block, a day\'s task → This day)',
   /dayTask=\{occurrenceDate \? day\.task : undefined\}/.test(entity) && /dayTask=\{task \?\? null\}/.test(entity))
 check('…and saves only them through app_repeat_day_details when nothing else changed',
