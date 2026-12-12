@@ -166,19 +166,27 @@ ok(/const freshNow = useFreshNow\(\)/.test(card) && /if \(await freshNow\(\)/.te
   && /onConfirmed=\{\(\) => \{ const \{ retry \} = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(card),
   'pick, Delete and Send ask the token at the tap; without a fresh sign-in the password is asked and the tap runs again')
 const freshNote = read('src/features/calendar/icloud/FreshSignInNote.tsx')
-ok(/useConfirmPassword\(\)/.test(freshNote) && /type="password" autoComplete="current-password"/.test(freshNote)
+ok(/useConfirmPassword\(\{ retried: !!onConfirmed \}\)/.test(freshNote) && /type="password" autoComplete="current-password"/.test(freshNote)
   && /onSuccess: \(\) => onConfirmed\?\.\(\), onSettled: \(\) => setPassword\(''\)/.test(freshNote) && !/Settings menu → Sign out|Sign out and in again/.test(freshNote),
   'FreshSignInNote asks the sign-in password in place (no sign-out), forgets it after each try, then runs the action')
 const icloudHooks = read('src/features/calendar/icloud/useICloud.ts')
 const confirmHook = icloudHooks.slice(icloudHooks.indexOf('export function useConfirmPassword'), icloudHooks.indexOf('export function useConnectICloud'))
-ok(/logPayload: false/.test(confirmHook) && /setQueryData\(qk\.icloud\.freshSignIn\(\), true\)/.test(confirmHook) && /mutationFn: \(password: string\) => confirmPassword\(password\)/.test(confirmHook),
-  'the password never reaches the error log (logPayload: false); a confirmed one marks the session fresh')
+ok(/logPayload: false/.test(confirmHook) && /gcTime: 0/.test(confirmHook) && /setQueryData\(qk\.icloud\.freshSignIn\(\), true\)/.test(confirmHook) && /mutationFn: \(password: string\) => confirmPassword\(password\)/.test(confirmHook),
+  'the password never reaches the error log (logPayload: false) nor stays in the mutation cache (gcTime: 0); a confirmed one marks the session fresh')
+ok(/\.\.\.\(retried \? \{ silent: 'the retried action reports its result' \} : \{ successMessage: 'Password confirmed' \}\)/.test(confirmHook)
+  && /useConfirmPassword\(\{ retried: !!onConfirmed \}\)/.test(freshNote),
+  'a confirmed password says "Password confirmed" unless the tap that asked runs again and reports its own result')
+ok(/<input type="email" autoComplete="username" value=\{email\} readOnly hidden/.test(freshNote), 'the form carries the account\'s email as its username (Keychain offers the saved password)')
 const icloudApiSrc = read('src/features/calendar/icloud/icloudApi.ts')
 const confirmFn = icloudApiSrc.slice(icloudApiSrc.indexOf('export async function confirmPassword'), icloudApiSrc.indexOf('export const disconnectICloud'))
 ok(/const email = data\.session\?\.user\.email/.test(confirmFn) && /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/.test(confirmFn)
-  && /throw new Error\(error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
+  && /throw new Error\(error\.code === 'invalid_credentials' \? 'Wrong password' : error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
   'the confirm is a Supabase password sign-in with the account\'s own email; Supabase\'s answer is the error; the password is never kept, logged or put in a URL')
-ok(/<FreshSignInNote className="mt-2" what=/.test(read('src/features/calendar/icloud/InviteTestCard.tsx')), 'the invite test asks with the same FreshSignInNote')
+const invite = read('src/features/calendar/icloud/InviteTestCard.tsx')
+ok(/<FreshSignInNote className="mt-2" what=/.test(invite) && /onConfirmed=\{\(\) => \{ const retry = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(invite)
+  && ['sendIt', 'rewriteIt'].every(f => new RegExp(`if \\(!\\(await freshOr\\(\\(\\) => void ${f}\\(\\)\\)\\)\\) return`).test(invite))
+  && /if \(!\(await freshOr\(\(\) => void removeGuest\(email\)\)\)\) return/.test(invite) && /const freshNow = useFreshNow\(\)/.test(invite) && !/useSignedInFreshly/.test(invite),
+  'the invite test asks the token at the tap (useFreshNow) and the same FreshSignInNote, then runs the tap again')
 ok(/\{list\.runProblem && <p role="alert" className="mb-1 text-meta text-danger">\{list\.runProblem\}<\/p>\}/.test(card),
   'a whole import run that failed shows once above the list (never silent; owner, 12.12.2026)')
 const fnSrc = read('supabase/functions/icloud-calendar/index.ts')

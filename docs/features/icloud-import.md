@@ -206,8 +206,9 @@ Read-in runs inside the existing drain lease. In `drainAccount` the order is:
 - **A whole run that fails** before any calendar is read (the home's listing, the picked calendars' read, a fault in
   the app's code) is never silent (owner, 12.12.2026: "the apple calendar is not syncing"): before, it went only into
   the drain's answer, which the timer reduces to counts and the browser ignores. Now every picked calendar's
-  `last_error` gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM — why" on Oslo's clock, the reason the
-  app's own text (`importProblemText`: never an address) — and `importList` answers it once as `runProblem` (not as each
+  `last_error` that is empty or already a run's line gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM —
+  why" on Oslo's clock, the reason the app's own text (`importProblemText`: never an address); a calendar's own problem
+  is never overwritten — and `importList` answers it once as `runProblem` (not as each
   calendar's `problem`); the card shows it as one line above the list. The next run that gets as far as the calendars
   clears it (`IMPORT_RUN_FAILED`). An existing column: no migration (`verify-icloud-import-function`).
 
@@ -401,11 +402,14 @@ says what it does. As built:
   - **The fresh sign-in, asked in place** (owner, 12.12.2026: "also this shit is not working... it asks me to sign out
     and in all the time"): the card reads the session's token at the tap (`useFreshNow`, never the 30-second copy).
     Without a password entry in the last 10 minutes, `FreshSignInNote` asks for the password the owner signs in to the
-    app with — a Supabase `signInWithPassword` with the account's own email (`confirmPassword`; Supabase answers a wrong
-    password and its rate limits; `logPayload: false`, never kept) — and the tap runs again once it is confirmed. Before,
+    app with — a Supabase `signInWithPassword` with the account's own email (`confirmPassword`; its wrong-password code
+    reads "Wrong password", its rate limit as Supabase words it; `logPayload: false` and `gcTime: 0`, never kept; the
+    form carries the email as a hidden username so the iPhone's Keychain offers the saved password) — and the tap runs
+    again once it is confirmed, reporting its own result; where nothing runs again (connect, a new Apple password) the
+    toast says "Password confirmed". Before,
     the only way through was Settings menu → Sign out (which also signed out every other device) and back, within 10
     minutes of every pick, Delete or Send. The server's check is unchanged. The same component asks for connect, a new
-    Apple password and the invite test's Send, Rewrite and Remove guest.
+    Apple password and the invite test's Send, Rewrite and Remove guest (asked at the tap too, then run again).
   - Unticking says "Hidden; nothing is deleted".
   - The held deletes, both ways, with Send / Keep (`heldRelease`).
   - The series waiting, then the declined ones with "Ask again".

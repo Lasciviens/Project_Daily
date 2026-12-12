@@ -20,17 +20,19 @@ export function useFreshNow() {
   return () => qc.fetchQuery({ queryKey: qk.icloud.freshSignIn(), queryFn: signedInFreshly, staleTime: 0 })
 }
 
-/** The sign-in password, asked right where an iCloud action needs a fresh sign-in (FreshSignInNote). */
-export function useConfirmPassword() {
+/** The sign-in password, asked right where an iCloud action needs a fresh sign-in (FreshSignInNote). `retried`: the
+ *  tap that asked runs again at once and reports its own result; otherwise "Password confirmed" says it (the form
+ *  that was waiting shows, or the buttons work again). A wrong password is toasted (confirmPassword's words). */
+export function useConfirmPassword({ retried }: { retried: boolean }) {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'icloud_confirm_password',
     mutationFn: (password: string) => confirmPassword(password),
-    // The action it was asked for runs next and reports its own result; a wrong password is toasted (Supabase's words).
-    silent: 'the retried action reports its result',
+    ...(retried ? { silent: 'the retried action reports its result' } : { successMessage: 'Password confirmed' }),
     onSuccess: () => qc.setQueryData(qk.icloud.freshSignIn(), true),
-    // The password never reaches the error log.
+    // The password never reaches the error log, and leaves TanStack's mutation cache as soon as it settles (guardian).
     logPayload: false,
+    gcTime: 0,
   })
 }
 

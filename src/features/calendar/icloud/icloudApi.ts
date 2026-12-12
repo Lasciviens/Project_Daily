@@ -154,7 +154,8 @@ export async function confirmPassword(password: string): Promise<void> {
   const email = data.session?.user.email
   if (!email) throw new Error('Not signed in — sign in again')
   const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) throw new Error(error.message)
+  // Supabase's own words (its rate limit included); only its wrong-password code reads plainly.
+  if (error) throw new Error(error.code === 'invalid_credentials' ? 'Wrong password' : error.message)
 }
 export const disconnectICloud = () => call<ICloudStatus>('disconnect')
 export const runICloudCheck = () => call<ICloudCheck>('check')

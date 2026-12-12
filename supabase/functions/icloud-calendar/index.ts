@@ -4254,7 +4254,7 @@ async function ensureTestCalendar(c: Creds, home: string, stored: string | null,
   }
   // iCloud's own refusal at the test calendar's fixed place (the same request made it, 201, on 29.10.2026): only this
   // test's calendar — the area calendars and the sync never use it, so the line says so (owner, 12.12.2026).
-  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud refused to make the check's test calendar (answered ${mk.status}) — looking for one called "Lasci Test" instead. Only this test uses it, not the sync` })
+  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud refused it (${mk.status}). Only the check uses it.` })
   const list = await propfind(c, home, '<d:displayname/><d:resourcetype/>', '1')
   const found = list.responses.find(r => isTestCalendarName(xmlText(r.props, 'displayname')) && /calendar/.test(xmlText(r.props, 'resourcetype') ?? ''))
   if (!found) return null
@@ -5811,9 +5811,11 @@ async function drainAccount(db: Db, userId: string, creds: Creds, areaCals: Reco
       if (!(e instanceof ICloudError)) console.error(`icloud-calendar import: app fault ${faultFrames(e)}`)
       const why = importProblemText(stepFailureText(e))
       imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: why }
-      // Kept where the card shows it (the timer's and the app's runs answer no one); a failed write changes nothing else.
+      // Kept where the card shows it (the timer's and the app's runs answer no one) — never over a calendar's own problem,
+      // which stays until that calendar is read; a failed write changes nothing else.
       await db.from('icloud_import_calendars').update({ last_error: importRunFailedText(new Date(), why) })
-        .eq('user_id', userId).eq('picked', true).then(() => undefined, () => undefined)
+        .eq('user_id', userId).eq('picked', true).or(`last_error.is.null,last_error.like.${IMPORT_RUN_FAILED} *`)
+        .then(() => undefined, () => undefined)
     }
     const started = Date.now() // the send's own time budget starts after the read-back and the import
     // A monthly kind's RDATE list runs a year ahead: renewed when under 90 days are left.
@@ -6518,7 +6520,7 @@ Deno.serve(async (req) => {
       const steps: Step[] = []
       const cal = await ensureTestCalendar(creds, home, row.test_calendar_url, steps)
       if (!cal) {
-        return answer({ steps, needsCalendar: true, message: 'iCloud didn\'t let the app make the check\'s own test calendar, so the test events weren\'t written. This says nothing about the sync: your area calendars and the queue don\'t use the test calendar (see "Calendar ready" and the lines under them). To run the full check anyway: on your iPhone, Calendar → Calendars → Add Calendar → name it "Lasci Test" (in iCloud), then run the check again.' })
+        return answer({ steps, needsCalendar: true, message: 'iCloud refused the check\'s test calendar. The sync doesn\'t use it. To run the full check, add an iCloud calendar called "Lasci Test" on your iPhone.' })
       }
       // Saved before any event is written: whatever fails next, Remove can still find them.
       await db.from('icloud_credentials').update({ test_calendar_url: cal.url, test_sync_token: null }).eq('user_id', user.id)
