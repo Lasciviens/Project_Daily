@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { HERO_BAND_BLEED, PageContainer, PageHeader, cx } from '../../../shared/ui'
 import { ConnectionsTab } from '../../developer/components/ConnectionsTab'
@@ -24,11 +25,20 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 /** /settings — Places · Profile · Appearance · Notifications · Food · Calendar · Subscriptions · Integrations and APIs, the tab kept in ?tab=.
- *  The old `?tab=integrations` (the Subscriptions tab's earlier id) still opens Subscriptions. */
+ *  The old `?tab=integrations` (the Subscriptions tab's earlier id) still opens Subscriptions. A repeating iPhone event's
+ *  old address (`?tab=subscriptions&series=<uuid>`, in pushes and notices sent before the iPhone calendars moved to
+ *  Calendar on 11.12.2026) opens Calendar, where its sheet is. */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
-  const raw = params.get('tab') === 'integrations' ? 'subscriptions' : params.get('tab')
+  const movedSeries = params.get('tab') === 'subscriptions' && params.has('series')
+  const raw = movedSeries ? 'calendar' : params.get('tab') === 'integrations' ? 'subscriptions' : params.get('tab')
   const tab: Tab = TABS.some(t => t.id === raw) ? raw as Tab : 'places'
+  // The address follows (replaced, `series=` kept), once the shell has taken a push's `notice=` out — the two never
+  // write the address over each other (useNoticeLanding).
+  const noticeIn = params.has('notice') || params.has('notices')
+  useEffect(() => {
+    if (movedSeries && !noticeIn) setParams(p => { const n = new URLSearchParams(p); n.set('tab', 'calendar'); return n }, { replace: true })
+  }, [movedSeries, noticeIn, setParams])
 
   function selectTab(next: Tab) {
     // Keep other params (a Strava OAuth return lands on ?tab=subscriptions&code=…).

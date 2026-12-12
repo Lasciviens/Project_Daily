@@ -144,6 +144,19 @@ export async function signedInFreshly(): Promise<boolean> {
     return false
   }
 }
+
+/** The fresh sign-in, asked where it is needed (owner, 12.12.2026: "it asks me to sign out and in all the time"):
+ *  a password sign-in with this account's own email gives the session a new `amr` password entry — the same as
+ *  signing out and in, without leaving the screen. Supabase answers the wrong password and its own rate limits. The
+ *  password is passed straight to Supabase: never kept, never logged (the hook sets logPayload: false). */
+export async function confirmPassword(password: string): Promise<void> {
+  const { data } = await supabase.auth.getSession()
+  const email = data.session?.user.email
+  if (!email) throw new Error('Not signed in — sign in again')
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  // Supabase's own words (its rate limit included); only its wrong-password code reads plainly.
+  if (error) throw new Error(error.code === 'invalid_credentials' ? 'Wrong password' : error.message)
+}
 export const disconnectICloud = () => call<ICloudStatus>('disconnect')
 export const runICloudCheck = () => call<ICloudCheck>('check')
 export const fetchICloudChanges = () => call<ICloudChanges>('changes')

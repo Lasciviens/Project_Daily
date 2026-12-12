@@ -41,11 +41,12 @@ export const FOOD_SETTINGS_BOARD: BoardLayouts<FoodSettingsSection> = {
 }
 
 // ── Calendar ─────────────────────────────────────────────────────────────
-// One bounded card (the app's calendars per area), so the page stops after
-// it: a 42rem-capped list at every width.
-export type CalendarSettingsSection = 'areas' | 'itemScreen'
+// Bounded cards — the app's calendars per area, the iPhone calendars (only
+// while iCloud is connected) and the item screen — so the page stops after
+// them: a 42rem-capped list at every width.
+export type CalendarSettingsSection = 'areas' | 'iphone' | 'itemScreen'
 export const CALENDAR_SETTINGS_BOARD: BoardLayouts<CalendarSettingsSection> = {
-  1: ['areas', 'itemScreen'],
+  1: ['areas', 'iphone', 'itemScreen'],
 }
 
 // ── APIs ─────────────────────────────────────────────────────────────────

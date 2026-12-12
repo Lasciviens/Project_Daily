@@ -10,6 +10,8 @@ import { Time24Field } from '../../../shared/components/plan-modal/fields'
 import { AreaSwitchDialog } from './AreaSwitchDialog'
 import { useCalendarPrefs, useSaveCalendarPrefs, useSaveShowMarks } from '../../calendar/areas/useCalendarPrefs'
 import { useICloudStatus, useSetupICloudCalendars } from '../../calendar/icloud/useICloud'
+import { ImportCalendarsCard } from '../../calendar/imports/ImportCalendarsCard'
+import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { CALENDAR_SETTINGS_BOARD, type CalendarSettingsSection } from '../settingsBoards'
 
 // Settings → Calendar (owner, 29.10.2026: "Add those to the settings as well,
@@ -20,8 +22,11 @@ import { CALENDAR_SETTINGS_BOARD, type CalendarSettingsSection } from '../settin
 // docs/features/calendar-plan.md. A short view first (owner, 10.11.2026: "a
 // short view first, with the details when a part is opened"): one line per
 // area — its colour, emoji, name and its state — that
-// opens its settings; the same for every Apple Calendar event. Then the item
-// screen's own choice: whether every row shows where its field goes.
+// opens its settings; the same for every Apple Calendar event. Under it, while
+// iCloud is connected, the iPhone calendars that come into the app (moved here
+// from Subscriptions on 11.12.2026: the lead's proposal "Move it to Calendar
+// (Recommended)", which the owner chose). Then the item screen's own choice:
+// whether every row shows where its field goes.
 
 const sameDoc = (a: CalendarPrefs, b: CalendarPrefs) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -204,11 +209,14 @@ function AreasCard() {
     })
   }
 
-  const label = switches.length ? 'Save and move…'
-    : !connected ? 'Save'
-    : dirty ? 'Save and update Apple Calendar'
-    : missing ? 'Create in Apple Calendar'
-    : 'Update Apple Calendar'
+  // Each label with its tip (owner's report, 07.12.2026: "“Update Apple Calendar” [9] what does it do?"): what it sends,
+  // and that iPhone events come in through the iPhone calendars card below, never through this button.
+  const notIn = 'It doesn’t bring iPhone events in — that’s the iPhone calendars list below.'
+  const [label, tip] = switches.length ? ['Save and move…', 'Save and move: first shows what moves, then saves and moves the items of the areas you turned on into Apple Calendar.']
+    : !connected ? ['Save', 'Save: keeps these settings in the app. They reach Apple Calendar once iCloud is connected.']
+    : dirty ? ['Save and update Apple Calendar', `Save and update Apple Calendar: saves your changes, then puts them on the app’s own calendars on the iPhone. ${notIn}`]
+    : missing ? ['Create in Apple Calendar', `Create in Apple Calendar: makes the app’s missing calendars on the iPhone, and the events waiting for them go next. ${notIn}`]
+    : ['Update Apple Calendar', `Update Apple Calendar: puts these names and colours on the app’s own calendars on the iPhone, and the events still waiting go next. ${notIn}`]
 
   return (
     <Card>
@@ -230,7 +238,7 @@ function AreasCard() {
           <EveryEventRow notes={form.notes} allDayAlert={form.allDayAlert} locked={!loaded} open={opened === 'every'} onOpen={() => openPart('every')}
             onChange={next => setLook(l => ({ ...l, ...next }))} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" disabled={!loaded || invalid || (!dirty && !connected) || status.isLoading} loading={busy} onClick={apply}>
+            <Button variant="primary" disabled={!loaded || invalid || (!dirty && !connected) || status.isLoading} loading={busy} onClick={apply} tip={tip}>
               {label}
             </Button>
             {status.isError ? (
@@ -276,7 +284,17 @@ function ItemScreenCard() {
   )
 }
 
+/** The iPhone calendars (docs/features/icloud-import.md §7), only while iCloud is connected; not connected, the areas
+ *  card's line links to Subscriptions. While the connection is read, the card keeps its room if it showed last time. */
+function IphoneCalendars() {
+  const status = useICloudStatus()
+  const connected = status.data?.connected === true
+  const room = useRememberedFlag('settings:iphone-calendars', connected, !status.isLoading && !status.isError)
+  if (connected) return <ImportCalendarsCard />
+  return status.isLoading && room ? <ImportCalendarsCard waiting /> : null
+}
+
 export function CalendarTab() {
-  const sections: Record<CalendarSettingsSection, ReactNode> = { areas: <AreasCard />, itemScreen: <ItemScreenCard /> }
+  const sections: Record<CalendarSettingsSection, ReactNode> = { areas: <AreasCard />, iphone: <IphoneCalendars />, itemScreen: <ItemScreenCard /> }
   return <PageBoard sections={sections} layout={CALENDAR_SETTINGS_BOARD} stackClassName="max-w-2xl" />
 }

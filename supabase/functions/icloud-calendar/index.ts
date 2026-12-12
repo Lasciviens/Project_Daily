@@ -3602,7 +3602,7 @@ export const inviteTestOpen = (action: string, today: string) => action === 'inv
 /** The actions that can email someone (Delete sends cancellations only for an event a Send made): each needs a
  *  password sign-in in the last 10 minutes, as `connect` does (guardian review, 25.11.2026). */
 export const INVITE_FRESH_ACTIONS: readonly string[] = ['inviteSend', 'inviteRewrite', 'inviteRemoveGuest']
-export const INVITE_SIGN_IN_TEXT = 'Sign in again first: Send, Rewrite and Remove guest need a sign-in in the last 10 minutes (sign out, sign in, then try again)'
+export const INVITE_SIGN_IN_TEXT = 'Confirm your password first: Send, Rewrite and Remove guest need a password sign-in in the last 10 minutes (the card asks for it, then try again)'
 
 /** A yyyy-MM-dd that is a real calendar day (no 31.02). */
 export function isRealDay(day: string): boolean {
@@ -3917,12 +3917,24 @@ export const IMPORT_MAX_REMOVED = 20
 export const IMPORT_FIRST_MAX_OBJECTS = 2000
 /** A picked calendar not in the home's listing any more (§2). */
 export const IMPORT_GONE = 'Gone from the iPhone'
+/** A whole import run failed before any calendar was read (the home's listing, the picked calendars' read, an app
+ *  fault): kept on every picked calendar's `last_error` with this start, shown once on the card (`runProblem`), and
+ *  cleared by the next run that gets that far (owner, 12.12.2026: "the apple calendar is not syncing" — never silent). */
+export const IMPORT_RUN_FAILED = 'Last read failed'
+/** "Last read failed 12.12.2026 01:20 — <reason>" on Oslo's clock; the reason is the app's own text (importProblemText). */
+export function importRunFailedText(at: Date, why: string): string {
+  const { day, time } = osloClock(at)
+  const [y, m, d] = day.split('-')
+  return `${IMPORT_RUN_FAILED} ${d}.${m}.${y} ${time} — ${importProblemText(why)}`.slice(0, 500)
+}
+export const isImportRunFailed = (text: string | null | undefined): text is string =>
+  typeof text === 'string' && text.startsWith(`${IMPORT_RUN_FAILED} `)
 /** D11: a change of an event with invitees waits for the owner's Send. */
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
 /** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
-export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Subscriptions'
-export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a fresh sign-in: sign out, sign in again, then pick it within 10 minutes'
-export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a fresh sign-in: sign out, sign in again, then send them within 10 minutes'
+export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Calendar'
+export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then pick it again'
+export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a password sign-in in the last 10 minutes: confirm your password in the card, then send them again'
 /** A calendar's category (220's check) and the one an area calendar keeps (D4). */
 export const IMPORT_CATEGORIES = ['daily', 'training', 'media', 'games', 'work', 'projects', 'football', 'other'] as const
 export const AREA_IMPORT_CATEGORY: Record<AreaKey, typeof IMPORT_CATEGORIES[number]> = {
@@ -4240,7 +4252,9 @@ async function ensureTestCalendar(c: Creds, home: string, stored: string | null,
       return { url, name: TEST_NAME }
     }
   }
-  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud answered ${mk.status} — looking for one called "Lasci Test" instead` })
+  // iCloud's own refusal at the test calendar's fixed place (the same request made it, 201, on 29.10.2026): only this
+  // test's calendar — the area calendars and the sync never use it, so the line says so (owner, 12.12.2026).
+  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud refused it (${mk.status}). Only the check uses it.` })
   const list = await propfind(c, home, '<d:displayname/><d:resourcetype/>', '1')
   const found = list.responses.find(r => isTestCalendarName(xmlText(r.props, 'displayname')) && /calendar/.test(xmlText(r.props, 'resourcetype') ?? ''))
   if (!found) return null
@@ -5271,6 +5285,11 @@ async function importAccount(db: Db, c: Creds, userId: string, home: string | nu
       cals = cals.filter(x => present.has(x.href))
     }
   }
+  // This run got as far as the calendars: an earlier run's whole failure is over (a calendar's own problem stays).
+  if (cals.some(x => isImportRunFailed(x.last_error))) {
+    await db.from('icloud_import_calendars').update({ last_error: null }).eq('user_id', userId).eq('picked', true).like('last_error', `${IMPORT_RUN_FAILED} %`)
+    for (const x of cals) if (isImportRunFailed(x.last_error)) x.last_error = null
+  }
   // Each calendar's address, checked again at the moment of use: exactly the stored home plus one segment.
   const usable: ImportCalendarRow[] = []
   for (const cal of cals) {
@@ -5605,7 +5624,7 @@ async function importCalendarOut(db: Db, userId: string, r: ImportCalendarRow, a
   return {
     id: r.id, name: r.name, color: r.color, category: r.category, picked: r.picked, shared: r.shared, readOnly: r.read_only, sharedBy: r.shared_by,
     area: importAreaOf(r.href, areaCals), gone: listed ? !listed.has(r.href) : (!r.picked && r.last_error === IMPORT_GONE),
-    firstDone: !!r.sync_token, items: count ?? 0, lastReadAt: r.last_read_at, problem: r.last_error,
+    firstDone: !!r.sync_token, items: count ?? 0, lastReadAt: r.last_read_at, problem: isImportRunFailed(r.last_error) ? null : r.last_error,
     skipped: mergedSkips(r.skipped, undefined), heldRemovals: r.held_removals,
   }
 }
@@ -5649,7 +5668,9 @@ async function importListAction(db: Db, c: Creds, userId: string, home: string, 
     return { id: s.id, calendarId: s.calendar_id, summary: s.summary, state: s.state, words, unsupported: s.unsupported ?? null, rule: importRuleOut(s.rule) }
   })
   const { count } = await db.from('icloud_outbox').select('id', { count: 'exact', head: true }).eq('user_id', userId).not('held_at', 'is', null)
-  return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS }
+  // A whole run's failure is the same on every picked calendar: said once, above the list.
+  const runProblem = ((rows ?? []) as ImportCalendarRow[]).find(r => r.picked && isImportRunFailed(r.last_error))?.last_error ?? null
+  return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS, runProblem }
 }
 
 /** A stored rule as the answer carries it: exactly ImportRule's keys, each checked again (a value that isn't one: no rule). */
@@ -5788,7 +5809,13 @@ async function drainAccount(db: Db, userId: string, creds: Creds, areaCals: Reco
     } catch (e) {
       if (e instanceof ICloudError && (e.code === 'auth' || e.code === 'busy')) throw e
       if (!(e instanceof ICloudError)) console.error(`icloud-calendar import: app fault ${faultFrames(e)}`)
-      imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: importProblemText(stepFailureText(e)) }
+      const why = importProblemText(stepFailureText(e))
+      imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: why }
+      // Kept where the card shows it (the timer's and the app's runs answer no one) — never over a calendar's own problem,
+      // which stays until that calendar is read; a failed write changes nothing else.
+      await db.from('icloud_import_calendars').update({ last_error: importRunFailedText(new Date(), why) })
+        .eq('user_id', userId).eq('picked', true).or(`last_error.is.null,last_error.like.${IMPORT_RUN_FAILED} *`)
+        .then(() => undefined, () => undefined)
     }
     const started = Date.now() // the send's own time budget starts after the read-back and the import
     // A monthly kind's RDATE list runs a year ahead: renewed when under 90 days are left.
@@ -6091,7 +6118,7 @@ function isAppsTestCalendar(r: { test_calendar_url: string | null; calendar_home
 
 /** Connecting iCloud needs a sign-in this recent. */
 const FRESH_SIGN_IN_MS = 10 * 60_000
-const FRESH_SIGN_IN_TEXT = 'For safety, connecting Apple Calendar needs a fresh sign-in: sign out, sign in again, then connect within 10 minutes'
+const FRESH_SIGN_IN_TEXT = 'For safety, connecting Apple Calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then connect again'
 
 /** When this session signed in with the password (the app's only sign-in): its entry in Supabase's `amr` claim,
  *  kept through token refreshes, so a refreshed stolen token still shows the old sign-in. Never another method's
@@ -6493,7 +6520,7 @@ Deno.serve(async (req) => {
       const steps: Step[] = []
       const cal = await ensureTestCalendar(creds, home, row.test_calendar_url, steps)
       if (!cal) {
-        return answer({ steps, needsCalendar: true, message: 'iCloud didn\'t let the app make a calendar. On your iPhone: Calendar → Calendars → Add Calendar → name it "Lasci Test" (in iCloud), then run the check again.' })
+        return answer({ steps, needsCalendar: true, message: 'iCloud refused the check\'s test calendar. The sync doesn\'t use it. To run the full check, add an iCloud calendar called "Lasci Test" on your iPhone.' })
       }
       // Saved before any event is written: whatever fails next, Remove can still find them.
       await db.from('icloud_credentials').update({ test_calendar_url: cal.url, test_sync_token: null }).eq('user_id', user.id)
