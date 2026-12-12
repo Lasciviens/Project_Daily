@@ -3602,7 +3602,7 @@ export const inviteTestOpen = (action: string, today: string) => action === 'inv
 /** The actions that can email someone (Delete sends cancellations only for an event a Send made): each needs a
  *  password sign-in in the last 10 minutes, as `connect` does (guardian review, 25.11.2026). */
 export const INVITE_FRESH_ACTIONS: readonly string[] = ['inviteSend', 'inviteRewrite', 'inviteRemoveGuest']
-export const INVITE_SIGN_IN_TEXT = 'Sign in again first: Send, Rewrite and Remove guest need a sign-in in the last 10 minutes (sign out, sign in, then try again)'
+export const INVITE_SIGN_IN_TEXT = 'Confirm your password first: Send, Rewrite and Remove guest need a password sign-in in the last 10 minutes (the card asks for it, then try again)'
 
 /** A yyyy-MM-dd that is a real calendar day (no 31.02). */
 export function isRealDay(day: string): boolean {
@@ -3921,8 +3921,8 @@ export const IMPORT_GONE = 'Gone from the iPhone'
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
 /** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
 export const IMPORT_HELD = 'Held back: more than 20 deletes in an hour or 60 in a day — Send or Keep in Settings → Subscriptions'
-export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a fresh sign-in: sign out, sign in again, then pick it within 10 minutes'
-export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a fresh sign-in: sign out, sign in again, then send them within 10 minutes'
+export const IMPORT_PICK_SIGN_IN_TEXT = 'For safety, picking an iPhone calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then pick it again'
+export const IMPORT_SEND_SIGN_IN_TEXT = 'For safety, sending held deletes needs a password sign-in in the last 10 minutes: confirm your password in the card, then send them again'
 /** A calendar's category (220's check) and the one an area calendar keeps (D4). */
 export const IMPORT_CATEGORIES = ['daily', 'training', 'media', 'games', 'work', 'projects', 'football', 'other'] as const
 export const AREA_IMPORT_CATEGORY: Record<AreaKey, typeof IMPORT_CATEGORIES[number]> = {
@@ -4240,7 +4240,9 @@ async function ensureTestCalendar(c: Creds, home: string, stored: string | null,
       return { url, name: TEST_NAME }
     }
   }
-  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud answered ${mk.status} — looking for one called "Lasci Test" instead` })
+  // iCloud's own refusal at the test calendar's fixed place (the same request made it, 201, on 29.10.2026): only this
+  // test's calendar — the area calendars and the sync never use it, so the line says so (owner, 12.12.2026).
+  steps.push({ step: 'Make a calendar', ok: false, detail: `iCloud refused to make the check's test calendar (answered ${mk.status}) — looking for one called "Lasci Test" instead. Only this test uses it, not the sync` })
   const list = await propfind(c, home, '<d:displayname/><d:resourcetype/>', '1')
   const found = list.responses.find(r => isTestCalendarName(xmlText(r.props, 'displayname')) && /calendar/.test(xmlText(r.props, 'resourcetype') ?? ''))
   if (!found) return null
@@ -6091,7 +6093,7 @@ function isAppsTestCalendar(r: { test_calendar_url: string | null; calendar_home
 
 /** Connecting iCloud needs a sign-in this recent. */
 const FRESH_SIGN_IN_MS = 10 * 60_000
-const FRESH_SIGN_IN_TEXT = 'For safety, connecting Apple Calendar needs a fresh sign-in: sign out, sign in again, then connect within 10 minutes'
+const FRESH_SIGN_IN_TEXT = 'For safety, connecting Apple Calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then connect again'
 
 /** When this session signed in with the password (the app's only sign-in): its entry in Supabase's `amr` claim,
  *  kept through token refreshes, so a refreshed stolen token still shows the old sign-in. Never another method's
@@ -6493,7 +6495,7 @@ Deno.serve(async (req) => {
       const steps: Step[] = []
       const cal = await ensureTestCalendar(creds, home, row.test_calendar_url, steps)
       if (!cal) {
-        return answer({ steps, needsCalendar: true, message: 'iCloud didn\'t let the app make a calendar. On your iPhone: Calendar → Calendars → Add Calendar → name it "Lasci Test" (in iCloud), then run the check again.' })
+        return answer({ steps, needsCalendar: true, message: 'iCloud didn\'t let the app make the check\'s own test calendar, so the test events weren\'t written. This says nothing about the sync: your area calendars and the queue don\'t use the test calendar (see "Calendar ready" and the lines under them). To run the full check anyway: on your iPhone, Calendar → Calendars → Add Calendar → name it "Lasci Test" (in iCloud), then run the check again.' })
       }
       // Saved before any event is written: whatever fails next, Remove can still find them.
       await db.from('icloud_credentials').update({ test_calendar_url: cal.url, test_sync_token: null }).eq('user_id', user.id)

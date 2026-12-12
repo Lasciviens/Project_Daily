@@ -48,7 +48,8 @@ function ConnectForm({ renew, onDone }: { renew?: boolean; onDone?: () => void }
   // Asked first: Apple shows a new password only once, so the sign-in comes before it is made.
   const fresh = useSignedInFreshly()
   if (fresh.data === false) {
-    return <FreshSignInNote what={renew ? 'a new password' : 'connecting'} after="before you make the Apple password, which Apple shows only once" />
+    // Confirmed, the check reads true and the form shows (useConfirmPassword sets it).
+    return <FreshSignInNote what={renew ? 'a new Apple password' : 'connecting'} after="before you make the Apple password, which Apple shows only once" />
   }
   return (
     <form className="flex max-w-md flex-col gap-2" onSubmit={e => {

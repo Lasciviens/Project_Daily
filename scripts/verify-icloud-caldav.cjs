@@ -203,6 +203,10 @@ eq(readBlock.length > 0 && !/'(PUT|DELETE|MKCALENDAR|PROPPATCH)'/.test(readBlock
   'Read my calendars only reads: no write to iCloud, nothing of the calendars stored')
 eq(/console\.(log|error|warn)\([^)]*(title|events|calendars)/i.test(src), false, 'no event or calendar is ever logged')
 eq(/e\.code === 'auth' \? 400/.test(src), true, "Apple refusing the password answers 400, not the app's own 401")
+// The check's test calendar refused by iCloud (owner, 12.12.2026: "its not working.. the apple calendar is not syncing"):
+// the line says it is only the check's calendar, never the sync's.
+eq(/needsCalendar: true, message: '[^\n]*This says nothing about the sync/.test(src) && /Only this test uses it, not the sync/.test(src), true,
+  'a refused test calendar says plainly that the sync does not use it')
 
 console.log(`\nverify-icloud-caldav: ${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

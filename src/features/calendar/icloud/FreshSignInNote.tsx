@@ -1,10 +1,33 @@
-/** Why an iCloud action waits: it needs a password sign-in to this app in the last 10 minutes (the server checks the
- *  same, FRESH_SIGN_IN_MS). One line for every such action — connecting, a new password, bringing an iPhone calendar
- *  in, sending held deletes — so the owner always reads the same way out. */
-export function FreshSignInNote({ what, after, className }: { what: string; after?: string; className?: string }) {
+import { useState } from 'react'
+import { KeyRound } from 'lucide-react'
+import { Button, cx } from '../../../shared/ui'
+import { useConfirmPassword } from './useICloud'
+
+/** Why an iCloud action waits, and the way through: it needs a password sign-in to this app in the last 10 minutes
+ *  (the server checks the same, FRESH_SIGN_IN_MS), so that password is asked right here — a sign-in with this
+ *  account's own email, never a sign-out (owner, 12.12.2026: "it asks me to sign out and in all the time"). One
+ *  component for every such action — connecting, a new password, bringing an iPhone calendar in, held deletes, the
+ *  invite test — so the owner always reads the same way out. `onConfirmed` runs the action that was asked for. */
+export function FreshSignInNote({ what, after, className, onConfirmed }: {
+  what: string; after?: string; className?: string; onConfirmed?: () => void
+}) {
+  const [password, setPassword] = useState('')
+  const confirm = useConfirmPassword()
   return (
-    <p role="alert" className={className ?? 'max-w-md text-meta text-warn'}>
-      For safety, {what} needs a sign-in to this app in the last 10 minutes. Sign out and in again first (Settings menu → Sign out){after ? ` — ${after}` : ''}.
-    </p>
+    <form className={cx('flex max-w-md flex-col gap-1.5', className)} aria-label="Confirm your sign-in password" onSubmit={e => {
+      e.preventDefault()
+      if (confirm.isPending || !password) return
+      confirm.mutate(password, { onSuccess: () => onConfirmed?.(), onSettled: () => setPassword('') })
+    }}>
+      <p role="alert" className="text-meta text-warn">
+        For safety, {what} needs the password you sign in to this app with (asked again after 10 minutes){after ? ` — ${after}` : ''}.
+      </p>
+      <div className="flex items-center gap-2">
+        <input className="input min-w-0 flex-1" type="password" autoComplete="current-password" placeholder="Sign-in password"
+          aria-label="Your password for this app" value={password} onChange={e => setPassword(e.target.value)} />
+        <Button type="submit" variant="primary" icon={<KeyRound />} loading={confirm.isPending} disabled={!password}
+          tip="Confirm your password for this app, then go on">Confirm</Button>
+      </div>
+    </form>
   )
 }

@@ -359,6 +359,14 @@ on the Settings page. Any new query keys go in `qk.icloud`.
 - **`ImportCalendarsCard`** (inside the Apple Calendar card on Settings → Subscriptions, where connections live):
   - Each calendar shows its colour dot, name, "Shared" (and "Read-only", "by X"), a category picker (default Other), a tick, item counts and skip counts, its last read and its problem.
   - The tick is limited to 10. Ticking asks for a fresh sign-in, using the same component the connect flow uses.
+  - **The fresh sign-in, asked in place** (owner, 12.12.2026: "also this shit is not working... it asks me to sign out
+    and in all the time"): the card reads the session's token at the tap (`useFreshNow`, never the 30-second copy).
+    Without a password entry in the last 10 minutes, `FreshSignInNote` asks for the password the owner signs in to the
+    app with — a Supabase `signInWithPassword` with the account's own email (`confirmPassword`; Supabase answers a wrong
+    password and its rate limits; `logPayload: false`, never kept) — and the tap runs again once it is confirmed. Before,
+    the only way through was Settings menu → Sign out (which also signed out every other device) and back, within 10
+    minutes of every pick, Delete or Send. The server's check is unchanged. The same component asks for connect, a new
+    Apple password and the invite test's Send, Rewrite and Remove guest.
   - Unticking says "Hidden; nothing is deleted".
   - The held deletes, both ways, with Send / Keep (`heldRelease`).
   - The series waiting, then the declined ones with "Ask again".
@@ -379,7 +387,7 @@ on the Settings page. Any new query keys go in `qk.icloud`.
     save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
     back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
     Send). A past item stays as a record (`released`): "N deleted · M past kept as records".
-  - Both need a recent sign-in, with the connect flow's note.
+  - Both need a recent sign-in, asked in place with the connect flow's `FreshSignInNote` (the password, then the tap again).
 - **The card's lines** (owner-critic #11): no line under the list ("Turning one off only hides…" is the switch's
   tooltip, and the toast says it) and none under each read-only calendar ("Read-only · change its events on the
   iPhone" is the Read-only pill's tooltip). The pills: Shared (`info`), Read-only (any calendar the account can't
@@ -534,7 +542,7 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
     under the caps are never silent.
   - Of the iPhone's removals, more than 20 at once are held.
   - Undo recreates only from `last_ics` (≤ 30 days), with `If-None-Match: *`.
-- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does.
+- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does: a password entry in the token's `amr` in the last 10 minutes. The card gets one by asking for the password in place (a stolen session has no password, so it gets no fresh entry).
 - `apply_icloud_import`, the release, the delete room and the producers are service role only. SECURITY DEFINER
   functions have `search_path = ''` and every query names the row's user. The browser gets only `app_icloud_import_marks`,
   `app_icloud_import_confirm`, `icloud_import_day_rules` (scoped to `auth.uid()`) and `icloud_import_rule_ok`.

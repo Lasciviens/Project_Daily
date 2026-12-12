@@ -4,6 +4,7 @@ import { Button, Card, CardHeader, IconButton, TonePill, Truncate, type Tone } f
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import type { InvitePartstat, InviteTestGuest, InviteTestState } from './inviteTestApi'
+import { FreshSignInNote } from './FreshSignInNote'
 import { useSignedInFreshly } from './useICloud'
 import { useCheckInviteTest, useDeleteInviteTest, useInviteTestState, useRemoveInviteGuest, useRewriteInviteTest, useSendInviteTest } from './useInviteTest'
 
@@ -157,11 +158,7 @@ export function InviteTestCard() {
         <Button size="sm" icon={<Repeat />} loading={rewrite.isPending} disabled={busy || stale || !shownEtag} onClick={() => void rewriteIt()} tip="Rewrite the same event again (does a second invitation go out?)">Rewrite</Button>
         <Button size="sm" icon={<Trash2 />} loading={del.isPending} disabled={busy} onClick={() => void deleteIt()} tip="Delete the test event">Delete</Button>
       </div>
-      {stale && (
-        <p role="alert" className="mt-2 text-meta text-warn">
-          Sign in again first: Send, Rewrite and Remove guest need a sign-in in the last 10 minutes (Settings menu → Sign out, then sign in).
-        </p>
-      )}
+      {stale && <FreshSignInNote className="mt-2" what="emailing guests (Send, Rewrite, Remove guest)" />}
       {state && <InviteTestResult state={state} onRemove={email => void removeGuest(email)} busy={busy || stale || !shownEtag} />}
     </Card>
   )
