@@ -226,7 +226,7 @@ const gate = inviteFn.slice(0, inviteFn.indexOf('try {'))
 eq(/if \(!inviteTestOpen\(action, osloClock\(new Date\(\)\)\.day\)\) return \{ status: 400, body: \{ error: INVITE_TEST_OVER \} \}/.test(gate)
   && /if \(INVITE_FRESH_ACTIONS\.includes\(action\) && !freshSignIn\) return \{ status: 400, body: \{ error: INVITE_SIGN_IN_TEXT \} \}/.test(gate) && !/dav\(|reserve|readInvite|accountAddresses/.test(gate), true,
   'the end date and the sign-in are checked first, before iCloud or the cap is touched')
-eq([I.INVITE_SIGN_IN_TEXT.startsWith('Sign in again first'), I.INVITE_TEST_OVER], [true, 'The invite test ended on 31.12.2026 — only Delete still works'], 'both refusals are plain sentences')
+eq([I.INVITE_SIGN_IN_TEXT.startsWith('Confirm your password first'), I.INVITE_TEST_OVER], [true, 'The invite test ended on 31.12.2026 — only Delete still works'], 'both refusals are plain sentences')
 const rewriteFn = helpers.slice(helpers.indexOf('async function rewriteInvite('), helpers.indexOf('async function inviteTest('))
 eq(rewriteFn.indexOf('if (now.etag !== shown) throw') > 0 && rewriteFn.indexOf('if (now.etag !== shown) throw') < rewriteFn.indexOf('await reserveInvite(')
   && /if \(!shown\) throw/.test(rewriteFn), true, 'Rewrite and Remove guest go only over the version the card showed ("tap Check"), checked before the cap')

@@ -4,7 +4,8 @@ import { Button, Card, CardHeader, IconButton, TonePill, Truncate, type Tone } f
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import type { InvitePartstat, InviteTestGuest, InviteTestState } from './inviteTestApi'
-import { useSignedInFreshly } from './useICloud'
+import { FreshSignInNote } from './FreshSignInNote'
+import { useFreshNow } from './useICloud'
 import { useCheckInviteTest, useDeleteInviteTest, useInviteTestState, useRemoveInviteGuest, useRewriteInviteTest, useSendInviteTest } from './useInviteTest'
 
 // Settings → Subscriptions → Invite test (25.11.2026): a one-off live test of Apple Calendar invitations before the
@@ -94,11 +95,20 @@ export function InviteTestCard() {
   // The version the card shows: Rewrite and Remove guest go only over it (the server refuses a newer one).
   const shownEtag = state?.exists && state.ours ? state.etag : null
   // Send, Rewrite and Remove guest email someone: a password sign-in in the last 10 minutes (the server checks the same).
-  const fresh = useSignedInFreshly()
-  const stale = fresh.data === false
+  // Asked at the tap from the session's token now, as the iPhone calendars card does; without one the password is asked
+  // here and the tap runs again once it is confirmed.
+  const freshNow = useFreshNow()
+  const [needFresh, setNeedFresh] = useState<null | (() => void)>(null)
+  async function freshOr(retry: () => void): Promise<boolean> {
+    // A failed read of the session lets the tap through: the server checks it again and says why it refused.
+    if (await freshNow().catch(() => true)) { setNeedFresh(null); return true }
+    setNeedFresh(() => retry)
+    return false
+  }
 
   async function sendIt() {
     if (!addresses.length || busy) return
+    if (!(await freshOr(() => void sendIt()))) return
     const ok = await entityModal.confirm({
       title: 'Send the invite test?',
       message: `Email an invitation to ${listOf(addresses)} in your name? iCloud sends it, with you as the organizer. This can't be undone.`,
@@ -108,6 +118,7 @@ export function InviteTestCard() {
   }
 
   async function rewriteIt() {
+    if (!(await freshOr(() => void rewriteIt()))) return
     const ok = await entityModal.confirm({
       title: 'Rewrite the test event?',
       message: `The same event is written again, with each guest's answer and the sequence as iCloud has them. If iCloud counts it as a change, it emails ${known.length ? listOf(known) : 'the guests'} again in your name. This can't be undone.`,
@@ -117,6 +128,7 @@ export function InviteTestCard() {
   }
 
   async function removeGuest(email: string) {
+    if (!(await freshOr(() => void removeGuest(email)))) return
     const ok = await entityModal.confirm({
       title: 'Remove this guest?',
       message: `Email ${email} a cancellation in your name? They come off the test event. This can't be undone.`,
@@ -149,20 +161,19 @@ export function InviteTestCard() {
         <div className="flex items-center gap-2">
           <input className="input min-w-0 flex-1" type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder="Second guest (optional)" aria-label="Second guest email (optional)"
             value={second} onChange={e => setSecond(e.target.value)} />
-          <Button type="submit" variant="primary" icon={<Send />} loading={send.isPending} disabled={!addresses.length || busy || stale} tip="Send the invitation from your iCloud address">Send</Button>
+          <Button type="submit" variant="primary" icon={<Send />} loading={send.isPending} disabled={!addresses.length || busy} tip="Send the invitation from your iCloud address">Send</Button>
         </div>
       </form>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button size="sm" icon={<ScanSearch />} loading={check.isPending} disabled={busy} onClick={() => check.mutate()} tip="Check each guest's answer in iCloud">Check</Button>
-        <Button size="sm" icon={<Repeat />} loading={rewrite.isPending} disabled={busy || stale || !shownEtag} onClick={() => void rewriteIt()} tip="Rewrite the same event again (does a second invitation go out?)">Rewrite</Button>
+        <Button size="sm" icon={<Repeat />} loading={rewrite.isPending} disabled={busy || !shownEtag} onClick={() => void rewriteIt()} tip="Rewrite the same event again (does a second invitation go out?)">Rewrite</Button>
         <Button size="sm" icon={<Trash2 />} loading={del.isPending} disabled={busy} onClick={() => void deleteIt()} tip="Delete the test event">Delete</Button>
       </div>
-      {stale && (
-        <p role="alert" className="mt-2 text-meta text-warn">
-          Sign in again first: Send, Rewrite and Remove guest need a sign-in in the last 10 minutes (Settings menu → Sign out, then sign in).
-        </p>
+      {needFresh && (
+        <FreshSignInNote className="mt-2" what="emailing guests (Send, Rewrite, Remove guest)"
+          onConfirmed={() => { const retry = needFresh; setNeedFresh(null); retry() }} />
       )}
-      {state && <InviteTestResult state={state} onRemove={email => void removeGuest(email)} busy={busy || stale || !shownEtag} />}
+      {state && <InviteTestResult state={state} onRemove={email => void removeGuest(email)} busy={busy || !shownEtag} />}
     </Card>
   )
 }

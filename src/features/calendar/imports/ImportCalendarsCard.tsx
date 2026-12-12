@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronRight, RotateCcw, Send, Trash2, Undo2 } from 'lucide-react'
-import { Button, Skeleton, Switch, TonePill, Truncate, cx } from '../../../shared/ui'
+import { ChevronDown, ChevronRight, RotateCcw, Send, Smartphone, Trash2, Undo2 } from 'lucide-react'
+import { Button, Card, CardHeader, KeepRoom, Skeleton, Switch, TonePill, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { CATEGORY_LABELS } from '../../../shared/components/plan-modal/planModal.config'
@@ -10,7 +10,7 @@ import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import type { TimeBlockCategory } from '../../daily/types'
 import { FreshSignInNote } from '../icloud/FreshSignInNote'
-import { useSignedInFreshly } from '../icloud/useICloud'
+import { useFreshNow } from '../icloud/useICloud'
 import {
   IMPORT_CATEGORIES, SERIES_UNSUPPORTED_TEXT, calendarFacts, calendarOrder, seriesFromParam, seriesGroups, shareMarks,
   skippedLines, skippedTotal, tickState, unsupportedReason, type ImportCalendar, type ImportList, type ImportSeries,
@@ -20,10 +20,12 @@ import { useHeldDelete, useUndoHeldDelete } from './useHeldDelete'
 import { useSeriesAnswer } from './useSeriesAnswer'
 import { SeriesSheet } from './SeriesSheet'
 
-// Settings → Subscriptions → Apple Calendar: the iPhone calendars that come into the app (docs/features/icloud-import.md
-// §7; owner, 07.12.2026: "take everything from apple calendar, it should be editible"). Connections live in one place
-// (AGENTS.md), so this is where a calendar is picked, its category chosen, held deletes answered and repeating events
-// listed. Turning a calendar off only hides its items (D8). `?series=<uuid>` (a notice's address) opens the series sheet.
+// Settings → Calendar → iPhone calendars: the iPhone calendars that come into the app (docs/features/icloud-import.md
+// §7; owner, 07.12.2026: "take everything from apple calendar, it should be editible"). Here a calendar is picked, its
+// category chosen, held deletes answered and repeating events listed; connect, disconnect and the connection's status
+// stay on Subscriptions' Apple Calendar card, which links here. It moved from that card to the Calendar tab on
+// 11.12.2026 (the lead's proposal "Move it to Calendar (Recommended)", which the owner chose). Turning a calendar off
+// only hides its items (D8). `?series=<uuid>` (a notice's address) opens the series sheet.
 
 const CATEGORY_CHOICES: FieldChoice<TimeBlockCategory>[] = IMPORT_CATEGORIES.map(c => ({ value: c, label: CATEGORY_LABELS[c] }))
 
@@ -62,7 +64,7 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
   const marks = c.readOnly && !c.shared ? ['Read-only'] : shareMarks(c)
   const facts = calendarFacts(c, formatDateTime)
   return (
-    <li className="flex flex-col gap-0.5 py-1.5" data-calendar={c.id}>
+    <li className="flex flex-col gap-0.5 py-1.5 first:pt-0" data-calendar={c.id}>
       <div className="flex min-w-0 items-center gap-2">
         <span title={tick.tip} className="flex shrink-0">
           <Switch size="sm" on={c.picked} disabled={busy || !tick.enabled} label={`Bring in ${c.name}`} onChange={on => onTick(c, on)} />
@@ -112,7 +114,7 @@ function HeldRows({ list, busy, onRelease, onKeep }: {
   ]
   if (!rows.length) return null
   return (
-    <ul aria-label="Held deletes" className="mt-1 flex flex-col gap-1.5">
+    <ul aria-label="Held deletes" className="mt-1 flex flex-col gap-1.5 first:mt-0">
       {rows.map(r => (
         <li key={r.id ?? 'app'} role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-surface-2 px-2.5 py-1">
           <span className="flex min-w-[10rem] flex-1 flex-col text-meta text-warn">
@@ -201,36 +203,47 @@ function useSeriesParam(list: ImportList | undefined, loaded: boolean) {
   return { series, open }
 }
 
-export function ImportCalendarsCard() {
-  const q = useImportList()
+/** `waiting`: the iCloud connection is still being read (Settings → Calendar shows the card only while connected): the
+ *  card keeps its room and reads nothing yet. */
+export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) {
+  const q = useImportList({ enabled: !waiting })
   const list = q.data
   const pick = usePickImportCalendar()
   const category = useImportCategory()
   const held = useHeldRelease()
   const heldDelete = useHeldDelete()
   const undoHeld = useUndoHeldDelete()
-  // Bringing a calendar in, and Delete or Send for held deletes, act in the owner's name: a password sign-in in the last 10 minutes
-  // (the server checks the same). Asked at the tap, with the line the connect flow shows.
-  const fresh = useSignedInFreshly()
-  const [needFresh, setNeedFresh] = useState<null | 'pick' | 'delete' | 'send'>(null)
+  // Bringing a calendar in, and Delete or Send for held deletes, act in the owner's name: a password sign-in in the last
+  // 10 minutes (the server checks the same). Asked at the tap from the session's token now; when it is missing, the
+  // password is asked right here and the tap runs again once it is confirmed.
+  const freshNow = useFreshNow()
+  const [needFresh, setNeedFresh] = useState<null | { kind: 'pick' | 'delete' | 'send'; retry: () => void }>(null)
   const { series, open } = useSeriesParam(list, !!list && !q.isFetching)
   const busy = pick.isPending || category.isPending || held.isPending || heldDelete.isPending
 
-  function tick(c: ImportCalendar, on: boolean) {
-    if (on && fresh.data === false) { setNeedFresh('pick'); return }
-    setNeedFresh(null)
+  /** True when the action may go now; else the password is asked and `retry` runs after it. */
+  async function freshOr(kind: 'pick' | 'delete' | 'send', retry: () => void): Promise<boolean> {
+    // A failed read of the session lets the tap through: the server checks it again and says why it refused.
+    if (await freshNow().catch(() => true)) { setNeedFresh(null); return true }
+    setNeedFresh({ kind, retry })
+    return false
+  }
+
+  async function tick(c: ImportCalendar, on: boolean) {
+    if (on && !(await freshOr('pick', () => void tick(c, true)))) return
+    if (!on) setNeedFresh(null)
     pick.mutate(on ? { calendarId: c.id, picked: true, category: c.category } : { calendarId: c.id, picked: false })
   }
 
   async function release(calendarId: string | null, n: number, name: string | null) {
-    if (fresh.data === false) { setNeedFresh(calendarId ? 'delete' : 'send'); return }
+    if (!(await freshOr(calendarId ? 'delete' : 'send', () => void release(calendarId, n, name)))) return
     const items = `${n} item${n === 1 ? '' : 's'}`
     if (calendarId) {
       // The one delete flow: the question, "N deleted · Undo", and an Undo that takes back the server's saves.
       await confirmDelete({
         title: `Delete ${items} in the app?`,
         message: `They were removed from "${name ?? 'the calendar'}" on the iPhone. Undo puts them back, here and on the iPhone.`,
-        remove: () => { setNeedFresh(null); return heldDelete.mutateAsync({ calendarId }) },
+        remove: () => heldDelete.mutateAsync({ calendarId }),
         isEmpty: r => r.count === 0,
         canUndo: r => r.saves.length > 0,
         restore: r => undoHeld.mutateAsync(r.saves),
@@ -245,48 +258,52 @@ export function ImportCalendarsCard() {
       confirmLabel: 'Send',
       destructive: true,
     })
-    if (ok) { setNeedFresh(null); held.mutate({ calendarId, send: true }) }
+    if (ok) held.mutate({ calendarId, send: true })
   }
 
   const picked = list?.calendars.filter(c => c.picked).length ?? 0
   return (
-    <section aria-label="iPhone calendars" className="mt-3 border-t border-line pt-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 className="section-label">iPhone calendars</h3>
-        {list && <span className="text-meta tabular-nums text-fg-muted">{picked} of {list.max} in</span>}
-      </div>
-      {q.isLoading ? (
-        <div className="mt-1 flex flex-col gap-2" aria-hidden>
-          <Skeleton className="h-6 w-full" />
-          <Skeleton className="h-6 w-4/5" />
-        </div>
-      ) : q.isError || !list ? (
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-meta text-danger">{q.error instanceof Error ? q.error.message : 'The iPhone calendars could not be read'}</p>
-          <Button size="sm" onClick={() => q.refetch()} tip="Retry reading the iPhone calendars">Retry</Button>
-        </div>
-      ) : (
-        <>
-          {needFresh && (
-            <FreshSignInNote className="mt-1 text-meta text-warn"
-              what={needFresh === 'pick' ? 'bringing a calendar in' : needFresh === 'delete' ? 'deleting held items' : 'sending held deletes'} />
-          )}
-          <HeldRows list={list} busy={busy} onRelease={(id, n, name) => void release(id, n, name)}
-            onKeep={calendarId => held.mutate({ calendarId, send: false })} />
-          {list.calendars.length === 0 ? (
-            <p className="mt-1 text-meta text-fg-2">No calendars found in iCloud.</p>
-          ) : (
-            <ul className="mt-0.5 flex flex-col divide-y divide-line">
-              {calendarOrder(list.calendars).map(c => (
-                <CalendarRow key={c.id} c={c} pickedCount={picked} max={list.max} busy={busy} onTick={tick}
-                  onCategory={(cal, v) => category.mutate({ calendarId: cal.id, category: v })} />
-              ))}
-            </ul>
-          )}
-          <SeriesRows list={list} onOpen={s => open(s.id)} />
-        </>
-      )}
+    <Card aria-label="iPhone calendars">
+      <CardHeader icon={<Smartphone />} title="iPhone calendars" subtitle="Bring their events into the app."
+        action={list && <span className="text-meta tabular-nums text-fg-muted">{picked} of {list.max} in</span>} />
+      {/* The list keeps the room it took last time while it is read again (it reads the iCloud home: slow). */}
+      <KeepRoom ids="settings:iphone-calendars:list" loading={waiting || q.isLoading} remember={!q.isError}
+        skeleton={(
+          <div className="flex flex-col gap-2" aria-hidden>
+            <Skeleton className="h-6 w-full" />
+            <Skeleton className="h-6 w-4/5" />
+          </div>
+        )}>
+        {q.isError || !list ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-meta text-danger">{q.error instanceof Error ? q.error.message : 'The iPhone calendars could not be read'}</p>
+            <Button size="sm" onClick={() => q.refetch()} tip="Retry reading the iPhone calendars">Retry</Button>
+          </div>
+        ) : (
+          <>
+            {needFresh && (
+              <FreshSignInNote className="mb-1"
+                what={needFresh.kind === 'pick' ? 'bringing a calendar in' : needFresh.kind === 'delete' ? 'deleting held items' : 'sending held deletes'}
+                onConfirmed={() => { const { retry } = needFresh; setNeedFresh(null); retry() }} />
+            )}
+            {list.runProblem && <p role="alert" className="mb-1 text-meta text-danger">{list.runProblem}</p>}
+            <HeldRows list={list} busy={busy} onRelease={(id, n, name) => void release(id, n, name)}
+              onKeep={calendarId => held.mutate({ calendarId, send: false })} />
+            {list.calendars.length === 0 ? (
+              <p className="text-meta text-fg-2">No calendars found in iCloud.</p>
+            ) : (
+              <ul className="mt-1.5 flex flex-col divide-y divide-line first:mt-0">
+                {calendarOrder(list.calendars).map(c => (
+                  <CalendarRow key={c.id} c={c} pickedCount={picked} max={list.max} busy={busy} onTick={(cal, on) => void tick(cal, on)}
+                    onCategory={(cal, v) => category.mutate({ calendarId: cal.id, category: v })} />
+                ))}
+              </ul>
+            )}
+            <SeriesRows list={list} onOpen={s => open(s.id)} />
+          </>
+        )}
+      </KeepRoom>
       <SeriesSheet series={series} calendar={list?.calendars.find(c => c.id === series?.calendarId) ?? null} onClose={() => open(null)} />
-    </section>
+    </Card>
   )
 }

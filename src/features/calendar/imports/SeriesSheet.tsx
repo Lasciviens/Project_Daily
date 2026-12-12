@@ -9,7 +9,7 @@ import { useSeriesAnswer } from './useSeriesAnswer'
 
 // A repeating iPhone event, asked about (docs/features/icloud-import.md §3, §7; owner, 07.12.2026: "If app detects a new
 // repeating thing it should ask me first. comes to notifications. I accept or decline."). Opened from its notice
-// (`/settings?tab=subscriptions&series=<uuid>`) or the card's list: the event, its calendar, the rule in words and its
+// (`/settings?tab=calendar&series=<uuid>`) or the card's list: the event, its calendar, the rule in words and its
 // next days — or why the app can't follow it, and then only Decline.
 
 const STATE_TEXT: Partial<Record<ImportSeries['state'], string>> = {

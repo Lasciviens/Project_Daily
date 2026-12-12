@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { connectICloud, disconnectICloud, fetchICloudChanges, fetchICloudStatus, readICloudCalendars, removeICloudTest, renewICloudPassword, runICloudCheck, setupICloudCalendars, signedInFreshly, type ICloudStatus } from './icloudApi'
+import { confirmPassword, connectICloud, disconnectICloud, fetchICloudChanges, fetchICloudStatus, readICloudCalendars, removeICloudTest, renewICloudPassword, runICloudCheck, setupICloudCalendars, signedInFreshly, type ICloudStatus } from './icloudApi'
 
 export function useICloudStatus(opts: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: qk.icloud.status(), queryFn: fetchICloudStatus, staleTime: STALE.default, enabled: opts.enabled ?? true })
@@ -11,6 +11,29 @@ export function useICloudStatus(opts: { enabled?: boolean } = {}) {
 /** Whether this session may connect iCloud now (a password sign-in in the last 10 minutes); read fresh each time. */
 export function useSignedInFreshly() {
   return useQuery({ queryKey: qk.icloud.freshSignIn(), queryFn: signedInFreshly, staleTime: STALE.live, refetchInterval: STALE.live })
+}
+
+/** Asked at the tap: the session's token read now, never the last 30-second answer (so the server never refuses a tap
+ *  the card let through because its copy was old). */
+export function useFreshNow() {
+  const qc = useQueryClient()
+  return () => qc.fetchQuery({ queryKey: qk.icloud.freshSignIn(), queryFn: signedInFreshly, staleTime: 0 })
+}
+
+/** The sign-in password, asked right where an iCloud action needs a fresh sign-in (FreshSignInNote). `retried`: the
+ *  tap that asked runs again at once and reports its own result; otherwise "Password confirmed" says it (the form
+ *  that was waiting shows, or the buttons work again). A wrong password is toasted (confirmPassword's words). */
+export function useConfirmPassword({ retried }: { retried: boolean }) {
+  const qc = useQueryClient()
+  return useMutationWithFeedback({
+    action: 'icloud_confirm_password',
+    mutationFn: (password: string) => confirmPassword(password),
+    ...(retried ? { silent: 'the retried action reports its result' } : { successMessage: 'Password confirmed' }),
+    onSuccess: () => qc.setQueryData(qk.icloud.freshSignIn(), true),
+    // The password never reaches the error log, and leaves TanStack's mutation cache as soon as it settles (guardian).
+    logPayload: false,
+    gcTime: 0,
+  })
 }
 
 export function useConnectICloud() {
@@ -52,7 +75,7 @@ export function useRunICloudCheck() {
     action: 'icloud_check',
     mutationFn: () => runICloudCheck(),
     successMessage: r => {
-      if (r.needsCalendar) return 'iCloud check: make the test calendar on your iPhone first'
+      if (r.needsCalendar) return 'iCloud check: no test calendar (the sync doesn’t use it) — see the card'
       const failed = r.steps.filter(s => !s.ok).length
       return failed ? `iCloud check: ${failed} step${failed === 1 ? '' : 's'} failed — see the card` : 'iCloud check done · look at your iPhone and Mac'
     },

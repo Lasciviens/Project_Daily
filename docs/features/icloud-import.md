@@ -203,6 +203,14 @@ Read-in runs inside the existing drain lease. In `drainAccount` the order is:
   - call `notify_icloud_import_changed(user, 'calendar_gone', calendarId, null)`.
 - Events with `refresh = true` (after Don't send, or Keep) are read again with multiget every run until an `upsert` or `plan` clears the flag.
 - The "Lasci · …" area calendars (D4) are read by this same path. Objects with a `lasci-` UID are skipped, and the read-back keeps handling them.
+- **A whole run that fails** before any calendar is read (the home's listing, the picked calendars' read, a fault in
+  the app's code) is never silent (owner, 12.12.2026: "the apple calendar is not syncing"): before, it went only into
+  the drain's answer, which the timer reduces to counts and the browser ignores. Now every picked calendar's
+  `last_error` that is empty or already a run's line gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM —
+  why" on Oslo's clock, the reason the app's own text (`importProblemText`: never an address); a calendar's own problem
+  is never overwritten — and `importList` answers it once as `runProblem` (not as each
+  calendar's `problem`); the card shows it as one line above the list. The next run that gets as far as the calendars
+  clears it (`IMPORT_RUN_FAILED`). An existing column: no migration (`verify-icloud-import-function`).
 
 ## §3 Repeating events
 
@@ -216,7 +224,9 @@ These are the owner's rule: "ask me first". A series never becomes items on its 
    - After that, one notice per series (`icloud_import_series`), at most 10 per account and Oslo day. Past 10, one notice per calendar and day.
    - A calendar's notice (the first import's, or past 10) has no buttons of its own: "Answer here" under it lists that
      calendar's waiting series, each with Accept / Decline (§7 "As built").
-   - The notice route is `/settings?tab=subscriptions&series=<uuid>`, and P5 reads `series=`.
+   - The notice route is `/settings?tab=calendar&series=<uuid>` (it was `tab=subscriptions` until the list moved to
+     Settings → Calendar on 11.12.2026, §7; Settings opens such an older address on Calendar, `series=` kept), and P5
+     reads `series=`.
    - The extra line is the rule in words (`icloud_import_rule_words`, which mirrors `importRuleInWords`; `verify-notifications` checks that they agree). For an unsupported series it is "The app can’t follow this repeat yet", and the row offers only Decline.
 
 **Answers:** `seriesAnswer` (§5).
@@ -348,17 +358,58 @@ The region may import only from the first region's files, and its names may not 
 ## §7 P5: Settings card and series sheet
 
 Files: `src/features/calendar/imports/` (`importApi.ts`, `useImport.ts`, `useHeldDelete.ts`, `useSeriesAnswer.ts`,
-`useImportMarks.ts`, `ImportCalendarsCard.tsx`, `SeriesSheet.tsx`), `src/features/calendar/icloud/ICloudCard.tsx`, and the `series=` param
-on the Settings page. Any new query keys go in `qk.icloud`.
+`useImportMarks.ts`, `ImportCalendarsCard.tsx`, `SeriesSheet.tsx`), `src/features/settings/components/CalendarTab.tsx` (where
+the card shows), `src/features/calendar/icloud/ICloudCard.tsx` (the line that links to it), and the `series=` param on the
+Settings page. Any new query keys go in `qk.icloud`.
+
+**Where it lives (11.12.2026).** The owner sent a screenshot of Settings → Calendar (the app's calendars, six "Calendar
+ready" rows and **Update Apple Calendar**) with "there are nothing here..". The lead proposed moving the "iPhone calendars"
+list to the Calendar tab, and the owner chose "Move it to Calendar (Recommended)" (11.12.2026). Its description:
+the list moves to Settings → Calendar, under "The app's calendars"; the Apple Calendar card in Subscriptions keeps
+connect, disconnect and status, plus one line linking to the list; "Update Apple Calendar" also gets a tooltip that
+says what it does. As built:
+- `ImportCalendarsCard` is its own card on Settings → Calendar (`CalendarTab`, board section `iphone`, between the
+  app's calendars and the item screen), with its header "iPhone calendars" — "Your iPhone's calendars to bring into the
+  app." — and the "N of 10 in" count at the right. It shows only while iCloud is connected; not connected, the tab
+  shows no list and the app's calendars card keeps its "iCloud not connected … Settings → Subscriptions" line. While
+  the connection is read, the card keeps its room if it showed last time (`useRememberedFlag`), reading nothing yet
+  (`waiting`); its list keeps the room it took last time while it is read (`KeepRoom`). One component, rendered once
+  (`verify-icloud-import-card`).
+- Subscriptions' Apple Calendar card keeps connect, disconnect, status, Read, the check and the new password, and one
+  line where the list was: "iPhone calendars · N of 10 in · Settings → Calendar" (a link). The count shows only when
+  the list was already read in this visit (a cache-only read): the list reads the iCloud home, so the line never reads
+  it.
+- The notices go there: `icloud_series_new` to `/settings?tab=calendar&series=<uuid>` (a calendar's: `/settings?tab=calendar`),
+  `icloud_held` and `icloud_import_changed` to `/settings?tab=calendar`, each named in `noticeRoute` (the sign-in and
+  key kinds stay on Subscriptions); "+N more in Settings" (Settings → Calendar) under a grouped notice; the reason a held app delete waits
+  with (`IMPORT_HELD`, in `icloud-calendar`) says "Send or Keep in Settings → Calendar". A push or notice sent before carries
+  `tab=subscriptions&series=<uuid>`: `SettingsPage` opens it on Calendar and replaces the address (`series=` kept,
+  after the shell has taken `notice=` out), so its sheet still opens.
+- The Calendar tab's main button has a tooltip per label saying what it does — for **Update Apple Calendar**: it puts
+  the names and colours on the app's own calendars on the iPhone, and the events still waiting go next; it doesn't bring
+  iPhone events in — that's the iPhone calendars list below (the owner's Dev Request of 07.12.2026, point 5: "“Update
+  Apple Calendar” [9] what does it do?").
 
 - **`importApi.ts`** calls `call(action, body)` from `icloudApi.ts` for the five actions, and the
   `app_icloud_import_marks` / `app_icloud_import_confirm` RPCs. It is the only file that touches supabase.
 - **`useSeriesAnswer.ts`** replaces P4's stub. It keeps `useSeriesAnswer().mutate({ id, answer })` →
   `call('seriesAnswer', { id, answer })` (it may add `'ask'`). Invalidations: notifications, icloud, schedule, tasks.
 - **`useImportMarks()`:** the marks by `entity:id` and by `task_id`, for P6 and the lists.
-- **`ImportCalendarsCard`** (inside the Apple Calendar card on Settings → Subscriptions, where connections live):
+- **`ImportCalendarsCard`** (its own card on Settings → Calendar since 11.12.2026, see above; first built inside the
+  Apple Calendar card on Settings → Subscriptions):
   - Each calendar shows its colour dot, name, "Shared" (and "Read-only", "by X"), a category picker (default Other), a tick, item counts and skip counts, its last read and its problem.
   - The tick is limited to 10. Ticking asks for a fresh sign-in, using the same component the connect flow uses.
+  - **The fresh sign-in, asked in place** (owner, 12.12.2026: "also this shit is not working... it asks me to sign out
+    and in all the time"): the card reads the session's token at the tap (`useFreshNow`, never the 30-second copy).
+    Without a password entry in the last 10 minutes, `FreshSignInNote` asks for the password the owner signs in to the
+    app with — a Supabase `signInWithPassword` with the account's own email (`confirmPassword`; its wrong-password code
+    reads "Wrong password", its rate limit as Supabase words it; `logPayload: false` and `gcTime: 0`, never kept; the
+    form carries the email as a hidden username so the iPhone's Keychain offers the saved password) — and the tap runs
+    again once it is confirmed, reporting its own result; where nothing runs again (connect, a new Apple password) the
+    toast says "Password confirmed". Before,
+    the only way through was Settings menu → Sign out (which also signed out every other device) and back, within 10
+    minutes of every pick, Delete or Send. The server's check is unchanged. The same component asks for connect, a new
+    Apple password and the invite test's Send, Rewrite and Remove guest (asked at the tap too, then run again).
   - Unticking says "Hidden; nothing is deleted".
   - The held deletes, both ways, with Send / Keep (`heldRelease`).
   - The series waiting, then the declined ones with "Ask again".
@@ -379,7 +430,7 @@ on the Settings page. Any new query keys go in `qk.icloud`.
     save changed since (a conflict) is left alone and the toast says Developer → Activity can undo it. The items come
     back in the app and the queue puts their events back on the iPhone (220's `restore`; an invited one waits for its
     Send). A past item stays as a record (`released`): "N deleted · M past kept as records".
-  - Both need a recent sign-in, with the connect flow's note.
+  - Both need a recent sign-in, asked in place with the connect flow's `FreshSignInNote` (the password, then the tap again).
 - **The card's lines** (owner-critic #11): no line under the list ("Turning one off only hides…" is the switch's
   tooltip, and the toast says it) and none under each read-only calendar ("Read-only · change its events on the
   iPhone" is the Read-only pill's tooltip). The pills: Shared (`info`), Read-only (any calendar the account can't
@@ -390,7 +441,7 @@ on the Settings page. Any new query keys go in `qk.icloud`.
   (`NotificationList`'s `CalendarSeriesList`). Opened, it reads `importList` (it reads the iCloud home, so only then,
   never in the background) and lists that calendar's waiting series (`seriesGroups(...).waiting`), at most 10, each with
   the same Accept / Decline (`useSeriesAnswer`; Decline only when the app can't follow it). An answered one leaves the
-  list at once; the rest are "+N more in Subscriptions". The notice's second line is "Accept or decline each one" (also
+  list at once; the rest are "+N more in Settings", opening Settings → Calendar (Subscriptions until 11.12.2026). The notice's second line is "Accept or decline each one" (also
   the push's). No new SQL.
 
 ## §8 P6: item screen and lists
@@ -534,7 +585,7 @@ overdue), Needs a decision, `useTaskActions.ts`, and Work's card and list.
     under the caps are never silent.
   - Of the iPhone's removals, more than 20 at once are held.
   - Undo recreates only from `last_ics` (≤ 30 days), with `If-None-Match: *`.
-- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does.
+- Picking a calendar, and Send for held deletes, need a fresh sign-in, as connecting does: a password entry in the token's `amr` in the last 10 minutes. The card gets one by asking for the password in place (a stolen session has no password, so it gets no fresh entry).
 - `apply_icloud_import`, the release, the delete room and the producers are service role only. SECURITY DEFINER
   functions have `search_path = ''` and every query names the row's user. The browser gets only `app_icloud_import_marks`,
   `app_icloud_import_confirm`, `icloud_import_day_rules` (scoped to `auth.uid()`) and `icloud_import_rule_ok`.

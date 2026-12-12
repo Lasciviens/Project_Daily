@@ -529,12 +529,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
     // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
-    // notice lists each one with its buttons under the row (NotificationList), and Subscriptions lists them all.
+    // notice lists each one with its buttons under the row (NotificationList), and Settings → Calendar lists them all.
     case 'icloud_series_new':
       return n.link_kind === 'icloud_import_series' ? (n.extra ?? 'Accept or decline it') : 'Accept or decline each one'
-    // Short enough for one line on the phone: the row opens Settings → Subscriptions, where the Apple Calendar card is.
+    // Short enough for one line on the phone: the row opens Settings → Calendar, where the iPhone calendars card is.
     case 'icloud_held':
-      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Subscriptions'
+      return n.link_kind === 'icloud_import_calendar' ? 'Nothing was deleted in the app' : 'Send or Keep them in Settings'
     case 'icloud_import_changed': {
       const why = noticeChange(n)
       if (why === 'app_deletes') return 'Said once a day · Activity lists each one'
@@ -578,11 +578,14 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
     case 'wish_period_start': return '/wishes'
     case 'morning_summary': return '/home'
     case 'weekly_digest': return '/notifications'
-    // 221: a repeating iPhone event opens its sheet on Settings → Subscriptions (the uuid checked again); a calendar's
-    // waiting list and held deletes are on the Apple Calendar card there.
+    // 221: a repeating iPhone event opens its sheet on Settings → Calendar (the uuid checked again); a calendar's
+    // waiting list, held deletes and what the import let go are on the iPhone calendars card there (moved from
+    // Subscriptions on 11.12.2026; Settings reads an older push's `tab=subscriptions&series=` as Calendar).
     case 'icloud_series_new':
       return n.link_kind === 'icloud_import_series' && n.link_id && NOTICE_UUID.test(n.link_id)
-        ? `/settings?tab=subscriptions&series=${n.link_id.toLowerCase()}` : '/settings?tab=subscriptions'
+        ? `/settings?tab=calendar&series=${n.link_id.toLowerCase()}` : '/settings?tab=calendar'
+    case 'icloud_held': case 'icloud_import_changed': return '/settings?tab=calendar'
+    // The sign-in and key notices: their cards are on Settings → Subscriptions.
     default: return '/settings?tab=subscriptions'
   }
 }

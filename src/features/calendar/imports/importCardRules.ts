@@ -64,6 +64,9 @@ export interface ImportList {
   /** The app's own deletes held by the 20-an-hour guard. */
   held: { out: number }
   max: number
+  /** The last import run failed before any calendar was read ("Last read failed DD.MM.YYYY HH:MM — why"); null once a
+   *  run gets that far again. */
+  runProblem: string | null
 }
 
 export type SeriesAnswer = 'accept' | 'decline' | 'ask'
@@ -202,6 +205,7 @@ export function parseImportList(x: unknown): ImportList | null {
     calendars, series,
     held: { out: isObj(x.held) ? count(x.held.out) ?? 0 : 0 },
     max: max && max <= IMPORT_MAX_PICKED ? max : IMPORT_MAX_PICKED,
+    runProblem: cardText(x.runProblem, 500),
   }
 }
 
