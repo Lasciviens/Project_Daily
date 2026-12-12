@@ -29,6 +29,7 @@ export function useAnswerJobDay() {
   const qc = useQueryClient()
   const undo = useMutationWithFeedback<{ missed: boolean }, UndoInput>({
     action: 'job_day_undo',
+    logPayload: false, // the On leave reason is the owner's words
     mutationFn: async v => {
       await saveRepeatDayDetails({ scheduleBlockId: v.scheduleBlockId, date: v.date, details: v.before })
       if (!v.action) return { missed: false }
@@ -40,6 +41,7 @@ export function useAnswerJobDay() {
   })
   return useMutationWithFeedback<Answered, AnswerInput>({
     action: 'job_day_answer',
+    logPayload: false, // the On leave reason is the owner's words
     mutationFn: async ({ scheduleBlockId, date, answer, why }) => {
       const task = await qc.fetchQuery(repeatDayTaskQuery(scheduleBlockId, date))
       const before = cleanDetails(task?.details, 'work')
