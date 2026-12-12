@@ -298,6 +298,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 224: Check your day's answers (allow-listed codes and
+      # answers, a strict subject, the owner's note, one row per day, check
+      # and subject, audited with Activity's Undo, row level security, the
+      # owner lock, nothing for anon; the lists equal diaryCheckTypes.ts's).
+      - name: Diary checks database scenarios
+        run: node scripts/verify-db-diary-checks.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 171: iCloud credentials — a token table only the service
       # role reads and writes (no browser access), with the owner lock.
       - name: iCloud credentials database scenarios

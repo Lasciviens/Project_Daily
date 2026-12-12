@@ -455,6 +455,9 @@ export const qk = {
   diary: {
     all: ['diary'] as const,
     day: (day: string) => ['diary', 'day', day] as const,
+    /** Check your day's stored answers (diary_checks, migration 224). */
+    checksAll: ['diary', 'checks'] as const,
+    checks: (from: string, to: string) => ['diary', 'checks', from, to] as const,
   },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {
