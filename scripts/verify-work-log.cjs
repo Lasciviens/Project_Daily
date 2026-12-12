@@ -166,8 +166,9 @@ check('…from your location, with Work\'s stop position from EnTur: only an exa
   && /const STOP_PLACE_ID = \/\^NSR:StopPlace:\\d\+\$\//.test(rut) && /if \(!STOP_PLACE_ID\.test\(stopId\)\) return null/.test(rut)
   && /Number\.isFinite\(lat\)/.test(rut))
 const hooks = src('src/features/items/useWorkLog.ts')
-check('one mutation each, through useMutationWithFeedback; the trip\'s toast offers Undo',
-  (hooks.match(/useMutationWithFeedback</g) || []).length === 3 && /toast\.undo\(workTripMessage/.test(hooks) && !/supabase/.test(hooks))
+check('one mutation each, through useMutationWithFeedback; the trip\'s toast offers Undo, and so does a Diary check\'s one-tap answer (useSetWorkDayLog)',
+  (hooks.match(/useMutationWithFeedback</g) || []).length === 5 && /toast\.undo\(workTripMessage/.test(hooks)
+  && /toast\.undo\(`Work day \$\{formatDate\(v\.date\)\}: \$\{workLogLine\(v\.log\)\}`/.test(hooks) && !/supabase/.test(hooks))
 check('the button never sits inside the card\'s own button (a trip card stays one tap to expand)',
   /\{action && <div className="shrink-0 pr-3">\{action\}<\/div>\}\n\s*<\/div>/.test(src('src/features/home/components/ruter/TripCard.tsx')))
 
