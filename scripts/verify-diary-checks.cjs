@@ -109,7 +109,7 @@ eq(workRepeatsOn([workRepeat(), workRepeat({ id: 'x', category: 'training' })], 
 
 console.log('C5 training_open — a past session still missed or pending')
 const session = (status, subject = TASK) => ({ subject, title: 'Lower A', status, ref: {}, more: { kind: 'training-session', taskId: subject } })
-eq(only({ ...quiet(Y), training: [session('missed')] }, 'training_open').map(c => [c.subject, c.question]), [[TASK, 'Planned Lower A on 09.12.2026 — no workout logged.']], 'missed asks (subject: its task), DD.MM.YYYY')
+eq(only({ ...quiet(Y), training: [session('missed')] }, 'training_open').map(c => [c.subject, c.question]), [[TASK, 'Lower A: no workout logged.']], 'missed asks (subject: its task); the card\'s day is its header\'s')
 eq(codes({ ...quiet(Y), training: [session('pending')] }), ['training_open'], 'pending asks')
 eq(codes({ ...quiet(Y), training: [session('done'), session('skipped')] }), [], 'done and skipped never ask')
 eq(codes({ ...quiet(TODAY), training: [session('missed')] }), [], 'today never asks (the Today tab\'s job)')
@@ -118,7 +118,7 @@ eq(codes({ ...quiet(Y), training: [session('missed')], answers: [{ day: Y, check
 
 console.log('C6 dose_open — yesterday\'s and the day before\'s unmarked doses')
 const dose = (date, status, time = '08:00') => ({ key: `${SUPP}|${date}|${time}`, scheduleId: SUPP, title: 'Creatine', date, time, status })
-eq(only({ ...quiet(Y), doses: [dose(Y, 'missed')] }, 'dose_open').map(c => [c.subject, c.question]), [[`${SUPP}|08:00`, 'Creatine 08:00 not marked on 09.12.2026.']], 'yesterday\'s missed dose asks (subject: schedule|HH:MM)')
+eq(only({ ...quiet(Y), doses: [dose(Y, 'missed')] }, 'dose_open').map(c => [c.subject, c.question]), [[`${SUPP}|08:00`, 'Creatine 08:00 not marked.']], 'yesterday\'s missed dose asks (subject: schedule|HH:MM)')
 eq(codes({ ...quiet('2026-12-08'), doses: [dose('2026-12-08', 'missed')] }), ['dose_open'], 'the day before yesterday asks')
 eq(codes({ ...quiet('2026-12-07'), doses: [dose('2026-12-07', 'missed')] }), [], 'three days back does not')
 eq(codes({ ...quiet(TODAY), doses: [dose(TODAY, 'due')] }), [], 'today never asks (the reminders\' job)')
@@ -126,7 +126,7 @@ eq(codes({ ...quiet(Y), doses: [dose(Y, 'taken'), dose(Y, 'skipped', '20:00')] }
 eq(codes({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: `${SUPP}|08:00` }] }).length, 1, 'an answer silences only its own dose time')
 
 console.log('C7 food_none — nothing eaten logged')
-eq(only({ ...quiet(Y), food: [] }, 'food_none').map(c => c.question), ['Nothing eaten logged on 09.12.2026.'], 'nothing logged asks')
+eq(only({ ...quiet(Y), food: [] }, 'food_none').map(c => c.question), ['Nothing eaten logged.'], 'nothing logged asks')
 eq(codes({ ...quiet(Y), food: [{ source: 'plan', meal_slot: 'dinner' }] }), ['food_none'], 'a planned meal is not eaten')
 eq(codes({ ...quiet(Y), food: [{ source: 'log', meal_slot: 'supplement' }, { source: 'log', meal_slot: 'snack', logEntry: { supplement_schedule_id: SUPP } }] }), ['food_none'], 'a dose\'s line and the supplement meal are not food')
 eq(codes({ ...quiet(Y), food: null }), [], 'a food read that has not answered asks nothing')

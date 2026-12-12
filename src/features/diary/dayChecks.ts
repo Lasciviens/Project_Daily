@@ -8,6 +8,7 @@
 // (`dosesOn`, passed in) and Food's eaten lines. A check whose data answers it stops firing by itself; a stored answer
 // (`diary_checks`, migration 224) silences that (day, check, subject) for good. "Later" belongs to the card and is never
 // stored, so the question comes back on the next visit. Only the last 7 days are asked about; an older day is a record.
+// The card is shown for one day under that day's date, so a question never repeats the date (a phone would cut it).
 import type { DiaryCheckAnswer, DiaryCheckCode, DiaryCheckRow } from './diaryCheckTypes'
 import { nightEndingOn, nightMissingText, nightNoun } from '../health/healthDateLabels'
 import { formatSleepHours } from '../health/healthAggregate'
@@ -15,7 +16,6 @@ import type { IncompleteNight } from '../health/sleepCompleteness'
 import { repeatState, type RowState } from '../daily/dayItems'
 import { addDaysIso, occursOn, type RepeatRule } from '../daily/recurrence'
 import { workLogOf, type WorkLog } from '../items/workLog'
-import { formatDate } from '../../shared/utils/dateFormat'
 import type { SessionState } from '../training/plan/sessionState'
 import type { TrainingPlanRef } from '../training/api/trainingPlanApi'
 import type { EntityModalRequest } from '../../shared/modals/types'
@@ -229,7 +229,7 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
     for (const s of f.training) {
       const subject = subjectId(s.subject)
       if (!subject || (s.status !== 'missed' && s.status !== 'pending')) continue
-      add({ code: 'training_open', subject, session: s, question: `Planned ${s.title} on ${formatDate(day)} — no workout logged.` })
+      add({ code: 'training_open', subject, session: s, question: `${s.title}: no workout logged.` })
     }
   }
 
@@ -239,14 +239,14 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
       const id = subjectId(dose.scheduleId)
       const time = hhmm(dose.time)
       if (!id || !time || dose.date !== day || dose.status !== 'missed') continue
-      add({ code: 'dose_open', subject: `${id}|${time}`, dose, question: `${dose.title} ${time} not marked on ${formatDate(day)}.` })
+      add({ code: 'dose_open', subject: `${id}|${time}`, dose, question: `${dose.title} ${time} not marked.` })
     }
   }
 
   // Food (C7): nothing eaten logged, a scheduled dose's line and the supplement meal left out.
   if (f.food && (day < today || f.nowMin >= FOOD_ASK_FROM_MIN)) {
     const eaten = f.food.some(m => m.source === 'log' && m.meal_slot !== 'supplement' && !m.logEntry?.supplement_schedule_id)
-    if (!eaten) add({ code: 'food_none', subject: '', question: `Nothing eaten logged on ${formatDate(day)}.` })
+    if (!eaten) add({ code: 'food_none', subject: '', question: 'Nothing eaten logged.' })
   }
 
   return out

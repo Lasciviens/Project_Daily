@@ -91,22 +91,27 @@ function CheckRow({ check, day, today, onLater }: { check: DayCheck<Dose>; day: 
   const [noteOpen, setNoteOpen] = useState(false)
   const { chips, more } = answersFor(check, a)
   return (
-    <li className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
-      <div className="flex min-w-0 items-center gap-1">
-        <Truncate as="p" className="min-w-0 flex-1 text-body text-fg">{check.question}</Truncate>
-        {more && <IconButton size="sm" label={more.tip} onClick={more.run}><ChevronRight /></IconButton>}
+    // A phone: the question with More and Later, the answers under it; a wide card: one line (question · answers · icons).
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 py-2 [grid-template-areas:'q_i'_'c_c'] first:pt-0 last:pb-0 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto] @[40rem]:[grid-template-areas:'q_c_i']">
+      <Truncate as="p" className="min-w-0 text-body text-fg [grid-area:q]">{check.question}</Truncate>
+      <div className="flex items-center gap-1 [grid-area:i]">
+        {/* Without a More, its room stays: Later lines up on every row. */}
+        {more ? <IconButton size="sm" label={more.tip} onClick={more.run}><ChevronRight /></IconButton>
+          : <span aria-hidden className="w-9 [@media(pointer:coarse)]:w-11" />}
         <IconButton size="sm" label="Later — ask again on the next visit" onClick={onLater}><Clock /></IconButton>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 [grid-area:c]">
         {chips.map(c => (
           <Button key={c.label} size="sm" tip={c.tip} disabled={a.busy} onClick={c.run}>{c.label}</Button>
         ))}
         <IconButton size="sm" label="Note — answer in your own words" aria-expanded={noteOpen} onClick={() => setNoteOpen(o => !o)}><PencilLine /></IconButton>
       </div>
       {noteOpen && (
-        <NoteBox initial="" label={check.question} busy={a.busy}
-          onSave={note => a.answer(check, check.settle, note, () => setNoteOpen(false))}
-          onClose={() => setNoteOpen(false)} />
+        <div className="col-span-full">
+          <NoteBox initial="" label={check.question} busy={a.busy}
+            onSave={note => a.answer(check, check.settle, note, () => setNoteOpen(false))}
+            onClose={() => setNoteOpen(false)} />
+        </div>
       )}
     </li>
   )
