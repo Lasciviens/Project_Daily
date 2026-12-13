@@ -27,7 +27,8 @@
 --    · No audit trigger: the rows are server-written bookkeeping, never edited by the owner (as 196's ai_reports), and
 --      Activity's Undo must never reach them. Deleting the account deletes the stories; deleting a ledger row leaves the
 --      story with no cost link.
---    · The assistant never sees this table: it is in no tool and no catalogue.
+--    · Ask AI's ask_database refuses every ai_ table (supabase/claude-src/chat-tools.ts); the database wall alone
+--      (ai_run_read_query, 189) would allow the owner's own rows.
 -- 2. Timers (pg_cron, UTC), both calling `claude` with 196's credential: x-claude-schedule-key =
 --    HMAC-SHA256('claude-schedule-v1', PUSH_CRON_SECRET) as hex, computed inside the job from Vault (the secret itself
 --    never travels; no secret in Vault → an empty header, which the function refuses).
