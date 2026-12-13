@@ -113,7 +113,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   const before = useRememberedCount(`${monthRoomKey(phone)}:lines`, roomSoFar, allLanded && withLines && !failed.length, 3)
   const lineRoom = allLanded ? roomSoFar : Math.min(monthLineRoom([...monthSlots.values()], false, charsPerLine, before), maxRoom)
   // A phone's marks: room for two rows only while more than three marks may share a day — the shown kinds until every
-  // kind has landed, then the month's busiest day (so a week never keeps an empty second row).
+  // kind has landed, then the month's busiest day (a month with no day over three marks keeps one row).
   const marksAtMost = allLanded ? Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length)) : MONTH_KINDS.length - hidden.length
   const countRows = (gridWidth ?? 0) < 30 && marksAtMost > 3 ? 2 : 1
 

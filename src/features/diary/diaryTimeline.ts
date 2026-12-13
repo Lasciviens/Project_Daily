@@ -438,19 +438,14 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
 }
 
 /**
- * The line above the rows: one place per number — only what no row and no header already says: the day's kcal against
- * its goal (Food's eatenTotals, the same as Food · Today; without a goal the page header has the kcal), the water
- * tracker's litres and Shop's day sum (moneyByDay) — "1,933 of 2,200 kcal · 2.10 L water · Spent 3 290 NOK". Sleep,
- * work, steps and workouts are their own rows. Today's kcal says "so far". Numbers as the header writes them
+ * The line above the rows: one place per number — only what no row and no header already says: the water tracker's
+ * litres and Shop's day sum (moneyByDay) — "2.10 L water · Spent 3 290 NOK". The kcal is the page header's; sleep,
+ * work, steps and workouts are their own rows. Numbers as the header writes them
  * ("1,035"). The parts, each kept whole on screen (the line wraps between them, never
  * inside one); none, no line.
  */
 export function diarySummary(input: DiaryInput): string[] {
-  const soFar = input.today === input.day ? ' so far' : ''
   const parts: string[] = []
-  if (input.meals.length && input.kcalGoal) {
-    parts.push(`${count(eatenTotals(input.meals).calories)} of ${count(input.kcalGoal)} kcal${soFar}`)
-  }
   if (input.waterMl) parts.push(`${litres(input.waterMl)} L water`)
   const spent: Amount | undefined = input.money ? moneyByDay(input.money.filter(e => e.day === input.day)).get(input.day) : undefined
   const spentText = moneyText(spent)

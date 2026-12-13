@@ -256,7 +256,8 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
       const time = hhmm(dose.time)
       return !!id && !!time && dose.date === day && dose.status === 'missed' && !answered.has(`dose_open|${id}|${time}`)
     })
-    if (open.length === 1) {
+    // A day's shared answer (several doses, subject '') also covers the one dose left after the others were marked.
+    if (open.length === 1 && !answered.has('dose_open|')) {
       const [dose] = open
       const time = hhmm(dose.time)!
       add({ code: 'dose_open', subject: `${subjectId(dose.scheduleId)}|${time}`, doses: open, question: `${dose.title} ${time} not marked.` })

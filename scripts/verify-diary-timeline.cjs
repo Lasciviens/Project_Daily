@@ -273,10 +273,9 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
     workouts: [{ id: 'h1', title: 'Lower B', start_time: '2026-10-28T16:30:00Z', minutes: 52 }],
     healthWorkouts: [{ id: 'a1', name: 'Outdoor Walk', start_time: '2026-10-28T08:00:00Z', end_time: null, duration_seconds: 1800, kcal: null, hevy_workout_id: null, source_app: 'com.apple.health.watch' }],
   }
-  eq(diarySummary(input).join(' · '), '1,933 of 2,200 kcal so far · 2.10 L water',
-    "one place per number: only what no row or header says — Food's eaten kcal of the goal and water (sleep, steps, work and workouts are rows); numbers as the header writes them; today's kcal says so far")
-  eq(diarySummary({ ...input, today: '2026-10-30' }).join(' · '), '1,933 of 2,200 kcal · 2.10 L water', 'a past day says no "so far"')
-  eq(diarySummary({ ...input, kcalGoal: null, waterMl: 0 }), [], 'no goal (the header has the kcal) and no water: no line')
+  eq(diarySummary(input).join(' · '), '2.10 L water',
+    'one place per number: only what no row or header says — water (the kcal is the header\'s; sleep, steps, work and workouts are rows)')
+  eq(diarySummary({ ...input, waterMl: 0 }), [], 'no water and no money: no line')
   eq(diarySummary(base), [], 'an empty day has no header')
   const rows2 = buildDiary(input)
   eq(new Set(rows2.map(r => r.key)).size, rows2.length, 'every row of a full day has its own key')

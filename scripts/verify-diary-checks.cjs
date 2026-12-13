@@ -133,6 +133,7 @@ eq(only({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], a
 const three = only({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '13:00'), dose(Y, 'missed', '20:00'), dose(Y, 'taken', '22:00')] }, 'dose_open')
 eq(three.map(c => [c.subject, c.question, c.doses.length]), [['', '3 doses not marked.', 3]], 'several doses: one row for the day, "3 doses not marked" (subject \'\': a note is about them all)')
 eq(codes({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: '' }] }), [], '…its answer silences the day\'s row')
+eq(codes({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'taken', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: '' }] }), [], '…and the one dose left after the others were marked (the day\'s answer covers it)')
 
 console.log('C7 food_none — nothing eaten logged')
 eq(only({ ...quiet(Y), food: [] }, 'food_none').map(c => c.question), ['Nothing eaten logged.'], 'nothing logged asks')
