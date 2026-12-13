@@ -67,8 +67,10 @@ console.log('What the card says')
 const ready = R.readDayStory(ROW)
 check('ready: "Written 13.12.2026 06:12 · ≈ $0.0003" — DD.MM.YYYY HH:MM (Oslo) and the ledger row\'s cost', R.dayStorySubtitle('ready', ready, 0.000254) === 'Written 13.12.2026 06:12 · ≈ $0.0003', R.dayStorySubtitle('ready', ready, 0.000254))
 check('ready with no known cost: only when it was written', R.dayStorySubtitle('ready', ready, null) === 'Written 13.12.2026 06:12' && R.dayStorySubtitle('ready', ready, undefined) === 'Written 13.12.2026 06:12')
-check('queued says it is being written and when; failed, skipped and none say so in a few words',
-  R.dayStorySubtitle('queued', null, null) === 'Writing… usually within an hour' && R.dayStorySubtitle('failed', null, null) === 'Not written' && R.dayStorySubtitle('skipped', null, null) === 'Skipped' && /Not written yet/.test(R.dayStorySubtitle('none', null, null)))
+check('queued says it is being written and when; failed, skipped and none say so in a few words; "written each night" only for yesterday (the timer writes no older day)',
+  R.dayStorySubtitle('queued', null, null) === 'Writing… usually within an hour' && R.dayStorySubtitle('failed', null, null) === 'Not written' && R.dayStorySubtitle('skipped', null, null) === 'Skipped'
+    && R.dayStorySubtitle('none', null, null, true) === 'Not written yet · written each night' && R.dayStorySubtitle('none', null, null, false) === 'Not written' && R.dayStorySubtitle('none', null, null) === 'Not written')
+check('Rewrite\'s tip says "from the latest data"', R.dayStoryButton('ready').tip.startsWith('Rewrite — write the story again from the latest data'))
 check('the note: a failed story says its reason (or a plain sentence), a skipped one "Too little recorded for a story."; others none',
   R.dayStoryNote('failed', R.readDayStory({ ...ROW, status: 'failed', failure: 'Expired.' })) === 'Expired.' && /could not be written/.test(R.dayStoryNote('failed', null))
     && R.dayStoryNote('skipped', null) === 'Too little recorded for a story.' && R.dayStoryNote('ready', ready) === null && R.dayStoryNote('queued', null) === null)
@@ -94,8 +96,13 @@ check('every skip part A answers has its sentence (too_little and already_queued
     && ['not_the_time', 'waiting_for_sync', 'already_made'].every(k => !R.storyMakeMessage({ ok: true, queued: false, skipped: k }).ok), skips)
 const batchSrc = read('supabase/claude-src/day-story-batch.ts')
 check('the skipped note is part A\'s own sentence (the failure it saves on a thin day)', /export const TOO_LITTLE = 'Too little recorded for a story\.'/.test(batchSrc) && R.dayStoryNote('skipped', null) === 'Too little recorded for a story.')
-check('storyText: Windows line ends and runs of blank lines folded, a number\'s thousands kept on one line; a tag stays a string (drawn as text)',
-  R.storyText('A.\r\n\r\n\r\n\r\nB.  \n') === 'A.\n\nB.' && R.storyText('Ate 1 933 kcal of 2 200, 12 345 678 steps, at 07:10 5 min') === 'Ate 1\u00a0933 kcal of 2\u00a0200, 12\u00a0345\u00a0678 steps, at 07:10 5 min' && R.storyText('<img src=x onerror=alert(1)>') === '<img src=x onerror=alert(1)>' && R.storyText(null) === '' && R.storyText(5) === '')
+const N_ = '\u00a0'
+check('storyParagraphs: split on blank lines (one or more, Windows line ends too), a paragraph\'s own line breaks joined; a tag stays a string (drawn as text)',
+  J(R.storyParagraphs('A.\r\n\r\n\r\n\r\nB one\nB two.  \n')) === J(['A.', 'B one B two.']) && J(R.storyParagraphs('<img src=x onerror=alert(1)>')) === J(['<img src=x onerror=alert(1)>'])
+    && R.storyParagraphs(null).length === 0 && R.storyParagraphs(5).length === 0 && R.storyParagraphs('  \n\n ').length === 0)
+check('a number keeps its thousands and its unit on one line (no-break spaces: 7 h 12 min, 512 kcal, 100 kg, 142 g, 2 200); other words stay free',
+  R.storyParagraphs('Asleep 7 h 12 min, ate 1 933 kcal of 2 200 kcal, 142 g protein, top set 100 kg × 5, 12 345 678 steps, 2 hours, at 07:10 5 dogs')[0]
+    === `Asleep 7${N_}h${N_}12${N_}min, ate 1${N_}933${N_}kcal of 2${N_}200${N_}kcal, 142${N_}g protein, top set 100${N_}kg × 5, 12${N_}345${N_}678 steps, 2 hours, at 07:10 5 dogs`, R.storyParagraphs('Asleep 7 h 12 min, 2 hours')[0])
 check('Text sent is the saved text, cut at 20 000; none is empty; Earlier version names when', R.storySentText({ sent_text: '<day>x</day>' }) === '<day>x</day>' && R.storySentText({ sent_text: 'x'.repeat(30000) }).length === 20000
   && R.storySentText({}) === '' && R.storySentText({ sent_text: 5 }) === '' && R.earlierLabel({ previous_ready_at: '2026-12-12T04:02:00Z' }) === 'Earlier version · 12.12.2026 05:02' && R.earlierLabel({ previous_ready_at: null }) === 'Earlier version')
 check('Batches\' day label: "Sat 12.12.2026"', R.storyDayLabel('2026-12-12') === 'Sat 12.12.2026' && R.storyDayLabel('x') === 'x')
@@ -110,11 +117,13 @@ const card = code('src/features/diary/components/DayStoryCard.tsx'), batches = c
 const diaryFiles = fs.readdirSync(path.join(__dirname, '../src/features/diary'), { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/features/diary/${f}`)
 check('nothing in the Diary or Batches draws HTML: no dangerouslySetInnerHTML, innerHTML or a link in the card',
   [...diaryFiles, 'src/features/developer/components/ai/AiBatches.tsx'].every(f => !/dangerouslySetInnerHTML|innerHTML/.test(read(f))) && !/<a\s|href=/.test(card))
-check('the story is plain text cut with <Truncate> at six lines (with More), paragraphs kept by whitespace-pre-line',
-  /<Truncate as="p" lines=\{6\} className=\{cx\('whitespace-pre-line/.test(card) && /\{text\}<\/Truncate>/.test(card) && !/line-clamp/.test(card))
-check('the card is marked ✨ (Sparkles) and says what it cost from the ledger row', /icon=\{<Sparkles \/>\} title="Your day’s story"/.test(card) && /useDayStoryCosts\(/.test(card) && /dayStorySubtitle\(view, story, costUsd\)/.test(card))
-check('opening the screen never writes: the one write is a button\'s onClick', (card.match(/write\.mutate\(/g) ?? []).length === 1 && /onClick=\{\(\) => write\.mutate\(\{ day, anyway: view === 'skipped' \}\)\}/.test(card)
-  && /write\.mutate\(\{ day: story\.day, anyway: story\.status === 'skipped' \}\)/.test(batches))
+check('the whole story is shown (short by design, at most 360 words): plain paragraphs a small gap apart, never a clamp, a blank line or Truncate',
+  /\{paragraphs\.map\(\(p, i\) => <p key=\{i\} className="break-words">\{p\}<\/p>\)\}/.test(card) && /flex flex-col gap-1\.5/.test(card) && !/Truncate|line-clamp|whitespace-pre/.test(card))
+check('the Diary card has no "Text sent" (Batches only)', !/Text sent|storySentText|sent_text/.test(card) && /Text sent/.test(batches))
+check('the card is marked ✨ (Sparkles) and says what it cost from the ledger row; "written each night" only for yesterday', /icon=\{<Sparkles \/>\} title="Your day’s story"/.test(card) && /useDayStoryCosts\(/.test(card) && /dayStorySubtitle\(view, story, costUsd, day === shiftDay\(today, -1\)\)/.test(card))
+check('opening the screen never writes: the one write is a button\'s onClick, in the one body every way in renders', (card.match(/write\.mutate\(/g) ?? []).length === 1 && /onClick=\{\(\) => write\.mutate\(\{ day, anyway: view === 'skipped' \}\)\}/.test(card)
+  && !/write\.mutate|useWriteDayStory/.test(batches))
+check('the refresh icon only on Rewrite and Try again (never Write or Write anyway)', /icon=\{view === 'ready' \|\| view === 'failed' \? <RefreshCw \/> : undefined\}/.test(card) && (card.match(/<RefreshCw/g) ?? []).length === 1)
 check('the button is off while all AI or the job is switched off; no card on today (no read either)',
   /ai_enabled === false/.test(card) && /j\.job === DAY_STORY_JOB && j\.enabled === false/.test(card) && /const past = day < today/.test(card) && /useDayStory\(day, past\)/.test(card))
 check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /Couldn’t load the story/.test(card) && /Try again/.test(card))
@@ -123,7 +132,9 @@ check('Write goes through useMutationWithFeedback (its answer is the toast), log
   /useMutationWithFeedback\(/.test(hook) && /successMessage: \(message: string\) => message/.test(hook) && /logPayload: false/.test(hook) && /invalidates: \['aiDayStories'\]/.test(hook)
     && /aiDayStories: \[qk\.aiDayStories\.all, qk\.aiCalls\.all, qk\.claude\.usageAll\]/.test(read('src/shared/query/invalidate.ts')))
 check('while a story is written the card asks again every minute', R.STORY_POLL_MS === 60000 && /refetchInterval: q => \(q\.state\.data\?\.story\?\.status === 'queued' \? STORY_POLL_MS : false\)/.test(readHook))
-check('Batches lists the stories with day, status, cost and Text sent, and the same one action', /useDayStories\(\)/.test(batches) && /useWriteDayStory\(\)/.test(batches) && /Text sent/.test(batches) && /storyDayLabel\(story\.day\)/.test(batches) && /aria-label="Day stories"/.test(batches))
+check('same job, one component: an opened Batches row renders the Diary card\'s own body (mode="row": no header), Text sent its own extra',
+  /useDayStories\(\)/.test(batches) && /<DayStoryBody mode="row" day=\{story\.day\} today=\{today\} story=\{story\} extra=/.test(batches) && /storyDayLabel\(story\.day\)/.test(batches) && /aria-label="Day stories"/.test(batches)
+    && !/storyParagraphs|whitespace-pre-line|dayStoryButton/.test(batches) && /export function DayStoryBody\(/.test(card) && /if \(mode === 'row'\) return body/.test(card) && /shown \? <DayStoryBody day=\{day\} today=\{today\} story=\{story\} \/>/.test(card))
 const at1 = JSON.stringify(D.DIARY_BOARD[1]), at2 = JSON.stringify(D.DIARY_BOARD[2])
 check('the story is one section of the Diary board: after the words on a phone, beside them from step 2',
   D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'entry', 'story', 'timeline']) && at2 === J({ main: '42rem', columns: [['timeline'], ['checks', 'entry', 'story']] })
@@ -151,8 +162,12 @@ const store = { ownerId: 'owner', tables: { ai_day_stories: JSON.parse(J(seeded.
 const mock = claudeMock()
 const ask = (day, s = store, m = mock, anyway) => m({ body: { action: 'story_make', day, ...(anyway ? { anyway: true } : {}) }, store: s })
 const q1 = ask(addDays(today, -1))
-check('a ready day is queued again: { ok, queued, story_id, day }, its text kept until the new one is read back', q1.ok === true && q1.queued === true && q1.day === addDays(today, -1) && q1.story_id === seeded.stories[0].id
-  && store.tables.ai_day_stories[0].status === 'queued' && store.tables.ai_day_stories[0].content && store.tables.ai_calls.length === 1)
+check('a ready day is queued again: { ok, queued, story_id, day }; as remakeStory, its text moves to previous_content and content is empty', q1.ok === true && q1.queued === true && q1.day === addDays(today, -1) && q1.story_id === seeded.stories[0].id
+  && store.tables.ai_day_stories[0].status === 'queued' && store.tables.ai_day_stories[0].content === null && store.tables.ai_day_stories[0].previous_content === seeded.stories[0].content
+  && store.tables.ai_day_stories[0].previous_ready_at === seeded.stories[0].ready_at && store.tables.ai_calls.length === 1
+  && /export async function remakeStory[\s\S]*?previous_content: row\.content[\s\S]*?content: null/.test(read('supabase/claude-src/day-story-store.ts')))
+check('the seeded sent text names the job as the server does (Job "…"), never "My job"', !seeded.stories.some(s => /My job/.test(s.facts.sent_text ?? '')) && /\(Job "Job Demo"\)/.test(seeded.stories[0].facts.sent_text)
+  && /name = `Job \$\{quoted\(job\.title\)\}`/.test(read('supabase/claude-src/day-facts.ts')))
 check('an already queued day answers already_queued and spends nothing', ask(addDays(today, -2)).skipped === 'already_queued' && store.tables.ai_calls.length === 1)
 check('a day with none gets a new row; today and 31 days back are refused', ask(addDays(today, -5)).queued === true && store.tables.ai_day_stories.length === 6 && ask(today).ok === false && ask(addDays(today, -31)).ok === false)
 check('all AI off refuses it in part A\'s shape (queued: false, reason, message)', (r => r.ok === false && r.queued === false && r.reason === 'off' && /switched off/.test(r.message))(ask(addDays(today, -3), { ownerId: 'o', tables: { ai_settings: [{ ai_enabled: false }] } })))

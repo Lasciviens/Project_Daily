@@ -215,11 +215,12 @@ const REPORT_FACTS = reportFacts('2026-11-09')
 // Phase 3 (the Diary's "Your day's story", ai_day_stories, migration 226): made-up stories in the third person (owner,
 // 13.12.2026: "Third person"), with the facts text code sent. The seed has one in every state, a day apart, from
 // yesterday back: ready (the night timer's), queued (being written), skipped (a thin day), failed, none (no row), and a
-// ready one the button wrote again (its earlier text kept). `story_make` queues one; `report_check` reads queued ones back.
+// ready one the button wrote again (its earlier text kept). `story_make` queues one (a rewrite moves the text to
+// previous_content and leaves content empty, as remakeStory); `report_check` reads queued ones back.
 const STORY_TEXT = 'Woke at 07:10 after a bed time of 23:40, with 7 h 12 min asleep: a little more than usual. Breakfast came at 07:45, "Oatmeal" and "Coffee", 512 kcal, before work started at the office at 08:12.\n\nThe work day ran to 16:05, 7 h 53 min in all. Lunch was with Kari at Jernbanetorget and a good talk, though the day had started tired. At 17:30 came "Lower A" in Hevy: 58 min and 18 working sets, with the top set "Squat" at 100 kg × 5, a new best over the 97.5 kg before.\n\nThe evening was quieter. A 34 min walk on the Apple Watch, then "Severance" S2E3 at 20:15, and "Call the bank" was ticked off at 21:40. Steps reached 9 840, 2 630 more than the day before. Food came to 1 933 kcal of the 2 200 kcal target, with protein at 142 g of 160 g, and 35 min of "Dune" closed the day.'
 const STORY_EARLIER = 'Woke at 07:10 and was at the office from 08:12 to 16:05. Trained "Lower A" at 17:30 and walked for 34 min in the evening. Ate 1 933 kcal of 2 200 kcal and walked 9 840 steps.'
 function storySentText(day) {
-  return `<day>${dmyOf(day)}</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal", "Coffee" — 512 kcal\n08:12 Started work at the office (My job "Job Demo")\n16:05 Left work — 7 h 53 min at work\n17:30 Workout "Lower A" (Hevy): 58 min, 18 working sets; top set "Squat" 100 kg × 5, a new best (before: 97.5 kg)\n18:10 Walk (Apple Watch): 34 min, 180 kcal\n20:15 Watched "Severance" S2E3\n21:40 Task done: "Call the bank"\n</timeline>\n<body>Steps 9 840 (the day before 7 210: +2 630).</body>\n<food>Eaten 1 933 kcal of 2 200 kcal (-267 kcal); protein 142 g of 160 g (-18 g).</food>\n<free_time>Read "Dune" for 35 min.</free_time>\n<owner_words>tired. lunch w/ Kari at Jernbanetorget, good talk</owner_words>`
+  return `<day>${dmyOf(day)}</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal", "Coffee" — 512 kcal\n08:12 Started work at the office (Job "Job Demo")\n16:05 Left work — 7 h 53 min at work\n17:30 Workout "Lower A" (Hevy): 58 min, 18 working sets; top set "Squat" 100 kg × 5, a new best (before: 97.5 kg)\n18:10 Walk (Apple Watch): 34 min, 180 kcal\n20:15 Watched "Severance" S2E3\n21:40 Task done: "Call the bank"\n</timeline>\n<body>Steps 9 840 (the day before 7 210: +2 630).</body>\n<food>Eaten 1 933 kcal of 2 200 kcal (-267 kcal); protein 142 g of 160 g (-18 g).</food>\n<free_time>Read "Dune" for 35 min.</free_time>\n<owner_words>tired. lunch w/ Kari at Jernbanetorget, good talk</owner_words>`
 }
 /** The seeded stories (ids a1ca5700-…), relative to today in Oslo; `calls` are their ledger rows (batch price). */
 function dayStoryRows(today, owner, osloInstant) {
@@ -706,7 +707,9 @@ function claudeMock(opts = {}) {
       const call = callRow({ user_id: store.ownerId, job: 'day_story', mode: 'batch', caller: 'app', outcome: 'pending', stop_reason: 'batch_queued', effort: 'medium', cost_usd: 0.002, instructions_version: '2026-12-13.1' })
       calls.push(call)
       const row = old ?? { id: randomUUID(), user_id: store.ownerId, day, content: null, previous_content: null, previous_ready_at: null, pushed_at: null }
-      Object.assign(row, { made_by: 'app', status: 'queued', failure: null, facts: { sent_text: storySentText(day) }, call_id: call.id, created_at: new Date().toISOString(), ready_at: old?.ready_at ?? null })
+      // As day-story-store.ts remakeStory: a ready story's text moves to previous_content, the new row has no text yet.
+      const earlier = old?.status === 'ready' && old.content ? { previous_content: old.content, previous_ready_at: old.ready_at } : {}
+      Object.assign(row, { ...earlier, made_by: 'app', status: 'queued', failure: null, content: null, facts: { sent_text: storySentText(day) }, call_id: call.id, created_at: new Date().toISOString(), ready_at: null, pushed_at: null })
       if (!old) stories.push(row)
       return { ok: true, queued: true, story_id: row.id, day }
     }
@@ -722,7 +725,7 @@ function claudeMock(opts = {}) {
         }
         // The day stories ride the same check (part A's checkDayStories): a queued one is read back as ready, the earlier text kept.
         for (const r of (store.tables.ai_day_stories ?? []).filter(x => x.status === 'queued')) {
-          Object.assign(r, { status: 'ready', previous_content: r.content ?? r.previous_content, previous_ready_at: r.content ? r.ready_at : r.previous_ready_at, content: STORY_TEXT, ready_at: new Date().toISOString() })
+          Object.assign(r, { status: 'ready', content: STORY_TEXT, ready_at: new Date().toISOString() })
         }
         const runsQ = (store.tables.ai_suggest_runs ?? []).filter(r => r.status === 'queued')
         for (const r of runsQ) Object.assign(r, { status: 'done', added: 0, finished_at: new Date().toISOString() })

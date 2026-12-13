@@ -1,8 +1,7 @@
 // Pure decisions behind <Truncate> (THEME.md §5). Import-free so
 // scripts/verify-truncate-and-motion.cjs can check them without a browser.
 
-/** 6 is for a text that is read, not scanned (the Diary's day story): its first lines, then More. */
-export type TruncateLines = 1 | 2 | 3 | 6
+export type TruncateLines = 1 | 2 | 3
 
 /**
  * How the rest of a cut text is revealed:
@@ -62,7 +61,7 @@ export const TAPPABLE_SELECTOR = [
 export function truncateClass(lines: number, expanded: boolean): string {
   if (expanded) return 'break-words'
   if (lines <= 1) return 'truncate'
-  return lines === 2 ? 'line-clamp-2 break-words' : lines === 6 ? 'line-clamp-6 break-words' : 'line-clamp-3 break-words'
+  return lines === 2 ? 'line-clamp-2 break-words' : 'line-clamp-3 break-words'
 }
 
 /**
