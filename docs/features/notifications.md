@@ -186,6 +186,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `supplement_due` | 217: `notify_supplement_due(user, schedule, day, time)`, called by push-send's supplements run for each claimed dose; one per dose. "Kreatin not taken yet · 08:00 · 5 g · dose of 03.12.2026" (the time from the dedupe key, the amount from the schedule) | Now (the reminder's own push) | the day's dose sheet |
 | `weekly_report_ready` | 217: `notify_weekly_report(user, report)` from `claude` when a scheduled report is ready (inside 07:00–22:00 Oslo). "Weekly report is ready · Week 23.11.2026 – 29.11.2026" | Now | `/home?report=<id>` |
 | `weekly_report_failed` | the same call when the report failed (a later ready one archives it) | Now | Developer → AI → Learn → Batches |
+| `day_story_ready` | 226: `notify_day_story(user, story)` from `claude` when the owner's scheduled day story is ready (inside 07:00–22:00 Oslo; a rewrite from the app and a failure write none); the story's day as `due_on`, one per day (`day_story_ready:<day>`), no link, no text of the story. "Your day's story is ready · 12.12.2026" | In app (owner, 13.12.2026: "In the app only (Recommended)") | that day's Diary (`/daily?date=<day>&view=diary`) |
 | `ai_rolled_back` | 217: `notify_ai_rolled_back(user, job)` from `claude` when the tripwire rolls a learned change back; the job (a code, `^[a-z_]{1,40}$`) is kept in the dedupe key and shown as words | Now | Developer → AI → Learned |
 | `wish_period_start` | 217: the nightly job, one per period (wishes sharing a name, or unnamed the same dates; ideas or planned) starting today, linked to its first wish. "This winter starts today — 3 things on your list" (name and count read at read time) | Morning | Wishes |
 | `morning_summary` | 217: `notify_delivery(user, 'morning_summary', title, lines, notice ids)`, called by push-send's morning run as it sends the morning push: one per Oslo day, its day as `due_on` (the day heading shows it), written read and pushed; its words in `notification_deliveries`. "Morning summary" | the push itself (no channel to choose) | opens on what it said; Home |
@@ -490,6 +491,10 @@ have/should have the log so its fine").
   build the dedupe key themselves; the report's kind is read from the report, never from the caller. Their tables
   (release reminders, supplement schedules, wishes, the diary) are browser-writable: a forged row can at most name a
   thing in the owner's own bell, as text. The dose settle triggers only archive the owner's own notice of that dose.
+- **226's producer** `notify_day_story(p_user, p_story)` is the same shape: SECURITY INVOKER, `search_path ''`, the
+  service role only; it reads the story's `day` from the row where `id = p_story and user_id = p_user` and only when it
+  is `ready`, and builds the dedupe key itself. `ai_day_stories` is service-written: nothing of the story's text reaches
+  the notice.
 - **The poster** is a path checked against TMDB's shape twice (SQL and `noticeFromRow`); the address is built on
   TMDB's fixed host (`posterUrl`), never a URL from a row.
 - **push-send** lost its browser path (a signed-in browser could make the phone show any text with any link) and its

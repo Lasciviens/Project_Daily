@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, CalendarX2, Check, ListFilter, MonitorPlay, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
+  CalendarRange, CalendarX2, Check, ListFilter, MonitorPlay, NotebookPen, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
 } from 'lucide-react'
 import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -65,6 +65,7 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   weekly_report_ready: <FileText />,
   weekly_report_failed: <FileWarning />,
   ai_rolled_back: <Undo2 />,
+  day_story_ready: <NotebookPen />,
   wish_period_start: <Star />,
   morning_summary: <Sunrise />,
   weekly_digest: <CalendarRange />,

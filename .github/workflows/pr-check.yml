@@ -466,6 +466,15 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 226 (your day's story): who may read and write ai_day_stories (batch_id, claimed_at and push_due are
+      # server-only), the CHECKs, one story a day, the notice kind day_story_ready (In app by default) and its producer
+      # (one notice a day, only for the user's own ready story), the story timer and the check timer (204's lines plus
+      # the day stories'). 226 runs twice, with and without the old default grants: the catalogue must not change.
+      - name: AI day stories database scenarios
+        run: node scripts/verify-db-ai-day-stories.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 197 (Ask AI chats): who may read and write conversations, messages and proposals, the append-only guard
       # on messages, the foreign keys that keep a message in its own account's conversation, and ai_find_text. 197 runs
       # twice: the catalogue must not change.

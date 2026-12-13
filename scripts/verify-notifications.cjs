@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Verification — notifications (migrations 212, 217, 218, 221, docs/features/notifications.md), the app's side — every push is a
+/* Verification — notifications (migrations 212, 217, 218, 221, 226, docs/features/notifications.md), the app's side — every push is a
  * notification row first (217: only push-send signs a Web Push, and only from rows): the registry's words
  * and addresses (notificationKinds.ts, copied verbatim into push-send), the check every row passes before it shows
  * (notificationsApi.noticeFromRow), the Claude key's end day (keyExpiry.ts, the same days verify-db-notifications
@@ -53,7 +53,7 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
   [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'],
     ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
-    ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
+    ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
     ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
     ['season_announced', '/media'], ['season_premiere', '/media'], ['cinema_date', '/media'], ['title_trailer', '/media'], ['streaming_arrival', '/media'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
@@ -404,6 +404,21 @@ check(`${IR ? 'importRuleInWords' : 'repeatSummary (P2\'s importRuleInWords not 
   (IR ? [...WORDS, ...WORDS_P2] : WORDS).map(([, w]) => w))
 const scen = read('scripts/db-tests/icloud-import-notices/scenarios.sql')
 check('…and the scenarios expect exactly those words from SQL', [...WORDS, ...WORDS_P2].every(([, w]) => scen.includes(`'${w}'`)), true)
+
+console.log('your day\'s story (226)')
+check('day_story_ready: its title, the day it tells (DD.MM.YYYY), and that day\'s Diary — the day checked again, else the Diary',
+  [K.noticeTitle(f('day_story_ready', { due_on: '2026-12-12' }), today), K.noticeDetail(f('day_story_ready', { due_on: '2026-12-12' })),
+    K.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12' }), K.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12&next=//evil.example' }),
+    K.noticeRoute({ kind: 'day_story_ready', due_on: null, link_id: REPORT })],
+  ['Your day’s story is ready', '12.12.2026', '/daily?date=2026-12-12&view=diary', '/daily?view=diary', '/daily?view=diary'])
+check('…In app by default (owner, 13.12.2026: "In the app only (Recommended)"), in the AI group, a success, with its icon; a row of it shows',
+  [K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.defaultChannel, K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.group,
+    K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.tone, /\bday_story_ready: <NotebookPen \/>/.test(list),
+    A.noticeFromRow({ ...row, kind: 'day_story_ready', link_kind: null, link_id: null, due_on: '2026-12-12', subject_tmdb: null })?.kind],
+  ['in_app', 'ai', 'success', true, 'day_story_ready'])
+const storyPush = K.noticePush([f('day_story_ready', { due_on: '2026-12-12' })], 'now', today)
+check('…switched to Now, its push says the fixed words and leads to that day\'s Diary (no text of the story)',
+  [storyPush?.title, storyPush?.body, storyPush?.url], ['🔔 Your day’s story is ready', '12.12.2026', '#/daily?date=2026-12-12&view=diary'])
 
 console.log('the day groups')
 const D = require('../src/features/notifications/noticeDays.ts')

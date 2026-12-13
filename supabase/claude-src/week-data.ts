@@ -14,19 +14,19 @@ import {
   type ComingUpRows, type FoodRows, type HealthRows, type TaskRows, type TrainingRows, type WeekFacts, type WeekRange,
 } from './week-facts.ts'
 
-type DataRow = Record<string, unknown>
-type QueryAnswer = { data: unknown; error: { code?: string } | null }
+export type DataRow = Record<string, unknown>
+export type QueryAnswer = { data: unknown; error: { code?: string } | null }
 
 // PostgREST answers at most 1000 rows a request.
-const PAGE = 1000
+export const PAGE = 1000
 // The most pages one read takes: a week of minute-by-minute rows is a few thousand, so this is a wall, not a limit
 // anyone should meet. A read that hits it says so (`truncated`) and the report carries the note.
 const MAX_PAGES = 25
 // A list in `in (…)` stays short enough for a request address.
-const IN_CHUNK = 100
+export const IN_CHUNK = 100
 
 /** Reads a query page by page. `truncated` is true when the page limit stopped it. */
-async function allRows(page: (from: number, to: number) => PromiseLike<QueryAnswer>): Promise<{ rows: DataRow[]; truncated: boolean }> {
+export async function allRows(page: (from: number, to: number) => PromiseLike<QueryAnswer>): Promise<{ rows: DataRow[]; truncated: boolean }> {
   const rows: DataRow[] = []
   for (let i = 0; i < MAX_PAGES; i++) {
     const { data, error } = await page(i * PAGE, i * PAGE + PAGE - 1)
@@ -38,7 +38,7 @@ async function allRows(page: (from: number, to: number) => PromiseLike<QueryAnsw
   return { rows, truncated: true }
 }
 
-async function byIds(ids: string[], page: (part: string[], from: number, to: number) => PromiseLike<QueryAnswer>): Promise<DataRow[]> {
+export async function byIds(ids: string[], page: (part: string[], from: number, to: number) => PromiseLike<QueryAnswer>): Promise<DataRow[]> {
   const out: DataRow[] = []
   for (let i = 0; i < ids.length; i += IN_CHUNK) {
     const part = ids.slice(i, i + IN_CHUNK)
@@ -47,12 +47,12 @@ async function byIds(ids: string[], page: (part: string[], from: number, to: num
   return out
 }
 
-const unique = (xs: unknown[]) => [...new Set(xs.filter((x): x is string => typeof x === 'string' && x !== ''))]
+export const unique = (xs: unknown[]) => [...new Set(xs.filter((x): x is string => typeof x === 'string' && x !== ''))]
 
-async function readTraining(db: Db, userId: string, week: WeekRange): Promise<TrainingRows> {
+export async function readTraining(db: Db, userId: string, week: WeekRange): Promise<TrainingRows> {
   const fromAt = osloMidnight(shiftDay(week.start, -28)).toISOString()
   const { rows: workouts } = await allRows((from, to) => db.from('hevy_workouts')
-    .select('id, title, start_time, hevy_created_at').eq('user_id', userId).gte('start_time', fromAt).lt('start_time', week.endAt).order('id').range(from, to))
+    .select('id, title, start_time, end_time, hevy_created_at').eq('user_id', userId).gte('start_time', fromAt).lt('start_time', week.endAt).order('id').range(from, to))
   if (!workouts.length) return { workouts, exercises: [], sets: [], templates: [], secondaries: [] }
   const exercises = await byIds(unique(workouts.map(w => w.id)), (part, from, to) => db.from('hevy_workout_exercises')
     .select('id, hevy_workout_id, exercise_template_id').in('hevy_workout_id', part).order('id').range(from, to))
@@ -133,10 +133,10 @@ async function readTasks(db: Db, userId: string, week: WeekRange): Promise<TaskR
 }
 
 // A table that is not there yet (migration 218 not run): its read is empty, never an error.
-const MISSING_TABLE = new Set(['42P01', 'PGRST205'])
+export const MISSING_TABLE = new Set(['42P01', 'PGRST205'])
 
 /** The rows of an optional table: [] when the table is missing, an error when the read failed. */
-async function optionalRows(read: () => PromiseLike<QueryAnswer>): Promise<DataRow[]> {
+export async function optionalRows(read: () => PromiseLike<QueryAnswer>): Promise<DataRow[]> {
   const { data, error } = await read()
   if (error) {
     if (MISSING_TABLE.has(error.code ?? '')) return []

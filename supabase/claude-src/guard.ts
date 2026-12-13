@@ -90,8 +90,9 @@ export async function claudeScheduleCredential(secret: string): Promise<string> 
   return [...mac].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** The actions the schedule may ask for, and nothing else: the weekly report's two steps. */
-export const SCHEDULE_ACTIONS: readonly string[] = ['report_make', 'report_check']
+/** The actions the schedule may ask for, and nothing else: the weekly report's two steps and the day story's make (its
+ *  check rides `report_check`). */
+export const SCHEDULE_ACTIONS: readonly string[] = ['report_make', 'report_check', 'story_make']
 
 /**
  * A request's time limit, worked out from the longest answer its job may write: 30 s up to 2000 tokens (a ✨ fill),
