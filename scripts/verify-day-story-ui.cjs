@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+/*
+ * Verification — the Diary's "Your day's story" (Phase 3, part C): src/features/diary/dayStoryRules.ts (reading the
+ * database's and the `claude` function's answers, the card's state for a day, its lines and buttons, the cost line),
+ * the never-kept query root, the card drawn as plain text (no dangerouslySetInnerHTML, no link), the card's place on
+ * the Diary board, the `?view=diary` link into Daily, and the harness's own copy of `story_make`.
+ *
+ *   node scripts/verify-day-story-ui.cjs
+ */
+process.env.TZ = 'Europe/Oslo'
+require('sucrase/register')
+const fs = require('fs')
+const path = require('path')
+const R = require('../src/features/diary/dayStoryRules.ts')
+const P = require('../src/shared/query/persistRules.ts')
+const D = require('../src/features/daily/dailyBoards.ts')
+const prices = require('../supabase/claude-src/prices.ts')
+
+let ok = 0, bad = 0
+const check = (name, cond, detail) => { if (cond) { ok++; console.log('  ✓', name) } else { bad++; console.log('  ✗', name, detail === undefined ? '' : String(JSON.stringify(detail)).slice(0, 400)) } }
+const J = JSON.stringify
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+
+const ID = 'a1ca5700-0000-4000-8000-000000000001'
+const CALL = 'a1ca5800-0000-4000-8000-000000000001'
+const ROW = {
+  id: ID, user_id: 'x', day: '2026-12-12', made_by: 'schedule', status: 'ready', failure: null, content: 'Woke at 07:10.\n\nWent to work.',
+  previous_content: null, previous_ready_at: null, facts: { sent_text: '<day>12.12.2026</day>' }, call_id: CALL,
+  created_at: '2026-12-13T03:20:00Z', ready_at: '2026-12-13T05:12:00Z', pushed_at: null,
+}
+
+console.log('Reading a row where it enters')
+check('readDayStory keeps a good row and drops what is not one (no id, a bad or unreal day, an unknown status, not an object)',
+  R.readDayStory(ROW)?.id === ID && R.readDayStory({ ...ROW, id: 'x' }) === null && R.readDayStory({ ...ROW, day: '12.12.2026' }) === null
+    && R.readDayStory({ ...ROW, day: '2026-02-30' }) === null && R.readDayStory({ ...ROW, status: 'done' }) === null && R.readDayStory(null) === null && R.readDayStory('x') === null)
+check('every status of the table reads: queued, ready, failed, skipped', ['queued', 'ready', 'failed', 'skipped'].every(s => R.readDayStory({ ...ROW, status: s })?.status === s))
+check('texts are cut to what the table holds (4000, failure 300); a blank text is none; a ready row with no text has none',
+  R.readDayStory({ ...ROW, content: 'x'.repeat(5000) }).content.length === 4000 && R.readDayStory({ ...ROW, failure: 'y'.repeat(400) }).failure.length === 300
+    && R.readDayStory({ ...ROW, content: '   ' }).content === null && R.readDayStory({ ...ROW, previous_content: 'z'.repeat(5000) }).previous_content.length === 4000)
+check('a made_by that is not "app" is the schedule; a call id that is not a uuid is none; facts that are not an object are empty; a bad time is none',
+  R.readDayStory({ ...ROW, made_by: 'robot' }).made_by === 'schedule' && R.readDayStory({ ...ROW, call_id: '../x' }).call_id === null
+    && J(R.readDayStory({ ...ROW, facts: [1] }).facts) === '{}' && R.readDayStory({ ...ROW, ready_at: 'soon' }).ready_at === null)
+check('readDayStories of an answer that is not a list is empty, and drops bad rows', R.readDayStories(null).length === 0 && R.readDayStories({}).length === 0 && R.readDayStories([ROW, 5, null]).length === 1)
+check('the columns asked for never include batch_id, claimed_at or push_due (the database refuses those to the browser), and never *',
+  !/batch_id|claimed_at|push_due/.test(R.DAY_STORY_COLUMNS) && !/select\('\*'\)/.test(read('src/features/diary/api/dayStoryApi.ts'))
+    && !/batch_id|claimed_at|push_due/.test(code('src/features/diary/api/dayStoryApi.ts')))
+check('the plan\'s browser columns are all asked for (226\'s grant, but user_id which the card needs not)',
+  ['id', 'day', 'made_by', 'status', 'failure', 'content', 'previous_content', 'previous_ready_at', 'facts', 'call_id', 'created_at', 'ready_at', 'pushed_at'].every(c => R.DAY_STORY_COLUMNS.split(', ').includes(c)))
+const api = code('src/features/diary/api/dayStoryApi.ts')
+check('a missing table (42P01 / PGRST205, before 226) reads as "no table": the card shows nothing; a list reads empty',
+  /'42P01'/.test(api) && /'PGRST205'/.test(api) && /return \{ table: false, story: null \}/.test(api) && /if \(isMissing\(error\)\) return \[\]/.test(api))
+check('Write asks the function for story_make with the day only', /functions\.invoke\('claude', \{ body: \{ action: 'story_make', day \} \}\)/.test(api))
+
+console.log('The card\'s state for a day')
+const T = '2026-12-13'
+check('today, a future day and a day past 30 back with no story: no card', R.dayStoryView(T, T, null) === 'hidden' && R.dayStoryView('2026-12-14', T, null) === 'hidden' && R.dayStoryView('2026-11-12', T, null) === 'hidden')
+check('a past day in reach with no story: Write (yesterday and 30 days back)', R.dayStoryView('2026-12-12', T, null) === 'none' && R.dayStoryView('2026-11-13', T, null) === 'none')
+check('a story shows by its own status, also an older one; a row of another day is not this day\'s',
+  R.dayStoryView('2026-12-12', T, R.readDayStory(ROW)) === 'ready' && R.dayStoryView('2026-10-01', T, R.readDayStory({ ...ROW, day: '2026-10-01', status: 'failed' })) === 'failed'
+    && R.dayStoryView('2026-12-11', T, R.readDayStory(ROW)) === 'none')
+check('storyWritable: [today − 30, today − 1] only, across a month and a year end', R.storyWritable('2026-12-12', T) && !R.storyWritable(T, T) && R.storyWritable('2026-11-13', T) && !R.storyWritable('2026-11-12', T)
+  && R.storyWritable('2026-12-31', '2027-01-01') && !R.storyWritable('x', T) && !R.storyWritable('2026-12-12', 'x'))
+
+console.log('What the card says')
+const ready = R.readDayStory(ROW)
+check('ready: "Written 13.12.2026 06:12 · ≈ $0.0003" — DD.MM.YYYY HH:MM (Oslo) and the ledger row\'s cost', R.dayStorySubtitle('ready', ready, 0.000254) === 'Written 13.12.2026 06:12 · ≈ $0.0003', R.dayStorySubtitle('ready', ready, 0.000254))
+check('ready with no known cost: only when it was written', R.dayStorySubtitle('ready', ready, null) === 'Written 13.12.2026 06:12' && R.dayStorySubtitle('ready', ready, undefined) === 'Written 13.12.2026 06:12')
+check('queued says it is being written and when; failed, skipped and none say so in a few words',
+  R.dayStorySubtitle('queued', null, null) === 'Writing… usually within an hour' && R.dayStorySubtitle('failed', null, null) === 'Not written' && R.dayStorySubtitle('skipped', null, null) === 'Skipped' && /Not written yet/.test(R.dayStorySubtitle('none', null, null)))
+check('the note: a failed story says its reason (or a plain sentence), a skipped one "Too little recorded for a story."; others none',
+  R.dayStoryNote('failed', R.readDayStory({ ...ROW, status: 'failed', failure: 'Expired.' })) === 'Expired.' && /could not be written/.test(R.dayStoryNote('failed', null))
+    && R.dayStoryNote('skipped', null) === 'Too little recorded for a story.' && R.dayStoryNote('ready', ready) === null && R.dayStoryNote('queued', null) === null)
+const buttons = ['ready', 'failed', 'skipped', 'none'].map(v => [v, R.dayStoryButton(v)])
+check('the buttons: Rewrite (ready), Try again (failed), Write anyway (skipped, owner 13.12.2026), Write (none); none while it is written or hidden',
+  J(buttons.map(([, b]) => b.label)) === J(['Rewrite', 'Try again', 'Write anyway', 'Write']) && R.dayStoryButton('queued') === null && R.dayStoryButton('hidden') === null)
+check('every button is 1–2 words, its tip starts with its own word and says the most it can cost', buttons.every(([, b]) => b.label.split(/\s+/).length <= 2 && b.tip.startsWith(b.label) && b.tip.includes(R.STORY_WORST_TEXT)))
+const worst = prices.worstCostOf('claude-haiku-5-5', 14000, 2000, 'batch')
+check('the most it can cost is worked out from prices.ts (worstCostOf at the batch price, ≤ 14 000 characters, 2 000 out) and never below it',
+  R.STORY_WORST_USD >= worst && R.STORY_WORST_TEXT === `≈ $${R.STORY_WORST_USD}${' at most'}`, { worst, held: R.STORY_WORST_USD })
+check('the toast after Write: "Story queued · ready within the hour"; an already queued day is said, not an error',
+  R.storyMakeMessage({ ok: true, queued: true, story_id: ID, day: '2026-12-12' }).message === 'Story queued · ready within the hour' && R.storyMakeMessage({ ok: true, queued: true }).ok
+    && R.storyMakeMessage({ ok: true, queued: false, skipped: 'already_queued' }).ok && /Already being written/.test(R.storyMakeMessage({ ok: true, queued: false, skipped: 'already_queued' }).message))
+check('a refusal is the function\'s own sentence (cut at 300); an unknown skip or answer is plain words, never ok',
+  R.storyMakeMessage({ ok: false, reason: 'off', message: 'All AI is switched off.' }).message === 'All AI is switched off.' && R.storyMakeMessage({ ok: false, message: 'm'.repeat(400) }).message.length === 300
+    && R.storyMakeMessage({ ok: true, queued: false, skipped: 'what' }).ok === false && R.storyMakeMessage('x').ok === false && R.storyMakeMessage({ ok: true }).ok === false)
+check('storyText: Windows line ends and runs of blank lines folded, a number\'s thousands kept on one line; a tag stays a string (drawn as text)',
+  R.storyText('A.\r\n\r\n\r\n\r\nB.  \n') === 'A.\n\nB.' && R.storyText('Ate 1 933 kcal of 2 200, 12 345 678 steps, at 07:10 5 min') === 'Ate 1\u00a0933 kcal of 2\u00a0200, 12\u00a0345\u00a0678 steps, at 07:10 5 min' && R.storyText('<img src=x onerror=alert(1)>') === '<img src=x onerror=alert(1)>' && R.storyText(null) === '' && R.storyText(5) === '')
+check('Text sent is the saved text, cut at 20 000; none is empty; Earlier version names when', R.storySentText({ sent_text: '<day>x</day>' }) === '<day>x</day>' && R.storySentText({ sent_text: 'x'.repeat(30000) }).length === 20000
+  && R.storySentText({}) === '' && R.storySentText({ sent_text: 5 }) === '' && R.earlierLabel({ previous_ready_at: '2026-12-12T04:02:00Z' }) === 'Earlier version · 12.12.2026 05:02' && R.earlierLabel({ previous_ready_at: null }) === 'Earlier version')
+check('Batches\' day label: "Sat 12.12.2026"', R.storyDayLabel('2026-12-12') === 'Sat 12.12.2026' && R.storyDayLabel('x') === 'x')
+check('every status has a label and a tone', ['queued', 'ready', 'failed', 'skipped'].every(s => R.STORY_STATUS_LABEL[s] && R.STORY_STATUS_TONE[s]))
+
+console.log('The device copy, the screen, the board, the link')
+const keys = read('src/shared/query/keys.ts')
+check('the stories have their own root "ai-day-stories", never kept on the device (the owner\'s day, written out)',
+  P.NEVER_KEPT.has('ai-day-stories') && /aiDayStories: \{\s*all: \['ai-day-stories'\] as const/.test(keys) && !P.keepsQuery({ queryKey: ['ai-day-stories', 'day', '2026-12-12'], status: 'success', dataUpdatedAt: Date.now() }, Date.now()))
+check('every query key of the stories is under that root', [...keys.matchAll(/aiDayStories: \{([\s\S]*?)\n {2}\},/g)].every(m => [...m[1].matchAll(/\['([^']+)'/g)].every(k => k[1] === 'ai-day-stories')))
+const card = code('src/features/diary/components/DayStoryCard.tsx'), batches = code('src/features/developer/components/ai/AiBatches.tsx')
+const diaryFiles = fs.readdirSync(path.join(__dirname, '../src/features/diary'), { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/features/diary/${f}`)
+check('nothing in the Diary or Batches draws HTML: no dangerouslySetInnerHTML, innerHTML or a link in the card',
+  [...diaryFiles, 'src/features/developer/components/ai/AiBatches.tsx'].every(f => !/dangerouslySetInnerHTML|innerHTML/.test(read(f))) && !/<a\s|href=/.test(card))
+check('the story is plain text cut with <Truncate> at six lines (with More), paragraphs kept by whitespace-pre-line',
+  /<Truncate as="p" lines=\{6\} className=\{cx\('whitespace-pre-line/.test(card) && /\{text\}<\/Truncate>/.test(card) && !/line-clamp/.test(card))
+check('the card is marked ✨ (Sparkles) and says what it cost from the ledger row', /icon=\{<Sparkles \/>\} title="Your day’s story"/.test(card) && /useDayStoryCosts\(/.test(card) && /dayStorySubtitle\(view, story, costUsd\)/.test(card))
+check('opening the screen never writes: the one write is a button\'s onClick', (card.match(/write\.mutate\(/g) ?? []).length === 1 && /onClick=\{\(\) => write\.mutate\(day\)\}/.test(card))
+check('the button is off while all AI or the job is switched off; no card on today (no read either)',
+  /ai_enabled === false/.test(card) && /j\.job === DAY_STORY_JOB && j\.enabled === false/.test(card) && /const past = day < today/.test(card) && /useDayStory\(day, past\)/.test(card))
+check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /Couldn’t load the story/.test(card) && /Try again/.test(card))
+const hook = code('src/features/diary/hooks/useWriteDayStory.ts'), readHook = code('src/features/diary/hooks/useDayStory.ts')
+check('Write goes through useMutationWithFeedback (its answer is the toast), logPayload false, refreshing the stories and the ledger',
+  /useMutationWithFeedback\(/.test(hook) && /successMessage: \(message: string\) => message/.test(hook) && /logPayload: false/.test(hook) && /invalidates: \['aiDayStories'\]/.test(hook)
+    && /aiDayStories: \[qk\.aiDayStories\.all, qk\.aiCalls\.all, qk\.claude\.usageAll\]/.test(read('src/shared/query/invalidate.ts')))
+check('while a story is written the card asks again every minute', R.STORY_POLL_MS === 60000 && /refetchInterval: q => \(q\.state\.data\?\.story\?\.status === 'queued' \? STORY_POLL_MS : false\)/.test(readHook))
+check('Batches lists the stories with day, status, cost and Text sent, and the same one action', /useDayStories\(\)/.test(batches) && /useWriteDayStory\(\)/.test(batches) && /Text sent/.test(batches) && /storyDayLabel\(story\.day\)/.test(batches) && /aria-label="Day stories"/.test(batches))
+const at1 = JSON.stringify(D.DIARY_BOARD[1]), at2 = JSON.stringify(D.DIARY_BOARD[2])
+check('the story is one section of the Diary board: after the words on a phone, beside them from step 2',
+  D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'entry', 'story', 'timeline']) && at2 === J({ main: '42rem', columns: [['timeline'], ['checks', 'entry', 'story']] })
+    && /story: <DayStoryCard day=\{day\} \/>/.test(code('src/features/diary/components/DiaryView.tsx')))
+const daily = code('src/features/daily/pages/DailyPage.tsx')
+check('?date=D&view=diary opens that day\'s Diary (first load and while open); any other view is the day view',
+  /searchParams\.get\('view'\)/.test(daily) && /useState<Mode>\(\(\) => modeFromLink\(viewParam\)\)/.test(daily) && /return view === 'diary' \? 'diary' : 'day'/.test(daily)
+    && /const linkKey = `\$\{dateParam \?\? ''\}\|\$\{viewParam \?\? ''\}`/.test(daily) && /if \(d \|\| viewParam === 'diary'\) setMode\(modeFromLink\(viewParam\)\)/.test(daily))
+// Part B's notice kind: when it is there, its link is the one this page reads.
+try {
+  const N = require('../src/features/notifications/notificationKinds.ts')
+  if (N.NOTICE_KINDS.some(k => k.kind === 'day_story_ready')) {
+    const route = N.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12', link_id: null, link_kind: null, subject_tmdb: null, subject_media: null })
+    check('the notice day_story_ready opens /daily?date=D&view=diary', route === '/daily?date=2026-12-12&view=diary', route)
+  } else console.log('  · the notice kind day_story_ready is not in notificationKinds.ts yet (part B): its route is checked once it is')
+} catch (e) { check('notificationKinds.ts loads', false, e.message) }
+
+console.log('The harness\'s story_make')
+const { claudeMock, dayStoryRows } = require('./harness/claude.cjs')
+const { osloDay, osloInstant, addDays } = require('./harness/seed.cjs')
+const today = osloDay(new Date())
+const seeded = dayStoryRows(today, 'owner', osloInstant)
+check('the seed has one story in every status a day apart from yesterday, a day with none, and a rewrite with its earlier text',
+  J(seeded.stories.map(s => s.status)) === J(['ready', 'queued', 'skipped', 'failed', 'ready']) && !seeded.stories.some(s => s.day === addDays(today, -5))
+    && seeded.stories.some(s => s.made_by === 'app' && s.previous_content) && seeded.stories.every(s => s.call_id === null || seeded.calls.some(c => c.id === s.call_id)))
+check('the seeded stories read through the app\'s own reader', R.readDayStories(seeded.stories).length === seeded.stories.length)
+const store = { ownerId: 'owner', tables: { ai_day_stories: JSON.parse(J(seeded.stories)), ai_calls: [] } }
+const mock = claudeMock()
+const ask = (day, s = store, m = mock) => m({ body: { action: 'story_make', day }, store: s })
+const q1 = ask(addDays(today, -1))
+check('a ready day is queued again: { ok, queued, story_id, day }, its text kept until the new one is read back', q1.ok === true && q1.queued === true && q1.day === addDays(today, -1) && q1.story_id === seeded.stories[0].id
+  && store.tables.ai_day_stories[0].status === 'queued' && store.tables.ai_day_stories[0].content && store.tables.ai_calls.length === 1)
+check('an already queued day answers already_queued and spends nothing', ask(addDays(today, -2)).skipped === 'already_queued' && store.tables.ai_calls.length === 1)
+check('a day with none gets a new row; today and 31 days back are refused', ask(addDays(today, -5)).queued === true && store.tables.ai_day_stories.length === 6 && ask(today).ok === false && ask(addDays(today, -31)).ok === false)
+check('all AI off refuses it', ask(addDays(today, -3), { ownerId: 'o', tables: { ai_settings: [{ ai_enabled: false }] } }).reason === 'off')
+mock({ body: { action: 'report_check' }, store })
+check('report_check reads the queued stories back as ready, the earlier text kept', store.tables.ai_day_stories.every(s => s.status !== 'queued') && store.tables.ai_day_stories[0].previous_content === seeded.stories[0].content)
+
+console.log(`\n${ok} passed, ${bad} failed`)
+process.exit(bad ? 1 : 0)

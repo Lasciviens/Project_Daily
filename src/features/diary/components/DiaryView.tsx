@@ -9,6 +9,7 @@ import { diaryMark } from '../diaryTimeline'
 import { useDiaryDay } from '../hooks/useDiaryDay'
 import { HappenedList } from './HappenedList'
 import { DiaryChecksCard } from './DiaryChecksCard'
+import { DayStoryCard } from './DayStoryCard'
 
 // Personal → Diary (owner, 29.10.2026): the day in the owner's own words, and
 // what the app knows happened that day — slept, ate, trained, watched, read,
@@ -22,6 +23,8 @@ export function DiaryView({ day }: { day: string }) {
     // easy, short, quick answers or if wanted detailed ones."): nothing when nothing needs asking.
     checks: <DiaryChecksCard day={day} />,
     entry: <DiaryEntryCard day={day} />,
+    // Your day's story (Phase 3): the nightly batch's telling of a past day; nothing on today.
+    story: <DayStoryCard day={day} />,
     timeline: <DiaryTimelineCard day={day} />,
   }
   return <PageBoard sections={sections} layout={DIARY_BOARD} stackGap="gap-5 sm:gap-6" />

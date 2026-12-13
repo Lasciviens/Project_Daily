@@ -324,6 +324,15 @@ export const qk = {
     /** The ledger cost of the listed reports, by their call ids. */
     costs: (ids: string) => ['ai-reports', 'costs', ids] as const,
   },
+  /** The Diary's day stories (ai_day_stories, migration 226): the owner's day, written out. Their own root: never kept on the device. */
+  aiDayStories: {
+    all: ['ai-day-stories'] as const,
+    day: (day: string) => ['ai-day-stories', 'day', day] as const,
+    /** Developer → AI → Batches: the newest stories. */
+    list: () => ['ai-day-stories', 'list'] as const,
+    /** The ledger cost of the stories, by their call ids. */
+    costs: (ids: string) => ['ai-day-stories', 'costs', ids] as const,
+  },
   athlete: {
     profile: ['athlete-profile'] as const,
     limitations: ['athlete-limitations'] as const,

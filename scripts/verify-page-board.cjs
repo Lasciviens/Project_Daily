@@ -237,7 +237,11 @@ check('Tasks: groups read left to right by time from step 2', [2, 3, 4].every(s 
     !/'yesterday'|'tomorrow'|'week'/.test(daily) && !/WeekWidget|WEEK_BOARD|WeekPicker/.test(daily) && D.WEEK_BOARD === undefined
       && !fs.existsSync(path.join(__dirname, '../src/features/daily/components/WeekWidget.tsx')))
   check('Personal opens a view only from its own state: no ?tab= / ?mode= / saved tab to fall back from (a ?date= opens that day\'s Today view)',
-    !/searchParams\.get\('(?:tab|mode|view)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily))
+    !/searchParams\.get\('(?:tab|mode)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily))
+  // One link opens a view (Phase 3, the day story's notice): ?date=D&view=diary → that day's Diary; any other value is the day view.
+  const linkFn = /function modeFromLink\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(daily)
+  check('?view= opens only the Diary (the day story\'s notice link): one reader, diary or the day view, never Month or Tasks',
+    (daily.match(/searchParams\.get\('view'\)/g) ?? []).length === 1 && !!linkFn && /view === 'diary' \? 'diary' : 'day'/.test(linkFn[1]) && !/'month'|'tasks'/.test(linkFn[1]))
   check('the Month card has no Google calendar choice any more (Google Calendar went, 25.11.2026)',
     !/CalendarFilter/.test(src('src/features/daily/components/MonthWidget.tsx')) && !fs.existsSync(path.join(__dirname, '../src/features/calendar/components/CalendarFilter.tsx')))
 }

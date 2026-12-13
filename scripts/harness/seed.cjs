@@ -1174,6 +1174,10 @@ function buildTables(now = new Date()) {
     reportRow(2, addDays(thisMonday, -14), { content: REPORT_TEXT.replace('A fuller week', 'A lighter week') }),
     reportRow(3, addDays(thisMonday, -21), { status: 'failed', content: null, failure: 'The batch request expired before it was answered.', ready_at: osloInstant(addDays(thisMonday, -20), '23:35'), pushed_at: osloInstant(addDays(thisMonday, -20), '23:35') }),
   ]
+  // The Diary's day stories (migration 226): one in every state, from yesterday back (claude.cjs `dayStoryRows`).
+  const stories = require('./claude.cjs').dayStoryRows(today, owner, osloInstant)
+  tables.ai_calls.push(...stories.calls)
+  tables.ai_day_stories = stories.stories
   // The suggestions (migration 199): ideas for needing AI less, in each state, and the weekly look's last run.
   const idea = (n, state, kind, title, why, benefit, complexity, times, tokens, cost, source, seenDays) => ({
     id: `a1ca5600-0000-4000-8000-${String(n).padStart(12, '0')}`, user_id: owner, kind, title, why, benefit, complexity, source, times_seen: times, tokens_each: tokens, cost_each_usd: cost,
