@@ -3454,9 +3454,43 @@ In the evening the small errand that had waited was finally done: "Call the bank
     const fq = await queuedStory()
     fq.net.state.status = 'ended'
     fq.net.state.lines = (id) => [okLine(id, text)]
+    const firstCall = fq.world.tables.ai_day_stories[0].call_id
+    const r1 = await storyCheck(fq)
+    const row = fq.world.tables.ai_day_stories[0], c1 = fq.world.calls.find(x => x.id === firstCall)
+    check(`${label}: the scheduled story's answer is thrown away and sent ONCE more — the first ledger row invalid at the real cost, a new reservation and batch from the same text, the story still queued with facts.retried, no notice`,
+      r1.json?.day_stories?.retried === 1 && row.status === 'queued' && row.content === null && row.facts.retried === true && row.call_id !== firstCall && c1.outcome === 'invalid' && c1.cost_usd > 0 && fq.world.reserves.length === 2 && fq.net.state.created.length === 2 && fq.net.state.created[1].requests[0].custom_id === row.call_id && fq.net.state.created[1].requests[0].params.messages[0].content === row.facts.sent_text && !(fq.world.notices ?? []).length && fq.net.state.deleted === 1, [r1.json?.day_stories, row.status, c1?.outcome])
+    fq.net.state.reportId = row.call_id
+    await storyCheck(fq, SM + 4 * 3600_000)
+    const c2 = fq.world.calls.find(x => x.id === row.call_id)
+    check(`${label}: the retry fails the same way — the story ends failed with our check's sentence (never a third try), no notice`, row.status === 'failed' && new RegExp(want).test(row.failure) && c2.outcome === 'invalid' && fq.world.reserves.length === 2 && fq.net.state.created.length === 2 && !(fq.world.notices ?? []).length, [row.status, row.failure])
+  }
+  {
+    const fq = await queuedStory()
+    fq.net.state.status = 'ended'
+    fq.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
     await storyCheck(fq)
-    const row = fq.world.tables.ai_day_stories[0], c = fq.world.calls.find(x => x.id === row.call_id)
-    check(`${label}: the answer is thrown away — the story failed with our check's sentence, the ledger row invalid at the real cost, no notice`, row.status === 'failed' && row.content === null && new RegExp(want).test(row.failure) && c.outcome === 'invalid' && c.cost_usd > 0 && !(fq.world.notices ?? []).length && fq.net.state.deleted === 1, [row.failure, c.outcome])
+    const row = fq.world.tables.ai_day_stories[0]
+    fq.net.state.reportId = row.call_id
+    fq.net.state.lines = (id) => [okLine(id, STORY_TEXT)]
+    await storyCheck(fq, Date.parse('2026-12-13T06:30:00Z'))
+    check('a retry that passes: the story is ready, and announced once like any scheduled story', row.status === 'ready' && row.content === STORY_TEXT && row.facts.retried === true && (fq.world.notices ?? []).length === 1, [row.status, row.failure])
+    const off = await queuedStory()
+    off.net.state.status = 'ended'
+    off.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    off.world.account = { ai_enabled: false }
+    await storyCheck(off)
+    check('the retry stays behind the walls: with all AI switched off it is not sent, and the story fails', off.world.tables.ai_day_stories[0].status === 'failed' && off.world.reserves.length === 1 && off.net.state.created.length === 1)
+    const busy = await queuedStory()
+    busy.net.state.status = 'ended'
+    busy.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    busy.world.account = { monthly_budget_usd: 0 }
+    await storyCheck(busy)
+    check('…and the budget wall: no batch, the story fails', busy.world.tables.ai_day_stories[0].status === 'failed' && busy.net.state.created.length === 1)
+    const ref = await queuedStory()
+    ref.net.state.status = 'ended'
+    ref.net.state.lines = (id) => [okLine(id, STORY_TEXT, { stop_reason: 'refusal' })]
+    await storyCheck(ref)
+    check('a refusal is not retried', ref.world.tables.ai_day_stories[0].status === 'failed' && ref.net.state.created.length === 1, ref.world.tables.ai_day_stories[0])
   }
   const rq = await queuedStory()
   rq.net.state.status = 'ended'
@@ -3500,7 +3534,18 @@ In the evening the small errand that had waited was finally done: "Call the bank
   ds = await go({ action: 'story_make', day: SD }, { world: thinWorld(), network: batchNet(), at: APP_AT })
   check('Write on a thin day: skipped too_little (no cost)', ds.json?.skipped === 'too_little' && ds.net.seen.length === 0 && storiesOf(ds)[0].status === 'skipped', ds.json)
   ds = await go({ action: 'story_make', day: SD, anyway: true }, { world: ds.world, network: batchNet(), at: APP_AT })
-  check('Write anyway: the thin day is written (owner, 13.12.2026: "Skip it, offer "Write anyway"")', ds.json?.queued === true && storiesOf(ds)[0].status === 'queued' && ds.net.seen.length === 1, ds.json)
+  check('Write anyway: the thin day is written (owner, 13.12.2026: "Skip it, offer "Write anyway"") and told to be as long as its facts allow, at most 300 words', ds.json?.queued === true && storiesOf(ds)[0].status === 'queued' && ds.net.seen.length === 1 && sentOf(ds.net).endsWith('\n<length>Little was recorded: write as long as the facts allow, at most 300 words; one paragraph is fine.</length>') && storiesOf(ds)[0].facts.short === true, ds.json)
+  {
+    const SHORT_TEXT = 'The owner woke at 07:10 after a night that began at 23:40. They walked 9 840 steps over the day, and that was most of what the day recorded. Nothing else was logged, so the rest of the day stays unwritten here.'
+    ds.net.state.status = 'ended'; ds.net.state.reportId = storiesOf(ds)[0].call_id; ds.net.state.lines = (id) => [okLine(id, SHORT_TEXT)]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: ds.world, network: ds.net, at: Date.parse('2026-12-13T10:30:00Z') })
+    check('…a short story of 47 words from the thin day passes (the floor drops to 30 when the text says <length>)', storiesOf(ds)[0].status === 'ready' && storiesOf(ds)[0].content === SHORT_TEXT, storiesOf(ds)[0])
+    check('a rich scheduled day sends no <length> tag (150-300 words)', !sent0.includes('<length>') && st0.facts.short === false)
+    const aq = await go({ action: 'story_make', day: SD }, { world: dsWorld(), network: batchNet(), at: APP_AT })
+    aq.net.state.status = 'ended'; aq.net.state.reportId = storiesOf(aq)[0].call_id; aq.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: aq.world, network: aq.net, at: Date.parse('2026-12-13T10:30:00Z') })
+    check('an app story whose answer fails is not retried automatically (the card offers Try again)', storiesOf(aq)[0].status === 'failed' && aq.net.state.created.length === 1, storiesOf(aq)[0])
+  }
   ds = await go({ action: 'story_make', day: SD }, { world: dsWorld({ allowed: [] }), network: batchNet(), token: 'guest-jwt', at: APP_AT })
   check('an account the owner lock keeps out cannot ask: 403', ds.status === 403 && ds.net.seen.length === 0)
   const guestW = dsWorld({ tables: dayTables({ health_metrics: dayTables().health_metrics.map(r => ({ ...r, user_id: GUEST })) }) })

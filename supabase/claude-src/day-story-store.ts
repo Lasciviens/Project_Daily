@@ -30,6 +30,10 @@ export interface StoryRow {
   push_due: boolean
   /** The exact text the model read (`facts.sent_text`), for the answer's checks; '' when there is none. */
   sent_text: string
+  /** The saved facts as they are (a retry keeps them and adds `retried`). */
+  facts: Record<string, unknown>
+  /** The scheduled story's one automatic retry was already used. */
+  retried: boolean
 }
 
 const STORY_COLUMNS = 'id, user_id, day, made_by, status, content, ready_at, batch_id, call_id, claimed_at, created_at, pushed_at, push_due, facts'
@@ -49,7 +53,7 @@ function storyOf(value: unknown): StoryRow | null {
   return {
     id, user_id: userId, day, made_by: madeBy, status, content: text('content'), ready_at: text('ready_at'), batch_id: text('batch_id'), call_id: text('call_id'),
     claimed_at: text('claimed_at'), created_at: text('created_at') ?? '', pushed_at: text('pushed_at'), push_due: r.push_due === true,
-    sent_text: typeof facts.sent_text === 'string' ? facts.sent_text.slice(0, 20_000) : '',
+    sent_text: typeof facts.sent_text === 'string' ? facts.sent_text.slice(0, 20_000) : '', facts, retried: facts.retried === true,
   }
 }
 

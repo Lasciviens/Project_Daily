@@ -461,7 +461,7 @@ export type StoryMakeReply =
 
 /** What the day stories' check found (it rides `report_check`). */
 export type StoryCheckReply =
-  | { ok: true; checked: number; ready: number; failed: number; waiting: number; pushed: number }
+  | { ok: true; checked: number; ready: number; failed: number; waiting: number; retried: number; pushed: number }
   | { ok: false; message: string }
 
 /** The answer to `{ action: 'report_check' }`: what the check found among the queued reports. */

@@ -624,11 +624,15 @@ export function dayHeading(day: string): string {
   return `${OSLO_WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()]} ${dmy(day)}`
 }
 
+/** The line a thin day (or "Write anyway") adds at the end of the text: the 150-300 words of the instructions would make
+ *  the model pad a day with little in it, so the length follows the facts, and the check's floor drops (job-day-story). */
+export const SHORT_LENGTH_TAG = '<length>Little was recorded: write as long as the facts allow, at most 300 words; one paragraph is fine.</length>'
+
 /**
  * The text the model reads. Every line is code's; the free texts in it are escaped. Capped at `textMax` characters: the
  * timeline is cut first (from its end, saying "+N more"), then the owner's notes.
  */
-export function dayFactsText(f: DayFacts): string {
+export function dayFactsText(f: DayFacts, opts: { short?: boolean } = {}): string {
   const build = (timeline: TimelineLine[], cut: number, notes: string[]) => {
     const out: string[] = [`<day>${dayHeading(f.day)}</day>`, `<sync>${f.synced ? 'Health synced after the day ended.' : 'Health data may be incomplete: the phone had not synced after midnight.'}</sync>`]
     const section = (name: string, lines: string[] | null, unreadable = f.unreadable.includes(name)) => {
@@ -645,6 +649,7 @@ export function dayFactsText(f: DayFacts): string {
     section('check_answers', f.check_answers, f.unreadable.includes('checks'))
     out.push('<owner_words>', f.unreadable.includes('words') ? 'COULD NOT BE READ' : f.owner_words ?? 'NOTHING RECORDED', '</owner_words>')
     out.push('<owner_notes>', ...(notes.length ? notes : ['NOTHING RECORDED']), '</owner_notes>')
+    if (opts.short) out.push(SHORT_LENGTH_TAG)
     return out.join('\n')
   }
   let timeline = f.timeline.slice(0, STORY_LIMITS.timelineMax)
