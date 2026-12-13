@@ -193,7 +193,7 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
 
 // S8 work — a Work repeat's day, its log, its task once; a missed day says so, a skipped day is none.
 {
-  const plan = { id: 'wk', title: 'Acme', category: 'work', start_time: '08:00:00', days_of_week: [3], effective_from: '2026-01-01' } // 28.10.2026 is a Wednesday
+  const plan = { id: 'wk', title: 'Acme', category: 'work', is_job: true, start_time: '08:00:00', days_of_week: [3], effective_from: '2026-01-01' } // 28.10.2026 is a Wednesday
   const day = (extra) => ({ id: 'wt', title: 'Acme', completed_at: '2026-10-28T15:10:00Z', schedule_block_id: 'wk', occurrence_date: DAY, ...extra })
   const done = day({ status: 'done', details: { category: 'work', where: 'office', in: '08:12', out: '16:05' } })
   const r = buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [done], tasksDone: [done] })
@@ -206,6 +206,11 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [skipped], tasksClosed: [skipped] }), [], 'a skipped work day is no row, and its task no Skipped row')
   eq(buildDiary({ ...base, repeats: [{ ...plan, days_of_week: [4] }] }), [], 'a day the repeat doesn\'t occur on has none (recurrence.occursOn)')
   eq(buildDiary({ ...base, repeats: [{ ...plan, category: 'daily' }] }), [], 'only a Work repeat is a work day')
+  // The job only (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks").
+  eq(buildDiary({ ...base, today: '2026-10-30', repeats: [{ ...plan, is_job: false }] }), [], 'a Work repeat that is not the job is no work row')
+  const other = day({ id: 'ot', title: 'Stand-up', schedule_block_id: 'su', status: 'done', completed_at: '2026-10-28T08:15:00Z' })
+  eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan, { ...plan, id: 'su', title: 'Stand-up', is_job: false }], repeatDays: [done, other], tasksDone: [done, other] })
+    .map(x => `${x.kind}|${x.title}`), ['work|Work · Office', 'task|Stand-up'], "…its day is a task like any other (Done), the job's the Work row")
 }
 
 // S10 missed, skipped and cancelled tasks.
@@ -254,7 +259,7 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   eq(r.map(x => `${x.kind}|${x.title}|${x.detail}`), ['money|Desk lamp|3\u00a0000\u00a0NOK', 'money|Desk lamp · Wall mount|390\u00a0NOK', 'money|Cable · Refund|−100\u00a0NOK'],
     "money: Shop's purchases, costs and refunds of the day in the Month's words; never a sale, never another day")
   eq([r[0].open, diaryMark(r[2]).label], [{ kind: 'shop-item', id: 'i1' }, 'Refund'], 'a purchase opens its Shop thing; a refund says so')
-  eq(diarySummary({ ...base, money }, r).join(' · '), 'Spent 3\u00a0290\u00a0NOK', "the header's spending is Shop's day sum (moneyByDay): bought + costs − refunds")
+  eq(diarySummary({ ...base, money }).join(' · '), 'Spent 3\u00a0290\u00a0NOK', "the header's spending is Shop's day sum (moneyByDay): bought + costs − refunds")
 }
 
 // The header line: the day in its features' own numbers, each only when it exists; today's steps and kcal "so far".
@@ -268,11 +273,11 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
     workouts: [{ id: 'h1', title: 'Lower B', start_time: '2026-10-28T16:30:00Z', minutes: 52 }],
     healthWorkouts: [{ id: 'a1', name: 'Outdoor Walk', start_time: '2026-10-28T08:00:00Z', end_time: null, duration_seconds: 1800, kcal: null, hevy_workout_id: null, source_app: 'com.apple.health.watch' }],
   }
-  eq(diarySummary(input, buildDiary(input)).join(' · '), 'Slept 7h 12m · 9,840 steps so far · Work 08:12–16:05 · 1933 of 2200 kcal so far · 2.10 L water · 2 workouts',
-    "the header: the night's hours, steps, the work log, Food's eaten kcal of the goal, water, the workouts; today's running numbers say so far")
-  eq(diarySummary({ ...input, today: '2026-10-30', kcalGoal: null, waterMl: 0, health: null, sleep: null, workouts: [], healthWorkouts: [] }, []).join(' · '), 'Work 08:12–16:05 · 1933 kcal',
-    'a past day says no "so far"; a part with nothing (no night, no water, no goal yet) is left out')
-  eq(diarySummary(base, []), [], 'an empty day has no header')
+  eq(diarySummary(input).join(' · '), '1,933 of 2,200 kcal so far · 2.10 L water',
+    "one place per number: only what no row or header says — Food's eaten kcal of the goal and water (sleep, steps, work and workouts are rows); numbers as the header writes them; today's kcal says so far")
+  eq(diarySummary({ ...input, today: '2026-10-30' }).join(' · '), '1,933 of 2,200 kcal · 2.10 L water', 'a past day says no "so far"')
+  eq(diarySummary({ ...input, kcalGoal: null, waterMl: 0 }), [], 'no goal (the header has the kcal) and no water: no line')
+  eq(diarySummary(base), [], 'an empty day has no header')
   const rows2 = buildDiary(input)
   eq(new Set(rows2.map(r => r.key)).size, rows2.length, 'every row of a full day has its own key')
 }

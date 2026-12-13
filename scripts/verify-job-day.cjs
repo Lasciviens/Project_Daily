@@ -97,7 +97,7 @@ check('Daily\'s repeat row: a day skipped On leave reads its pill, not "Skipped"
   /where === 'leave' \? null : <TonePill tone="neutral">Skipped<\/TonePill>/.test(row) && /<WorkLogPill details=\{row\.task\?\.details\}/.test(row))
 
 const dayOf = '2026-12-09' // a Wednesday
-const plan = { id: JOB, title: 'Job Power', category: 'work', start_time: '08:00:00', days_of_week: [1, 2, 3, 4, 5], effective_from: '2026-01-01' }
+const plan = { id: JOB, title: 'Job Power', category: 'work', is_job: true, start_time: '08:00:00', days_of_week: [1, 2, 3, 4, 5], effective_from: '2026-01-01' }
 const base = { day: dayOf, today: '2026-12-12', meals: [], workouts: [], watches: [], reading: [], bookTitles: new Map(), tasksDone: [], planned: [], lastPlayed: null }
 const leaveDay = { id: 'lt', title: 'Job Power', completed_at: '2026-12-09T22:59:00Z', status: 'cancelled', closed_reason: null, schedule_block_id: JOB, occurrence_date: dayOf, details: { where: 'leave', why: 'Vacation' } }
 const diary = T.buildDiary({ ...base, repeats: [plan], repeatDays: [leaveDay], tasksClosed: [leaveDay] })
@@ -115,8 +115,8 @@ const wr = (id, title, extra = {}) => ({ id, title, category: 'work', days_of_we
 const both = [wr(STANDUP, 'Standup', { start_time: '07:00:00', end_time: '07:15:00' }), wr(JOB, 'Job Power', { is_job: true })]
 check('Check your day asks about the job alone when one is marked ("not other work tasks")',
   same(C.workRepeatsOn(both, dayOf).map(r => r.id), [JOB]))
-check('…and about every Work repeat when none is (as before)',
-  same(C.workRepeatsOn(both.map(r => ({ ...r, is_job: false })), dayOf).map(r => r.id), [STANDUP, JOB]))
+check('…and about no work day when none is marked ("Mark your job" instead)',
+  same(C.workRepeatsOn(both.map(r => ({ ...r, is_job: false })), dayOf), []) && C.jobToMark(both.map(r => ({ ...r, is_job: false })))?.id === STANDUP)
 const asked = C.dayChecks(quiet({ work: { repeats: both, tasks: new Map([[JOB, null]]) } }))
 check('…its question names the job', same(asked.map(c => c.question), ['Work day (Job Power): where?']), asked.map(c => c.question))
 const onLeaveOpen = C.dayChecks(quiet({ work: { repeats: both, tasks: new Map([[JOB, { status: 'open', details: { where: 'leave' } }]]) } }))
@@ -126,11 +126,14 @@ console.log('\n== 4. Every way in ==')
 const actions = src('src/features/todo/hooks/useTaskActions.ts')
 const setDone = actions.slice(actions.indexOf('function setDone('), actions.indexOf('function cancel('))
 check('every task row (Today, Tasks, Work\'s board and list, projects, Home) ticks through useTaskActions.setDone — it asks first, then ticks as before',
-  /askJob\(\{ \.\.\.day, title: task\.title, details: task\.details, taskId: task\.id \}\)/.test(setDone)
+  /askJob\(\{ \.\.\.day, title: task\.title, details: task\.details, taskId: task\.id \},\s*\(\) => \{ void quietly\(repeatDay\.mutateAsync\(\{ \.\.\.day, action: 'done'/.test(setDone)
   && setDone.indexOf('askJob(') < setDone.indexOf("repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo'"))
 const act = row.slice(row.indexOf('const act = (action: RepeatDayAction)'), row.indexOf('const importSend = useImportSend()', row.indexOf('const act = (action: RepeatDayAction)')))
 check('Daily\'s repeat row (Today\'s Day plan, the month\'s picked day, Home\'s day card) asks first on a tick',
-  /if \(action === 'done' && askJob\(/.test(act) && act.indexOf('askJob(') < act.indexOf('repeatDay.mutateAsync'))
+  /if \(action === 'done' && askJob\(\{[^}]*\}, send\)\) return\s*send\(\)/.test(act))
+const q = src('src/features/items/useJobDayQuestion.ts')
+check('a tick before the repeats have answered waits for them, then asks or ticks — never ticks the job unasked',
+  /if \(loaded\)/.test(q) && /qc\.fetchQuery\(scheduleBlocksQuery\(\)\)\.then\(\s*data => \(asksJobDay\([^)]*jobPlanId\(data\)[^)]*\) \? open\(\) : tick\(\)\)/.test(q) && /return true\s*\}, \[/.test(q))
 check('both render the one question: useJobDayQuestion opens the job-day popup',
   /useJobDayQuestion\(\)/.test(row) && /useJobDayQuestion\(\)/.test(actions)
   && /modal\.open\(\{ kind: 'job-day'/.test(src('src/features/items/useJobDayQuestion.ts')))
@@ -151,14 +154,19 @@ check('…said once with Undo, which puts back the details and the tick or skip'
 check('useRepeatDay and the answer share the one send', /const run = sendRepeatDay/.test(src('src/features/items/useItems.ts')))
 const modal = src('src/features/items/components/JobDayModal.tsx')
 check('the popup is a ModalShell with Home, Office and On leave; Cancel does nothing',
-  /<ModalShell/.test(modal) && /'home'[\s\S]*'office'[\s\S]*'leave'/.test(modal) && /onClick=\{onClose\}[^>]*>Cancel</.test(modal))
+  /<ModalShell/.test(modal) && /JOB_ANSWERS\.map\(value => \(\{ value, label: WORK_WHERE_LABEL\[value\], tip: JOB_ANSWER_TIP\[value\]/.test(modal)
+  && same([...J.JOB_ANSWERS], ['home', 'office', 'leave']) && /onClick=\{onClose\}[^>]*>Cancel</.test(modal))
 check('Home / Office answer in one tap; On leave asks Why? (optional) and skips through D11\'s check like Skip this day',
   /if \(value === 'leave'\) \{ setLeave\(true\); return \}/.test(modal) && /importSend\.run\(/.test(modal)
   && /answer: 'leave', why/.test(modal) && /placeholder="Vacation, sick …"/.test(modal) && /\(optional\)/.test(modal))
 check('every label is 1–2 words (the rest is its tip)', [...modal.matchAll(/label: '([^']+)'/g)].every(m => m[1].split(' ').length <= 2))
 const card = src('src/features/diary/components/DiaryChecksCard.tsx')
-check('the Diary\'s C4a: On leave opens the same question on its reason (skip + optional why), no skip of its own',
-  /label: 'On leave'[^\n]*modal\.open\(\{ kind: 'job-day'[^\n]*leave: true \}\)/.test(card) && !/action: 'skip'/.test(card))
+check('the Diary\'s C4a: the same list and the same answer — Home / Office through useAnswerJobDay (ticked, Where set), On leave opens the question on its reason; no skip of its own',
+  /JOB_ANSWERS\.map\(/.test(card) && /a\.jobDay\.mutate\(/.test(card) && /kind: 'job-day'[^\n]*leave: true \}\)/.test(card) && !/action: 'skip'/.test(card))
+const det = src('src/shared/components/plan-modal/DetailsSection.tsx')
+check('the item screen on a day On leave offers only On leave and Why (never skipped and worked from Home at once)',
+  /onLeave \? \(/.test(det) && /fields\.includes\('in'\) && !onLeave/.test(det) && /fields\.includes\('out'\) && !onLeave/.test(det)
+  && /options=\{WORK_PLACES\.map\(/.test(det))
 check('the popup is registered once', (src('src/shared/modals/registry.ts').match(/'job-day':/g) || []).length === 1)
 const form = src('src/shared/components/plan-modal/ItemForm.tsx')
 check('My job: the item screen\'s switch only on a saved repeat\'s All days, through app_set_job with Undo',

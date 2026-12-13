@@ -391,9 +391,9 @@ console.log('Reads: once per month, never per day; the choice is per device and 
     ok(/<HappenedList rows=/.test(side) && /<HappenedList rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
     ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
-    ok(/<KeepRoom ids=\{`dailyMonthDay:\$\{day\}`\}/.test(side), '…and it keeps the room the day\'s part took last time while the reads come (as the Day plan does)')
-    ok(/data\.activities\.slice\(byActivity\)/.test(hook) && /activities: data\.activities\.map/.test(hook),
-      'every Strava activity is in What happened (as Training\'s day list); the line leaves out only the ones a plan done by an activity stands for')
+    ok(/<KeepRoom ids="dailyMonthDay"/.test(side), '…and it keeps the room the part took last time while the reads come, under one key (never one per picked day)')
+    ok((hook.match(/data\.activities\.slice\(byActivity\)/g) || []).length === 2 && /const byActivity = data\.openPlans\.some\(o => o\.session\.doneBy === 'activity'\) \? 1 : 0/.test(hook),
+      'a plan an activity closed stands for it: that activity is left out of the line and of What happened alike (each thing once) — at most one a day, since any activity that day covers every plan')
     const list = src('src/features/diary/components/HappenedList.tsx')
     ok(/modal\.open\(\{ kind: 'media'/.test(list) && /kind: 'training-session', workoutId/.test(list) && /open: r\.open/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the one list opens what a row names, for the Diary and the Month alike')

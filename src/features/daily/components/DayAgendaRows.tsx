@@ -208,8 +208,9 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const skipped = row.state === 'skipped' && pending !== 'undo' && pending !== 'done'
   const act = (action: RepeatDayAction) => {
     // The job's day with no Where yet asks Home / Office / On leave first (225); its answer does the tick.
-    if (action === 'done' && askJob({ scheduleBlockId: r.scheduleBlockId, date: r.date, title: row.title, details: row.task?.details, taskId: row.task?.id })) return
-    void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {})
+    const send = () => { void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {}) }
+    if (action === 'done' && askJob({ scheduleBlockId: r.scheduleBlockId, date: r.date, title: row.title, details: row.task?.details, taskId: row.task?.id }, send)) return
+    send()
   }
   // An accepted iPhone repeat (220): a skipped day leaves the series on the iPhone too (an EXDATE) — never on a
   // read-only calendar (IT021), and on an invited one only after D11's Send (useImportSend).

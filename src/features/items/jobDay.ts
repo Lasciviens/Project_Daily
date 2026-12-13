@@ -15,6 +15,14 @@ import { formatDate } from '../../shared/utils/dateFormat'
 export const JOB_ANSWERS = ['home', 'office', 'leave'] as const
 export type JobAnswer = typeof JOB_ANSWERS[number]
 
+/** Each answer's full meaning (its button's tooltip and accessible name): the job-day popup and the Diary's Check
+ *  your day show the same three, in this order, named by `WORK_WHERE_LABEL`. */
+export const JOB_ANSWER_TIP: Record<JobAnswer, string> = {
+  home: 'Home — worked from home; the day is ticked done',
+  office: 'Office — worked at the office; the day is ticked done',
+  leave: 'On leave — the day is skipped; say why if you like',
+}
+
 /** The reason's limit (225's check). */
 export const JOB_REASON_MAX = DETAIL_LIMITS.why
 

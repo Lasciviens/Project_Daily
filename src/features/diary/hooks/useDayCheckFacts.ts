@@ -22,7 +22,7 @@ import { planRefOf } from '../../training/sessionRef'
 import type { PlanTarget } from '../../training/api/trainingPlanApi'
 import { useSupplementDoses } from '../../supplements/hooks/useSupplements'
 import { useDiaryChecks } from './useDiaryChecks'
-import { workRepeatsOn, type DayCheckFacts, type SleepFacts, type TrainingOpen, type WorkFacts } from '../dayChecks'
+import { jobToMark, workRepeatsOn, type DayCheckFacts, type WorkRepeat, type SleepFacts, type TrainingOpen, type WorkFacts } from '../dayChecks'
 import type { Dose } from '../../supplements/supplementDoses'
 
 /**
@@ -35,6 +35,8 @@ export function useDayCheckFacts(day: string, today: string): {
   loading: boolean
   failed: string[]
   answers: ReturnType<typeof useDiaryChecks>
+  /** "Mark your job": the Work repeat it opens while none is marked (225), else null. */
+  markJob: WorkRepeat | null
 } {
   const isToday = day === today
   const past = day < today
@@ -62,6 +64,7 @@ export function useDayCheckFacts(day: string, today: string): {
   // Work: the work repeats on this day, each with its day's task (the item screen's own read).
   const blocksQ = useScheduleBlocks()
   const repeats = useMemo(() => workRepeatsOn(blocksQ.data ?? [], day), [blocksQ.data, day])
+  const markJob = useMemo(() => jobToMark(blocksQ.data ?? []), [blocksQ.data])
   const taskQs = useQueries({ queries: repeats.map(r => ({ ...repeatDayTaskQuery(r.id, day), staleTime: STALE.live })) })
   const work: WorkFacts | null = blocksQ.data ? {
     repeats,
@@ -112,7 +115,7 @@ export function useDayCheckFacts(day: string, today: string): {
     dosesQ.isError && 'Supplements',
     foodQ.isError && 'Food',
   ].filter((x): x is string => !!x)
-  return { facts, loading, failed, answers }
+  return { facts, loading, failed, answers, markJob }
 }
 
 /** A calendar plan as its session's action target and popup (the session popup's own way: its task first, then its

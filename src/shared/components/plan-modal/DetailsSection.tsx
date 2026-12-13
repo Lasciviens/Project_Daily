@@ -92,6 +92,7 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
   const setLink = (next: ItemLink | null, pendingTitle: PendingTitle | null = null) =>
     patch({ link: next, pendingTitle, linkTouched: true, detailsTouched: true })
   const rows = earlier.data ?? []
+  const onLeave = form.details.where === 'leave'
 
   return (
     <>
@@ -149,25 +150,29 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
         <TextRow label="Booking" tip="Booking: the booking reference" value={form.details.booking} max={DETAIL_LIMITS.text} mark={mark}
           placeholder="Reference" kind="code" onChange={booking => set({ booking })} />
       )}
-      {fields.includes('where') && (
+      {fields.includes('where') && (onLeave ? (
+        // A day skipped On leave (225) offers only that and its reason: never skipped and worked from Home at once
+        // (Undo skip in the row's menu brings the day back).
         <Row label="Where" mark={mark}>
-          {/* A tap on the one picked takes it off (not said). On leave (225) is the job day's answer that skips the
-              day: shown here only on a day that has it, so the screen keeps it and its reason. */}
+          <span className="text-lead text-fg-2" title={WORK_PLACE_TIP.leave}>{WORK_WHERE_LABEL.leave}</span>
+        </Row>
+      ) : (
+        <Row label="Where" mark={mark}>
+          {/* A tap on the one picked takes it off (not said). */}
           <SegmentedControl<WorkWhere> size="xs" label="Where you worked" value={(form.details.where ?? '') as WorkWhere}
-            options={(form.details.where === 'leave' ? [...WORK_PLACES, 'leave' as const] : WORK_PLACES)
-              .map(p => ({ value: p, label: WORK_WHERE_LABEL[p], tip: WORK_PLACE_TIP[p] }))}
+            options={WORK_PLACES.map(p => ({ value: p, label: WORK_WHERE_LABEL[p], tip: WORK_PLACE_TIP[p] }))}
             onChange={w => set({ where: w === form.details.where ? null : w })} />
         </Row>
-      )}
-      {fields.includes('where') && form.details.where === 'leave' && (
+      ))}
+      {fields.includes('where') && onLeave && (
         <TextRow label="Why" tip="Why: the reason for the leave (optional)" value={form.details.why} max={JOB_REASON_MAX} mark={mark}
           placeholder="Vacation, sick …" onChange={why => set({ why })} />
       )}
-      {fields.includes('in') && (
+      {fields.includes('in') && !onLeave && (
         <TimeRow label="In" tip="In: when you came to work (HH:MM) — a trip to work fills it" value={form.details.in} mark={mark}
           onChange={v => set({ in: v })} />
       )}
-      {fields.includes('out') && (
+      {fields.includes('out') && !onLeave && (
         <TimeRow label="Out" tip="Out: when you left work (HH:MM) — a trip from work fills it" value={form.details.out} mark={mark}
           onChange={v => set({ out: v })} />
       )}

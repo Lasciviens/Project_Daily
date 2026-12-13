@@ -128,7 +128,7 @@ export interface DiaryInput {
   /** The day's supplement doses with their states (supplementDoses.dosesOn); null: not loaded (dose lines stay food). */
   doses?: readonly { scheduleId: string; title: string; time: string; status: 'taken' | 'skipped' | 'due' | 'upcoming' | 'missed' }[] | null
   /** The repeats (useScheduleBlocks): a Work one that occurs on `day` is the work row, with its day's task. */
-  repeats?: readonly ({ id: string; title: string; category: string; start_time: string | null } & RepeatRule)[]
+  repeats?: readonly ({ id: string; title: string; category: string; start_time: string | null; is_job?: boolean } & RepeatRule)[]
   /** The day's repeat-day tasks (useDayTasks().repeatDays): a work day's state and its log. */
   repeatDays?: readonly TaskRow[]
   /** Shop's money events of the day (moneyEvents, a sale left out by the rows), with their things' titles. */
@@ -197,14 +197,16 @@ export function diaryNight(points: readonly HealthMetric[], nights: readonly { d
   return { total: night.total, bed: b ? clock(b.onsetMs) : null, wake: b ? clock(b.wakeMs) : null, manual }
 }
 
-/** The work day on `day`: a Work repeat that occurs then (recurrence.occursOn, the only test) and its day's task —
+/** The work day on `day`: the job (the Work repeat marked My job) when it occurs then (recurrence.occursOn, the only test) and its day's task —
  *  the task's state and its log (items/workLog). A skipped day is listed (its task is the work day's, never a
  *  Skipped row) and shows nothing — unless it was skipped On leave (225): then it says so. A day skipped today or
  *  ahead left the repeat (142's split): its task still makes it the repeat's day. */
 function workDays(input: DiaryInput) {
   const out: { plan: NonNullable<DiaryInput['repeats']>[number]; task: TaskRow | null; state: ReturnType<typeof repeatDayState> }[] = []
   for (const plan of input.repeats ?? []) {
-    if (plan.category !== 'work') continue
+    // The job only (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks"):
+    // any other Work repeat's day is a task like any other (Done, Skipped …).
+    if (plan.category !== 'work' || plan.is_job !== true) continue
     if (input.hidden?.({ scheduleBlockId: plan.id })) continue
     const task = (input.repeatDays ?? []).find(t => t.schedule_block_id === plan.id && t.occurrence_date === input.day) ?? null
     if (!task && !occursOn(plan, input.day)) continue
@@ -436,32 +438,20 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
 }
 
 /**
- * The line above the rows: the day in a few of its features' own numbers, each only when it exists —
- * "Slept 7h 12m · 9,840 steps · Work 08:12–16:05 · 1933 of 2200 kcal · 2.10 L water · 2 workouts · Spent 3 290 NOK".
- * Nothing is worked out here: the night's total, Health's steps, the work log, Food's eaten kcal (eatenTotals, the
- * same as Food · Today) and the goal, the water tracker's litres, the workout rows, Shop's day sum (moneyByDay).
- * Today's steps and kcal say "so far". `rows`: buildDiary's rows of the same input. The parts, each kept whole on
- * screen (the line wraps between them, never inside one).
+ * The line above the rows: one place per number — only what no row and no header already says: the day's kcal against
+ * its goal (Food's eatenTotals, the same as Food · Today; without a goal the page header has the kcal), the water
+ * tracker's litres and Shop's day sum (moneyByDay) — "1,933 of 2,200 kcal · 2.10 L water · Spent 3 290 NOK". Sleep,
+ * work, steps and workouts are their own rows. Today's kcal says "so far". Numbers as the header writes them
+ * ("1,035"). The parts, each kept whole on screen (the line wraps between them, never
+ * inside one); none, no line.
  */
-export function diarySummary(input: DiaryInput, rows: readonly DiaryRow[]): string[] {
+export function diarySummary(input: DiaryInput): string[] {
   const soFar = input.today === input.day ? ' so far' : ''
   const parts: string[] = []
-  if (input.sleep) parts.push(`Slept ${formatSleepHours(input.sleep.total)}`)
-  if (input.health?.steps != null) parts.push(`${count(input.health.steps)} steps${soFar}`)
-  for (const { task, state } of workDays(input)) {
-    if (state === 'missed' || state === 'skipped') continue
-    const log = workLogOf(task?.details)
-    const times = workTimes(log)
-    // "Work 08:12–16:05"; a day still going says what is logged ("Work · in 08:12").
-    parts.push(log?.in && log.out ? `Work ${times}` : times ? `Work · ${times}` : log?.where ? `Work · ${WORK_WHERE_LABEL[log.where]}` : 'Work')
-  }
-  if (input.meals.length) {
-    const eaten = eatenTotals(input.meals).calories
-    parts.push(`${eaten}${input.kcalGoal ? ` of ${input.kcalGoal}` : ''} kcal${soFar}`)
+  if (input.meals.length && input.kcalGoal) {
+    parts.push(`${count(eatenTotals(input.meals).calories)} of ${count(input.kcalGoal)} kcal${soFar}`)
   }
   if (input.waterMl) parts.push(`${litres(input.waterMl)} L water`)
-  const workouts = rows.filter(r => r.kind === 'training' || r.kind === 'workout').length
-  if (workouts) parts.push(`${workouts} ${workouts === 1 ? 'workout' : 'workouts'}`)
   const spent: Amount | undefined = input.money ? moneyByDay(input.money.filter(e => e.day === input.day)).get(input.day) : undefined
   const spentText = moneyText(spent)
   if (spentText) parts.push(`Spent ${spentText}`)

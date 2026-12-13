@@ -7,7 +7,8 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useImportSend } from '../../calendar/imports/useImportMarks'
 import { useAnswerJobDay } from '../useJobDay'
-import { JOB_REASON_MAX, jobReasonProblem, type JobAnswer } from '../jobDay'
+import { JOB_ANSWER_TIP, JOB_ANSWERS, JOB_REASON_MAX, jobReasonProblem, type JobAnswer } from '../jobDay'
+import { WORK_WHERE_LABEL } from '../workLog'
 
 // The job day's question on tick (migration 225; owner, 12.12.2026: "it should ask me if I was home or office and 3d
 // option is on leave (when choosed ask why -optional)" … "And lastly mark it skipped"). One popup for every way in
@@ -15,11 +16,9 @@ import { JOB_REASON_MAX, jobReasonProblem, type JobAnswer } from '../jobDay'
 // (the day ticked, Where set); On leave opens its one-line Why? and Skip day skips it with the reason. Cancel, Esc,
 // Back and the backdrop do nothing.
 
-const ANSWERS: { value: JobAnswer; label: string; tip: string; icon: ReactNode }[] = [
-  { value: 'home', label: 'Home', tip: 'Home — worked from home; the day is ticked done', icon: <House /> },
-  { value: 'office', label: 'Office', tip: 'Office — worked at the office; the day is ticked done', icon: <Building2 /> },
-  { value: 'leave', label: 'On leave', tip: 'On leave — the day is skipped; say why if you like', icon: <CalendarOff /> },
-]
+// The one list (jobDay.JOB_ANSWERS, its words WORK_WHERE_LABEL and JOB_ANSWER_TIP) — the Diary's chips use it too.
+const ICON: Record<JobAnswer, ReactNode> = { home: <House />, office: <Building2 />, leave: <CalendarOff /> }
+const ANSWERS = JOB_ANSWERS.map(value => ({ value, label: WORK_WHERE_LABEL[value], tip: JOB_ANSWER_TIP[value], icon: ICON[value] }))
 
 export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
   const { scheduleBlockId, date, title, taskId } = request

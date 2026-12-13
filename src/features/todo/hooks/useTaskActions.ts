@@ -75,7 +75,8 @@ export function useTaskActions() {
     }
     const day = repeatDayOf(task)
     // The job's day with no Where yet asks Home / Office / On leave first (225); its answer does the tick.
-    if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id })) return Promise.resolve()
+    if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id },
+      () => { void quietly(repeatDay.mutateAsync({ ...day, action: 'done', title: task.title })) })) return Promise.resolve()
     if (day) return quietly(repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo', title: task.title }))
     return quietly(toggle.mutateAsync({ id: task.id, isDone: done }))
   }

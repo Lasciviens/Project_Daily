@@ -102,17 +102,20 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   }
   const monthSlots = new Map(monthDays.map(day => [day, slotsOf(day)]))
   // Each day keeps room for the most lines any day of the month has, so the month fits one screen; while lines are
-  // still coming, the room the month took last time on this device (3 at first). A phone's marks take one row, two
-  // on a narrow grid with more than three kinds shown.
+  // still coming, the room the month took last time on this device (3 at first).
   // About how many 12px characters a day's line holds: a day is a seventh of the grid less the 0.25rem gaps, its
-  // padding (0.75rem) and the emoji with its gap (1.125rem); a character is about 0.41rem. A name is cut, never its
-  // tail; with too little room for both the tail goes to a second row (monthLines.lineFit).
-  const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.875) / 0.41)
+  // padding (0.75rem) and the emoji with its gap (1.125rem); a character is about 0.45rem (0.41 counted too many, and
+  // the browser cut names below MIN_NAME_CHARS). A name is cut, never its tail; with too little room for both the tail
+  // goes to a second row (monthLines.lineFit).
+  const charsPerLine = Math.floor((((gridWidth ?? 0) - 1.5) / 7 - 1.875) / 0.45)
   const maxRoom = 2 * (MONTH_KINDS.length - hidden.length)
   const roomSoFar = Math.min(monthLineRoom([...monthSlots.values()], true, charsPerLine), maxRoom)
   const before = useRememberedCount(`${monthRoomKey(phone)}:lines`, roomSoFar, allLanded && withLines && !failed.length, 3)
   const lineRoom = allLanded ? roomSoFar : Math.min(monthLineRoom([...monthSlots.values()], false, charsPerLine, before), maxRoom)
-  const countRows = (gridWidth ?? 0) < 30 && MONTH_KINDS.length - hidden.length > 3 ? 2 : 1
+  // A phone's marks: room for two rows only while more than three marks may share a day — the shown kinds until every
+  // kind has landed, then the month's busiest day (so a week never keeps an empty second row).
+  const marksAtMost = allLanded ? Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length)) : MONTH_KINDS.length - hidden.length
+  const countRows = (gridWidth ?? 0) < 30 && marksAtMost > 3 ? 2 : 1
 
   return (
     <KeepRoom ids={monthRoomKey(phone)} loading={!allLanded} remember={!failed.length}>

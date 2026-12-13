@@ -15,7 +15,7 @@ require('sucrase/register')
 const fs = require('fs')
 const path = require('path')
 const {
-  dayChecks, isCheckDay, notesOn, workRepeatsOn, CHECK_SETTLE, SLEEP_ASK_FROM_MIN, FOOD_ASK_FROM_MIN,
+  dayChecks, isCheckDay, jobToMark, notesOn, workRepeatsOn, CHECK_SETTLE, SLEEP_ASK_FROM_MIN, FOOD_ASK_FROM_MIN,
 } = require('../src/features/diary/dayChecks')
 const { DIARY_CHECK_CODES, DIARY_CHECK_ANSWERS } = require('../src/features/diary/diaryCheckTypes')
 
@@ -36,7 +36,7 @@ const eaten = [{ source: 'log', meal_slot: 'breakfast', logEntry: { supplement_s
 const night = (date, total) => ({ date, total })
 const sleepOf = (nights, extra = {}) => ({ nights, manual: new Set(), confirmed: new Set(), incomplete: [], ...extra })
 const workRepeat = (extra = {}) => ({
-  id: WORK, title: 'Job Power', category: 'work', days_of_week: [1, 2, 3, 4, 5],
+  id: WORK, title: 'Job Power', category: 'work', is_job: true, days_of_week: [1, 2, 3, 4, 5],
   start_time: '08:00:00', end_time: '16:00:00', effective_from: '2026-01-01', except_dates: [], ...extra,
 })
 // Every kind answered and quiet: each case below changes one thing.
@@ -72,7 +72,7 @@ eq(codes({ ...quiet(Y), sleep: sleepOf([]), answers: [{ day: Y, check_code: 'sle
 console.log('C2 sleep_cut — Health\'s incomplete-night rule')
 const cut = { date: Y, startClock: '04:54', typicalStartClock: '23:30', lateByMin: 324, total: 3.2, usualTotal: 7.4 }
 const c2 = only({ ...quiet(Y), sleep: sleepOf([night(Y, 3.2)], { incomplete: [cut] }) }, 'sleep_cut')
-eq(c2.map(c => c.question), ['That night may be incomplete: sleep starts at 04:54, your usual is 23:30.'], 'a flagged night asks, with its start and the usual')
+eq(c2.map(c => c.question), ['Asleep 04:54 (usual 23:30) — complete?'], 'a flagged night asks, with its start and the usual, in one short line')
 eq(codes({ ...quiet(Y), sleep: sleepOf([night(Y, 3.2)], { incomplete: [cut] }) }), ['sleep_cut'], 'a flagged night is not also asked as short (C3)')
 eq(codes({ ...quiet(Y), sleep: sleepOf([night(Y, 3.2)], { incomplete: [{ ...cut, date: '2026-12-08' }] }) }), ['sleep_odd'], 'another night\'s flag is not this night\'s')
 
@@ -92,7 +92,7 @@ eq(codes({ ...quiet('2026-12-06'), work: work(null) }), [], 'a day the repeat do
 eq(codes({ ...quiet(Y), work: work(null, { category: 'daily' }) }), [], 'a repeat that is not Work asks nothing')
 eq(codes({ ...quiet(Y), work: work(null, { except_dates: [Y] }) }), [], 'a day left out of the repeat asks nothing (occursOn)')
 eq(codes({ ...quiet(Y), work: { repeats: [workRepeat()], tasks: new Map() } }), [], 'a day whose task read has not answered asks nothing')
-eq(codes({ ...quiet(Y), work: work({ status: 'cancelled', closed_reason: null, details: null }) }), [], 'a skipped day (Day off) asks nothing')
+eq(codes({ ...quiet(Y), work: work({ status: 'cancelled', closed_reason: null, details: null }) }), [], 'On leave / skipped: asks nothing')
 eq(codes({ ...quiet(Y), work: work({ status: 'cancelled', closed_reason: 'missed', details: null }) }), ['work_where'], 'a missed day (passed unticked) still asks')
 eq(codes({ ...quiet(Y), work: work({ status: 'done', details: { category: 'work', where: 'office', in: '08:12', out: '16:05' } }) }), [], 'a full log asks nothing')
 const c4b = only({ ...quiet(Y), work: work({ status: 'done', details: { category: 'work', where: 'office' } }) }, 'work_times')
@@ -105,7 +105,13 @@ eq(only({ ...quiet(Y), work: work({ status: 'open', details: { category: 'work',
 eq(codes({ ...quiet(TODAY), work: work(null), nowMin: 16 * 60 + 29 }), [], 'today: not before the planned end + 30 min')
 eq(codes({ ...quiet(TODAY), work: work(null), nowMin: 16 * 60 + 30 }), ['work_where'], 'today: from the planned end + 30 min')
 eq(codes({ ...quiet(TODAY), work: work(null, { start_time: null, end_time: null }) }), [], 'today, a repeat with no time: only from the next day')
-eq(workRepeatsOn([workRepeat(), workRepeat({ id: 'x', category: 'training' })], Y).map(r => r.id), [WORK], 'workRepeatsOn: Work repeats occurring that day only')
+eq(workRepeatsOn([workRepeat(), workRepeat({ id: 'x', category: 'training' })], Y).map(r => r.id), [WORK], 'workRepeatsOn: the job, on a day it occurs')
+// The job only (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks").
+eq(workRepeatsOn([workRepeat({ is_job: false }), workRepeat({ id: 'x', title: 'Stand-up', is_job: false })], Y), [], 'no job marked: no work day is asked about')
+eq(workRepeatsOn([workRepeat({ id: 'x', title: 'Stand-up', is_job: false }), workRepeat()], Y).map(r => r.id), [WORK], 'another Work repeat is never asked about')
+eq(codes({ ...quiet(Y), work: { repeats: [workRepeat({ is_job: false })], tasks: new Map([[WORK, null]]) } }), [], '…and with none marked, nothing about where, in or out')
+eq(jobToMark([workRepeat({ is_job: false }), workRepeat({ id: 'early', start_time: '07:00:00', is_job: false })])?.id, 'early', '"Mark your job" opens the earliest Work repeat while none is the job')
+eq([jobToMark([workRepeat()]), jobToMark([workRepeat({ category: 'daily', is_job: false })]), jobToMark([])], [null, null, null], '…never once one is, nor with no Work repeat')
 
 console.log('C5 training_open — a past session still missed or pending')
 const session = (status, subject = TASK) => ({ subject, title: 'Lower A', status, ref: {}, more: { kind: 'training-session', taskId: subject } })
@@ -123,7 +129,10 @@ eq(codes({ ...quiet('2026-12-08'), doses: [dose('2026-12-08', 'missed')] }), ['d
 eq(codes({ ...quiet('2026-12-07'), doses: [dose('2026-12-07', 'missed')] }), [], 'three days back does not')
 eq(codes({ ...quiet(TODAY), doses: [dose(TODAY, 'due')] }), [], 'today never asks (the reminders\' job)')
 eq(codes({ ...quiet(Y), doses: [dose(Y, 'taken'), dose(Y, 'skipped', '20:00')] }), [], 'taken and skipped never ask')
-eq(codes({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: `${SUPP}|08:00` }] }).length, 1, 'an answer silences only its own dose time')
+eq(only({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: `${SUPP}|08:00` }] }, 'dose_open').map(c => c.question), ['Creatine 20:00 not marked.'], 'an answer silences only its own dose time')
+const three = only({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '13:00'), dose(Y, 'missed', '20:00'), dose(Y, 'taken', '22:00')] }, 'dose_open')
+eq(three.map(c => [c.subject, c.question, c.doses.length]), [['', '3 doses not marked.', 3]], 'several doses: one row for the day, "3 doses not marked" (subject \'\': a note is about them all)')
+eq(codes({ ...quiet(Y), doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')], answers: [{ day: Y, check_code: 'dose_open', subject: '' }] }), [], '…its answer silences the day\'s row')
 
 console.log('C7 food_none — nothing eaten logged')
 eq(only({ ...quiet(Y), food: [] }, 'food_none').map(c => c.question), ['Nothing eaten logged.'], 'nothing logged asks')
@@ -161,9 +170,12 @@ ok(/sleepPage\(h\)/.test(caseOf('sleep_missing')) && /addNight=/.test(card), '6 
 ok(/'not_tracked'/.test(caseOf('sleep_missing')), 'C1 Not tracked stores not_tracked')
 ok(/confirm\.mutate/.test(caseOf('sleep_cut')), 'C2 It\'s complete → useConfirmSleepNight')
 ok(/'fine'/.test(caseOf('sleep_odd')), 'C3 Right stores fine')
-ok(/workLog\.mutate[\s\S]*'office'[\s\S]*'home'[\s\S]*label: 'On leave'[^\n]*modal\.open\(\{ kind: 'job-day'[^\n]*leave: true/.test(caseOf('work_times')), 'C4a Office / Home → the work log, On leave → the job day\'s question on its reason (skip + optional why, 225)')
+ok(/JOB_ANSWERS\.map\([\s\S]*WORK_WHERE_LABEL\[answer\][\s\S]*answer === 'leave'[\s\S]*kind: 'job-day'[^\n]*leave: true[\s\S]*jobDay\.mutate\(\{[^}]*answer \}\)/.test(caseOf('work_times')) && !/workLog\.mutate\([^)]*where/.test(card),
+  'C4a: the job day\'s one list (Home / Office / On leave) — Home and Office tick and set Where through useAnswerJobDay, On leave opens the question on its reason; the work log only for the times')
+ok(/<MarkJobRow/.test(card) && /kind: 'schedule-block', id: repeat\.id, startScope: 'all'/.test(card), '"Mark your job" opens the item screen on All days (My job)')
 ok(/training\.markDone[\s\S]*training\.openSkip[\s\S]*training\.openMove/.test(caseOf('training_open')), 'C5 Did it / Skipped / Moved → the session\'s own actions')
-ok(/take\.mutate[\s\S]*skipDose\.mutate/.test(caseOf('dose_open')), 'C6 Taken / Skipped → the dose\'s own actions')
+ok(/take\.mutate[\s\S]*skipDose\.mutate[\s\S]*label: 'All taken'[^\n]*take\.mutate\(\{ doses \}\)[\s\S]*label: 'All skipped'[^\n]*skipDose\.mutate\(doses\)[\s\S]*kind: 'supplement-dose', date: doses\[0\]\.date \}/.test(caseOf('dose_open')),
+  'C6 Taken / Skipped, or All taken / All skipped for several → the doses\' own hooks; each dose through More (the day\'s dose sheet)')
 ok(/kind: 'food-log'/.test(caseOf('food_none')) && /'not_tracked'/.test(caseOf('food_none')), 'C7 Log food → Food\'s sheet, Not tracked stores not_tracked')
 ok(/onLater=\{\(\) => setLater\(/.test(card) && !/onLater[^\n]*answer/.test(card), 'Later only hides the row for this visit (never stored)')
 const labels = [...card.matchAll(/label: '([^']+)'/g)].map(m => m[1])

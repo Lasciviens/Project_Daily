@@ -58,9 +58,9 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
   const activitiesIn = activities.isPlaceholderData ? undefined : activities.data
 
   // Each day as Training's month calendar has it (dayDataFor): its workouts, the plans no workout that day covered
-  // (with THE status, and the other day a workout closed one on), and its Strava activities. On the line, a plan a
-  // Strava activity covered stands for that activity (the plan names it), so one activity per such plan is left out
-  // there; What happened lists every activity, as Training's day list does (DayDetailPanel).
+  // (with THE status, and the other day a workout closed one on), and its Strava activities. A plan a Strava activity
+  // covered stands for that activity (the plan names it): on the line and in What happened alike, that activity is
+  // left out — each thing once.
   const training = useMemo(() => {
     const out = new Map<string, { things: TrainingThing[]; unplanned: NonNullable<HappenedInput['workouts']>; activities: NonNullable<HappenedInput['activities']> }>()
     if (!workoutsIn && !plans.data.size) return out
@@ -68,7 +68,9 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
       const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       if (day > to) break
       const data = dayDataFor(day, new Date(d), workoutsIn ?? [], activitiesIn ?? [], plans.data, today, skips, routineOfPlan)
-      const byActivity = data.openPlans.filter(o => o.session.doneBy === 'activity').length
+      // Any Strava activity that day covers every plan of it (sessionState: activityOnDay), so which one a plan stands
+      // for can't be told: at most one activity per day is left out, however many plans it closed.
+      const byActivity = data.openPlans.some(o => o.session.doneBy === 'activity') ? 1 : 0
       const things: TrainingThing[] = [
         ...data.sessions.map(s => ({ kind: 'workout' as const, title: s.workout.title })),
         ...data.openPlans.map(o => ({ kind: 'plan' as const, title: o.plan.title, state: o.status, elsewhere: o.doneByOther ? { date: o.doneByOther.date, shift: o.doneByOther.shift } : null })),
@@ -78,7 +80,7 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
       out.set(day, {
         things,
         unplanned: data.sessions.filter(s => s.plans.length === 0).map(s => ({ id: s.workout.id, title: s.workout.title, start_time: s.workout.start_time, minutes: getWorkoutDuration(s.workout) })),
-        activities: data.activities.map(a => ({ id: a.id, title: a.title, start_date: a.start_date, minutes: a.duration_seconds ? Math.round(a.duration_seconds / 60) : null })),
+        activities: data.activities.slice(byActivity).map(a => ({ id: a.id, title: a.title, start_date: a.start_date, minutes: a.duration_seconds ? Math.round(a.duration_seconds / 60) : null })),
       })
     }
     return out

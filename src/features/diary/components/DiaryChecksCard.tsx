@@ -8,6 +8,9 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useConfirmSleepNight } from '../../health/hooks/useSleepConfirmations'
 import { useSetWorkDayLog } from '../../items/useWorkLog'
+import { useAnswerJobDay } from '../../items/useJobDay'
+import { JOB_ANSWER_TIP, JOB_ANSWERS } from '../../items/jobDay'
+import { WORK_WHERE_LABEL } from '../../items/workLog'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
 import { useSkipDose, useTakeDoses } from '../../supplements/hooks/useSupplements'
 import type { Dose } from '../../supplements/supplementDoses'
@@ -36,25 +39,28 @@ export function DiaryChecksCard({ day }: { day: string }) {
 
 function DayChecks({ day, today }: { day: string; today: string }) {
   const qc = useQueryClient()
-  const { facts, loading, failed, answers } = useDayCheckFacts(day, today)
+  const { facts, loading, failed, answers, markJob } = useDayCheckFacts(day, today)
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [all, setAll] = useState(false)
   const checks = loading ? [] : dayChecks(facts).filter(c => !later.has(c.key))
   const notes = loading ? [] : notesOn(answers.data ?? [], day)
+  // No job marked (225): work is asked about only for the job — one row to mark it instead, never stored.
+  const jobRow = !loading && markJob && !later.has('mark-job') ? markJob : null
   const shown = all ? checks : checks.slice(0, FIRST)
-  const count = checks.length
+  const count = checks.length + (jobRow ? 1 : 0)
 
   const body = loading || (!count && !notes.length && !failed.length) ? null : (
     <Card className="@container">
       <CardHeader icon={<ListChecks />} title="Check your day" action={count > 0 ? <span className="count-badge">{count}</span> : undefined} />
       {count > 0 && (
         <ul className="flex flex-col divide-y divide-line">
+          {jobRow && <MarkJobRow repeat={jobRow} onLater={() => setLater(s => new Set(s).add('mark-job'))} />}
           {shown.map(c => <CheckRow key={c.key} check={c} day={day} today={today} onLater={() => setLater(s => new Set(s).add(c.key))} />)}
         </ul>
       )}
-      {count > FIRST && (
+      {checks.length > FIRST && (
         <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(a => !a)}>
-          {all ? 'Show fewer' : `${count - FIRST} more`}
+          {all ? 'Show fewer' : `${checks.length - FIRST} more`}
         </Button>
       )}
       {notes.length > 0 && (
@@ -79,6 +85,21 @@ function DayChecks({ day, today }: { day: string; today: string }) {
       skeleton={<Card><Skeleton className="h-7 w-40" /><Skeleton className="mt-3 h-14 w-full" /></Card>}>
       {body}
     </KeepRoom>
+  )
+}
+
+/** "Mark your job" (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks"):
+ *  while Work repeats exist and none is the job, work is asked about only once one is — Mark opens the earliest Work
+ *  repeat's item screen on All days, where the My job switch is. Later hides it for this visit; nothing is stored. */
+function MarkJobRow({ repeat, onLater }: { repeat: { id: string }; onLater: () => void }) {
+  const modal = useEntityModal()
+  return (
+    <li className="flex items-center gap-1.5 py-2 first:pt-0 last:pb-0">
+      <Truncate as="p" className="min-w-0 flex-1 text-body text-fg">Mark your job</Truncate>
+      <Button size="sm" tip="Mark — open your work repeat and turn on My job (only that one asks where you worked)"
+        onClick={() => modal.open({ kind: 'schedule-block', id: repeat.id, startScope: 'all' })}>Mark</Button>
+      <IconButton size="sm" label="Later — ask again on the next visit" onClick={onLater}><Clock /></IconButton>
+    </li>
   )
 }
 
@@ -166,13 +187,14 @@ function useCheckActions(day: string, today: string) {
   const answerQ = useAnswerDiaryCheck()
   const confirm = useConfirmSleepNight()
   const workLog = useSetWorkDayLog()
+  const jobDay = useAnswerJobDay()
   const training = useTrainingPlanActions()
   const take = useTakeDoses()
   const skipDose = useSkipDose()
   const sleepPage = (hours?: number) => navigate(`/health?date=${day}&period=day&section=sleep${hours ? `&addNight=${hours}` : ''}`)
   return {
-    day, today, navigate, modal, sleepPage, confirm, workLog, training, take, skipDose,
-    busy: answerQ.isPending || confirm.isPending || workLog.isPending || training.busy || take.isPending || skipDose.isPending,
+    day, today, navigate, modal, sleepPage, confirm, workLog, jobDay, training, take, skipDose,
+    busy: answerQ.isPending || confirm.isPending || workLog.isPending || jobDay.isPending || training.busy || take.isPending || skipDose.isPending,
     /** A stored answer ("Fine", "Not tracked", "Not sure", a note): part C's hook says it with Undo. */
     answer: (c: { code: DiaryCheckCode; subject: string }, answer: DiaryCheckAnswer, note: string | null = null, done?: () => void) =>
       answerQ.mutate({ day, checkCode: c.code, subject: c.subject, answer, note }, { onSuccess: () => done?.() }),
@@ -214,13 +236,15 @@ function answersFor(c: DayCheck<Dose>, a: Actions): { chips: Chip[]; more: Omit<
       const { repeat } = c.work
       const more = { tip: 'More — open this work day (where, in and out)', run: () => a.modal.open({ kind: 'schedule-block', id: repeat.id, occurrenceDate: a.day, startScope: 'day' }) }
       if (c.code === 'work_where') {
+        // The job day's question (225), its one list and its one answer: Home / Office tick the day and set Where
+        // (useAnswerJobDay), On leave opens the question on its reason — the same as a tick of the day.
         return {
-          chips: [
-            { label: 'Office', tip: 'Office — worked at the office that day', run: () => a.workLog.mutate({ scheduleBlockId: repeat.id, date: a.day, log: { where: 'office' } }) },
-            { label: 'Home', tip: 'Home — worked from home that day', run: () => a.workLog.mutate({ scheduleBlockId: repeat.id, date: a.day, log: { where: 'home' } }) },
-            // The job day's On leave (225): the same question, opened on its reason — Skip day skips the day with it.
-            { label: 'On leave', tip: 'On leave — skip this work day (say why if you like)', run: () => a.modal.open({ kind: 'job-day', scheduleBlockId: repeat.id, date: a.day, title: repeat.title, leave: true }) },
-          ],
+          chips: JOB_ANSWERS.map(answer => ({
+            label: WORK_WHERE_LABEL[answer], tip: JOB_ANSWER_TIP[answer],
+            run: () => (answer === 'leave'
+              ? a.modal.open({ kind: 'job-day', scheduleBlockId: repeat.id, date: a.day, title: repeat.title, leave: true })
+              : a.jobDay.mutate({ scheduleBlockId: repeat.id, date: a.day, title: repeat.title, answer })),
+          })),
           more,
         }
       }
@@ -248,13 +272,25 @@ function answersFor(c: DayCheck<Dose>, a: Actions): { chips: Chip[]; more: Omit<
       }
     }
     case 'dose_open': {
-      const { dose } = c
+      const { doses } = c
+      // One row for the day: one dose keeps its own words; several are answered together, each its own through More
+      // (the day's dose sheet). The doses' own hooks either way.
+      if (doses.length === 1) {
+        const [dose] = doses
+        return {
+          chips: [
+            { label: 'Taken', tip: `Taken — ${dose.title} taken at ${dose.time} that day`, run: () => a.take.mutate({ doses }) },
+            { label: 'Skipped', tip: `Skipped — ${dose.title} not taken that day`, run: () => a.skipDose.mutate(dose) },
+          ],
+          more: { tip: 'More — open the dose', run: () => a.modal.open({ kind: 'supplement-dose', date: dose.date, scheduleId: dose.scheduleId, time: dose.time }) },
+        }
+      }
       return {
         chips: [
-          { label: 'Taken', tip: `Taken — ${dose.title} taken at ${dose.time} that day`, run: () => a.take.mutate({ doses: [dose] }) },
-          { label: 'Skipped', tip: `Skipped — ${dose.title} not taken that day`, run: () => a.skipDose.mutate(dose) },
+          { label: 'All taken', tip: `All taken — the ${doses.length} doses taken at their times that day`, run: () => a.take.mutate({ doses }) },
+          { label: 'All skipped', tip: `All skipped — none of the ${doses.length} doses taken that day`, run: () => a.skipDose.mutate(doses) },
         ],
-        more: { tip: 'More — open the dose', run: () => a.modal.open({ kind: 'supplement-dose', date: dose.date, scheduleId: dose.scheduleId, time: dose.time }) },
+        more: { tip: 'More — each dose of the day on its own', run: () => a.modal.open({ kind: 'supplement-dose', date: doses[0].date }) },
       }
     }
     case 'food_none':

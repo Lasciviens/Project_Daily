@@ -98,7 +98,7 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; summary: string[];
     rhr.daily, hrv.daily, weight.data, appleWorkouts.data, doses.isLoading, doses.isError, doses.doses, money.data, water.data, targetsLoaded, targets])
 
   const rows = useMemo(() => buildDiary(input), [input])
-  const summary = useMemo(() => diarySummary(input, rows), [input, rows])
+  const summary = useMemo(() => diarySummary(input), [input])
 
   const sources: DiarySource[] = [
     { name: 'Food', loading: nut.isLoading || water.isLoading, failed: nut.isError || water.isError },

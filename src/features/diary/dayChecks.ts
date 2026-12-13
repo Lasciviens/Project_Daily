@@ -135,7 +135,8 @@ export type DayCheck<D extends DoseFact = DoseFact> =
   /** `planned`: the repeat's own start and end where the log has none ("As planned"); null without a planned time. */
   | CheckBase & { code: 'work_times'; work: WorkDay; planned: { in: string; out: string } | null }
   | CheckBase & { code: 'training_open'; session: TrainingOpen }
-  | CheckBase & { code: 'dose_open'; dose: D }
+  /** One dose (its own subject), or the day's several (subject '': a note on the row is about them all). */
+  | CheckBase & { code: 'dose_open'; doses: D[] }
   | CheckBase & { code: 'food_none' }
 
 /** Each check's settled answer — what a typed note on it is stored with (the note says the rest). */
@@ -155,18 +156,25 @@ const minutesOf = (t: string | null | undefined): number | null => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null
 }
 const hhmm = (t: string | null | undefined): string | null => (t && /^\d{2}:\d{2}/.test(t) ? t.slice(0, 5) : null)
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** A uuid as the database's `subject` check wants it (lower case), else ''. */
 const subjectId = (id: string) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : '')
 
-/** The work repeats that occur on `day` (`occursOn`, the one test): the job alone when one is marked (225 — owner,
- *  12.12.2026: "So just this one spesfic task should be like this not other work tasks"), else every Work repeat. The
- *  card reads each one's day task. */
+/** The job's day on `day` (`occursOn`, the one test): the Work repeat marked My job (225 — owner, 12.12.2026: "Not
+ *  all work tasks are same.. This one is the one that represent my physical working env. So just this one spesfic task
+ *  should be like this not other work tasks"), or none. With no job marked nothing about work is asked: the card
+ *  shows "Mark your job" instead (`jobToMark`). The card reads the day task. */
 export function workRepeatsOn<R extends WorkRepeat>(repeats: readonly R[], day: string): R[] {
+  const job = repeats.find(r => r.category === 'work' && r.is_job === true)
+  return job && occursOn(job, day) ? [job] : []
+}
+
+/** The Work repeat "Mark your job" opens (its item screen, All days), while Work repeats exist and none is the job —
+ *  the earliest by its start; null otherwise. */
+export function jobToMark<R extends WorkRepeat>(repeats: readonly R[]): R | null {
   const work = repeats.filter(r => r.category === 'work')
-  const job = work.find(r => r.is_job === true)
-  return (job ? [job] : work).filter(r => occursOn(r, day))
+  if (!work.length || work.some(r => r.is_job === true)) return null
+  return [...work].sort((a, b) => (a.start_time ?? '99').localeCompare(b.start_time ?? '99'))[0]
 }
 
 /** A work day of today may be asked about only once its planned end + 30 min has passed (a repeat with no time, or
@@ -198,7 +206,7 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
     } else {
       const cut = f.sleep.incomplete.find(n => n.date === day)
       if (cut) {
-        add({ code: 'sleep_cut', subject: '', night: cut, question: `${cap(noun)} may be incomplete: sleep starts at ${cut.startClock}, your usual is ${cut.typicalStartClock}.` })
+        add({ code: 'sleep_cut', subject: '', night: cut, question: `Asleep ${cut.startClock} (usual ${cut.typicalStartClock}) — complete?` })
       } else if (!f.sleep.manual.has(day) && !f.sleep.confirmed.has(day)
         && (night.total < SLEEP_SHORT_HOURS || night.total > SLEEP_LONG_HOURS)) {
         add({ code: 'sleep_odd', subject: '', total: night.total, question: `Slept ${formatSleepHours(night.total)} ${noun} — right?` })
@@ -240,13 +248,20 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
     }
   }
 
-  // Supplements (C6): yesterday's and the day before's doses nobody marked.
+  // Supplements (C6): yesterday's and the day before's doses nobody marked — one row for the day ("3 doses not
+  // marked", All taken / All skipped; each dose's own choice is More). One dose keeps its own words and subject.
   if (f.doses && day <= addDaysIso(today, -DOSE_DAYS_BACK.from) && day >= addDaysIso(today, -DOSE_DAYS_BACK.to)) {
-    for (const dose of f.doses) {
+    const open = f.doses.filter(dose => {
       const id = subjectId(dose.scheduleId)
       const time = hhmm(dose.time)
-      if (!id || !time || dose.date !== day || dose.status !== 'missed') continue
-      add({ code: 'dose_open', subject: `${id}|${time}`, dose, question: `${dose.title} ${time} not marked.` })
+      return !!id && !!time && dose.date === day && dose.status === 'missed' && !answered.has(`dose_open|${id}|${time}`)
+    })
+    if (open.length === 1) {
+      const [dose] = open
+      const time = hhmm(dose.time)!
+      add({ code: 'dose_open', subject: `${subjectId(dose.scheduleId)}|${time}`, doses: open, question: `${dose.title} ${time} not marked.` })
+    } else if (open.length > 1) {
+      add({ code: 'dose_open', subject: '', doses: open, question: `${open.length} doses not marked.` })
     }
   }
 

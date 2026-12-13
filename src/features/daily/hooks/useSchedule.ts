@@ -24,12 +24,15 @@ import { TASK_GOOGLE_RESET, useDayTasks } from '../../todo/hooks/useTodos'
 import type { Task } from '../../todo/types'
 import type { UpdateTimeBlockInput } from '../types'
 
+/** The repeats' read (one for every caller: the job day's question waits on it before a tick, 225). */
+export const scheduleBlocksQuery = () => queryOptions({
+  queryKey: qk.schedule.templates(),
+  queryFn:  fetchScheduleBlocks,
+  staleTime: STALE.long,
+})
+
 export function useScheduleBlocks() {
-  return useQuery({
-    queryKey: qk.schedule.templates(),
-    queryFn:  fetchScheduleBlocks,
-    staleTime: STALE.long,
-  })
+  return useQuery(scheduleBlocksQuery())
 }
 
 /**
