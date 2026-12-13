@@ -109,8 +109,11 @@ export function dayStoryView(day: string, today: string, story: DayStory | null 
   return storyWritable(day, today) ? 'none' : 'hidden'
 }
 
-/** The card's second line: when it was written and what it cost, or how far it is. */
-export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | undefined, costUsd: number | null | undefined): string {
+/**
+ * The card's second line: when it was written and what it cost, or how far it is. "Written each night" only for
+ * yesterday: the timer writes yesterday alone, so an older day with no story will never get one by itself.
+ */
+export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | undefined, costUsd: number | null | undefined, yesterday = false): string {
   if (view === 'ready' && story) {
     const cost = costNote(costUsd)
     const when = story.ready_at ? `Written ${formatDateTime(story.ready_at)}` : 'Written'
@@ -119,7 +122,7 @@ export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | un
   if (view === 'queued') return 'Writing… usually within an hour'
   if (view === 'failed') return 'Not written'
   if (view === 'skipped') return 'Skipped'
-  return 'Not written yet · written each night'
+  return yesterday ? 'Not written yet · written each night' : 'Not written'
 }
 
 /** The line under the title of a day with no story text: why, in one sentence. */
@@ -132,21 +135,28 @@ export function dayStoryNote(view: DayStoryView, story: DayStory | null | undefi
 /** The button the card offers, by state: none while it is being written or hidden. */
 export function dayStoryButton(view: DayStoryView): { label: string; tip: string } | null {
   const worst = STORY_WORST_TEXT
-  if (view === 'ready') return { label: 'Rewrite', tip: `Rewrite — write the story again from today’s data — ${worst}` }
+  if (view === 'ready') return { label: 'Rewrite', tip: `Rewrite — write the story again from the latest data — ${worst}` }
   if (view === 'failed') return { label: 'Try again', tip: `Try again — write this day’s story now — ${worst}` }
   if (view === 'skipped') return { label: 'Write anyway', tip: `Write anyway — write a story from the little that was recorded — ${worst}` }
   if (view === 'none') return { label: 'Write', tip: `Write — write this day’s story now — ${worst}` }
   return null
 }
 
+/** A no-break space: a number stays on the line of its thousands and its unit. */
+const NBSP = '\u00a0'
+
 /**
- * The story as plain text: Windows line ends and runs of blank lines folded, so paragraphs are one blank line apart, and
- * a number's thousands kept on one line ("2 200 kcal" never breaks between 2 and 200: a no-break space).
+ * The story as plain paragraphs: Windows line ends folded, split on blank lines (one or more), each paragraph one line
+ * of text. A number keeps its thousands ("2 200") and its unit ("7 h 12 min", "512 kcal", "100 kg", "142 g") on one line:
+ * the spaces between them become no-break spaces (display only; the stored text is unchanged).
  */
-export function storyText(content: string | null | undefined): string {
-  if (typeof content !== 'string') return ''
-  return content.replace(/\r\n?/g, '\n').split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim()
-    .replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0')
+export function storyParagraphs(content: string | null | undefined): string[] {
+  if (typeof content !== 'string') return []
+  return content.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(p => p.split('\n').map(l => l.trim()).filter(Boolean).join(' '))
+    .filter(Boolean)
+    .map(p => p.replace(/(\d) (?=\d{3}(?!\d))/g, `$1${NBSP}`).replace(/(\d) (?=(?:h|min|kcal|kg|g)\b)/g, `$1${NBSP}`)
+      // A duration's hours and minutes are one: "7 h 12 min".
+      .replace(/(\d\u00a0h) (?=\d+\u00a0min\b)/g, `$1${NBSP}`))
 }
 
 /** The facts the model read, as saved with the story: exactly the text sent. '' when there is none. */

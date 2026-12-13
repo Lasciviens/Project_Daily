@@ -4,9 +4,9 @@ import { Button, MetaLine, Skeleton, TonePill, cx } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayStories, useDayStoryCosts } from '../../../diary/hooks/useDayStory'
-import { useWriteDayStory } from '../../../diary/hooks/useWriteDayStory'
+import { DayStoryBody } from '../../../diary/components/DayStoryCard'
 import {
-  STORY_STATUS_LABEL, STORY_STATUS_TONE, dayStoryButton, storyDayLabel, storySentText, storyText, storyWritable, type DayStory,
+  STORY_STATUS_LABEL, STORY_STATUS_TONE, storyDayLabel, storySentText, type DayStory,
 } from '../../../diary/dayStoryRules'
 import { useCheckReportsNow, useMakeReportNow } from '../../../ai/claude/hooks/useReportActions'
 import { useReportCosts, useReports } from '../../../ai/claude/hooks/useReports'
@@ -22,8 +22,8 @@ import { PlainText, ReadFailed } from './aiBits'
 // cost at the batch price (a waiting one is held at its worst case until the real cost is known; a failed one says it is likely $0) and, opened, the
 // report or the sentence that says why there is none. The two buttons ask the `claude` function for the same two
 // steps the timers do: queue this week's report now, and read back a waiting one. Under them, the Diary's day stories
-// (Phase 3): the last 14, each with its day, status, cost and "Text sent" — the same rows the Diary's card shows, and
-// the same one action (useWriteDayStory) for a failed or skipped one.
+// (Phase 3): the last 14, each with its day, status and cost; opened, the Diary card's own body (DayStoryBody, one
+// component: the story, Earlier version, the one button) and Batches' own "Text sent".
 
 function Row({ report, cost, onRetry, retrying }: { report: AiReport; cost: { cost_usd: number; outcome: string } | undefined; onRetry: () => void; retrying: boolean }) {
   const [open, setOpen] = useState(false)
@@ -70,11 +70,8 @@ function Row({ report, cost, onRetry, retrying }: { report: AiReport; cost: { co
 
 function StoryRow({ story, cost, today }: { story: DayStory; cost: { cost_usd: number; outcome: string } | undefined; today: string }) {
   const [open, setOpen] = useState(false)
-  const write = useWriteDayStory()
-  const text = storyText(story.content)
   const sent = storySentText(story.facts)
   const costText = cost ? reportCostNote(story.status === 'skipped' ? 'ready' : story.status, cost.outcome, cost.cost_usd, formatUsd) : null
-  const button = (story.status === 'failed' || story.status === 'skipped') && storyWritable(story.day, today) ? dayStoryButton(story.status) : null
   return (
     <li>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
@@ -95,17 +92,17 @@ function StoryRow({ story, cost, today }: { story: DayStory; cost: { cost_usd: n
       </button>
       {open && (
         <div className="border-t border-line bg-surface-2 px-3 py-3">
-          {text ? <p className="whitespace-pre-line text-body text-fg">{text}</p>
-            : <p className="text-body text-fg-muted">{story.status === 'queued' ? 'Waiting for Anthropic to answer. It is checked every 15 minutes.' : story.status === 'skipped' ? 'Too little recorded for a story: nothing was sent or spent.' : story.failure ?? 'No story was written.'}</p>}
-          {story.status === 'failed' && cost && cost.cost_usd > 0 && cost.outcome === 'error' && <p data-tone="warn" className="tone-text mt-2 text-meta">{REPORT_HELD_SENTENCE}</p>}
-          {button && <Button className="mt-2" size="sm" icon={<RefreshCw />} loading={write.isPending} onClick={() => write.mutate({ day: story.day, anyway: story.status === 'skipped' })} tip={button.tip}>{button.label}</Button>}
-          {sent && (
-            <details className="mt-3">
-              <summary className="cursor-pointer text-meta font-medium text-fg-2">Text sent</summary>
-              <p className="mb-1 mt-1 text-meta text-fg-muted">Worked out by code: this is exactly what the model read.</p>
-              <PlainText>{sent}</PlainText>
-            </details>
-          )}
+          {/* The Diary card's own body (one component): the story, Earlier version and the one button; Text sent is Batches' own. */}
+          <DayStoryBody mode="row" day={story.day} today={today} story={story} extra={<>
+            {story.status === 'failed' && cost && cost.cost_usd > 0 && cost.outcome === 'error' && <p data-tone="warn" className="tone-text mt-2 text-meta">{REPORT_HELD_SENTENCE}</p>}
+            {sent && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-meta font-medium text-fg-2">Text sent</summary>
+                <p className="mb-1 mt-1 text-meta text-fg-muted">Worked out by code: this is exactly what the model read.</p>
+                <PlainText>{sent}</PlainText>
+              </details>
+            )}
+          </>} />
         </div>
       )}
     </li>
