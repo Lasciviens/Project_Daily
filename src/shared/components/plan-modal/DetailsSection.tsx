@@ -33,9 +33,10 @@ import { withCategory, withDetails, withMediaType, type DetailsForm, type Pendin
 import { PlaceRow } from './PlaceRow'
 import {
   cleanNames, cleanText, cleanTime, DETAIL_CURRENCIES, DETAIL_LIMITS, detailFields, detailsOf, earlierValues, readAmount, suggestionsFor,
-  WORK_PLACES, type DetailCurrency, type MediaType, type WorkPlace,
+  WORK_PLACES, type DetailCurrency, type MediaType, type WorkWhere,
 } from '../../../features/items/categoryDetails'
-import { WORK_PLACE_LABEL } from '../../../features/items/workLog'
+import { WORK_WHERE_LABEL } from '../../../features/items/workLog'
+import { JOB_REASON_MAX } from '../../../features/items/jobDay'
 import { episodeCode, LINK_KINDS, screenLinkOf } from '../../../features/items/linkKinds'
 import type { ItemLink, ItemLinkKind } from '../../../features/items/itemTypes'
 import { useLinkedThing } from '../../../features/items/usePlanThis'
@@ -91,6 +92,7 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
   const setLink = (next: ItemLink | null, pendingTitle: PendingTitle | null = null) =>
     patch({ link: next, pendingTitle, linkTouched: true, detailsTouched: true })
   const rows = earlier.data ?? []
+  const onLeave = form.details.where === 'leave'
 
   return (
     <>
@@ -148,19 +150,29 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
         <TextRow label="Booking" tip="Booking: the booking reference" value={form.details.booking} max={DETAIL_LIMITS.text} mark={mark}
           placeholder="Reference" kind="code" onChange={booking => set({ booking })} />
       )}
-      {fields.includes('where') && (
+      {fields.includes('where') && (onLeave ? (
+        // A day skipped On leave (225) offers only that and its reason: never skipped and worked from Home at once
+        // (Undo skip in the row's menu brings the day back).
+        <Row label="Where" mark={mark}>
+          <span className="text-lead text-fg-2" title={WORK_PLACE_TIP.leave}>{WORK_WHERE_LABEL.leave}</span>
+        </Row>
+      ) : (
         <Row label="Where" mark={mark}>
           {/* A tap on the one picked takes it off (not said). */}
-          <SegmentedControl<WorkPlace> size="xs" label="Where you worked" value={(form.details.where ?? '') as WorkPlace}
-            options={WORK_PLACES.map(p => ({ value: p, label: WORK_PLACE_LABEL[p], tip: WORK_PLACE_TIP[p] }))}
+          <SegmentedControl<WorkWhere> size="xs" label="Where you worked" value={(form.details.where ?? '') as WorkWhere}
+            options={WORK_PLACES.map(p => ({ value: p, label: WORK_WHERE_LABEL[p], tip: WORK_PLACE_TIP[p] }))}
             onChange={w => set({ where: w === form.details.where ? null : w })} />
         </Row>
+      ))}
+      {fields.includes('where') && onLeave && (
+        <TextRow label="Why" tip="Why: the reason for the leave (optional)" value={form.details.why} max={JOB_REASON_MAX} mark={mark}
+          placeholder="Vacation, sick …" onChange={why => set({ why })} />
       )}
-      {fields.includes('in') && (
+      {fields.includes('in') && !onLeave && (
         <TimeRow label="In" tip="In: when you came to work (HH:MM) — a trip to work fills it" value={form.details.in} mark={mark}
           onChange={v => set({ in: v })} />
       )}
-      {fields.includes('out') && (
+      {fields.includes('out') && !onLeave && (
         <TimeRow label="Out" tip="Out: when you left work (HH:MM) — a trip from work fills it" value={form.details.out} mark={mark}
           onChange={v => set({ out: v })} />
       )}
@@ -168,7 +180,9 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
   )
 }
 
-const WORK_PLACE_TIP: Record<WorkPlace, string> = { home: 'Home: worked from home', office: 'Office: worked at the office' }
+const WORK_PLACE_TIP: Record<WorkWhere, string> = {
+  home: 'Home: worked from home', office: 'Office: worked at the office', leave: 'On leave: the job day was skipped (Undo skip is in its row menu)',
+}
 
 /** A work log's time (In, Out): HH:MM typed with no box ('0812' and '8:12' become 08:12 when the field is left). */
 function TimeRow({ label, tip, value, mark, onChange }: {

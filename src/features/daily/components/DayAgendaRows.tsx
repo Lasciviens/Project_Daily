@@ -12,6 +12,7 @@ import { addDaysIso, type RepeatRule } from '../recurrence'
 import { repeatEndNote } from '../../items/itemCalendarFields'
 import { useDeleteTimeBlock, useUpdateTimeBlock } from '../hooks/useSchedule'
 import { useRepeatDay } from '../../items/useItems'
+import { useJobDayQuestion } from '../../items/useJobDayQuestion'
 import type { RepeatDayAction } from '../../items/itemTypes'
 import { TrainingPlanMenu } from '../../training/components/session/TrainingPlanActions'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
@@ -199,13 +200,17 @@ const NowWord = () => <span className="shrink-0 text-micro font-semibold text-ac
 export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const modal = useEntityModal()
   const repeatDay = useRepeatDay()
+  const askJob = useJobDayQuestion()
   const r = row.repeat!
   // The tick answers at once; the hook's own toast says what was saved.
   const pending = repeatDay.isPending ? repeatDay.variables?.action : null
   const done = pending ? pending === 'done' : row.state === 'done'
   const skipped = row.state === 'skipped' && pending !== 'undo' && pending !== 'done'
   const act = (action: RepeatDayAction) => {
-    void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {})
+    // The job's day with no Where yet asks Home / Office / On leave first (225); its answer does the tick.
+    const send = () => { void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {}) }
+    if (action === 'done' && askJob({ scheduleBlockId: r.scheduleBlockId, date: r.date, title: row.title, details: row.task?.details, taskId: row.task?.id }, send)) return
+    send()
   }
   // An accepted iPhone repeat (220): a skipped day leaves the series on the iPhone too (an EXDATE) — never on a
   // read-only calendar (IT021), and on an invited one only after D11's Send (useImportSend).
@@ -247,7 +252,8 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
       title={row.title}
       icons={<><RepeatMark rule={row.item?.template} day={r.date} />{mark && <ImportBadge mark={mark} />}{active && <NowWord />}</>}
       pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) ? <>
-        {skipped ? <TonePill tone="neutral">Skipped</TonePill>
+        {/* A day skipped On leave (225) says so in its log's pill: "On leave · Vacation". */}
+        {skipped ? (workLogOf(row.task?.details)?.where === 'leave' ? null : <TonePill tone="neutral">Skipped</TonePill>)
           : row.state === 'missed' && !done ? <TonePill tone="danger">Missed</TonePill> : null}
         <WorkLogPill details={row.task?.details} />
       </> : undefined}

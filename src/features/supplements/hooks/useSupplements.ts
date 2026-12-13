@@ -210,28 +210,34 @@ export function useUnskipDose() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'unskip_supplement',
-    successMessage: (_: void, d: Dose) => `${d.title} not skipped`,
-    mutationFn: (d: Dose) => setDoseState(refOf(d), { skipped_at: null }),
-    onSuccess: (_: void, d: Dose) => patchFacts(qc, d.date, f => withState(f, refOf(d), { skipped_at: null })),
+    successMessage: (_: void, v: Dose | readonly Dose[]) => { const d = dosesOf(v); return `${d.length === 1 ? d[0].title : named(d)} not skipped` },
+    mutationFn: async (v: Dose | readonly Dose[]) => { for (const d of dosesOf(v)) await setDoseState(refOf(d), { skipped_at: null }) },
+    onSuccess: (_: void, v: Dose | readonly Dose[]) => {
+      for (const d of dosesOf(v)) patchFacts(qc, d.date, f => withState(f, refOf(d), { skipped_at: null }))
+    },
     invalidates: [qk.supplements.all],
   })
 }
 
-/** Skip a dose — "Kreatin skipped · Undo". */
+/** One dose, or several at once (the Diary's "3 doses not marked" → All skipped). */
+const dosesOf = (v: Dose | readonly Dose[]): readonly Dose[] => ('scheduleId' in v ? [v as Dose] : v as readonly Dose[])
+
+/** Skip a dose — "Kreatin skipped · Undo"; several — "3 supplements skipped · Undo". */
 export function useSkipDose() {
   const qc = useQueryClient()
   const unskip = useUnskipDose()
   return useMutationWithFeedback({
     action: 'skip_supplement',
     silent: 'the Skip reports with its own Undo toast',
-    mutationFn: async (d: Dose) => {
+    mutationFn: async (v: Dose | readonly Dose[]) => {
       const at = new Date().toISOString()
-      await setDoseState(refOf(d), { skipped_at: at })
+      for (const d of dosesOf(v)) await setDoseState(refOf(d), { skipped_at: at })
       return at
     },
-    onSuccess: (at, d) => {
-      patchFacts(qc, d.date, f => withState(f, refOf(d), { skipped_at: at }))
-      toast.undo(`${d.title} skipped`, () => unskip.mutate(d))
+    onSuccess: (at, v) => {
+      const doses = dosesOf(v)
+      for (const d of doses) patchFacts(qc, d.date, f => withState(f, refOf(d), { skipped_at: at }))
+      toast.undo(`${doses.length === 1 ? doses[0].title : named(doses)} skipped`, () => unskip.mutate(doses))
     },
     // A skipped dose archives its reminder notice (217's trigger): the bell refreshes too.
     invalidates: [qk.supplements.all, qk.notifications.all],

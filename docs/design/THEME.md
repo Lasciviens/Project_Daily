@@ -398,7 +398,11 @@ emoji (owner, 11.12.2026: "Also, only dots is not helpful, small emojis please a
 🏋️ Training, 🗓️ Plans, 🎬 / 📺 Media (a film / an episode), 💸 Money (`monthLines.MONTH_KIND`): before each line under a
 date, as the phone's marks in a day (the owner's choice "Emoji marks": "For example 🏋️ 📺 💸 in each day, without
 names"), before each checkbox's word (`Checkbox mark`, the key) and in the picked day's What happened rows. They are
-never read aloud (the day's accessible name says every name in words) and go nowhere else.
+never read aloud (the day's accessible name says every name in words). The same list, Personal → Diary's What happened
+(`HappenedList`, one component), marks every row by an emoji too (the auto diary's brief, 12.12.2026 — a lead's
+decision, not the owner's words): the Month's emoji for its kinds, and one per Diary kind (`diaryTimeline.DIARY_MARK`:
+😴 sleep, ❤️ health, ⚖️ weight, 🏃 a Watch workout, 💊 supplements, 💼 work, 🍽️ a meal, 📖 reading, 🎮 a game, ✅ done,
+✖️ not done), each with its words read aloud in its place. Emoji marks go nowhere else.
 
 ---
 

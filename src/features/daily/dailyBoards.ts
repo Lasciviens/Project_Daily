@@ -61,14 +61,14 @@ export const MONTH_BOARD: BoardLayouts<PickerSection> = {
 
 // ── Diary ───────────────────────────────────────────────────────────────────
 // The day's own words and what happened that day (owner, 29.10.2026):
-//   1  phone, tablet — the words, then the day's list.
-//   2+ the day's list in the main track, the words beside it.
-export const DIARY_SECTIONS = ['entry', 'timeline'] as const
+//   1  phone, tablet — Check your day (only when something needs asking), the words, then the day's list.
+//   2+ the day's list in the main track; Check your day and the words beside it.
+export const DIARY_SECTIONS = ['checks', 'entry', 'timeline'] as const
 export type DiarySection = typeof DIARY_SECTIONS[number]
 
 export const DIARY_BOARD: BoardLayouts<DiarySection> = {
-  1: ['entry', 'timeline'],
-  2: { main: '42rem', columns: [['timeline'], ['entry']] },
+  1: ['checks', 'entry', 'timeline'],
+  2: { main: '42rem', columns: [['timeline'], ['checks', 'entry']] },
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────────

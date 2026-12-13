@@ -32,7 +32,9 @@ export function MonthDayHappened({ date, hidden }: { date: Date; hidden: readonl
 
   const loading = shown.length > 0 && !landed
   return (
-    <KeepRoom ids={`dailyMonthDay:${day}`} remember={!failed.length} loading={loading} first="none" skeleton={<div aria-hidden />}>
+    // One room key for the part (never one per picked day: the layout store holds 120, and a key per day pushed out
+    // the other screens' rooms) — the last picked day's room stands in while the next loads.
+    <KeepRoom ids="dailyMonthDay" remember={!failed.length} loading={loading} first="none" skeleton={<div aria-hidden />}>
       {shown.length > 0 && (rows.length > 0 || failed.length > 0) && <Happened rows={rows} failed={failed} retry={lines.retry} />}
     </KeepRoom>
   )

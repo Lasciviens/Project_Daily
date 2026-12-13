@@ -63,5 +63,6 @@ export const MODAL_REGISTRY: { [K in ModalKind]: Entry<K> } = {
   'memory':         L('memory', () => import('../../features/ai/modals/MemoryEntityModal').then(m => m.MemoryEntityModal)),
   'book':           L('book', () => import('../../features/books/modals/BookEntityModal').then(m => m.BookEntityModal)),
   'undo-save':      L('undo-save', () => import('../../features/developer/modals/UndoSaveEntityModal').then(m => m.UndoSaveEntityModal)),
+  'job-day':        L('job-day', () => import('../../features/items/components/JobDayModal').then(m => m.JobDayModal)),
   'confirm':        L('confirm', () => import('./ConfirmModal').then(m => m.ConfirmModal)),
 }

@@ -62,3 +62,14 @@ export async function fetchRepeatDayTask(scheduleBlockId: string, date: string):
   const id = await fetchRepeatDayTaskId(scheduleBlockId, date)
   return id ? fetchTaskById(id) : null
 }
+
+export const JOB_NOT_MIGRATED = 'My job needs migration 225 — migration 225 not applied yet.'
+
+/** My job (225): marks the Work repeat as the job (the account's other job loses the mark) or takes the mark off. The
+ *  answer names the job there was before, for Undo. */
+export async function setJobPlan(input: { planId: string; on: boolean }): Promise<{ was: boolean; previous: string | null }> {
+  const { data, error } = await supabase.rpc('app_set_job', { p_plan: input.planId, p_on: input.on })
+  if (error) throw new Error(isMissingRpc(error) ? JOB_NOT_MIGRATED : error.message || 'Your job could not be saved')
+  const r = obj(data)
+  return { was: r.was === true, previous: str(r.previous) }
+}

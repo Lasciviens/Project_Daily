@@ -41,6 +41,7 @@ import { LINE, NoteRow, Section } from './ItemRows'
 import { CalendarRow, GoogleListRow, ImportCalendarRow, ImportSendLine } from './OptionsSection'
 import type { ImportMark } from '../../../features/calendar/imports/importCardRules'
 import { CategoryRow, DetailsSection } from './DetailsSection'
+import { JobSwitchRow } from '../../../features/items/components/JobSwitchRow'
 import { detailsOf } from '../../../features/items/categoryDetails'
 import { useCardMarks } from './cardMarks'
 import { PlaceRow } from './PlaceRow'
@@ -175,6 +176,10 @@ export function ItemForm({
             <ImportSendLine invitees={phone.mark.invitees} busy={phone.sending} onAnswer={phone.onSend} />
           )}
           {showCategory && <CategoryRow form={form} patch={patch} mark={<FieldMark goes={goes('own')} />} />}
+          {/* My job (225): a saved Work repeat's rule — All days, never a day's. */}
+          {showCategory && repeating && !day && savedKind === 'repeat' && own.scheduleBlockId && (
+            <JobSwitchRow planId={own.scheduleBlockId} category={form.category} mark={<FieldMark goes={goes('own')} />} />
+          )}
         </Section>
 
         {details && (

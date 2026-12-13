@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useEntityModal } from '../../../shared/modals'
 import { Truncate } from '../../../shared/ui'
+import { repeatDayRequest } from '../../daily/dayItems'
 import type { HappenedOpen } from '../happenedOpen'
 
 /** One row of a day's "What happened": its time, a mark (an icon or an emoji) with what it says, a title and a
@@ -26,10 +28,20 @@ export interface HappenedListRow {
  */
 export function HappenedList({ rows }: { rows: readonly HappenedListRow[] }) {
   const modal = useEntityModal()
+  const navigate = useNavigate()
   const openThing = (o: HappenedOpen) => {
-    if (o.kind === 'media') modal.open({ kind: 'media', tmdbId: o.tmdbId, mediaType: o.mediaType })
-    else if (o.kind === 'shop-item') modal.open({ kind: 'shop-item', id: o.id })
-    else modal.open({ kind: 'training-session', workoutId: o.id })
+    switch (o.kind) {
+      case 'media': return modal.open({ kind: 'media', tmdbId: o.tmdbId, mediaType: o.mediaType })
+      case 'shop-item': return modal.open({ kind: 'shop-item', id: o.id })
+      case 'workout': return modal.open({ kind: 'training-session', workoutId: o.id })
+      case 'health-workout': return modal.open({ kind: 'health-workout', id: o.id })
+      case 'task': return modal.open({ kind: 'task', id: o.id })
+      case 'training-task': return modal.open({ kind: 'training-session', taskId: o.taskId })
+      case 'plan-block': return modal.open({ kind: 'plan-block', blockId: o.blockId })
+      case 'repeat-day': return modal.open(repeatDayRequest(o.id, o.date))
+      case 'book': return modal.open({ kind: 'book', id: o.id })
+      case 'page': return navigate(o.to)
+    }
   }
   return (
     <ol className="flex flex-col divide-y divide-line">

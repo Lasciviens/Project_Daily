@@ -146,7 +146,7 @@ const modal = src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')
 const entity = src('src/shared/components/plan-modal/PlanEntityModals.tsx')
 const det = src('src/shared/components/plan-modal/DetailsSection.tsx')
 check('the item screen draws Work\'s fields in the one Details section (Where a segmented control, In / Out times)',
-  /fields\.includes\('where'\)/.test(det) && /<SegmentedControl<WorkPlace>/.test(det) && /<TimeRow label="In"/.test(det) && /<TimeRow label="Out"/.test(det))
+  /fields\.includes\('where'\)/.test(det) && /<SegmentedControl<WorkWhere>/.test(det) && /<TimeRow label="In"/.test(det) && /<TimeRow label="Out"/.test(det))
 check('a repeat\'s day opens with its own task\'s fields (Daily\'s row → schedule-block, a day\'s task → This day)',
   /dayTask=\{occurrenceDate \? day\.task : undefined\}/.test(entity) && /dayTask=\{task \?\? null\}/.test(entity))
 check('…and saves only them through app_repeat_day_details when nothing else changed',
@@ -166,8 +166,9 @@ check('…from your location, with Work\'s stop position from EnTur: only an exa
   && /const STOP_PLACE_ID = \/\^NSR:StopPlace:\\d\+\$\//.test(rut) && /if \(!STOP_PLACE_ID\.test\(stopId\)\) return null/.test(rut)
   && /Number\.isFinite\(lat\)/.test(rut))
 const hooks = src('src/features/items/useWorkLog.ts')
-check('one mutation each, through useMutationWithFeedback; the trip\'s toast offers Undo',
-  (hooks.match(/useMutationWithFeedback</g) || []).length === 3 && /toast\.undo\(workTripMessage/.test(hooks) && !/supabase/.test(hooks))
+check('one mutation each, through useMutationWithFeedback; the trip\'s toast offers Undo, and so does a Diary check\'s one-tap answer (useSetWorkDayLog)',
+  (hooks.match(/useMutationWithFeedback</g) || []).length === 5 && /toast\.undo\(workTripMessage/.test(hooks)
+  && /toast\.undo\(`Work day \$\{formatDate\(v\.date\)\}: \$\{workLogLine\(v\.log\)\}`/.test(hooks) && !/supabase/.test(hooks))
 check('the button never sits inside the card\'s own button (a trip card stays one tap to expand)',
   /\{action && <div className="shrink-0 pr-3">\{action\}<\/div>\}\n\s*<\/div>/.test(src('src/features/home/components/ruter/TripCard.tsx')))
 

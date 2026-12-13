@@ -389,7 +389,8 @@ const chars = (s: string) => [...s].length
 
 /**
  * How a line sits in a day `charsPerLine` characters wide — its tail (state word, ✓, S2E11, "+N") is never cut:
- * - `line`: the name and its tail on one row, the name cut where it must (at least MIN_NAME_CHARS of it left);
+ * - `line`: the name and its tail on one row, the name cut where it must (at least MIN_NAME_CHARS of it left, and the
+ *   ellipsis);
  * - `counts`: the Tasks counts — the counts line itself, or the counts form of one task too long to name with its
  *   word ("1 missed") — on one row, or two when longer (wrapping once rather than losing a count);
  * - `wrap`: any other line with too little room: the name on one row, its tail whole on the next.
@@ -397,7 +398,8 @@ const chars = (s: string) => [...s].length
 export function lineFit(l: Pick<MonthLine, 'text' | 'tail' | 'wraps' | 'counts'>, charsPerLine: number): { form: 'line' | 'counts' | 'wrap'; text: string; rows: 1 | 2 } {
   const rowsOf = (text: string): 1 | 2 => (chars(text) > charsPerLine ? 2 : 1)
   if (l.wraps) return { form: 'counts', text: l.text, rows: rowsOf(l.text) }
-  if (!l.tail || chars(l.text) <= charsPerLine || charsPerLine - chars(l.tail) - 1 >= MIN_NAME_CHARS) return { form: 'line', text: l.text, rows: 1 }
+  // A cut name shows its ellipsis too: room for MIN_NAME_CHARS letters and "…" beside the tail and its gap.
+  if (!l.tail || chars(l.text) <= charsPerLine || charsPerLine - chars(l.tail) - 2 >= MIN_NAME_CHARS) return { form: 'line', text: l.text, rows: 1 }
   if (l.counts) return { form: 'counts', text: l.counts, rows: rowsOf(l.counts) }
   return { form: 'wrap', text: l.text, rows: 2 }
 }

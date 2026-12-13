@@ -9,15 +9,18 @@ import { useAddManualSleep, useSleepData } from '../hooks/useHealthExport'
 // Log (or correct) a night as source "Manual". The Deep/Core/REM split for
 // the entered total comes from the last 30 nights, read only while this form
 // is open (it used to be a third always-on sleep query, H-08).
-export function ManualSleepForm({ initialDate, initialHours, onClose }: {
+export function ManualSleepForm({ initialDate, initialHours, suggestedHours = null, onClose }: {
   initialDate: string
   /** Existing manual total for that night, if any — the form then corrects it. */
   initialHours: number | null
+  /** A length to start a new night with (Diary → Check your day's 6 h / 7 h / 8 h) — nothing is saved until Save. */
+  suggestedHours?: number | null
   onClose: () => void
 }) {
   const today = todayStr()
   const [date, setDate] = useState(initialDate)
-  const [hours, setHours] = useState(initialHours != null ? String(Math.round(initialHours * 100) / 100) : '')
+  const startHours = initialHours ?? suggestedHours
+  const [hours, setHours] = useState(startHours != null ? String(Math.round(startHours * 100) / 100) : '')
   const correcting = initialHours != null && date === initialDate
   const history = useSleepData(daysAgoStr(29), today)
   // Only Watch-tracked nights: a manual night's split is itself an estimate.

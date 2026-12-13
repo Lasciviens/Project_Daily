@@ -123,6 +123,10 @@ export type EntityModalRequest =
   | { kind: 'book'; id: string }
   /** Undo one save of the activity log (its transaction): the preview, then the undo (migrations 150/151). */
   | { kind: 'undo-save'; txId: number }
+  /** The job day's question on tick (225): Home / Office tick the day with its Where, On leave skips it (an optional
+   *  reason). `leave`: open on On leave (the Diary's Check your day). It acts itself (useAnswerJobDay); Cancel does
+   *  nothing. */
+  | { kind: 'job-day'; scheduleBlockId: string; date: string; title: string; taskId?: string | null; leave?: boolean }
   // Generic.
   | { kind: 'confirm'; title: string; message?: string; confirmLabel?: string; cancelLabel?: string; destructive?: boolean; resolve: (ok: boolean) => void }
 

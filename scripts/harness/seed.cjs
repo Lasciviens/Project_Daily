@@ -239,6 +239,8 @@ function buildTables(now = new Date()) {
     repeat('Morning walk', [1, 2, 3, 4, 5], '07:45:00', '08:00:00', 'daily', { busy: false }),
     repeat('Stretch and foam roll', [0, 3, 6], '21:00:00', '21:20:00', 'daily'),
     repeat('Team stand-up', [1, 2, 3, 4, 5], '09:00:00', '09:15:00', 'work', { domain: 'work' }),
+    // A work day every day, with its log (Personal → Diary's Work row; 222's where / in / out).
+    repeat('Acme office', [0, 1, 2, 3, 4, 5, 6], '08:00:00', '16:00:00', 'work', { domain: 'work' }),
   ]
 
   // ── Tasks: today, overdue, the week, the month, no date, work, projects ────
@@ -310,6 +312,13 @@ function buildTables(now = new Date()) {
       domain: b.domain || 'personal', due_time: b.start_time, schedule_block_id: b.id, occurrence_date: today, first_plan_date: today,
     }))
   }
+  // The work day's log (222): today in at the office at 08:12; yesterday in and out, ticked.
+  const office = tables.schedule_blocks.find(b => b.title === 'Acme office')
+  tasks.find(t => t.schedule_block_id === office.id && t.occurrence_date === today).details = { category: 'work', where: 'office', in: '08:12' }
+  tasks.push(task(-1, office.title, {
+    domain: 'work', due_time: office.start_time, schedule_block_id: office.id, occurrence_date: day(-1), first_plan_date: day(-1),
+    status: 'done', completed_at: at(-1, '16:10'), details: { category: 'work', where: 'office', in: '08:12', out: '16:05' },
+  }))
   for (let week = 3; week >= 0; week--) {
     for (const r of routineDefs) {
       const offset = mondayOffset - week * 7 + ((r.weekday + 6) % 7)
@@ -533,7 +542,12 @@ function buildTables(now = new Date()) {
       stock_amount: 90, stock_set_at: day(-60), refill_days: 10, ...stamp(-60),
     },
   ]
-  log.push({ ...logBase, id: logId(), date: today, meal_slot: 'supplement', library_ingredient_id: foods.creatine.id, quantity: 5, unit: 'g', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sugar_g: 0, supplement_schedule_id: tables.supplement_schedules[0].id, dose_time: '08:00:00', eaten_time: '08:05:00', created_at: at(0, '08:05') })
+  for (const n of [-1, 0]) log.push({ ...logBase, id: logId(), date: day(n), meal_slot: 'supplement', library_ingredient_id: foods.creatine.id, quantity: 5, unit: 'g', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sugar_g: 0, supplement_schedule_id: tables.supplement_schedules[0].id, dose_time: '08:00:00', eaten_time: '08:05:00', created_at: at(n, '08:05') })
+  // Yesterday's Vitamin D at 08:00 skipped (its 20:00 dose missed): the Diary's Supplements row says taken · skipped · missed.
+  tables.supplement_dose_state = [{
+    schedule_id: tables.supplement_schedules[1].id, user_id: owner, dose_date: day(-1), dose_time: '08:00:00', skipped_at: at(-1, '08:30'),
+    snoozed_until: null, last_reminded_at: null, reminders_sent: 0,
+  }]
   tables.food_log_entries = log
   tables.recipe_meal_plans = []
   const waterId = idMaker('water_log_entries')
@@ -608,6 +622,15 @@ function buildTables(now = new Date()) {
     active_energy_kj: 1250 + i * 20, total_energy_kj: 1700 + i * 25, avg_heart_rate: 118 + (i % 5), min_heart_rate: 78, max_heart_rate: 158,
     raw: { name: 'Traditional Strength Training', activeEnergyBurned: { qty: 1250 + i * 20, units: 'kJ' } }, created_at: w.end_time,
   }))
+  // A Watch-only walk today and yesterday (Health's own workouts; never a Training session).
+  for (const n of [-1, 0]) {
+    tables.health_workouts.push({
+      id: `4ea70000-0000-4000-8000-${String(100 - n).padStart(12, '0')}`, user_id: owner, name: 'Outdoor Walk',
+      start_time: at(n, '12:10'), end_time: at(n, '12:44'), duration_seconds: 34 * 60, active_energy_kj: 180, total_energy_kj: 260,
+      avg_heart_rate: 104, min_heart_rate: 82, max_heart_rate: 121, hevy_workout_id: null, source_app: 'com.apple.health.mock-watch',
+      raw: { name: 'Outdoor Walk', activeEnergyBurned: { qty: 180, units: 'kcal' } }, created_at: at(n, '12:44'),
+    })
+  }
   tables.body_composition_reports = [-50, -29, -8].map((n, i) => ({
     id: `b0d70000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, user_id: owner, measured_at: at(n, '07:10'),
     weight_kg: 82.4 - i * 0.9, body_fat_percent: 19.8 - i * 0.6, body_fat_mass_kg: round1((82.4 - i * 0.9) * (0.198 - i * 0.006)),
@@ -788,6 +811,8 @@ function buildTables(now = new Date()) {
     shopItem('Birthday card', null, { list: 'quick', status: 'bought', bought_at: at(-40, '12:00') }),
     ...[-20, -10].map(n => shopItem('Oats', 'Groceries', { list: 'quick', status: 'bought', bought_at: at(n, '17:50') })),
     // 191: bought online at Elkjøp five days ago, not arrived yet (the record's Purchase card, Just bought).
+    // Bought today with a price (Personal → Diary's money row and its header's Spent).
+    shopItem('Bike lights', 'Sports', { status: 'bought', bought_at: at(0, '12:30'), price: 349 }),
     shopItem('Espresso machine', 'Home', { status: 'bought', bought_at: at(-5, '12:00'), price: 4990, platform: 'Elkjøp', url: 'https://www.elkjop.no/product/mock/espresso-machine/100001', bought_channel: 'online' }),
   ]
   tables.shop_item_costs = [{

@@ -11,7 +11,7 @@ import { TasksPanel } from '../components/TasksPanel'
 import { DailyHeroArt } from '../components/DailyHeroArt'
 import { CalendarDays } from 'lucide-react'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
+import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { upcomingTimed } from '../monthLines'
@@ -25,7 +25,6 @@ import { usePrefetchWeek } from '../../home/hooks/usePrefetchWeek'
 import { DAY_BOARD, MONTH_BOARD, glanceInColumn, monthRoomKey, type DaySection, type PickerSection } from '../dailyBoards'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
-import { DiaryView } from '../../diary/components/DiaryView'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 
@@ -44,7 +43,10 @@ type Mode = 'day' | 'month' | 'tasks' | 'diary'
 const MonthWidget = lazyPart('daily-month', () => import('../components/MonthWidget').then(m => m.MonthWidget))
 // The picked day's What happened reads the month's lines too, so it loads with them, apart from the first download.
 const MonthDayHappened = lazyPart('daily-month-day', () => import('../components/MonthDayHappened').then(m => m.MonthDayHappened))
-const LATER_PARTS = [MonthWidget, MonthDayHappened]
+// The Diary reads every feature's day (health, supplements, Shop's money, the work log …), so it loads on its own
+// too, read ahead with the month.
+const DiaryView = lazyPart('daily-diary', () => import('../../diary/components/DiaryView').then(m => m.DiaryView))
+const LATER_PARTS = [MonthWidget, MonthDayHappened, DiaryView]
 /** The switcher's cell: Today lights only on today's day view; another day lights none. */
 type Period = 'today' | 'month' | 'tasks' | 'diary' | 'other'
 
@@ -141,7 +143,7 @@ export function DailyPage() {
       {mode === 'day' && <DaySection date={viewDate} onDayClick={handleDayClick} onOpenTasks={() => setMode('tasks')} />}
       {mode === 'month' && <MonthSection onDayClick={handleDayClick} selectedDate={viewDate} />}
       {mode === 'tasks' && <TasksPanel />}
-      {mode === 'diary' && <DiaryView day={formatLocalDate(viewDate)} />}
+      {mode === 'diary' && <Suspense fallback={<SkeletonTab />}><DiaryView day={formatLocalDate(viewDate)} /></Suspense>}
       </div>
     </PageContainer>
   )
