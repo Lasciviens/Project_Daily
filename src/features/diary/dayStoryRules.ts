@@ -159,25 +159,31 @@ export function earlierLabel(story: Pick<DayStory, 'previous_ready_at'>): string
   return story.previous_ready_at ? `Earlier version · ${formatDateTime(story.previous_ready_at)}` : 'Earlier version'
 }
 
-/** The toast after Write / Write again (the function's reply `{ ok, queued, skipped?, story_id?, day }`). */
+/**
+ * The toast after Write / Rewrite / Try again / Write anyway. The function answers `{ ok, queued, skipped?, story_id?, day }`
+ * (supabase/claude-src/day-story-batch.ts); a refusal is `{ ok: false, queued: false, reason, message }` and its own
+ * sentence is shown. `too_little` is a result, not a failure: the card then offers Write anyway.
+ */
 export const STORY_QUEUED_MESSAGE = 'Story queued · ready within the hour'
 
 export function storyMakeMessage(answer: unknown): { ok: boolean; message: string } {
   const a = rec(answer)
   if (a.ok === true && a.queued === true) return { ok: true, message: STORY_QUEUED_MESSAGE }
-  if (a.ok === true && a.skipped === 'already_queued') return { ok: true, message: 'Already being written · ready within the hour' }
-  if (a.ok === true && typeof a.skipped === 'string') return { ok: false, message: STORY_SKIP_SENTENCE[a.skipped] ?? 'Nothing was queued.' }
+  if (a.ok === true && typeof a.skipped === 'string') {
+    const said = STORY_SKIP_SENTENCE[a.skipped]
+    return said ?? { ok: false, message: 'Nothing was queued.' }
+  }
   if (a.ok === true) return { ok: false, message: 'Nothing was queued.' }
   return { ok: false, message: typeof a.message === 'string' && a.message.trim() ? a.message.trim().slice(0, 300) : 'The story could not be queued.' }
 }
 
-const STORY_SKIP_SENTENCE: Record<string, string> = {
-  thin_day: 'Too little recorded for a story.',
-  too_little: 'Too little recorded for a story.',
-  too_many: 'That is 5 stories today — try again tomorrow.',
-  limit: 'That is 5 stories today — try again tomorrow.',
-  not_in_reach: `Only the last ${STORY_DAYS_BACK} days can have a story, and never today.`,
-  already_made: 'This day already has its story.',
+/** The function's five skips (`StoryMakeReply`); the last three are the morning timer's, said plainly if they ever reach the app. */
+const STORY_SKIP_SENTENCE: Record<string, { ok: boolean; message: string }> = {
+  already_queued: { ok: true, message: 'Already being written · ready within the hour' },
+  too_little: { ok: true, message: 'Too little recorded for a story · Write anyway writes it all the same' },
+  already_made: { ok: false, message: 'This day already has its story.' },
+  waiting_for_sync: { ok: false, message: 'Waiting for the phone to sync the day.' },
+  not_the_time: { ok: false, message: 'Stories are written between 04:00 and 10:00.' },
 }
 
 /** Developer → AI → Batches: a story row's label, "Sat 12.12.2026". */

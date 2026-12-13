@@ -12,7 +12,8 @@ export function useWriteDayStory() {
     successMessage: (message: string) => message,
     // The day is all it sends, but the error log has no need of the owner's day either.
     logPayload: false,
-    mutationFn: (day: string) => writeDayStory(day),
+    // `anyway` only from Write anyway (a skipped, thin day).
+    mutationFn: ({ day, anyway = false }: { day: string; anyway?: boolean }) => writeDayStory(day, anyway),
     invalidates: ['aiDayStories'],
   })
 }

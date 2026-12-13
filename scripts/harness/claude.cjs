@@ -236,7 +236,8 @@ function dayStoryRows(today, owner, osloInstant) {
   const stories = [
     row(1, 1, {}),
     row(2, 2, { status: 'queued', content: null, ready_at: null }),
-    row(3, 3, { status: 'skipped', content: null, ready_at: null, call_id: null, facts: {} }),
+    // A thin day: no call, no cost, no sent_text (day-story-batch.ts), the failure is its one sentence.
+    row(3, 3, { status: 'skipped', content: null, call_id: null, facts: {}, failure: 'Too little recorded for a story.' }),
     row(4, 4, { status: 'failed', content: null, ready_at: null, failure: 'The answer had a number the app did not send ("9841"), so it was not kept.' }),
     // 5 days back: no story (the card offers Write).
     row(6, 6, { made_by: 'app', previous_content: STORY_EARLIER, previous_ready_at: at(addDays(today, -5), '05:02'), ready_at: at(addDays(today, -4), '18:40') }),
@@ -682,19 +683,28 @@ function claudeMock(opts = {}) {
       runs.unshift({ id: randomUUID(), user_id: store.ownerId, week_start: addDays(today0, -((dow + 6) % 7)), made_by: 'app', status: 'queued', failure: null, added: 0, patterns: 4, sent_text: null, call_id: null, created_at: new Date().toISOString(), finished_at: null })
       return { ok: true, queued: true, run_id: runs[0].id, week_start: runs[0].week_start }
     }
-    // Phase 3: the Diary's Write / Rewrite queues the day's story (the reply `{ ok, queued, skipped?, story_id?, day }`);
-    // like the function: only [today − 30, today − 1], the switches, and an already queued day answers already_queued.
+    // Phase 3: the Diary's Write / Rewrite queues the day's story, as day-story-batch.ts answers it: `{ ok, queued, skipped?,
+    // story_id?, day }`, a refusal `{ ok: false, queued: false, reason, message }`. Only [today − 30, today − 1], 5 a day from
+    // the app, the switches; a queued day is already_queued; a thin day (the seed's skipped one) is too_little unless the
+    // app sends `anyway: true` (Write anyway).
     if (body?.action === 'story_make') {
       const stories = (store.tables.ai_day_stories ??= [])
+      const calls = (store.tables.ai_calls ??= [])
       const today0 = osloDay(new Date())
       const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null
-      if (!day || day > addDays(today0, -1) || day < addDays(today0, -30)) return { ok: false, reason: 'bad_input', message: 'A story can be written for the last 30 days, never today.' }
-      if ((store.tables.ai_settings ?? [])[0]?.ai_enabled === false) return { ok: false, reason: 'off', message: 'All AI is switched off in Developer → AI → Settings.' }
-      if (opts.stop) return { ok: false, reason: opts.stop, message: STOP_MESSAGE[opts.stop] ?? 'The story could not be queued.' }
+      const refuse = (reason, message) => ({ ok: false, queued: false, reason, message, day })
+      if (!day || day > addDays(today0, -1) || day < addDays(today0, -30)) return refuse('bad_input', 'A story can be written for a day from yesterday back to 30 days ago.')
       const old = stories.find(r => r.day === day)
       if (old?.status === 'queued') return { ok: true, queued: false, skipped: 'already_queued', story_id: old.id, day }
+      if (calls.filter(c => c.job === 'day_story' && c.caller === 'app' && osloDay(new Date(c.created_at)) === today0).length >= 5) return refuse('busy', 'At most 5 stories a day can be written from the app. Try again tomorrow.')
+      if ((store.tables.ai_settings ?? [])[0]?.ai_enabled === false) return refuse('off', 'All AI is switched off in Developer → AI → Settings.')
+      if (opts.stop) return refuse(opts.stop, opts.stop === 'off' ? '"The day story" is switched off in Developer → AI → Settings.' : STOP_MESSAGE[opts.stop] ?? 'The story could not be queued.')
+      if (old?.status === 'skipped' && body.anyway !== true) {
+        Object.assign(old, { made_by: 'app', failure: 'Too little recorded for a story.', ready_at: new Date().toISOString() })
+        return { ok: true, queued: false, skipped: 'too_little', story_id: old.id, day }
+      }
       const call = callRow({ user_id: store.ownerId, job: 'day_story', mode: 'batch', caller: 'app', outcome: 'pending', stop_reason: 'batch_queued', effort: 'medium', cost_usd: 0.002, instructions_version: '2026-12-13.1' })
-      ;(store.tables.ai_calls ??= []).push(call)
+      calls.push(call)
       const row = old ?? { id: randomUUID(), user_id: store.ownerId, day, content: null, previous_content: null, previous_ready_at: null, pushed_at: null }
       Object.assign(row, { made_by: 'app', status: 'queued', failure: null, facts: { sent_text: storySentText(day) }, call_id: call.id, created_at: new Date().toISOString(), ready_at: old?.ready_at ?? null })
       if (!old) stories.push(row)

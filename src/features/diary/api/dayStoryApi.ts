@@ -34,11 +34,12 @@ export async function fetchDayStories(limit = 14): Promise<DayStory[]> {
 }
 
 /**
- * Write / Rewrite / Try again / Write anyway: queues the day's story at half price. Answers the toast's sentence;
- * throws the function's own sentence when nothing was queued.
+ * Write / Rewrite / Try again / Write anyway: queues the day's story at half price. `anyway` (Write anyway only) writes a
+ * day with too little recorded all the same. Answers the toast's sentence; throws the function's own sentence when
+ * nothing was queued.
  */
-export async function writeDayStory(day: string): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('claude', { body: { action: 'story_make', day } })
+export async function writeDayStory(day: string, anyway = false): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('claude', { body: { action: 'story_make', day, ...(anyway ? { anyway: true } : {}) } })
   if (error) {
     const status = (error as { context?: { status?: number } })?.context?.status
     if (status === 401 || status === 403) throw new ClaudeJobError('error', 'Session error — refresh the page and sign in again.')

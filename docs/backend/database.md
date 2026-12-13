@@ -569,6 +569,37 @@ harmless.
 
 ---
 
+## The day stories (migration 226) — `ai_day_stories`
+
+The Diary's "Your day's story" (`docs/features/ai.md` → Day story, `docs/features/daily.md`). One row per
+`(user_id, day)` (`ai_day_stories_once`): `day` (the Oslo day it tells, from 01.01.2020), `made_by` (`schedule` or
+`app`, of the current version), `status` (`queued` → `ready` | `failed` | `skipped`, the last a day with too little
+recorded), `failure` (≤ 300), `content` (the English story, ≤ 4000, required when `ready`), `previous_content` and
+`previous_ready_at` (the text a rewrite replaced: nothing is lost, so no Undo), `facts` (an object ≤ 64 KB; its
+`sent_text` is exactly what the model read), `batch_id`, `call_id` (→ `ai_calls`, `on delete set null`), `claimed_at`,
+`push_due`, `created_at`, `ready_at`, `pushed_at`. Every text CHECK requires a character that is not a space.
+
+- **Written only by the service role** (the `claude` function). RLS with one read policy (the owner's own rows) and the
+  owner lock; `authenticated` reads a **column list** that leaves out `batch_id` (a link to Anthropic's batch: never
+  readable or writable by the browser), `claimed_at` and `push_due`; `anon` nothing. The assertion block refuses the
+  deploy if the browser could write a row, read a server-only column or call the producer. No audit trigger (server
+  bookkeeping, as `ai_reports`). Ask AI's `ask_database` refuses every `ai_` table.
+- **Indexes:** the partial `queued` and `push_due and pushed_at is null` ones (the check); the unique `(user_id, day)` key serves the Diary's read of a day.
+- **Timers:** `lascis-ai-day-story` (`'20 2-8 * * *'` UTC; the function acts only from 04 to 10 Oslo, for yesterday)
+  and `lascis-ai-report-check` scheduled again with 204's lines word for word plus one more reason to run: a story
+  queued in the last 27 hours or a story push owed. Both send 196's `x-claude-schedule-key`.
+- **The notice kind `day_story_ready`** (default In app) in the four lists together (`notifications_kind_check`,
+  `notifications_shape`, `notification_prefs_kind_check`, `notification_default_channel`, from 221's), and the producer
+  `notify_day_story(p_user, p_story)` (SECURITY INVOKER, `search_path ''`, service role only: a ready row of that id and
+  user, one notice per day).
+- **Client:** `src/features/diary/api/dayStoryApi.ts` (the column list; a missing table reads as no card until 226 has
+  been live a while) under `qk.aiDayStories` (never kept on the device).
+- **Checks:** `scripts/verify-db-ai-day-stories.mjs` with `scripts/db-tests/ai-day-stories/` (226 twice; the browser
+  cannot write nor read the server-only columns; another account and anon see nothing; the CHECKs; one row a day; the
+  producer; both timers and their header). CI step "AI day stories database scenarios".
+
+---
+
 ## Ask AI's chats (migration 197) — `ai_conversations`, `ai_messages`, `ai_chat_proposals`, `ai_find_text`
 
 Written only by the `claude` function (service role) with the user id it verified; the browser reads its own rows and writes nothing. No audit trigger and no Undo (server-written logs); owner lock on all three; never in an assistant's catalogue.

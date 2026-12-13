@@ -64,7 +64,7 @@ function StoryBody({ day, today, story }: { day: string; today: string; story: D
   const off = settings.data?.ai_enabled === false || (jobs.data ?? []).some(j => j.job === DAY_STORY_JOB && j.enabled === false)
   const action = button && (
     <Button size="sm" icon={view === 'ready' || view === 'failed' ? <RefreshCw /> : undefined} loading={write.isPending} disabled={off}
-      tip={off ? `${button.label} — AI is switched off in Developer → AI → Settings` : button.tip} onClick={() => write.mutate(day)}>
+      tip={off ? `${button.label} — AI is switched off in Developer → AI → Settings` : button.tip} onClick={() => write.mutate({ day, anyway: view === 'skipped' })}>
       {button.label}
     </Button>
   )

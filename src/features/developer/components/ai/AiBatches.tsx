@@ -98,7 +98,7 @@ function StoryRow({ story, cost, today }: { story: DayStory; cost: { cost_usd: n
           {text ? <p className="whitespace-pre-line text-body text-fg">{text}</p>
             : <p className="text-body text-fg-muted">{story.status === 'queued' ? 'Waiting for Anthropic to answer. It is checked every 15 minutes.' : story.status === 'skipped' ? 'Too little recorded for a story: nothing was sent or spent.' : story.failure ?? 'No story was written.'}</p>}
           {story.status === 'failed' && cost && cost.cost_usd > 0 && cost.outcome === 'error' && <p data-tone="warn" className="tone-text mt-2 text-meta">{REPORT_HELD_SENTENCE}</p>}
-          {button && <Button className="mt-2" size="sm" icon={<RefreshCw />} loading={write.isPending} onClick={() => write.mutate(story.day)} tip={button.tip}>{button.label}</Button>}
+          {button && <Button className="mt-2" size="sm" icon={<RefreshCw />} loading={write.isPending} onClick={() => write.mutate({ day: story.day, anyway: story.status === 'skipped' })} tip={button.tip}>{button.label}</Button>}
           {sent && (
             <details className="mt-3">
               <summary className="cursor-pointer text-meta font-medium text-fg-2">Text sent</summary>
