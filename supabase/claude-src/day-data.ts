@@ -81,10 +81,10 @@ async function readDayFood(db: Db, userId: string, day: string): Promise<{ food:
     .eq('user_id', userId).eq('status', 'eaten').gte('date', from).lte('date', day).order('date').range(a, b))
   let food: DataRow[]
   try {
-    food = (await read('date, meal_slot, custom_title, calories, protein_g, meal_group_title, supplement_schedule_id, eaten_time, recipe:recipes(title), ingredient:recipe_ingredient_library(name)')).rows
+    food = (await read('date, meal_slot, custom_title, calories, protein_g, meal_group_title, supplement_schedule_id, eaten_time, recipe:recipes(title, user_id), ingredient:recipe_ingredient_library(name, user_id)')).rows
   } catch {
     // Before 158 / 160 / 181 (no dish name, dose or time): the lines without them.
-    food = (await read('date, meal_slot, custom_title, calories, protein_g, recipe:recipes(title), ingredient:recipe_ingredient_library(name)')).rows
+    food = (await read('date, meal_slot, custom_title, calories, protein_g, recipe:recipes(title, user_id), ingredient:recipe_ingredient_library(name, user_id)')).rows
   }
   const water = await optionalRows(() => db.from('water_log_entries').select('date, amount_ml').eq('user_id', userId).eq('date', day).limit(PAGE))
   const targets = await optionalRow(() => db.from('day_targets').select('calories, protein_g, water_ml').eq('user_id', userId).maybeSingle())
@@ -175,7 +175,7 @@ export async function readDayFacts(db: Db, userId: string, day: string, synced: 
     }),
   ])
   const rows: DayRows = {
-    day, synced, sleep, confirmed, metrics, bodyweight, training, watch, food: food.food, water: food.water, targets: food.targets, doses, job,
+    user_id: userId, day, synced, sleep, confirmed, metrics, bodyweight, training, watch, food: food.food, water: food.water, targets: food.targets, doses, job,
     tasks, watches: free.watches, reading: free.reading, books: free.books, game: free.game, checks, words,
   }
   return dayFacts(rows, [...new Set(unreadable)])

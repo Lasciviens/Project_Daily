@@ -69,8 +69,9 @@ const TRAINING = {
   ],
   templates: [{ id: 't1', title: 'Squat', primary_muscle_group: 'quadriceps' }], secondaries: [],
 }
+const OWNER = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222'
 const ROWS = {
-  day: D, synced: true, sleep: SLEEP, confirmed: true, metrics: METRICS,
+  user_id: OWNER, day: D, synced: true, sleep: SLEEP, confirmed: true, metrics: METRICS,
   bodyweight: { scale: [{ date: D, at: `${D}T07:20:00Z`, kg: 82.4, fatPct: null }, { date: '2026-12-05', at: '2026-12-05T07:20:00Z', kg: 82.9, fatPct: null }], report: [], hevy: [{ date: D, at: `${D}T09:00:00Z`, kg: 85, fatPct: null }] },
   training: TRAINING,
   watch: [
@@ -78,7 +79,7 @@ const ROWS = {
     { id: 'a2', name: 'Traditional Strength Training', start_time: '2026-12-12T16:30:00Z', end_time: '2026-12-12T17:28:00Z', duration_seconds: 3480, active_energy_kj: 300, active_energy_raw: null, hevy_workout_id: 'w1', source_app: 'com.hevyapp.hevy' },
   ],
   food: [
-    { date: D, meal_slot: 'breakfast', custom_title: null, calories: 400, protein_g: 20, eaten_time: '07:45:00', ingredient: null, recipe: { title: 'Oatmeal' } },
+    { date: D, meal_slot: 'breakfast', custom_title: null, calories: 400, protein_g: 20, eaten_time: '07:45:00', ingredient: null, recipe: { title: 'Oatmeal', user_id: OWNER } },
     { date: D, meal_slot: 'breakfast', custom_title: 'Coffee', calories: 112, protein_g: 2, eaten_time: '07:45:00', ingredient: null, recipe: null },
     { date: D, meal_slot: 'dinner', custom_title: 'Pasta', calories: 1416, protein_g: 120, eaten_time: null, ingredient: null, recipe: null },
     { date: D, meal_slot: 'supplement', custom_title: 'Creatine dose', calories: 5, protein_g: 0, eaten_time: '08:00:00', supplement_schedule_id: 'x' },
@@ -188,7 +189,19 @@ const ROWS = {
   check('1 000 tasks, 20 000 characters of words and 30 long notes: the text stays within 12 000 characters, the lists say "+N more"', floodText.length <= 12_000 && /\+480 more/.test(floodText) && flood.owner_notes.length <= 8, floodText.length)
   const longTimeline = F.dayFacts({ ...ROWS, tasks: Array.from({ length: 20 }, (_, i) => ({ id: `l${i}`, title: 'y'.repeat(200), status: 'done', completed_at: '2026-12-12T12:00:00Z' })), watches: Array.from({ length: 80 }, (_, i) => ({ kind: 'movie', watched_at: '2026-12-12T13:00:00Z', movie: { movie: { title: `Film ${i} ${'z'.repeat(100)}` } } })) })
   const ltText = F.dayFactsText(longTimeline)
-  check('a long timeline is cut from its end with "+N more in the day, not listed", within the cap', ltText.length <= 12_000 && /\+\d+ more in the day, not listed/.test(ltText), ltText.length)
+  check('20 long task titles and 80 long film titles: within the cap, the films cut at 20 with "+60 more"', ltText.length <= 12_000 && ltText.includes('+60 more watched that day, not listed.'), ltText.length)
+  const watchFlood = F.dayFacts({ ...ROWS, watches: Array.from({ length: 1000 }, (_, i) => ({ kind: 'movie', watched_at: '2026-12-12T13:00:00Z', movie: { movie: { title: `Imported film number ${i} ${'q'.repeat(60)}` } } })) })
+  const floodJson = JSON.stringify({ ...watchFlood, sent_text: F.dayFactsText(watchFlood) })
+  check('a 1 000-watch day (a bulk Trakt import): the saved facts stay under 226\'s 64 KB check — the timeline at 60 lines, the watches at 20 with "+980 more"', new TextEncoder().encode(floodJson).length < 65_536 && watchFlood.timeline.length <= 60 && watchFlood.free_time.includes('+980 more watched that day, not listed.') && watchFlood.timeline.filter(l => /Imported film/.test(l.text)).length === 20, [floodJson.length, watchFlood.timeline.length, watchFlood.free_time])
+  const manyMeals = F.dayFacts({ ...ROWS, food: Array.from({ length: 500 }, (_, i) => ({ date: D, meal_slot: 'snack', custom_title: `Snack ${i}`, calories: 10, protein_g: 1, eaten_time: `${String(Math.floor(i / 60) % 24).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00` })) })
+  check('…any long timeline (500 timed meals) is stored at 60 lines, and the text says how many more', manyMeals.timeline.length === 60 && manyMeals.timeline_more > 400 && new RegExp(`\\+${manyMeals.timeline_more} more in the day, not listed`).test(F.dayFactsText(manyMeals)), [manyMeals.timeline.length, manyMeals.timeline_more])
+  const scoped = F.dayFactsText(F.dayFacts({ ...ROWS, food: [
+    { date: D, meal_slot: 'lunch', custom_title: null, calories: 300, protein_g: 10, eaten_time: '12:00:00', recipe: { title: 'Secret Recipe Of Someone Else', user_id: OTHER }, ingredient: null },
+    { date: D, meal_slot: 'lunch', custom_title: null, calories: 100, protein_g: 5, eaten_time: '12:00:00', recipe: null, ingredient: { name: 'Shared Seed Food', user_id: null } },
+    { date: D, meal_slot: 'lunch', custom_title: 'My Typed Lunch', calories: 50, protein_g: 1, eaten_time: '12:00:00', recipe: { title: 'Other Account Stew', user_id: OTHER }, ingredient: { name: 'Other Account Rice', user_id: OTHER } },
+    { date: D, meal_slot: 'lunch', custom_title: null, calories: 20, protein_g: 1, eaten_time: '12:00:00', recipe: { title: 'No Owner Column' }, ingredient: null },
+  ] }))
+  check('a joined recipe or food is named only when it is the owner\'s or shared (user_id null); another account\'s name never reaches the text', scoped.includes('12:00 Lunch: "Food", "Shared Seed Food", "My Typed Lunch" — 470 kcal') && !/Secret Recipe|Other Account|No Owner Column/.test(scoped), scoped.split('\n').find(l => /Lunch/.test(l)))
   check('absurd numbers are read as numbers only (num): a text weight never becomes a figure', F.dayFactsText(F.dayFacts({ ...ROWS, food: [{ date: D, meal_slot: 'lunch', custom_title: 'X', calories: 'lots', protein_g: null, eaten_time: '12:00' }] })).includes('Eaten 0 kcal'))
 
   section('5 · the mirrors and the <diary-shared> copies, beside their originals')
