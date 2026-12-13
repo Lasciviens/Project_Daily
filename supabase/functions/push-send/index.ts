@@ -372,6 +372,7 @@ export type NoticeKind =
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
+  | 'day_story_ready'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
@@ -379,7 +380,8 @@ export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
-  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release, a dose's day, a report's week, a wish's start. */
+  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release, a dose's day, a report's week, a wish's start,
+   *  the day a day story tells. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -460,6 +462,7 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'weekly_report_ready': return 'Weekly report is ready'
     case 'weekly_report_failed': return 'The weekly report could not be made'
     case 'ai_rolled_back': return 'AI learning rolled back'
+    case 'day_story_ready': return 'Your day’s story is ready'
     case 'wish_period_start': {
       // The old morning line's words: "This winter starts today — 3 things on your list".
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
@@ -518,6 +521,8 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'weekly_report_ready': case 'weekly_report_failed':
       return n.due_on ? `Week ${noticeDate(n.due_on)} – ${noticeDate(noticeAddDays(n.due_on, 6))}` : 'Last week'
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
+    // 226: the day the story tells; the row opens that day's Diary.
+    case 'day_story_ready': return n.due_on ? noticeDate(n.due_on) : 'In the Diary'
     // The title says it all (its name and count): no second line.
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
@@ -557,8 +562,8 @@ export function noticeDetail(n: NoticeFacts): string {
 }
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
- *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD), the weekly report's uuid and a
- *  repeating iPhone event's uuid. */
+ *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD: a dose's, a day story's), the
+ *  weekly report's uuid and a repeating iPhone event's uuid. */
 export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind' | 'subject_tmdb' | 'subject_media'>): string {
   // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
   // one of two words, checked again here; else the Media page.
@@ -575,6 +580,8 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
     case 'weekly_report_ready': return n.link_id && NOTICE_UUID.test(n.link_id) ? `/home?report=${n.link_id.toLowerCase()}` : '/home'
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
     case 'ai_rolled_back': return '/developer?tab=ai&view=learned&mem=tuning'
+    // 226: that day's Diary (the day checked again; Daily reads ?date= and ?view=diary).
+    case 'day_story_ready': return n.due_on && NOTICE_DAY.test(n.due_on) ? `/daily?date=${n.due_on}&view=diary` : '/daily?view=diary'
     case 'wish_period_start': return '/wishes'
     case 'morning_summary': return '/home'
     case 'weekly_digest': return '/notifications'
