@@ -9,7 +9,9 @@
 //    { "action": "count", "input": { … } }          → run.ts (the Test bench's free token count)
 //    { "action": "diagnose", "part"?: "chat" }       → diagnose.ts (the four checks; or, with part "chat", the chat's own real request)
 //    { "action": "report_make" }                    → batch.ts (the weekly report: queue the batch)
-//    { "action": "report_check" }                   → batch.ts (read back a queued report when its batch has ended; then suggest-batch.ts reads back the weekly suggestions' batch)
+//    { "action": "report_check" }                   → batch.ts (read back a queued report when its batch has ended; then suggest-batch.ts reads back the weekly suggestions' batch, and day-story-batch.ts the day stories')
+//    { "action": "story_make", "day"?, "anyway"? }   → day-story-batch.ts (the Diary's day story: the morning timer writes yesterday; the app's Write names a
+//                                                       day from yesterday back 30 days, `anyway: true` writes a thin day too)
 //    { "action": "suggest_make" }                    → suggest-batch.ts (the app's "Look for ideas now": count the repeats and queue the weekly suggestions' batch; the Monday timer does it right after the report)
 //    { "action": "chat", "conversation_id", "text", "stream" } → chat-loop.ts (Ask AI: one answer; `stream: true` answers as
 //                                                       server-sent events with our own small events only, else one JSON)
@@ -28,8 +30,9 @@
 //      never from the request), so a job runs for a device only when its `callers` list names that device.
 //    · the schedule (pg_cron, migration 196): the header `x-claude-schedule-key` carries HMAC-SHA256(PUSH_CRON_SECRET,
 //      "claude-schedule-v1") as hex, which the timer's SQL computes from the same secret in Vault; compared in constant
-//      time with this function's own value. It may only ask for `report_make` and `report_check`, as caller `schedule`,
-//      acting as the owner (HEVY_USER_ID). The app may ask for the same two (the Batches view's buttons).
+//      time with this function's own value. It may only ask for `report_make`, `report_check` and `story_make`, as caller
+//      `schedule`, acting as the owner (HEVY_USER_ID), and its story day is always yesterday (code's, never the body's). The
+//      app may ask for the same three (the Batches view's buttons, the Diary's Write).
 //  It also hands the run the network and the name lookup a job may use to read
 //  an outside page (the recipe link), since only this part touches Deno.
 //
@@ -49,6 +52,7 @@ import { runPhoneAsk } from './phone-ask.ts'
 import { findJob } from './jobs.ts'
 import { checkReports, makeWeeklyReport } from './batch.ts'
 import { checkSuggestRuns, makeWeeklySuggestions } from './suggest-batch.ts'
+import { checkDayStories, makeDayStory } from './day-story-batch.ts'
 import { decideTuning, reportSave } from './learn-save.ts'
 import { checkEvalRuns, makeWeeklyEval } from './learn-eval.ts'
 import { decideChatProposal, runChat, setChatDeleted, type ChatEvent } from './chat-loop.ts'
@@ -117,7 +121,9 @@ function sizeWords(bytes: number): string {
 async function tellOwner(db: Db, userId: string, message: PushMessage): Promise<boolean> {
   const { error } = message.notice === 'weekly_report'
     ? await db.rpc('notify_weekly_report', { p_user: userId, p_report: message.report })
-    : await db.rpc('notify_ai_rolled_back', { p_user: userId, p_job: message.job })
+    : message.notice === 'day_story'
+      ? await db.rpc('notify_day_story', { p_user: userId, p_story: message.story })
+      : await db.rpc('notify_ai_rolled_back', { p_user: userId, p_job: message.job })
   if (error) return false
   const secret = Deno.env.get('PUSH_CRON_SECRET') ?? ''
   const base = Deno.env.get('SUPABASE_URL') ?? ''
@@ -261,7 +267,7 @@ Deno.serve(async (req) => {
     // A device may only run a job, as the one device it is. `describe`, `count` and `diagnose` are the app's.
     let caller: 'app' | 'kobo' | 'phone' | 'schedule' = 'app'
     if (schedule) {
-      if (typeof action !== 'string' || !SCHEDULE_ACTIONS.includes(action)) return reply(400, { error: 'The schedule may only ask for "report_make" or "report_check"' })
+      if (typeof action !== 'string' || !SCHEDULE_ACTIONS.includes(action)) return reply(400, { error: 'The schedule may only ask for "report_make", "report_check" or "story_make"' })
       caller = 'schedule'
     }
     if (device) {
@@ -272,7 +278,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'describe') return reply(200, { ok: true, about: describeFunction(apiKey !== '', ANTHROPIC_INFO) })
-    if (action !== 'run' && action !== 'diagnose' && action !== 'count' && action !== 'report_make' && action !== 'report_check' && action !== 'suggest_make' && action !== 'chat' && action !== 'chat_confirm' && action !== 'chat_delete' && action !== 'chat_restore' && action !== 'learn_save' && action !== 'learn_decide' && action !== 'learn_eval_make') return reply(400, { error: 'The action must be "describe", "run", "count", "diagnose", "report_make", "report_check", "suggest_make", "chat", "chat_confirm", "chat_delete", "chat_restore", "learn_save", "learn_decide" or "learn_eval_make"' })
+    if (action !== 'run' && action !== 'diagnose' && action !== 'count' && action !== 'report_make' && action !== 'report_check' && action !== 'story_make' && action !== 'suggest_make' && action !== 'chat' && action !== 'chat_confirm' && action !== 'chat_delete' && action !== 'chat_restore' && action !== 'learn_save' && action !== 'learn_decide' && action !== 'learn_eval_make') return reply(400, { error: 'The action must be "describe", "run", "count", "diagnose", "report_make", "report_check", "story_make", "suggest_make", "chat", "chat_confirm", "chat_delete", "chat_restore", "learn_save", "learn_decide" or "learn_eval_make"' })
     const jobName = ownValue(body, 'job')
     if (action === 'run' && typeof jobName !== 'string') return reply(400, { error: 'A run needs the name of its job' })
 
@@ -354,13 +360,17 @@ Deno.serve(async (req) => {
       return reply(200, made)
     }
     if (action === 'suggest_make') return reply(200, await makeWeeklySuggestions(context))
+    if (action === 'story_make') return reply(200, await makeDayStory(context, body))
     if (action === 'report_check') {
       const checked = await checkReports(context)
       let suggestions: unknown = null
       try { suggestions = await checkSuggestRuns(context) } catch (error) { console.error(`[claude] suggestions check failed: ${errorPlace(error)}`) }
       let selfTest: unknown = null
       try { selfTest = await checkEvalRuns(context) } catch (error) { console.error(`[claude] self-test check failed: ${errorPlace(error)}`) }
-      return reply(200, { ...checked, suggestions, self_test: selfTest })
+      // The day stories ride the same check (plan §1): a watcher too — a failure there never changes the report's answer.
+      let dayStories: unknown = null
+      try { dayStories = await checkDayStories(context) } catch (error) { console.error(`[claude] day story check failed: ${errorPlace(error)}`) }
+      return reply(200, { ...checked, suggestions, self_test: selfTest, day_stories: dayStories })
     }
     if (action === 'diagnose') return reply(200, ownValue(body, 'part') === 'chat' ? await runDiagnoseChat(context) : await runDiagnose(context))
     if (action === 'count') return reply(200, await countJob(context, 'test_bench', ownValue(body, 'input')))

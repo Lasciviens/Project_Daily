@@ -27,7 +27,7 @@ import { LEARN_RULE, LEARN_VERSION_SUFFIX, learnAfter, learnBefore, noteSourceRe
 
 /** What the owner is told (217: every push is a notification row first). Codes only — the database writes the notice
  *  from them and the app's registry gives it its words and its address; push-send delivers it by its channel. */
-export type PushMessage = { notice: 'weekly_report'; report: string } | { notice: 'ai_rolled_back'; job: string }
+export type PushMessage = { notice: 'weekly_report'; report: string } | { notice: 'ai_rolled_back'; job: string } | { notice: 'day_story'; story: string }
 
 /** Everything a run needs from outside, handed in by main.ts (or by a test). */
 export interface RunContext {

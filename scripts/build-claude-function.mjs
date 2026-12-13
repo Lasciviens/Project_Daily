@@ -37,14 +37,28 @@ const RULES_WHOLE = 'src/features/items/itemFill.ts'
 const RULES_OPEN = '// <item-fill-shared>'
 const RULES_CLOSE = '// </item-fill-shared>'
 
+// The Diary's own rules the day story (phase 3) reads its facts by: the bodyweight merge (import-free, whole), which
+// Apple Health workout is a Training session's, and its energy in kcal. Picked the same way; verify-day-story runs each
+// copy beside its original. (Shop's money chain is not copied: its tree is far past the ~15 declarations the plan
+// allows, so the story says nothing about money yet.)
+const DIARY = 'the diary rules'
+const DIARY_PICKS = [
+  ['src/features/training/workoutHealthMatch.ts', ['TimedWorkout', 'LinkedWorkout', 'isWatchOnly', 'isTrainingSessionRow']],
+  ['src/features/health/workoutKinds.ts', ['isStrengthWorkout']],
+  ['src/features/health/workoutRaw.ts', ['RawWorkout', 'rawQty', 'rawUnits', 'KJ_PER_KCAL', 'energyKcal']],
+]
+const DIARY_WHOLE = 'src/features/health/bodyweight.ts'
+const DIARY_OPEN = '// <diary-shared>'
+const DIARY_CLOSE = '// </diary-shared>'
+
 // The order the parts are joined in. A part may import only from parts above it, so everything a part
 // needs when the file loads is already there.
 const PARTS = [
   'types.ts', 'search-results.ts', 'prices.ts', 'guard.ts', 'image-rules.ts', 'answer-reader.ts', 'page-fetch.ts', 'recipe-rules.ts', 'recipe-page.ts',
   'learn-text.ts', 'learn-pick.ts', 'learn-score.ts', 'learn-specs.ts', 'learn-diff.ts', 'docs-snapshot.ts', 'docs-search.ts',
   'provider-anthropic.ts', 'ledger.ts', 'learn-store.ts',
-  RULES,
-  'job-item-fill.ts', 'job-recipes.ts', 'job-quick-guess.ts', 'job-photo.ts', 'job-dev-drafts.ts', 'job-text-features.ts', 'job-shop-tidy.ts', 'job-product-photo.ts', 'job-quick-list.ts', 'job-coach.ts', 'job-device.ts', 'job-weekly-report.ts', 'week-facts.ts', 'week-data.ts', 'report-store.ts', 'chat-rules.ts', 'suggest-rules.ts', 'suggest-store.ts', 'transit-lookup.ts', 'food-lookup.ts', 'chat-learn-tools.ts', 'chat-tools.ts', 'job-suggest-weekly.ts', 'job-learn-eval.ts', 'job-test-bench.ts', 'job-diagnose.ts', 'jobs.ts', 'learn-run.ts', 'run.ts', 'learn-save.ts', 'learn-chat.ts', 'batch.ts', 'suggest-batch.ts', 'learn-eval.ts', 'chat-store.ts', 'chat-loop.ts', 'phone-ask.ts', 'diagnose.ts', 'describe.ts', 'main.ts',
+  RULES, DIARY,
+  'job-item-fill.ts', 'job-recipes.ts', 'job-quick-guess.ts', 'job-photo.ts', 'job-dev-drafts.ts', 'job-text-features.ts', 'job-shop-tidy.ts', 'job-product-photo.ts', 'job-quick-list.ts', 'job-coach.ts', 'job-device.ts', 'job-weekly-report.ts', 'week-facts.ts', 'week-data.ts', 'report-store.ts', 'chat-rules.ts', 'suggest-rules.ts', 'suggest-store.ts', 'transit-lookup.ts', 'food-lookup.ts', 'chat-learn-tools.ts', 'chat-tools.ts', 'day-facts.ts', 'day-data.ts', 'job-day-story.ts', 'job-suggest-weekly.ts', 'job-learn-eval.ts', 'job-test-bench.ts', 'job-diagnose.ts', 'jobs.ts', 'learn-run.ts', 'run.ts', 'learn-save.ts', 'learn-chat.ts', 'batch.ts', 'suggest-batch.ts', 'day-story-store.ts', 'day-story-batch.ts', 'learn-eval.ts', 'chat-store.ts', 'chat-loop.ts', 'phone-ask.ts', 'diagnose.ts', 'describe.ts', 'main.ts',
 ]
 
 function stop(message) {
@@ -96,10 +110,23 @@ function rulesBlock() {
   ].join('\n')
 }
 
+function diaryBlock() {
+  return [
+    DIARY_OPEN,
+    '// Copied from src/: edit them there. The Diary runs the same rules (scripts/verify-day-story.cjs runs both copies).',
+    '/* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any -- part of these modules is unused here; RawWorkout is free-form (linted in src/) */',
+    '',
+    ...DIARY_PICKS.map(([file, names]) => `// ── ${file}: ${names.join(', ')} ──\n${names.map(n => pick(file, n)).join('\n')}\n`),
+    `// ── ${DIARY_WHOLE} ──\n${whole(DIARY_WHOLE)}\n`,
+    '/* eslint-enable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any */',
+    DIARY_CLOSE,
+  ].join('\n')
+}
+
 // ─── The parts ────────────────────────────────────────────────────────────
 
 const onDisk = readdirSync(join(root, PARTS_DIR)).filter(f => f.endsWith('.ts')).sort()
-const listed = PARTS.filter(p => p !== RULES)
+const listed = PARTS.filter(p => p !== RULES && p !== DIARY)
 for (const file of onDisk) if (!listed.includes(file)) stop(`${PARTS_DIR}/${file} is not in the PARTS list of this script`)
 for (const file of listed) if (!onDisk.includes(file)) stop(`${PARTS_DIR}/${file} is in the PARTS list but not on disk`)
 
@@ -128,9 +155,9 @@ function declare(text, where) {
 }
 
 for (const part of PARTS) {
-  if (part === RULES) {
-    const block = rulesBlock()
-    declare(block, RULES)
+  if (part === RULES || part === DIARY) {
+    const block = part === RULES ? rulesBlock() : diaryBlock()
+    declare(block, part)
     sections.push(block)
     continue
   }
@@ -157,18 +184,19 @@ for (const part of PARTS) {
 
 // Every import between parts must point up the list, at a name that is really there.
 const rulesFiles = [RULES_WHOLE, ...RULES_PICKS.map(([file]) => file)]
+const diaryFiles = [DIARY_WHOLE, ...DIARY_PICKS.map(([file]) => file)]
 for (const { part, names: asked, from } of wanted) {
   const fromPart = from.startsWith(`${PARTS_DIR}/`) ? from.slice(PARTS_DIR.length + 1) : null
-  const where = fromPart && listed.includes(fromPart) ? `${PARTS_DIR}/${fromPart}` : rulesFiles.includes(from) ? RULES : null
-  if (!where) stop(`${PARTS_DIR}/${part} imports from ${from}, which is neither a part nor one of the item form rule files`)
-  if (PARTS.indexOf(fromPart ?? RULES) >= PARTS.indexOf(part)) stop(`${PARTS_DIR}/${part} imports from ${from}, which comes later in the PARTS list: a part may only use the parts above it`)
+  const where = fromPart && listed.includes(fromPart) ? `${PARTS_DIR}/${fromPart}` : rulesFiles.includes(from) ? RULES : diaryFiles.includes(from) ? DIARY : null
+  if (!where) stop(`${PARTS_DIR}/${part} imports from ${from}, which is neither a part nor one of the item form or diary rule files`)
+  if (PARTS.indexOf(fromPart ?? where) >= PARTS.indexOf(part)) stop(`${PARTS_DIR}/${part} imports from ${from}, which comes later in the PARTS list: a part may only use the parts above it`)
   for (const name of asked) {
-    if (names.get(name) !== where) stop(`${PARTS_DIR}/${part} imports ${name} from ${from}, but ${where === RULES ? 'it is not copied into the function (see RULES_PICKS)' : 'that part does not declare it'}`)
+    if (names.get(name) !== where) stop(`${PARTS_DIR}/${part} imports ${name} from ${from}, but ${where === RULES ? 'it is not copied into the function (see RULES_PICKS)' : where === DIARY ? 'it is not copied into the function (see DIARY_PICKS)' : 'that part does not declare it'}`)
   }
 }
 
 const output = [
-  `// GENERATED by scripts/build-claude-function.mjs from ${PARTS_DIR}/ and the item form's rules in src/.`,
+  `// GENERATED by scripts/build-claude-function.mjs from ${PARTS_DIR}/ and the item form's and the Diary's rules in src/.`,
   '// Do not edit this file. Edit the parts, then run:  node scripts/build-claude-function.mjs',
   ...[...npmImports].map(([source, found]) => `import { ${found.join(', ')} } from '${source}'`),
   '',
@@ -184,5 +212,5 @@ if (process.argv.includes('--check')) {
   console.log('build-claude-function: up to date')
 } else {
   writeFileSync(path, output)
-  console.log(`build-claude-function: wrote ${TARGET} from ${listed.length} parts and the item form rules`)
+  console.log(`build-claude-function: wrote ${TARGET} from ${listed.length} parts, the item form rules and the diary rules`)
 }

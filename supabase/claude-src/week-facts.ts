@@ -143,13 +143,13 @@ export function dmy(day: string): string {
 
 // ── Small helpers ───────────────────────────────────────────────────────────
 
-const r1 = (n: number) => Math.round(n * 10) / 10
+export const r1 = (n: number) => Math.round(n * 10) / 10
 const r2 = (n: number) => Math.round(n * 100) / 100
-const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0)
-const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+export const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0)
+export const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
 const avg = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
-const obj = (v: unknown): Row => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {})
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+export const obj = (v: unknown): Row => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {})
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const inWeek = (day: string, week: WeekRange) => day >= week.start && day <= week.end
 
 /** A free text as one short line (control characters and line breaks out), or a fallback. */
@@ -293,7 +293,7 @@ export interface HealthRows {
 const SLEEP_CONTAINMENT = 0.9
 const SLEEP_MIN_EXTRA_MS = 15 * 60_000
 
-function timeMs(s: unknown): number | null {
+export function timeMs(s: unknown): number | null {
   if (typeof s !== 'string') return null
   const iso = s.trim().replace(' ', 'T').replace(/\s*([+-]\d{2}):?(\d{2})$/, '$1:$2')
   let t = Date.parse(iso)
@@ -301,13 +301,13 @@ function timeMs(s: unknown): number | null {
   return Number.isFinite(t) ? t : null
 }
 
-function sleepNightKey(r: Row): string {
+export function sleepNightKey(r: Row): string {
   const end = obj(r.value).sleepEnd
   if (typeof end === 'string' && /^\d{4}-\d{2}-\d{2}/.test(end) && /[+-]\d{2}:?\d{2}$/.test(end.trim())) return end.slice(0, 10)
   return str(r.date)
 }
 
-function mergeSleepSessions(pre: Row[]): Row[] {
+export function mergeSleepSessions(pre: Row[]): Row[] {
   const timed: { r: Row; start: number; end: number; total: number; order: number }[] = []
   const untimed: Row[] = []
   const seen = new Set<string>()
@@ -334,24 +334,27 @@ function mergeSleepSessions(pre: Row[]): Row[] {
   return [...untimed, ...kept.map(k => k.r)]
 }
 
-/** One entry per night (the day you woke up): hours asleep. */
-export function sleepNights(rows: Row[]): { date: string; hours: number; deep: number }[] {
+/** One entry per night (the day you woke up): hours asleep, and the stages (the day story names REM, core and awake). */
+export function sleepNights(rows: Row[]): { date: string; hours: number; deep: number; rem: number; core: number; awake: number; manual: boolean }[] {
   const byNight = new Map<string, Row[]>()
   for (const r of rows) byNight.set(sleepNightKey(r), [...(byNight.get(sleepNightKey(r)) ?? []), r])
-  const out: { date: string; hours: number; deep: number }[] = []
+  const out: { date: string; hours: number; deep: number; rem: number; core: number; awake: number; manual: boolean }[] = []
   for (const [date, pts] of byNight) {
     const manual = pts.filter(p => p.source === 'manual')
     const src = manual.length > 0 ? manual : pts
     const pre = src.filter(p => typeof obj(p.value).totalSleep === 'number')
-    let deep = 0, total = 0
+    let deep = 0, total = 0, core = 0, rem = 0, awake = 0
     if (pre.length > 0) {
       for (const p of mergeSleepSessions(pre)) {
         const v = obj(p.value)
         deep += num(v.deep)
+        core += num(v.core)
+        rem += num(v.rem)
+        awake += num(v.awake)
         total += typeof v.totalSleep === 'number' ? v.totalSleep : num(v.core) + num(v.rem) + num(v.deep)
       }
     } else {
-      let core = 0, rem = 0, asleep = 0, awake = 0
+      let asleep = 0
       for (const p of src) {
         const v = obj(p.value)
         if (typeof v.qty !== 'number') continue
@@ -364,7 +367,7 @@ export function sleepNights(rows: Row[]): { date: string; hours: number; deep: n
       total = core + rem + deep + asleep
       if (!(total > 0 || awake > 0)) continue
     }
-    out.push({ date, hours: r2(total), deep: r2(deep) })
+    out.push({ date, hours: r2(total), deep: r2(deep), rem: r2(rem), core: r2(core), awake: r2(awake), manual: manual.length > 0 })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))
 }
@@ -414,7 +417,7 @@ export interface HealthFacts {
   weight: { latest_kg: number; change_in_week_kg: number | null; change_since_before_week_kg: number | null } | null
 }
 
-function dailySums(rows: Row[], metric: string): Map<string, number> {
+export function dailySums(rows: Row[], metric: string): Map<string, number> {
   const kept = collapseSumRows(rows.filter(r => r.metric_name === metric))
   const by = new Map<string, number>()
   for (const r of kept) {
