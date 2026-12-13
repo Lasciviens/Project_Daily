@@ -3388,6 +3388,19 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   check('09:20 Oslo is the last try: written with what is there, and the text says the health data may be incomplete', ds.json?.queued === true && sentOf(ds.net).includes('<sync>Health data may be incomplete: the phone had not synced after midnight.</sync>'), ds.json)
   check('the schedule may ask for story_make (SCHEDULE_ACTIONS), and only the three actions', /SCHEDULE_ACTIONS: readonly string\[\] = \['report_make', 'report_check', 'story_make'\]/.test(parts['guard.ts']))
 
+  {
+    const bulk = dsWorld({ tables: dayTables({ media_watches: Array.from({ length: 1000 }, (_, i) => ({ user_id: OWNER, kind: 'movie', watched_at: '2026-12-12T13:00:00Z', movie: { movie: { title: `Bulk import film ${i} ${'q'.repeat(60)}` } } })) }) })
+    const b = await go(null, { request: schedReq(storyBody), world: bulk, network: batchNet(), at: SM })
+    const row = storiesOf(b)[0]
+    check('a 1 000-watch day (a bulk Trakt import) is still written: the saved facts are under 226\'s 64 KB check (timeline at 60 lines, watches at 20, "+980 more")', b.json?.queued === true && new TextEncoder().encode(JSON.stringify(row.facts)).length < 65_536 && row.facts.timeline.length <= 60 && row.facts.free_time.includes('+980 more watched that day, not listed.'), [b.json, JSON.stringify(row?.facts ?? {}).length])
+    const scoped = dsWorld({ tables: dayTables({ food_log_entries: [
+      { user_id: OWNER, date: SD, status: 'eaten', meal_slot: 'breakfast', custom_title: null, calories: 512, protein_g: 20, eaten_time: '07:45:00', recipe: { title: 'Guest Secret Stew', user_id: GUEST }, ingredient: null },
+      { user_id: OWNER, date: SD, status: 'eaten', meal_slot: 'breakfast', custom_title: null, calories: 100, protein_g: 2, eaten_time: '07:45:00', recipe: { title: 'Owner Porridge', user_id: OWNER }, ingredient: null },
+    ] }) })
+    const sc0 = await go(null, { request: schedReq(storyBody), world: scoped, network: batchNet(), at: SM })
+    check('the food read selects each joined recipe\'s and food\'s user_id, and a name of another account\'s row never reaches the text (the service role has no row level security)', /07:45 Breakfast: "Food", "Owner Porridge" — 612 kcal/.test(sentOf(sc0.net)) && !/Guest Secret Stew/.test(sentOf(sc0.net)) && /recipe:recipes\(title, user_id\), ingredient:recipe_ingredient_library\(name, user_id\)/.test(parts['day-data.ts']), sentOf(sc0.net).split('\n').find(l => /Breakfast/.test(l)))
+  }
+
   section('21 · the day story: a thin day, the walls, a failure that stays our own words')
   const thinWorld = () => dsWorld({ tables: dayTables({ food_log_entries: [], schedule_blocks: [], tasks: [], diary_entries: [] }) })
   ds = await go(null, { request: schedReq(storyBody), world: thinWorld(), network: batchNet(), at: SM })

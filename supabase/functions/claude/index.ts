@@ -11221,6 +11221,8 @@ function storyDayAllowed(day: string, now: Date): boolean {
 // ── The rows day-data.ts reads ──────────────────────────────────────────────
 
 interface DayRows {
+  /** The verified owner of the rows (a joined row of anyone else's is never named). */
+  user_id: string
   day: string
   /** The phone posted a health row after the day ended. */
   synced: boolean
@@ -11409,8 +11411,17 @@ function bodyFacts(rows: DayRows): string[] | null {
 const SLOT_WORD: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', supplement: 'Supplement' }
 
 /** A food line's name as the Diary names it: the library food, else the recipe, else the typed title. */
-function dayFoodName(line: FactRow): string {
-  return str(obj(line.ingredient).name) || str(obj(line.recipe).title) || str(line.custom_title) || 'Food'
+function dayFoodName(line: FactRow, userId: string): string {
+  return ownName(line.ingredient, 'name', userId) || ownName(line.recipe, 'title', userId) || str(line.custom_title) || 'Food'
+}
+
+/**
+ * A joined row's name, only when the row is the owner's or a shared one (user_id null): the service-role embed has no row
+ * level security, so a line pointing at another account's recipe or food never brings its name in (guardian, 13.12.2026).
+ */
+function ownName(joined: unknown, key: string, userId: string): string {
+  const row = obj(joined)
+  return row.user_id === userId || row.user_id === null ? str(row[key]) : ''
 }
 
 interface DayFoodFacts { lines: string[]; timeline: TimelineLine[]; hasData: boolean }
@@ -11425,7 +11436,7 @@ function dayFoodFacts(rows: DayRows, dosesUnreadable: boolean): DayFoodFacts | n
     const slot = str(f.meal_slot) || 'snack'
     const key = `${slot}|${time ?? ''}`
     const meal = meals.get(key) ?? { slot, time, names: [], kcal: 0 }
-    const name = str(f.meal_group_title) || dayFoodName(f)
+    const name = str(f.meal_group_title) || dayFoodName(f, rows.user_id)
     if (!meal.names.includes(name)) meal.names.push(name)
     meal.kcal += num(f.calories)
     meals.set(key, meal)
@@ -11605,11 +11616,14 @@ function dayTaskFacts(rows: DayRows, sessions: number): { lines: string[]; timel
 
 function freeTimeFacts(rows: DayRows): { lines: string[]; timeline: TimelineLine[] } | null {
   const timeline: TimelineLine[] = []
+  // A bulk Trakt load (hundreds of watches on one day) is cut at `titlesMax`, said as "+N more" (guardian, 13.12.2026).
+  let watchesLeft = 0
   for (const w of rows.watches) {
     const ms = Date.parse(str(w.watched_at))
     if (!Number.isFinite(ms)) continue
     const at = osloMinute(ms)
     if (at.day !== rows.day) continue
+    if (timeline.length >= STORY_LIMITS.titlesMax) { watchesLeft += 1; continue }
     if (w.kind === 'movie') {
       timeline.push({ minute: at.minute, text: `Watched the film ${quoted(str(obj(obj(w.movie).movie).title) || 'a film')}` })
     } else {
@@ -11618,7 +11632,7 @@ function freeTimeFacts(rows: DayRows): { lines: string[]; timeline: TimelineLine
       timeline.push({ minute: at.minute, text: `Watched ${quoted(str(obj(w.tv_series).title) || 'a show')}${code}` })
     }
   }
-  const lines: string[] = []
+  const lines: string[] = watchesLeft > 0 ? [`+${watchesLeft} more watched that day, not listed.`] : []
   const titles = new Map(rows.books.map(b => [str(b.id), str(b.title)]))
   const perBook = new Map<string, number>()
   for (const e of rows.reading) {
@@ -11667,8 +11681,11 @@ interface TimelineLine { minute: number; text: string }
 interface DayFacts {
   day: string
   synced: boolean
-  /** In time order (code's): each line built by code, its titles escaped and quoted. */
+  /** In time order (code's): each line built by code, its titles escaped and quoted; at most `timelineMax` (the saved
+   *  facts stay inside 226's 64 KB check). */
   timeline: TimelineLine[]
+  /** Timeline lines of the day left out of `timeline`. */
+  timeline_more: number
   sleep: string[] | null
   body: string[] | null
   food: string[] | null
@@ -11696,12 +11713,13 @@ function dayFacts(rows: DayRows, unreadable: readonly string[] = []): DayFacts {
   const tasks = bad('tasks') ? null : dayTaskFacts(rows, workouts.sessions)
   const free = bad('free_time') ? null : freeTimeFacts(rows)
   const checks = bad('checks') ? { lines: [], notes: [] } : checkFacts(rows)
-  const timeline: TimelineLine[] = [
+  const all: TimelineLine[] = [
     ...(sleep?.wake ? [{ minute: sleep.wake.minute, text: `Woke up${sleep.wake.bed ? ` (bed ${sleep.wake.bed})` : ''}` }] : []),
     ...(food?.timeline ?? []), ...(work?.timeline ?? []), ...workouts.timeline, ...(tasks?.timeline ?? []), ...(free?.timeline ?? []),
   ]
     // The time order is code's: by Oslo minute, then by the order the sections are built in (stable sort).
     .sort((a, b) => a.minute - b.minute)
+  const timeline = all.slice(0, STORY_LIMITS.timelineMax)
   const words = typeof rows.words === 'string' && rows.words.trim() ? dataLine(rows.words, STORY_LIMITS.wordsMax) : null
   const notes = [...(work?.leaveWhy ? [`[Work · On leave] ${dataLine(work.leaveWhy, STORY_LIMITS.noteMax)}`] : []), ...checks.notes].slice(0, STORY_LIMITS.notesMax)
   const kinds = [
@@ -11709,7 +11727,7 @@ function dayFacts(rows: DayRows, unreadable: readonly string[] = []): DayFacts {
     tasks ? 'tasks' : '', free ? 'free_time' : '',
   ].filter(Boolean)
   return {
-    day: rows.day, synced: rows.synced, timeline,
+    day: rows.day, synced: rows.synced, timeline, timeline_more: all.length - timeline.length,
     sleep: sleep?.lines ?? null, body, food: food && food.lines.length ? food.lines : null, work: work?.lines ?? null,
     tasks: tasks?.lines ?? null, free_time: free && free.lines.length ? free.lines : null,
     check_answers: checks.lines, owner_words: words, owner_notes: notes, kinds, unreadable: [...unreadable].sort(),
@@ -11750,12 +11768,12 @@ function dayFactsText(f: DayFacts): string {
     return out.join('\n')
   }
   let timeline = f.timeline.slice(0, STORY_LIMITS.timelineMax)
-  let cut = f.timeline.length - timeline.length
+  let cut = f.timeline_more + f.timeline.length - timeline.length
   let notes = f.owner_notes
   let text = build(timeline, cut, notes)
   while (text.length > STORY_LIMITS.textMax && timeline.length > 10) {
     timeline = timeline.slice(0, -5)
-    cut = f.timeline.length - timeline.length
+    cut = f.timeline_more + f.timeline.length - timeline.length
     text = build(timeline, cut, notes)
   }
   while (text.length > STORY_LIMITS.textMax && notes.length > 0) {
@@ -11846,10 +11864,10 @@ async function readDayFood(db: Db, userId: string, day: string): Promise<{ food:
     .eq('user_id', userId).eq('status', 'eaten').gte('date', from).lte('date', day).order('date').range(a, b))
   let food: DataRow[]
   try {
-    food = (await read('date, meal_slot, custom_title, calories, protein_g, meal_group_title, supplement_schedule_id, eaten_time, recipe:recipes(title), ingredient:recipe_ingredient_library(name)')).rows
+    food = (await read('date, meal_slot, custom_title, calories, protein_g, meal_group_title, supplement_schedule_id, eaten_time, recipe:recipes(title, user_id), ingredient:recipe_ingredient_library(name, user_id)')).rows
   } catch {
     // Before 158 / 160 / 181 (no dish name, dose or time): the lines without them.
-    food = (await read('date, meal_slot, custom_title, calories, protein_g, recipe:recipes(title), ingredient:recipe_ingredient_library(name)')).rows
+    food = (await read('date, meal_slot, custom_title, calories, protein_g, recipe:recipes(title, user_id), ingredient:recipe_ingredient_library(name, user_id)')).rows
   }
   const water = await optionalRows(() => db.from('water_log_entries').select('date, amount_ml').eq('user_id', userId).eq('date', day).limit(PAGE))
   const targets = await optionalRow(() => db.from('day_targets').select('calories, protein_g, water_ml').eq('user_id', userId).maybeSingle())
@@ -11940,7 +11958,7 @@ async function readDayFacts(db: Db, userId: string, day: string, synced: boolean
     }),
   ])
   const rows: DayRows = {
-    day, synced, sleep, confirmed, metrics, bodyweight, training, watch, food: food.food, water: food.water, targets: food.targets, doses, job,
+    user_id: userId, day, synced, sleep, confirmed, metrics, bodyweight, training, watch, food: food.food, water: food.water, targets: food.targets, doses, job,
     tasks, watches: free.watches, reading: free.reading, books: free.books, game: free.game, checks, words,
   }
   return dayFacts(rows, [...new Set(unreadable)])
