@@ -8,7 +8,7 @@ type TruncateTag = 'span' | 'p' | 'div' | 'h2' | 'h3' | 'h4' | 'strong'
 
 interface TruncateProps {
   children: ReactNode
-  /** 1 = one line with an ellipsis; 2–3 = a clamp (notes, descriptions). */
+  /** 1 = one line with an ellipsis; 2–3 = a clamp (notes, descriptions); 6 = a text that is read (the day story). */
   lines?: TruncateLines
   as?: TruncateTag
   className?: string

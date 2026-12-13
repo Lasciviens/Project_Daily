@@ -64,18 +64,29 @@ function dateFromParam(raw: string | null): Date | null {
   return Number.isNaN(d.getTime()) || formatLocalDate(d) !== raw ? null : d
 }
 
+/**
+ * The one link that opens a view: `?date=D&view=diary` (the day story's notice, `day_story_ready`) opens that day's
+ * Diary. Any other value is the day view, as before; the view stays component state from then on (no saved tab).
+ */
+function modeFromLink(view: string | null): Mode {
+  return view === 'diary' ? 'diary' : 'day'
+}
+
 export function DailyPage() {
   const [searchParams] = useSearchParams()
   const dateParam = searchParams.get('date')
-  const [mode,     setMode]     = useState<Mode>('day')
+  const viewParam = searchParams.get('view')
+  const [mode,     setMode]     = useState<Mode>(() => modeFromLink(viewParam))
   useIdlePreload(LATER_PARTS)
   const [viewDate, setViewDate] = useState<Date>(() => dateFromParam(dateParam) ?? new Date())
-  // A new ?date= while Daily is already open (render-time adjustment).
-  const [seenParam, setSeenParam] = useState(dateParam)
-  if (seenParam !== dateParam) {
-    setSeenParam(dateParam)
+  // A new ?date= (or ?view=diary) while Daily is already open (render-time adjustment).
+  const linkKey = `${dateParam ?? ''}|${viewParam ?? ''}`
+  const [seenParam, setSeenParam] = useState(linkKey)
+  if (seenParam !== linkKey) {
+    setSeenParam(linkKey)
     const d = dateFromParam(dateParam)
-    if (d) { setViewDate(d); setMode('day') }
+    if (d) setViewDate(d)
+    if (d || viewParam === 'diary') setMode(modeFromLink(viewParam))
   }
 
   useFollowToday(formatLocalDate(viewDate), day => setViewDate(new Date(`${day}T00:00:00`)))
