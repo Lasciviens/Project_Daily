@@ -246,6 +246,34 @@ for (const [label, rows, expected] of cases) {
   check('raw     · AGREE', [ai[0].hours, ai[0].awake_h], [round(web[0].total), round(web[0].awake)])
 }
 
+// ─── The day story (claude-src/day-facts.ts): stages, bed and wake, the usual night ───
+// The day story names REM, core and awake beside deep (sleepNights), the night's bed and wake (nightClock: the Diary's
+// diaryNight, nightBounds over the kept sessions) and the usual bed and wake (a hand mirror of healthTrendStats' clockMean).
+{
+  process.env.TZ = 'Europe/Oslo'
+  const { nightClock, clockMean: storyClockMean } = require('../supabase/claude-src/day-facts.ts')
+  const { osloClock } = require('../supabase/claude-src/week-facts.ts')
+  const { diaryNight } = require('../src/features/diary/diaryTimeline.ts')
+  const { clockMean } = require('../src/features/health/healthTrendStats.ts')
+  const hhmm = (ms) => { const c = osloClock(new Date(ms)); return `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}` }
+  for (const [label, rows] of cases) {
+    const cl = claudeNights(rows)[0]
+    const web = computeSleepSummary(rows)[0]
+    check(`story stages · ${label}`, [round(cl.rem), round(cl.core), round(cl.awake)], [round(web.rem), round(web.core), round(web.awake)])
+    const day = cl.date
+    const mine = nightClock(rows, day)
+    const theirs = diaryNight(rows, computeSleepSummary(rows).map(n => ({ date: n.date, total: n.total })), day)
+    check(`story bed+wake · ${label}`, mine ? [hhmm(mine.bedMs), hhmm(mine.wakeMs)] : [null, null], [theirs?.bed ?? null, theirs?.wake ?? null])
+  }
+  const manualRows = [
+    { id: 'm1', metric_name: 'sleep_analysis', date: '2026-07-20', source: 'manual', recorded_at: '2026-07-20T06:00:00Z', value: { value: 'Core', qty: 7 } },
+    row(at('20', '01:00:00'), at('20', '06:00:00'), 5.0),
+  ]
+  check('story bed+wake · a manual night has no times (as the Diary)', [nightClock(manualRows, '2026-07-20'), diaryNight(manualRows, computeSleepSummary(manualRows).map(n => ({ date: n.date, total: n.total })), '2026-07-20')?.bed ?? null], [null, null])
+  const CLOCKS = [[], [420], [1430, 10], [1380, 1410, 1435, 5, 20], [600, 660, 720], [0, 720], [100.4, 100.6], [NaN, 30]]
+  check('story clockMean · equals healthTrendStats\' clockMean on every case (the circle: 23:50 and 00:10 → 00:00)', CLOCKS.map(storyClockMean), CLOCKS.map(clockMean))
+}
+
 // ─── Drift guard: the edge files still carry the mirrored rule ───────────────
 // The mirror above is only worth something while it matches the real copies.
 {

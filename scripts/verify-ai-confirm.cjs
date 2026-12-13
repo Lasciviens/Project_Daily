@@ -53,7 +53,12 @@ function checkClaudeConfirm() {
   // 217: `claude` itself tells the owner (main.ts's tellOwner: a report's or a job's notice the database writes from a
   // code, then push-send's { trigger: 'notifications' }) — never from a tool part, and never the table itself.
   const serverOnly = ['task_link_effects', "from('notifications')", '.notifications', "from('health_workouts')", 'notify(']
-  const claudeSrc = fs.readdirSync(`${REPO}/supabase/claude-src`).map(f => fs.readFileSync(`${REPO}/supabase/claude-src/${f}`, 'utf8')).join('\n')
+  // The day story (phase 3) READS the day's Apple workouts in day-data.ts, a part that writes nothing at all (checked below);
+  // every other part still may not name the table.
+  const READ_ONLY_PARTS = ['day-data.ts']
+  const claudeSrc = fs.readdirSync(`${REPO}/supabase/claude-src`).filter(f => !READ_ONLY_PARTS.includes(f)).map(f => fs.readFileSync(`${REPO}/supabase/claude-src/${f}`, 'utf8')).join('\n')
+  const dayData = fs.readFileSync(`${REPO}/supabase/claude-src/day-data.ts`, 'utf8')
+  check('day-data.ts (the day story\'s reads) writes nothing: no insert, update, upsert or delete, and no notice', !/\.(insert|update|upsert|delete)\(|task_link_effects|notifications|notify/.test(dayData))
   const named = serverOnly.filter(n => claudeSrc.includes(n))
     .concat(fs.readdirSync(`${REPO}/supabase/claude-src`).filter(f => f !== 'main.ts' && /rpc\('notify_/.test(fs.readFileSync(`${REPO}/supabase/claude-src/${f}`, 'utf8'))))
   check('the assistant never writes a plan\'s effect, a notification or an Apple workout\'s Hevy link (211: database-written only)',

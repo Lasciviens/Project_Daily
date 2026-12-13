@@ -452,6 +452,18 @@ export type ReportMakeReply =
   | { ok: true; queued: false; skipped: 'not_the_time' | 'already_made' | 'already_queued' | 'no_data'; week_start: string | null }
   | { ok: false; reason: Reason | 'failed'; message: string; report_id?: string }
 
+/** The answer to `{ action: 'story_make' }` (the day story, migration 226). The Diary card codes against this shape:
+ *  `{ ok, queued, skipped?, story_id?, day }`; a refusal adds `reason` and `message`. */
+export type StoryMakeReply =
+  | { ok: true; queued: true; story_id: string; day: string }
+  | { ok: true; queued: false; skipped: 'not_the_time' | 'waiting_for_sync' | 'already_made' | 'already_queued' | 'too_little'; story_id?: string; day: string | null }
+  | { ok: false; queued: false; reason: Reason | 'failed'; message: string; story_id?: string; day: string | null }
+
+/** What the day stories' check found (it rides `report_check`). */
+export type StoryCheckReply =
+  | { ok: true; checked: number; ready: number; failed: number; waiting: number; pushed: number }
+  | { ok: false; message: string }
+
 /** The answer to `{ action: 'report_check' }`: what the check found among the queued reports. */
 export type ReportCheckReply =
   | { ok: true; checked: number; ready: number; failed: number; waiting: number; pushed: number }
