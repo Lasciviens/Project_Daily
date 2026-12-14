@@ -329,7 +329,7 @@ export function FoodTodayTab({ date }: { date: string }) {
   // The wide layout's column headings, then the slot's dishes and single rows. A meal with something eaten (229; owner,
   // 14.12.2026: "Name the meals f.ex could be great") lists each sitting under its name line — the AI's, the owner's, or
   // "No name" with the pen, so a meal can be named before the AI does — its foods beneath, then anything planned; a
-  // name that only repeats its one food has no line. A meal with nothing eaten lists its rows as it always did.
+  // name that only repeats its one food reads as "No name", so it can still be named there. A meal with nothing eaten lists its rows as it always did.
   function slotRows(meals: DayMeal[], slot: MealSlot) {
     const rows = (list: DayMeal[]) => groupDayMeals(list).map(row => row.kind === 'group' ? dishLine(row, slot) : mealLine(row.meal))
     const named = slotSittings(date, slot, meals, mealNames)
@@ -349,7 +349,7 @@ export function FoodTodayTab({ date }: { date: string }) {
           <>
             {named.sittings.map(s => (
               <Fragment key={s.key}>
-                {s.showLine && <li><MealNameLine day={date} sitting={s.key} time={named.sittings.length > 1 ? s.time : undefined} name={s.name} className="pl-4 pr-2 text-body" /></li>}
+                <li><MealNameLine day={date} sitting={s.key} time={named.sittings.length > 1 ? s.time : undefined} name={s.name} className="pl-4 pr-2 text-body" /></li>
                 {rows(s.items)}
               </Fragment>
             ))}

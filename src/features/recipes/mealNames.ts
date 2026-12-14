@@ -76,12 +76,9 @@ export function undoNameOf(before: { name: string; source: 'ai' | 'owner' } | nu
   return before?.source === 'owner' ? before.name : ''
 }
 
-/** One sitting of a meal as Food · Today lists it: its name (or none yet), and whether its name line shows. */
-export interface NamedSitting<M> {
-  key: string; time: string; items: M[]; name: MealName | null
-  /** False when the name only repeats the foods (a one-food sitting named after that food): the foods say it already. */
-  showLine: boolean
-}
+/** One sitting of a meal as Food · Today lists it: its name, or null — none yet, or one that only repeated its foods
+ *  (shown as "No name" with the pen, so it can be named there like any other: every way in). */
+export interface NamedSitting<M> { key: string; time: string; items: M[]; name: MealName | null }
 
 const plainWords = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim()
 
@@ -102,8 +99,10 @@ export function slotSittings<M extends SittingFood & { source: 'plan' | 'log'; t
   const eaten = meals.filter(m => m.source === 'log')
   if (!NAMED_MEAL_SLOTS.includes(slot) || eaten.length === 0) return null
   const sittings = mealSittings(slot, eaten).map(s => {
-    const name = names.get(mealNameKey(day, s.key)) ?? null
-    return { key: s.key, time: s.time, items: s.items, name, showLine: !name || !repeatsFoods(name.name, s.items.map(m => splitTitleQty(m.title).name)) }
+    const found = names.get(mealNameKey(day, s.key)) ?? null
+    // A name that only repeats the foods reads as no name: "No name" and the pen, never a line that says the foods twice.
+    const name = found && repeatsFoods(found.name, s.items.map(m => splitTitleQty(m.title).name)) ? null : found
+    return { key: s.key, time: s.time, items: s.items, name }
   })
   return { sittings, planned: meals.filter(m => m.source !== 'log') }
 }
