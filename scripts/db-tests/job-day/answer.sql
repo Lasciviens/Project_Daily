@@ -103,6 +103,20 @@ end $$;
 select set_config('test.uid', '', false);
 reset role;
 
+-- A day already done keeps its own done time: p_done_on dates only the tick the answer makes (owner, 14.12.2026:
+-- "on that day").
+update public.tasks set status = 'done' where schedule_block_id = 'a2220000-0000-4000-8000-0000000000b1' and occurrence_date = w_d(-9);
+update public.tasks set completed_at = w_at(-9, '13:00') where schedule_block_id = 'a2220000-0000-4000-8000-0000000000b1' and occurrence_date = w_d(-9);
+set role authenticated;
+do $$
+declare r jsonb;
+begin
+  r := public.app_job_day_answer('a2220000-0000-4000-8000-0000000000b1', w_d(-9), 'home', null, w_d(-9));
+  perform j_ok(k_at((r ->> 'taskId')::uuid) = w_at(-9, '13:00') and (w_task((r ->> 'taskId')::uuid)).details ->> 'where' = 'home',
+    'B9 a day already done answered Home with its day: Where set, its own done time kept (only a tick the answer makes is dated)');
+end $$;
+reset role;
+
 -- ═══ U. Its Undo ═════════════════════════════════════════════════════════════
 -- A past day ticked on its own day (done at 14:00 that day), then answered On leave: Undo puts back done AND that time.
 select public.repeat_day_task('a2220000-0000-4000-8000-0000000000b1', w_d(-8), w_d(0), '00000000-0000-0000-0000-000000000001');

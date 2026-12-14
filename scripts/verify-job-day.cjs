@@ -135,8 +135,10 @@ const tickers = files.filter(f => /repeatDay\.mutate(Async)?\(\{[^}]*\baction(?!
 check('no other screen ticks a repeat\'s day (only the two that ask)',
   same(tickers, ['src/features/daily/components/DayAgendaRows.tsx', 'src/features/todo/hooks/useTaskActions.ts']), tickers)
 const hook = src('src/features/items/useJobDay.ts')
-check('the answer is ONE transaction (227\'s app_job_day_answer — never a tick and a details write apart); the tick keeps "done today" (doneOn: null, the switch for the owner\'s answer)',
-  /answerJobDay\(\{ scheduleBlockId, date, answer, why: answer === 'leave' \? why : undefined, doneOn: null \}\)/.test(hook)
+check('the answer is ONE transaction (227\'s app_job_day_answer — never a tick and a details write apart); a past day\'s tick is dated to that day (owner, 14.12.2026: "on that day"), today\'s counts as now',
+  /answerJobDay\(\{ scheduleBlockId, date, answer, why: answer === 'leave' \? why : undefined, doneOn: jobDoneOn\(answer, date, todayStr\(\)\) \}\)/.test(hook)
+  && J.jobDoneOn('office', '2026-12-09', '2026-12-14') === '2026-12-09' && J.jobDoneOn('home', '2026-12-14', '2026-12-14') === null
+  && J.jobDoneOn('leave', '2026-12-09', '2026-12-14') === null
   && /rpc\('app_job_day_answer'/.test(src('src/features/items/workLogApi.ts')) && !/saveRepeatDayDetails|sendRepeatDay/.test(hook))
 check('…said once with Undo, which puts back exactly what the day was (app_job_day_undo: status, marker, done date, details)',
   /toast\.undo\(jobDayMessage\(/.test(hook) && /undo\.mutateAsync\(\{ scheduleBlockId: v\.scheduleBlockId, date: v\.date, title: v\.title, before: r\.before, after: r\.after \}\)/.test(hook)

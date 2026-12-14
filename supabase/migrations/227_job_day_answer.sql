@@ -10,8 +10,10 @@
 --    (Home / Office) or skipped (On leave) through 156/219's app_repeat_day, and its Where (and reason) set — so a
 --    failure leaves nothing half done. Only the caller's job (schedule_blocks.is_job, 225) answers it. It returns what
 --    the day was before (status, closed_reason, completed_at, details; null when the day was no task yet) and what it
---    is now, for Undo. `p_done_on` dates a tick to that day (between the day and today) — null keeps the tick's own
---    "done today" (the current rule; the owner decides whether Check your day's past days date it to their day).
+--    is now, for Undo. `p_done_on` dates the tick it makes to that day (between the day and today; owner, 14.12.2026,
+--    asked whether a past work day answered Home or Office counts as done on that day or today: "on that day") — the
+--    browser sends the day itself for a day before today and null for today (done now); a day already done keeps its
+--    own done time.
 -- C. app_job_day_undo(p_plan, p_day, p_before, p_after): puts back exactly what the answer read — the status, its
 --    marker, the done date and the details — only while the day still holds what the answer wrote (a later change is
 --    left alone). A day that was no task before is undone as Undo skip / Not done (app_repeat_day 'undo').
@@ -122,7 +124,8 @@ begin
   if v_task is null then
     raise exception 'That day is not a day of your job' using errcode = '22023';
   end if;
-  if p_done_on is not null then
+  -- Dated to its day only when this answer made the tick: a day already done keeps its own done time.
+  if p_done_on is not null and coalesce((v_ans ->> 'changed')::boolean, false) then
     update public.tasks
        set completed_at = least(now(), ((p_done_on::text || ' 12:00')::timestamp at time zone 'Europe/Oslo'))
      where id = v_task and user_id = v_user and status = 'done';

@@ -10,7 +10,7 @@ import { todayStr } from '../../shared/utils/dateUtils'
 import { answerJobDay, setJobPlan, undoJobDay, type JobDayAnswer, type JobDayState, type JobDayUndone } from './workLogApi'
 import { drainICloudSoon } from '../calendar/areas/appleAreas'
 import { syncGoogleTasksSoon } from '../todo/hooks/useTodos'
-import { jobDayMessage, jobSameMessage, jobUndoMessage, type JobAnswer } from './jobDay'
+import { jobDayMessage, jobDoneOn, jobSameMessage, jobUndoMessage, type JobAnswer } from './jobDay'
 
 interface AnswerInput { scheduleBlockId: string; date: string; title: string; answer: JobAnswer; why?: string }
 
@@ -18,8 +18,8 @@ interface AnswerInput { scheduleBlockId: string; date: string; title: string; an
  * The question's answer, one transaction (227's app_job_day_answer): Home / Office tick the day and set Where, On leave
  * skips it and keeps the reason; In and Out already logged stay. It says "Job Power: Office · Undo" / "Job Power
  * skipped: on leave · Undo", and Undo (app_job_day_undo) puts back exactly what the day was — its status, a Missed
- * marker, its done date and its details — unless the day changed since. The tick keeps "done today" (the current rule;
- * `doneOn` is the one-line switch if the owner wants a past day dated to its day).
+ * marker, its done date and its details — unless the day changed since. A past day's tick counts as done on that day
+ * (owner, 14.12.2026: "on that day"; `jobDoneOn`), today's as now.
  */
 export function useAnswerJobDay() {
   const undo = useMutationWithFeedback<JobDayUndone, { scheduleBlockId: string; date: string; title: string; before: JobDayState | null; after: JobDayState }>({
@@ -38,7 +38,8 @@ export function useAnswerJobDay() {
     action: 'job_day_answer',
     logPayload: false, // the On leave reason is the owner's words
     mutationFn: async ({ scheduleBlockId, date, answer, why }) => {
-      const r = await answerJobDay({ scheduleBlockId, date, answer, why: answer === 'leave' ? why : undefined, doneOn: null })
+      // A past day's tick counts as done on that day (owner, 14.12.2026: "on that day"); today's, now.
+      const r = await answerJobDay({ scheduleBlockId, date, answer, why: answer === 'leave' ? why : undefined, doneOn: jobDoneOn(answer, date, todayStr()) })
       // The day's change in Apple Calendar was queued by the triggers; a day on Google Tasks follows now.
       drainICloudSoon()
       syncGoogleTasksSoon({ taskId: r.taskId })

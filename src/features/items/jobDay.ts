@@ -61,3 +61,10 @@ export function jobUndoMessage(title: string, r: { changed: boolean; status: str
 export function jobSameMessage(a: { title: string; date: string; answer: JobAnswer }, today: string): string {
   return `${jobDayMessage(a, today)} — already so`
 }
+
+/** The day a Home / Office answer dates its tick to (owner, 14.12.2026, asked whether a past work day answered Home or
+ *  Office counts as done on that day or today: "on that day"): the day itself when it is before today, else none —
+ *  today's counts as done now. On leave is a skip, never dated. */
+export function jobDoneOn(answer: JobAnswer, date: string, today: string): string | null {
+  return answer !== 'leave' && date < today ? date : null
+}
