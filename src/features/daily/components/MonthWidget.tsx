@@ -114,8 +114,14 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   const lineRoom = allLanded ? roomSoFar : Math.min(monthLineRoom([...monthSlots.values()], false, charsPerLine, before), maxRoom)
   // A phone's marks: room for two rows only while more than three marks may share a day — the shown kinds until every
   // kind has landed, then the month's busiest day (a month with no day over three marks keeps one row).
-  const marksAtMost = allLanded ? Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length)) : MONTH_KINDS.length - hidden.length
-  const countRows = (gridWidth ?? 0) < 30 && marksAtMost > 3 ? 2 : 1
+  // Remembered like the lines' room: before the kinds land, the rows the month took last time on this device (else the
+  // shown kinds' guess), so the grid doesn't move when the marks come.
+  const narrowMarks = (gridWidth ?? 0) < 30
+  const marksAtMost = Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length))
+  const rowsNow = narrowMarks && marksAtMost > 3 ? 2 : 1
+  const rowsBefore = useRememberedCount(`${monthRoomKey(phone)}:marks`, rowsNow, allLanded && !withLines && !failed.length,
+    narrowMarks && MONTH_KINDS.length - hidden.length > 3 ? 2 : 1)
+  const countRows: 1 | 2 = (allLanded ? rowsNow : rowsBefore) >= 2 ? 2 : 1
 
   return (
     <KeepRoom ids={monthRoomKey(phone)} loading={!allLanded} remember={!failed.length}>
@@ -223,9 +229,11 @@ function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onTogg
  *  with something, in the kinds' order; the room for `rows` rows is kept and the marks show once every shown kind
  *  has landed — they share one centred row, so a mark landing later would slide the others (THEME §5). */
 function DayMarks({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
+  const marks = dayMarks(slots)
+  // Four marks sit 2 × 2 (never three and a lone one under them); five, 3 + 2.
   return (
-    <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center text-micro leading-3', rows === 2 ? 'h-6' : 'h-3')}>
-      {dayMarks(slots).map(m => <span key={m.kind} className="w-3.5 text-center">{m.emoji}</span>)}
+    <span aria-hidden className={cx('mx-auto mt-0.5 flex max-w-full flex-wrap justify-center text-micro leading-3', rows === 2 ? 'h-6' : 'h-3', marks.length === 4 && 'w-7')}>
+      {marks.map(m => <span key={m.kind} className="w-3.5 text-center">{m.emoji}</span>)}
     </span>
   )
 }

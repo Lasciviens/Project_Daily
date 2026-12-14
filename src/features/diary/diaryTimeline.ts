@@ -374,6 +374,9 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
       continue
     }
     if (p.task_id) slotted.add(p.task_id)
+    // The job's day with a slot of its own (On leave today — 142's split — or a This day time change) is the Work
+    // row already: never a second row.
+    if (p.task_id && workTasks.has(p.task_id)) continue
     // A training slot whose session synced shows as its workout (Trained), once.
     if (p.task_workout_id && shownWorkouts.has(p.task_workout_id)) continue
     // A later day of a span runs from midnight; an all-day one has no time.

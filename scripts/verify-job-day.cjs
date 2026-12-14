@@ -56,15 +56,8 @@ check('another Work repeat ("not other work tasks") and a plain task never ask',
   && !J.asksJobDay({ scheduleBlockId: JOB, jobId: null, details: null }))
 
 console.log('\n== 2. What an answer writes and says ==')
-check('Office: Where set, In and Out already logged kept',
-  same(J.jobDayDetails({ in: '08:12', out: '16:05' }, 'office'), { category: 'work', where: 'office', in: '08:12', out: '16:05' }))
-check('Home over an older On leave: the reason goes (it is only beside leave)',
-  same(J.jobDayDetails({ where: 'leave', why: 'Vacation' }, 'home'), { category: 'work', where: 'home' }))
-check('On leave with a reason: Where leave and the reason as typed (spaces tidied)',
-  same(J.jobDayDetails(null, 'leave', '  Vacation  in   Bergen '), { category: 'work', where: 'leave', why: 'Vacation in Bergen' }))
-check('On leave with none: Where leave only', same(J.jobDayDetails(null, 'leave', '   '), { category: 'work', where: 'leave' }))
-check('…another category\'s old keys on the day are left out (the rule never mixes them)',
-  same(J.jobDayDetails({ type: 'movie', with: ['Ola'] }, 'office'), { category: 'work', where: 'office' }))
+// What an answer writes (Where, In and Out kept, the reason only beside leave) and its Undo are the database's now —
+// 227's app_job_day_answer / app_job_day_undo, verify-db-job-day's B and U.
 check('a reason over 100 characters or with an invisible character can\'t be saved; none is fine',
   J.jobReasonProblem('a'.repeat(101)) !== null && J.jobReasonProblem('Vac​ation') !== null && J.jobReasonProblem('') === null
   && J.jobReasonProblem('Sick') === null && J.jobReasonProblem('a'.repeat(100)) === null)
@@ -72,9 +65,6 @@ check('the toast: "Job Power: Office", "Job Power skipped: on leave"; another da
   J.jobDayMessage({ title: 'Job Power', date: '2026-12-12', answer: 'office' }, '2026-12-12') === 'Job Power: Office'
   && J.jobDayMessage({ title: 'Job Power', date: '2026-12-12', answer: 'leave' }, '2026-12-12') === 'Job Power skipped: on leave'
   && J.jobDayMessage({ title: 'Job Power', date: '2026-12-09', answer: 'home' }, '2026-12-12') === 'Job Power 09.12.2026: Home')
-check('Undo puts the tick or skip back: a day done before is ticked again, any other undone, nothing when nothing changed',
-  J.jobUndoAction({ changed: true, previousStatus: 'open' }) === 'undo' && J.jobUndoAction({ changed: true, previousStatus: 'done' }) === 'done'
-  && J.jobUndoAction({ changed: true, previousStatus: 'cancelled' }) === 'undo' && J.jobUndoAction({ changed: false, previousStatus: 'done' }) === null)
 
 console.log('\n== 3. The rule\'s browser copy, the pill, the Diary ==')
 check('Where is home, office or leave (225); the places stay home and office (222)',
@@ -145,13 +135,16 @@ const tickers = files.filter(f => /repeatDay\.mutate(Async)?\(\{[^}]*\baction(?!
 check('no other screen ticks a repeat\'s day (only the two that ask)',
   same(tickers, ['src/features/daily/components/DayAgendaRows.tsx', 'src/features/todo/hooks/useTaskActions.ts']), tickers)
 const hook = src('src/features/items/useJobDay.ts')
-check('the answer is one action: the day\'s details read, useRepeatDay\'s own send (skip for On leave, done else), the work log\'s write',
-  /fetchQuery\(repeatDayTaskQuery\(/.test(hook) && /sendRepeatDay\(\{ scheduleBlockId, date, action: answer === 'leave' \? 'skip' : 'done' \}\)/.test(hook)
-  && /saveRepeatDayDetails\(\{ scheduleBlockId, date, details: jobDayDetails\(before, answer, why\) \}\)/.test(hook))
-check('…said once with Undo, which puts back the details and the tick or skip',
-  /toast\.undo\(jobDayMessage\(/.test(hook) && /saveRepeatDayDetails\(\{ scheduleBlockId: v\.scheduleBlockId, date: v\.date, details: v\.before \}\)/.test(hook)
-  && /sendRepeatDay\(\{ scheduleBlockId: v\.scheduleBlockId, date: v\.date, action: v\.action \}\)/.test(hook))
-check('useRepeatDay and the answer share the one send', /const run = sendRepeatDay/.test(src('src/features/items/useItems.ts')))
+check('the answer is ONE transaction (227\'s app_job_day_answer — never a tick and a details write apart); the tick keeps "done today" (doneOn: null, the switch for the owner\'s answer)',
+  /answerJobDay\(\{ scheduleBlockId, date, answer, why: answer === 'leave' \? why : undefined, doneOn: null \}\)/.test(hook)
+  && /rpc\('app_job_day_answer'/.test(src('src/features/items/workLogApi.ts')) && !/saveRepeatDayDetails|sendRepeatDay/.test(hook))
+check('…said once with Undo, which puts back exactly what the day was (app_job_day_undo: status, marker, done date, details)',
+  /toast\.undo\(jobDayMessage\(/.test(hook) && /undo\.mutateAsync\(\{ scheduleBlockId: v\.scheduleBlockId, date: v\.date, title: v\.title, before: r\.before, after: r\.after \}\)/.test(hook)
+  && /rpc\('app_job_day_undo'/.test(src('src/features/items/workLogApi.ts')))
+check('the On leave reason is never logged (every write that carries a day\'s details)',
+  (hook.match(/logPayload: false/g) || []).length >= 2
+  && (src('src/features/items/useWorkLog.ts').match(/logPayload: false/g) || []).length >= 3
+  && /action: 'save_item',[\s\S]{0,200}logPayload: false/.test(src('src/features/items/useItems.ts')))
 const modal = src('src/features/items/components/JobDayModal.tsx')
 check('the popup is a ModalShell with Home, Office and On leave; Cancel does nothing',
   /<ModalShell/.test(modal) && /JOB_ANSWERS\.map\(value => \(\{ value, label: WORK_WHERE_LABEL\[value\], tip: JOB_ANSWER_TIP\[value\]/.test(modal)
@@ -176,5 +169,8 @@ check('the item screen keeps a day\'s On leave and its reason (Where shows it; W
   same(F.detailsOf({ category: 'work', details: { ...F.detailsForm('work', { where: 'leave', why: 'Vacation' }) }, place: null }), { category: 'work', where: 'leave', why: 'Vacation' })
   && F.detailsProblem({ category: 'work', details: { ...F.detailsForm('work', null), where: 'leave', why: 'a'.repeat(101) } }) !== null)
 
+check('On leave is locked on the item screen only while the day is skipped; a day not skipped may switch away (227)',
+  /const onLeave = form\.details\.where === 'leave' && daySkipped/.test(src('src/shared/components/plan-modal/DetailsSection.tsx'))
+  && /daySkipped=\{isSkippedDay\(/.test(src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')))
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

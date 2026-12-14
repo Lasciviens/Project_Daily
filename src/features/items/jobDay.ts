@@ -7,7 +7,7 @@
 // days that has no Where yet asks Home / Office / On leave first (`JobDayModal`, every way in that ticks it); Home and
 // Office tick the day and set Where through the work log's own write, On leave skips it and keeps the reason. Pure —
 // scripts/verify-job-day.cjs runs it.
-import { cleanDetails, cleanText, DETAIL_LIMITS, type ItemDetails } from './categoryDetails'
+import { cleanText, DETAIL_LIMITS } from './categoryDetails'
 import { WORK_WHERE_LABEL, workLogOf } from './workLog'
 import { formatDate } from '../../shared/utils/dateFormat'
 
@@ -49,13 +49,6 @@ export function jobReasonProblem(typed: string): string | null {
   return jobReason(typed) ? null : 'Leave out special characters'
 }
 
-/** The day's details after an answer: Where set, In and Out kept; On leave keeps its reason (only there). */
-export function jobDayDetails(before: unknown, answer: JobAnswer, typed = ''): ItemDetails {
-  const base: ItemDetails = { ...cleanDetails(before, 'work') }
-  delete base.why
-  const why = answer === 'leave' ? jobReason(typed) : undefined
-  return cleanDetails({ ...base, where: answer, ...(why ? { why } : {}) }, 'work') ?? { category: 'work', where: answer }
-}
 
 /** What an answer says (with Undo): "Job Power: Office", "Job Power skipped: on leave" — the day named when it isn't
  *  today ("Job Power 09.12.2026: Home"). */
@@ -64,10 +57,3 @@ export function jobDayMessage(a: { title: string; date: string; answer: JobAnswe
   return a.answer === 'leave' ? `${head} skipped: on leave` : `${head}: ${WORK_WHERE_LABEL[a.answer]}`
 }
 
-/** Undo puts the tick or skip back to what it was: a day that was done before (the Diary's On leave on a ticked day)
- *  is ticked again; any other is undone (open, or Missed on a past day — 219). Nothing when the answer changed no
- *  state. */
-export function jobUndoAction(a: { changed: boolean; previousStatus: string | null }): 'done' | 'undo' | null {
-  if (!a.changed) return null
-  return a.previousStatus === 'done' ? 'done' : 'undo'
-}

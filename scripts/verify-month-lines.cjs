@@ -216,18 +216,23 @@ console.log('Tasks on a calendar day: only the ones with a time (owner, 07.12.20
     'no time, no count: undated, overdue, done without a time, a slot or a repeat with no time')
   eq(ids('2026-12-09'), ['repeatDay'], 'a repeat\'s day with a time counts on its day (the repeat\'s time); an all-day repeat\'s does not')
   const count = day => M.calendarTaskCounts(byDay.get(day) ?? [], day, TODAY)
-  eq(count('2026-12-08'), { open: 1, done: 0, missed: 0, cancelled: 0 }, 'open with a time: 1 open')
-  eq(count('2026-12-02'), { open: 0, done: 0, missed: 0, cancelled: 0 }, 'an overdue timed task counts neither on its old day (carried to today) nor today (no time there) — never twice')
-  eq(count('2026-12-04'), { open: 0, done: 1, missed: 0, cancelled: 0 }, 'done with a time: done on its timed day, as its row shows')
-  eq(count('2026-12-06'), { open: 0, done: 0, missed: 1, cancelled: 0 }, 'a repeat\'s day closed as missed on its day')
-  eq(M.calendarTaskCounts([t('r', { due_date: '2026-12-05', schedule_block_id: 'gym', occurrence_date: '2026-12-05' })], '2026-12-05', TODAY), { open: 0, done: 0, missed: 1, cancelled: 0 }, 'a past repeat\'s day left open is missed, never carried')
-  eq(M.calendarTaskCounts([t('c', { due_date: '2026-12-08', due_time: '08:00:00', status: 'cancelled', completed_at: '2026-12-01T10:00:00+01:00' })], '2026-12-08', TODAY), { open: 0, done: 0, missed: 0, cancelled: 1 }, 'cancelled on another day: still its timed day\'s — one rule with done (the calendar shows the plan\'s day)')
-  eq(M.calendarTaskCounts([t('m', { due_date: '2026-12-05', due_time: '07:00:00', schedule_block_id: 'gym', occurrence_date: '2026-12-05', status: 'cancelled', closed_reason: 'missed', completed_at: '2026-12-06T03:00:00+01:00' })], '2026-12-05', TODAY), { open: 0, done: 0, missed: 1, cancelled: 0 }, 'missed: on its timed day too, whenever it was closed')
+  eq(count('2026-12-08'), { open: 1, done: 0, missed: 0, cancelled: 0, skipped: 0 }, 'open with a time: 1 open')
+  eq(count('2026-12-02'), { open: 0, done: 0, missed: 0, cancelled: 0, skipped: 0 }, 'an overdue timed task counts neither on its old day (carried to today) nor today (no time there) — never twice')
+  eq(count('2026-12-04'), { open: 0, done: 1, missed: 0, cancelled: 0, skipped: 0 }, 'done with a time: done on its timed day, as its row shows')
+  eq(count('2026-12-06'), { open: 0, done: 0, missed: 1, cancelled: 0, skipped: 0 }, 'a repeat\'s day closed as missed on its day')
+  eq(M.calendarTaskCounts([t('r', { due_date: '2026-12-05', schedule_block_id: 'gym', occurrence_date: '2026-12-05' })], '2026-12-05', TODAY), { open: 0, done: 0, missed: 1, cancelled: 0, skipped: 0 }, 'a past repeat\'s day left open is missed, never carried')
+  eq(M.calendarTaskCounts([t('c', { due_date: '2026-12-08', due_time: '08:00:00', status: 'cancelled', completed_at: '2026-12-01T10:00:00+01:00' })], '2026-12-08', TODAY), { open: 0, done: 0, missed: 0, cancelled: 1, skipped: 0 }, 'cancelled on another day: still its timed day\'s — one rule with done (the calendar shows the plan\'s day)')
+  // A repeat's day skipped (Skip this day, On leave): Skipped, by dayItems.repeatState — never Cancelled.
+  const sk = t('s', { title: 'Job Power', due_date: '2026-12-05', due_time: '08:00:00', schedule_block_id: 'job', occurrence_date: '2026-12-05', status: 'cancelled', closed_reason: null, completed_at: '2026-12-05T06:00:00+01:00' })
+  eq(M.calendarTaskCounts([sk], '2026-12-05', TODAY), { open: 0, done: 0, missed: 0, cancelled: 0, skipped: 1 }, 'a repeat\'s day skipped counts as skipped, never cancelled')
+  eq(M.tasksLine(M.calendarTaskCounts([sk], '2026-12-05', TODAY), M.taskStatesOn([sk], '2026-12-05', TODAY))?.text, 'Job Power · Skipped', '…and its line names it "Job Power · Skipped"')
+  eq(M.tasksText(1, 0, 0, 1, 2), '1 open · 2 skipped · 1 cancelled', 'the counts say skipped apart from cancelled')
+  eq(M.calendarTaskCounts([t('m', { due_date: '2026-12-05', due_time: '07:00:00', schedule_block_id: 'gym', occurrence_date: '2026-12-05', status: 'cancelled', closed_reason: 'missed', completed_at: '2026-12-06T03:00:00+01:00' })], '2026-12-05', TODAY), { open: 0, done: 0, missed: 1, cancelled: 0, skipped: 0 }, 'missed: on its timed day too, whenever it was closed')
   {
     // A tick patches the range's own row; the slot's embedded copy is the old state until the slots are read again.
     const ticked = t('slotted', { due_date: '2026-12-10', status: 'done', completed_at: '2026-12-07T09:00:00+01:00' })
     const fresh = M.timedEntriesByDay([ticked], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Map())
-    eq(M.calendarTaskCounts(fresh.get('2026-12-10').map(e => e.task), '2026-12-10', TODAY), { open: 0, done: 1, missed: 0, cancelled: 0 }, 'a slot\'s task is the range read\'s row when it has it: a tick shows at once')
+    eq(M.calendarTaskCounts(fresh.get('2026-12-10').map(e => e.task), '2026-12-10', TODAY), { open: 0, done: 1, missed: 0, cancelled: 0, skipped: 0 }, 'a slot\'s task is the range read\'s row when it has it: a tick shows at once')
     eq(M.timedEntriesByDay([], [{ date: '2026-12-10', start_time: '16:00:00', task: slotTask }], new Map()).get('2026-12-10')[0].task.status, 'open', '…the slot\'s own copy only for a task outside the range read')
   }
 
@@ -375,8 +380,13 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   ok(/names: calendar\.namesOn\(dateStr\)/.test(widget) && /taskStatesOn\(/.test(calendarHook) && /calendarTaskCounts\(\[t\], day, today, lastDayOf\)/.test(src('src/features/daily/monthLines.ts')),
     'a task\'s word (Done, Missed, Cancelled) comes from the one count rule (calendarTaskCounts), never a status check of its own')
   ok(/text-meta text-fg-2" style=\{\{ minHeight: `\$\{room\}rem` \}\}/.test(widget) && !/text-micro'\)/.test(widget), 'the lines are 12px at every grid width (no 11px step)')
-  ok(/<DayMarks slots=\{allLanded \? slots : \[\]\}/.test(widget) && !/DayDots|DayCounts|tint-dot/.test(widget) && /dayMarks\(slots\)\.map/.test(widget),
+  ok(/<DayMarks slots=\{allLanded \? slots : \[\]\}/.test(widget) && !/DayDots|DayCounts|tint-dot/.test(widget) && /const marks = dayMarks\(slots\)/.test(widget) && /marks\.map\(m =>/.test(widget),
     'a phone shows the kinds\' emoji marks, no names (owner, 11.12.2026: "Emoji marks"); the wide grid an emoji in place of the tint dot')
+  ok(/useRememberedCount\(`\$\{monthRoomKey\(phone\)\}:marks`, rowsNow, allLanded && !withLines && !failed\.length,/.test(widget)
+      && /const countRows: 1 \| 2 = \(allLanded \? rowsNow : rowsBefore\) >= 2 \? 2 : 1/.test(widget)
+      && /const rowsNow = narrowMarks && marksAtMost > 3 \? 2 : 1/.test(widget),
+    'the phone marks\' room: the busiest day decides once landed, remembered on this device before (no shift when the marks come)')
+  ok(/marks\.length === 4 && 'w-7'/.test(widget), 'four marks sit 2 × 2, never three and a lone one')
   ok(/mark=\{MONTH_KIND\[k\]\.emoji\}/.test(widget), 'each checkbox carries its kind\'s emoji: the key')
   {
     const page = src('src/features/daily/pages/DailyPage.tsx')

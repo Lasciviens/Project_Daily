@@ -20,6 +20,7 @@ import { carriedToToday, isOpenTask, isTrainingTask } from '../todo/taskRules'
 import type { Task } from '../todo/types'
 import { spanDay, spanLaterDays, spanLastDay } from '../items/itemRules'
 import { MONTH_KINDS, type MonthKind } from './monthKinds'
+import { repeatState } from './dayItems'
 
 export { MONTH_KINDS, hiddenOf, toggleHidden, type MonthKind } from './monthKinds'
 
@@ -27,7 +28,7 @@ export { MONTH_KINDS, hiddenOf, toggleHidden, type MonthKind } from './monthKind
  *  please") and the category tint of its box (THEME §2.5 — an identity, never a status). Plans is the slate (6): the
  *  plum (3) beside Training's violet (2) read as one purple. */
 export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; emoji: string; tint: 1 | 2 | 3 | 4 | 5 | 6 }> = {
-  tasks:    { label: 'Tasks',    emoji: '📋', tip: 'Tasks — the ones with a time: open, done, missed and cancelled on each day', tint: 1 },
+  tasks:    { label: 'Tasks',    emoji: '📋', tip: 'Tasks — the ones with a time: open, done, missed, skipped and cancelled on each day', tint: 1 },
   training: { label: 'Training', emoji: '🏋️', tip: 'Training — workouts done, and sessions planned, still open, missed or skipped', tint: 2 },
   plans:    { label: 'Plans',    emoji: '🗓️', tip: 'Plans — the day\'s slots', tint: 6 },
   media:    { label: 'Media',    emoji: '🎬📺', tip: 'Media — films (🎬) and episodes (📺) watched', tint: 4 },
@@ -59,16 +60,18 @@ const plus = (total: number) => (total > 1 ? `+${total - 1}` : '')
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
 
 
-/** "3 open · 2 done · 1 missed · 1 cancelled" — each part only when there is one; nothing on a day with none. A
- *  missed day (a repeat day that passed unticked, 156) and a cancelled task are part of the day's record. */
-export function tasksText(open: number, done: number, missed = 0, cancelled = 0): string | null {
-  const parts = [open > 0 && `${open} open`, done > 0 && `${done} done`, missed > 0 && `${missed} missed`, cancelled > 0 && `${cancelled} cancelled`]
+/** "3 open · 2 done · 1 missed · 1 skipped · 1 cancelled" — each part only when there is one; nothing on a day with
+ *  none. A missed day (a repeat day that passed unticked, 156), a skipped one (Skip this day, On leave — dayItems'
+ *  repeatState) and a cancelled task are part of the day's record. */
+export function tasksText(open: number, done: number, missed = 0, cancelled = 0, skipped = 0): string | null {
+  const parts = [open > 0 && `${open} open`, done > 0 && `${done} done`, missed > 0 && `${missed} missed`, skipped > 0 && `${skipped} skipped`, cancelled > 0 && `${cancelled} cancelled`]
     .filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }
 
-/** A task's state on its calendar day — open, done, missed or cancelled — as calendarTaskCounts counts it. */
-export type TaskDayState = 'open' | 'done' | 'missed' | 'cancelled'
+/** A task's state on its calendar day — open, done, missed, skipped (a repeat's day, never "Cancelled") or cancelled —
+ *  as calendarTaskCounts counts it. */
+export type TaskDayState = 'open' | 'done' | 'missed' | 'skipped' | 'cancelled'
 export interface TaskOnDay { title: string; state: TaskDayState }
 
 /** The word after a task's name on the line — its state's own word, capitalised ("Job Power · Missed"); none while
@@ -78,10 +81,10 @@ const taskTail = (t: TaskOnDay) => (taskWord(t.state) ? `· ${taskWord(t.state)}
 const taskSaid = (t: TaskOnDay) => joined(stripLeadEmoji(t.title), taskTail(t))
 
 /** The Tasks line: one task by name ("Job Power · Missed"), several by their counts ("2 open · 1 done · 1 missed"). */
-export function tasksLine(c: { open: number; done: number; missed?: number; cancelled?: number }, names: readonly TaskOnDay[] = []): MonthLine | null {
-  const text = tasksText(c.open, c.done, c.missed, c.cancelled)
+export function tasksLine(c: { open: number; done: number; missed?: number; cancelled?: number; skipped?: number }, names: readonly TaskOnDay[] = []): MonthLine | null {
+  const text = tasksText(c.open, c.done, c.missed, c.cancelled, c.skipped)
   if (!text) return null
-  const total = c.open + c.done + (c.missed ?? 0) + (c.cancelled ?? 0)
+  const total = c.open + c.done + (c.missed ?? 0) + (c.cancelled ?? 0) + (c.skipped ?? 0)
   const emoji = MONTH_KIND.tasks.emoji
   if (total === 1 && names.length === 1) return line(emoji, stripLeadEmoji(names[0].title), taskTail(names[0]), taskSaid(names[0]), { counts: text })
   return line(emoji, text, '', names.length === total ? names.map(taskSaid).join(', ') : text, { wraps: true })
@@ -281,9 +284,18 @@ export function upcomingTimed<T extends CalendarTask>(byDay: ReadonlyMap<string,
  */
 export function calendarTaskCounts(
   list: readonly CalendarTask[], day: string, today: string, lastDayOf?: (taskId: string) => string | null,
-): { open: number; done: number; missed: number; cancelled: number } {
-  const c = { open: 0, done: 0, missed: 0, cancelled: 0 }
+): { open: number; done: number; missed: number; cancelled: number; skipped: number } {
+  const c = { open: 0, done: 0, missed: 0, cancelled: 0, skipped: 0 }
   for (const t of list) {
+    // A repeat's day closed: its own words (dayItems.repeatState) — a skip (Skip this day, On leave) is Skipped, never
+    // Cancelled.
+    if (!isOpenTask(t) && t.schedule_block_id && t.occurrence_date) {
+      const state = repeatState(t, day, today)
+      if (state === 'done') c.done++
+      else if (state === 'skipped') c.skipped++
+      else c.missed++
+      continue
+    }
     if (isOpenTask(t)) {
       if (t.schedule_block_id && t.occurrence_date) { if (day < today) c.missed++; else c.open++ }
       // A span still on (D9) is open on each day it covers, never carried to today.
@@ -301,7 +313,7 @@ export function taskStatesOn<T extends CalendarTask & { title: string }>(list: r
   const out: TaskOnDay[] = []
   for (const t of list) {
     const c = calendarTaskCounts([t], day, today, lastDayOf)
-    const state = (['open', 'done', 'missed', 'cancelled'] as const).find(k => c[k] > 0)
+    const state = (['open', 'done', 'missed', 'skipped', 'cancelled'] as const).find(k => c[k] > 0)
     if (state) out.push({ title: t.title, state })
   }
   return out
@@ -344,7 +356,7 @@ export function moneyByDay(events: readonly { day: string; kind: 'bought' | 'cos
 
 /** One day's facts per kind; a kind that is not read (or has nothing) is left out. */
 export interface MonthDayFacts {
-  tasks?:    { open: number; done: number; missed?: number; cancelled?: number; names?: readonly TaskOnDay[] }
+  tasks?:    { open: number; done: number; missed?: number; cancelled?: number; skipped?: number; names?: readonly TaskOnDay[] }
   training?: readonly TrainingThing[]
   plans?:    { titles: readonly string[] }
   media?:    readonly MonthWatch[]

@@ -206,6 +206,15 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [skipped], tasksClosed: [skipped] }), [], 'a skipped work day is no row, and its task no Skipped row')
   eq(buildDiary({ ...base, repeats: [{ ...plan, days_of_week: [4] }] }), [], 'a day the repeat doesn\'t occur on has none (recurrence.occursOn)')
   eq(buildDiary({ ...base, repeats: [{ ...plan, category: 'daily' }] }), [], 'only a Work repeat is a work day')
+  // The job's day with a slot of its own (142's split: On leave today, a This day time change) is one Work row, never
+  // also a planned row (review, 14.12.2026).
+  const slot = { id: 'b1', title: 'Acme', start_time: '09:00:00', task_id: 'wt', task_status: 'done', schedule_block_id: 'wk', date: DAY }
+  eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [done], tasksDone: [done], planned: [slot] }).map(x => `${x.kind}|${x.title}`),
+    ['work|Work · Office'], "a job day with its own slot shows once, as the Work row")
+  const leaveToday = day({ status: 'cancelled', closed_reason: null, details: { where: 'leave', why: 'Sick' } })
+  eq(buildDiary({ ...base, today: DAY, repeats: [{ ...plan, except_dates: [DAY] }], repeatDays: [leaveToday], tasksClosed: [leaveToday],
+    planned: [{ ...slot, task_status: 'cancelled', task_closed_reason: null }] }).map(x => `${x.kind}|${x.title}|${x.detail}`),
+    ['work|Work · On leave|Sick'], '…On leave today (the day split off, its slot cancelled): one row, "Work · On leave"')
   // The job only (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks").
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [{ ...plan, is_job: false }] }), [], 'a Work repeat that is not the job is no work row')
   const other = day({ id: 'ot', title: 'Stand-up', schedule_block_id: 'su', status: 'done', completed_at: '2026-10-28T08:15:00Z' })

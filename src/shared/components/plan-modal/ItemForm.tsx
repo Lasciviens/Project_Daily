@@ -106,6 +106,8 @@ interface Props {
   taskId?: string | null
   /** An iPhone event (220, P6: its mark, and how the screen draws it — itemScreenRules.phoneScreen); null otherwise. */
   phone?: { mark: ImportMark; screen: PhoneScreen; sending: boolean; onSend: (send: boolean) => void } | null
+  /** The task (or repeat's day) is skipped: its On leave shows locked with its reason (227). */
+  daySkipped?: boolean
 }
 
 /** What "Default" means on the Alert row where the item goes (193: null = the area's alert in Apple Calendar; nothing
@@ -117,7 +119,7 @@ const DEFAULT_ALERT_HINT: Partial<Record<ReturnType<typeof fieldGoes>, string>> 
 export function ItemForm({
   form, patch, config, typed, onTitle, parse, onKeepText, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
   occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates, showMarks, appleNotes, refused, own, onDelete, deleting,
-  urlIssue, endIssue, savedSection, taskId, fill, phone,
+  urlIssue, endIssue, savedSection, taskId, fill, phone, daySkipped,
 }: Props) {
   // A read-only calendar's event (D10, IT021): the iPhone's fields (PHONE_FIELDS) show and can't change, and there is
   // no Delete — the reason is the heading's second line; the app's own (category, its add-on fields, labels,
@@ -185,7 +187,7 @@ export function ItemForm({
         {details && (
           // No heading of its own: the Category row right above names it. Its marks join the title card's.
           <Section marksTo={titleMarks.register}>
-            <DetailsSection form={form} patch={patch} mark={<FieldMark goes={goes('own')} />}
+            <DetailsSection form={form} patch={patch} daySkipped={daySkipped} mark={<FieldMark goes={goes('own')} />}
               placeMark={<FieldMark goes={goes(slotFields ? 'place' : 'own')} row="Cinema" />} />
           </Section>
         )}

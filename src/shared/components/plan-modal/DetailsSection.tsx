@@ -68,9 +68,11 @@ export function CategoryRow({ form, patch, mark }: {
 }
 
 /** The category's own section (nothing for a category without add-on fields). */
-export function DetailsSection({ form, patch, mark, placeMark }: {
+export function DetailsSection({ form, patch, mark, placeMark, daySkipped = false }: {
   form: PlanForm
   patch: (p: Partial<PlanForm>) => void
+  /** The day is skipped: On leave is locked there (with its Why); a day not skipped may switch away from it (227). */
+  daySkipped?: boolean
   mark?: ReactNode
   /** Where a cinema trip's Cinema goes: its slot's place (Apple Calendar's location), or only the app without a slot. */
   placeMark?: ReactNode
@@ -92,7 +94,8 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
   const setLink = (next: ItemLink | null, pendingTitle: PendingTitle | null = null) =>
     patch({ link: next, pendingTitle, linkTouched: true, detailsTouched: true })
   const rows = earlier.data ?? []
-  const onLeave = form.details.where === 'leave'
+  // On leave is the skipped day's answer: locked only while the day is skipped (227 clears it when the skip goes).
+  const onLeave = form.details.where === 'leave' && daySkipped
 
   return (
     <>
@@ -181,7 +184,7 @@ export function DetailsSection({ form, patch, mark, placeMark }: {
 }
 
 const WORK_PLACE_TIP: Record<WorkWhere, string> = {
-  home: 'Home: worked from home', office: 'Office: worked at the office', leave: 'On leave: the job day was skipped (Undo skip is in its row menu)',
+  home: 'Home: worked from home', office: 'Office: worked at the office', leave: 'On leave: this day is skipped — Undo skip in its row\'s ⋯ brings the day back and clears On leave',
 }
 
 /** A work log's time (In, Out): HH:MM typed with no box ('0812' and '8:12' become 08:12 when the field is left). */

@@ -1,58 +1,53 @@
 // The job day's actions (migration 225; owner, 12.12.2026: "it should ask me if I was home or office and 3d option is
 // on leave (when choosed ask why -optional)" … "And lastly mark it skipped"): which repeat is the job, the question a
-// tick of its day asks first, the answer (the tick or skip and the Where in one action, said with one Undo), and the
+// tick of its day asks first, the answer (the tick or skip and the Where in one transaction, 227, said with one Undo), and the
 // item screen's My job switch. Which repeat is the job and the question itself: useJobDayQuestion.ts (kept small:
 // every task row loads it).
-import { useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../shared/hooks/useMutationWithFeedback'
 import { qk } from '../../shared/query/keys'
 import { toast } from '../../app/store'
 import { todayStr } from '../../shared/utils/dateUtils'
 import { describeRepeatDay } from './itemRules'
-import { sendRepeatDay } from './useItems'
-import { repeatDayTaskQuery } from './useWorkLog'
-import { saveRepeatDayDetails, setJobPlan } from './workLogApi'
-import { cleanDetails, type ItemDetails } from './categoryDetails'
-import { jobDayDetails, jobDayMessage, jobUndoAction, type JobAnswer } from './jobDay'
+import { answerJobDay, setJobPlan, undoJobDay, type JobDayAnswer, type JobDayState } from './workLogApi'
+import { drainICloudSoon } from '../calendar/areas/appleAreas'
+import { syncGoogleTasksSoon } from '../todo/hooks/useTodos'
+import { jobDayMessage, type JobAnswer } from './jobDay'
 
 interface AnswerInput { scheduleBlockId: string; date: string; title: string; answer: JobAnswer; why?: string }
-interface Answered { before: ItemDetails | null; undo: 'done' | 'undo' | null }
-interface UndoInput { scheduleBlockId: string; date: string; title: string; before: ItemDetails | null; action: 'done' | 'undo' | null }
 
 /**
- * The question's answer, one action: Home / Office tick the day and set Where; On leave skips it (useRepeatDay's own
- * send) and keeps the reason. In and Out already logged stay. The day's details are read first (the work log's write
- * replaces them); it says "Job Power: Office · Undo" / "Job Power skipped: on leave · Undo", and Undo puts back both
- * the details and the tick or skip.
+ * The question's answer, one transaction (227's app_job_day_answer): Home / Office tick the day and set Where, On leave
+ * skips it and keeps the reason; In and Out already logged stay. It says "Job Power: Office · Undo" / "Job Power
+ * skipped: on leave · Undo", and Undo (app_job_day_undo) puts back exactly what the day was — its status, a Missed
+ * marker, its done date and its details — unless the day changed since. The tick keeps "done today" (the current rule;
+ * `doneOn` is the one-line switch if the owner wants a past day dated to its day).
  */
 export function useAnswerJobDay() {
-  const qc = useQueryClient()
-  const undo = useMutationWithFeedback<{ missed: boolean }, UndoInput>({
+  const undo = useMutationWithFeedback<{ changed: boolean; missed: boolean }, { scheduleBlockId: string; date: string; title: string; before: JobDayState | null; after: JobDayState }>({
     action: 'job_day_undo',
     logPayload: false, // the On leave reason is the owner's words
     mutationFn: async v => {
-      await saveRepeatDayDetails({ scheduleBlockId: v.scheduleBlockId, date: v.date, details: v.before })
-      if (!v.action) return { missed: false }
-      const a = await sendRepeatDay({ scheduleBlockId: v.scheduleBlockId, date: v.date, action: v.action })
-      return { missed: a.missed }
+      const r = await undoJobDay(v)
+      drainICloudSoon()
+      return r
     },
-    successMessage: (r, v) => `${v.title}: ${v.action ? describeRepeatDay(v.action, v.date, r.missed) : 'answer undone'}`,
+    successMessage: (r, v) => (r.changed ? `${v.title}: ${describeRepeatDay('undo', v.date, r.missed)}` : 'Changed since — left as it is'),
     invalidates: ['taskGraph', qk.items.all],
   })
-  return useMutationWithFeedback<Answered, AnswerInput>({
+  return useMutationWithFeedback<JobDayAnswer, AnswerInput>({
     action: 'job_day_answer',
     logPayload: false, // the On leave reason is the owner's words
     mutationFn: async ({ scheduleBlockId, date, answer, why }) => {
-      const task = await qc.fetchQuery(repeatDayTaskQuery(scheduleBlockId, date))
-      const before = cleanDetails(task?.details, 'work')
-      const day = await sendRepeatDay({ scheduleBlockId, date, action: answer === 'leave' ? 'skip' : 'done' })
-      await saveRepeatDayDetails({ scheduleBlockId, date, details: jobDayDetails(before, answer, why) })
-      return { before, undo: jobUndoAction(day) }
+      const r = await answerJobDay({ scheduleBlockId, date, answer, why: answer === 'leave' ? why : undefined, doneOn: null })
+      // The day's change in Apple Calendar was queued by the triggers; a day on Google Tasks follows now.
+      drainICloudSoon()
+      syncGoogleTasksSoon({ taskId: r.taskId })
+      return r
     },
     silent: 'its onSuccess says it, with Undo',
-    onSuccess: ({ before, undo: action }, v) => {
+    onSuccess: (r, v) => {
       toast.undo(jobDayMessage(v, todayStr()), () => {
-        void undo.mutateAsync({ scheduleBlockId: v.scheduleBlockId, date: v.date, title: v.title, before, action }).catch(() => { /* the mutation said why */ })
+        void undo.mutateAsync({ scheduleBlockId: v.scheduleBlockId, date: v.date, title: v.title, before: r.before, after: r.after }).catch(() => { /* the mutation said why */ })
       })
     },
     invalidates: ['taskGraph', qk.items.all],
