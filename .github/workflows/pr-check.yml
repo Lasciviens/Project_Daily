@@ -677,6 +677,15 @@ jobs:
         run: node scripts/verify-db-notif-fix.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 228 (review fixes, 14.12.2026): the morning push's record taken back when devices exist but none took
+      # it (that id, that account, that kind, that Oslo day only; the service role's only), so a later run may send it;
+      # a whole failed iPhone calendar import run kept on the account (icloud_credentials.import_run_problem: never an
+      # address, a control or bidi character, more than 500; the browser can neither read nor write it); no "not taken
+      # yet" notice for a dose already taken or skipped (an existing one is only archived). 228 runs twice.
+      - name: Review fixes (morning record, import run problem, dose notice) database scenarios
+        run: node scripts/verify-db-notif-review.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

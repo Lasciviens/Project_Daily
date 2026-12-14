@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { HERO_BAND_BLEED, PageContainer, PageHeader, cx } from '../../../shared/ui'
 import { ConnectionsTab } from '../../developer/components/ConnectionsTab'
@@ -10,6 +10,8 @@ import { ApisTab } from '../components/ApisTab'
 import { CalendarTab } from '../components/CalendarTab'
 import { SettingsHeroArt } from '../components/SettingsHeroArt'
 import { NotificationSettingsTab } from '../../notifications/components/NotificationSettings'
+import { useNoticeKind } from '../../notifications/hooks/useNotifications'
+import { movedNoticeTab, noticeIdFromSearch } from '../../notifications/noticeLanding'
 
 type Tab = 'places' | 'profile' | 'appearance' | 'notifications' | 'food' | 'calendar' | 'subscriptions' | 'apis'
 
@@ -27,7 +29,9 @@ const TABS: { id: Tab; label: string }[] = [
 /** /settings — Places · Profile · Appearance · Notifications · Food · Calendar · Subscriptions · Integrations and APIs, the tab kept in ?tab=.
  *  The old `?tab=integrations` (the Subscriptions tab's earlier id) still opens Subscriptions. A repeating iPhone event's
  *  old address (`?tab=subscriptions&series=<uuid>`, in pushes and notices sent before the iPhone calendars moved to
- *  Calendar on 11.12.2026) opens Calendar, where its sheet is. */
+ *  Calendar on 11.12.2026) opens Calendar, where its sheet is; so does an older push of the import's other notices
+ *  (`tab=subscriptions&notice=<id>` of a calendar's repeating events, held deletes or changes — no `series=`): the
+ *  notice's kind is read by its id and only those three kinds move (review, 14.12.2026). */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const movedSeries = params.get('tab') === 'subscriptions' && params.has('series')
@@ -39,6 +43,18 @@ export function SettingsPage() {
   useEffect(() => {
     if (movedSeries && !noticeIn) setParams(p => { const n = new URLSearchParams(p); n.set('tab', 'calendar'); return n }, { replace: true })
   }, [movedSeries, noticeIn, setParams])
+  // An older import notice's push on Subscriptions: its id is kept as it lands (the shell takes notice= out at once),
+  // its kind read, and the tab moves to Calendar once — never again for that id (the owner may open Subscriptions).
+  const landingId = params.get('tab') === 'subscriptions' ? noticeIdFromSearch(params) : null
+  const [landed, setLanded] = useState(landingId)
+  if (landingId && landingId !== landed) setLanded(landingId)
+  const landedKind = useNoticeKind(landed).data
+  const moved = useRef<string | null>(null)
+  useEffect(() => {
+    if (!landed || moved.current === landed || noticeIn || movedNoticeTab(params.get('tab'), landedKind) !== 'calendar') return
+    moved.current = landed
+    setParams(p => { const n = new URLSearchParams(p); n.set('tab', 'calendar'); return n }, { replace: true })
+  }, [landed, landedKind, noticeIn, params, setParams])
 
   function selectTab(next: Tab) {
     // Keep other params (a Strava OAuth return lands on ?tab=subscriptions&code=…).

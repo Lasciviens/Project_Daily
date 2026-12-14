@@ -159,7 +159,7 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
     /groupNoticesByDay\(lines,/.test(list), /<MoreNotices /.test(list), !/<select\b|ListboxOptions|ComboboxOptions/.test(list)], [true, true, true, true, true, true, true, true])
 const swipeSrc = read('src/shared/hooks/useSwipeAction.ts')
 check('every row: swipe to archive (touch, useSwipeAction — Reduce Motion respected there) and the same action as a button',
-  [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className="shrink-0" onClick=\{toggle\}\n\s+label=\{doses \? `Archive all /.test(list) && /: unread \? 'Archive: move it to the archive/.test(list),
+  [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className=\{cx\('shrink-0', inGroup && '\[@media\(pointer:coarse\)\]:hidden'\)\} onClick=\{toggle\}\n\s+label=\{doses \? `Archive all /.test(list) && /: unread \? 'Archive: move it to the archive/.test(list),
     /const motion = useMotion\(\)/.test(swipeSrc), /e\.pointerType === 'mouse'\) return/.test(swipeSrc)], [true, true, true, true, true])
 const cancelFn = (swipeSrc.match(/const cancel = useCallback\(\(\) => \{[\s\S]*?\n {2}\}, \[\]\)/) || [''])[0]
 check('a cancelled touch springs back and never acts (09.12.2026: pointercancel used to commit): onPointerCancel is its own handler, which only resets',
@@ -184,10 +184,10 @@ check('Now: several notices are one push per run (212\'s behaviour, unchanged); 
     pushSend.indexOf("await recordDelivery(userId, 'weekly_digest'") > pushSend.indexOf('res = await sendToAll(userId, msg)')], [true, true, true, true])
 const morningFn = (pushSend.match(/async function sendMorning\([\s\S]*?\n\}\n/) || [''])[0]
 check('the morning push is itself a notice, recorded with its title and lines before it goes (morning_summary); a day\'s record already there means no second push (09.12.2026)',
-  [morningFn.indexOf("await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp) === 'already'") > 0,
+  [morningFn.indexOf("const record = await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp)") > 0,
     morningFn.indexOf("await recordDelivery(userId, 'morning_summary'") < morningFn.indexOf('await sendTo(devices,'),
-    /=== 'already'\) \{\n\s+await unclaimNotices\(userId, notices, stamp\)\n\s+return \{ sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' \}/.test(morningFn),
-    /return data \? 'new' : 'already'/.test(pushSend)], [true, true, true, true])
+    /if \(record === 'already'\) \{\n\s+await unclaimNotices\(userId, notices, stamp\)\n\s+return \{ sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' \}/.test(morningFn),
+    /return data \? \{ id: String\(data\) \} : 'already'/.test(pushSend)], [true, true, true, true])
 check('no blank morning push: with no line to say, no push and no record — the Now notices still go',
   /if \(morning\.lines\.length === 0\) return \{ sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'empty' \}/.test(morningFn)
     && morningFn.indexOf('if (morning.lines.length === 0)') < morningFn.indexOf("await recordDelivery(userId, 'morning_summary'")
@@ -199,7 +199,7 @@ check('the morning push is English and its lines are the owner\'s choice (217: n
 check('every text a browser wrote passes noticePlain before the lock screen: task, training and supplement titles, a dose\'s title and label (guardian G2)',
   [/noticePlain\(String\(t\.title \?\? ''\), 40\)/.test(pushSend), /noticePlain\(next\.title, 60\)/.test(pushSend), /noticePlain\(String\(d\.title \?\? ''\), 40\)/.test(pushSend),
     /title: noticePlain\(d\.title, 40\) \?\? 'A supplement', dose_label: noticePlain\(d\.dose_label, 30\) \?\? ''/.test(pushSend),
-    pushSend.indexOf('noticePlain(d.title, 40)') < pushSend.indexOf('const msg = supplementReminder(doses)')], [true, true, true, true, true])
+    pushSend.indexOf('noticePlain(d.title, 40)') < pushSend.indexOf('const msg = supplementReminder(doses, ')], [true, true, true, true, true])
 const N2 = '55555555-5555-4555-8555-555555555555'
 check('only a single notice\'s push carries its id (notice=<uuid>); a combined push and the digest carry none (09.12.2026: tapping one read notices never seen)',
   [K.noticePush([f('sign_in_failed', { service: 'trakt', id: REPORT })], 'now', today).url, K.noticePush([f('sign_in_failed', { service: 'trakt', id: REPORT }), f('claude_key_rejected', { id: N2 })], 'now', today).url,
@@ -430,6 +430,20 @@ check('the Claude key\'s dates sit on the Anthropic card (connections live in on
 console.log('the notification center fix (owner, 09.12.2026: "It does not work properly. … it sendes duplicate notification. … Some how they disappears.")')
 const L2 = require('../src/features/notifications/noticeLanding.ts')
 const landing = read('src/features/notifications/hooks/useNoticeLanding.ts')
+// Review, 14.12.2026: an older lock-screen push of the import's notices carries tab=subscriptions without series=.
+check('7. an older import notice landing on Subscriptions moves to Calendar — only the three import kinds, only from Subscriptions',
+  [L2.movedNoticeTab('subscriptions', 'icloud_held'), L2.movedNoticeTab('subscriptions', 'icloud_import_changed'), L2.movedNoticeTab('subscriptions', 'icloud_series_new'),
+    L2.movedNoticeTab('subscriptions', 'sign_in_failed'), L2.movedNoticeTab('subscriptions', 'claude_key_rejected'), L2.movedNoticeTab('subscriptions', null),
+    L2.movedNoticeTab('calendar', 'icloud_held'), L2.movedNoticeTab('places', 'icloud_held')],
+  ['calendar', 'calendar', 'calendar', null, null, null, null, null])
+{
+  const settings = read('src/features/settings/pages/SettingsPage.tsx')
+  const hooks = read('src/features/notifications/hooks/useNotifications.ts')
+  check('7. …Settings keeps the landing\'s id (the shell takes notice= out at once), reads its kind by id, and moves once per id, after the shell is done',
+    [/const landingId = params\.get\('tab'\) === 'subscriptions' \? noticeIdFromSearch\(params\) : null/.test(settings), /useNoticeKind\(landed\)\.data/.test(settings),
+      /if \(!landed \|\| moved\.current === landed \|\| noticeIn \|\| movedNoticeTab\(params\.get\('tab'\), landedKind\) !== 'calendar'\) return\n\s+moved\.current = landed/.test(settings),
+      /queryFn: async \(\) => \(await fetchNotices\(\{ limit: 1, tab: 'any', ids: \[id \?\? ''\] \}\)\)\[0\]\?\.kind \?\? null/.test(hooks)], [true, true, true, true])
+}
 check('1. only a single notice\'s push reads that notice: one uuid, else none; an older push\'s notices= list reads nothing',
   [L2.noticeIdFromSearch(new URLSearchParams(`notice=${REPORT.toUpperCase()}`)), L2.noticeIdFromSearch(new URLSearchParams(`notices=${REPORT},${N2}`)),
     L2.noticeIdFromSearch(new URLSearchParams(`notice=${REPORT}&notice=${N2}`)), L2.noticeIdFromSearch(new URLSearchParams('notice=x;evil')), typeof L2.noticeIdsFromSearch],
@@ -476,6 +490,8 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
       /if \(last\.current !== undefined && last\.current !== count\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)/.test(hooks),
       /useFeedFollowsUnread\(answer\)/.test(read('src/features/notifications/components/NotificationBell.tsx')), /feedRows\(feed\.data\?\.pages\)/.test(list)],
     [true, true, true, true, true])
+  check('2. …and the lists refresh when the app comes back to the front (TanStack\'s focusManager; review, 14.12.2026)',
+    /useEffect\(\(\) => focusManager\.subscribe\(focused => \{\n\s+if \(focused\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)\n\s+\}\), \[qc\]\)/.test(hooks), true)
 
   // The missed doses collapse into one row (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse.").
   const CO = require('../src/features/notifications/noticeCollapse.ts')
@@ -495,7 +511,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
       /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
-      /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} \/>\)\}/.test(list),
+      /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} inGroup=\{!readOnly\} \/>\)\}/.test(list),
       /\{doses\.total > doses\.rows\.length && \(/.test(list) && /<span className="px-1\.5 text-meta text-fg-muted">\+\{doses\.total - doses\.rows\.length\} more<\/span>/.test(list) && !/doses\.onMore/.test(list),
       /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],
     [true, true, 2, true, true, true, true, true, 'supplement_due'])
@@ -557,6 +573,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   await pushTapRuns()
 
   await pushSendRuns()
+  await removedDeviceRuns()
   console.log(`\n${ok} passed, ${bad} failed`)
   process.exit(bad ? 1 : 0)
 })().catch(e => { console.log(`  ✗ threw — ${e?.stack ?? e}`); process.exit(1) })
@@ -681,6 +698,22 @@ async function pushSendRuns() {
     [r.sent.filter(p => p.title === '🌅 Good morning').length, back?.[1].p_ids, back?.[1].p_stamp === r.rpcs.find(x => x[0] === 'notifications_claim' && x[1].p_channel === 'push_morning')?.[1].p_now,
       r.rpcs.some(x => x[0] === 'notifications_claim' && x[1].p_channel === 'push_now'), r.body.morning],
     [0, [M1], true, true, 'already sent today'])
+  // Review, 14.12.2026: devices exist but every one refused the morning push — the day's record is taken back (it was
+  // the day's guard: kept, the morning was lost), and its Morning notices go back.
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, send: 'fail', digestOnRecord: true })
+  const undo = r.rpcs.find(x => x[0] === 'notify_delivery_undo')
+  check('1. devices > 0, all refused: the morning record is taken back (that id, this account, the run\'s stamp) after the send, and its Morning notices go back',
+    [undo?.[1].p_notice, undo?.[1].p_user, undo?.[1].p_now === r.rpcs.find(x => x[0] === 'notify_delivery')?.[1].p_now,
+      r.idx(x => x[0] === 'send') < r.idx(x => x[0] === 'notify_delivery_undo'), r.rpcs.filter(x => x[0] === 'notifications_unclaim').some(x => JSON.stringify(x[1].p_ids) === JSON.stringify([M1])), r.body.morning],
+    ['77777777-7777-4777-8777-777777777777', OWNER, true, true, true, undefined])
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, send: 'gone', digestOnRecord: true })
+  check('1. …the same when the only device is gone (410): no device took it', r.rpcs.some(x => x[0] === 'notify_delivery_undo'), true)
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, digestOnRecord: true })
+  check('1. …a device took it: the record stays (no undo), nothing goes back', [r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.some(x => x[0] === 'notifications_unclaim' && x[1].p_ids.includes(M1))], [false, false])
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, live: { data: [], error: null }, digestOnRecord: true })
+  check('1. …no device at all: the record stays (the bell has it), nothing goes back', [r.rpcs.some(x => x[0] === 'notify_delivery'), r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.some(x => x[0] === 'notifications_unclaim')], [true, false, false])
+  r = await run({ at: WED, body: morning, delivery: { data: null, error: { code: 'XX000' } }, send: 'fail', digestOnRecord: true })
+  check('1. …a record that failed (no id) is not undone; the push was still tried', [r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.filter(x => x[0] === 'send').length > 0], [false, true])
   r = await run({ at: WED, body: morning, delivery: { data: null, error: { code: 'XX000' } }, digestOnRecord: true })
   check('6. …a record that fails (an error, not null) still lets the morning push go (best effort)', r.sent.filter(p => p.title === '🌅 Good morning').length, 1)
 
@@ -721,6 +754,7 @@ async function pushSendRuns() {
   r = await run({ at: MON, body: weekly, claims: { push_weekly: [notice(W1, 'follow_new_title', { subject: 'Heat' })] }, send: 'fail' })
   check('9. a digest no device took is not counted as the week\'s: no record, its notices claimed again',
     [r.rpcs.some(x => x[0] === 'notify_delivery'), r.rpcs.find(x => x[0] === 'notifications_unclaim')?.[1].p_ids, r.rpcs.find(x => x[0] === 'send')?.[1].tag], [false, [W1], 'digest:2026-12-07'])
+  check('1. the digest, devices > 0, all refused: never recorded, so nothing to take back', r.rpcs.some(x => x[0] === 'notify_delivery_undo'), false)
   r = await run({ at: MON, body: weekly, claims: { push_weekly: [notice(W1, 'follow_new_title', { subject: 'Heat' })] } })
   check('9. …a digest that went is recorded after it went, with its words and what it carried',
     [r.idx(x => x[0] === 'send') < r.idx(x => x[0] === 'notify_delivery'), r.rpcs.find(x => x[0] === 'notify_delivery')?.[1].p_kind, r.rpcs.find(x => x[0] === 'notify_delivery')?.[1].p_notices, r.rpcs.some(x => x[0] === 'notifications_unclaim')],
@@ -745,4 +779,48 @@ async function pushSendRuns() {
     [await runsOn(MON), await runsOn('2026-06-08T07:00:00Z'), await runsOn(WED), await runsOn('2026-12-10T07:00:00Z'), await runsOn('2026-12-13T07:00:00Z')],
     ['none', 'none', 'none', 'none', 'none'])
   check('9. …in summer time too, on Tuesday, back to Monday 08:00 Oslo (06:00 UTC)', await runsOn('2026-06-09T06:00:00Z'), '2026-06-08T06:00:00.000Z')
+}
+
+// src/security/accountState.ts's refreshThisDevicePush, run in node with its imports stood in: a device removed from
+// Settings' list is told so at its next start (review, 14.12.2026: a forget that failed skipped the toast and the
+// devices' refresh, so every switch still read on).
+async function removedDeviceRuns() {
+  console.log('a removed device, at its next start (src/security/accountState.ts)')
+  const src = read('src/security/accountState.ts').replace(/^import [\s\S]*?from '[^']+'\n/gm, '').replace(/^export /gm, '')
+  const code = require('sucrase').transform(src, { transforms: ['typescript'] }).code
+  const start = async (o) => {
+    const did = []
+    const api = {
+      toast: { info: (t) => did.push(['toast', t]) }, useCalendarStore: {}, forgetCalendarPrefs: () => {}, forgetLayouts: () => {}, forgetKeptAnswers: async () => {},
+      fetchThisDeviceKind: async () => o.kind ?? 'mobile',
+      readThisSubscription: async () => ({ endpoint: 'https://web.push.apple.com/x', unsubscribe: async () => { did.push(['unsubscribe']); return o.letGo ?? true } }),
+      savePushSubscription: async () => o.saved ?? 'removed',
+      forgetPushSubscription: async () => { did.push(['forget']); if (o.forgetFails) throw new Error('offline') },
+    }
+    const g = { navigator: { serviceWorker: {} }, window: { PushManager: function () {} } }
+    const fn = new Function(...Object.keys(api), 'navigator', 'window', `${code}\nreturn refreshThisDevicePush`)(...Object.values(api), g.navigator, g.window)
+    return { changed: await fn(), did }
+  }
+  let r = await start({ forgetFails: true })
+  check('5. the browser let go but the forget failed: still told ("Removed on another device …") and the devices refresh (answers true)',
+    [r.changed, r.did.map(x => x[0]), r.did.find(x => x[0] === 'toast')?.[1]], [true, ['unsubscribe', 'forget', 'toast'], 'Removed on another device — notifications are off here.'])
+  r = await start({})
+  check('5. …the forget went: the same', [r.changed, r.did.map(x => x[0])], [true, ['unsubscribe', 'forget', 'toast']])
+  r = await start({ letGo: false })
+  check('5. …the browser did not let go: no toast yet (the server keeps saying "removed" until it does)', [r.changed, r.did.map(x => x[0])], [true, ['unsubscribe']])
+  r = await start({ kind: 'desktop', forgetFails: true })
+  check('5. …a computer that removed itself says so in its own words', r.did.find(x => x[0] === 'toast')?.[1], 'Removed from the devices list — no pushes here.')
+  const menu = read('src/shared/components/SettingsMenu.tsx'), settingsTab = read('src/features/notifications/components/NotificationSettings.tsx')
+  check('the push switch is one shared component: Settings → Notifications renders its switch mode ("This device" with a Switch), the avatar menu and the More sheet its menu line; a computer keeps "Pushes go to mobile devices only"',
+    [/<NotificationsControl mode="switch" \/>/.test(settingsTab), /<NotificationsControl \/>/.test(menu), /<NotificationsControl className=\{cx\(ROW, ROW_IDLE\)\} \/>/.test(read('src/app/shell/MoreSheet.tsx')),
+      /if \(push\.mobile === false\) \{\n\s+return <p className=\{cx\(pad, 'text-meta text-fg-muted'\)\}>Pushes go to mobile devices only<\/p>/.test(menu),
+      menu.indexOf('if (push.mobile === false)') < menu.indexOf("if (mode === 'switch')"), /<p className="text-body font-medium text-fg">This device<\/p>/.test(menu),
+      /<Switch on=\{push\.enabled\} disabled=\{push\.busy\} label="Notifications on this device"/.test(menu)],
+    [true, true, true, true, true, true, true])
+  const listSrc = read('src/features/notifications/components/NotificationList.tsx')
+  check('the opened dose group: the chevron before the time (one time column); an inner dose shows no archive icon on a touch screen (it swipes), keeps it for a mouse',
+    [listSrc.indexOf('{doses && (open ? <ChevronUp') < listSrc.indexOf("{!shop && <span className=\"shrink-0 pt-px text-meta tabular-nums"),
+      /className=\{cx\('shrink-0', inGroup && '\[@media\(pointer:coarse\)\]:hidden'\)\}/.test(listSrc), /inGroup=\{!readOnly\}/.test(listSrc)], [true, true, true])
+  const boot = read('src/app/shell/useAppBootstrap.ts')
+  check('5. the app\'s start refreshes the push devices when it answers true', /refreshThisDevicePush\(\)\.then\(changed => \{ if \(changed\) void qc\.invalidateQueries\(\{ queryKey: qk\.pushDevices\.all \}\) \}\)/.test(boot), true)
 }
