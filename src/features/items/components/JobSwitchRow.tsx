@@ -16,7 +16,7 @@ export function JobSwitchRow({ planId, category, mark }: { planId: string; categ
   if (!plan || plan.category !== 'work' || category !== 'work') return null
   const on = setJob.isPending ? setJob.variables.on : plan.is_job === true
   return (
-    <ToggleRow label="My job" mark={mark} on={on} disabled={setJob.isPending}
+    <ToggleRow label="My job" tip="My job — ticking a day asks Home, Office or On leave" mark={mark} on={on} disabled={setJob.isPending}
       onChange={v => setJob.mutate({ planId, on: v, title: plan.title })} />
   )
 }

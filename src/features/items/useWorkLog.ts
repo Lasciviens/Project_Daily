@@ -34,6 +34,7 @@ export function useWorkTrip() {
 export function useRepeatDayDetails() {
   return useMutationWithFeedback<{ taskId: string | null }, { scheduleBlockId: string; date: string; details: ItemDetails | null }>({
     action: 'repeat_day_details',
+    logPayload: false, // a day's details may hold the On leave reason (the owner's words)
     mutationFn: saveRepeatDayDetails,
     silent: 'the item screen\'s save line',
     invalidates: ['taskGraph', qk.items.all],
@@ -55,12 +56,14 @@ export function useSetWorkDayLog() {
   const qc = useQueryClient()
   const undo = useMutationWithFeedback<{ taskId: string | null }, { scheduleBlockId: string; date: string; details: ItemDetails | null }>({
     action: 'work_day_log_undo',
+    logPayload: false, // a day's details may hold the On leave reason (the owner's words)
     mutationFn: saveRepeatDayDetails,
     successMessage: (_r, v) => `Work day ${formatDate(v.date)}: log put back`,
     invalidates: ['taskGraph', qk.items.all],
   })
   return useMutationWithFeedback<{ before: ItemDetails | null }, { scheduleBlockId: string; date: string; log: WorkLog }>({
     action: 'work_day_log',
+    logPayload: false, // a day's details may hold the On leave reason (the owner's words)
     mutationFn: async ({ scheduleBlockId, date, log }) => {
       const task = await qc.fetchQuery(repeatDayTaskQuery(scheduleBlockId, date))
       const before = cleanDetails(task?.details, 'work')

@@ -20,6 +20,7 @@ const mig211 = mig('211_linked_plans.sql')
 const mig215 = mig('215_item_details.sql')
 const mig222 = mig('222_work_log.sql')
 const mig225 = mig('225_job_day.sql')
+const mig227 = mig('227_job_day_answer.sql')
 const fail = msg => { console.error(`verify-db-job-day: ${msg}`); process.exit(1) }
 const norm = s => s.replace(/\s+/g, ' ').trim()
 
@@ -67,11 +68,31 @@ const norm = s => s.replace(/\s+/g, ' ').trim()
   if (problems.length) fail(`migration 225 has ${problems.join('; ')}`)
 }
 
+// 227: one transaction, invoker rights, search_path '', a revoke and (but the trigger's) a grant for each function.
+{
+  const sql = readFileSync(mig227, 'utf8').replace(/--.*$/gm, '')
+  const problems = []
+  if (/^\s*(begin|commit|rollback|savepoint)\s*;/im.test(sql)) problems.push('a top-level BEGIN/COMMIT')
+  if (/security definer/i.test(sql)) problems.push('a SECURITY DEFINER function')
+  if (/create table|alter table|drop (table|column|function)|\bnet\.http_|vault\./i.test(sql)) problems.push('a table change, a drop or an outside call')
+  for (const f of sql.matchAll(/create or replace function (public\.\w+)\(([^)]*)\)/g)) {
+    const args = f[2].split(',').map(x => x.trim().split(/\s+/)[1]).filter(Boolean).join(', ')
+    if (!sql.includes(`revoke all on function ${f[1]}(${args})`)) problems.push(`no revoke for ${f[1]}(${args})`)
+    if (f[1] !== 'public.task_leave_clears' && !sql.includes(`grant execute on function ${f[1]}(${args})`)) problems.push(`no grant for ${f[1]}(${args})`)
+    if (!/set search_path = ''/.test(sql.slice(f.index, sql.indexOf('$$;', f.index)))) problems.push(`${f[1]} without search_path ''`)
+  }
+  if (problems.length) fail(`migration 227 has ${problems.join('; ')}`)
+}
+
 const url = process.env.VERIFY_DB_URL || process.env.DEPLOY_TEST_DB_URL
 if (!url) {
   console.log('verify-db-job-day: static checks passed; database scenarios skipped (no VERIFY_DB_URL / DEPLOY_TEST_DB_URL)')
   process.exit(0)
 }
+
+// 129's real stamp and trigger (the base has a stand-in that only fires on a status change), as verify-db-done-on adds it.
+const stamp129Of = () => `drop trigger if exists trg_tasks_closed_at on public.tasks;
+${section('129_tasks_closed_at.sql', /CREATE OR REPLACE FUNCTION public\.stamp_task_closed_at\(\)[\s\S]*?FOR EACH ROW EXECUTE FUNCTION public\.stamp_task_closed_at\(\);/, '129\'s stamp')}`
 
 const withDb = (u, name) => { const x = new URL(u); x.pathname = `/${name}`; return x.toString() }
 const psql = (u, args) => execFileSync('psql', [u, '-v', 'ON_ERROR_STOP=1', '-q', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -102,6 +123,7 @@ let code = 0
 const name = `jd_${process.pid}_${Date.now() % 100000}`
 let passed = 0
 let passed222 = 0
+let passed227 = 0
 psql(url, ['-c', `create database ${name}`])
 try {
   const a = withDb(url, name)
@@ -139,6 +161,14 @@ try {
   step('225 first run', () => psql(a, ['-f', mig225]))
   step('225 second run', () => psql(a, ['-f', mig225]))
   step('225 scenarios', () => { passed = scenarios('scripts/db-tests/job-day/scenarios.sql') })
+  // 227 on the live day rules: 129's real close stamp and 219's app_repeat_day (a past day's skip makes no slot).
+  step('129 stamp', () => psql(a, ['-c', stamp129Of()]))
+  step('219', () => psql(a, ['-f', mig('219_done_on_and_missed_skip.sql')]))
+  // A day reopened before 227 with its On leave left on it (the bug): 227's cleanup takes it off.
+  step('stale leave', () => psql(a, ['-c', "update public.tasks set details = '{\"where\":\"leave\",\"why\":\"Old\",\"in\":\"08:01\"}' where schedule_block_id = 'a2220000-0000-4000-8000-0000000000b1' and occurrence_date = (now() at time zone 'Europe/Oslo')::date - 7 and not (status = 'cancelled' and closed_reason is distinct from 'missed')"]))
+  step('227 first run', () => psql(a, ['-f', mig227]))
+  step('227 second run', () => psql(a, ['-f', mig227]))
+  step('227 scenarios', () => { passed227 = scenarios('scripts/db-tests/job-day/answer.sql') })
 } catch (e) {
   code = 1
   if (e.stderr) console.error(e.stderr.toString())
@@ -146,5 +176,5 @@ try {
   if (!process.env.KEEP_DB) try { psql(url, ['-c', `drop database if exists ${name}`]) } catch { /* best effort */ }
 }
 if (code) process.exit(code)
-if (passed222 < 40 || passed < 35) { console.error(`verify-db-job-day: only ${passed222} + ${passed} scenarios reported ok`); process.exit(1) }
-console.log(`verify-db-job-day: static checks passed; on the live item chain with 210, 211, 215 and 222, 222's ${passed222} scenarios held with no job, 225 ran twice and ${passed} scenarios passed`)
+if (passed222 < 40 || passed < 35 || passed227 < 20) { console.error(`verify-db-job-day: only ${passed222} + ${passed} + ${passed227} scenarios reported ok`); process.exit(1) }
+console.log(`verify-db-job-day: static checks passed; on the live item chain with 210, 211, 215 and 222, 222's ${passed222} scenarios held with no job, 225 ran twice and ${passed} scenarios passed; with 129's stamp and 219, 227 ran twice and ${passed227} scenarios passed`)

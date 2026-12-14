@@ -9,7 +9,7 @@
 import { litres, mealsBySlot } from '../daily/foodGlance'
 import { eatenTotals, splitTitleQty, type MacroAmounts } from '../recipes/foodIngredients'
 import { MEAL_USUAL_TIME, eatenTimeLabel } from '../recipes/components/foodLogUtils'
-import { EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, moneyByDay, moneyText } from '../daily/monthLines'
+import { CARDIO_EMOJI, EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, moneyByDay, moneyText } from '../daily/monthLines'
 import { moneyAmountWords, moneyName, type HappenedMoney } from '../daily/monthHappened'
 import { occursOn, type RepeatRule } from '../daily/recurrence'
 import { extractSleepSessions, formatSleepHours, manualNightKeys, sleepNightKey } from '../health/healthAggregate'
@@ -40,7 +40,7 @@ export const DIARY_MARK: Record<DiaryKind, { emoji: string; label: string }> = {
   sleep:      { emoji: '😴', label: 'Slept' },
   health:     { emoji: '❤️', label: 'Health' },
   weight:     { emoji: '⚖️', label: 'Weighed' },
-  workout:    { emoji: '🏃', label: 'Workout' },
+  workout:    { emoji: CARDIO_EMOJI, label: 'Workout' },
   supplement: { emoji: '💊', label: 'Supplements' },
   work:       { emoji: '💼', label: 'Work' },
   money:      { emoji: MONTH_KIND.money.emoji, label: 'Spent' },
@@ -120,6 +120,8 @@ export interface DiaryInput {
   health?: { steps: number | null; activeKcal: number | null; restingHr: number | null; hrv: number | null } | null
   /** The newest merged weight on or before `day` (useLatestBodyweight): a row only on the day it was weighed. */
   weight?: { kg: number; date: string; sourceLabel: string } | null
+  /** The day's Strava activities to list (monthHappened.shownActivities — the Month's picked day's own rule). */
+  activities?: readonly { id: string; title: string; start_date: string | null; minutes: number | null }[]
   /** Apple Health workouts that started that day; a Training session's Apple row is left out (the health rule). */
   healthWorkouts?: readonly {
     id: string; name: string; start_time: string | null; end_time: string | null; duration_seconds: number | null; kcal: number | null
@@ -184,6 +186,8 @@ const count = (n: number) => round(n).toLocaleString('en-GB')
 const NB = '\u00a0'
 /** A day-long thing (health, money) sorts after every moment of the day. */
 const LAST = 24 * 60
+/** The whole-day rows (doses, health, weight, money) group at the very end, after any row with no time. */
+const WHOLE_DAY = LAST + 1
 
 /** The night filed under `day` — the night you woke up from, never an older one (nightEndingOn) — with its bed and
  *  wake times from the Watch's merged sessions (the Health page's nightBounds over the points of that night). */
@@ -285,13 +289,17 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
   // Supplements: one row for the day's doses (supplementDoses' states) — taken and skipped; missed on a past day only
   // (dosesOn says so); a dose still to come today is the reminders' job, not the diary's.
   if (input.doses) {
-    const doses = input.doses.filter(d => d.status === 'taken' || d.status === 'skipped' || d.status === 'missed')
+    // One word for a dose not marked (review, 14.12.2026): "missed" on a day that passed, "not taken yet" today (a due
+    // one; one still to come isn't counted).
+    const doses = input.doses.filter(d => d.status === 'taken' || d.status === 'skipped' || d.status === 'missed' || d.status === 'due')
     if (doses.length) {
       const n = (s: string) => doses.filter(d => d.status === s).length
       const names = [...new Set(doses.map(d => d.title))]
       // The counts go in the title (two lines), not the detail: beside a long detail the names would be cut to nothing.
-      const counts = (['taken', 'skipped', 'missed'] as const).filter(w => n(w)).map(w => `${n(w)}${NB}${w}`)
-      push({ key: 'supplements', kind: 'supplement', when: '', title: [names.join(', '), ...counts].join(' · '), detail: null, lines: 2 }, usualMinutes('supplement'))
+      const word: Record<'taken' | 'skipped' | 'missed' | 'due', string> = { taken: 'taken', skipped: 'skipped', missed: 'missed', due: `not${NB}taken${NB}yet` }
+      const counts = (['taken', 'skipped', 'missed', 'due'] as const).filter(w => n(w)).map(w => `${n(w)}${NB}${word[w]}`)
+      // A whole-day row: with the other whole-day rows at the end, never between timed rows (review, 14.12.2026).
+      push({ key: 'supplements', kind: 'supplement', when: '', title: [names.join(', '), ...counts].join(' · '), detail: null, lines: 2 }, WHOLE_DAY)
     }
   }
 
@@ -304,16 +312,30 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
   }
 
   // Apple Health's own workouts (a walk, a ride): a Training session's Apple row is the session's (Trained above).
+  // 🏃 for cardio, 🏋️ for strength (one rule with the Month: CARDIO_EMOJI).
+  const watchStarts: number[] = []
   for (const w of input.healthWorkouts ?? []) {
     if (isTrainingSessionRow(w, isStrengthWorkout)) continue
     const t = w.start_time ? local(w.start_time) : null
     if (!t || t.day !== input.day) continue
+    if (w.start_time) watchStarts.push(Date.parse(w.start_time))
     const minutes = w.duration_seconds ? Math.round(w.duration_seconds / 60) : null
     push({
-      key: `workout:${w.id}`, kind: 'workout', when: t.hhmm, title: w.name || 'Workout',
+      key: `workout:${w.id}`, kind: isStrengthWorkout(w.name) ? 'training' : 'workout', when: t.hhmm, title: w.name || 'Workout',
       detail: [minutes ? `${minutes} min` : '', w.kcal != null ? `${round(w.kcal)} kcal` : ''].filter(Boolean).join(' · ') || null,
       open: { kind: 'health-workout', id: w.id },
     }, t.minutes)
+  }
+
+  // Strava activities, as the Month's picked day lists them (monthHappened.shownActivities: one a plan stands for is
+  // the plan's). One the Watch recorded too (a Watch workout starting within 5 minutes of it) is that row already —
+  // each thing once.
+  for (const a of input.activities ?? []) {
+    const t = a.start_date ? local(a.start_date) : null
+    if (!t || t.day !== input.day) continue
+    const at = Date.parse(a.start_date!)
+    if (watchStarts.some(s => Math.abs(s - at) <= 5 * 60_000)) continue
+    push({ key: `activity:${a.id}`, kind: 'workout', when: t.hhmm, title: a.title || 'Activity', detail: a.minutes ? `${a.minutes} min` : null }, t.minutes)
   }
 
   const watchedTitles: string[] = []
@@ -374,6 +396,9 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
       continue
     }
     if (p.task_id) slotted.add(p.task_id)
+    // The job's day with a slot of its own (On leave today — 142's split — or a This day time change) is the Work
+    // row already: never a second row.
+    if (p.task_id && workTasks.has(p.task_id)) continue
     // A training slot whose session synced shows as its workout (Trained), once.
     if (p.task_workout_id && shownWorkouts.has(p.task_workout_id)) continue
     // A later day of a span runs from midnight; an all-day one has no time.
@@ -418,37 +443,38 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     ].filter(Boolean)
     if (parts.length) {
       push({ key: 'health', kind: 'health', when: '', title: parts.join(' · '), lines: 2, detail: soFar ? 'so far' : null,
-        open: { kind: 'page', to: `/health?date=${input.day}&period=day` } }, LAST)
+        open: { kind: 'page', to: `/health?date=${input.day}&period=day` } }, WHOLE_DAY)
     }
   }
 
   // A weigh-in day: the one merged series' value (scale first), with where it came from.
   if (input.weight && input.weight.date === input.day) {
     push({ key: 'weight', kind: 'weight', when: '', title: `Weighed ${round(input.weight.kg, 1)} kg`, detail: input.weight.sourceLabel,
-      open: { kind: 'page', to: `/health?date=${input.day}&period=day&section=body` } }, LAST)
+      open: { kind: 'page', to: `/health?date=${input.day}&period=day&section=body` } }, WHOLE_DAY)
   }
 
   // Money: each purchase, cost and refund the Month's money line counts (Shop's moneyEvents; a sale is not spending).
   for (const e of input.money ?? []) {
     if (e.day !== input.day || e.kind === 'sold') continue
-    push({ key: `money:${e.key}`, kind: 'money', when: '', title: moneyName(e), detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id } }, LAST + 1)
+    push({ key: `money:${e.key}`, kind: 'money', when: '', title: moneyName(e), detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id } }, WHOLE_DAY + 1)
   }
 
   return rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.sort - b.sort || a.i - b.i).map(r => r.row)
 }
 
 /**
- * The line above the rows: one place per number — only what no row and no header already says: the water tracker's
- * litres and Shop's day sum (moneyByDay) — "2.10 L water · Spent 3 290 NOK". The kcal is the page header's; sleep,
- * work, steps and workouts are their own rows. Numbers as the header writes them
- * ("1,035"). The parts, each kept whole on screen (the line wraps between them, never
- * inside one); none, no line.
+ * What happened's subtitle: one place per number — only what no row and no header already says: the water tracker's
+ * litres and Shop's day sum (moneyByDay) — "💧 2.10 L · 💸 3 290 NOK". The kcal is the page header's; sleep, work,
+ * steps and workouts are their own rows; the day sum is left out when it is the day's only money row (it would say the
+ * same twice). The parts, each kept whole (wrapping between them, never inside one); none, no subtitle of numbers.
  */
 export function diarySummary(input: DiaryInput): string[] {
   const parts: string[] = []
-  if (input.waterMl) parts.push(`${litres(input.waterMl)} L water`)
-  const spent: Amount | undefined = input.money ? moneyByDay(input.money.filter(e => e.day === input.day)).get(input.day) : undefined
+  if (input.waterMl) parts.push(`💧 ${litres(input.waterMl)} L`)
+  const events = (input.money ?? []).filter(e => e.day === input.day)
+  const rows = events.filter(e => e.kind !== 'sold')
+  const spent: Amount | undefined = input.money ? moneyByDay(events).get(input.day) : undefined
   const spentText = moneyText(spent)
-  if (spentText) parts.push(`Spent ${spentText}`)
+  if (spentText && rows.length > 1) parts.push(`${DIARY_MARK.money.emoji} ${spentText}`)
   return parts
 }
