@@ -38,7 +38,7 @@ const RULES_OPEN = '// <item-fill-shared>'
 const RULES_CLOSE = '// </item-fill-shared>'
 
 // The Diary's own rules the day story (phase 3) reads its facts by: the bodyweight merge (import-free, whole), which
-// Apple Health workout is a Training session's, and its energy in kcal. Picked the same way; verify-day-story runs each
+// Apple Health workout is a Training session's, its energy in kcal, and a meal's sittings (their keys name the meals). Picked the same way; verify-day-story runs each
 // copy beside its original. (Shop's money chain is not copied: its tree is far past the ~15 declarations the plan
 // allows, so the story says nothing about money yet.)
 const DIARY = 'the diary rules'
@@ -46,6 +46,8 @@ const DIARY_PICKS = [
   ['src/features/training/workoutHealthMatch.ts', ['TimedWorkout', 'LinkedWorkout', 'isWatchOnly', 'isTrainingSessionRow']],
   ['src/features/health/workoutKinds.ts', ['isStrengthWorkout']],
   ['src/features/health/workoutRaw.ts', ['RawWorkout', 'rawQty', 'rawUnits', 'KJ_PER_KCAL', 'energyKcal']],
+  // A meal's sittings and their keys: the Diary's meal rows, Food's named meals and the night's meal names (229).
+  ['src/features/daily/mealSittings.ts', ['MEAL_GAP_MINUTES', 'NAMED_MEAL_SLOTS', 'SITTING_KEY', 'MEAL_NAME_MAX', 'SittingFood', 'MealSitting', 'sittingTime', 'sittingKey', 'mealSittings']],
 ]
 const DIARY_WHOLE = 'src/features/health/bodyweight.ts'
 const DIARY_OPEN = '// <diary-shared>'

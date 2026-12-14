@@ -6,16 +6,19 @@ import { useAiJobSettings, useAiSettings } from '../../ai/claude/hooks/useClaude
 import { useDayStory, useDayStoryCosts } from '../hooks/useDayStory'
 import { useWriteDayStory } from '../hooks/useWriteDayStory'
 import {
-  DAY_STORY_JOB, dayStoryButton, dayStoryNote, dayStorySubtitle, dayStoryView, earlierLabel, shiftDay, storyAnyway, storyCallIds, storyCostUsd, storyParagraphs, storyWritable,
-  type DayStory,
+  DAY_STORY_JOB, dayNotes, dayStoryButton, dayStoryNote, dayStorySubtitle, dayStoryView, earlierLabel, isNotes, shiftDay, storyAnyway, storyCallIds, storyCostUsd, storyParagraphs,
+  storyWritable, type DayStory,
 } from '../dayStoryRules'
 
-// The Diary's "Your day's story" (Phase 3; owner, 12.12.2026: "Every night as batch. But give it some detail."): the day
-// told in the third person by the nightly batch, from the facts code worked out and the owner's own words. It is the
-// only place the story shows; the notice `day_story_ready` opens this Diary on its day. ✨ marks it as AI-written and
-// the line under the title says what it cost. The story is the model's text: drawn whole as plain React text, never HTML
-// or a link. "Text sent" is the Developer's (Batches), not the Diary's. Opening the screen never writes: Write, Rewrite, Try again and Write anyway are buttons (one action,
-// useWriteDayStory). A rewrite keeps the earlier text under "Earlier version", so it needs no Undo.
+// The Diary's Notes (Diary v2; owner, 14.12.2026: "What I was expecting from ai made Your day’s story was actually a
+// improved way of What happened.. Not a story" — "And than just a few notes about my day; criticizing, congrating etc..
+// It has to be natural."): 2-4 short notes the nightly batch wrote from the facts code worked out. The same night names
+// the meals (Food and the Diary's meal rows) and places the owner's own words on the day's rows (the rows show them).
+// The notice `day_story_ready` opens this Diary on its day. ✨ marks it as AI-written and the line under the title says
+// what it cost. The notes are the model's text: drawn as plain React text, never HTML or a link. A story written before
+// Diary v2 is kept and shown as it was. "Text sent" is the Developer's (Batches), not the Diary's. Opening the screen
+// never writes: Write, Rewrite, Try again and Write anyway are buttons (one action, useWriteDayStory). A rewrite keeps
+// the earlier text under "Earlier version", so it needs no Undo.
 
 export function DayStoryCard({ day }: { day: string }) {
   const today = todayStr()
@@ -39,18 +42,18 @@ export function DayStoryCard({ day }: { day: string }) {
 function StoryReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Your day’s story" subtitle="Couldn’t load the story" className="mb-0"
-        action={<Button size="sm" loading={retrying} onClick={onRetry} tip="Try again — load the day’s story again">Try again</Button>} />
+      <CardHeader icon={<Sparkles />} title="Notes" subtitle="Couldn’t load the notes" className="mb-0"
+        action={<Button size="sm" loading={retrying} onClick={onRetry} tip="Try again — load the day’s notes again">Try again</Button>} />
     </Card>
   )
 }
 
 /**
- * The story's one view, for every way in (the owner's rule "Same job, one component"): the Diary's card (`mode="card"`:
- * the ✨ header with when it was written and its cost) and an opened row of Developer → AI → Learn → Batches
+ * The notes' one view, for every way in (the owner's rule "Same job, one component"): the Diary's card (`mode="card"`:
+ * the ✨ header with when they were written and their cost) and an opened row of Developer → AI → Learn → Batches
  * (`mode="row"`: no header, the row says the day, status and cost; `extra` is the row's own Text sent). The body is the
- * same: the reason of a failed or skipped story, the whole story (it is short by design: at most 360 words), Earlier
- * version, and the one button.
+ * same: the reason of a failed or skipped day, the notes (or a story written before Diary v2, whole), Earlier version,
+ * and the one button.
  */
 export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day: string; today: string; story: DayStory | null; mode?: 'card' | 'row'; extra?: ReactNode }) {
   const view = dayStoryView(day, today, story)
@@ -62,8 +65,12 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
   const [earlierOpen, setEarlierOpen] = useState(false)
 
   const costUsd = storyCostUsd(story, cost.data)
-  const paragraphs = storyParagraphs(story?.content)
-  const earlier = storyParagraphs(story?.previous_content)
+  const notes = isNotes(story)
+  const paragraphs = notes ? [] : storyParagraphs(story?.content)
+  const lines = notes ? dayNotes(story?.content) : []
+  // The text a rewrite replaced: notes (one a line) or a story written before Diary v2 (paragraphs).
+  const earlierIsNotes = typeof story?.previous_content === 'string' && !/\n\s*\n/.test(story.previous_content) && story.previous_content.includes('\n')
+  const earlier = earlierIsNotes ? dayNotes(story?.previous_content) : storyParagraphs(story?.previous_content)
   const note = dayStoryNote(view, story) ?? (mode === 'row' && view === 'queued' ? 'Waiting for Anthropic to answer. It is checked every 15 minutes.' : null)
   const button = storyWritable(day, today) ? dayStoryButton(view) : null
   // Off while all AI or the job is switched off (the function would refuse it too); while it is written there is no button.
@@ -80,6 +87,7 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
   const body = (
     <>
       {note && <p role={view === 'failed' ? 'alert' : undefined} className="text-body text-fg-muted">{note}</p>}
+      {lines.length > 0 && <NoteList lines={lines} className={cx('text-fg', note && 'mt-2')} />}
       {paragraphs.length > 0 && <StoryText paragraphs={paragraphs} className={cx('text-fg', note && 'mt-2')} />}
       {footer && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -96,7 +104,7 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
       {earlierOpen && earlier.length > 0 && story && (
         <div className={cx('mt-2 rounded-row p-3', mode === 'row' ? 'border border-line' : 'bg-surface-2')}>
           <p className="mb-1 text-meta text-fg-muted">{earlierLabel(story)}</p>
-          <StoryText paragraphs={earlier} className="text-fg-2" />
+          {earlierIsNotes ? <NoteList lines={earlier} className="text-fg-2" /> : <StoryText paragraphs={earlier} className="text-fg-2" />}
         </div>
       )}
       {extra}
@@ -105,14 +113,25 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
   if (mode === 'row') return body
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Your day’s story" subtitle={dayStorySubtitle(view, story, costUsd, day === shiftDay(today, -1))}
-        className={paragraphs.length || note || footer ? undefined : 'mb-0'} action={inHeader ? action : undefined} />
+      <CardHeader icon={<Sparkles />} title="Notes" subtitle={dayStorySubtitle(view, story, costUsd, day === shiftDay(today, -1))}
+        className={paragraphs.length || lines.length || note || footer ? undefined : 'mb-0'} action={inHeader ? action : undefined} />
       {body}
     </Card>
   )
 }
 
-/** The model's words as plain React text (never HTML or a link): the whole story, paragraphs a small gap apart, not a line. */
+/** The notes as plain React text (never HTML or a link): one short line each, a small mark before it. */
+function NoteList({ lines, className }: { lines: readonly string[]; className?: string }) {
+  return (
+    <ul className={cx('flex flex-col gap-1 text-body leading-snug', className)}>
+      {lines.map((l, i) => (
+        <li key={i} className="flex gap-2 break-words"><span aria-hidden className="mt-[0.55em] h-1 w-1 shrink-0 rounded-full bg-fg-faint" />{l}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** A story written before Diary v2, as plain React text (never HTML or a link): paragraphs a small gap apart. */
 function StoryText({ paragraphs, className }: { paragraphs: readonly string[]; className?: string }) {
   return (
     <div className={cx('flex flex-col gap-1.5 text-body leading-relaxed', className)}>

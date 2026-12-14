@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Brain, Check, ChevronRight, CircleCheck, Copy, Plus, X } from 'lucide-react'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
@@ -32,6 +32,9 @@ import { DishItemMenu, DishMenu } from './DishActions'
 import { GUESS_MARK, isGuessLine } from '../quickGuess'
 import { SupplementDosesCard } from '../../supplements/components/SupplementDosesCard'
 import { SLOT_OPTIONS, eatenTimeLabel } from './foodLogUtils'
+import { MealNameLine } from './MealNameLine'
+import { useMealNames } from '../hooks/useMealNames'
+import { slotSittings } from '../mealNames'
 
 // The wide meal-row grid: name · amount · kcal · protein · carbs · fat · fiber · ✓ · ✕.
 // Shared by the rows, their column-heading row and the meal's header totals,
@@ -109,6 +112,8 @@ export function FoodTodayTab({ date }: { date: string }) {
   const { data: recent = [] } = useRecentFoods()
   const addEntries = useAddFoodLogEntries()
   const eatPlan = useEatPlannedEntry()
+  // The meals' names (229: the night's AI, or the owner's own): a named meal lists its foods under its name.
+  const mealNames = useMealNames(date, date)
   const [coachOpen, setCoachOpen] = useState(false)   // phone-only collapse
   // "As meal" groups expanded to their individual items (collapsed by default).
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
@@ -321,8 +326,12 @@ export function FoodTodayTab({ date }: { date: string }) {
     )
   }
 
-  // The wide layout's column headings, then the slot's dishes and single rows.
+  // The wide layout's column headings, then the slot's dishes and single rows. A meal with a name (229; owner,
+  // 14.12.2026: "Name the meals f.ex could be great") lists each sitting under its name, the foods beneath it, then
+  // anything planned; a meal with no name lists its rows as it always did.
   function slotRows(meals: DayMeal[], slot: MealSlot) {
+    const rows = (list: DayMeal[]) => groupDayMeals(list).map(row => row.kind === 'group' ? dishLine(row, slot) : mealLine(row.meal))
+    const named = slotSittings(date, slot, meals, mealNames)
     return (
       <>
         <li aria-hidden className={cx(MACRO_GRID, 'pl-4 pr-2 py-1 text-micro font-semibold uppercase tracking-[0.06em] text-fg-faint')}>
@@ -335,7 +344,17 @@ export function FoodTodayTab({ date }: { date: string }) {
           <span className="text-right">Fiber</span>
           <span /><span />
         </li>
-        {groupDayMeals(meals).map(row => row.kind === 'group' ? dishLine(row, slot) : mealLine(row.meal))}
+        {named ? (
+          <>
+            {named.sittings.map(s => (
+              <Fragment key={s.key}>
+                <li><MealNameLine day={date} sitting={s.key} time={named.sittings.length > 1 ? s.time : undefined} name={s.name} className="pl-4 pr-2 text-body" /></li>
+                {rows(s.items)}
+              </Fragment>
+            ))}
+            {rows(named.planned)}
+          </>
+        ) : rows(meals)}
       </>
     )
   }

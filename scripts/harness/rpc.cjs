@@ -209,6 +209,24 @@ const RPCS = {
     else Object.assign(m, { confirm_needed: false, waiting_entity: null, waiting_id: null, waiting_requested_at: null })
     return a.p_send ? 'confirmed' : 'dropped'
   },
+  // 229: the owner's rename of a meal (saved as typed; '' puts the AI's name back, or removes a name the AI never gave).
+  // Answers the name before, for the Undo.
+  meal_name_set: (a, store) => {
+    const rows = (store.tables.meal_names ??= [])
+    const at = rows.findIndex(r => r.day === a.p_day && r.sitting === a.p_sitting)
+    const old = at >= 0 ? rows[at] : null
+    const before = old ? { name: old.name, source: old.source } : null
+    const name = String(a.p_name ?? '').trim()
+    const now = new Date().toISOString()
+    if (!name) {
+      if (old && old.ai_name) Object.assign(old, { name: old.ai_name, source: 'ai', updated_at: now })
+      else if (old) rows.splice(at, 1)
+      return before
+    }
+    if (old) Object.assign(old, { name, source: 'owner', updated_at: now })
+    else rows.push({ id: randomUUID(), user_id: store.ownerId, day: a.p_day, sitting: a.p_sitting, name, source: 'owner', ai_name: null, created_at: now, updated_at: now })
+    return before
+  },
   app_repeat_days_today: (args) => ({ missed: 0, created: 0, skipped: 0, failed: 0, today: args.p_today ?? null }),
 
   // 155: Settings' "Convert old items" preview — nothing old to convert.

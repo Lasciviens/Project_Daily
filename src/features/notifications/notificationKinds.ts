@@ -106,7 +106,7 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'weekly_report_ready': return 'Weekly report is ready'
     case 'weekly_report_failed': return 'The weekly report could not be made'
     case 'ai_rolled_back': return 'AI learning rolled back'
-    case 'day_story_ready': return 'Your day’s story is ready'
+    case 'day_story_ready': return 'Your day’s notes are ready'
     case 'wish_period_start': {
       // The old morning line's words: "This winter starts today — 3 things on your list".
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
@@ -367,7 +367,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'claude_key_expiring', label: 'Claude API key ends soon', hint: '14, 7 and 1 days before the end you typed on the Anthropic card.', defaultChannel: 'push_morning', group: 'ai', tone: 'warn' },
   { kind: 'weekly_report_ready', label: 'Weekly report ready', hint: 'Monday’s report on the week that ended, announced between 07:00 and 22:00.', defaultChannel: 'push_now', group: 'ai', tone: 'success' },
   { kind: 'weekly_report_failed', label: 'Weekly report failed', hint: 'The week’s report could not be made (Developer → AI → Learn shows why).', defaultChannel: 'push_now', group: 'ai', tone: 'danger' },
-  { kind: 'day_story_ready', label: 'Day story ready', hint: 'Yesterday’s story in the Diary, written each morning once the phone has synced the day (from about 04:20).', defaultChannel: 'in_app', group: 'ai', tone: 'success' },
+  { kind: 'day_story_ready', label: 'Day notes ready', hint: 'Yesterday’s notes in the Diary and its meals named, written each morning once the phone has synced the day (from about 04:20).', defaultChannel: 'in_app', group: 'ai', tone: 'success' },
   { kind: 'ai_rolled_back', label: 'AI learning rolled back', hint: 'A learned change made more corrections, so the earlier setup came back by itself.', defaultChannel: 'push_now', group: 'ai', tone: 'warn' },
   { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn', waits: true },
   { kind: 'shop_bought_draft', label: 'Bought through a plan', hint: 'A ticked Shop plan marked a thing bought: check the purchase (also in Shop → Needs a look).', defaultChannel: 'in_app', group: 'shop', tone: 'info' },

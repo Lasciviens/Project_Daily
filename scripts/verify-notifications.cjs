@@ -410,7 +410,7 @@ check('day_story_ready: its title, the day it tells (DD.MM.YYYY), and that day\'
   [K.noticeTitle(f('day_story_ready', { due_on: '2026-12-12' }), today), K.noticeDetail(f('day_story_ready', { due_on: '2026-12-12' })),
     K.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12' }), K.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12&next=//evil.example' }),
     K.noticeRoute({ kind: 'day_story_ready', due_on: null, link_id: REPORT })],
-  ['Your day’s story is ready', '12.12.2026', '/daily?date=2026-12-12&view=diary', '/daily?view=diary', '/daily?view=diary'])
+  ['Your day’s notes are ready', '12.12.2026', '/daily?date=2026-12-12&view=diary', '/daily?view=diary', '/daily?view=diary'])
 check('…In app by default (owner, 13.12.2026: "In the app only (Recommended)"), in the AI group, a success, with its icon; a row of it shows',
   [K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.defaultChannel, K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.group,
     K.NOTICE_KINDS.find(k => k.kind === 'day_story_ready')?.tone, /\bday_story_ready: <NotebookPen \/>/.test(list),
@@ -418,7 +418,7 @@ check('…In app by default (owner, 13.12.2026: "In the app only (Recommended)")
   ['in_app', 'ai', 'success', true, 'day_story_ready'])
 const storyPush = K.noticePush([f('day_story_ready', { due_on: '2026-12-12' })], 'now', today)
 check('…switched to Now, its push says the fixed words and leads to that day\'s Diary (no text of the story)',
-  [storyPush?.title, storyPush?.body, storyPush?.url], ['🔔 Your day’s story is ready', '12.12.2026', '#/daily?date=2026-12-12&view=diary'])
+  [storyPush?.title, storyPush?.body, storyPush?.url], ['🔔 Your day’s notes are ready', '12.12.2026', '#/daily?date=2026-12-12&view=diary'])
 
 console.log('the day groups')
 const D = require('../src/features/notifications/noticeDays.ts')

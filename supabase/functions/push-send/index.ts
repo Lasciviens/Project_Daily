@@ -491,7 +491,7 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'weekly_report_ready': return 'Weekly report is ready'
     case 'weekly_report_failed': return 'The weekly report could not be made'
     case 'ai_rolled_back': return 'AI learning rolled back'
-    case 'day_story_ready': return 'Your day’s story is ready'
+    case 'day_story_ready': return 'Your day’s notes are ready'
     case 'wish_period_start': {
       // The old morning line's words: "This winter starts today — 3 things on your list".
       const left = n.due_on ? noticeDays(today, n.due_on) : 0

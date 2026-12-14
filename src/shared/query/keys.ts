@@ -100,6 +100,12 @@ export const qk = {
     openSpans: (today: string) => ['schedule', 'open-spans', today] as const,
   },
 
+  /** Meal names (meal_names, migration 229): a sitting's name by the night's AI or the owner, for a range of days. */
+  mealNames: {
+    all: ['meal-names'] as const,
+    range: (from: string, to: string) => ['meal-names', from, to] as const,
+  },
+
   // Food: the diary (food_log_entries) is read under two roots today.
   foodLog: {
     all: ['food-log'] as const,

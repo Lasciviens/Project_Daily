@@ -212,13 +212,15 @@ function reportFacts(weekStart) {
 }
 const REPORT_FACTS = reportFacts('2026-11-09')
 
-// Phase 3 (the Diary's "Your day's story", ai_day_stories, migration 226): made-up stories in the third person (owner,
-// 13.12.2026: "Third person"), with the facts text code sent. The seed has one in every state, a day apart, from
+// The Diary's Notes (Diary v2, ai_day_stories, migrations 226 and 229; owner, 14.12.2026: "Not a story"): made-up notes,
+// the owner's words placed on rows, with the facts text code sent. The seed has one in every state, a day apart, from
 // yesterday back: ready (the night timer's), queued (being written), skipped (a thin day), failed, none (no row), and a
-// ready one the button wrote again (its earlier text kept). `story_make` queues one (a rewrite keeps the story's text
-// on the row until the new one is ready, as remakeStory); `report_check` reads queued ones back, and only then the old
-// text moves to previous_content (as the function's check).
-const STORY_TEXT = 'Woke at 07:10 after a bed time of 23:40, with 7 h 12 min asleep: a little more than usual. Breakfast came at 07:45, "Oatmeal" and "Coffee", 512 kcal, before work started at the office at 08:12.\n\nThe work day ran to 16:05, 7 h 53 min in all. Lunch was with Kari at Jernbanetorget and a good talk, though the day had started tired. At 17:30 came "Lower A" in Hevy: 58 min and 18 working sets, with the top set "Squat" at 100 kg × 5, a new best over the 97.5 kg before.\n\nThe evening was quieter. A 34 min walk on the Apple Watch, then "Severance" S2E3 at 20:15, and "Call the bank" was ticked off at 21:40. Steps reached 9 840, 2 630 more than the day before. Food came to 1 933 kcal of the 2 200 kcal target, with protein at 142 g of 160 g, and 35 min of "Dune" closed the day.'
+// story written before Diary v2 that the button wrote again as notes (the story kept as its earlier text). `story_make`
+// queues one (a rewrite keeps the text on the row until the new one is ready, as remakeStory); `report_check` reads
+// queued ones back, and only then the old text moves to previous_content (as the function's check). The meal names the
+// same night writes are seed.cjs's `meal_names`.
+const STORY_TEXT = 'Good sleep: 7 h 12 min, a little more than usual.\nA new best on "Squat" at 100 kg × 5.\nProtein 18 g under the target again.'
+const STORY_PLACEMENTS = [{ row: 'sleep', text: 'tired' }, { row: 'food:lunch:12:15', text: 'lunch w/ Kari at Jernbanetorget, good talk' }]
 const STORY_EARLIER = 'Woke at 07:10 and was at the office from 08:12 to 16:05. Trained "Lower A" at 17:30 and walked for 34 min in the evening. Ate 1 933 kcal of 2 200 kcal and walked 9 840 steps.'
 function storySentText(day) {
   return `<day>${dmyOf(day)}</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal", "Coffee" — 512 kcal\n08:12 Started work at the office (Job "Job Demo")\n16:05 Left work — 7 h 53 min at work\n17:30 Workout "Lower A" (Hevy): 58 min, 18 working sets; top set "Squat" 100 kg × 5, a new best (before: 97.5 kg)\n18:10 Walk (Apple Watch): 34 min, 180 kcal\n20:15 Watched "Severance" S2E3\n21:40 Task done: "Call the bank"\n</timeline>\n<body>Steps 9 840 (the day before 7 210: +2 630).</body>\n<food>Eaten 1 933 kcal of 2 200 kcal (-267 kcal); protein 142 g of 160 g (-18 g).</food>\n<free_time>Read "Dune" for 35 min.</free_time>\n<owner_words>tired. lunch w/ Kari at Jernbanetorget, good talk</owner_words>`
@@ -231,7 +233,7 @@ function dayStoryRows(today, owner, osloInstant) {
     const day = addDays(today, -back)
     return {
       id: `a1ca5700-0000-4000-8000-${String(n).padStart(12, '0')}`, user_id: owner, day, made_by: 'schedule', status: 'ready', failure: null,
-      content: STORY_TEXT, previous_content: null, previous_ready_at: null, facts: { sent_text: storySentText(day) }, call_id: callId(n),
+      content: STORY_TEXT, previous_content: null, previous_ready_at: null, facts: { sent_text: storySentText(day), shape: 'notes' }, placements: STORY_PLACEMENTS, call_id: callId(n),
       created_at: at(addDays(day, 1), '04:20'), ready_at: at(addDays(day, 1), '05:12'), pushed_at: null, ...over,
     }
   }
@@ -239,19 +241,21 @@ function dayStoryRows(today, owner, osloInstant) {
     row(1, 1, {}),
     row(2, 2, { status: 'queued', content: null, ready_at: null }),
     // A thin day: no call, no cost, no sent_text (day-story-batch.ts), the failure is its one sentence.
-    row(3, 3, { status: 'skipped', content: null, call_id: null, facts: {}, failure: 'Too little recorded for a story.' }),
-    row(4, 4, { status: 'failed', content: null, ready_at: null, failure: 'The answer had a number the app did not send ("9841"), so it was not kept.' }),
+    row(3, 3, { status: 'skipped', content: null, call_id: null, facts: {}, placements: [], failure: 'Too little recorded for notes.' }),
+    row(4, 4, { status: 'failed', content: null, ready_at: null, placements: [], failure: 'The notes could not be used: a note wrote a number that was not sent (9841).' }),
     // 5 days back: no story (the card offers Write).
     row(6, 6, { made_by: 'app', previous_content: STORY_EARLIER, previous_ready_at: at(addDays(today, -5), '05:02'), ready_at: at(addDays(today, -4), '18:40') }),
+    // A story written before Diary v2: kept, and shown as it was (paragraphs, no shape, no placements).
+    row(7, 7, { content: STORY_EARLIER, facts: { sent_text: storySentText(addDays(today, -7)) }, placements: [], call_id: null }),
   ]
   const calls = [
-    { n: 1, outcome: 'ok', stop_reason: 'end_turn', input_tokens: 2480, output_tokens: 520, cost_usd: 0.000254 },
+    { n: 1, outcome: 'ok', stop_reason: 'end_turn', input_tokens: 2480, output_tokens: 220, cost_usd: 0.000179 },
     { n: 2, outcome: 'pending', stop_reason: 'batch_queued', cost_usd: 0.002 },
     { n: 4, outcome: 'invalid', stop_reason: 'end_turn', input_tokens: 2390, output_tokens: 480, cost_usd: 0.000240 },
     { n: 6, outcome: 'ok', stop_reason: 'end_turn', input_tokens: 2510, output_tokens: 560, cost_usd: 0.000266, caller: 'app' },
   ].map(({ n, ...over }) => callRow({
     id: callId(n), run_id: `a1ca5900-0000-4000-8000-${String(n).padStart(12, '0')}`, user_id: owner, job: 'day_story', mode: 'batch', caller: 'schedule',
-    effort: 'medium', instructions_version: '2026-12-13.1', served_model: 'claude-haiku-5-5', created_at: stories.find(s => s.call_id === callId(n)).created_at, ...over,
+    effort: 'medium', instructions_version: '2026-12-14.2', served_model: 'claude-haiku-5-5', created_at: stories.find(s => s.call_id === callId(n)).created_at, ...over,
   }))
   return { stories, calls }
 }
@@ -695,21 +699,21 @@ function claudeMock(opts = {}) {
       const today0 = osloDay(new Date())
       const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null
       const refuse = (reason, message) => ({ ok: false, queued: false, reason, message, day })
-      if (!day || day > addDays(today0, -1) || day < addDays(today0, -30)) return refuse('bad_input', 'A story can be written for a day from yesterday back to 30 days ago.')
+      if (!day || day > addDays(today0, -1) || day < addDays(today0, -30)) return refuse('bad_input', 'Notes can be written for a day from yesterday back to 30 days ago.')
       const old = stories.find(r => r.day === day)
       if (old?.status === 'queued') return { ok: true, queued: false, skipped: 'already_queued', story_id: old.id, day }
       if (calls.filter(c => c.job === 'day_story' && c.caller === 'app' && osloDay(new Date(c.created_at)) === today0).length >= 5) return refuse('busy', 'At most 5 stories a day can be written from the app. Try again tomorrow.')
       if ((store.tables.ai_settings ?? [])[0]?.ai_enabled === false) return refuse('off', 'All AI is switched off in Developer → AI → Settings.')
       if (opts.stop) return refuse(opts.stop, opts.stop === 'off' ? '"The day story" is switched off in Developer → AI → Settings.' : STOP_MESSAGE[opts.stop] ?? 'The story could not be queued.')
       if (old?.status === 'skipped' && body.anyway !== true) {
-        Object.assign(old, { made_by: 'app', failure: 'Too little recorded for a story.', ...(old.content ? {} : { ready_at: new Date().toISOString() }) })
+        Object.assign(old, { made_by: 'app', failure: 'Too little recorded for notes.', ...(old.content ? {} : { ready_at: new Date().toISOString() }) })
         return { ok: true, queued: false, skipped: 'too_little', story_id: old.id, day }
       }
-      const call = callRow({ user_id: store.ownerId, job: 'day_story', mode: 'batch', caller: 'app', outcome: 'pending', stop_reason: 'batch_queued', effort: 'medium', cost_usd: 0.002, instructions_version: '2026-12-14.1' })
+      const call = callRow({ user_id: store.ownerId, job: 'day_story', mode: 'batch', caller: 'app', outcome: 'pending', stop_reason: 'batch_queued', effort: 'medium', cost_usd: 0.002, instructions_version: '2026-12-14.2' })
       calls.push(call)
-      const row = old ?? { id: randomUUID(), user_id: store.ownerId, day, content: null, previous_content: null, previous_ready_at: null, pushed_at: null }
+      const row = old ?? { id: randomUUID(), user_id: store.ownerId, day, content: null, previous_content: null, previous_ready_at: null, placements: [], pushed_at: null }
       // As day-story-store.ts remakeStory: the story's text and time stay on the row until the new text is ready.
-      Object.assign(row, { made_by: 'app', status: 'queued', failure: null, facts: { sent_text: storySentText(day), ...(body.anyway === true ? { short: true } : {}) }, call_id: call.id, created_at: new Date().toISOString(), ...(row.content ? {} : { ready_at: null }), pushed_at: null })
+      Object.assign(row, { made_by: 'app', status: 'queued', failure: null, facts: { sent_text: storySentText(day), shape: 'notes', ...(body.anyway === true ? { short: true } : {}) }, call_id: call.id, created_at: new Date().toISOString(), ...(row.content ? {} : { ready_at: null }), pushed_at: null })
       if (!old) stories.push(row)
       return { ok: true, queued: true, story_id: row.id, day }
     }
@@ -723,10 +727,16 @@ function claudeMock(opts = {}) {
           const call = calls0.find(c => c.id === r.call_id)
           if (call) Object.assign(call, { outcome: 'ok', stop_reason: 'end_turn', served_model: 'claude-haiku-5-5', input_tokens: 900, output_tokens: 400, cost_usd: costOf('claude-haiku-5-5', { input_tokens: 900, cache_read_tokens: 0, cache_write_5m_tokens: 0, cache_write_1h_tokens: 0, output_tokens: 400 }) / 2 })
         }
-        // The day stories ride the same check (part A's checkDayStories): a queued one is read back as ready, the earlier text kept.
+        // The day notes ride the same check (checkDayStories): a queued one is read back as ready, the earlier text kept,
+        // the owner's words placed; the meal names are written where the owner gave none (229's rule).
         for (const r of (store.tables.ai_day_stories ?? []).filter(x => x.status === 'queued')) {
-          const earlier = r.content ? { previous_content: r.content, previous_ready_at: r.ready_at } : {}
-          Object.assign(r, { ...earlier, status: 'ready', content: STORY_TEXT, ready_at: new Date().toISOString() })
+          const earlier = r.content && r.content !== STORY_TEXT ? { previous_content: r.content, previous_ready_at: r.ready_at } : {}
+          Object.assign(r, { ...earlier, status: 'ready', content: STORY_TEXT, placements: STORY_PLACEMENTS, ready_at: new Date().toISOString() })
+          const names = (store.tables.meal_names ??= [])
+          const now = new Date().toISOString()
+          const own = names.find(x => x.day === r.day && x.sitting === 'food:dinner:18:30')
+          if (own) Object.assign(own, { ai_name: 'Salmon with potatoes', ...(own.source === 'ai' ? { name: 'Salmon with potatoes' } : {}), updated_at: now })
+          else names.push({ id: randomUUID(), user_id: store.ownerId, day: r.day, sitting: 'food:dinner:18:30', name: 'Salmon with potatoes', source: 'ai', ai_name: 'Salmon with potatoes', created_at: now, updated_at: now })
         }
         const runsQ = (store.tables.ai_suggest_runs ?? []).filter(r => r.status === 'queued')
         for (const r of runsQ) Object.assign(r, { status: 'done', added: 0, finished_at: new Date().toISOString() })
