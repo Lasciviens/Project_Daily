@@ -374,6 +374,11 @@ The evening was quieter: "Severance" S2E3 at 20:15, then "Call the bank" was don
     }
     const finn = F.dayFactsText({ ...facts, free_time: [...facts.free_time, 'Last game played that day: "Finn.no".'] })
     check('"Finn.no" quoted as a title that was sent passes: the link check looks outside quoted titles only', J.readDayStory(`${stories.A}\n\nThey also looked at "Finn.no".`, finn).ok === true, J.readDayStory(`${stories.A}\n\nThey also looked at "Finn.no".`, finn))
+    // A link-like quote passes only as a whole sent title (guardian, 14.12.2026): a piece of the owner's words is refused.
+    const www = F.dayFactsText({ ...facts, owner_words: 'Checked www.xample.no for a sofa in the evening.' })
+    const wwwStory = J.readDayStory(`${stories.A}\n\nThey looked at "www.x" for a sofa.`, www)
+    check('a link-like quote that is only a piece of the owner\'s words ("www.x"): thrown away', wwwStory.ok === false && /link/.test(wwwStory.problem ?? ''), wwwStory)
+    check('…a whole title that was sent ("Finn.no") still passes', J.readDayStory(`${stories.A}\n\nThey also looked at "Finn.no".`, finn).ok === true)
     // The quiet Sunday of the first real night: a date in words, the 13th, a converted duration.
     const sent2 = F.dayFactsText({ day: '2026-12-13', synced: true, timeline: [{ minute: 9*60+40, text: 'Woke up (bed 00:52)' }, { minute: 12*60+5, text: 'Lunch: "Pancakes" — 640 kcal' }, { minute: 15*60, text: 'Workout "Outdoor Walk" (Apple Health): 48 min, 210 kcal' }, { minute: 21*60+10, text: 'Watched the film "Dune: Part Two"' }],
       timeline_more: 0, sleep: ['Night ending 13.12.2026: bed 00:52, woke 09:40, asleep 8 h 21 min (deep 1 h 2 min, REM 2 h 1 min, core 4 h 58 min, awake 27 min).', 'Usual (the 14 nights before): bed 23:31, wake 06:58, asleep 6 h 49 min — bed 1 h 21 min later, wake 2 h 42 min later, +1 h 32 min asleep.'],

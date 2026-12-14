@@ -89,6 +89,9 @@ do $$
 begin
   perform j_ok(j_err(format('select public.app_job_day_answer(%L, %L, ''office'', null)', 'a2220000-0000-4000-8000-0000000000b1', w_d(-1))) like '22023 Only your job%',
     'B7 another account can''t answer the owner''s job');
+  perform j_ok(public.job_day_task('a2220000-0000-4000-8000-0000000000b1', w_d(-6)) is null
+      and not exists (select 1 from pg_proc where proname = 'job_day_task' and pronargs <> 2),
+    'B7 …and the day-task helper only ever finds the caller''s own (auth.uid(); it takes no account)');
 end $$;
 select set_config('test.uid', 'none', false);
 do $$

@@ -292,7 +292,14 @@ ok(/const movedSeries = params\.get\('tab'\) === 'subscriptions' && params\.has\
   'an older push or notice (`?tab=subscriptions&series=<uuid>`) opens Calendar with its sheet: the address replaced, series= kept, after the shell took notice= out')
 const notices = read('src/features/notifications/components/NotificationList.tsx')
 ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
-ok(/export const isNoticeUuid = [^\n]*NOTICE_UUID\.test\(x\)/.test(read('src/features/notifications/notificationKinds.ts')) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`)), 'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid)')
+{
+  const kinds = read('src/features/notifications/notificationKinds.ts'), small = read('src/features/notifications/noticeUuid.ts')
+  const pattern = t => /(?:NOTICE_UUID|NOTICE_UUID_PATTERN) = (\/[^\n]+\/i)/.exec(t)?.[1]
+  ok(!!pattern(kinds) && pattern(kinds) === pattern(small) && /export const isNoticeUuid = [^\n]*NOTICE_UUID_PATTERN\.test\(x\)/.test(small)
+      && /export \{ isNoticeUuid \} from '\.\/noticeUuid'/.test(kinds) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`))
+      && /from '\.\.\/\.\.\/notifications\/noticeUuid'/.test(read(`${dir}/importCardRules.ts`)),
+    'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid, its small module — the same pattern, without loading every notice kind)')
+}
 
 function execGrep(word) {
   const out = []

@@ -12193,6 +12193,8 @@ function readDayStory(answerText: string, sentText: string): AnswerCheck {
     const title = EPISODE_CODE.exec(plain)?.[1] ?? null
     const sent = (t: string) => sentPlain.includes(`"${t}"`) || sentPlain.includes(t)
     if (!plain || plain.length > STORY_ANSWER.quoteMax || !(sent(plain) || (title !== null && sent(title)))) return { ok: false, problem: 'it quoted a title that was not sent' }
+    // A link-like quote is taken only as a whole sent title ("Finn.no"), never a piece of the owner's words ("www.x").
+    if (LINKISH.test(plain) && !sentPlain.includes(`"${plain}"`) && !(title && sentPlain.includes(`"${title}"`))) return { ok: false, problem: 'it held a link or markup' }
   }
   const all = storyWords(text)
   const english = all.filter(w => ENGLISH_WORDS.has(w)).length

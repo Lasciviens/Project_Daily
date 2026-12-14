@@ -13,7 +13,7 @@ import {
 import { hiddenByImport, importMarkOf, type ImportMarkLookup, type ItemRefs } from '../../items/itemRules'
 import {
   CHANGED_TEXT, inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT, UNDO_SEND_TITLE,
-} from '../../../shared/components/plan-modal/itemScreenRules'
+} from '../../../shared/components/plan-modal/itemScreenWords'
 
 // Which items are iPhone events (app_icloud_import_marks, 220) — for P6: the item screen (calendar name and colour,
 // read-only, invitees, a Send waiting) and the lists (Shared and the calendar as marks; `hidden` items left out in

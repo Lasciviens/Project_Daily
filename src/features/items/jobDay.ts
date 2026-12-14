@@ -8,7 +8,7 @@
 // Office tick the day and set Where through the work log's own write, On leave skips it and keeps the reason. Pure —
 // scripts/verify-job-day.cjs runs it.
 import { cleanText, DETAIL_LIMITS } from './categoryDetails'
-import { WORK_WHERE_LABEL, workLogOf } from './workLog'
+import { WORK_WHERE_LABEL } from './workLog'
 import { formatDate } from '../../shared/utils/dateFormat'
 
 /** The question's three answers, in the owner's order. */
@@ -26,16 +26,7 @@ export const JOB_ANSWER_TIP: Record<JobAnswer, string> = {
 /** The reason's limit (225's check). */
 export const JOB_REASON_MAX = DETAIL_LIMITS.why
 
-/** The one job among the repeats (a Work repeat marked My job), or null when none is. */
-export function jobPlanId(repeats: readonly { id: string; category?: string | null; is_job?: boolean | null }[] | undefined): string | null {
-  return repeats?.find(r => r.is_job === true && r.category === 'work')?.id ?? null
-}
-
-/** Whether ticking this repeat's day asks first: it is the job's day and its Where isn't answered yet (a trip that
- *  logged Office, an earlier answer). Every other item ticks as before. */
-export function asksJobDay(a: { scheduleBlockId: string | null | undefined; jobId: string | null; details: unknown }): boolean {
-  return !!a.scheduleBlockId && a.scheduleBlockId === a.jobId && !workLogOf(a.details)?.where
-}
+export { asksJobDay, jobPlanId } from './jobDayRule'
 
 /** The reason as it is stored: the owner's words (one line; spaces tidied), or undefined for none. */
 export function jobReason(typed: string): string | undefined {

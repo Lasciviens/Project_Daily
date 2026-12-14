@@ -58,8 +58,10 @@ create trigger trg_tasks_leave_clears
 
 -- ── B. The answer ──────────────────────────────────────────────────────────────
 
--- The day's task as it is now (its slot's, 142, else the one made on its day, 156), or null — never made here.
-create or replace function public.job_day_task(p_plan uuid, p_day date, p_user uuid)
+-- The day's task as it is now (its slot's, 142, else the one made on its day, 156), or null — never made here. Always
+-- the caller's own (auth.uid(), never an account it is handed — guardian, 14.12.2026); the two RPCs call it with the
+-- caller's rights, so the browser keeps its execute grant.
+create or replace function public.job_day_task(p_plan uuid, p_day date)
 returns uuid
 language sql
 stable
@@ -68,11 +70,11 @@ set search_path = ''
 as $$
   select coalesce(
     (select b.task_id from public.time_blocks b
-      where b.schedule_block_id = p_plan and b.occurrence_date = p_day and b.user_id = p_user and b.task_id is not null limit 1),
-    (select t.id from public.tasks t where t.schedule_block_id = p_plan and t.occurrence_date = p_day and t.user_id = p_user limit 1))
+      where b.schedule_block_id = p_plan and b.occurrence_date = p_day and b.user_id = (select auth.uid()) and b.task_id is not null limit 1),
+    (select t.id from public.tasks t where t.schedule_block_id = p_plan and t.occurrence_date = p_day and t.user_id = (select auth.uid()) limit 1))
 $$;
-revoke all on function public.job_day_task(uuid, date, uuid) from public, anon;
-grant execute on function public.job_day_task(uuid, date, uuid) to authenticated;
+revoke all on function public.job_day_task(uuid, date) from public, anon;
+grant execute on function public.job_day_task(uuid, date) to authenticated;
 
 create or replace function public.app_job_day_answer(p_plan uuid, p_day date, p_answer text, p_why text, p_done_on date default null)
 returns jsonb
@@ -108,7 +110,7 @@ begin
   end if;
 
   -- What the day was (Undo puts exactly this back).
-  v_task := public.job_day_task(p_plan, p_day, v_user);
+  v_task := public.job_day_task(p_plan, p_day);
   if v_task is not null then
     select * into t from public.tasks where id = v_task and user_id = v_user for update;
     v_before := jsonb_build_object('status', t.status, 'closedReason', t.closed_reason, 'completedAt', t.completed_at, 'details', t.details);
@@ -116,7 +118,7 @@ begin
 
   -- The tick or the skip, as every way in does it (156/219: a past day's skip makes no slot; today's is 142's split).
   v_ans := public.app_repeat_day(p_plan, p_day, case p_answer when 'leave' then 'skip' else 'done' end, v_today);
-  v_task := coalesce((v_ans ->> 'taskId')::uuid, public.job_day_task(p_plan, p_day, v_user));
+  v_task := coalesce((v_ans ->> 'taskId')::uuid, public.job_day_task(p_plan, p_day));
   if v_task is null then
     raise exception 'That day is not a day of your job' using errcode = '22023';
   end if;
@@ -176,7 +178,7 @@ begin
   if p_plan is null or p_day is null or p_after is null or jsonb_typeof(p_after) <> 'object' then
     raise exception 'app_job_day_undo: nothing to put back' using errcode = '22023';
   end if;
-  v_task := public.job_day_task(p_plan, p_day, v_user);
+  v_task := public.job_day_task(p_plan, p_day);
   if v_task is null then
     return jsonb_build_object('changed', false);
   end if;
