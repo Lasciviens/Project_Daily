@@ -28,7 +28,7 @@
 //  Editors open inside the list under their row, one at a time.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ReadAsLine } from '../../../features/items/components/ReadAsLine'
 import { effectiveGoogleTarget, hasGoogleTasks } from '../../../features/items/sheetRules'
 import type { GoogleTarget } from '../../../features/items/itemTypes'
@@ -54,6 +54,7 @@ import type { PlanModalConfig } from './planModal.types'
 import type { QuickAddResult } from '../../../features/items/quickAdd'
 import type { TaskSection } from '../../../features/todo/types'
 import { typingHints } from './fieldStyles'
+import { useGrow } from '../../hooks/useGrow'
 
 interface Props {
   form: PlanForm
@@ -287,18 +288,6 @@ function Locked({ on, children }: { on: boolean; children: ReactNode }) {
   )
 }
 
-/** A field that grows with its text (a long title, notes); `oneLine`: Enter adds no line break. */
-function useGrow(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    // + the border (an underline), which scrollHeight leaves out.
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-  }, [value])
-  return ref
-}
 
 function TitleField({ id, value, onChange, autoFocus, placeholder }: {
   id: string

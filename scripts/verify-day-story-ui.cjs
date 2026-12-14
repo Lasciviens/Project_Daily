@@ -137,7 +137,7 @@ check('same job, one component: an opened Batches row renders the Diary card\'s 
     && !/storyParagraphs|whitespace-pre-line|dayStoryButton/.test(batches) && /export function DayStoryBody\(/.test(card) && /if \(mode === 'row'\) return body/.test(card) && /shown \? <DayStoryBody day=\{day\} today=\{today\} story=\{story\} \/>/.test(card))
 const at1 = JSON.stringify(D.DIARY_BOARD[1]), at2 = JSON.stringify(D.DIARY_BOARD[2])
 check('the story is one section of the Diary board: after the words on a phone, beside them from step 2',
-  D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'entry', 'story', 'timeline']) && at2 === J({ main: '42rem', columns: [['timeline'], ['checks', 'entry', 'story']] })
+  D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'timeline', 'entry', 'story']) && at2 === J({ main: '42rem', columns: [['timeline'], ['checks', 'entry', 'story']] })
     && /story: <DayStoryCard day=\{day\} \/>/.test(code('src/features/diary/components/DiaryView.tsx')))
 const daily = code('src/features/daily/pages/DailyPage.tsx')
 check('?date=D&view=diary opens that day\'s Diary (first load and while open); any other view is the day view',

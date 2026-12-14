@@ -301,7 +301,7 @@ console.log('The picked day\'s What happened (owner, 11.12.2026: "if there is a 
     activities: [{ id: 'a1', title: 'Morning Run', start_date: '2026-11-03T06:10:00+01:00', minutes: 31 }],
   })
   eq(rows.map(r => [r.when, r.emoji, r.title, r.detail]), [
-    ['06:10', '🏋️', 'Morning Run', '31 min'],
+    ['06:10', '🏃', 'Morning Run', '31 min'],
     ['07:05', '🏋️', 'Lower A', '52 min'],
     ['20:15', '📺', 'Severance', 'S2E11'],
     ['22:40', '🎬', 'Dune', null],
@@ -402,8 +402,17 @@ console.log('Reads: once per month, never per day; the choice is per device and 
       'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
     ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
     ok(/<KeepRoom ids="dailyMonthDay"/.test(side), '…and it keeps the room the part took last time while the reads come, under one key (never one per picked day)')
-    ok((hook.match(/data\.activities\.slice\(byActivity\)/g) || []).length === 2 && /const byActivity = data\.openPlans\.some\(o => o\.session\.doneBy === 'activity'\) \? 1 : 0/.test(hook),
-      'a plan an activity closed stands for it: that activity is left out of the line and of What happened alike (each thing once) — at most one a day, since any activity that day covers every plan')
+    ok(/const shown = shownActivities\(data\)/.test(hook) && (hook.match(/shown\.map\(/g) || []).length === 2
+        && JSON.stringify(H.shownActivities({ openPlans: [{ session: { doneBy: 'activity' } }, { session: { doneBy: 'activity' } }], activities: ['a', 'b'] })) === '["b"]'
+        && JSON.stringify(H.shownActivities({ openPlans: [{ session: { doneBy: 'workout' } }], activities: ['a'] })) === '["a"]',
+      'a plan an activity closed stands for it: that activity is left out of the line and of What happened alike (each thing once) — at most one a day, since any activity that day covers every plan (shownActivities, the Diary\'s rule too)')
+    ok(/export const CARDIO_EMOJI = '🏃'/.test(src('src/features/daily/monthLines.ts')) && /emoji: CARDIO_EMOJI, what: 'Trained on Strava'/.test(src('src/features/daily/monthHappened.ts')),
+      'one mark rule on the Month and the Diary: 🏃 for cardio (a Strava activity), 🏋️ for strength (a Hevy workout)')
+    ok(M.wrapName('The Lighthouse Keeper', 'S1E2 +1', 9) === 'The Ligh…' && M.wrapName('The Lighthouse Keeper', 'S1E2 +1', 14) === 'The Lighthouse Kee…' && M.wrapName('Dune', '✓', 9) === 'Dune'
+        && /const name = wrapName\(line\.name, line\.tail, charsPerLine\)/.test(widget) && /<span className="whitespace-nowrap">\{glued \? `\$\{name\.slice\(cut \+ 1\)\}\\u00a0` : ''\}\{line\.tail\}<\/span>/.test(widget)
+        && !/'flex-col' : 'gap-1'/.test(widget),
+      'a name too long for one row takes two, its ending whole at the end of the last — never a one-line name with the ending alone under it')
+    ok(/const withLines = \(gridWidth \?\? 0\) >= 34/.test(widget), 'names or marks by the grid\'s own width (a phone held sideways shows names), never the phone breakpoint')
     const list = src('src/features/diary/components/HappenedList.tsx')
     ok(/modal\.open\(\{ kind: 'media'/.test(list) && /kind: 'training-session', workoutId/.test(list) && /open: r\.open/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the one list opens what a row names, for the Diary and the Month alike')

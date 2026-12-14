@@ -153,7 +153,7 @@ export function SelectRow<T extends string>({ label, mark, value, options, onCha
   )
 }
 
-export function ToggleRow({ label, mark, on, onChange, note, disabled }: {
+export function ToggleRow({ label, mark, on, onChange, note, disabled, tip }: {
   label: string
   mark?: ReactNode
   on: boolean
@@ -161,12 +161,16 @@ export function ToggleRow({ label, mark, on, onChange, note, disabled }: {
   /** A short word before the switch ("Today" — where a dated item is filed). */
   note?: string
   disabled?: boolean
+  /** What the switch does, in full: the row's tooltip (a long press on touch) and the switch's accessible name. */
+  tip?: string
 }) {
   return (
-    <Row label={label} mark={mark}>
-      {note && <span className="text-meta text-fg-muted">{note}</span>}
-      <Switch size="sm" on={on} onChange={onChange} label={label} disabled={disabled} />
-    </Row>
+    <div title={tip} className="contents">
+      <Row label={label} mark={mark}>
+        {note && <span className="text-meta text-fg-muted">{note}</span>}
+        <Switch size="sm" on={on} onChange={onChange} label={tip ?? label} disabled={disabled} />
+      </Row>
+    </div>
   )
 }
 

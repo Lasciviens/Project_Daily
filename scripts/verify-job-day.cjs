@@ -172,5 +172,10 @@ check('the item screen keeps a day\'s On leave and its reason (Where shows it; W
 check('On leave is locked on the item screen only while the day is skipped; a day not skipped may switch away (227)',
   /const onLeave = form\.details\.where === 'leave' && daySkipped/.test(src('src/shared/components/plan-modal/DetailsSection.tsx'))
   && /daySkipped=\{isSkippedDay\(/.test(src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')))
+check('the popup: today asks "Where are you working today?", a past day "Where were you on …?"; a footer only with Skip day (the × closes otherwise)',
+  /date === today \? 'Where are you working today\?' : `Where were you on \$\{formatDate\(date\)\}\?`/.test(modal) && /footer=\{leave \? \(/.test(modal) && /\) : undefined\}/.test(modal))
+check('My job has its tip: "My job — ticking a day asks Home, Office or On leave"',
+  /tip="My job — ticking a day asks Home, Office or On leave"/.test(src('src/features/items/components/JobSwitchRow.tsx'))
+  && /<div title=\{tip\}/.test(src('src/shared/components/plan-modal/ItemRows.tsx')))
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

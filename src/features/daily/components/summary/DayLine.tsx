@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { MetaLine, Truncate } from '../../../../shared/ui'
+import { MetaLine, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayTasks } from '../../../todo/hooks/useTodos'
 import { useScheduleBlocks } from '../../hooks/useSchedule'
@@ -26,7 +26,7 @@ import { mediaLine } from '../../monthLines'
 // them side by side. In the header it shows at every width (beside the
 // schedule too) and never moves the cards.
 
-/** `oneLine`: cut to one line (the full line on tap), so a long day never makes the header taller (Personal's
+/** `oneLine`: one line of whole parts (the full line in the tooltip), so a long day never makes the header taller (Personal's
  *  header keeps one size between sections — owner, 31.10.2026). */
 export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: ReactNode; oneLine?: boolean }) {
   const today = todayStr()
@@ -59,6 +59,18 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
 
   const line = <MetaLine as="span" items={[lead, ...items]} className="tabular-nums" />
   if (!oneLine) return line
+  // One line: whole parts only (review, 14.12.2026: never "7,073 st…"). The parts wrap between them and every row past
+  // the first is clipped, so a part that doesn't fit drops whole with its dot; the full line is the tooltip (a long
+  // press on touch).
   const full = [typeof lead === 'string' ? lead : null, ...items].filter(Boolean).join(' · ')
-  return <Truncate className="block" fullText={full}>{line}</Truncate>
+  const parts = [lead, ...items].filter(p => p !== false && p != null && p !== '')
+  return (
+    <span title={full} className="flex h-[1lh] flex-wrap overflow-hidden tabular-nums">
+      {parts.map((part, i) => (
+        <span key={i} className={cx('whitespace-nowrap', i === 0 && 'max-w-full overflow-hidden')}>
+          {i > 0 && <span aria-hidden>{'\u00a0·\u00a0'}</span>}{part}
+        </span>
+      ))}
+    </span>
+  )
 }

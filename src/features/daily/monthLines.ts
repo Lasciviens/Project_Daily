@@ -38,6 +38,9 @@ export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; emoji: 
 /** A film's and an episode's emoji on the Media line (the line's emoji is its first thing's). */
 export const FILM_EMOJI = '🎬'
 export const EPISODE_EMOJI = '📺'
+/** A training thing's mark in a list (review, 14.12.2026: one rule on the Month and the Diary): 🏃 for cardio — a
+ *  Strava activity, a Watch walk or ride — and 🏋️ (the Training kind's) for strength — a Hevy workout. */
+export const CARDIO_EMOJI = '🏃'
 
 /** One day's line for one kind: its emoji, its name and the part after the name (`tail`: the state word, ✓, S2E11,
  *  "+N" — never cut: a missed task must never read as open), the whole text, and every name in words (the day's
@@ -405,7 +408,8 @@ const chars = (s: string) => [...s].length
  *   ellipsis);
  * - `counts`: the Tasks counts — the counts line itself, or the counts form of one task too long to name with its
  *   word ("1 missed") — on one row, or two when longer (wrapping once rather than losing a count);
- * - `wrap`: any other line with too little room: the name on one row, its tail whole on the next.
+ * - `wrap`: any other line with too little room: two rows — the name runs on (cut to fit, `wrapName`) and its tail
+ *   stays whole at the end of the last row.
  */
 export function lineFit(l: Pick<MonthLine, 'text' | 'tail' | 'wraps' | 'counts'>, charsPerLine: number): { form: 'line' | 'counts' | 'wrap'; text: string; rows: 1 | 2 } {
   const rowsOf = (text: string): 1 | 2 => (chars(text) > charsPerLine ? 2 : 1)
@@ -414,6 +418,13 @@ export function lineFit(l: Pick<MonthLine, 'text' | 'tail' | 'wraps' | 'counts'>
   if (!l.tail || chars(l.text) <= charsPerLine || charsPerLine - chars(l.tail) - 2 >= MIN_NAME_CHARS) return { form: 'line', text: l.text, rows: 1 }
   if (l.counts) return { form: 'counts', text: l.counts, rows: rowsOf(l.counts) }
   return { form: 'wrap', text: l.text, rows: 2 }
+}
+
+/** A wrapped line's name, cut to what two rows hold beside its whole ending ("The Lighthouse Keepe… S1E2 +1"). */
+export function wrapName(name: string, tail: string, charsPerLine: number): string {
+  const room = 2 * charsPerLine - chars(tail) - 2
+  const n = [...name]
+  return n.length <= room ? name : `${n.slice(0, Math.max(MIN_NAME_CHARS, room - 1)).join('').trimEnd()}…`
 }
 
 /** How many rows a line takes in a day `charsPerLine` characters wide (lineFit). */
