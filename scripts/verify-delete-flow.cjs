@@ -46,7 +46,7 @@ Module._load = function (request, parent, isMain) {
 
 const { runDeleteFlow, NO_UNDO } = require('../src/shared/modals/deleteFlowCore')
 const { mapRowsInCache, putRowsInCache, removeRowsFromCache, snapshotCache, restoreCache } = require('../src/shared/query/cachePatch')
-const { applyTaskPatch, taskUpdateMessage, doneOnBounds, doneAtOnDay } = require('../src/features/todo/taskWrites')
+const { applyTaskPatch, taskUpdateMessage, doneOnBounds, doneAtOnDay, lateTickDay, plainOwnDay } = require('../src/features/todo/taskWrites')
 const { rowsOf, notRestoredNote, restoreAnswer } = require('../src/shared/utils/deletedRows')
 const { useModalStore } = require('../src/shared/modals/modalStore')
 
@@ -198,6 +198,49 @@ const tick = () => new Promise(r => setTimeout(r, 0))
       ok(doneAtOnDay(closed, '2026-12-01', now) === local('2026-12-01', '14:32').toISOString(), 'Done on: the tick\'s time of day on the picked day')
       ok(doneAtOnDay({ ...closed, completed_at: local('2026-12-01', '21:10').toISOString() }, '2026-12-07', now) === now.toISOString(), 'Done on: today with an evening tick from an earlier day is capped at now, never the future')
       ok(doneAtOnDay(closed, '2026-11-20', now) === closed.created_at, 'Done on: the day it was made, before the time it was made, is the time it was made')
+    }
+    // A late tick (owner, 14.12.2026: "if I have completed a task on some day but it was a task from 2 days ago maybe i
+    // did that 2 days ago and forgot to mark. need a solution quick simple."): the Done toast offers the task's own day.
+    {
+      const local = (d, t) => new Date(`${d}T${t}`)
+      const today = '2026-12-14'
+      const ticked = { status: 'done', completed_at: local(today, '09:10').toISOString(), created_at: local('2026-12-01', '08:00').toISOString(),
+        due_date: '2026-12-12', source_type: null, hevy_routine_id: null, schedule_block_id: null, occurrence_date: null }
+      const late = (t, slot = null) => lateTickDay(t, plainOwnDay(t, slot), today)
+      ok(late(ticked) === '2026-12-12', 'late tick: an overdue task offers its due day')
+      ok(late({ ...ticked, due_date: today }) === null, 'late tick: a task of today offers nothing')
+      ok(late({ ...ticked, due_date: '2026-12-20' }) === null, 'late tick: a task of a day to come offers nothing')
+      ok(late({ ...ticked, due_date: null }) === null, 'late tick: an undated task offers nothing')
+      ok(late({ ...ticked, due_date: '2026-12-20' }, { date: '2026-12-11', end_date: null }) === '2026-12-11', 'late tick: its slot\'s day before a later deadline')
+      ok(late(ticked, { date: today, end_date: null }) === null, 'late tick: a slot today offers nothing, whatever the due')
+      ok(late(ticked, { date: '2026-12-10', end_date: '2026-12-13' }) === '2026-12-13', 'late tick: an event over several days offers its last day')
+      ok(late(ticked, { date: '2026-12-10', end_date: '2026-12-16' }) === null, 'late tick: an event still going on offers nothing')
+      ok(late({ ...ticked, created_at: local('2026-12-13', '08:00').toISOString() }) === null, 'late tick: a day before the task was made offers nothing (Done on\'s limit)')
+      ok(late({ ...ticked, status: 'open', completed_at: null }) === null, 'late tick: an untick offers nothing')
+      ok(late({ ...ticked, completed_at: local('2026-12-13', '22:00').toISOString() }) === null, 'late tick: a task closed on another day offers nothing')
+      // A repeat's day: its occurrence date (useRepeatDay), never its due or slot through the plain tick.
+      const day = { ...ticked, due_date: '2026-12-12', schedule_block_id: 'r1', occurrence_date: '2026-12-12' }
+      ok(plainOwnDay(day, null) === null, 'late tick: the plain tick never dates a repeat\'s day (useRepeatDay does)')
+      ok(lateTickDay(day, '2026-12-12', today) === '2026-12-12', 'late tick: a repeat\'s past day offers its occurrence date')
+      ok(lateTickDay(day, today, today) === null, 'late tick: a repeat\'s day of today offers nothing')
+      ok(lateTickDay({ ...day, created_at: local(today, '09:10').toISOString() }, '2026-12-12', today) === null,
+        'late tick: a repeat\'s day whose task the tick made today offers nothing (Done on\'s limit: not before the task was made)')
+      // A training session: Done on never takes one (its session or its Hevy workout closes it).
+      ok(lateTickDay({ ...ticked, hevy_routine_id: 'h1' }, '2026-12-12', today) === null, 'late tick: a training session offers nothing (Done on refuses it)')
+      ok(plainOwnDay({ ...ticked, hevy_routine_id: 'h1' }, null) === null, 'late tick: a training session has no plain own day')
+      // Every way in: the one tick (useTaskActions → useToggleTask) and every repeat day's tick (useRepeatDay) offer it,
+      // with one button, and its tap is Done on.
+      const fs = require('fs')
+      const src = f => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8')
+      const todos = src('src/features/todo/hooks/useTodos.ts')
+      const items = src('src/features/items/useItems.ts')
+      const actions = src('src/features/todo/hooks/useTaskActions.ts')
+      ok(/lateTickDay\(r\.task, plainOwnDay\(r\.task, slot\), todayStr\(\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\), lateTickStep\(day, \(\) => \{ void doneOn\.setDoneOn\(r\.task, day\) \}\)\)/.test(todos),
+        'late tick: a task\'s tick keeps its words and adds the day; its tap is Done on')
+      ok(/lateTickDay\(task, v\.date, today\)/.test(items) && /toast\.doneWith\('Day done', lateTickStep\(late\.day, \(\) => \{ void doneOn\.setDoneOn\(late\.task, late\.day\) \}\), undoIt\)/.test(items),
+        'late tick: a repeat day\'s tick keeps its Undo and adds the day ("Day done · On … · Undo"); its tap is Done on')
+      ok(/const doneOn = useDoneOn\(\)/.test(actions) && /const setDoneOn = doneOn\.setDoneOn/.test(actions), 'late tick: the item screen\'s Done on is the same action')
+      ok(/const on = `On \$\{formatWeekdayDate\(day\)\}`/.test(todos) && /tip: `\$\{on\} /.test(todos), 'late tick: "On <weekday> DD.MM.YYYY", its tip starting with its words')
     }
   }
 
