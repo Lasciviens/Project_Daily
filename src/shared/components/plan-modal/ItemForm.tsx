@@ -28,7 +28,7 @@
 //  Editors open inside the list under their row, one at a time.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ReadAsLine } from '../../../features/items/components/ReadAsLine'
 import { effectiveGoogleTarget, hasGoogleTasks } from '../../../features/items/sheetRules'
 import type { GoogleTarget } from '../../../features/items/itemTypes'
@@ -54,6 +54,7 @@ import type { PlanModalConfig } from './planModal.types'
 import type { QuickAddResult } from '../../../features/items/quickAdd'
 import type { TaskSection } from '../../../features/todo/types'
 import { typingHints } from './fieldStyles'
+import { useGrow } from '../../hooks/useGrow'
 
 interface Props {
   form: PlanForm
@@ -106,6 +107,8 @@ interface Props {
   taskId?: string | null
   /** An iPhone event (220, P6: its mark, and how the screen draws it — itemScreenRules.phoneScreen); null otherwise. */
   phone?: { mark: ImportMark; screen: PhoneScreen; sending: boolean; onSend: (send: boolean) => void } | null
+  /** The task (or repeat's day) is skipped: its On leave shows locked with its reason (227). */
+  daySkipped?: boolean
 }
 
 /** What "Default" means on the Alert row where the item goes (193: null = the area's alert in Apple Calendar; nothing
@@ -117,7 +120,7 @@ const DEFAULT_ALERT_HINT: Partial<Record<ReturnType<typeof fieldGoes>, string>> 
 export function ItemForm({
   form, patch, config, typed, onTitle, parse, onKeepText, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
   occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates, showMarks, appleNotes, refused, own, onDelete, deleting,
-  urlIssue, endIssue, savedSection, taskId, fill, phone,
+  urlIssue, endIssue, savedSection, taskId, fill, phone, daySkipped,
 }: Props) {
   // A read-only calendar's event (D10, IT021): the iPhone's fields (PHONE_FIELDS) show and can't change, and there is
   // no Delete — the reason is the heading's second line; the app's own (category, its add-on fields, labels,
@@ -185,7 +188,7 @@ export function ItemForm({
         {details && (
           // No heading of its own: the Category row right above names it. Its marks join the title card's.
           <Section marksTo={titleMarks.register}>
-            <DetailsSection form={form} patch={patch} mark={<FieldMark goes={goes('own')} />}
+            <DetailsSection form={form} patch={patch} daySkipped={daySkipped} mark={<FieldMark goes={goes('own')} />}
               placeMark={<FieldMark goes={goes(slotFields ? 'place' : 'own')} row="Cinema" />} />
           </Section>
         )}
@@ -285,18 +288,6 @@ function Locked({ on, children }: { on: boolean; children: ReactNode }) {
   )
 }
 
-/** A field that grows with its text (a long title, notes); `oneLine`: Enter adds no line break. */
-function useGrow(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    // + the border (an underline), which scrollHeight leaves out.
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-  }, [value])
-  return ref
-}
 
 function TitleField({ id, value, onChange, autoFocus, placeholder }: {
   id: string

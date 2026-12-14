@@ -30,7 +30,7 @@ export function NotificationSettingsTab() {
     device: (
       <Card>
         <CardHeader title="Devices" />
-        <div className="-mx-2.5"><NotificationsControl className="menu-item" /></div>
+        <NotificationsControl mode="switch" />
         <PushDevices />
       </Card>
     ),

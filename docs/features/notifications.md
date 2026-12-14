@@ -60,11 +60,13 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     (09.12.2026; before, a cancel counted as letting go).
   - **Missed doses are one row** (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse. Than arhvive next
     day"): two or more unread `supplement_due` notices show as one row at the newest loaded one's place — "10 doses not
-    taken yet · Creatine 08:00 · Omega-3 07:00 +1", its time and a chevron. The title counts **every** unread dose, not
+    taken yet · Creatine 08:00 · Omega-3 07:00 +1", a chevron and its time (the chevron before the time, so every
+    row's time stands in one column — review, 14.12.2026). The title counts **every** unread dose, not
     only the loaded rows (its own count, `fetchUnreadCount(['supplement_due'])` under `qk.notifications.unreadKind`;
     the kind, not the Supplements type, which holds two kinds); the second line names each supplement once, newest
     first, with its newest dose's time — two, then how many more. Tapping it opens the loaded dose rows under it, each
-    with its own Archive and swipe; a dose row opens the day's due doses (`/recipes?dose=due&day=<day>`, its route);
+    with its own swipe — and its own Archive button only with a mouse: on a touch screen the group's Archive shows
+    beside them, so the inner rows show no stack of identical icons (review, 14.12.2026); a dose row opens the day's due doses (`/recipes?dose=due&day=<day>`, its route);
     when fewer are loaded than the count, "+N more" loads the next page (as the list's More does). Its own Archive and
     swipe (armed, it says "Archive all") archive **every** unread dose, loaded or not, through Read all of the kind
     (`useMarkAllNoticesRead(['supplement_due'])`, which answers the ids it archived): "10 archived · Undo", and Undo
@@ -82,7 +84,8 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     (`src/features/calendar/imports/`), which the series sheet and Settings use too; the server archives the notice (as
     acted on) once the series is answered, wherever it was answered. Tapping the row opens the series sheet
     (`/settings?tab=calendar&series=<uuid>`; Settings opens an older push's `tab=subscriptions&series=` there too,
-    since the iPhone calendars moved to Settings → Calendar on 11.12.2026). iOS Web Push has no action buttons, so a push
+    since the iPhone calendars moved to Settings → Calendar on 11.12.2026, and an older `tab=subscriptions&notice=<id>`
+    of the three import kinds, read by id — `movedNoticeTab`). iOS Web Push has no action buttons, so a push
     opens the sheet.
     A calendar's grouped notice (its first import, or past 10 series a day: "8 repeating events on Home wait for your
     answer · Accept or decline each one") has **Answer here** under its text: it reads that calendar's waiting series
@@ -336,7 +339,9 @@ have/should have the log so its fine").
   app asks the same rule (`push_device_kind`) and shows "Pushes go to mobile devices only" where the switch was — in
   the avatar menu, the More sheet and Settings (one control, `NotificationsControl`) — and the supplement and release
   reminder hints say so too.
-- **The Devices card** (Settings → Notifications): this device's switch on top (with one line, "Pushes arrive on this
+- **The Devices card** (Settings → Notifications): this device's switch on top — `NotificationsControl`'s `switch`
+  mode, a "This device" row with a Switch like the Morning push's rows (review, 14.12.2026; the avatar menu and the
+  More sheet keep the menu line "Turn on notifications") — (with one line, "Pushes arrive on this
   device's lock screen.", when it is on), then **With notifications on**: each device as "iPhone" with "Opened
   09.12.2026 · Not mobile" or "· Signed out" (its login ended, 140's rule) on one line, "This device" on the install's
   own row (first). **Telling a stale row:** the phone in hand is "This device"; another row of the same kind whose
@@ -420,13 +425,15 @@ have/should have the log so its fine").
   the same day could send a second one): it reads the devices first (none readable: nothing is recorded or sent, below),
   then is recorded before it goes, and when `notify_delivery` answers null (the day's `morning_summary` is there
   already) no second morning push goes; the Morning notices that run claimed go back for tomorrow's. A record that fails
-  (an error) still lets the push go.
+  (an error) still lets the push go. A record whose push every device refused is taken back (below).
 - **Tags** (what a newer push with the same tag replaces on the lock screen): a notice's push `notice:<id>`, a
   combined Now push `notices:<its first id>`, the morning push `morning:<day>`, the digest `digest:<day>` — a lead
   decision (09.12.2026) that changes the lock screen: Now pushes no longer replace each other (before, every Now push
   shared `notifications`, and the morning push `lascis`), so each stays until it is seen. The supplement reminder keeps
   one tag a day, `supplements:<YYYY-MM-DD>` (Oslo; it shared `supplement-reminder` before): the newest reminder
-  replaces the last, and "Kreatin not taken yet (08:00)" never stacks with "2 supplements not taken yet". Before it
+  replaces the last, and "Kreatin not taken yet (08:00)" never stacks with "2 supplements not taken yet". So the
+  newest also lists that day's doses an earlier push named that are still open (review, 14.12.2026: a newer push never
+  hides an unseen dose; `earlierOpenDoses`, from `supplement_doses`). Before it
   shows a push, the worker closes the notifications still shown with the same tag (`getNotifications({ tag })`, in
   try/catch: the iPhone may lack it, and then the tag alone). **Unconfirmed on the iPhone**, as `renotify` is: whether
   a same-tag push replaces the last there. The owner's 09.12.2026 screenshot shows three identical "💊 Kreatin 5 g not
@@ -453,8 +460,11 @@ have/should have the log so its fine").
 - **Fails closed, and says so** (09.12.2026): when `push_live_subscriptions` can't be read, no push goes, the claimed
   stamps go back (before, it sent to every stored subscription, signed-out devices too), and the run answers **HTTP
   503** with `ok: false` and "the push devices could not be read: nothing sent", so the cron's `net._http_response`
-  shows it. The morning push reads the devices **before** its delivery record, so no "delivered" morning is recorded
-  for a push that never went. A push the service refuses is logged with its **status code only** (`push-send: the push
+  shows it. The morning push reads the devices **before** its delivery record, and when there are devices but every
+  one refused the push (or the send threw), its record is taken back (228's `notify_delivery_undo`: that
+  `morning_summary` only, of its own Oslo day) and its Morning notices go back — so no "delivered" morning is kept for a
+  push that never went, and a later run that day may send it (review, 14.12.2026; the cron runs once a day, so in
+  practice that is a manual run). With no device at all the record stays (the bell has it). A push the service refuses is logged with its **status code only** (`push-send: the push
   service refused a push (503)`), never the endpoint or the keys; a gone one (404/410) is removed, and that is logged
   the same way.
 - **Tapping a push** (`public/push-sw.js`): the worker asks only for the windows it controls — this app's — never

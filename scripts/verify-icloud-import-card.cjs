@@ -28,6 +28,7 @@ function eq(got, want, name) {
 const ok = (cond, name) => eq(!!cond, true, name)
 const root = path.join(__dirname, '..')
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+const fnSrc0 = read('supabase/functions/icloud-calendar/index.ts')
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -161,8 +162,8 @@ ok(/FreshSignInNote/.test(card) && /useFreshNow/.test(card), 'bringing a calenda
 // The fresh sign-in is asked right there (owner, 12.12.2026: "it asks me to sign out and in all the time"): the
 // password, in the one shared component, then the tap runs again. Read from the token at the tap, never a 30 s old copy.
 ok(/const freshNow = useFreshNow\(\)/.test(card) && /if \(await freshNow\(\)/.test(card)
-  && /if \(on && !\(await freshOr\('pick', \(\) => void tick\(c, true\)\)\)\) return/.test(card)
-  && /if \(!\(await freshOr\(calendarId \? 'delete' : 'send', \(\) => void release\(calendarId, n, name\)\)\)\) return/.test(card)
+  && /if \(on && !\(await freshOr\('pick', \(\) => void tick\(c, true\), c\.id\)\)\) return/.test(card)
+  && /const again = \(\) => void release\(calendarId, n, name\)\n\s+if \(!\(await freshOr\(calendarId \? 'delete' : 'send', again\)\)\) return/.test(card)
   && /onConfirmed=\{\(\) => \{ const \{ retry \} = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(card),
   'pick, Delete and Send ask the token at the tap; without a fresh sign-in the password is asked and the tap runs again')
 const freshNote = read('src/features/calendar/icloud/FreshSignInNote.tsx')
@@ -183,13 +184,63 @@ ok(/const email = data\.session\?\.user\.email/.test(confirmFn) && /supabase\.au
   && /throw new Error\(error\.code === 'invalid_credentials' \? 'Wrong password' : error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
   'the confirm is a Supabase password sign-in with the account\'s own email; Supabase\'s answer is the error; the password is never kept, logged or put in a URL')
 const invite = read('src/features/calendar/icloud/InviteTestCard.tsx')
-ok(/<FreshSignInNote className="mt-2" what=/.test(invite) && /onConfirmed=\{\(\) => \{ const retry = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(invite)
+ok(/<FreshSignInNote className="mt-2" focus what=/.test(invite) && /onConfirmed=\{\(\) => \{ const retry = needFresh; setNeedFresh\(null\); retry\(\) \}\}/.test(invite)
   && ['sendIt', 'rewriteIt'].every(f => new RegExp(`if \\(!\\(await freshOr\\(\\(\\) => void ${f}\\(\\)\\)\\)\\) return`).test(invite))
   && /if \(!\(await freshOr\(\(\) => void removeGuest\(email\)\)\)\) return/.test(invite) && /const freshNow = useFreshNow\(\)/.test(invite) && !/useSignedInFreshly/.test(invite),
   'the invite test asks the token at the tap (useFreshNow) and the same FreshSignInNote, then runs the tap again')
+// Review, 14.12.2026: the step-up looped on a phone whose clock was off (freshness read against Date.now()), and the
+// note showed far above the switch that was tapped.
+console.log('\n== The fresh sign-in, on the token\'s own clock ==')
+const FS = require('../src/features/calendar/icloud/freshSignIn')
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const tok = (iat, pw, extra = {}) => `h.${b64({ iat, amr: [{ method: 'password', timestamp: pw }, { method: 'otp', timestamp: iat }], ...extra })}.s`
+const T = 1_800_000_000
+eq([FS.passwordSignInAgeMs(FS.tokenClaims(tok(T, T - 120)), 0), FS.passwordSignInAgeMs(FS.tokenClaims(tok(T, T - 120)), 30_000),
+  FS.passwordSignInAgeMs(FS.tokenClaims(`h.${b64({ iat: T, amr: [{ method: 'otp', timestamp: T }] })}.s`), 0), FS.passwordSignInAgeMs(FS.tokenClaims('nope'), 0)],
+  [120_000, 150_000, null, null], 'the age is the token\'s iat less its password entry, plus the time since this page got it — never another method\'s time; unreadable: null')
+{
+  const clock = new FS.FreshSignInClock()
+  const justSigned = tok(T, T - 5)
+  // The phone's clock is a day off either way: the answer is the same.
+  eq([clock.fresh(justSigned, Date.parse('2027-01-15T10:00:00Z')), new FS.FreshSignInClock().fresh(justSigned, 0), new FS.FreshSignInClock().fresh(justSigned, 9e15)],
+    [true, true, true], 'a fresh sign-in reads fresh whatever the phone\'s clock says (before: Date.now() − amr; a phone a day off looped on the password)')
+  const seenAt = 1_000_000
+  const c2 = new FS.FreshSignInClock()
+  eq([c2.fresh(justSigned, seenAt), c2.fresh(justSigned, seenAt + 9 * 60_000), c2.fresh(justSigned, seenAt + 10 * 60_000)], [true, true, false],
+    '…and it ages on this page\'s own time since the token came: stale after 10 minutes')
+  eq([new FS.FreshSignInClock().fresh(tok(T, T - 3600), 0), new FS.FreshSignInClock().fresh(null, 0)], [false, false],
+    'a refreshed token of an hour-old sign-in is not fresh; no session is not')
+  const c3 = new FS.FreshSignInClock()
+  const odd = `h.${b64({ amr: [{ method: 'password', timestamp: T }] })}.s` // no iat: the clock can't tell
+  c3.received(odd, 0)
+  eq([c3.fresh(odd, 1), c3.fresh(odd, 2)], [true, false], 'a just-confirmed password is trusted once, for the retry (also when the token can\'t be read)')
+  const c4 = new FS.FreshSignInClock()
+  c4.refusedWith(justSigned)
+  eq([c4.fresh(justSigned, 0)], [false], 'a token the server refused as not fresh never reads fresh again here (the card asks for the password)')
+  c4.received(justSigned, 0)
+  eq(c4.fresh(justSigned, 0), true, '…until a confirm brings it again')
+}
+eq([FS.isFreshSignInRefusal(new Error('For safety, picking an iPhone calendar needs a password sign-in in the last 10 minutes: confirm your password in the card, then pick it again')),
+  FS.isFreshSignInRefusal('Confirm your password first: Send, Rewrite and Remove guest need a password sign-in in the last 10 minutes (the card asks for it, then try again)'),
+  FS.isFreshSignInRefusal(new Error('Wrong password')), FS.isFreshSignInRefusal(null)], [true, true, false, false], 'the server\'s freshness refusals are told apart from other errors')
+const refusalTexts = [...fnSrc0.matchAll(/(?:FRESH_SIGN_IN_TEXT|INVITE_SIGN_IN_TEXT|IMPORT_PICK_SIGN_IN_TEXT|IMPORT_SEND_SIGN_IN_TEXT) = '([^']+)'/g)].map(m => m[1])
+eq([refusalTexts.length, refusalTexts.every(t => FS.isFreshSignInRefusal(t))], [4, true], 'every refusal text the function sends is recognised')
+ok(/clock\.fresh\(data\.session\?\.access_token, Date\.now\(\)\)/.test(icloudApiSrc) && !/Date\.now\(\) - Math\.max/.test(icloudApiSrc)
+  && /if \(isFreshSignInRefusal\(message\)\) clock\.refusedWith/.test(icloudApiSrc) && /clock\.received\(signedIn\.session\.access_token, Date\.now\(\)\)/.test(confirmFn),
+  'icloudApi: freshness on the token\'s clock; a refusal marks the token; a confirm\'s new token is received and trusted once')
+ok(/onError: askOnRefusal\('pick', \(\) => void tick\(c, true\), c\.id\)/.test(card) && /onError: askOnRefusal\('send', again\)/.test(card)
+  && /heldDelete\.mutateAsync\(\{ calendarId \}\)\.catch\(e => \{ askOnRefusal\('delete', again\)\(e\); throw e \}\)/.test(card)
+  && ['sendIt', 'rewriteIt'].every(f => new RegExp(`askOnRefusal\\(\\(\\) => void ${f}\\(\\)\\)`).test(invite)) && /askOnRefusal\(\(\) => void removeGuest\(email\)\)/.test(invite)
+  && /onError: \(e: unknown\) => \{ if \(isFreshSignInRefusal\(e\)\) qc\.setQueryData\(qk\.icloud\.freshSignIn\(\), false\) \}/.test(icloudHooks),
+  'when the server refuses for freshness, the password field shows: the iPhone calendars card, the invite test and the connect form (fresh.data false)')
+ok(/note=\{needFresh\?\.at === c\.id && \(\s*<FreshSignInNote className="ml-\[3\.25rem\] mt-1" focus what="bringing a calendar in"/.test(card) && /needFresh && !needFresh\.at &&/.test(card)
+  && /field\.current\?\.scrollIntoView\(\{ block: 'nearest', behavior: motion \? 'smooth' : 'auto' \}\)/.test(freshNote) && /field\.current\?\.focus\(\{ preventScroll: true \}\)/.test(freshNote),
+  'the password note shows under the switch that was tapped, scrolled into view (Reduce Motion respected) with its field focused')
+ok(/refreshThisDevicePush\(\)\.then\(changed => \{ if \(changed\) void qc\.invalidateQueries\(\{ queryKey: qk\.pushDevices\.all \}\) \}\)/.test(confirmHook),
+  'a confirmed password saves this device\'s push subscription again (its new login session)')
 ok(/\{list\.runProblem && <p role="alert" className="mb-1 text-meta text-danger">\{list\.runProblem\}<\/p>\}/.test(card),
   'a whole import run that failed shows once above the list (never silent; owner, 12.12.2026)')
-const fnSrc = read('supabase/functions/icloud-calendar/index.ts')
+const fnSrc = fnSrc0
 ok(!/SIGN_IN_TEXT = '[^'\n]*sign out/i.test(fnSrc), 'the server\'s fresh sign-in refusals never send the owner to sign out')
 ok(/title=\{tick\.tip\}/.test(card), 'the tick\'s tooltip comes from tickState (D8 said there)')
 ok(/seriesFromParam\(asked, list\)/.test(card), '?series= goes through seriesFromParam')
@@ -241,7 +292,14 @@ ok(/const movedSeries = params\.get\('tab'\) === 'subscriptions' && params\.has\
   'an older push or notice (`?tab=subscriptions&series=<uuid>`) opens Calendar with its sheet: the address replaced, series= kept, after the shell took notice= out')
 const notices = read('src/features/notifications/components/NotificationList.tsx')
 ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
-ok(/export const isNoticeUuid = [^\n]*NOTICE_UUID\.test\(x\)/.test(read('src/features/notifications/notificationKinds.ts')) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`)), 'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid)')
+{
+  const kinds = read('src/features/notifications/notificationKinds.ts'), small = read('src/features/notifications/noticeUuid.ts')
+  const pattern = t => /(?:NOTICE_UUID|NOTICE_UUID_PATTERN) = (\/[^\n]+\/i)/.exec(t)?.[1]
+  ok(!!pattern(kinds) && pattern(kinds) === pattern(small) && /export const isNoticeUuid = [^\n]*NOTICE_UUID_PATTERN\.test\(x\)/.test(small)
+      && /export \{ isNoticeUuid \} from '\.\/noticeUuid'/.test(kinds) && /isNoticeUuid\(param\)/.test(read(`${dir}/importCardRules.ts`))
+      && /from '\.\.\/\.\.\/notifications\/noticeUuid'/.test(read(`${dir}/importCardRules.ts`)),
+    'the param is checked with the notices\' own NOTICE_UUID (isNoticeUuid, its small module — the same pattern, without loading every notice kind)')
+}
 
 function execGrep(word) {
   const out = []

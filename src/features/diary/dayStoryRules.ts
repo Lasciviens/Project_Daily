@@ -48,12 +48,13 @@ export const STORY_DAYS_BACK = 30
 export const STORY_POLL_MS = 60_000
 
 /**
- * The most one story can cost, held before the batch is sent: `worstCostOf('claude-haiku-5-5', 14 000, 2 000, 'batch')`
- * (≤ 12 000 characters of facts plus the instructions, every prompt token at the dearest prompt price, the whole answer
- * limit, at half price) is $0.002. verify-day-story-ui works it out again from prices.ts.
+ * The most one story can cost, held before the batch is sent: `worstCostOf('claude-haiku-5-5', 16 000, 4 000, 'batch')`
+ * (≤ 12 000 characters of facts plus the instructions and a retry's one sentence, every prompt token at the dearest
+ * prompt price, the whole answer limit of 4 000 tokens since 14.12.2026, at half price) is about $0.0027.
+ * verify-day-story-ui works it out again from prices.ts.
  */
-export const STORY_WORST_USD = 0.002
-export const STORY_WORST_TEXT = '≈ $0.002 at most'
+export const STORY_WORST_USD = 0.003
+export const STORY_WORST_TEXT = '≈ $0.003 at most'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -114,14 +115,16 @@ export function dayStoryView(day: string, today: string, story: DayStory | null 
  * yesterday: the timer writes yesterday alone, so an older day with no story will never get one by itself.
  */
 export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | undefined, costUsd: number | null | undefined, yesterday = false): string {
+  const when = story?.ready_at ? `Written ${formatDateTime(story.ready_at)}` : 'Written'
   if (view === 'ready' && story) {
     const cost = costNote(costUsd)
-    const when = story.ready_at ? `Written ${formatDateTime(story.ready_at)}` : 'Written'
     return cost ? `${when} · ${cost}` : when
   }
-  if (view === 'queued') return 'Writing… usually within an hour'
-  if (view === 'failed') return 'Not written'
-  if (view === 'skipped') return 'Skipped'
+  // A rewrite keeps the story on screen until its new text is ready (review, 14.12.2026): the line says what is going on.
+  const kept = !!story?.content
+  if (view === 'queued') return kept ? 'Rewriting… usually within an hour' : 'Writing… usually within an hour'
+  if (view === 'failed') return kept ? `${when} · the rewrite failed` : 'Not written'
+  if (view === 'skipped') return kept ? `${when} · the rewrite was skipped` : 'Skipped'
   return yesterday ? 'Not written yet · written each night' : 'Not written'
 }
 
@@ -130,6 +133,32 @@ export function dayStoryNote(view: DayStoryView, story: DayStory | null | undefi
   if (view === 'failed') return story?.failure ?? 'The story could not be written.'
   if (view === 'skipped') return 'Too little recorded for a story.'
   return null
+}
+
+/**
+ * Whether Write / Rewrite / Try again sends `anyway: true`: Write anyway on a skipped day, and every rewrite of a story
+ * that was written short (`facts.short`, a thin day written anyway) — else the rewrite would be skipped as too little
+ * (review, 14.12.2026).
+ */
+export function storyAnyway(view: DayStoryView, story: DayStory | null | undefined): boolean {
+  return view === 'skipped' || story?.facts.short === true
+}
+
+const CALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The ledger rows a story cost: its own call, and a retried story's first call (`facts.earlier_call_ids`, at most 3). */
+export function storyCallIds(story: DayStory | null | undefined): string[] {
+  if (!story?.call_id) return []
+  const earlier = Array.isArray(story.facts.earlier_call_ids) ? story.facts.earlier_call_ids.filter((x): x is string => typeof x === 'string' && CALL_ID.test(x)) : []
+  return [story.call_id, ...earlier.slice(0, 3).filter(x => x !== story.call_id)]
+}
+
+/** What a ready story cost in all: its own answer (finished, `ok`) and every earlier try of it (billed too). Null until the own row is in. */
+export function storyCostUsd(story: DayStory | null | undefined, rows: Record<string, { outcome?: unknown; cost_usd?: unknown } | undefined> | undefined): number | null {
+  const ids = storyCallIds(story)
+  const own = ids[0] ? rows?.[ids[0]] : undefined
+  if (!own || own.outcome !== 'ok' || typeof own.cost_usd !== 'number') return null
+  return ids.reduce((sum, id) => { const c = rows?.[id]?.cost_usd; return sum + (typeof c === 'number' && Number.isFinite(c) && c >= 0 ? c : 0) }, 0)
 }
 
 /** The button the card offers, by state: none while it is being written or hidden. */

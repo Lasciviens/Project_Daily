@@ -78,10 +78,12 @@ export async function claudeDeviceCredential(serviceKey: string): Promise<string
   return [...mac].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-// What the pg_cron timer sends to `claude` for the weekly report (migration 196): HMAC-SHA256 of a fixed label, keyed
+// What the pg_cron timers send to `claude` (the weekly report, migration 196; the day story, 226): HMAC-SHA256 of a fixed label, keyed
 // with PUSH_CRON_SECRET (the secret the other timers already use: it is in Vault for the timer's SQL and in the
 // function secrets), as hex. pg_cron computes the same value in SQL (pgcrypto's hmac), so the secret itself never
-// travels, and a header that leaks (a gateway, a log) opens only `claude`'s two schedule actions, never push-send.
+// travels, and a header that leaks (a gateway, a log) opens only `claude`'s three schedule actions (`report_make`,
+// `report_check`, `story_make`), never push-send; `story_make`'s day is always yesterday in Oslo, worked out by code,
+// never one from the request, so a leaked header can neither pick a day nor queue more than one story a day.
 // The timer's SQL (196) and this function must agree on the label: `verify-claude-function` and the database
 // scenarios both compare them with a value computed outside.
 export async function claudeScheduleCredential(secret: string): Promise<string> {

@@ -244,12 +244,12 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
     for (const s of f.training) {
       const subject = subjectId(s.subject)
       if (!subject || (s.status !== 'missed' && s.status !== 'pending')) continue
-      add({ code: 'training_open', subject, session: s, question: `${s.title}: no workout logged.` })
+      add({ code: 'training_open', subject, session: s, question: `${s.title}: no workout logged — did you train?` })
     }
   }
 
-  // Supplements (C6): yesterday's and the day before's doses nobody marked — one row for the day ("3 doses not
-  // marked", All taken / All skipped; each dose's own choice is More). One dose keeps its own words and subject.
+  // Supplements (C6): yesterday's and the day before's doses nobody marked — one row for the day ("3 doses missed —
+  // taken?", All taken / All skipped; each dose's own choice is Open). One dose keeps its own words and subject.
   if (f.doses && day <= addDaysIso(today, -DOSE_DAYS_BACK.from) && day >= addDaysIso(today, -DOSE_DAYS_BACK.to)) {
     const open = f.doses.filter(dose => {
       const id = subjectId(dose.scheduleId)
@@ -260,16 +260,17 @@ export function dayChecks<D extends DoseFact>(f: DayCheckFacts<D>): DayCheck<D>[
     if (open.length === 1 && !answered.has('dose_open|')) {
       const [dose] = open
       const time = hhmm(dose.time)!
-      add({ code: 'dose_open', subject: `${subjectId(dose.scheduleId)}|${time}`, doses: open, question: `${dose.title} ${time} not marked.` })
+      // Only past days ask (today's doses are the reminders'): a dose not marked then is "missed" — the one word.
+      add({ code: 'dose_open', subject: `${subjectId(dose.scheduleId)}|${time}`, doses: open, question: `${dose.title} ${time} missed — taken?` })
     } else if (open.length > 1) {
-      add({ code: 'dose_open', subject: '', doses: open, question: `${open.length} doses not marked.` })
+      add({ code: 'dose_open', subject: '', doses: open, question: `${open.length} doses missed — taken?` })
     }
   }
 
   // Food (C7): nothing eaten logged, a scheduled dose's line and the supplement meal left out.
   if (f.food && (day < today || f.nowMin >= FOOD_ASK_FROM_MIN)) {
     const eaten = f.food.some(m => m.source === 'log' && m.meal_slot !== 'supplement' && !m.logEntry?.supplement_schedule_id)
-    if (!eaten) add({ code: 'food_none', subject: '', question: 'Nothing eaten logged.' })
+    if (!eaten) add({ code: 'food_none', subject: '', question: 'Nothing eaten logged — did you eat?' })
   }
 
   return out

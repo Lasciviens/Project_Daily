@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { confirmPassword, connectICloud, disconnectICloud, fetchICloudChanges, fetchICloudStatus, readICloudCalendars, removeICloudTest, renewICloudPassword, runICloudCheck, setupICloudCalendars, signedInFreshly, type ICloudStatus } from './icloudApi'
+import { refreshThisDevicePush } from '../../../security/accountState'
+import { confirmPassword, connectICloud, isFreshSignInRefusal, disconnectICloud, fetchICloudChanges, fetchICloudStatus, readICloudCalendars, removeICloudTest, renewICloudPassword, runICloudCheck, setupICloudCalendars, signedInFreshly, type ICloudStatus } from './icloudApi'
 
 export function useICloudStatus(opts: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: qk.icloud.status(), queryFn: fetchICloudStatus, staleTime: STALE.default, enabled: opts.enabled ?? true })
@@ -29,7 +30,12 @@ export function useConfirmPassword({ retried }: { retried: boolean }) {
     action: 'icloud_confirm_password',
     mutationFn: (password: string) => confirmPassword(password),
     ...(retried ? { silent: 'the retried action reports its result' } : { successMessage: 'Password confirmed' }),
-    onSuccess: () => qc.setQueryData(qk.icloud.freshSignIn(), true),
+    onSuccess: () => {
+      qc.setQueryData(qk.icloud.freshSignIn(), true)
+      // The sign-in made a new login session: this device's push subscription is saved again under it (140 stamps the
+      // login; a device whose old login ends would otherwise stop getting pushes). Best effort, in the background.
+      void refreshThisDevicePush().then(changed => { if (changed) void qc.invalidateQueries({ queryKey: qk.pushDevices.all }) })
+    },
     // The password never reaches the error log, and leaves TanStack's mutation cache as soon as it settles (guardian).
     logPayload: false,
     gcTime: 0,
@@ -45,6 +51,8 @@ export function useConnectICloud() {
       renew ? renewICloudPassword(appPassword) : connectICloud(appleId, appPassword),
     successMessage: (s: ICloudStatus, v) => v.renew ? 'New app password saved' : `iCloud connected · ${s.appleId ?? ''}`.trim(),
     onSuccess: s => qc.setQueryData(qk.icloud.status(), s),
+    // Refused for an old sign-in (the phone's view and the server's differed): the form asks for the password again.
+    onError: (e: unknown) => { if (isFreshSignInRefusal(e)) qc.setQueryData(qk.icloud.freshSignIn(), false) },
     // The app-specific password never reaches the error log.
     logPayload: false,
     invalidates: [qk.icloud.all],

@@ -73,3 +73,41 @@ export async function setJobPlan(input: { planId: string; on: boolean }): Promis
   const r = obj(data)
   return { was: r.was === true, previous: str(r.previous) }
 }
+
+/** The day as app_job_day_answer read it or left it (227): Undo puts back exactly this. */
+export interface JobDayState { status: string; closedReason: string | null; completedAt: string | null; details: unknown }
+export interface JobDayAnswer { taskId: string; changed: boolean; before: JobDayState | null; after: JobDayState }
+
+const JOB_ANSWER_NOT_MIGRATED = 'The job day needs migration 227 — not applied yet.'
+
+/** The job day's answer (227), one transaction: ticked (home, office) or skipped (leave) with its Where and reason.
+ *  `doneOn` dates a tick to that day (null: the tick's own "today"). */
+export async function answerJobDay(input: { scheduleBlockId: string; date: string; answer: 'home' | 'office' | 'leave'; why?: string; doneOn?: string | null }): Promise<JobDayAnswer> {
+  const { data, error } = await supabase.rpc('app_job_day_answer', {
+    p_plan: input.scheduleBlockId, p_day: input.date, p_answer: input.answer, p_why: input.why ?? null, p_done_on: input.doneOn ?? null,
+  })
+  if (error) throw new Error(isMissingRpc(error) ? JOB_ANSWER_NOT_MIGRATED : error.message || 'The answer could not be saved')
+  const r = obj(data)
+  const taskId = str(r.taskId)
+  if (!taskId) throw new Error('The answer could not be saved')
+  const state = (v: unknown): JobDayState | null => {
+    const o = obj(v)
+    return typeof o.status === 'string' ? { status: o.status, closedReason: str(o.closedReason), completedAt: str(o.completedAt), details: o.details ?? null } : null
+  }
+  const after = state(r.after)
+  if (!after) throw new Error('The answer could not be saved')
+  return { taskId, changed: r.changed === true, before: state(r.before), after }
+}
+
+/** Its Undo (227): the day put back exactly as the answer read it, only while it still holds what the answer wrote. */
+export async function undoJobDay(input: { scheduleBlockId: string; date: string; before: JobDayState | null; after: JobDayState }): Promise<JobDayUndone> {
+  const { data, error } = await supabase.rpc('app_job_day_undo', {
+    p_plan: input.scheduleBlockId, p_day: input.date, p_before: input.before, p_after: input.after,
+  })
+  if (error) throw new Error(isMissingRpc(error) ? JOB_ANSWER_NOT_MIGRATED : error.message || 'The answer could not be undone')
+  const r = obj(data)
+  return { changed: r.changed === true, status: str(r.status), missed: r.missed === true }
+}
+
+/** What app_job_day_undo did, and what the day is now (227): its toast says it from these. */
+export interface JobDayUndone { changed: boolean; status: string | null; missed: boolean }

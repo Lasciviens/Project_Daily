@@ -80,7 +80,7 @@ export const APPLE_WARNING_MS = 8000
  *  (verify-calendar-areas compares them), each said here in a few words. */
 export const SERVER_TEXT = {
   auth: 'Apple did not accept the Apple ID or app-specific password',
-  noCalendars: 'Make the area calendars first: Settings → Calendar → Create in Apple Calendar',
+  noCalendars: 'Make the area calendars first: Settings → Calendar → Create',
   appFault: 'The app could not build this event — a fault in the app, not in iCloud',
   appStep: 'Something went wrong in the app, not in iCloud',
   busy: 'iCloud asked the app to wait (too many requests) — tried again in a few minutes',

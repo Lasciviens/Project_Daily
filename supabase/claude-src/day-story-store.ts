@@ -81,15 +81,15 @@ export async function insertStory(db: Db, row: { id: string; user_id: string; da
 
 /**
  * Makes an existing (not queued) story the new one: queued, or skipped, with fresh facts and a new `created_at`, so a
- * check that read the old row can never write into this one. A ready text moves to `previous_content` (a rewrite loses
- * nothing); an older earlier text stays when this row had none. True when the row changed.
+ * check that read the old row can never write into this one. The story's text, its time and the earlier text stay as
+ * they are (review, 14.12.2026): a rewrite that fails or is skipped never hides the good story; only a NEW ready text
+ * moves the old one to `previous_content` (the check). True when the row changed.
  */
 export async function remakeStory(db: Db, userId: string, row: StoryRow, patch: { made_by: 'schedule' | 'app'; status: 'queued' | 'skipped'; facts: Record<string, unknown>; failure: string | null; nowIso: string }): Promise<boolean> {
   try {
-    const earlier = row.status === 'ready' && row.content ? { previous_content: row.content, previous_ready_at: row.ready_at } : {}
     const { data, error } = await db.from(TABLE).update({
-      ...earlier, made_by: patch.made_by, status: patch.status, failure: patch.failure, content: null, facts: patch.facts, batch_id: null, call_id: null,
-      claimed_at: null, push_due: false, pushed_at: null, created_at: patch.nowIso, ready_at: patch.status === 'skipped' ? patch.nowIso : null,
+      made_by: patch.made_by, status: patch.status, failure: patch.failure, facts: patch.facts, batch_id: null, call_id: null,
+      claimed_at: null, push_due: false, pushed_at: null, created_at: patch.nowIso, ...(row.content ? {} : { ready_at: patch.status === 'skipped' ? patch.nowIso : null }),
     }).eq('id', row.id).eq('user_id', userId).eq('created_at', row.created_at).neq('status', 'queued').select('id')
     return !error && Array.isArray(data) && data.length === 1
   } catch {
@@ -107,6 +107,17 @@ export async function patchStory(db: Db, userId: string, id: string, patch: Reco
     if (onlyQueued) q = q.eq('status', 'queued')
     if (createdAt !== null) q = q.eq('created_at', createdAt)
     const { data, error } = await q.select('id')
+    return !error && Array.isArray(data) && data.length === 1
+  } catch {
+    return false
+  }
+}
+
+/** Removes a story row this run made, before anything was reserved or sent (a scheduled run's brief database error):
+ *  the next tick of the window then tries the day again. Only while it is queued with no ledger row and no batch. */
+export async function dropUnsentStory(db: Db, userId: string, id: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from(TABLE).delete().eq('id', id).eq('user_id', userId).eq('status', 'queued').is('batch_id', null).is('call_id', null).select('id')
     return !error && Array.isArray(data) && data.length === 1
   } catch {
     return false

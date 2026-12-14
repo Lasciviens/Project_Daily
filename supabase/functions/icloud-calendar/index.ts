@@ -3918,8 +3918,10 @@ export const IMPORT_FIRST_MAX_OBJECTS = 2000
 /** A picked calendar not in the home's listing any more (§2). */
 export const IMPORT_GONE = 'Gone from the iPhone'
 /** A whole import run failed before any calendar was read (the home's listing, the picked calendars' read, an app
- *  fault): kept on every picked calendar's `last_error` with this start, shown once on the card (`runProblem`), and
- *  cleared by the next run that gets that far (owner, 12.12.2026: "the apple calendar is not syncing" — never silent). */
+ *  fault, a refused password, iCloud's "wait"): kept on the account (228's icloud_credentials.import_run_problem) with
+ *  this start, shown once on the card (`runProblem`), and cleared by the next run that gets that far (owner,
+ *  12.12.2026: "the apple calendar is not syncing" — never silent). Before 228 it was on every picked calendar's
+ *  `last_error` that had no problem of its own, so a run where each had one said nothing (review, 14.12.2026). */
 export const IMPORT_RUN_FAILED = 'Last read failed'
 /** "Last read failed 12.12.2026 01:20 — <reason>" on Oslo's clock; the reason is the app's own text (importProblemText). */
 export function importRunFailedText(at: Date, why: string): string {
@@ -3929,6 +3931,16 @@ export function importRunFailedText(at: Date, why: string): string {
 }
 export const isImportRunFailed = (text: string | null | undefined): text is string =>
   typeof text === 'string' && text.startsWith(`${IMPORT_RUN_FAILED} `)
+/** A refused Apple password and iCloud's "wait" stop the whole run before or while the calendars are read: the import's
+ *  card says so in the app's own words (review, 14.12.2026: before, only the Subscriptions card did). */
+export const IMPORT_RUN_AUTH_TEXT = 'Apple did not accept the app-specific password — enter a new one in Settings → Subscriptions → Apple Calendar'
+export const IMPORT_RUN_BUSY_TEXT = 'iCloud asked the app to wait (too many requests) — the next run tries again'
+/** Why a whole run failed, as its line says it: the sign-in and the wait in the import's own words, else the step's. */
+export function importRunReason(e: unknown): string {
+  if (e instanceof ICloudError && e.code === 'auth') return IMPORT_RUN_AUTH_TEXT
+  if (e instanceof ICloudError && e.code === 'busy') return IMPORT_RUN_BUSY_TEXT
+  return importProblemText(stepFailureText(e))
+}
 /** D11: a change of an event with invitees waits for the owner's Send. */
 export const IMPORT_WAITING_FOR_SEND = 'Waiting for your Send'
 /** The 21st app delete in an hour (or the 61st in an Oslo day) and later ones: held until Send or Keep. */
@@ -4376,7 +4388,7 @@ async function putEvent(c: Creds, url: string, ics: string, etag: string | null)
 }
 
 /** The calendar an area's event must go to is missing (never made, or the account was connected again). */
-const NO_AREA_CALENDAR = 'Make the area calendars first: Settings → Calendar → Create in Apple Calendar'
+const NO_AREA_CALENDAR = 'Make the area calendars first: Settings → Calendar → Create'
 
 /** Removes the item's own event in an area calendar; gone already is fine. */
 async function removeOwnEvent(c: Creds, entity: 'slot' | 'plan' | 'workout', id: string, area: string | null, areaCals: Record<string, { url?: string }>): Promise<void> {
@@ -5272,7 +5284,8 @@ async function importAccount(db: Db, c: Creds, userId: string, home: string | nu
     throw new ICloudError('read', 'The iPhone calendars could not be read')
   }
   let cals = (data ?? []) as ImportCalendarRow[]
-  if (!cals.length) return totals
+  // Nothing picked: no run to fail, so no run's problem stays.
+  if (!cals.length) { await setImportRunProblem(db, userId, null); return totals }
   const now = new Date()
   const today = osloClock(now).day
   const run: ImportRun = { db, c, userId, home, now, today, from: importWindow(today).from, to: addDaysIso(today, IMPORT_AHEAD_DAYS),
@@ -5285,7 +5298,9 @@ async function importAccount(db: Db, c: Creds, userId: string, home: string | nu
       cals = cals.filter(x => present.has(x.href))
     }
   }
-  // This run got as far as the calendars: an earlier run's whole failure is over (a calendar's own problem stays).
+  // This run got as far as the calendars: an earlier run's whole failure is over (a calendar's own problem stays). The
+  // calendars' own "Last read failed" lines are a run's from before 228, cleared the same way.
+  await setImportRunProblem(db, userId, null)
   if (cals.some(x => isImportRunFailed(x.last_error))) {
     await db.from('icloud_import_calendars').update({ last_error: null }).eq('user_id', userId).eq('picked', true).like('last_error', `${IMPORT_RUN_FAILED} %`)
     for (const x of cals) if (isImportRunFailed(x.last_error)) x.last_error = null
@@ -5635,6 +5650,16 @@ async function importCalendarRow(db: Db, userId: string, id: string): Promise<Im
   return data as ImportCalendarRow | null
 }
 
+/** The account's whole-run failure (228's icloud_credentials.import_run_problem): set with "Last read failed DD.MM.YYYY
+ *  HH:MM — why", or cleared (null; only where one is set, so a run that goes through writes nothing). Best effort: a
+ *  failed write is logged by its code only and changes nothing else (before 228 the column is missing). */
+async function setImportRunProblem(db: Db, userId: string, text: string | null): Promise<void> {
+  let q = db.from('icloud_credentials').update({ import_run_problem: text }).eq('user_id', userId)
+  if (text === null) q = q.not('import_run_problem', 'is', null)
+  const { error } = await q
+  if (error) console.error(`icloud-calendar import: the run's problem was not kept (${error.code ?? 'error'})`)
+}
+
 /** importList (§5): the home's calendars read now and stored (new ones un-picked, Other; an area calendar in its
  *  area's category), a picked one gone handled as the read does, the series asked about, the app's held deletes. */
 async function importListAction(db: Db, c: Creds, userId: string, home: string, areaCals: Record<string, { url?: string }> | null) {
@@ -5668,8 +5693,12 @@ async function importListAction(db: Db, c: Creds, userId: string, home: string, 
     return { id: s.id, calendarId: s.calendar_id, summary: s.summary, state: s.state, words, unsupported: s.unsupported ?? null, rule: importRuleOut(s.rule) }
   })
   const { count } = await db.from('icloud_outbox').select('id', { count: 'exact', head: true }).eq('user_id', userId).not('held_at', 'is', null)
-  // A whole run's failure is the same on every picked calendar: said once, above the list.
-  const runProblem = ((rows ?? []) as ImportCalendarRow[]).find(r => r.picked && isImportRunFailed(r.last_error))?.last_error ?? null
+  // A whole run's failure is the account's (228), said once above the list while a calendar is picked; a calendar's own
+  // "Last read failed" line is a run's from before 228 (until the next run clears it).
+  const picked = ((rows ?? []) as ImportCalendarRow[]).filter(r => r.picked)
+  const { data: cred } = await db.from('icloud_credentials').select('import_run_problem').eq('user_id', userId).maybeSingle()
+  const kept = typeof cred?.import_run_problem === 'string' && isImportRunFailed(cred.import_run_problem) ? cred.import_run_problem : null
+  const runProblem = picked.length ? kept ?? picked.find(r => isImportRunFailed(r.last_error))?.last_error ?? null : null
   return { calendars, series, held: { out: count ?? 0 }, max: IMPORT_MAX_CALENDARS, runProblem }
 }
 
@@ -5801,21 +5830,26 @@ async function drainAccount(db: Db, userId: string, creds: Creds, areaCals: Reco
     const prefs = readCalendarPrefs(prefsRow?.prefs)
     const today = osloClock(new Date()).day
     // Changes made in Apple Calendar first (2c): a move made on the iPhone reaches the item before anything is sent.
-    const readBack = await readBackAccount(db, creds, userId, prefs, areaCals, opts.look)
     // Then the iPhone calendars the owner picked (220, P3), with their own budget (a save's drain: a short one).
+    // A whole import run that fails is kept on the account (228), where the import's card shows it (the timer's and the
+    // app's runs answer no one) — never on a calendar's own row, whose problem stays its own; also a refused password or
+    // iCloud's "wait", which stop the whole run (review, 14.12.2026: before, only the Subscriptions card said those).
+    let readBack: Awaited<ReturnType<typeof readBackAccount>>
     let imported: ImportTotals
     try {
-      imported = await importAccount(db, creds, userId, home, { look: opts.look, budgetMs: opts.items?.length ? IMPORT_NAMED_BUDGET_MS : IMPORT_BUDGET_MS })
+      readBack = await readBackAccount(db, creds, userId, prefs, areaCals, opts.look)
+      try {
+        imported = await importAccount(db, creds, userId, home, { look: opts.look, budgetMs: opts.items?.length ? IMPORT_NAMED_BUDGET_MS : IMPORT_BUDGET_MS })
+      } catch (e) {
+        if (e instanceof ICloudError && (e.code === 'auth' || e.code === 'busy')) throw e
+        if (!(e instanceof ICloudError)) console.error(`icloud-calendar import: app fault ${faultFrames(e)}`)
+        const why = importRunReason(e)
+        imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: why }
+        await setImportRunProblem(db, userId, importRunFailedText(new Date(), why))
+      }
     } catch (e) {
-      if (e instanceof ICloudError && (e.code === 'auth' || e.code === 'busy')) throw e
-      if (!(e instanceof ICloudError)) console.error(`icloud-calendar import: app fault ${faultFrames(e)}`)
-      const why = importProblemText(stepFailureText(e))
-      imported = { calendars: 0, applied: 0, skipped: 0, failed: 1, held: 0, problem: why }
-      // Kept where the card shows it (the timer's and the app's runs answer no one) — never over a calendar's own problem,
-      // which stays until that calendar is read; a failed write changes nothing else.
-      await db.from('icloud_import_calendars').update({ last_error: importRunFailedText(new Date(), why) })
-        .eq('user_id', userId).eq('picked', true).or(`last_error.is.null,last_error.like.${IMPORT_RUN_FAILED} *`)
-        .then(() => undefined, () => undefined)
+      if (e instanceof ICloudError && (e.code === 'auth' || e.code === 'busy')) await setImportRunProblem(db, userId, importRunFailedText(new Date(), importRunReason(e)))
+      throw e
     }
     const started = Date.now() // the send's own time budget starts after the read-back and the import
     // A monthly kind's RDATE list runs a year ahead: renewed when under 90 days are left.
@@ -6263,7 +6297,7 @@ async function inviteTest(db: Db, c: Creds, userId: string, areaCals: Record<str
   if (INVITE_FRESH_ACTIONS.includes(action) && !freshSignIn) return { status: 400, body: { error: INVITE_SIGN_IN_TEXT } }
   try {
     const url = inviteEventUrl(areaCals)
-    if (!url) return { status: 400, body: { error: 'Make the Personal calendar first: Settings → Calendar → Create in Apple Calendar' } }
+    if (!url) return { status: 400, body: { error: 'Make the Personal calendar first: Settings → Calendar → Create' } }
     if (action === 'inviteSend') {
       const picked = inviteGuestsOf(body.guests)
       if ('error' in picked) return { status: 400, body: { error: picked.error } }

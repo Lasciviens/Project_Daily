@@ -14,7 +14,7 @@ import { dayDataFor, getWorkoutDuration, type CalendarPlanItem } from '../../tra
 import { planStartHHMM } from '../../training/components/calendar/calendarSessions'
 import { tasksByMonthQuery } from '../../todo/hooks/useTodos'
 import { mediaByDay, moneyByDay, plansByDay, type MonthDayFacts, type MonthKind, type TrainingThing } from '../monthLines'
-import { moneyName, type HappenedInput, type HappenedMoney } from '../monthHappened'
+import { moneyName, shownActivities, type HappenedInput, type HappenedMoney } from '../monthHappened'
 import { timeBlocksRangeQuery, trainingBlocksQuery, trainingDayTasksQuery, useTimeBlocksRange } from './useSchedule'
 
 /** Strava's month read: the local days' bounds, at most 500 activities. */
@@ -68,19 +68,17 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
       const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       if (day > to) break
       const data = dayDataFor(day, new Date(d), workoutsIn ?? [], activitiesIn ?? [], plans.data, today, skips, routineOfPlan)
-      // Any Strava activity that day covers every plan of it (sessionState: activityOnDay), so which one a plan stands
-      // for can't be told: at most one activity per day is left out, however many plans it closed.
-      const byActivity = data.openPlans.some(o => o.session.doneBy === 'activity') ? 1 : 0
+      const shown = shownActivities(data)
       const things: TrainingThing[] = [
         ...data.sessions.map(s => ({ kind: 'workout' as const, title: s.workout.title })),
         ...data.openPlans.map(o => ({ kind: 'plan' as const, title: o.plan.title, state: o.status, elsewhere: o.doneByOther ? { date: o.doneByOther.date, shift: o.doneByOther.shift } : null })),
-        ...data.activities.slice(byActivity).map(a => ({ kind: 'activity' as const, title: a.title })),
+        ...shown.map(a => ({ kind: 'activity' as const, title: a.title })),
       ]
       if (!things.length) continue
       out.set(day, {
         things,
         unplanned: data.sessions.filter(s => s.plans.length === 0).map(s => ({ id: s.workout.id, title: s.workout.title, start_time: s.workout.start_time, minutes: getWorkoutDuration(s.workout) })),
-        activities: data.activities.slice(byActivity).map(a => ({ id: a.id, title: a.title, start_date: a.start_date, minutes: a.duration_seconds ? Math.round(a.duration_seconds / 60) : null })),
+        activities: shown.map(a => ({ id: a.id, title: a.title, start_date: a.start_date, minutes: a.duration_seconds ? Math.round(a.duration_seconds / 60) : null })),
       })
     }
     return out
