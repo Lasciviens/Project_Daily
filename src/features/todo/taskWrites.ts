@@ -3,6 +3,7 @@
 // cached list with applyTaskPatch at once (the tick shows on the tap), then
 // replaces it with the row the write returned, and says taskUpdateMessage.
 import { localDayOf } from '../../shared/utils/dateUtils'
+import { isTrainingTask } from './taskRules'
 import type { Task, UpdateTaskInput } from './types'
 
 // The task as the user sees it right after an action, before the database
@@ -56,4 +57,28 @@ export function doneAtOnDay(task: Pick<Task, 'completed_at' | 'created_at'>, day
   const made = task.created_at ? new Date(task.created_at) : null
   const kept = at > now ? now : made && !Number.isNaN(made.getTime()) && at < made && made <= now ? made : at
   return kept.toISOString()
+}
+
+/** A task's slot as the late tick reads it: its day, and the last day of an iPhone event over several days (220, D9). */
+export interface SlotDays { date: string; end_date?: string | null }
+
+/**
+ * The day a tick that came late may date itself to (owner, 14.12.2026: "if I have completed a task on some day but it
+ * was a task from 2 days ago maybe i did that 2 days ago and forgot to mark. need a solution quick simple."): the done
+ * task's own day — its slot's day (an event over several days: its last day), else its due day — when that is before
+ * `today` and the tick closed it today. The tick itself stays "done today" (owner, 07.12.2026: "Today, change later");
+ * the Done toast only offers this day, and Done on (`useTaskActions().setDoneOn`) writes it. Null for a repeat's day
+ * and a training session (their own actions), a day before the task was made (Done on's limit, `doneOnBounds`) and a
+ * task whose day is today or later.
+ */
+export function lateTickDay(
+  task: Pick<Task, 'status' | 'due_date' | 'completed_at' | 'created_at' | 'source_type' | 'hevy_routine_id'> & Partial<Pick<Task, 'schedule_block_id' | 'occurrence_date'>>,
+  slot: SlotDays | null,
+  today: string,
+): string | null {
+  if (task.status !== 'done' || isTrainingTask(task) || (task.schedule_block_id && task.occurrence_date)) return null
+  if (localDayOf(task.completed_at) !== today) return null
+  const own = slot ? (slot.end_date && slot.end_date > slot.date ? slot.end_date : slot.date) : task.due_date
+  if (!own || own >= today) return null
+  return own >= doneOnBounds(task, today).min ? own : null
 }

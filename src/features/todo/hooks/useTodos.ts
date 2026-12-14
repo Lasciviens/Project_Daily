@@ -16,6 +16,7 @@ import {
   fetchSubtasks,
   createTask,
   updateTask,
+  fetchTaskSlotDays,
 } from '../api/tasksApi'
 import { drainGoogleTasksOutbox } from '../api/googleTasksOutbox'
 import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
@@ -30,8 +31,8 @@ import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, sectionForDay } from '../taskRules'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
-import { formatDate } from '../../../shared/utils/dateFormat'
-import { applyTaskPatch, taskUpdateMessage } from '../taskWrites'
+import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { applyTaskPatch, lateTickDay, taskUpdateMessage } from '../taskWrites'
 import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
 
 // Aggregated overview of every active task (+ recently done) — the Daily "Tasks"
@@ -229,12 +230,30 @@ function useUntickReport(lead: 'Task reopened' | 'Task cancelled') {
   }
 }
 
-export function useToggleTask() {
+/** A tick, with the task's own day when it came late (taskWrites.lateTickDay; null for an untick). */
+interface Tick extends StatusChange { lateDay: string | null }
+
+/**
+ * The tick and the untick of a task (every way in: useTaskActions().setDone). A tick that came late — the task's own
+ * day is before today (owner, 14.12.2026: "if I have completed a task on some day but it was a task from 2 days ago
+ * maybe i did that 2 days ago and forgot to mark. need a solution quick simple.") — still closes it today (owner,
+ * 07.12.2026: "Today, change later"), and its Done toast offers that day: "Task done · On Fri 11.12.2026", whose one
+ * tap is `redate` (useTaskActions' Done on: "Done on 11.12.2026 · Undo").
+ */
+export function useToggleTask(opts: { redate?: (task: Task, day: string) => void } = {}) {
   const qc = useQueryClient()
   const untick = useUntickReport('Task reopened')
+  const { redate } = opts
   return useMutationWithFeedback({
     action: 'toggle_task',
-    mutationFn: ({ id, isDone }: { id: string; isDone: boolean }) => writeStatus(id, { status: isDone ? 'done' : 'open' }),
+    mutationFn: async ({ id, isDone }: { id: string; isDone: boolean }): Promise<Tick> => {
+      // The slot's day is read beside the write (a tick never moves it); a failed read falls back to the due day.
+      const [r, slot] = await Promise.all([
+        writeStatus(id, { status: isDone ? 'done' : 'open' }),
+        isDone && redate ? fetchTaskSlotDays(id).catch(() => null) : Promise.resolve(null),
+      ])
+      return { ...r, lateDay: isDone && redate ? lateTickDay(r.task, slot, todayStr()) : null }
+    },
     onMutate: async ({ id, isDone }) => {
       await qc.cancelQueries({ queryKey: qk.tasks.all })
       const snapshot = snapshotCache(qc, qk.tasks.all)
@@ -246,10 +265,18 @@ export function useToggleTask() {
       putRowsInCache(qc, qk.tasks.all, [r.task])
       sendWatchesSoon(qc, r.outcomes)
       if (!isDone) untick.offerUndo(r)
+      const day = r.lateDay
+      if (day && redate) {
+        const on = `On ${formatWeekdayDate(day)}`
+        toast.doneOffer(doneMessage(r.outcomes), {
+          label: on, tip: `${on} — done on its own day, not today (Done on)`, onClick: () => redate(r.task, day),
+        })
+      }
     },
     onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
-    // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop".
-    successMessage: (r, { isDone }) => (isDone ? doneMessage(r.outcomes) : untick.message(r)),
+    // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
+    // with its day is onSuccess's.
+    successMessage: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),
     // The schedule reads carry each block's task status (Training's "next session", the agenda's Done); a movie or
     // episode plan's watch (216) moves Media's lists.
     invalidates: ['taskGraph', 'media'],

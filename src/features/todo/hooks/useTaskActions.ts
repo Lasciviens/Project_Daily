@@ -50,7 +50,8 @@ export function doneByWorkout(task: Task): boolean {
  */
 export function useTaskActions() {
   const modal = useEntityModal()
-  const toggle = useToggleTask()
+  // A late tick's toast offers the task's own day (owner, 14.12.2026: "need a solution quick simple"): Done on below.
+  const toggle = useToggleTask({ redate: (task, day) => { void setDoneOn(task, day) } })
   const cancelTask = useCancelTask()
   const update = useUpdateTask()
   const remove = useDeleteTask()
