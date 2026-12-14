@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { focusManager, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -36,8 +36,8 @@ export function useUnreadNotices(group: NoticeGroup | 'all' = 'all') {
 
 /** The center's lists follow the bell's count (09.12.2026: the badge counted notices the list did not show yet): when
  *  the count changes — a notice came, or one was read elsewhere —, every cached list is refreshed (the shown one now,
- *  the others when next shown). A refresh already running is not started over. Called by the bell, which the shell
- *  always shows. */
+ *  the others when next shown), and again when the app comes back to the front. A refresh already running is not
+ *  started over. Called by the bell, which the shell always shows. */
 export function useFeedFollowsUnread(count: number | undefined) {
   const qc = useQueryClient()
   const last = useRef(count)
@@ -46,6 +46,11 @@ export function useFeedFollowsUnread(count: number | undefined) {
     if (last.current !== undefined && last.current !== count) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
     last.current = count
   }, [count, qc])
+  // Also when the app comes back to the front (a push tapped, another app left): a notice that came while one was read
+  // elsewhere leaves the count as it was, and the list must show it all the same (review, 14.12.2026).
+  useEffect(() => focusManager.subscribe(focused => {
+    if (focused) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
+  }), [qc])
 }
 
 /** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
@@ -143,6 +148,17 @@ export function useActOnNotice() {
     silent: 'opening the thing is the visible result',
     mutationFn: (id: string) => setNoticeActed(id),
     invalidates: NOTICE_READS,
+  })
+}
+
+/** The kind of the one notice a push's address named (read or not; null: none, or not this account's) — only for an
+ *  older push's landing that may belong on another Settings tab (SettingsPage). */
+export function useNoticeKind(id: string | null) {
+  return useQuery({
+    queryKey: qk.notifications.kindOf(id ?? ''),
+    queryFn: async () => (await fetchNotices({ limit: 1, tab: 'any', ids: [id ?? ''] }))[0]?.kind ?? null,
+    staleTime: STALE.never,
+    enabled: !!id,
   })
 }
 

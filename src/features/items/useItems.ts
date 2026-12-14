@@ -19,7 +19,8 @@ import { linkedTimeBlockQuery, useDeleteScheduleBlock, useDeleteTimeBlock } from
 import { resolveOrCreateGoogleTaskListId } from '../todo/api/googleTaskListsApi'
 import { fetchTaskById } from '../todo/api/tasksApi'
 import { liveSection, sectionForDay } from '../todo/taskRules'
-import { syncGoogleTasksSoon, useDeleteTask } from '../todo/hooks/useTodos'
+import { lateTickStep, syncGoogleTasksSoon, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
+import { lateTickDay } from '../todo/taskWrites'
 import { CALENDAR_FIELDS_NOT_MIGRATED, sendsCalendarFields } from './itemCalendarFields'
 import {
   convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem,
@@ -101,6 +102,8 @@ export function useSaveItem(own?: {
   const qc = useQueryClient()
   return useMutationWithFeedback<SavedItem, ItemInput>({
     action: 'save_item',
+    // A day's details may hold the On leave reason — the owner's words — so a failed save logs its action only.
+    logPayload: false,
     mutationFn: async input => {
       const answer = (await saveItemVia(qc, input, saveItem))!
       const saved: SavedItem = {
@@ -164,29 +167,45 @@ export async function sendRepeatDay(v: Pick<RepeatDayInput, 'scheduleBlockId' | 
   return answer
 }
 
+/** A repeat day's answer, with its day when a tick came late (taskWrites.lateTickDay) and its task to re-date. */
+interface RepeatDayTick extends RepeatDayAnswer { late: { day: string; task: Task } | null }
+
 /**
  * One day of ANY repeating item: done / skip (each says its result with
  * Undo: "Done for 15.10.2026 · Undo") and undo. The day becomes an item of
- * its own the first time (142); a double tap changes nothing.
+ * its own the first time (142); a double tap changes nothing. A tick of a day before today (owner, 14.12.2026: "i did
+ * that 2 days ago and forgot to mark") still closes it now; its toast offers the day — "Day done · On Sat 12.12.2026 ·
+ * Undo" — whose tap is Done on (useDoneOn), when Done on takes that day (taskWrites.lateTickDay). The job
+ * day's answer (useAnswerJobDay) dates itself and never comes here.
  */
 export function useRepeatDay() {
   const run = sendRepeatDay
+  const doneOn = useDoneOn()
   const undo = useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
     action: 'repeat_day_undo',
     mutationFn: run,
     successMessage: (a, v) => describeRepeatDay('undo', v.date, a.missed),
     invalidates: ['taskGraph', qk.items.all],
   })
-  return useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
+  return useMutationWithFeedback<RepeatDayTick, RepeatDayInput>({
     action: 'repeat_day',
-    mutationFn: run,
+    mutationFn: async v => {
+      const a = await run(v)
+      const today = todayStr()
+      // Only a late tick reads its task back (its close time and when it was made: Done on's limits).
+      const task = v.action === 'done' && a.changed && a.taskId && v.date < today ? await fetchTaskById(a.taskId).catch(() => null) : null
+      const day = task ? lateTickDay(task, v.date, today) : null
+      return { ...a, late: task && day ? { day, task } : null }
+    },
     // done / skip say it with their Undo (onSuccess); undo says it plainly
     successMessage: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date, a.missed) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
     onSuccess: (a, v) => {
       if (v.action === 'undo' || !a.changed) return
-      toast.undo(describeRepeatDay(v.action, v.date), () => {
-        void undo.mutateAsync({ ...v, action: 'undo' }).catch(() => { /* the mutation said why */ })
-      })
+      const undoIt = () => { void undo.mutateAsync({ ...v, action: 'undo' }).catch(() => { /* the mutation said why */ }) }
+      const late = a.late
+      // The button carries the date, so the words don't say it twice (and fit one line on the phone).
+      if (late) toast.doneWith('Day done', lateTickStep(late.day, () => { void doneOn.setDoneOn(late.task, late.day) }), undoIt)
+      else toast.undo(describeRepeatDay(v.action, v.date), undoIt)
     },
     invalidates: ['taskGraph', qk.items.all],
   })

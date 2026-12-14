@@ -1394,6 +1394,7 @@ export function UnifiedPlanModal({
           urlIssue={urlIssue} endIssue={endIssue} savedSection={task?.section} taskId={scheduleBlock ? null : task?.id}
           fill={{ button: <FillButton fill={fill} />, panel: <FillPanel fill={fill} />, rows: fill.rows }}
           phone={importMark && phone ? { mark: importMark, screen: phone, sending: importSend.busy, onSend: answerWaiting } : null}
+          daySkipped={isSkippedDay(task ?? (scheduleBlock && occurrenceDate ? dayTask : undefined))}
         />
         </div>
       )}
@@ -1426,4 +1427,9 @@ export function UnifiedPlanModal({
       {body}
     </ModalShell>
   )
+}
+
+/** A day skipped (cancelled, not Missed): On leave (225) stays locked there — elsewhere the item screen may change it (227). */
+function isSkippedDay(t: { status?: string | null; closed_reason?: string | null } | null | undefined): boolean {
+  return !!t && t.status === 'cancelled' && t.closed_reason !== 'missed'
 }

@@ -98,7 +98,9 @@ export const selectSidebarCollapsed = (routeFolds: boolean) => (s: SidebarState)
 
 export type ToastType = 'success' | 'error' | 'loading' | 'info' | 'warning'
 
-export interface ToastAction { label: string; onClick: () => void }
+/** `tip`: the button's full words (its hover title and accessible name; a long press shows it on touch) — starts with
+ *  the label's first word (owner, 24.11.2026: short buttons). */
+export interface ToastAction { label: string; onClick: () => void; tip?: string }
 
 export interface Toast {
   id:      string
@@ -158,7 +160,13 @@ export const toast = {
     const close = () => useToastStore.getState().dismiss(id)
     const id = useToastStore.getState().show(msg, 'success', durationMs,
       { label: 'Undo', onClick: () => { onUndo(); close() } },
-      { label: extra.label, onClick: () => { extra.onClick(); close() } })
+      { label: extra.label, tip: extra.tip, onClick: () => { extra.onClick(); close() } })
+    return id
+  },
+  /** A done-snackbar with one next step and no Undo ("Task done" · On Fri 11.12.2026). The button closes it. */
+  doneOffer: (msg: string, step: ToastAction, durationMs = 7000) => {
+    const id = useToastStore.getState().show(msg, 'success', durationMs,
+      { label: step.label, tip: step.tip, onClick: () => { step.onClick(); useToastStore.getState().dismiss(id) } })
     return id
   },
 }

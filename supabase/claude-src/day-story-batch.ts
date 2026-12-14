@@ -35,20 +35,20 @@ import { answerProblem, BATCH_GIVE_UP_MS, BATCH_NO_ID_MS, BATCH_REQUEST_MS, BATC
 import { patchCall } from './report-store.ts'
 import { realDay } from './chat-tools.ts'
 import { osloDay, osloMidnight, pushWindowOpen } from './week-facts.ts'
-import { dayFactsText, enoughForStory, STORY_LIMITS, storyDayAllowed, storyWindow } from './day-facts.ts'
+import { dayFactsText, enoughForStory, mealsOnlyDay, mealsOnlyText, shortDay, STORY_LIMITS, storyDayAllowed, storyWindow } from './day-facts.ts'
 import { daySynced, readDayFacts } from './day-data.ts'
-import { DAY_STORY_JOB, readDayStory } from './job-day-story.ts'
+import { DAY_STORY_JOB, readDayAnswer, storyRetryNote } from './job-day-story.ts'
 import {
-  claimStory, claimStoryPush, countAppMakes, findStory, insertStory, patchStory, pendingStoryPushes, queuedStories, releaseStaleStoryClaims, remakeStory,
+  claimStory, claimStoryPush, countAppMakes, dropUnsentStory, findStory, insertStory, patchStory, pendingStoryPushes, putAiMealNames, queuedStories, releaseStaleStoryClaims, remakeStory,
   type StoryRow,
 } from './day-story-store.ts'
 
 /** What a skipped day says on its card. */
-export const TOO_LITTLE = 'Too little recorded for a story.'
+export const TOO_LITTLE = 'Too little recorded for notes.'
 /** What a story row's `failure` says when the batch could not be queued or its id not kept: the browser reads `failure`, so
  *  it is only ever one of our own sentences (guardian, 13.12.2026), never Anthropic's or the network's words; the ledger
  *  row (never browser-written, scrubbed) keeps the detail. */
-export const STORY_NOT_QUEUED = 'The batch could not be queued at Anthropic, so the story was not written. Try again later.'
+export const STORY_NOT_QUEUED = 'The batch could not be queued at Anthropic, so the notes were not written. Try again later.'
 export const STORY_ID_LOST = 'The batch\'s id could not be saved, so it was cancelled at Anthropic.'
 
 /** The last guard on every `failure` written: secrets hidden, secret-shaped text scrubbed, cut to the column's limit. */
@@ -78,7 +78,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   } else {
     const asked = realDay(ownValue(body, 'day'))
     if (!asked || !storyDayAllowed(asked, now)) {
-      return { ok: false, queued: false, reason: 'bad_input', message: `A story can be written for a day from yesterday back to ${STORY_LIMITS.daysBack} days ago.`, day: asked }
+      return { ok: false, queued: false, reason: 'bad_input', message: `Notes can be written for a day from yesterday back to ${STORY_LIMITS.daysBack} days ago.`, day: asked }
     }
     day = asked
   }
@@ -88,7 +88,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   // A day's row: the second timer run (or the second tick of the hour) finds it and stops; a failed scheduled day is not
   // retried by the timer (no loop). The button may write any day again that is not being written.
   const existing = await findStory(ctx.adminDb, ctx.userId, day)
-  if (existing === undefined) return { ok: false, queued: false, reason: 'error', message: 'The stories could not be read, so nothing was queued. Try again in a moment.', day }
+  if (existing === undefined) return { ok: false, queued: false, reason: 'error', message: 'The day\'s notes could not be read, so nothing was queued. Try again in a moment.', day }
   if (existing?.status === 'queued') return { ok: true, queued: false, skipped: 'already_queued', story_id: existing.id, day }
   if (existing && scheduled) return { ok: true, queued: false, skipped: 'already_made', story_id: existing.id, day }
 
@@ -100,11 +100,13 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   if (!scheduled) {
     const made = await countAppMakes(ctx.userDb, ctx.userId, osloMidnight(osloDay(now)).toISOString())
     if (made === null) return { ok: false, queued: false, reason: 'error', message: 'The AI usage could not be read, so nothing was queued. Try again in a moment.', day }
-    if (made >= STORY_LIMITS.appMakesPerDay) return { ok: false, queued: false, reason: 'busy', message: `At most ${STORY_LIMITS.appMakesPerDay} stories a day can be written from the app. Try again tomorrow.`, day }
+    if (made >= STORY_LIMITS.appMakesPerDay) return { ok: false, queued: false, reason: 'busy', message: `At most ${STORY_LIMITS.appMakesPerDay} writes a day can be made from the app. Try again tomorrow.`, day }
   }
 
-  // The ledger row of a make that stops before anything is queued (no tokens, the reason); the timer's one try is
-  // recorded on the day's row, so the next run of the morning knows it ended here. Never a notice.
+  // The ledger row of a make that stops before anything is queued (no tokens, the reason). The timer's try that ended on
+  // a switch or a missing key is recorded on the day's row, so the next run of the morning knows it ended here; a brief
+  // database error (`error`) writes no row, so the next tick in the window tries the day again (review, 14.12.2026).
+  // Never a notice.
   const stop = async (reason: 'off' | 'not_configured' | 'error' | 'budget', message: string, model: string): Promise<StoryMakeReply> => {
     const row = ledgerRow(ctx, model, job)
     row.outcome = reason
@@ -112,7 +114,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
     const problem = await writeCall(ctx.adminDb, row)
     if (problem) ctx.report(`a call was not written to the ledger: ${problem}`)
     let storyId: string | undefined
-    if (scheduled && !existing) {
+    if (scheduled && !existing && reason !== 'error') {
       storyId = ctx.newId()
       const added = await insertStory(ctx.adminDb, { id: storyId, user_id: ctx.userId, day, made_by: 'schedule', status: 'failed', facts: {}, failure: storyFailure(ctx, message), ready_at: ctx.now().toISOString() })
       if (added !== 'ok') { ctx.report('the failed day could not be recorded'); storyId = undefined }
@@ -138,33 +140,38 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   const facts = await readDayFacts(ctx.adminDb, ctx.userId, day, synced)
   if (DAY_SECTIONS.every(s => facts.unreadable.includes(s))) return stop('error', 'The day could not be read from the database, so nothing was queued.', settings.model)
 
-  // A thin day (owner, 13.12.2026: "Skip it, offer "Write anyway""): no call and no cost; the card offers Write anyway.
-  if (!enoughForStory(facts) && !anyway) {
+  // A thin day (owner, 13.12.2026: "Skip it, offer "Write anyway""): no notes; the card offers Write anyway. One with
+  // eaten meals still asks for the meals' names (meals only: a small request behind every wall below); one without has
+  // no call and no cost.
+  const mealsOnly = mealsOnlyDay(facts, anyway)
+  if (!enoughForStory(facts) && !anyway && !mealsOnly) {
     const nowIso = ctx.now().toISOString()
     const factsJson = facts as unknown as Record<string, unknown>
     let storyId: string
     if (existing) {
       if (!(await remakeStory(ctx.adminDb, ctx.userId, existing, { made_by: madeBy, status: 'skipped', facts: factsJson, failure: TOO_LITTLE, nowIso }))) {
-        return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved. Try again in a moment.', day }
+        return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved. Try again in a moment.', day }
       }
       storyId = existing.id
     } else {
       storyId = ctx.newId()
       const added = await insertStory(ctx.adminDb, { id: storyId, user_id: ctx.userId, day, made_by: madeBy, status: 'skipped', facts: factsJson, failure: TOO_LITTLE, ready_at: nowIso })
       if (added === 'exists') return { ok: true, queued: false, skipped: 'already_queued', day }
-      if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved. Try again in a moment.', day }
+      if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved. Try again in a moment.', day }
     }
     return { ok: true, queued: false, skipped: 'too_little', story_id: storyId, day }
   }
 
   // A thin day (or Write anyway) is told to be as long as its facts allow, never padded to 150 words.
-  const short = anyway || !enoughForStory(facts)
-  const userText = dayFactsText(facts, { short })
+  // A short timeline too (review, 14.12.2026): the length follows the facts.
+  const short = shortDay(facts, anyway)
+  const userText = mealsOnly ? mealsOnlyText(facts) : dayFactsText(facts)
   const request = buildRequest(job, settings, userText, settings.thinking)
   // The most this request could cost, at the batch price: held against the budget before anything is sent.
   const worstCost = worstCostOf(request.model, request.instructions.length + request.userText.length, request.maxOutputTokens, 'batch')
   // What the model reads is saved with the facts: the Diary card shows it as "Text sent".
-  const factsJson = { ...facts, sent_text: userText, short } as unknown as Record<string, unknown>
+  // `shape: 'notes'`: the answer is the day's notes, meal names and placements (Diary v2), not a story (the card tells them apart).
+  const factsJson = { ...facts, sent_text: userText, short, shape: 'notes', ...(mealsOnly ? { meals_only: true } : {}) } as unknown as Record<string, unknown>
 
   // The row first: the unique (user, day) key is what stops two makes of one day at the same moment.
   let storyId = ctx.newId()
@@ -176,9 +183,17 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   } else {
     const added = await insertStory(ctx.adminDb, { id: storyId, user_id: ctx.userId, day, made_by: madeBy, status: 'queued', facts: factsJson })
     if (added === 'exists') return { ok: true, queued: false, skipped: 'already_queued', day }
-    if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved, so nothing was queued. Try again in a moment.', day }
+    if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved, so nothing was queued. Try again in a moment.', day }
   }
-  const fail = (message: string) => patchStory(ctx.adminDb, ctx.userId, storyId, { status: 'failed', failure: storyFailure(ctx, message), ready_at: ctx.now().toISOString() }, true)
+  // A failed rewrite keeps the good story's text and its time (review, 14.12.2026).
+  const fail = (message: string) => patchStory(ctx.adminDb, ctx.userId, storyId, { status: 'failed', failure: storyFailure(ctx, message), ...(existing?.content ? {} : { ready_at: ctx.now().toISOString() }) }, true)
+  // The timer's own row, before anything was reserved or sent: a brief error or a full minute leaves no row behind, so
+  // the next tick of the window tries the day again (never a loop: the window ends at 10:59 Oslo).
+  const unsent = async (message: string): Promise<{ story_id?: string }> => {
+    if (scheduled && !existing && (await dropUnsentStory(ctx.adminDb, ctx.userId, storyId))) return {}
+    await fail(message)
+    return { story_id: storyId }
+  }
 
   const reservation = await reserveCall(ctx.adminDb, {
     userId: ctx.userId, job: job.name, caller: ctx.caller, mode: 'batch', provider: ctx.providerName, model: request.model,
@@ -188,12 +203,12 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   })
   if (!reservation) {
     ctx.report('the budget could not be reserved, so nothing was queued')
-    await fail('The AI budget could not be checked, so nothing was queued.')
-    return { ok: false, queued: false, reason: 'error', message: 'The AI budget could not be checked, so nothing was queued. Try again in a moment.', story_id: storyId, day }
+    const left = await unsent('The AI budget could not be checked, so nothing was queued.')
+    return { ok: false, queued: false, reason: 'error', message: 'The AI budget could not be checked, so nothing was queued. Try again in a moment.', ...left, day }
   }
   if (reservation.kind === 'busy') {
-    await fail('Too many AI calls at the moment, so nothing was queued.')
-    return { ok: false, queued: false, reason: 'busy', message: `That is more than ${LIMITS.callsPerMinute} AI calls in a minute, ${LIMITS.callsPerDay} today, or ${callerDailyCap(ctx.caller)} in 24 hours. Wait a moment and try again.`, story_id: storyId, day }
+    const left = await unsent('Too many AI calls at the moment, so nothing was queued.')
+    return { ok: false, queued: false, reason: 'busy', message: `That is more than ${LIMITS.callsPerMinute} AI calls in a minute, ${LIMITS.callsPerDay} today, or ${callerDailyCap(ctx.caller)} in 24 hours. Wait a moment and try again.`, ...left, day }
   }
   if (reservation.kind === 'budget') {
     const message = reservationBudgetProblem(settings, job.title)
@@ -232,7 +247,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
     await fail(STORY_ID_LOST)
     const problem = await patchCall(ctx.adminDb, ctx.userId, callId, { outcome: 'error', stop_reason: 'batch_cancelled', error: 'The batch id could not be saved.' })
     if (problem) ctx.report(`a call could not be finished in the ledger (it stays at its reserved cost): ${problem}`)
-    return { ok: false, queued: false, reason: 'failed', message: 'The story could not be saved after it was queued, so it was cancelled. Try again in a moment.', story_id: storyId, day }
+    return { ok: false, queued: false, reason: 'failed', message: 'The notes could not be saved after they were queued, so they were cancelled. Try again in a moment.', story_id: storyId, day }
   }
   // The text log of the reserved row, while the owner keeps it on. The row stays 'pending' (counted at its worst case).
   const logPatch: Partial<CallRow> = {
@@ -254,7 +269,7 @@ export async function checkDayStories(ctx: RunContext): Promise<StoryCheckReply>
   const now = ctx.now()
   await releaseStaleStoryClaims(ctx.adminDb, ctx.userId, new Date(now.getTime() - CLAIM_MS).toISOString())
   const queued = await queuedStories(ctx.adminDb, ctx.userId)
-  if (!queued) return { ok: false, message: 'The day stories could not be read. Try again in a moment.' }
+  if (!queued) return { ok: false, message: 'The day notes could not be read. Try again in a moment.' }
   const tally = { checked: 0, ready: 0, failed: 0, waiting: 0, retried: 0, pushed: 0 }
   for (const story of queued) {
     if (!(await claimStory(ctx.adminDb, ctx.userId, story.id, story.created_at, now.toISOString()))) continue
@@ -279,10 +294,37 @@ async function storyLedgerFinish(ctx: RunContext, story: StoryRow, patch: Partia
   if (problem) ctx.report(`a call could not be finished in the ledger (it stays at its reserved cost): ${problem}`)
 }
 
-/** Ends a story as failed, for good. With `keepWorstCase` the ledger row keeps the reserved cost and says how it ended. No notice. */
-async function endStory(ctx: RunContext, story: StoryRow, message: string, stopReason: string | null, keepWorstCase: boolean): Promise<void> {
+/**
+ * Ends a story as failed, for good. With `keepWorstCase` the ledger row keeps the reserved cost and says how it ended. A
+ * rewrite's failure keeps the good story's text and time on the row (review, 14.12.2026). No notice.
+ */
+async function endStory(ctx: RunContext, story: StoryRow, message: string, stopReason: string | null, keepWorstCase: boolean, facts?: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<void> {
   if (keepWorstCase) await storyLedgerFinish(ctx, story, { outcome: 'error', stop_reason: stopReason, error: cutChars(message, FAILURE_MAX) })
-  await patchStory(ctx.adminDb, ctx.userId, story.id, { status: 'failed', failure: storyFailure(ctx, message), ready_at: ctx.now().toISOString(), claimed_at: null }, true, story.created_at)
+  await patchStory(ctx.adminDb, ctx.userId, story.id, {
+    ...extra, status: 'failed', failure: storyFailure(ctx, message), claimed_at: null, ...(story.content ? {} : { ready_at: ctx.now().toISOString() }), ...(facts ? { facts } : {}),
+  }, true, story.created_at)
+}
+
+/**
+ * Ends a thin day's meals-only request: the row is `skipped` with the thin day's sentence again (the card offers Write
+ * anyway for the notes); the earlier text, if any, stays. No notice. 'ready' when it is saved (the meals were the job).
+ */
+async function endThinDay(ctx: RunContext, story: StoryRow, facts: Record<string, unknown>): Promise<'ready' | 'failed'> {
+  const saved = await patchStory(ctx.adminDb, ctx.userId, story.id, {
+    status: 'skipped', failure: TOO_LITTLE, facts, claimed_at: null, push_due: false, ...(story.content ? {} : { ready_at: ctx.now().toISOString() }),
+  }, true, story.created_at)
+  if (!saved) ctx.report('a thin day\'s meal names were read but its row could not be saved')
+  return saved ? 'ready' : 'failed'
+}
+
+/** At most this many refused answers are kept on a story (server-written, to tune the checks on real answers). */
+const REFUSED_KEPT = 2
+const REFUSED_TEXT_MAX = 2_600
+
+/** The facts with this refused answer added: our own reason (English) and the model's text, capped, the last two only. */
+function withRefused(story: StoryRow, problem: string, text: string): Record<string, unknown> {
+  const earlier = Array.isArray(story.facts.refused) ? (story.facts.refused as unknown[]).filter(r => r && typeof r === 'object') : []
+  return { ...story.facts, refused: [...earlier, { problem: cutChars(problem, FAILURE_MAX), text: cutChars(text, REFUSED_TEXT_MAX) }].slice(-REFUSED_KEPT) }
 }
 
 async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' | 'failed' | 'waiting' | 'retried'> {
@@ -310,7 +352,7 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
   await letGo(true)
   // Lines come in any order: ours is found by its custom_id, compared exactly. Others are ignored.
   const line = results.lines.find(l => l.customId === story.call_id)
-  if (!line || !story.call_id) return giveUp('The batch ended without a result for this story.', 'batch_no_result')
+  if (!line || !story.call_id) return giveUp('The batch ended without a result for these notes.', 'batch_no_result')
   if (line.kind !== 'succeeded') {
     const word = line.kind === 'errored' ? 'failed' : line.kind === 'expired' ? 'expired before it was answered' : 'was cancelled'
     return giveUp(`The batch request ${word}.`, `batch_${line.kind}`)
@@ -319,10 +361,14 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
   const stored = await readSettingRows(ctx.userDb, ctx.userId, DAY_STORY_JOB.name)
   const logText = stored ? settingsFor(DAY_STORY_JOB, stored.account, stored.job).logText : false
   const failure = answerProblem(answer)
-  const check = failure ? null : readDayStory(answer.text, story.sent_text)
-  const bad = failure ?? (check && !check.ok ? `The model's answer could not be used: ${check.problem}.` : null)
+  const read = failure ? null : readDayAnswer(answer.text, story.sent_text)
+  const parts = read && read.ok ? read.answer : null
+  // Each part stands alone (a failed part drops only itself): the meal names are saved whatever the notes did. Never
+  // over a name the owner gave (meal_names_put_ai keeps those).
+  if (parts && parts.meals.length) await putAiMealNames(ctx.adminDb, ctx.userId, story.day, parts.meals, ctx.report)
+  const bad = failure ?? (read && !read.ok ? `The model's answer could not be used: ${read.problem}.` : parts?.notesProblem ? `The notes could not be used: ${parts.notesProblem}.` : null)
   // The row's words are our own: answerProblem's third sentence names the provider's stop reason, which stays in the ledger.
-  const rowFailure = answer.ending === 'refused' ? 'The model declined to write this story.' : answer.ending === 'cut_off' ? 'The story was cut off at its length limit.'
+  const rowFailure = answer.ending === 'refused' ? 'The model declined to write the notes.' : answer.ending === 'cut_off' ? 'The answer was cut off at its length limit.'
     : failure ? 'The model stopped in a way this app does not handle yet.' : bad
   // The real numbers, at the batch price. A model that is not on the price list is charged as the dearest one.
   const price = costOf(answer.usage, answer.servedModel ?? DAY_STORY_JOB.defaults.model, 'batch')
@@ -334,34 +380,49 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
     cost_usd: price.costUsd, duration_ms: Number.isFinite(age) ? Math.max(0, Math.round(age)) : 0,
     ...(logText ? { response: trimForLog({ text: answer.text, ...(answer.refusal ? { refusal: answer.refusal } : {}) }, TEXT_LOG_MAX_BYTES), thinking: answer.thinking ? trimText(answer.thinking, TEXT_LOG_MAX_BYTES) : null } : {}),
   }
-  if (bad || !check || !check.ok) {
+  if (bad || !parts) {
     // The model answered, so it was billed: the row gets the real cost, and the story fails (no notice).
     await storyLedgerFinish(ctx, story, { ...real, outcome: answer.ending === 'refused' ? 'refused' : answer.ending === 'cut_off' ? 'cut_off' : 'invalid', error: cutChars(hideSecrets(bad ?? 'unusable', ctx.secrets), FAILURE_MAX) })
-    // The owner's scheduled story gets one more try when the answer failed our check (owner-critic, 13.12.2026): a new
-    // request, reserved and walled like the first; never a second retry, never for a refusal or a cut-off.
-    if (!failure && story.made_by === 'schedule' && !story.retried && (await retryStory(ctx, story))) return 'retried'
-    await endStory(ctx, story, rowFailure ?? 'The answer could not be used.', null, false)
+    const kept = withRefused(story, rowFailure ?? 'The answer could not be used.', answer.text)
+    // The owner's scheduled story gets one more try when the answer failed our check or was cut off (owner-critic and the
+    // review, 13-14.12.2026): a new request with one fixed sentence naming the check, reserved and walled like the first;
+    // never a second retry, never for a refusal.
+    const retryable = (!failure || answer.ending === 'cut_off') && story.made_by === 'schedule' && !story.retried
+    if (retryable && (await retryStory(ctx, story, failure ?? bad ?? '', kept))) return 'retried'
+    // A thin day's meals-only request that failed: the day stays a thin day (skipped, Write anyway), never "failed".
+    if (story.facts.meals_only === true) return endThinDay(ctx, story, kept)
+    // The placements are the notes' part of the row: kept on a first write (a rewrite keeps the good notes' own).
+    await endStory(ctx, story, rowFailure ?? 'The answer could not be used.', null, false, kept, parts && !story.content ? { placements: parts.placements } : {})
     return 'failed'
   }
   await storyLedgerFinish(ctx, story, { ...real, outcome: 'ok', error: null })
-  const text = String(check.result.text)
+  // A thin day's meals-only request: its meals are named (above); the day itself stays skipped, Write anyway on the card.
+  if (story.facts.meals_only === true) return endThinDay(ctx, story, { ...story.facts, named: parts.meals.length, dropped: parts.dropped })
+  // The notes, one a line (the card draws each line as a note); what was dropped is counted for tuning the checks.
+  const text = parts.notes.join('\n')
+  const facts = { ...story.facts, named: parts.meals.length, dropped: parts.dropped }
   // The notice is owed only for the owner's scheduled story (a rewrite from the app is never announced); it goes from 07:00.
-  if (!(await patchStory(ctx.adminDb, ctx.userId, story.id, { status: 'ready', content: text, failure: null, ready_at: ctx.now().toISOString(), claimed_at: null, push_due: story.made_by === 'schedule' && !!ctx.push }, true, story.created_at))) {
+  // Only now does a rewrite's earlier text move to "Earlier version" (review, 14.12.2026: never hidden by a failed rewrite).
+  const earlier = story.content && story.content !== text ? { previous_content: story.content, previous_ready_at: story.ready_at } : {}
+  if (!(await patchStory(ctx.adminDb, ctx.userId, story.id, { ...earlier, status: 'ready', content: text, placements: parts.placements, facts, failure: null, ready_at: ctx.now().toISOString(), claimed_at: null, push_due: story.made_by === 'schedule' && !!ctx.push }, true, story.created_at))) {
     // Never "waiting": the batch is already deleted, a second read would find nothing.
     ctx.report('a finished day story could not be saved (it was made again meanwhile, or the write failed)')
-    await endStory(ctx, story, 'The story was written but could not be saved.', null, false)
+    await endStory(ctx, story, 'The notes were written but could not be saved.', null, false)
     return 'failed'
   }
   return 'ready'
 }
 
 /**
- * Sends a scheduled story's request once more, from the same text the first try read (`facts.sent_text`), behind the same
- * walls: the master switch and the job's switch, the rate caps, the budget (a new reservation at the batch price). The
- * story stays queued with the new ledger row and batch, `facts.retried` set and a new `created_at` (an older check can
- * then write nothing into it). False when any wall stops it or the batch cannot be queued: the story then fails.
+ * Sends a scheduled story's request once more, from the same text the first try read (`facts.sent_text`) plus one fixed
+ * sentence naming the check that failed (`storyRetryNote`, our words from a closed list), behind the same walls: the
+ * master switch and the job's switch, the rate caps, the budget (a new reservation at the batch price). The retry is the
+ * timer's story going on, so its ledger row is caller `schedule` even when the Batches button ran the check: it never
+ * uses up the app's 5 a day. The story stays queued with the new ledger row and batch, `facts.retried` and the first
+ * call's id (`earlier_call_ids`, so the card shows both costs), and a new `created_at`. The checks still read the text
+ * sent first (`sent_text`), so the retry sentence adds no number. False when any wall stops it: the story then fails.
  */
-async function retryStory(ctx: RunContext, story: StoryRow): Promise<boolean> {
+async function retryStory(ctx: RunContext, story: StoryRow, failed: string, facts: Record<string, unknown>): Promise<boolean> {
   const job = DAY_STORY_JOB
   if (!ctx.provider || !story.sent_text) return false
   const gate = await readGate(ctx.userDb, job.name, gateScopeOf(ctx))
@@ -370,13 +431,13 @@ async function retryStory(ctx: RunContext, story: StoryRow): Promise<boolean> {
   if (!stored) return false
   const settings = settingsFor(job, stored.account, stored.job)
   if (!settings.aiEnabled || !settings.enabled) return false
-  const request = buildRequest(job, settings, story.sent_text, settings.thinking)
+  const request = buildRequest(job, settings, `${story.sent_text}${storyRetryNote(failed)}`, settings.thinking)
   const worstCost = worstCostOf(request.model, request.instructions.length + request.userText.length, request.maxOutputTokens, 'batch')
   const reservation = await reserveCall(ctx.adminDb, {
-    userId: ctx.userId, job: job.name, caller: ctx.caller, mode: 'batch', provider: ctx.providerName, model: request.model,
+    userId: ctx.userId, job: job.name, caller: 'schedule', mode: 'batch', provider: ctx.providerName, model: request.model,
     effort: request.effort, instructionsVersion: job.version, worstCostUsd: worstCost,
     budgetUsd: settings.monthlyBudgetUsd, jobBudgetUsd: settings.jobBudgetUsd,
-    perMinute: LIMITS.callsPerMinute, perDay: LIMITS.callsPerDay, callerPerDay: callerDailyCap(ctx.caller),
+    perMinute: LIMITS.callsPerMinute, perDay: LIMITS.callsPerDay, callerPerDay: callerDailyCap('schedule'),
   })
   if (!reservation || reservation.kind !== 'reserved') return false
   const callId = reservation.id
@@ -396,7 +457,8 @@ async function retryStory(ctx: RunContext, story: StoryRow): Promise<boolean> {
     return false
   }
   const saved = await patchStory(ctx.adminDb, ctx.userId, story.id, {
-    call_id: callId, batch_id: submitted.batchId, claimed_at: null, created_at: ctx.now().toISOString(), facts: { ...story.facts, retried: true },
+    call_id: callId, batch_id: submitted.batchId, claimed_at: null, created_at: ctx.now().toISOString(),
+    facts: { ...facts, retried: true, earlier_call_ids: [...(Array.isArray(story.facts.earlier_call_ids) ? story.facts.earlier_call_ids : []), story.call_id].filter(Boolean) },
   }, true, story.created_at)
   if (!saved) {
     ctx.report('a retried story batch could not be saved, so it was cancelled at Anthropic')

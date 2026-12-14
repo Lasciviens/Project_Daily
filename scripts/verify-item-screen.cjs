@@ -166,7 +166,7 @@ console.log('\n== 7. The screen keeps its data paths ==')
   check('closing sends what waits; a delete saves what waits first', /const done = await autosave\.flush\(\)/.test(sheet) && /if \(\(await autosave\.flush\(\)\)\.kind === 'failed'\) return/.test(sheet))
   const auto = src('src/shared/components/plan-modal/useItemAutosave.ts')
   check('one save at a time; a change made meanwhile goes right after', /if \(inFlight\.current\) \{ again\.current = true; return inFlight\.current \}/.test(auto) && /while \(ok && again\.current\)/.test(auto))
-  const marks = src('src/shared/components/plan-modal/FieldMark.tsx')
+  const marks = src('src/shared/components/plan-modal/FieldMark.tsx') + src('src/shared/components/plan-modal/MarkIcon.tsx') // MarkIcon is its own file (a list's iPhone badge loads only it)
   check('the marks are SVG files in the repo (Apple\'s, Google\'s) and the app\'s logo', /assets\/marks\/apple\.svg/.test(marks) && /assets\/marks\/google\.svg/.test(marks) && /logo\.svg/.test(marks)
     && fs.existsSync(path.join(__dirname, '../src/assets/marks/apple.svg')) && fs.existsSync(path.join(__dirname, '../src/assets/marks/google.svg')))
   check('the Calendar row\'s mark always shows, in its row; the others follow the setting and go to their card\'s banner',
@@ -275,7 +275,7 @@ console.log('\n== 8. Step 2: the calendar fields\' rows (193) ==')
     /const href = openableUrl\(url\)/.test(rows) && /<a href=\{href\} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/.test(rows)
     && rows.indexOf('hostOf(href)') < rows.indexOf('<a href={href}') && (rows.match(/<a /g) || []).length === 1)
   check('a link or an End Repeat that can\'t be saved stops the save (Add and the autosave) and says why', /\?\? urlProblem\(f\) \?\? repeatEndIssue\(f, \{ item, today \}\)/.test(sheet) && /if \(problem\) \{ toast\.error\(problem\); return \}/.test(sheet))
-  check('Apple\'s mark is a quoted url() (a build inlines it as a data URI with \' in it)', /const mask = `url\("\$\{appleMark\}"\)`/.test(src('src/shared/components/plan-modal/FieldMark.tsx')))
+  check('Apple\'s mark is a quoted url() (a build inlines it as a data URI with \' in it)', /const mask = `url\("\$\{appleMark\}"\)`/.test(src('src/shared/components/plan-modal/MarkIcon.tsx')))
 }
 
 console.log('\n== 9. The cleanup after steps 1 and 2 (11.11.2026) ==')

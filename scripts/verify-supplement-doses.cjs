@@ -206,6 +206,16 @@ const r2 = P.supplementReminder([
 check('several: one notification listing them, opening the day\'s doses, with the same day\'s tag (never stacked beside a single dose\'s)', [r2.title, r2.body, r2.url, r2.tag, r1.tag === r2.tag],
   ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16', 'supplements:2026-10-16', true])
 check('none: no push', P.supplementReminder([]), null)
+// Review, 14.12.2026: the day keeps one tag (per-dose tags stacked duplicate pushes), so a newer push replaces the last —
+// it lists every dose an earlier push named that is still open, never only the ones due now.
+const kre = { schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: '2026-10-16', dose_time: '08:00:00' }
+const om = { schedule_id: 's2', title: 'Omega-3', dose_label: '2 capsules', dose_date: '2026-10-16', dose_time: '09:00:00' }
+const r3 = P.supplementReminder([om], [kre])
+check('a newer push lists the earlier, still open dose too (a newer push never hides an unseen dose), in time order, opening the day\'s doses',
+  [r3.title, r3.body, r3.url, r3.tag], ['💊 2 supplements not taken yet', 'Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '#/recipes?dose=due&day=2026-10-16', 'supplements:2026-10-16'])
+check('…each dose once (a dose due now and also reminded before is named once), only the push\'s own day, and no push from earlier doses alone',
+  [P.supplementReminder([om], [om, kre, { ...kre, dose_date: '2026-10-15' }]).body, P.supplementReminder([om], [{ ...kre, dose_date: '2026-10-15' }]).title,
+    P.supplementReminder([], [kre])], ['Kreatin 5 g (08:00) · Omega-3 2 capsules (09:00)', '💊 Omega-3 2 capsules not taken yet (09:00)', null])
 const parse = u => P.parseDoseLink(new URLSearchParams(u.split('?')[1]))
 check('the card reads both links back', [parse(r1.url), parse(r2.url)], [{ date: '2026-10-16', scheduleId: 's1', time: '08:00' }, { date: '2026-10-16', scheduleId: null, time: null }])
 check('not a dose link: null', [P.parseDoseLink(new URLSearchParams('tab=today')), P.parseDoseLink(new URLSearchParams('dose=s1&day=16.10.2026'))], [null, null])
@@ -215,6 +225,10 @@ check('push-send carries supplementReminder.ts\'s block verbatim', !!block(pushS
 check('push-send: the supplements trigger claims, makes each dose a notice first (217), sends one push, and only for the cron',
   [/body\.trigger === 'supplements'/.test(pushSend), /const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null/.test(pushSend),
     /rpc\('supplement_reminders_claim'/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /sendToAll\(userId, msg\)/.test(pushSend)], [true, true, true, true, true])
+check('push-send: the push names the day\'s earlier reminded doses still open (supplement_doses: not taken, skipped or snoozed; stamped before this run)',
+  [/supplementReminder\(doses, await earlierOpenDoses\(userId, doses\[0\]\.dose_date, stamp\)\)/.test(pushSend), /rpc\('supplement_doses', \{ p_user: userId, p_from: day, p_to: day, p_now: stamp \}\)/.test(pushSend),
+    /d\.status !== 'taken' && d\.status !== 'skipped'/.test(pushSend), /Date\.parse\(d\.last_reminded_at\) < now/.test(pushSend), /Date\.parse\(d\.snoozed_until\) > now/.test(pushSend)],
+  [true, true, true, true, true])
 check('push-sw passes the payload\'s tag and renotify on (a newer reminder replaces the last and still alerts)',
   [/const tag = d\.tag \|\| 'lascis'/.test(read('public/push-sw.js')) && /\n\s+tag,\n/.test(read('public/push-sw.js')), /renotify: d\.renotify === true/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
 
@@ -235,7 +249,7 @@ check('both popups are entity modal kinds', ['supplement-schedule', 'supplement-
 async function reminderRuns() {
   console.log('push-send: a reminder that reached no device is claimed again next run')
   const OWNER = 'owner', SECRET = 'cron-secret-123456'
-  let state, subs, sendImpl, claims, notices, reopens, reopenError, channel = 'push_now'
+  let state, subs, sendImpl, claims, notices, reopens, reopenError, channel = 'push_now', dayDoses = []
   // The claim hands out today's doses (Oslo), and push-send reads their state from yesterday on.
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
   const due = [{ schedule_id: 's1', title: 'Kreatin', dose_label: '5 g', dose_date: today, dose_time: '08:00:00' }]
@@ -265,6 +279,8 @@ async function reminderRuns() {
       if (name === 'notify_supplement_due') { notices.push(args); return { data: channel, error: null } }
       // 223: after a dose push a device took, each dose's notice is re-opened (unread again while the dose is open).
       if (name === 'notify_supplement_reopen') { reopens.push(args); return reopenError ? { data: null, error: reopenError } : { data: true, error: null } }
+      // 160: the day's doses with their state (the push lists the earlier reminded ones still open, review 14.12.2026).
+      if (name === 'supplement_doses') return { data: dayDoses.map(d => ({ ...d, dose_date: args.p_from })), error: null }
       if (name !== 'supplement_reminders_claim') return { data: null, error: { message: 'unexpected rpc' } }
       claims.push(args)
       for (const d of due) {
@@ -283,15 +299,27 @@ async function reminderRuns() {
   const webpush = { setVapidDetails: () => {}, sendNotification: (...a) => sendImpl(...a) }
   new Function('Deno', 'createClient', 'webpush', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush)
   const run = async (setup) => {
-    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; notices = []; reopens = []; reopenError = setup.reopenError ?? null; channel = setup.channel ?? 'push_now'
+    state = setup.state; subs = setup.subs; sendImpl = setup.send; claims = []; pushed.length = 0; notices = []; reopens = []; reopenError = setup.reopenError ?? null; channel = setup.channel ?? 'push_now'; dayDoses = setup.dayDoses ?? []
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify({ trigger: 'supplements' }) }))
-    return { status: res.status, body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices], reopens: [...reopens] }
+    return { status: res.status, body: await res.json(), row: state.find(r => r.schedule_id === 's1'), stamp: claims[0]?.p_now, notices: [...notices], reopens: [...reopens], pushed: [...pushed] }
   }
   const phone = [{ id: 'p1', endpoint: 'https://web.push.apple.com/abc', p256dh: 'x', auth: 'y' }]
   const failing = async () => { throw Object.assign(new Error('push service 503'), { statusCode: 503 }) }
-  const ok = async () => ({ statusCode: 201 })
+  const pushed = []
+  const ok = async (_sub, payload) => { pushed.push(JSON.parse(payload)); return { statusCode: 201 } }
 
-  let r = await run({ state: [], subs: phone, send: ok })
+  // Review, 14.12.2026: one tag a day, so this push replaces the last one — the doses that one named and still open are
+  // listed again; a taken, skipped or snoozed one, one not reminded yet, or this run's own (stamped now) are not.
+  const EARLY = `${today}T06:00:00.000Z`
+  const dose = (id, title, time, o = {}) => ({ schedule_id: id, title, dose_label: '1 tablet', dose_time: time, status: 'due', last_reminded_at: EARLY, snoozed_until: null, ...o })
+  let r = await run({ state: [], subs: phone, send: ok, dayDoses: [
+    dose('s0', 'Vitamin D', '07:00:00'), dose('s9', 'Zinc', '07:30:00', { status: 'taken' }), dose('s8', 'Iron', '07:45:00', { status: 'skipped' }),
+    dose('s7', 'Magnesium', '07:50:00', { snoozed_until: '2999-01-01T00:00:00Z' }), dose('s6', 'B12', '07:55:00', { last_reminded_at: null }),
+    dose('s5', 'Vitamin <b>C</b>\u202e', '06:30:00'), dose('s1', 'Kreatin', '08:00:00')] })
+  check('the newer push lists the day\'s earlier reminded doses still open, in time order, cleaned — never a taken, skipped, snoozed or not yet reminded one; this run\'s own once',
+    [r.pushed[0]?.title, r.pushed[0]?.body, r.pushed[0]?.tag, r.pushed[0]?.url, r.reopens.map(a => a.p_schedule)],
+    ['💊 3 supplements not taken yet', 'Vitamin <b>C</b> 1 tablet (06:30) · Vitamin D 1 tablet (07:00) · Kreatin 5 g (08:00)', `supplements:${today}`, `#/recipes?dose=due&day=${today}`, ['s1']])
+  r = await run({ state: [], subs: phone, send: ok })
   check('delivered: the claim\'s stamp stays (sent 1, reminders_sent 1)', [r.body.sent, r.row?.reminders_sent, r.row?.last_reminded_at === r.stamp && !!r.stamp], [1, 1, true])
   check('217: the dose became a notice first (its schedule, day and HH:MM, the run\'s stamp), and Now pushed it',
     [r.notices.length, r.notices[0]?.p_schedule, r.notices[0]?.p_date, r.notices[0]?.p_time, r.notices[0]?.p_now === r.stamp], [1, 's1', today, '08:00', true])

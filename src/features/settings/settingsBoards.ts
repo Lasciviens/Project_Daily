@@ -43,10 +43,15 @@ export const FOOD_SETTINGS_BOARD: BoardLayouts<FoodSettingsSection> = {
 // ── Calendar ─────────────────────────────────────────────────────────────
 // Bounded cards — the app's calendars per area, the iPhone calendars (only
 // while iCloud is connected) and the item screen — so the page stops after
-// them: a 42rem-capped list at every width.
+// them (THEME §6: wide screens add columns):
+//   1  phone, tablet — one 42rem-capped list.
+//   2  laptop and up — the app's calendars and the item screen in a 42rem
+//      main, the iPhone calendars beside them (like Notifications). The item
+//      screen stays in main, so nothing moves when the iPhone card is absent.
 export type CalendarSettingsSection = 'areas' | 'iphone' | 'itemScreen'
 export const CALENDAR_SETTINGS_BOARD: BoardLayouts<CalendarSettingsSection> = {
   1: ['areas', 'iphone', 'itemScreen'],
+  2: { main: '42rem', columns: [['areas', 'itemScreen'], ['iphone']] },
 }
 
 // ── APIs ─────────────────────────────────────────────────────────────────

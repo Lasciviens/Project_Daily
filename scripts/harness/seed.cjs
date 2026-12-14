@@ -550,6 +550,16 @@ function buildTables(now = new Date()) {
   }]
   tables.food_log_entries = log
   tables.recipe_meal_plans = []
+  // Meal names (migration 229): yesterday's sittings named by the night's AI, one renamed by the owner (saved as typed,
+  // the AI's name kept beneath it); today's lunch named by the owner (the AI names a day once it is over).
+  const nameId = idMaker('meal_names')
+  const nameRow = (offset, sitting, name, source, aiName) => ({ id: nameId(), user_id: owner, day: day(offset), sitting, name, source, ai_name: aiName, created_at: at(offset + 1, '05:12'), updated_at: at(offset + 1, '05:12') })
+  tables.meal_names = [
+    nameRow(-1, 'food:breakfast:07:30', 'Oats with milk and berries', 'ai', 'Oats with milk and berries'),
+    nameRow(-1, 'food:lunch:12:15', 'Chicken rice bowl', 'ai', 'Chicken rice bowl'),
+    nameRow(-1, 'food:dinner:18:30', 'Laks med poteter', 'owner', 'Salmon with potatoes'),
+    nameRow(0, 'food:lunch:12:20', 'Chicken and rice, quick lunch', 'owner', null),
+  ]
   const waterId = idMaker('water_log_entries')
   tables.water_log_entries = [-2, -1, 0].flatMap(n => [['08:10', 400], ['11:30', 500], ['14:45', 330]]
     .slice(0, n === 0 ? 2 : 3)

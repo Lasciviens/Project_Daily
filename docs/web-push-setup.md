@@ -84,10 +84,13 @@ select net.http_post(
 The notification should reach your phone within seconds to minutes. This test
 **is the day's morning push**: it is recorded as that day's `morning_summary`, so
 if the morning push already went today it sends nothing (it answers `morning: 'already sent today'`; and the 07:00 one does
-not go after a test on the same Oslo day). `push-send` returns
-`{ok, sent, pruned, reminders}` — `sent > 0` means it hit a live mobile
-subscription; it answers `503` with `ok: false` when the devices could not be
-read (no push at all, never "every stored row").
+not go after a test on the same Oslo day). The morning trigger answers
+`{ ok, sent, pruned, devices, devicesUnknown, morning?, releases, now: { sent, notices }, digest: { sent, notices } }`:
+`sent > 0` means the morning push reached a live mobile subscription; `devices` is how many it tried; `morning` is
+`'empty'` (nothing to say) or `'already sent today'`; `now` and `digest` are the Now notices and Tuesday's digest retry
+sent in the same run. When devices exist but none took the push, the day's record is taken back, so running it again
+that day tries again. It answers `503` with `ok: false` (and `error: 'the push devices could not be read: nothing
+sent'`) when the devices could not be read (no push at all, never "every stored row").
 
 ## Notes
 - Works only in the **home-screen-installed PWA** (not a Safari tab), iOS 16.4+.

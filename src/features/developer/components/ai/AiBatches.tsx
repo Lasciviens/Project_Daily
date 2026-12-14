@@ -21,7 +21,7 @@ import { PlainText, ReadFailed } from './aiBits'
 // within hours (usually one) at half the price. Each row is a report: its week, who made it, how far it is, what it
 // cost at the batch price (a waiting one is held at its worst case until the real cost is known; a failed one says it is likely $0) and, opened, the
 // report or the sentence that says why there is none. The two buttons ask the `claude` function for the same two
-// steps the timers do: queue this week's report now, and read back a waiting one. Under them, the Diary's day stories
+// steps the timers do: queue this week's report now, and read back a waiting one. Under them, the Diary's day notes (a story before Diary v2)
 // (Phase 3): the last 14, each with its day, status and cost; opened, the Diary card's own body (DayStoryBody, one
 // component: the story, Earlier version, the one button) and Batches' own "Text sent".
 
@@ -118,13 +118,13 @@ function DayStories() {
     <>
       <section className="card flex items-start gap-2.5 p-4">
         <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4"><Sparkles /></span>
-        <p className="min-w-0 text-body text-fg-2">Day stories: written each night from 04:20 once the phone has synced, at <span className="font-medium text-fg">half price</span>; shown on the Diary.</p>
+        <p className="min-w-0 text-body text-fg-2">Day notes and meal names: written each night from 04:20 once the phone has synced, at <span className="font-medium text-fg">half price</span>; shown on the Diary and Food.</p>
       </section>
       {stories.isLoading && <Skeleton rounded="rounded-card" className="h-16 w-full" />}
-      {stories.isError && <ReadFailed what="the day stories" error={stories.error} onRetry={() => { void stories.refetch() }} retrying={stories.isFetching} />}
-      {!stories.isLoading && !stories.isError && list.length === 0 && <p className="text-body text-fg-muted">No day story yet.</p>}
+      {stories.isError && <ReadFailed what="the day notes" error={stories.error} onRetry={() => { void stories.refetch() }} retrying={stories.isFetching} />}
+      {!stories.isLoading && !stories.isError && list.length === 0 && <p className="text-body text-fg-muted">No day notes yet.</p>}
       {list.length > 0 && (
-        <ul className="card divide-y divide-line overflow-hidden" aria-label="Day stories">
+        <ul className="card divide-y divide-line overflow-hidden" aria-label="Day notes">
           {list.map(s => <StoryRow key={s.id} story={s} cost={s.call_id ? costs.data?.[s.call_id] : undefined} today={today} />)}
         </ul>
       )}

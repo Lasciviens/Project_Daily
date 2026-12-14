@@ -2,6 +2,7 @@ import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { OPEN_STATUSES, compareByDueThenOrder } from '../taskRules'
+import type { SlotDays } from '../taskWrites'
 import type { Task, CreateTaskInput, UpdateTaskInput } from '../types'
 
 // All active tasks (+ done, so the UI can show a "recently done" group) for the
@@ -304,6 +305,17 @@ export async function swapTaskOrder(id1: string, id2: string): Promise<void> {
 
 export async function toggleTaskDone(id: string, isDone: boolean): Promise<Task> {
   return updateTask(id, { status: isDone ? 'done' : 'open' })
+}
+
+/** A task's slot days (at most one slot per task, 077) — the late tick's own day (taskWrites.lateTickDay). Only
+ *  dates: a database answer, checked to be days before the rule reads them. */
+export async function fetchTaskSlotDays(taskId: string): Promise<SlotDays | null> {
+  const { data, error } = await supabase.from('time_blocks').select('date, end_date').eq('task_id', taskId).maybeSingle()
+  if (error) throw error
+  const row = data as { date?: unknown; end_date?: unknown } | null
+  const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
+  const date = day(row?.date)
+  return date ? { date, end_date: day(row?.end_date) } : null
 }
 
 /** The owner's own task labels, most used first (migration 180's app_task_labels) — the Add sheet's suggestions.

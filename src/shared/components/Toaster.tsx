@@ -39,6 +39,8 @@ function ToastItem({ toast }: { toast: Toast }) {
         <button
           key={i}
           type="button"
+          title={a.tip}
+          aria-label={a.tip}
           onClick={e => { e.stopPropagation(); a.onClick() }}
           className={`-my-1 min-h-[40px] shrink-0 rounded-control px-3 font-semibold text-accent-600 [@media(hover:hover)]:hover:bg-surface-hover [@media(pointer:coarse)]:min-h-[44px] ${i === 0 || !toast.extra ? 'ml-1' : '-ml-1'}`}
         >

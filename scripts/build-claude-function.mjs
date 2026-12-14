@@ -38,7 +38,7 @@ const RULES_OPEN = '// <item-fill-shared>'
 const RULES_CLOSE = '// </item-fill-shared>'
 
 // The Diary's own rules the day story (phase 3) reads its facts by: the bodyweight merge (import-free, whole), which
-// Apple Health workout is a Training session's, and its energy in kcal. Picked the same way; verify-day-story runs each
+// Apple Health workout is a Training session's, its energy in kcal, and a meal's sittings (their keys name the meals). Picked the same way; verify-day-story runs each
 // copy beside its original. (Shop's money chain is not copied: its tree is far past the ~15 declarations the plan
 // allows, so the story says nothing about money yet.)
 const DIARY = 'the diary rules'
@@ -46,6 +46,13 @@ const DIARY_PICKS = [
   ['src/features/training/workoutHealthMatch.ts', ['TimedWorkout', 'LinkedWorkout', 'isWatchOnly', 'isTrainingSessionRow']],
   ['src/features/health/workoutKinds.ts', ['isStrengthWorkout']],
   ['src/features/health/workoutRaw.ts', ['RawWorkout', 'rawQty', 'rawUnits', 'KJ_PER_KCAL', 'energyKcal']],
+  // A meal's sittings and their keys: the Diary's meal rows, Food's named meals and the night's meal names (229).
+  ['src/features/daily/mealSittings.ts', ['MEAL_GAP_MINUTES', 'NAMED_MEAL_SLOTS', 'SITTING_KEY', 'MEAL_NAME_MAX', 'SittingFood', 'MealSitting', 'sittingTime', 'sittingKey', 'mealSittings']],
+  // "Compared to usual" (Diary v2, owner-critic 14.12.2026: one usual): the Diary's own rules and constants, so a note
+  // never contradicts the row beside it; durations in the rows' format. `workLogOf` is day-facts' checked mirror.
+  ['src/features/health/healthWindowStats.ts', ['toDayNumber', 'fromDayNumber', 'addDaysIso', 'median']],
+  ['src/features/diary/happenedTimeline.ts', ['minutesText']],
+  ['src/features/diary/dayCompare.ts', ['DiaryHistory', 'COMPARE', 'diffWords', 'sleepVsUsual', 'clockMin', 'usualWorkDay', 'workVsUsual']],
 ]
 const DIARY_WHOLE = 'src/features/health/bodyweight.ts'
 const DIARY_OPEN = '// <diary-shared>'
@@ -80,7 +87,7 @@ function pick(file, name) {
   if (at < 0) stop(`${name} not found in ${file}`)
   if (!/[{([,=]\s*$/.test(lines[at])) return unexport(lines[at])
   if (!/\{\s*$/.test(lines[at])) stop(`${name} in ${file} spans lines without a block: pick only one-line declarations or blocks`)
-  const end = lines.findIndex((l, i) => i > at && l === '}')
+  const end = lines.findIndex((l, i) => i > at && (l === '}' || l === '} as const'))
   if (end < 0) stop(`${name} in ${file} has no closing brace`)
   return unexport(lines.slice(at, end + 1).join('\n'))
 }

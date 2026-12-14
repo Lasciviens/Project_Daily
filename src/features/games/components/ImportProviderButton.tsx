@@ -60,7 +60,7 @@ export function ImportProviderButton({ library, source, games }: {
   // Running with nothing new is still useful — it refreshes playtime on every
   // row — so the button stays enabled and simply says what it will do.
   const label = busy ? 'Importing…'
-    : newCount == null ? '＋ Add to library'
+    : newCount == null ? '＋ Add'
     : newCount > 0 ? `＋ Add ${newCount} new`
     : '🔄 Refresh playtime'
 
