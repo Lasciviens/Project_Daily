@@ -368,8 +368,8 @@ list to the Calendar tab, and the owner chose "Move it to Calendar (Recommended)
 the list moves to Settings → Calendar, under "The app's calendars"; the Apple Calendar card in Subscriptions keeps
 connect, disconnect and status, plus one line linking to the list; "Update Apple Calendar" also gets a tooltip that
 says what it does. As built:
-- `ImportCalendarsCard` is its own card on Settings → Calendar (`CalendarTab`, board section `iphone`, between the
-  app's calendars and the item screen), with its header "iPhone calendars" — "Your iPhone's calendars to bring into the
+- `ImportCalendarsCard` is its own card on Settings → Calendar (`CalendarTab`, board section `iphone`: on a phone between
+  the app's calendars and the item screen, from the laptop step on beside them), with its header "iPhone calendars" — "Your iPhone's calendars to bring into the
   app." — and the "N of 10 in" count at the right. It shows only while iCloud is connected; not connected, the tab
   shows no list and the app's calendars card keeps its "iCloud not connected … Settings → Subscriptions" line. While
   the connection is read, the card keeps its room if it showed last time (`useRememberedFlag`), reading nothing yet
@@ -385,9 +385,9 @@ says what it does. As built:
   with (`IMPORT_HELD`, in `icloud-calendar`) says "Send or Keep in Settings → Calendar". A push or notice sent before carries
   `tab=subscriptions&series=<uuid>`: `SettingsPage` opens it on Calendar and replaces the address (`series=` kept,
   after the shell has taken `notice=` out), so its sheet still opens.
-- The Calendar tab's main button has a tooltip per label saying what it does — for **Update Apple Calendar**: it puts
-  the names and colours on the app's own calendars on the iPhone, and the events still waiting go next; it doesn't bring
-  iPhone events in — that's the iPhone calendars list below (the owner's Dev Request of 07.12.2026, point 5: "“Update
+- The Calendar tab's main button has a tooltip per label saying what it does — for **Update** ("Update Apple Calendar: …",
+  the label shortened on 14.12.2026): it puts the names and colours on the app's own calendars on the iPhone, and the
+  events still waiting go next; it doesn't bring iPhone events in — that's the iPhone calendars card (the owner's Dev Request of 07.12.2026, point 5: "“Update
   Apple Calendar” [9] what does it do?").
 
 - **`importApi.ts`** calls `call(action, body)` from `icloudApi.ts` for the five actions, and the

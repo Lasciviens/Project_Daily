@@ -42,9 +42,11 @@ export function ShopReceiptModal({ request, onClose }: EntityModalProps<'shop-re
   const busy = queue.running || flow.undoing
   const anyRead = queue.rows.some(r => r.status === 'done')
   const noCurrency = queue.rows.some(r => r.read && !(r.read.currency && SHOP_CURRENCIES.includes(r.read.currency as (typeof SHOP_CURRENCIES)[number])))
-  // "Save and link" only where there is a bought line for the money to go to.
+  // "Link" only where there is a bought line for the money to go to; the full words are its tip (short buttons, owner 24.11.2026).
   const linking = flow.soldKeys.length > 0 && flow.boughtKeys.length > 0
-  const label = linking ? 'Save and link' : 'Next'
+  const [label, tip] = linking
+    ? ['Link', 'Link: opens each save in turn — the bought things, then the sales — and then links each sale to what its money went to.']
+    : ['Next', 'Next: opens the next save — the bought things first, then the sales.']
 
   return (
     <ModalShell onClose={onClose} title="Read receipts" size="md" dismissible={!busy}
@@ -52,7 +54,7 @@ export function ShopReceiptModal({ request, onClose }: EntityModalProps<'shop-re
         <div className="flex items-center gap-2">
           {queue.rows.length > 0 && <PhotoButton iconOnly accept={ACCEPT} multiple onFiles={queue.add} disabled={busy}>Another receipt</PhotoButton>}
           <Button onClick={onClose} className="ml-auto" disabled={busy}>Close</Button>
-          {anyRead && flow.pending > 0 && <Button variant="primary" onClick={flow.go} disabled={busy}>{label} · {flow.pending}</Button>}
+          {anyRead && flow.pending > 0 && <Button variant="primary" onClick={flow.go} disabled={busy} tip={tip}>{label} · {flow.pending}</Button>}
         </div>
       }>
       <div className="flex flex-col gap-3">
