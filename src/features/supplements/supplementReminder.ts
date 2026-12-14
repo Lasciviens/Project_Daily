@@ -12,7 +12,10 @@
 //  decision: one tag a day, not one a dose), and `renotify` asks the device to
 //  sound and show it again instead of swapping it in silently
 //  (public/push-sw.js passes both on; whether iOS honours the tag's replacing
-//  and renotify is unconfirmed — docs/features/supplements.md).
+//  and renotify is unconfirmed — docs/features/supplements.md). Because a
+//  newer push replaces the last, it also lists the day's doses an earlier push
+//  named that are still open (review, 14.12.2026): a newer push never hides an
+//  unseen dose; push-send reads them (earlierOpenDoses).
 //  iOS shows no buttons on a web push: Take / Skip / Snooze are in the sheet
 //  the tap opens (docs/iphone-web-integration.md).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,14 +36,23 @@ export function doseLink(date: string, scheduleId?: string | null, time?: string
   return `#/recipes?${q.toString()}`
 }
 
-/** The push for the doses due now, or null when none is. */
-export function supplementReminder(doses: readonly ReminderDose[]): { title: string; body: string; url: string; tag: string; renotify: true } | null {
+/** The push for the doses due now, or null when none is. `earlier`: that day's doses an earlier push already reminded
+ *  of and still open — listed too, because this push replaces that one under the day's tag (review, 14.12.2026: a
+ *  newer push must never hide a dose not yet seen). Only doses of the first due dose's day count; each dose once, in
+ *  time order. */
+export function supplementReminder(doses: readonly ReminderDose[], earlier: readonly ReminderDose[] = []): { title: string; body: string; url: string; tag: string; renotify: true } | null {
   if (doses.length === 0) return null
   const at = (d: ReminderDose) => String(d.dose_time).slice(0, 5)
   const what = (d: ReminderDose) => `${d.title} ${d.dose_label}`
-  const tag = `supplements:${doses[0].dose_date}`
-  if (doses.length === 1) {
-    const d = doses[0]
+  const day = doses[0].dose_date
+  const key = (d: ReminderDose) => `${d.schedule_id}|${d.dose_date}|${at(d)}`
+  const seen = new Set<string>()
+  const all = [...doses, ...earlier.filter(d => d.dose_date === day)]
+    .filter(d => !seen.has(key(d)) && !!seen.add(key(d)))
+    .sort((a, b) => (a.dose_date + at(a)).localeCompare(b.dose_date + at(b)))
+  const tag = `supplements:${day}`
+  if (all.length === 1) {
+    const d = all[0]
     return {
       title: `💊 ${what(d)} not taken yet (${at(d)})`,
       body: 'Tap to take it, skip it or snooze it.',
@@ -50,9 +62,9 @@ export function supplementReminder(doses: readonly ReminderDose[]): { title: str
     }
   }
   return {
-    title: `💊 ${doses.length} supplements not taken yet`,
-    body: doses.map(d => `${what(d)} (${at(d)})`).join(' · '),
-    url: doseLink(doses[0].dose_date),
+    title: `💊 ${all.length} supplements not taken yet`,
+    body: all.map(d => `${what(d)} (${at(d)})`).join(' · '),
+    url: doseLink(day),
     tag,
     renotify: true,
   }

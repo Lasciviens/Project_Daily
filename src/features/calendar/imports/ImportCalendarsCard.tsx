@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight, RotateCcw, Send, Smartphone, Trash2, Undo2 } from 'lucide-react'
 import { Button, Card, CardHeader, KeepRoom, Skeleton, Switch, TonePill, Truncate, cx } from '../../../shared/ui'
@@ -10,6 +10,7 @@ import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import type { TimeBlockCategory } from '../../daily/types'
 import { FreshSignInNote } from '../icloud/FreshSignInNote'
+import { isFreshSignInRefusal } from '../icloud/freshSignIn'
 import { useFreshNow } from '../icloud/useICloud'
 import {
   IMPORT_CATEGORIES, SERIES_UNSUPPORTED_TEXT, calendarFacts, calendarOrder, seriesFromParam, seriesGroups, shareMarks,
@@ -53,10 +54,12 @@ function SkippedPeek({ c }: { c: ImportCalendar }) {
   )
 }
 
-function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
+function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory, note }: {
   c: ImportCalendar; pickedCount: number; max: number; busy: boolean
   onTick: (c: ImportCalendar, on: boolean) => void
   onCategory: (c: ImportCalendar, category: TimeBlockCategory) => void
+  /** The password note, when this row's switch asked for it: shown under the row that was tapped. */
+  note?: ReactNode
 }) {
   const tick = tickState(c, pickedCount, max)
   // Read-only is any calendar the account can't write, a share or not: its pill says so for both. A fact, not a
@@ -97,6 +100,7 @@ function CalendarRow({ c, pickedCount, max, busy, onTick, onCategory }: {
         </div>
       )}
       {c.problem && <p role="alert" className="ml-[3.25rem] text-meta text-danger">{c.problem}</p>}
+      {note}
     </li>
   )
 }
@@ -217,33 +221,40 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
   // 10 minutes (the server checks the same). Asked at the tap from the session's token now; when it is missing, the
   // password is asked right here and the tap runs again once it is confirmed.
   const freshNow = useFreshNow()
-  const [needFresh, setNeedFresh] = useState<null | { kind: 'pick' | 'delete' | 'send'; retry: () => void }>(null)
+  // `at`: the calendar whose switch asked (the note shows under that row, where the tap was); none: above the held rows.
+  const [needFresh, setNeedFresh] = useState<null | { kind: 'pick' | 'delete' | 'send'; retry: () => void; at?: string }>(null)
   const { series, open } = useSeriesParam(list, !!list && !q.isFetching)
   const busy = pick.isPending || category.isPending || held.isPending || heldDelete.isPending
 
   /** True when the action may go now; else the password is asked and `retry` runs after it. */
-  async function freshOr(kind: 'pick' | 'delete' | 'send', retry: () => void): Promise<boolean> {
+  async function freshOr(kind: 'pick' | 'delete' | 'send', retry: () => void, at?: string): Promise<boolean> {
     // A failed read of the session lets the tap through: the server checks it again and says why it refused.
     if (await freshNow().catch(() => true)) { setNeedFresh(null); return true }
-    setNeedFresh({ kind, retry })
+    setNeedFresh({ kind, retry, at })
     return false
+  }
+  /** The server refused for an old sign-in (the phone thought it fresh): the password is asked all the same. */
+  const askOnRefusal = (kind: 'pick' | 'delete' | 'send', retry: () => void, at?: string) => (e: unknown) => {
+    if (isFreshSignInRefusal(e)) setNeedFresh({ kind, retry, at })
   }
 
   async function tick(c: ImportCalendar, on: boolean) {
-    if (on && !(await freshOr('pick', () => void tick(c, true)))) return
+    if (on && !(await freshOr('pick', () => void tick(c, true), c.id))) return
     if (!on) setNeedFresh(null)
-    pick.mutate(on ? { calendarId: c.id, picked: true, category: c.category } : { calendarId: c.id, picked: false })
+    pick.mutate(on ? { calendarId: c.id, picked: true, category: c.category } : { calendarId: c.id, picked: false },
+      { onError: askOnRefusal('pick', () => void tick(c, true), c.id) })
   }
 
   async function release(calendarId: string | null, n: number, name: string | null) {
-    if (!(await freshOr(calendarId ? 'delete' : 'send', () => void release(calendarId, n, name)))) return
+    const again = () => void release(calendarId, n, name)
+    if (!(await freshOr(calendarId ? 'delete' : 'send', again))) return
     const items = `${n} item${n === 1 ? '' : 's'}`
     if (calendarId) {
       // The one delete flow: the question, "N deleted · Undo", and an Undo that takes back the server's saves.
       await confirmDelete({
         title: `Delete ${items} in the app?`,
         message: `They were removed from "${name ?? 'the calendar'}" on the iPhone. Undo puts them back, here and on the iPhone.`,
-        remove: () => heldDelete.mutateAsync({ calendarId }),
+        remove: () => heldDelete.mutateAsync({ calendarId }).catch(e => { askOnRefusal('delete', again)(e); throw e }),
         isEmpty: r => r.count === 0,
         canUndo: r => r.saves.length > 0,
         restore: r => undoHeld.mutateAsync(r.saves),
@@ -258,7 +269,7 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
       confirmLabel: 'Send',
       destructive: true,
     })
-    if (ok) held.mutate({ calendarId, send: true })
+    if (ok) held.mutate({ calendarId, send: true }, { onError: askOnRefusal('send', again) })
   }
 
   const picked = list?.calendars.filter(c => c.picked).length ?? 0
@@ -281,9 +292,9 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
           </div>
         ) : (
           <>
-            {needFresh && (
-              <FreshSignInNote className="mb-1"
-                what={needFresh.kind === 'pick' ? 'bringing a calendar in' : needFresh.kind === 'delete' ? 'deleting held items' : 'sending held deletes'}
+            {needFresh && !needFresh.at && (
+              <FreshSignInNote className="mb-1" focus
+                what={needFresh.kind === 'delete' ? 'deleting held items' : 'sending held deletes'}
                 onConfirmed={() => { const { retry } = needFresh; setNeedFresh(null); retry() }} />
             )}
             {list.runProblem && <p role="alert" className="mb-1 text-meta text-danger">{list.runProblem}</p>}
@@ -295,7 +306,11 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
               <ul className="mt-1.5 flex flex-col divide-y divide-line first:mt-0">
                 {calendarOrder(list.calendars).map(c => (
                   <CalendarRow key={c.id} c={c} pickedCount={picked} max={list.max} busy={busy} onTick={(cal, on) => void tick(cal, on)}
-                    onCategory={(cal, v) => category.mutate({ calendarId: cal.id, category: v })} />
+                    onCategory={(cal, v) => category.mutate({ calendarId: cal.id, category: v })}
+                    note={needFresh?.at === c.id && (
+                      <FreshSignInNote className="ml-[3.25rem] mt-1" focus what="bringing a calendar in"
+                        onConfirmed={() => { const { retry } = needFresh; setNeedFresh(null); retry() }} />
+                    )} />
                 ))}
               </ul>
             )}

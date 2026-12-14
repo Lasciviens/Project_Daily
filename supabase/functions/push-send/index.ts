@@ -245,14 +245,23 @@ export function doseLink(date: string, scheduleId?: string | null, time?: string
   return `#/recipes?${q.toString()}`
 }
 
-/** The push for the doses due now, or null when none is. */
-export function supplementReminder(doses: readonly ReminderDose[]): { title: string; body: string; url: string; tag: string; renotify: true } | null {
+/** The push for the doses due now, or null when none is. `earlier`: that day's doses an earlier push already reminded
+ *  of and still open — listed too, because this push replaces that one under the day's tag (review, 14.12.2026: a
+ *  newer push must never hide a dose not yet seen). Only doses of the first due dose's day count; each dose once, in
+ *  time order. */
+export function supplementReminder(doses: readonly ReminderDose[], earlier: readonly ReminderDose[] = []): { title: string; body: string; url: string; tag: string; renotify: true } | null {
   if (doses.length === 0) return null
   const at = (d: ReminderDose) => String(d.dose_time).slice(0, 5)
   const what = (d: ReminderDose) => `${d.title} ${d.dose_label}`
-  const tag = `supplements:${doses[0].dose_date}`
-  if (doses.length === 1) {
-    const d = doses[0]
+  const day = doses[0].dose_date
+  const key = (d: ReminderDose) => `${d.schedule_id}|${d.dose_date}|${at(d)}`
+  const seen = new Set<string>()
+  const all = [...doses, ...earlier.filter(d => d.dose_date === day)]
+    .filter(d => !seen.has(key(d)) && !!seen.add(key(d)))
+    .sort((a, b) => (a.dose_date + at(a)).localeCompare(b.dose_date + at(b)))
+  const tag = `supplements:${day}`
+  if (all.length === 1) {
+    const d = all[0]
     return {
       title: `💊 ${what(d)} not taken yet (${at(d)})`,
       body: 'Tap to take it, skip it or snooze it.',
@@ -262,9 +271,9 @@ export function supplementReminder(doses: readonly ReminderDose[]): { title: str
     }
   }
   return {
-    title: `💊 ${doses.length} supplements not taken yet`,
-    body: doses.map(d => `${what(d)} (${at(d)})`).join(' · '),
-    url: doseLink(doses[0].dose_date),
+    title: `💊 ${all.length} supplements not taken yet`,
+    body: all.map(d => `${what(d)} (${at(d)})`).join(' · '),
+    url: doseLink(day),
     tag,
     renotify: true,
   }
@@ -295,7 +304,10 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
   }))
   // Every dose is a notice first (217); only the doses whose channel is Now are pushed here, as the reminder's own push.
   const doses = await pushNowDoses(userId, claimed, stamp)
-  const msg = supplementReminder(doses)
+  if (!doses.length) return { sent: 0, doses: 0 }
+  // This push replaces the day's last reminder (one tag a day): the doses that one named and that are still open are
+  // listed again, so a newer push never hides an unseen dose (review, 14.12.2026).
+  const msg = supplementReminder(doses, await earlierOpenDoses(userId, doses[0].dose_date, stamp))
   if (!msg) return { sent: 0, doses: 0 }
   let res: Delivery = { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
   try {
@@ -306,6 +318,23 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
   }
   if (res.sent > 0) await reopenDoses(userId, doses, stamp)
   return { sent: res.sent, doses: doses.length, ...(res.devicesUnknown ? { devicesUnknown: true as const } : {}) }
+}
+
+/** The day's doses an earlier run already reminded of (stamped before this run's claim) that are still open — not
+ *  taken, not skipped, not snoozed past now (supplement_doses, 160). None when they can't be read: the push still goes
+ *  with this run's doses (logged by its code only). Every word passes noticePlain, as the claimed doses' do. */
+async function earlierOpenDoses(userId: string, day: string, stamp: string): Promise<ReminderDose[]> {
+  const { data, error } = await supabase.rpc('supplement_doses', { p_user: userId, p_from: day, p_to: day, p_now: stamp })
+  if (error) { console.error(`push-send: the day's earlier doses could not be read (${error.code ?? 'error'})`); return [] }
+  const now = Date.parse(stamp)
+  return ((data ?? []) as AnyRecord[])
+    .filter(d => d.status !== 'taken' && d.status !== 'skipped' && typeof d.last_reminded_at === 'string'
+      && Date.parse(d.last_reminded_at) < now && !(typeof d.snoozed_until === 'string' && Date.parse(d.snoozed_until) > now)
+      && String(d.dose_date) === day && typeof d.schedule_id === 'string' && /^\d{2}:\d{2}/.test(String(d.dose_time ?? '')))
+    .map(d => ({
+      schedule_id: d.schedule_id as string, dose_date: day, dose_time: String(d.dose_time),
+      title: noticePlain(String(d.title ?? ''), 40) ?? 'A supplement', dose_label: noticePlain(String(d.dose_label ?? ''), 30) ?? '',
+    }))
 }
 
 /** After a dose push at least one device took: each of its doses' notices is unread again while the dose is still open
@@ -709,16 +738,24 @@ async function unclaimNotices(userId: string, items: ClaimedNotice[], stamp: str
 
 /** Records a push that is itself the delivery (the morning push, Monday's digest) as its notice, with what it says
  *  (217: one a day, written read, its words in notification_deliveries — every word already through noticePlain).
- *  Answers 'new' (recorded now), 'already' (notify_delivery's null: this day's record is there, so this day's push went
- *  already) or 'failed' (logged; best effort — the push still goes). */
+ *  Answers the new record's id (recorded now), 'already' (notify_delivery's null: this day's record is there, so this
+ *  day's push went already) or 'failed' (logged; best effort — the push still goes). */
 async function recordDelivery(userId: string, kind: 'morning_summary' | 'weekly_digest', title: string, lines: readonly string[],
-  notices: readonly string[], stamp: string): Promise<'new' | 'already' | 'failed'> {
+  notices: readonly string[], stamp: string): Promise<{ id: string } | 'already' | 'failed'> {
   const { data, error } = await supabase.rpc('notify_delivery', {
     p_user: userId, p_kind: kind, p_title: noticePlain(title, 120) ?? 'Notification',
     p_lines: lines.map(l => noticePlain(l, 300)).filter((l): l is string => !!l).slice(0, 12), p_notices: notices.slice(0, 50), p_now: stamp,
   })
   if (error) { console.error(`push-send: notify_delivery failed (${error.code ?? 'error'})`); return 'failed' }
-  return data ? 'new' : 'already'
+  return data ? { id: String(data) } : 'already'
+}
+
+/** Takes back the morning push's record when devices exist but none took the push (228's notify_delivery_undo: that
+ *  record only, of its own Oslo day), so a later run that day may send it — the record is the day's guard, and a push
+ *  that never went must not keep it. A failure is logged by its code only. */
+async function undoMorningRecord(userId: string, id: string, stamp: string): Promise<void> {
+  const { error } = await supabase.rpc('notify_delivery_undo', { p_user: userId, p_notice: id, p_now: stamp })
+  if (error) console.error(`push-send: notify_delivery_undo failed (${error.code ?? 'error'})`)
 }
 
 /** The push_now notices (or the weekly digest) as ONE push (212: several Now notices are one "🔔 3 notifications" push;
@@ -799,14 +836,24 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
   // The morning push is itself a notice (217): recorded with its words before it goes, so the center keeps every
   // morning's. The record is also the day's guard (09.12.2026: a second run could send a second morning push): already
   // there means this day's push went, so none goes again and the Morning notices claimed here wait for tomorrow's.
-  if (await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp) === 'already') {
+  const record = await recordDelivery(userId, 'morning_summary', morning.title, morning.lines, notices.map(n => n.id), stamp)
+  if (record === 'already') {
     await unclaimNotices(userId, notices, stamp)
     return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' }
   }
   // url is scope-relative — the service worker prepends registration.scope (…/Project_Daily/), so the hash route
   // resolves under the PWA base. The tag is the day's, so it never replaces another push.
-  const res = await sendTo(devices, { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` })
-  if (noDeviceTook(res)) await unclaimNotices(userId, notices, stamp)
+  let res: Delivery = { sent: 0, pruned: 0, devices: devices.length, devicesUnknown: false }
+  try {
+    res = await sendTo(devices, { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` })
+  } finally {
+    // Kept as delivered only when a device took it, or there is no device (the bell has it): devices that all refused
+    // (or a send that threw) leave no record, and the Morning notices go back (review, 14.12.2026).
+    if (noDeviceTook(res)) {
+      if (typeof record === 'object') await undoMorningRecord(userId, record.id, stamp)
+      await unclaimNotices(userId, notices, stamp)
+    }
+  }
   return res
 }
 

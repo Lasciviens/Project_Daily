@@ -236,8 +236,12 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
   )
 }
 
-function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
+function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inGroup = false }: {
   n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
+  /** One dose inside the opened missed-doses row, whose own Archive shows beside them: on a touch screen it archives by
+   *  swipe and shows no button of its own (review, 14.12.2026: a stack of identical archive icons); with a mouse or
+   *  keyboard, where there is no swipe, its button stays (every swipe has a button: the rules). */
+  inGroup?: boolean
   /** The missed doses this row stands for (collapseDoses; `n` is the newest loaded one): the loaded rows it opens into
    *  and how many are unread in all ("+N more" is a count: the list's own More loads them). Its Archive and swipe archive
    *  every unread dose. */
@@ -313,15 +317,16 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-start gap-2">
               <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{doses ? dosesTitle(doses.total) : noticeTitle(n, today)}</Truncate>
-              {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
+              {/* The chevron before the time, so every row's time stands in one column (review, 14.12.2026). */}
               {doses && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
+              {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
             {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (
-          <IconButton size="sm" className="shrink-0" onClick={toggle}
+          <IconButton size="sm" className={cx('shrink-0', inGroup && '[@media(pointer:coarse)]:hidden')} onClick={toggle}
             label={doses ? `Archive all ${doses.total}: move every missed dose to the archive (or swipe it left)`
               : unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'}>
             {unread ? <Archive /> : <Inbox />}
@@ -333,7 +338,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
       {doses && open && (
         <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
-          {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} />)}
+          {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} inGroup={!readOnly} />)}
           {doses.total > doses.rows.length && (
             // A count, not a second More: the list's own More, right below, loads the rest (critic, 09.12.2026).
             <li className="flex px-1 pb-1"><span className="px-1.5 text-meta text-fg-muted">+{doses.total - doses.rows.length} more</span></li>

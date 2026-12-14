@@ -7,6 +7,7 @@ import { signOut } from '../../security/supabaseClient'
 import { usePushNotifications } from '../hooks/usePushNotifications'
 import { useAuth } from '../hooks/useAuth'
 import { cx } from '../ui/cx'
+import { Switch } from '../ui/Switch'
 
 // The quick settings live in two places with the same parts: this avatar menu
 // (top bar, phone header) and the phone More sheet; the full set is the
@@ -123,19 +124,34 @@ export function AccentSwatches() {
 }
 
 /** Web Push toggle, or why it isn't available here — the one control every way in renders (the avatar menu, the More
- *  sheet, Settings → Notifications). `className` styles the button row. */
-export function NotificationsControl({ className = 'menu-item' }: { className?: string }) {
+ *  sheet, Settings → Notifications). `menu` (the avatar menu, the More sheet): a menu line, "Turn on notifications";
+ *  `switch` (Settings → Notifications → Devices): a "This device" row with a Switch, like the Morning push's rows below
+ *  it (review, 14.12.2026). Every mode keeps the same why-not lines. `className` styles the menu line. */
+export function NotificationsControl({ className = 'menu-item', mode = 'menu' }: { className?: string; mode?: 'menu' | 'switch' }) {
   const push = usePushNotifications()
+  const pad = mode === 'switch' ? 'py-1.5' : 'px-2.5 py-1.5'
   if (!push.supported) {
     return (
-      <p className="px-2.5 py-1.5 text-meta text-fg-muted">
+      <p className={cx(pad, 'text-meta text-fg-muted')}>
         Notifications aren't supported here. On iOS, add the site to your Home Screen first.
       </p>
     )
   }
   // 223 (owner, 09.12.2026: "Push only to mobile."): a computer's switch would subscribe a browser no push reaches.
   if (push.mobile === false) {
-    return <p className="px-2.5 py-1.5 text-meta text-fg-muted">Pushes go to mobile devices only</p>
+    return <p className={cx(pad, 'text-meta text-fg-muted')}>Pushes go to mobile devices only</p>
+  }
+  if (mode === 'switch') {
+    return (
+      <div className="flex items-center justify-between gap-4 py-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-medium text-fg">This device</p>
+          <p className="text-meta text-fg-muted">{push.busy ? 'Working…' : push.enabled ? "Pushes arrive on this device's lock screen." : 'Off: no pushes here.'}</p>
+        </div>
+        <Switch on={push.enabled} disabled={push.busy} label="Notifications on this device"
+          onChange={on => (on ? push.enable() : push.disable())} />
+      </div>
+    )
   }
   const Icon = push.enabled ? BellOff : Bell
   return (

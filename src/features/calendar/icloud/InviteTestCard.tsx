@@ -5,6 +5,7 @@ import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import type { InvitePartstat, InviteTestGuest, InviteTestState } from './inviteTestApi'
 import { FreshSignInNote } from './FreshSignInNote'
+import { isFreshSignInRefusal } from './freshSignIn'
 import { useFreshNow } from './useICloud'
 import { useCheckInviteTest, useDeleteInviteTest, useInviteTestState, useRemoveInviteGuest, useRewriteInviteTest, useSendInviteTest } from './useInviteTest'
 
@@ -105,6 +106,8 @@ export function InviteTestCard() {
     setNeedFresh(() => retry)
     return false
   }
+  /** The server refused for an old sign-in (the phone thought it fresh): the password is asked all the same. */
+  const askOnRefusal = (retry: () => void) => (e: unknown) => { if (isFreshSignInRefusal(e)) setNeedFresh(() => retry) }
 
   async function sendIt() {
     if (!addresses.length || busy) return
@@ -114,7 +117,7 @@ export function InviteTestCard() {
       message: `Email an invitation to ${listOf(addresses)} in your name? iCloud sends it, with you as the organizer. This can't be undone.`,
       confirmLabel: 'Send',
     })
-    if (ok) send.mutate(addresses, { onSuccess: () => { setFirst(''); setSecond('') } })
+    if (ok) send.mutate(addresses, { onSuccess: () => { setFirst(''); setSecond('') }, onError: askOnRefusal(() => void sendIt()) })
   }
 
   async function rewriteIt() {
@@ -124,7 +127,7 @@ export function InviteTestCard() {
       message: `The same event is written again, with each guest's answer and the sequence as iCloud has them. If iCloud counts it as a change, it emails ${known.length ? listOf(known) : 'the guests'} again in your name. This can't be undone.`,
       confirmLabel: 'Rewrite',
     })
-    if (ok && shownEtag) rewrite.mutate(shownEtag)
+    if (ok && shownEtag) rewrite.mutate(shownEtag, { onError: askOnRefusal(() => void rewriteIt()) })
   }
 
   async function removeGuest(email: string) {
@@ -135,7 +138,7 @@ export function InviteTestCard() {
       confirmLabel: 'Remove',
       destructive: true,
     })
-    if (ok && shownEtag) remove.mutate({ guest: email, etag: shownEtag })
+    if (ok && shownEtag) remove.mutate({ guest: email, etag: shownEtag }, { onError: askOnRefusal(() => void removeGuest(email)) })
   }
 
   async function deleteIt() {
@@ -170,7 +173,7 @@ export function InviteTestCard() {
         <Button size="sm" icon={<Trash2 />} loading={del.isPending} disabled={busy} onClick={() => void deleteIt()} tip="Delete the test event">Delete</Button>
       </div>
       {needFresh && (
-        <FreshSignInNote className="mt-2" what="emailing guests (Send, Rewrite, Remove guest)"
+        <FreshSignInNote className="mt-2" focus what="emailing guests (Send, Rewrite, Remove guest)"
           onConfirmed={() => { const retry = needFresh; setNeedFresh(null); retry() }} />
       )}
       {state && <InviteTestResult state={state} onRemove={email => void removeGuest(email)} busy={busy || !shownEtag} />}
