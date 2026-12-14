@@ -105,15 +105,16 @@ function DiaryEntryCard({ day }: { day: string }) {
 }
 
 function DiaryTimelineCard({ day }: { day: string }) {
-  const { rows, summary, sources } = useDiaryDay(day)
+  const { rows, highlights, summary, sources } = useDiaryDay(day)
   const loading = sources.some(x => x.loading)
   const failed = sources.filter(x => x.failed).map(x => x.name)
 
   return (
     // On a phone Your day and the story sit under the list (review, 14.12.2026): while the day's reads come it keeps
-    // the room the list took last time (any day's on a first visit to this day; else about a day's worth, 30rem), so
-    // they don't move when it lands.
-    <KeepRoom ids={[`diary-timeline:${day}`, 'diary-timeline']} loading={loading} first={30} remember={!failed.length}>
+    // the room the list took last time (any day's on a first visit to this day; else about a day's worth, 33rem — the
+    // day's blocks and part headings made a full day taller than v1's 30rem: lead's decision, 14.12.2026), so they
+    // don't move when it lands.
+    <KeepRoom ids={[`diary-timeline:${day}`, 'diary-timeline']} loading={loading} first={33} remember={!failed.length}>
     <Card>
       {/* The subtitle is the day's numbers no row says (💧 water, 💸 the day's spending), each part kept whole; a day with
           none says how many things it holds. */}
@@ -128,9 +129,10 @@ function DiaryTimelineCard({ day }: { day: string }) {
           {rows.length === 0 ? (
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
-            <HappenedList rows={rows.map(r => {
+            <HappenedList highlights={highlights} rows={rows.map(r => {
               const mark = diaryMark(r)
-              return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open }
+              return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open,
+                part: r.part, span: r.span, compare: r.compare, note: r.note }
             })} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}

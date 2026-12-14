@@ -301,8 +301,8 @@ console.log('The picked day\'s What happened (owner, 11.12.2026: "if there is a 
     activities: [{ id: 'a1', title: 'Morning Run', start_date: '2026-11-03T06:10:00+01:00', minutes: 31 }],
   })
   eq(rows.map(r => [r.when, r.emoji, r.title, r.detail]), [
-    ['06:10', '🏃', 'Morning Run', '31 min'],
-    ['07:05', '🏋️', 'Lower A', '52 min'],
+    ['06:10', '🏃', 'Morning Run', null],
+    ['07:05', '🏋️', 'Lower A', null],
     ['20:15', '📺', 'Severance', 'S2E11'],
     ['22:40', '🎬', 'Dune', null],
     ['23:10', '🎬', 'A film', null],
@@ -313,6 +313,9 @@ console.log('The picked day\'s What happened (owner, 11.12.2026: "if there is a 
   eq(rows.map(r => r.open), [null, { kind: 'workout', id: 'w1' }, { kind: 'media', tmdbId: 95396, mediaType: 'tv' }, { kind: 'media', tmdbId: 438631, mediaType: 'movie' }, null,
     { kind: 'shop-item', id: 'item-1' }, { kind: 'shop-item', id: 'item-1' }, { kind: 'shop-item', id: 'item-2' }],
     'each row opens its thing: the show or film by TMDB id, the Shop thing, the workout\'s session (a Strava activity and a watch with no id open nothing)')
+  eq(rows.map(r => r.span), [{ from: '06:10', to: '06:41', minutes: 31 }, { from: '07:05', to: '07:57', minutes: 52 }, null, null, null, null, null, null],
+    'a workout and an activity are blocks from their start for their minutes (the Diary\'s rule: the minutes move to the block\'s line)')
+  eq(rows.map(r => r.part), ['morning', 'morning', 'evening', 'evening', 'evening', 'allday', 'allday', 'allday'], 'each row carries its part of the day (the Diary\'s boundaries); money is All day')
   eq(H.happenedRows({}), [], 'nothing that day: no rows')
   eq(H.moneyName({ kind: 'cost', label: null, title: 'Desk lamp' }), 'Desk lamp · Cost', 'a cost with no label is "Cost"')
 }
@@ -398,7 +401,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
       'the picked day lists What happened after its Day plan, loaded apart from Daily\'s first download')
     ok(/useMonthLines\(from, to, hidden\)/.test(side) && !/useQuery|use[A-Z]\w*Range\(|useWatchesBetween|useShopSpentBetween/.test(side),
       '…from the month\'s own reads (the same keys: no read of its own, never one per day)')
-    ok(/<HappenedList rows=/.test(side) && /<HappenedList rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
+    ok(/<HappenedList rows=/.test(side) && /<HappenedList highlights=\{highlights\} rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
     ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
     ok(/<KeepRoom ids="dailyMonthDay"/.test(side), '…and it keeps the room the part took last time while the reads come, under one key (never one per picked day)')
@@ -416,7 +419,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
     const list = src('src/features/diary/components/HappenedList.tsx')
     ok(/modal\.open\(\{ kind: 'media'/.test(list) && /kind: 'training-session', workoutId/.test(list) && /open: r\.open/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the one list opens what a row names, for the Diary and the Month alike')
-    ok(/aria-label=\{tip\}/.test(list) && /r\.markLabel/.test(list.slice(list.indexOf('const tip'))), '…its button\'s name keeps the row\'s kind and time')
+    ok(/aria-label=\{label\}/.test(list) && /const label = \[tip, r\.compare/.test(list) && /r\.markLabel/.test(list.slice(list.indexOf('const tip'))), '…its button\'s name keeps the row\'s kind and time (and, read aloud, its comparison and note)')
   }
   ok(!/min-h-\[44px\]/.test(widget) && !/pointer:coarse/.test(src('src/shared/ui/Checkbox.tsx')), 'no 44px touch step on the day buttons or the checkboxes')
   ok(/title=\{name\}/.test(widget) && /aria-label=\{name\}/.test(widget), 'a day\'s button shows its lines in words on hover (title) and reads them aloud')

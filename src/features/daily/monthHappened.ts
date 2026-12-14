@@ -10,6 +10,7 @@ import { minus, ZERO, type Amount } from '../shop/ownModel'
 import { CARDIO_EMOJI, EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, stripLeadEmoji, watchOrder, type MonthWatch } from './monthLines'
 
 import type { HappenedOpen } from '../diary/happenedOpen'
+import { partOfMinute, spanFrom, type DayPart, type RowSpan } from '../diary/happenedTimeline'
 
 export interface HappenedRow {
   key:    string
@@ -22,6 +23,10 @@ export interface HappenedRow {
   detail: string | null
   /** What tapping the row opens (HappenedList); null: nothing (a Strava activity, a watch with no TMDB id). */
   open:   HappenedOpen | null
+  /** The part of the day it is listed under (the Diary's rule, happenedTimeline). */
+  part:   DayPart
+  /** A workout or activity with its length: a block from its start ("07:05–07:57 · 52 min"), as in the Diary. */
+  span:   RowSpan | null
 }
 
 /** A money event as the Money line counts it (Shop's moneyEvents: a sale is money in, never spent), with its thing's title. */
@@ -70,18 +75,20 @@ function clock(iso: string | null | undefined): { hhmm: string; minutes: number 
 
 /** The day's rows by time; the money (a day, no time) last, in Shop's order. */
 export function happenedRows(input: HappenedInput): HappenedRow[] {
-  const rows: { row: HappenedRow; sort: number }[] = []
+  const rows: { row: Omit<HappenedRow, 'part'>; sort: number }[] = []
   const LAST = 24 * 60
 
   for (const w of input.workouts ?? []) {
     const t = clock(w.start_time)
+    const span = spanFrom(w.start_time, w.minutes)
     rows.push({ row: { key: `workout:${w.id}`, when: t?.hhmm ?? '', emoji: MONTH_KIND.training.emoji, what: 'Trained', title: stripLeadEmoji(w.title),
-      detail: w.minutes ? `${w.minutes} min` : null, open: { kind: 'workout', id: w.id } }, sort: t?.minutes ?? LAST })
+      detail: !span && w.minutes ? `${w.minutes} min` : null, span, open: { kind: 'workout', id: w.id } }, sort: t?.minutes ?? LAST })
   }
   for (const a of input.activities ?? []) {
     const t = clock(a.start_date)
+    const span = spanFrom(a.start_date, a.minutes)
     rows.push({ row: { key: `activity:${a.id}`, when: t?.hhmm ?? '', emoji: CARDIO_EMOJI, what: 'Trained on Strava', title: stripLeadEmoji(a.title),
-      detail: a.minutes ? `${a.minutes} min` : null, open: null }, sort: t?.minutes ?? LAST })
+      detail: !span && a.minutes ? `${a.minutes} min` : null, span, open: null }, sort: t?.minutes ?? LAST })
   }
   watchOrder(input.watches ?? []).forEach((w, i) => {
     const t = clock(w.at)
@@ -89,15 +96,15 @@ export function happenedRows(input: HappenedInput): HappenedRow[] {
     rows.push({ row: {
       key: `watch:${w.kind}:${w.tmdbId ?? 'x'}:${w.at}:${i}`, when: t?.hhmm ?? '', emoji: film ? FILM_EMOJI : EPISODE_EMOJI, what: film ? 'Watched a film' : 'Watched an episode',
       title: w.title ? stripLeadEmoji(w.title) : film ? 'A film' : 'A show', detail: film ? null : episodeCode(w.season, w.episode),
-      open: w.tmdbId != null ? { kind: 'media', tmdbId: w.tmdbId, mediaType: film ? 'movie' : 'tv' } : null,
+      open: w.tmdbId != null ? { kind: 'media', tmdbId: w.tmdbId, mediaType: film ? 'movie' : 'tv' } : null, span: null,
     }, sort: t?.minutes ?? LAST })
   })
   for (const e of input.money ?? []) {
     if (e.kind === 'sold') continue
     rows.push({ row: { key: `money:${e.key}`, when: '', emoji: MONTH_KIND.money.emoji, what: e.kind === 'refund' ? 'Refund' : 'Spent', title: moneyName(e),
-      detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id } }, sort: LAST + 1 })
+      detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id }, span: null }, sort: LAST + 1 })
   }
-  return rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.sort - b.sort || a.i - b.i).map(r => r.row)
+  return rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.sort - b.sort || a.i - b.i).map(r => ({ ...r.row, part: partOfMinute(r.sort) }))
 }
 
 /** The day's Strava activities to list: a plan a Strava activity covered stands for that activity (the plan names it),
