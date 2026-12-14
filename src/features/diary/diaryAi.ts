@@ -5,7 +5,7 @@
 // the rows are diaryTimeline.buildDiary's, the names and placements their hooks' (scripts/verify-meal-names.cjs).
 
 import { SITTING_KEY } from '../daily/mealSittings'
-import { mealNameKey, type MealNameIndex } from '../recipes/mealNames'
+import { mealNameKey, repeatsFoods, type MealNameIndex } from '../recipes/mealNames'
 import { withNote, type DiaryRow } from './diaryTimeline'
 
 /**
@@ -19,7 +19,9 @@ export function withDayAi(rows: readonly DiaryRow[], day: string, names: MealNam
     let row = r
     if (r.kind === 'food' && SITTING_KEY.test(r.key)) {
       const name = names.get(mealNameKey(day, r.key)) ?? null
-      row = name ? { ...row, title: name.name, sub: r.title, aiNamed: name.source === 'ai', lines: undefined } : row
+      // A name that only repeats the foods ("Apple" for one apple) changes nothing: the row says it already.
+      const foods = r.title.split(' · ').slice(1).join(' · ')
+      row = name && !repeatsFoods(name.name, [foods]) ? { ...row, title: name.name, sub: r.title, aiNamed: name.source === 'ai', lines: undefined } : row
       row = { ...row, open: { kind: 'meal-name', day, sitting: r.key, name } }
     }
     for (const text of placed.get(r.key) ?? []) row = withNote(row, text)

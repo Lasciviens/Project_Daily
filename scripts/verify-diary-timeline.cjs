@@ -350,8 +350,8 @@ eq(T.groupByPart([{ part: 'evening', k: 1 }, { part: 'morning', k: 2 }, { part: 
 }
 
 // V2 blocks: their height follows their length on the lead's scale, a floor and a cap.
-eq([5, 30, 52, 60, 120, 7.2 * 60, 8 * 60, 14 * 60].map(T.blockRem), [2.75, 2.75, 3.47, 4, 4.6, 7.72, 8.2, 8.5],
-  'a block is 4 rem an hour for the first hour, 0.6 rem for each further hour — a 5-minute thing still 2.75 rem, an 8-hour day 8.2 rem, never above 8.5 rem')
+eq([5, 30, 52, 60, 120, 7.2 * 60, 8 * 60, 14 * 60].map(T.blockRem), [2.75, 2.75, 2.82, 3.25, 3.6, 5, 5, 5],
+  'a block is compact (owner-critic, 14.12.2026): 3.25 rem for the first hour, 0.35 rem for each further one — a 5-minute thing still 2.75 rem, never above 5 rem (its range line says the length)')
 eq([T.minutesText(52), T.minutesText(60), T.minutesText(473), T.spanLine({ from: '15:26', to: '16:18', minutes: 52 })], ['52 min', '1h', '7h 53m', '15:26–16:18 · 52 min'],
   'the block\'s line reads "15:26–16:18 · 52 min" (owner\'s example, 15:26 to 16:18); an hour and more as the app writes it')
 eq(T.spanFrom('2026-10-28T14:26:00Z', 52), { from: '15:26', to: '16:18', minutes: 52 }, 'a workout at 15:26 Oslo for 52 minutes is 15:26–16:18')
@@ -449,8 +449,8 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
     history: { steps, nights },
   }
   const hl = diaryHighlights(input)
-  eq(hl.map(h => h.text), ['Most steps this month · 15,210 steps', 'Longest sleep this month · 8h 40m', 'Missed workout · Lower A', 'Long work day · 9h 40m'],
-    'ranked: a best of the month, the longest night of the month, a planned workout missed (never another task), a long work day — capped at 4')
+  eq(hl.map(h => h.text), ['Most steps this month · 15,210 steps', 'Longest sleep this month · 8h 40m', 'Long work day · 9h 40m', 'Started Dune'],
+    'ranked: a best of the month, the longest night of the month, a long work day, a first time — capped at 4; a missed workout is its own row right below, never a highlight (owner-critic, 14.12.2026)')
   eq(hl.length <= C.MAX_HIGHLIGHTS, true, 'never more than 4')
   const firsts = diaryHighlights({ ...input, health: null, sleep: null, tasksClosed: [], repeats: [] })
   eq(firsts.map(h => h.text), ['Started Dune', 'Started Severance'], 'a first time: a book whose first page turn is this day (Emma was read before), a show\'s S1E1')
@@ -458,7 +458,7 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
     '…a book only when the reading read reaches a month back (else "first" can\'t be told)')
   eq(diaryHighlights({ ...input, today: DAY }).some(h => /steps/.test(h.text)), false, "today's running steps are never a best")
   eq(diaryHighlights({ ...base, today: '2026-11-05' }), [], 'a quiet day has no highlights')
-  eq(diaryHighlights({ ...input, history: {} }).map(h => h.kind), ['missed-workout', 'work-long', 'started', 'started'], 'no history read: no best, the rest still')
+  eq(diaryHighlights({ ...input, history: {} }).map(h => h.kind), ['work-long', 'started', 'started'], 'no history read: no best, the rest still')
 }
 
 // V5 notes on the right row — Check your day's typed words, shown as typed.

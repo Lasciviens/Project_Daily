@@ -22,7 +22,8 @@
 --    · No audit trigger: the browser has no write grant (Activity's Undo writes as the browser and could not put a row
 --      back), and a rename has its own Undo (meal_name_set with the name before). Deleting the account deletes the rows.
 --    · A text bound counts every character and needs one that is not a space; no control character (a line break, a
---      tab) and no zero-width or text-direction mark in a name (they draw nothing and can hide or reorder words).
+--      tab) and no mark that draws nothing (soft hyphen, Arabic letter mark, zero-width, text-direction, line or paragraph
+--      separator, word joiner, invisible operators, byte-order mark) in a name: they can hide or reorder words.
 -- 2. meal_name_set(p_day, p_sitting, p_name) → the name before ({ name, source } or null): the owner's rename. A
 --    non-empty name is saved as typed (only the spaces around it trimmed), source `owner`; an empty one puts the AI's
 --    name back (or removes the row when the AI gave none). SECURITY DEFINER with search_path '' and scoped to
@@ -51,10 +52,10 @@ create table if not exists public.meal_names (
   day         date not null check (day >= date '2020-01-01'),
   sitting     text not null check (sitting ~ '^food:(breakfast|lunch|dinner|snack)(:([01][0-9]|2[0-3]):[0-5][0-9])?$'),
   -- The name shown: the owner's when source = 'owner', else the AI's (= ai_name).
-  name        text not null check (char_length(name) <= 80 and name ~ '\S' and name !~ '[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]'),
+  name        text not null check (char_length(name) <= 80 and name ~ '\S' and name !~ '[[:cntrl:]\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]'),
   source      text not null check (source in ('ai', 'owner')),
   -- The AI's last name for this sitting (kept under an owner's name, so it can be put back).
-  ai_name     text check (ai_name is null or (char_length(ai_name) <= 80 and ai_name ~ '\S' and ai_name !~ '[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]')),
+  ai_name     text check (ai_name is null or (char_length(ai_name) <= 80 and ai_name ~ '\S' and ai_name !~ '[[:cntrl:]\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   constraint meal_names_once unique (user_id, day, sitting),
@@ -103,7 +104,7 @@ begin
   if p_sitting is null or p_sitting !~ '^food:(breakfast|lunch|dinner|snack)(:([01][0-9]|2[0-3]):[0-5][0-9])?$' then
     raise exception 'meal_name_set: not a meal sitting' using errcode = '22023';
   end if;
-  if v_name is not null and (char_length(v_name) > 80 or v_name ~ '[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]') then
+  if v_name is not null and (char_length(v_name) > 80 or v_name ~ '[[:cntrl:]\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]') then
     raise exception 'meal_name_set: a name is one line of at most 80 characters' using errcode = '22023';
   end if;
 
@@ -153,7 +154,7 @@ begin
     v_sitting := v_item ->> 'sitting';
     v_name := btrim(coalesce(v_item ->> 'name', ''));
     if v_sitting is null or v_sitting !~ '^food:(breakfast|lunch|dinner|snack)(:([01][0-9]|2[0-3]):[0-5][0-9])?$' then continue; end if;
-    if v_name = '' or char_length(v_name) > 80 or v_name ~ '[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]' then continue; end if;
+    if v_name = '' or char_length(v_name) > 80 or v_name ~ '[[:cntrl:]\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]' then continue; end if;
     insert into public.meal_names as m (user_id, day, sitting, name, source, ai_name)
     values (p_user, p_day, v_sitting, v_name, 'ai', v_name)
     on conflict (user_id, day, sitting) do update

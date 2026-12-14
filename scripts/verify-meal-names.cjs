@@ -68,6 +68,17 @@ check('a bad ai_name is read as none (the shown name stands)', M.readMealName({ 
 check('the rows index by day and sitting; not a list reads as none', M.readMealNames([ROW, { ...ROW, sitting: 'food:lunch' }, null]).size === 2 && M.readMealNames([ROW]).get(M.mealNameKey(DAY, 'food:dinner:18:30')).name === ROW.name && M.readMealNames({ x: 1 }).size === 0)
 check('what the owner typed is saved as typed: only the spaces around it trimmed (Norwegian kept); empty means the AI\'s name again', M.typedMealName('  Kyllinggryte med ris ') === 'Kyllinggryte med ris' && M.typedMealName('   ') === '' && M.typedMealName('Æ'.repeat(80)) === 'Æ'.repeat(80))
 check('…a name that cannot be saved is refused before it is sent: over 80 characters, a line break, a tab, an invisible mark', [ 'x'.repeat(81), 'a\nb', 'a\tb', 'a\u200bb', 'a\u202eb'].every(t => M.typedMealName(t) === null))
+{
+  // The guardian's list (14.12.2026): every mark that draws nothing, in one client constant and in 229's four checks.
+  const { HIDDEN_MARKS } = require('../src/shared/utils/hiddenMarks.ts')
+  const marks = ['\u00ad', '\u061c', '\u200b', '\u200e', '\u2028', '\u2029', '\u202a', '\u202e', '\u2060', '\u2061', '\u2064', '\u2066', '\u2069', '\ufeff', '\u0007', '\u009f']
+  check('every hidden mark (soft hyphen, Arabic letter mark, zero-width, line and paragraph separators, word joiner, invisible operators, direction marks, BOM, controls) is refused: by the one constant, in a typed name, a stored name and a placed text',
+    marks.every(c => HIDDEN_MARKS.test(`Taco${c}night`) && M.typedMealName(`Taco${c}night`) === null && M.readMealName({ ...ROW, name: `Taco${c}night` }) === null && require('../src/features/diary/dayStoryRules.ts').readPlacements([{ row: 'sleep', text: `a${c}b` }]).length === 0)
+      && !HIDDEN_MARKS.test('Crème fraîche, æøå & rice') && M.typedMealName('Kylling med ris') === 'Kylling med ris', marks.filter(c => M.typedMealName(`a${c}b`) !== null).map(c => c.codePointAt(0).toString(16)))
+  const sqlClasses = [...read('supabase/migrations/229_meal_names.sql').matchAll(/'\[\[:cntrl:\]([^']*)\]'/g)].map(m => m[1])
+  const client = HIDDEN_MARKS.source.replace(/^\[\\u0000-\\u001f\\u007f-\\u009f/, '').replace(/\]$/, '')
+  check('229\'s four checks refuse the same marks as the client constant (the controls are [[:cntrl:]] there)', sqlClasses.length === 4 && sqlClasses.every(c => c === client) && /mealNames\.ts/.test('mealNames.ts') && /HIDDEN_MARKS/.test(read('src/features/recipes/mealNames.ts')) && /HIDDEN_MARKS/.test(read('src/features/diary/dayStoryRules.ts')), [sqlClasses, client])
+}
 check('the rename\'s answer (the name before) is read where it enters; Undo sends the owner\'s name before, else "" (the AI\'s again, or none)', same(M.readNameBefore({ name: 'Taco', source: 'owner' }), { name: 'Taco', source: 'owner' }) && M.readNameBefore(null) === null && M.readNameBefore({ name: 'x', source: 'robot' }) === null
   && M.undoNameOf({ name: 'Taco', source: 'owner' }) === 'Taco' && M.undoNameOf({ name: 'AI name', source: 'ai' }) === '' && M.undoNameOf(null) === '')
 
@@ -76,7 +87,11 @@ const names = M.readMealNames([ROW])
 const dinner = [food('dinner', '18:30:00', 'Chicken'), food('dinner', '18:35:00', 'Rice'), food('dinner', '21:00:00', 'Late bite'), { ...food('dinner', null, 'Planned soup'), source: 'plan' }]
 const ss = M.slotSittings(DAY, 'dinner', dinner, names)
 check('the sittings with their names, the planned rows apart (a plan has no sitting)', ss && same(ss.sittings.map(s => [s.key, s.name?.name ?? null, s.items.map(i => i.title)]), [['food:dinner:18:30', ROW.name, ['Chicken', 'Rice']], ['food:dinner:21:00', null, ['Late bite']]]) && same(ss.planned.map(p => p.title), ['Planned soup']), ss)
-check('a meal with no name, a day with no names, and Supplement are listed as they always were (null)', M.slotSittings(DAY, 'lunch', [food('lunch', '12:00:00')], names) === null && M.slotSittings(DAY, 'dinner', dinner, new Map()) === null && M.slotSittings(DAY, 'supplement', [food('supplement', '08:00:00')], M.readMealNames([{ ...ROW, sitting: 'food:snack' }])) === null && M.slotSittings('2026-12-11', 'dinner', dinner, names) === null)
+check('every eaten sitting has its line, named or not (the owner can name a meal before the AI does: owner-critic, 14.12.2026); a meal with nothing eaten and Supplement are listed as before (null)',
+  M.slotSittings(DAY, 'lunch', [food('lunch', '12:00:00')], names)?.sittings[0].name === null && M.slotSittings(DAY, 'lunch', [food('lunch', '12:00:00')], names).sittings[0].showLine && M.slotSittings(DAY, 'dinner', dinner, new Map()).sittings.length === 2
+    && M.slotSittings(DAY, 'supplement', [food('supplement', '08:00:00')], M.readMealNames([{ ...ROW, sitting: 'food:snack' }])) === null && M.slotSittings(DAY, 'dinner', [{ ...food('dinner', null, 'Soup'), source: 'plan' }], names) === null)
+check('a name that only repeats its foods has no line (one food named after itself, or the foods as listed; case and spacing ignored), in Food and the Diary', M.repeatsFoods('apple', ['Apple']) && M.repeatsFoods('Oatmeal,  coffee', ['Oatmeal', 'Coffee']) && !M.repeatsFoods('Apple pie', ['Apple'])
+  && M.slotSittings(DAY, 'snack', [food('snack', '15:00:00', 'Apple · 150 g')], M.readMealNames([{ ...ROW, sitting: 'food:snack:15:00', name: 'Apple' }])).sittings[0].showLine === false)
 const tab = code('src/features/recipes/components/FoodTodayTab.tsx'), line = code('src/features/recipes/components/MealNameLine.tsx'), hook = code('src/features/recipes/hooks/useMealNames.ts')
 check('Food · Today reads the day\'s names and lists each named sitting under MealNameLine, its foods beneath, then the planned rows; else the rows as before',
   /const mealNames = useMealNames\(date, date\)/.test(tab) && /const named = slotSittings\(date, slot, meals, mealNames\)/.test(tab) && /<MealNameLine day=\{date\} sitting=\{s\.key\}/.test(tab) && /\{rows\(s\.items\)\}/.test(tab) && /\{rows\(named\.planned\)\}/.test(tab) && /\) : rows\(meals\)\}/.test(tab))
@@ -102,6 +117,8 @@ console.log('The Diary\'s rows: the meal names and the owner\'s words placed (Di
       && lunch.title === 'Suppe med brød' && lunch.aiNamed === false && dinner.open.kind === 'meal-name' && dinner.open.sitting === 'food:dinner:18:30' && dinner.open.name.name === ROW.name, [dinner, lunch])
   check('the owner\'s words go on their rows as typed, after each other (withNote); a key with no row shows nothing; other rows unchanged', gym.note === 'gym was hard\nnew best!' && dinner.note === 'mixed the crème fraîche in' && out.length === rows.length && !out.some(r => (r.note ?? '').includes('lost')) && gym.title === rows.find(r => r.key === 'training:w1').title)
   const plain = withDayAi(rows, day, new Map(), new Map())
+  const same = withDayAi(rows, day, M.readMealNames([{ ...ROW, sitting: 'food:lunch:12:00', name: 'soup', source: 'ai', ai_name: 'soup' }]), new Map()).find(r => r.key === 'food:lunch:12:00')
+  check('a name that only repeats the row\'s foods leaves the row as it was (no ✨, no second line)', same.title === rows.find(r => r.key === 'food:lunch:12:00').title && !same.sub && !same.aiNamed)
   check('with no names and no placements the rows are as before, but a meal row opens "Name the meal"', plain.every((r, i) => r.title === rows[i].title && !r.sub && !r.note) && plain.filter(r => r.kind === 'food').every(r => r.open?.kind === 'meal-name' && r.open.name === null))
   const list = code('src/features/diary/components/HappenedList.tsx'), dd = code('src/features/diary/hooks/useDiaryDay.ts'), view = code('src/features/diary/components/DiaryView.tsx')
   check('the Diary wires it: useMealNames(day, day) and the day\'s placements into withDayAi; the list draws ✨, the foods line, and opens the one rename popup (MealNameSheet)',

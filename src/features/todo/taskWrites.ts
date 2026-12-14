@@ -81,7 +81,8 @@ export function plainOwnDay(
  * and the tick closed it today. The tick itself stays "done today" (owner, 07.12.2026: "Today, change later"); the
  * Done toast only offers this day, and Done on (`useDoneOn().setDoneOn`) writes it — so only a day Done on takes: never
  * a training session (Done on's rule: its session or its Hevy workout closes it), never a day before the task was made
- * (Done on's limit, `doneOnBounds` — a repeat's day whose task the tick itself made), never today or a day to come.
+ * (Done on's limit, `doneOnBounds` — a repeat's day whose task the tick itself made), never today or a day to come, and
+ * only a day of the last 7 (`LATE_TICK_DAYS`; owner-critic, 14.12.2026).
  */
 export function lateTickDay(
   task: Pick<Task, 'status' | 'completed_at' | 'created_at' | 'source_type' | 'hevy_routine_id'>,
@@ -91,5 +92,15 @@ export function lateTickDay(
   if (task.status !== 'done' || isTrainingTask(task)) return null
   if (localDayOf(task.completed_at) !== today) return null
   if (!ownDay || ownDay >= today) return null
+  // Only a day of the last week (owner-critic, 14.12.2026): an older task ticked now is ticked now, with no day offered.
+  if (ownDay < weekBefore(today)) return null
   return ownDay >= doneOnBounds(task, today).min ? ownDay : null
+}
+
+/** How far back the late tick offers the task's own day: the last 7 days before today. */
+export const LATE_TICK_DAYS = 7
+
+/** yyyy-MM-dd, LATE_TICK_DAYS before `today` (noon UTC: no clock change moves it). */
+function weekBefore(today: string): string {
+  return new Date(Date.parse(`${today}T12:00:00Z`) - LATE_TICK_DAYS * 86_400_000).toISOString().slice(0, 10)
 }

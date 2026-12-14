@@ -120,6 +120,13 @@ select public.t_ok(public.t_err($$select public.meal_name_set('2026-12-12', 'foo
                    and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u200bplate')$$) = '22023'
                    and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco \u202eetalp')$$) = '22023',
   'a name over 80 characters, or with a line break, a tab, a zero-width or a direction mark, is refused');
+select public.t_ok(public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u2028plate')$$) = '22023'
+                   and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u2029plate')$$) = '22023'
+                   and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u00adplate')$$) = '22023'
+                   and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u061cplate')$$) = '22023'
+                   and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u2060plate')$$) = '22023'
+                   and public.t_err($$select public.meal_name_set('2026-12-12', 'food:dinner', E'Taco\u2064plate')$$) = '22023',
+  'the guardian''s marks too: line and paragraph separators, the soft hyphen, the Arabic letter mark, the word joiner and the invisible operators');
 select public.meal_name_set('2026-12-12', 'food:dinner', repeat('æ', 79) || 'ø');
 select public.t_ok((select char_length(name) from public.meal_names where sitting = 'food:dinner') = 80,
   'a name of exactly 80 characters (æ and ø count as one each) is kept');
@@ -128,12 +135,14 @@ select public.t_ok(public.t_err($$insert into public.meal_names (user_id, day, s
                    and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', '   ', 'owner')$$) = '23514'
                    and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', 'Taco', 'robot')$$) = '23514'
                    and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source, ai_name) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', 'Taco', 'ai', 'Burrito')$$) = '23514'
-                   and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', 'Taco', 'ai')$$) = '23514',
-  'the table''s own checks hold for every writer: no blank name, none over 80 characters with its spaces counted, a source from the list, and an ai row always shows its own ai_name');
+                   and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', 'Taco', 'ai')$$) = '23514'
+                   and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', E'Taco\u2062plate', 'owner')$$) = '23514'
+                   and public.t_err($$insert into public.meal_names (user_id, day, sitting, name, source) values ('00000000-0000-0000-0000-000000000001', '2026-12-13', 'food:dinner', E'Taco\u2028plate', 'owner')$$) = '23514',
+  'the table''s own checks hold for every writer: no blank name, none over 80 characters with its spaces counted, a source from the list, an ai row always shows its own ai_name, and no hidden mark (U+2062, U+2028)');
 set role service_role;
 select public.t_ok(public.meal_names_put_ai('00000000-0000-0000-0000-000000000001', '2026-12-13',
   '[{"sitting": "food:supplement:08:00", "name": "Pills"}, {"sitting": "food:dinner", "name": "Line\nbreak"}, {"sitting": "food:dinner", "name": ""},
-    {"sitting": "food:dinner", "name": "x"}, "not an object", {"sitting": "../etc", "name": "X"}, {"name": "No sitting"}]'::jsonb) = 1
+    {"sitting": "food:dinner", "name": "x"}, {"sitting": "food:dinner", "name": "Soft\u00adhyphen"}, "not an object", {"sitting": "../etc", "name": "X"}, {"name": "No sitting"}]'::jsonb) = 1
                    and public.meal_names_put_ai('00000000-0000-0000-0000-000000000001', '2026-12-13', '{"sitting": "food:dinner"}'::jsonb) = 0
                    and public.meal_names_put_ai(null, '2026-12-13', '[]'::jsonb) = 0,
   'the AI''s writer skips every bad entry (a dose, a line break, an empty name, not an object, another key) and takes the good one; a non-list or no user writes nothing');

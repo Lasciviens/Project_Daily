@@ -48,7 +48,7 @@ export const TOO_LITTLE = 'Too little recorded for notes.'
 /** What a story row's `failure` says when the batch could not be queued or its id not kept: the browser reads `failure`, so
  *  it is only ever one of our own sentences (guardian, 13.12.2026), never Anthropic's or the network's words; the ledger
  *  row (never browser-written, scrubbed) keeps the detail. */
-export const STORY_NOT_QUEUED = 'The batch could not be queued at Anthropic, so the story was not written. Try again later.'
+export const STORY_NOT_QUEUED = 'The batch could not be queued at Anthropic, so the notes were not written. Try again later.'
 export const STORY_ID_LOST = 'The batch\'s id could not be saved, so it was cancelled at Anthropic.'
 
 /** The last guard on every `failure` written: secrets hidden, secret-shaped text scrubbed, cut to the column's limit. */
@@ -78,7 +78,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   } else {
     const asked = realDay(ownValue(body, 'day'))
     if (!asked || !storyDayAllowed(asked, now)) {
-      return { ok: false, queued: false, reason: 'bad_input', message: `A story can be written for a day from yesterday back to ${STORY_LIMITS.daysBack} days ago.`, day: asked }
+      return { ok: false, queued: false, reason: 'bad_input', message: `Notes can be written for a day from yesterday back to ${STORY_LIMITS.daysBack} days ago.`, day: asked }
     }
     day = asked
   }
@@ -88,7 +88,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   // A day's row: the second timer run (or the second tick of the hour) finds it and stops; a failed scheduled day is not
   // retried by the timer (no loop). The button may write any day again that is not being written.
   const existing = await findStory(ctx.adminDb, ctx.userId, day)
-  if (existing === undefined) return { ok: false, queued: false, reason: 'error', message: 'The stories could not be read, so nothing was queued. Try again in a moment.', day }
+  if (existing === undefined) return { ok: false, queued: false, reason: 'error', message: 'The day\'s notes could not be read, so nothing was queued. Try again in a moment.', day }
   if (existing?.status === 'queued') return { ok: true, queued: false, skipped: 'already_queued', story_id: existing.id, day }
   if (existing && scheduled) return { ok: true, queued: false, skipped: 'already_made', story_id: existing.id, day }
 
@@ -100,7 +100,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   if (!scheduled) {
     const made = await countAppMakes(ctx.userDb, ctx.userId, osloMidnight(osloDay(now)).toISOString())
     if (made === null) return { ok: false, queued: false, reason: 'error', message: 'The AI usage could not be read, so nothing was queued. Try again in a moment.', day }
-    if (made >= STORY_LIMITS.appMakesPerDay) return { ok: false, queued: false, reason: 'busy', message: `At most ${STORY_LIMITS.appMakesPerDay} stories a day can be written from the app. Try again tomorrow.`, day }
+    if (made >= STORY_LIMITS.appMakesPerDay) return { ok: false, queued: false, reason: 'busy', message: `At most ${STORY_LIMITS.appMakesPerDay} writes a day can be made from the app. Try again tomorrow.`, day }
   }
 
   // The ledger row of a make that stops before anything is queued (no tokens, the reason). The timer's try that ended on
@@ -150,14 +150,14 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
     let storyId: string
     if (existing) {
       if (!(await remakeStory(ctx.adminDb, ctx.userId, existing, { made_by: madeBy, status: 'skipped', facts: factsJson, failure: TOO_LITTLE, nowIso }))) {
-        return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved. Try again in a moment.', day }
+        return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved. Try again in a moment.', day }
       }
       storyId = existing.id
     } else {
       storyId = ctx.newId()
       const added = await insertStory(ctx.adminDb, { id: storyId, user_id: ctx.userId, day, made_by: madeBy, status: 'skipped', facts: factsJson, failure: TOO_LITTLE, ready_at: nowIso })
       if (added === 'exists') return { ok: true, queued: false, skipped: 'already_queued', day }
-      if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved. Try again in a moment.', day }
+      if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved. Try again in a moment.', day }
     }
     return { ok: true, queued: false, skipped: 'too_little', story_id: storyId, day }
   }
@@ -183,7 +183,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   } else {
     const added = await insertStory(ctx.adminDb, { id: storyId, user_id: ctx.userId, day, made_by: madeBy, status: 'queued', facts: factsJson })
     if (added === 'exists') return { ok: true, queued: false, skipped: 'already_queued', day }
-    if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The story could not be saved, so nothing was queued. Try again in a moment.', day }
+    if (added === 'error') return { ok: false, queued: false, reason: 'error', message: 'The notes could not be saved, so nothing was queued. Try again in a moment.', day }
   }
   // A failed rewrite keeps the good story's text and its time (review, 14.12.2026).
   const fail = (message: string) => patchStory(ctx.adminDb, ctx.userId, storyId, { status: 'failed', failure: storyFailure(ctx, message), ...(existing?.content ? {} : { ready_at: ctx.now().toISOString() }) }, true)
@@ -247,7 +247,7 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
     await fail(STORY_ID_LOST)
     const problem = await patchCall(ctx.adminDb, ctx.userId, callId, { outcome: 'error', stop_reason: 'batch_cancelled', error: 'The batch id could not be saved.' })
     if (problem) ctx.report(`a call could not be finished in the ledger (it stays at its reserved cost): ${problem}`)
-    return { ok: false, queued: false, reason: 'failed', message: 'The story could not be saved after it was queued, so it was cancelled. Try again in a moment.', story_id: storyId, day }
+    return { ok: false, queued: false, reason: 'failed', message: 'The notes could not be saved after they were queued, so they were cancelled. Try again in a moment.', story_id: storyId, day }
   }
   // The text log of the reserved row, while the owner keeps it on. The row stays 'pending' (counted at its worst case).
   const logPatch: Partial<CallRow> = {
@@ -269,7 +269,7 @@ export async function checkDayStories(ctx: RunContext): Promise<StoryCheckReply>
   const now = ctx.now()
   await releaseStaleStoryClaims(ctx.adminDb, ctx.userId, new Date(now.getTime() - CLAIM_MS).toISOString())
   const queued = await queuedStories(ctx.adminDb, ctx.userId)
-  if (!queued) return { ok: false, message: 'The day stories could not be read. Try again in a moment.' }
+  if (!queued) return { ok: false, message: 'The day notes could not be read. Try again in a moment.' }
   const tally = { checked: 0, ready: 0, failed: 0, waiting: 0, retried: 0, pushed: 0 }
   for (const story of queued) {
     if (!(await claimStory(ctx.adminDb, ctx.userId, story.id, story.created_at, now.toISOString()))) continue
@@ -352,7 +352,7 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
   await letGo(true)
   // Lines come in any order: ours is found by its custom_id, compared exactly. Others are ignored.
   const line = results.lines.find(l => l.customId === story.call_id)
-  if (!line || !story.call_id) return giveUp('The batch ended without a result for this story.', 'batch_no_result')
+  if (!line || !story.call_id) return giveUp('The batch ended without a result for these notes.', 'batch_no_result')
   if (line.kind !== 'succeeded') {
     const word = line.kind === 'errored' ? 'failed' : line.kind === 'expired' ? 'expired before it was answered' : 'was cancelled'
     return giveUp(`The batch request ${word}.`, `batch_${line.kind}`)
@@ -407,7 +407,7 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
   if (!(await patchStory(ctx.adminDb, ctx.userId, story.id, { ...earlier, status: 'ready', content: text, placements: parts.placements, facts, failure: null, ready_at: ctx.now().toISOString(), claimed_at: null, push_due: story.made_by === 'schedule' && !!ctx.push }, true, story.created_at))) {
     // Never "waiting": the batch is already deleted, a second read would find nothing.
     ctx.report('a finished day story could not be saved (it was made again meanwhile, or the write failed)')
-    await endStory(ctx, story, 'The story was written but could not be saved.', null, false)
+    await endStory(ctx, story, 'The notes were written but could not be saved.', null, false)
     return 'failed'
   }
   return 'ready'

@@ -165,13 +165,13 @@ check('the notes are shown whole, one short line each (plain text in a list); a 
   /const lines = notes \? dayNotes\(story\?\.content\) : \[\]/.test(card) && /\{lines\.map\(\(l, i\) => \(/.test(card) && /<li key=\{i\} className="flex gap-2 break-words">/.test(card)
     && /\{paragraphs\.map\(\(p, i\) => <p key=\{i\} className="break-words">\{p\}<\/p>\)\}/.test(card) && /const paragraphs = notes \? \[\] : storyParagraphs\(story\?\.content\)/.test(card) && !/Truncate|line-clamp|whitespace-pre/.test(card))
 check('the Diary card has no "Text sent" (Batches only)', !/Text sent|storySentText|sent_text/.test(card) && /Text sent/.test(batches))
-check('the card is "Notes", marked ✨ (Sparkles), and says what it cost from the ledger row; "written each night" only for yesterday', /icon=\{<Sparkles \/>\} title="Notes"/.test(card) && !/Your day’s story/.test(card) && /useDayStoryCosts\(/.test(card) && /dayStorySubtitle\(view, story, costUsd, day === shiftDay\(today, -1\)\)/.test(card))
+check('the card is "Day notes" (never confused with a row\'s note), marked ✨ (Sparkles), and says what it cost from the ledger row; "written each night" only for yesterday', /icon=\{<Sparkles \/>\} title="Day notes"/.test(card) && !/Your day’s story/.test(card) && /useDayStoryCosts\(/.test(card) && /dayStorySubtitle\(view, story, costUsd, day === shiftDay\(today, -1\)\)/.test(card))
 check('opening the screen never writes: the one write is a button\'s onClick, in the one body every way in renders', (card.match(/write\.mutate\(/g) ?? []).length === 1 && /onClick=\{\(\) => write\.mutate\(\{ day, anyway: storyAnyway\(view, story\) \}\)\}/.test(card)
   && !/write\.mutate|useWriteDayStory/.test(batches))
 check('the refresh icon only on Rewrite and Try again (never Write or Write anyway)', /icon=\{view === 'ready' \|\| view === 'failed' \? <RefreshCw \/> : undefined\}/.test(card) && (card.match(/<RefreshCw/g) ?? []).length === 1)
 check('the button is off while all AI or the job is switched off; no card on today (no read either)',
   /ai_enabled === false/.test(card) && /j\.job === DAY_STORY_JOB && j\.enabled === false/.test(card) && /const past = day < today/.test(card) && /useDayStory\(day, past\)/.test(card))
-check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /Couldn’t load the notes/.test(card) && /Try again/.test(card))
+check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /Couldn’t load the day notes/.test(card) && /Try again/.test(card))
 const hook = code('src/features/diary/hooks/useWriteDayStory.ts'), readHook = code('src/features/diary/hooks/useDayStory.ts')
 check('Write goes through useMutationWithFeedback (its answer is the toast), logPayload false, refreshing the stories and the ledger',
   /useMutationWithFeedback\(/.test(hook) && /successMessage: \(message: string\) => message/.test(hook) && /logPayload: false/.test(hook) && /invalidates: \['aiDayStories'\]/.test(hook)
@@ -181,8 +181,8 @@ check('same job, one component: an opened Batches row renders the Diary card\'s 
   /useDayStories\(\)/.test(batches) && /<DayStoryBody mode="row" day=\{story\.day\} today=\{today\} story=\{story\} extra=/.test(batches) && /storyDayLabel\(story\.day\)/.test(batches) && /aria-label="Day notes"/.test(batches)
     && !/storyParagraphs|whitespace-pre-line|dayStoryButton/.test(batches) && /export function DayStoryBody\(/.test(card) && /if \(mode === 'row'\) return body/.test(card) && /shown \? <DayStoryBody day=\{day\} today=\{today\} story=\{story\} \/>/.test(card))
 const at1 = JSON.stringify(D.DIARY_BOARD[1]), at2 = JSON.stringify(D.DIARY_BOARD[2])
-check('the Notes card is one section of the Diary board, on every width (where it sits is the Diary layout\'s: part A of Diary v2 puts it at the top)',
-  D.DIARY_SECTIONS.includes('story') && at1.includes('"story"') && at2.includes('"story"') && /story: <DayStoryCard day=\{day\} \/>/.test(code('src/features/diary/components/DiaryView.tsx')))
+check('the Day notes card is one section of the Diary board: on a phone right after Check your day (near the top: owner-critic, 14.12.2026), on a laptop in the side column',
+  D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'story', 'timeline', 'entry']) && at2.includes('"story"') && /story: <DayStoryCard day=\{day\} \/>/.test(code('src/features/diary/components/DiaryView.tsx')))
 const daily = code('src/features/daily/pages/DailyPage.tsx')
 check('?date=D&view=diary opens that day\'s Diary (first load and while open); any other view is the day view',
   /searchParams\.get\('view'\)/.test(daily) && /useState<Mode>\(\(\) => modeFromLink\(viewParam\)\)/.test(daily) && /return view === 'diary' \? 'diary' : 'day'/.test(daily)

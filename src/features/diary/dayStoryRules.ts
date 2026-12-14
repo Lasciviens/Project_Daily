@@ -8,6 +8,7 @@
 
 import { formatDate, formatDateTime } from '../../shared/utils/dateFormat'
 import { costNote } from '../ai/claude/featureRules'
+import { HIDDEN_MARKS } from '../../shared/utils/hiddenMarks'
 
 export type DayStoryStatus = 'queued' | 'ready' | 'failed' | 'skipped'
 
@@ -74,9 +75,6 @@ const timeOrNull = (v: unknown): string | null => (typeof v === 'string' && !Num
 
 /** A Diary row key as the function sends them (`food:dinner:18:30`, `training:<id>`, `sleep`). */
 const ROW_KEY = /^[a-z]+(?::[A-Za-z0-9_-]{1,64})?(?::\d{2}:\d{2})?$/
-// Control characters and the zero-width and text-direction marks: a placed text holding one is not shown.
-// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/
 
 /** The placements as the database holds them (input): a list of { row, text }, at most 8, each checked; the rest dropped. */
 export function readPlacements(raw: unknown): DayPlacement[] {
@@ -85,7 +83,7 @@ export function readPlacements(raw: unknown): DayPlacement[] {
     const r = rec(p)
     if (typeof r.row !== 'string' || !ROW_KEY.test(r.row) || typeof r.text !== 'string') continue
     const text = r.text.trim()
-    if (!text || [...text].length > 300 || HIDDEN.test(text)) continue
+    if (!text || [...text].length > 300 || HIDDEN_MARKS.test(text)) continue
     out.push({ row: r.row, text })
   }
   return out

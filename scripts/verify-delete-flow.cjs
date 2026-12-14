@@ -223,6 +223,12 @@ const tick = () => new Promise(r => setTimeout(r, 0))
       ok(plainOwnDay(day, null) === null, 'late tick: the plain tick never dates a repeat\'s day (useRepeatDay does)')
       ok(lateTickDay(day, '2026-12-12', today) === '2026-12-12', 'late tick: a repeat\'s past day offers its occurrence date')
       ok(lateTickDay(day, today, today) === null, 'late tick: a repeat\'s day of today offers nothing')
+      {
+        const old = { ...day, created_at: local('2026-11-01', '09:00').toISOString() }
+        const back = n => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10)
+        ok(lateTickDay(old, back(7), today) === back(7) && lateTickDay(old, back(8), today) === null && lateTickDay(old, back(30), today) === null,
+          'late tick: only a day of the last 7 is offered (a task 8 or 30 days old ticked now offers no day)')
+      }
       ok(lateTickDay({ ...day, created_at: local(today, '09:10').toISOString() }, '2026-12-12', today) === null,
         'late tick: a repeat\'s day whose task the tick made today offers nothing (Done on\'s limit: not before the task was made)')
       // A training session: Done on never takes one (its session or its Hevy workout closes it).

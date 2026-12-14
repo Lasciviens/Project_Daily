@@ -40,11 +40,11 @@ export interface RowSpan {
   minutes: number
 }
 
-/** How tall a block is drawn, in rem (a minimum: its text may make it taller). The lead's scale, 14.12.2026: 4 rem an
- *  hour for the first hour (a 52-minute workout ≈ 3.5 rem), then 0.6 rem for each further hour, between 2.75 rem (a
- *  5-minute thing still holds its two lines) and 8.5 rem (an 8-hour work day ≈ 8.2 rem — about a third of a phone held
- *  sideways, never the whole screen). */
-export const BLOCK_REM = { perFirstHour: 4, perLaterHour: 0.6, min: 2.75, max: 8.5 } as const
+/** How tall a block is drawn, in rem (a minimum: its text may make it taller). Compact (owner-critic, 14.12.2026; the
+ *  lead's numbers): 3.25 rem an hour for the first hour (a 52-minute workout ≈ 2.8 rem), then 0.35 rem for each further
+ *  hour, between 2.75 rem (a 5-minute thing still holds its two lines) and 5 rem (a long work day or a night). Its range
+ *  line says the real length. */
+export const BLOCK_REM = { perFirstHour: 3.25, perLaterHour: 0.35, min: 2.75, max: 5 } as const
 
 export function blockRem(minutes: number): number {
   const m = Math.max(0, Number.isFinite(minutes) ? minutes : 0)

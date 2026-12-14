@@ -69,7 +69,8 @@ export const DIARY_SECTIONS = ['checks', 'entry', 'story', 'timeline'] as const
 export type DiarySection = typeof DIARY_SECTIONS[number]
 
 export const DIARY_BOARD: BoardLayouts<DiarySection> = {
-  1: ['checks', 'timeline', 'entry', 'story'],
+  // The day's notes near the top on a phone, right after the questions (owner-critic, 14.12.2026).
+  1: ['checks', 'story', 'timeline', 'entry'],
   2: { main: '42rem', columns: [['timeline'], ['checks', 'entry', 'story']] },
 }
 

@@ -48,6 +48,11 @@ const DIARY_PICKS = [
   ['src/features/health/workoutRaw.ts', ['RawWorkout', 'rawQty', 'rawUnits', 'KJ_PER_KCAL', 'energyKcal']],
   // A meal's sittings and their keys: the Diary's meal rows, Food's named meals and the night's meal names (229).
   ['src/features/daily/mealSittings.ts', ['MEAL_GAP_MINUTES', 'NAMED_MEAL_SLOTS', 'SITTING_KEY', 'MEAL_NAME_MAX', 'SittingFood', 'MealSitting', 'sittingTime', 'sittingKey', 'mealSittings']],
+  // "Compared to usual" (Diary v2, owner-critic 14.12.2026: one usual): the Diary's own rules and constants, so a note
+  // never contradicts the row beside it; durations in the rows' format. `workLogOf` is day-facts' checked mirror.
+  ['src/features/health/healthWindowStats.ts', ['toDayNumber', 'fromDayNumber', 'addDaysIso', 'median']],
+  ['src/features/diary/happenedTimeline.ts', ['minutesText']],
+  ['src/features/diary/dayCompare.ts', ['DiaryHistory', 'COMPARE', 'diffWords', 'sleepVsUsual', 'clockMin', 'usualWorkDay', 'workVsUsual']],
 ]
 const DIARY_WHOLE = 'src/features/health/bodyweight.ts'
 const DIARY_OPEN = '// <diary-shared>'
@@ -82,7 +87,7 @@ function pick(file, name) {
   if (at < 0) stop(`${name} not found in ${file}`)
   if (!/[{([,=]\s*$/.test(lines[at])) return unexport(lines[at])
   if (!/\{\s*$/.test(lines[at])) stop(`${name} in ${file} spans lines without a block: pick only one-line declarations or blocks`)
-  const end = lines.findIndex((l, i) => i > at && l === '}')
+  const end = lines.findIndex((l, i) => i > at && (l === '}' || l === '} as const'))
   if (end < 0) stop(`${name} in ${file} has no closing brace`)
   return unexport(lines.slice(at, end + 1).join('\n'))
 }

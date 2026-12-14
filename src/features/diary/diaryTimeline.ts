@@ -566,12 +566,11 @@ function placeNotes(input: DiaryInput, rows: { row: Omit<DiaryRow, 'part'>; sort
 /** The day's highlights (dayCompare's rules), from the same input as its rows: at most 4, ranked. */
 export function diaryHighlights(input: DiaryInput): DayHighlight[] {
   if (!input.today) return []
-  const hidden = (refs: ItemRefs) => !!input.hidden?.(refs)
   const job = workDays(input).find(w => w.state !== 'skipped')
   const log = job ? workLogOf(job.task?.details) : null
-  const missedTraining = (input.tasksClosed ?? [])
-    .filter(t => isTrainingTask(t) && t.closed_reason === 'missed' && !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id ?? null }))
-    .map(t => t.title)
+  // A missed planned workout is a row of its own in the list (✖️ "… · missed"), right below the highlights: a highlight
+  // would only say it twice (owner-critic, 14.12.2026). A highlight is a best, a longest, a long day or a first time.
+  const missedTraining: string[] = []
   // A book is started on the day its first page turn in the reading read falls on — only when the read reaches far
   // enough back to know (a month before the day).
   const startedBooks: { title: string }[] = []

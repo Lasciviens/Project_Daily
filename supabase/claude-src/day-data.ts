@@ -11,7 +11,8 @@
 import type { Db } from './ledger.ts'
 import { numOrNull, osloDay, osloMidnight, shiftDay } from './week-facts.ts'
 import { allRows, MISSING_TABLE, optionalRows, PAGE, readTraining, unique, type DataRow, type QueryAnswer } from './week-data.ts'
-import { dayFacts, dayRange, type DayFacts, type DayRows } from './day-facts.ts'
+import { dayFacts, dayRange, STORY_LIMITS, type DayFacts, type DayRows } from './day-facts.ts'
+import { COMPARE } from '../../src/features/diary/dayCompare.ts'
 import { splitAppleBodyRows, type BodyweightReading } from '../../src/features/health/bodyweight.ts'
 
 const MISSING_COLUMN = new Set(['42703', 'PGRST204'])
@@ -114,7 +115,10 @@ async function readJob(db: Db, userId: string, day: string): Promise<DayRows['jo
   // A past day's task exists when the day was a work day (156 made it, and closed it as missed when unticked).
   const task = await optionalRow(() => db.from('tasks').select('id, status, closed_reason, details').eq('user_id', userId)
     .eq('schedule_block_id', job.id).eq('occurrence_date', day).limit(1).maybeSingle())
-  return { id: job.id, title: typeof job.title === 'string' ? job.title : 'Work', task }
+  // The job's days before (their logs): the usual In and Out, by the Diary's own rule (dayCompare.usualWorkDay).
+  const history = await optionalRows(() => db.from('tasks').select('schedule_block_id, occurrence_date, status, details').eq('user_id', userId)
+    .eq('schedule_block_id', job.id).gte('occurrence_date', shiftDay(day, -COMPARE.workDays)).lt('occurrence_date', day).order('occurrence_date').limit(PAGE))
+  return { id: job.id, title: typeof job.title === 'string' ? job.title : 'Work', task, history }
 }
 
 async function readDayTasks(db: Db, userId: string, day: string): Promise<DataRow[]> {
@@ -161,7 +165,7 @@ export async function readDayFacts(db: Db, userId: string, day: string, synced: 
   }
   const [sleep, confirmed, metrics, bodyweight, training, watch, food, doses, job, tasks, free, checks, words, slots] = await Promise.all([
     section(['sleep'], [] as DataRow[], async () => (await allRows((a, b) => db.from('health_metrics').select('value, date, source, recorded_at')
-      .eq('user_id', userId).eq('metric_name', 'sleep_analysis').gte('date', shiftDay(day, -16)).lte('date', shiftDay(day, 1))
+      .eq('user_id', userId).eq('metric_name', 'sleep_analysis').gte('date', shiftDay(day, -STORY_LIMITS.sleepDaysBefore)).lte('date', shiftDay(day, 1))
       .order('recorded_at', { ascending: true }).order('id', { ascending: true }).range(a, b))).rows),
     section([], false, async () => !!(await optionalRow(() => db.from('sleep_night_confirmations').select('night_date').eq('user_id', userId).eq('night_date', day).maybeSingle()))),
     section(['body'], [] as DataRow[], async () => (await allRows((a, b) => db.from('health_metrics').select('metric_name, date, unit, value, recorded_at, source')

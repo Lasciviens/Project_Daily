@@ -42,7 +42,7 @@ export function DayStoryCard({ day }: { day: string }) {
 function StoryReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Notes" subtitle="Couldn’t load the notes" className="mb-0"
+      <CardHeader icon={<Sparkles />} title="Day notes" subtitle="Couldn’t load the day notes" className="mb-0"
         action={<Button size="sm" loading={retrying} onClick={onRetry} tip="Try again — load the day’s notes again">Try again</Button>} />
     </Card>
   )
@@ -113,7 +113,7 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
   if (mode === 'row') return body
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Notes" subtitle={dayStorySubtitle(view, story, costUsd, day === shiftDay(today, -1))}
+      <CardHeader icon={<Sparkles />} title="Day notes" subtitle={dayStorySubtitle(view, story, costUsd, day === shiftDay(today, -1))}
         className={paragraphs.length || lines.length || note || footer ? undefined : 'mb-0'} action={inHeader ? action : undefined} />
       {body}
     </Card>

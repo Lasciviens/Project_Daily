@@ -4,6 +4,8 @@
 // rules, so scripts/verify-meal-names.cjs runs it through sucrase.
 
 import { MEAL_NAME_MAX, NAMED_MEAL_SLOTS, SITTING_KEY, mealSittings, type SittingFood } from '../daily/mealSittings'
+import { HIDDEN_MARKS } from '../../shared/utils/hiddenMarks'
+import { splitTitleQty } from './foodIngredients'
 
 /** One sitting's name as the browser reads it. */
 export interface MealName {
@@ -25,14 +27,11 @@ export type MealNameIndex = ReadonlyMap<string, MealName>
 export const MEAL_NAME_COLUMNS = 'day, sitting, name, source, ai_name'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-// Control characters, and the zero-width and text-direction marks: they draw nothing and can hide or reorder words.
-// eslint-disable-next-line no-control-regex -- control characters are exactly what a name may not hold
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/
 
 export const mealNameKey = (day: string, sitting: string): string => `${day} ${sitting}`
 
 const nameOrNull = (v: unknown): string | null =>
-  typeof v === 'string' && v.trim() !== '' && [...v].length <= MEAL_NAME_MAX && !HIDDEN.test(v) ? v : null
+  typeof v === 'string' && v.trim() !== '' && [...v].length <= MEAL_NAME_MAX && !HIDDEN_MARKS.test(v) ? v : null
 
 /** One row of the database's answer, or null when it is not one. */
 export function readMealName(raw: unknown): MealName | null {
@@ -61,7 +60,7 @@ export function readMealNames(raw: unknown): Map<string, MealName> {
 export function typedMealName(text: string): string | null {
   const t = text.trim()
   if (!t) return ''
-  return [...t].length <= MEAL_NAME_MAX && !HIDDEN.test(t) ? t : null
+  return [...t].length <= MEAL_NAME_MAX && !HIDDEN_MARKS.test(t) ? t : null
 }
 
 /** The name before a rename, as meal_name_set answers it: { name, source } or null (there was none). */
@@ -77,17 +76,34 @@ export function undoNameOf(before: { name: string; source: 'ai' | 'owner' } | nu
   return before?.source === 'owner' ? before.name : ''
 }
 
-/** One sitting of a meal as Food · Today lists it under its name. */
-export interface NamedSitting<M> { key: string; time: string; items: M[]; name: MealName | null }
+/** One sitting of a meal as Food · Today lists it: its name (or none yet), and whether its name line shows. */
+export interface NamedSitting<M> {
+  key: string; time: string; items: M[]; name: MealName | null
+  /** False when the name only repeats the foods (a one-food sitting named after that food): the foods say it already. */
+  showLine: boolean
+}
+
+const plainWords = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** Whether a meal's name only repeats its foods line ("Apple" for a sitting of one apple; the foods joined as listed),
+ *  ignoring case and spacing (owner-critic, 14.12.2026): such a name line is dropped, in the Diary and on Food. */
+export function repeatsFoods(name: string, foods: readonly string[]): boolean {
+  const n = plainWords(name)
+  return !!n && (n === plainWords(foods.join(', ')) || (foods.length === 1 && n === plainWords(foods[0])))
+}
 
 /**
- * A meal's eaten foods split into their sittings (the Diary's rule, mealSittings), each with its name, and the planned
- * rows apart (a plan is not eaten, so it has no sitting). Null when nothing in the meal has a name — or it is a
- * meal that is never named (Supplement): the screen then lists the foods as it always did.
+ * A meal's eaten foods split into their sittings (the Diary's rule, mealSittings), each with its name (or none yet) —
+ * so the owner can name a sitting before the AI does (owner-critic, 14.12.2026) — and the planned rows apart (a plan is
+ * not eaten, so it has no sitting). Null for a meal that is never named (Supplement) or has nothing eaten: the screen
+ * then lists its rows as it always did.
  */
-export function slotSittings<M extends SittingFood & { source: 'plan' | 'log' }>(day: string, slot: string, meals: readonly M[], names: MealNameIndex): { sittings: NamedSitting<M>[]; planned: M[] } | null {
-  if (!NAMED_MEAL_SLOTS.includes(slot) || names.size === 0) return null
-  const sittings = mealSittings(slot, meals.filter(m => m.source === 'log')).map(s => ({ key: s.key, time: s.time, items: s.items, name: names.get(mealNameKey(day, s.key)) ?? null }))
-  if (!sittings.some(s => s.name)) return null
+export function slotSittings<M extends SittingFood & { source: 'plan' | 'log'; title: string }>(day: string, slot: string, meals: readonly M[], names: MealNameIndex): { sittings: NamedSitting<M>[]; planned: M[] } | null {
+  const eaten = meals.filter(m => m.source === 'log')
+  if (!NAMED_MEAL_SLOTS.includes(slot) || eaten.length === 0) return null
+  const sittings = mealSittings(slot, eaten).map(s => {
+    const name = names.get(mealNameKey(day, s.key)) ?? null
+    return { key: s.key, time: s.time, items: s.items, name, showLine: !name || !repeatsFoods(name.name, s.items.map(m => splitTitleQty(m.title).name)) }
+  })
   return { sittings, planned: meals.filter(m => m.source !== 'log') }
 }

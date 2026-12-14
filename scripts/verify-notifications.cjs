@@ -142,7 +142,8 @@ check('the morning push: release reminders become notices first, carries the mor
   [true, true, true, true, true, true])
 
 console.log('one list, every way in')
-const list = read('src/features/notifications/components/NotificationList.tsx')
+// The list and its iCloud-series parts, loaded lazily so the page's first download stays in budget (verify-bundle-budget).
+const list = `${read('src/features/notifications/components/NotificationList.tsx')}\n${read('src/features/notifications/components/NoticeSeriesParts.tsx')}`
 check('the bell\'s drop-down, the page and Shop → Needs a look render the one NotificationList (Shop: its kinds, unread)',
   [/<NotificationList mode="dropdown"/.test(read('src/features/notifications/components/NotificationBell.tsx')), /<NotificationList mode="page"/.test(read('src/features/notifications/pages/NotificationsPage.tsx')),
     /<NotificationList mode="shop" onDone=\{onClose\} \/>/.test(read('src/features/shop/components/NeedsALookSheet.tsx')), /export function NotificationList\(/.test(list),
@@ -359,7 +360,7 @@ check('the two kinds: Now by default, in the Calendar group with their icons; th
 check('the row asks (owner, 07.12.2026: "comes to notifications. I accept or decline."): Accept and Decline on an unread series notice, through the one hook; Decline only when the app can\'t follow the repeat',
   [/const asks = n\.kind === 'icloud_series_new' && n\.link_kind === 'icloud_import_series' && !!n\.link_id && unread && !readOnly/.test(list),
     /\{asks && <SeriesAnswerButtons seriesId=\{n\.link_id!\} canAccept=\{n\.extra !== NOTICE_SERIES_UNSUPPORTED\} \/>\}/.test(list),
-    /import \{ useSeriesAnswer \} from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(list), /const answer = useSeriesAnswer\(\)/.test(list),
+    /import \{ useSeriesAnswer \} from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(list) && /const SeriesAnswerButtons = lazyPart\('notice-series-answer', \(\) => import\('\.\/NoticeSeriesParts'\)/.test(list), /const answer = useSeriesAnswer\(\)/.test(list),
     /answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(list) && /answer\.mutate\(\{ id: seriesId, answer: 'decline' \}, done\)/.test(list),
     /tip="Accept · bring this repeating event into the app"/.test(list), /tip="Decline · never ask about it again"/.test(list),
     /useMutationWithFeedback\(/.test(read('src/features/calendar/imports/useSeriesAnswer.ts')), !/supabase/.test(list), K.NOTICE_SERIES_UNSUPPORTED],

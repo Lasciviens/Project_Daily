@@ -24,7 +24,7 @@
 
 import { dataLine } from './chat-tools.ts'
 import {
-  dailySums, dmy, dur, grp, r1, mergeSleepSessions, num, numOrNull, obj, osloClock, osloDay, osloMidnight, sdur, sgn, shiftDay, sleepNightKey,
+  dailySums, dmy, grp, r1, mergeSleepSessions, num, numOrNull, obj, osloClock, osloDay, osloMidnight, sgn, shiftDay, sleepNightKey,
   sleepNights, str, timeMs, trainingFacts, type TrainingRows, type WeekRange,
 } from './week-facts.ts'
 import { energyKcal } from '../../src/features/health/workoutRaw.ts'
@@ -32,6 +32,8 @@ import { isStrengthWorkout } from '../../src/features/health/workoutKinds.ts'
 import { isTrainingSessionRow } from '../../src/features/training/workoutHealthMatch.ts'
 import { BODYWEIGHT_SOURCE_LABEL, mergeBodyweight, type BodyweightInputs } from '../../src/features/health/bodyweight.ts'
 import { mealSittings, NAMED_MEAL_SLOTS } from '../../src/features/daily/mealSittings.ts'
+import { COMPARE, sleepVsUsual, usualWorkDay, workVsUsual, type DiaryHistory } from '../../src/features/diary/dayCompare.ts'
+import { minutesText } from '../../src/features/diary/happenedTimeline.ts'
 
 type FactRow = Record<string, unknown>
 
@@ -60,9 +62,8 @@ export const STORY_LIMITS = {
   rowsMax: 40,
   /** A free text's length in a line (a title, a name). */
   titleMax: 80,
-  /** "Usual" sleep: the nights before, and how many must be known. */
-  usualNights: 14,
-  usualMin: 5,
+  /** The sleep rows read before the day: the Diary's usual night (dayCompare: 28 nights) and one more. */
+  sleepDaysBefore: 29,
 } as const
 
 /** The app's number format (the Diary's header and the Health row write "7,073 steps", "1,681 kcal"): a comma between
@@ -74,6 +75,9 @@ const sgnc = (d: number, unit = '') => thousands(sgn(d, unit))
 const OSLO_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const pad = (n: number) => String(n).padStart(2, '0')
 const clockOf = (minute: number) => `${pad(Math.floor(minute / 60) % 24)}:${pad(minute % 60)}`
+
+/** A duration in the Diary rows' own format ("6h 30m", "45 min": happenedTimeline's minutesText), from hours. */
+const rowDur = (hours: number) => minutesText(hours * 60)
 
 const avgOf = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
 
@@ -137,8 +141,9 @@ export interface DayRows {
   targets: FactRow | null
   /** supplement_doses(owner, day, day, end of the day): every dose with its status. */
   doses: FactRow[]
-  /** My job (225) and its day's task (156), or null when no repeat is My job. */
-  job: { id: string; title: string; task: FactRow | null } | null
+  /** My job (225) and its day's task (156), or null when no repeat is My job; `history`: the job's day tasks of the
+   *  42 days before (their logs: the usual In and Out, dayCompare.usualWorkDay). */
+  job: { id: string; title: string; task: FactRow | null; history?: FactRow[] } | null
   /** Tasks closed (completed_at) in the day and the 7 days before. */
   tasks: FactRow[]
   /** Watches of the day (media_watches, 149). */
@@ -178,26 +183,6 @@ export function nightClock(rows: FactRow[], day: string): { bedMs: number; wakeM
   return Number.isFinite(bed) && Number.isFinite(wake) ? { bedMs: bed, wakeMs: wake } : null
 }
 
-/** The circular mean of clock times (minutes after midnight): healthTrendStats' clockMean, mirrored (verify-ai-sleep-merge). */
-export function clockMean(minutes: readonly number[]): number | null {
-  const vals = minutes.filter(m => Number.isFinite(m))
-  if (!vals.length) return null
-  let s = 0, c = 0
-  for (const m of vals) { const a = (m / 1440) * 2 * Math.PI; s += Math.sin(a); c += Math.cos(a) }
-  let center = (Math.atan2(s, c) / (2 * Math.PI)) * 1440
-  if (center < 0) center += 1440
-  return Math.round(center) % 1440
-}
-
-/** The signed distance between two clock times on the circle: -720 … 720 minutes. */
-function clockDiff(a: number, b: number): number {
-  return ((a - b + 1440 + 720) % 1440) - 720
-}
-
-function laterEarlier(diff: number, what: string): string {
-  if (diff === 0) return `${what} at the usual time`
-  return `${what} ${dur(Math.abs(diff) / 60)} ${diff > 0 ? 'later' : 'earlier'}`
-}
 
 export interface SleepFacts {
   lines: string[]
@@ -213,35 +198,20 @@ export function sleepFacts(rows: DayRows): SleepFacts | null {
   const bed = clock ? osloMinute(clock.bedMs) : null
   const wake = clock ? osloMinute(clock.wakeMs) : null
   const stages = [
-    night.deep > 0 ? `deep ${dur(night.deep)}` : '', night.rem > 0 ? `REM ${dur(night.rem)}` : '',
-    night.core > 0 ? `core ${dur(night.core)}` : '', night.awake > 0 ? `awake ${dur(night.awake)}` : '',
+    night.deep > 0 ? `deep ${rowDur(night.deep)}` : '', night.rem > 0 ? `REM ${rowDur(night.rem)}` : '',
+    night.core > 0 ? `core ${rowDur(night.core)}` : '', night.awake > 0 ? `awake ${rowDur(night.awake)}` : '',
   ].filter(Boolean)
   const times = night.manual ? 'entered by hand' : clock && bed && wake ? `bed ${clockOf(bed.minute)}, woke ${clockOf(wake.minute)}` : 'no bed or wake time'
-  const lines = [`Night ending ${dmy(rows.day)}: ${times}, asleep ${dur(night.hours)}${stages.length ? ` (${stages.join(', ')})` : ''}.`]
+  const lines = [`Night ending ${dmy(rows.day)}: ${times}, asleep ${rowDur(night.hours)}${stages.length ? ` (${stages.join(', ')})` : ''}.`]
 
-  // The usual night: the 14 nights before, at least 5 known (healthTrendStats' timeOfDaySpread asks for 5 too).
-  const before = Array.from({ length: STORY_LIMITS.usualNights }, (_, i) => shiftDay(rows.day, -(i + 1)))
-  const clocks = before.map(d => nightClock(rows.sleep, d)).filter((c): c is { bedMs: number; wakeMs: number } => c !== null)
-  const hours = nights.filter(n => before.includes(n.date) && n.hours > 0).map(n => n.hours)
-  const parts: string[] = []
-  const diffs: string[] = []
-  if (clocks.length >= STORY_LIMITS.usualMin) {
-    const usualBed = clockMean(clocks.map(c => osloMinute(c.bedMs).minute)) as number
-    const usualWake = clockMean(clocks.map(c => osloMinute(c.wakeMs).minute)) as number
-    parts.push(`bed ${clockOf(usualBed)}`, `wake ${clockOf(usualWake)}`)
-    if (bed && wake) diffs.push(laterEarlier(clockDiff(bed.minute, usualBed), 'bed'), laterEarlier(clockDiff(wake.minute, usualWake), 'wake'))
-  }
-  if (hours.length >= STORY_LIMITS.usualMin) {
-    const usualHours = avgOf(hours) as number
-    parts.push(`asleep ${dur(usualHours)}`)
-    const d = sdur(night.hours - usualHours)
-    diffs.push(d === 'no change' ? 'asleep as long as usual' : `${d} asleep`)
-  }
-  lines.push(parts.length
-    ? `Usual (the ${STORY_LIMITS.usualNights} nights before): ${parts.join(', ')}${diffs.length ? ` — ${diffs.join(', ')}` : ''}.`
-    : `Usual not known (fewer than ${STORY_LIMITS.usualMin} nights recorded in the ${STORY_LIMITS.usualNights} before).`)
+  // Compared to usual: the Diary's own rule and constants (dayCompare.sleepVsUsual: the median of the 28 nights before,
+  // from 7, said from 30 minutes), so a note never contradicts the row beside it (owner-critic, 14.12.2026).
+  const before = nights.filter(n => n.date >= shiftDay(rows.day, -COMPARE.sleepDays) && n.date < rows.day && n.hours > 0)
+  const vs = sleepVsUsual(nights.map(n => ({ date: n.date, total: n.hours })), rows.day, night.hours)
+  lines.push(before.length < COMPARE.sleepMinNights ? `Usual not known (fewer than ${COMPARE.sleepMinNights} nights recorded in the ${COMPARE.sleepDays} before).`
+    : vs ? `Compared to usual: ${vs}.` : 'Compared to usual: about as long as usual.')
   const previous = nights.find(n => n.date === shiftDay(rows.day, -1))
-  if (previous) lines.push(`The night before: ${dur(previous.hours)}.`)
+  if (previous) lines.push(`The night before: ${rowDur(previous.hours)}.`)
   if (rows.confirmed) lines.push('The owner confirmed this night is complete.')
   return { lines, wake: wake && wake.day === rows.day ? { minute: wake.minute, bed: bed ? clockOf(bed.minute) : null } : null }
 }
@@ -428,6 +398,10 @@ export function jobWorkLog(details: unknown): JobLog | null {
   return log.where || log.in || log.out ? log : null
 }
 
+/** The Diary's comparison rules (dayCompare, copied in by the build script) read a job day's log through `workLogOf`; in
+ *  the function that is this checked mirror (verify-day-story runs it beside items/workLog's). */
+export const workLogOf = jobWorkLog
+
 const minuteOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
 
 export interface WorkFacts { lines: string[]; timeline: TimelineLine[]; leaveWhy: string | null }
@@ -446,14 +420,18 @@ export function workFacts(rows: DayRows): WorkFacts | null {
   }
   if (!log) return { lines: [status === 'done' ? `${name}: ticked done, no times logged.` : `${name}: no times logged.`], timeline: [], leaveWhy: null }
   const place = log.where === 'office' ? 'at the office' : log.where === 'home' ? 'from home' : null
-  const span = log.in && log.out && minuteOf(log.out) > minuteOf(log.in) ? dur((minuteOf(log.out) - minuteOf(log.in)) / 60) : null
+  const span = log.in && log.out && minuteOf(log.out) > minuteOf(log.in) ? rowDur((minuteOf(log.out) - minuteOf(log.in)) / 60) : null
   const timeline: TimelineLine[] = []
   // The Diary's Work row is `work:<the job's id>` (diaryTimeline).
   const key = `work:${job.id}`
   if (log.in) timeline.push({ minute: minuteOf(log.in), text: `Started work${place ? ` ${place}` : ''} (${name})`, key })
   if (log.out) timeline.push({ minute: minuteOf(log.out), text: `Left work${span ? ` — ${span} at work` : ''}`, key })
   const parts = [log.where === 'office' ? 'the office' : log.where === 'home' ? 'home' : '', log.in ? `in ${log.in}` : '', log.out ? `out ${log.out}` : '', span ? `${span} at work` : ''].filter(Boolean)
-  return { lines: [`${name}: ${parts.join(', ')}.`], timeline, leaveWhy: null }
+  // Compared to usual: the Diary's own rule (dayCompare.workVsUsual over the medians of the 6 weeks before, from 5 days).
+  const usual = usualWorkDay((job.history ?? []) as DiaryHistory['workDays'], job.id, rows.day)
+  const vs = usual && log.in && log.out ? workVsUsual(usual, log) : null
+  const compare = !usual ? '' : vs ? ` Compared to usual: ${vs}.` : log.in && log.out ? ' Compared to usual: in and out as usual.' : ''
+  return { lines: [`${name}: ${parts.join(', ')}.${compare}`], timeline, leaveWhy: null }
 }
 
 // ── Workouts ────────────────────────────────────────────────────────────────
@@ -604,7 +582,7 @@ export function freeTimeFacts(rows: DayRows): { lines: string[]; timeline: Timel
   for (const [book, secs] of [...perBook.entries()].sort((a, b) => b[1] - a[1]).slice(0, STORY_LIMITS.titlesMax)) {
     const minutes = Math.round(secs / 60)
     if (minutes < 1) continue
-    const said = `Read ${quoted(titles.get(book) || 'a book')} for ${dur(minutes / 60)}`
+    const said = `Read ${quoted(titles.get(book) || 'a book')} for ${rowDur(minutes / 60)}`
     lines.push(`${said}.`)
     const key = rowKey('reading', book)
     if (key) refs.push({ key, text: said })
@@ -703,7 +681,8 @@ export function dayFacts(rows: DayRows, unreadable: readonly string[] = []): Day
     // The time order is code's: by Oslo minute, then by the order the sections are built in (stable sort).
     .sort((a, b) => a.minute - b.minute)
   const timeline = all.slice(0, STORY_LIMITS.timelineMax)
-  const words = typeof rows.words === 'string' && rows.words.trim() ? dataLine(rows.words, STORY_LIMITS.wordsMax) : null
+  // One line is sent: a line break of the owner's becomes ' · ' (a clause boundary for placements, job-day-story's LINE_MARK).
+  const words = typeof rows.words === 'string' && rows.words.trim() ? dataLine(rows.words.trim().replace(/\s*[\r\n]+\s*/g, ' · '), STORY_LIMITS.wordsMax) : null
   const notes = [...(work?.leaveWhy ? [`[Work · On leave] ${dataLine(work.leaveWhy, STORY_LIMITS.noteMax)}`] : []), ...checks.notes].slice(0, STORY_LIMITS.notesMax)
   // The rows the owner's words may be placed on: every keyed line once, in the day's order, then the day-long rows.
   const rowRefs: RowRef[] = []
