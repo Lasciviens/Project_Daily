@@ -475,6 +475,14 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 229 (Diary v2): meal_names — read by the owner, written only through the owner's rename (with Undo)
+      # and the night's writer (service role only, never over the owner's name) — and ai_day_stories.placements
+      # (server-written, readable). 229 runs twice: the catalogue must not change.
+      - name: Meal names database scenarios
+        run: node scripts/verify-db-meal-names.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 197 (Ask AI chats): who may read and write conversations, messages and proposals, the append-only guard
       # on messages, the foreign keys that keep a message in its own account's conversation, and ai_find_text. 197 runs
       # twice: the catalogue must not change.

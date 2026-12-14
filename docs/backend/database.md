@@ -571,7 +571,7 @@ harmless.
 
 ## The day stories (migration 226) — `ai_day_stories`
 
-The Diary's "Your day's story" (`docs/features/ai.md` → Day story, `docs/features/daily.md`). One row per
+The Diary's Notes (the day story until Diary v2; `docs/features/ai.md` → Day notes and meal names, `docs/features/daily.md`). One row per
 `(user_id, day)` (`ai_day_stories_once`): `day` (the Oslo day it tells, from 01.01.2020), `made_by` (`schedule` or
 `app`, of the current version), `status` (`queued` → `ready` | `failed` | `skipped`, the last a day with too little
 recorded), `failure` (≤ 300), `content` (the English story, ≤ 4000, required when `ready`), `previous_content` and
@@ -597,6 +597,38 @@ recorded), `failure` (≤ 300), `content` (the English story, ≤ 4000, required
 - **Checks:** `scripts/verify-db-ai-day-stories.mjs` with `scripts/db-tests/ai-day-stories/` (226 twice; the browser
   cannot write nor read the server-only columns; another account and anon see nothing; the CHECKs; one row a day; the
   producer; both timers and their header). CI step "AI day stories database scenarios".
+
+---
+
+## Meal names and placements (migration 229) — `meal_names`, `ai_day_stories.placements`
+
+Diary v2 (`docs/features/food.md` → Meal names, `docs/features/ai.md` → Day notes and meal names). **`meal_names`**: one
+row per `(user_id, day, sitting)` (`meal_names_once`): `sitting` (the Diary's row key of a meal sitting,
+`food:<breakfast|lunch|dinner|snack>[:HH:MM]` — the same pattern as `src/features/daily/mealSittings.ts`'s
+`SITTING_KEY`, compared by `verify-db-meal-names`), `name` (shown; ≤ 80, a character that is not a space, no control,
+zero-width or text-direction character), `source` (`ai` | `owner`), `ai_name` (the AI's last name, kept under the owner's),
+`created_at`, `updated_at`; `meal_names_ai_is_ai`: an `ai` row shows its own `ai_name`.
+
+- **Writes only through two functions.** RLS with one read policy (the owner's own rows) and the owner lock;
+  `authenticated` may `select` and nothing else; `anon` nothing. `meal_name_set(p_day, p_sitting, p_name)` (SECURITY
+  DEFINER, `search_path ''`, granted to `authenticated`; refuses a caller with no user or outside the owner lock, every
+  statement names `auth.uid()`): a name → the owner's (saved as typed, spaces around trimmed), '' → the AI's name again
+  or no row; answers the name before (`{ name, source }` or null) for the Undo. `meal_names_put_ai(p_user, p_day,
+  p_names)` (SECURITY INVOKER, `search_path ''`, service role only): at most 20 entries, each checked again and skipped
+  when bad; writes `ai_name` always and the shown name only on an `ai` row — never over the owner's. The assertion block
+  refuses the deploy if the browser could write the table, call the AI's writer, or a signed-out caller reach either.
+- **No audit trigger:** the browser has no write grant (Activity's Undo writes as the browser), and the rename has its own
+  Undo. Deleting the account deletes the rows.
+- **`ai_day_stories.placements`** (`jsonb`, default `[]`, a list of at most 8 and 8 KB): the owner's Diary words placed on
+  the day's rows (`{ row, text }`); server-written; `authenticated` gets `select (placements)` beside 226's column list
+  (still never `batch_id`, `claimed_at`, `push_due`). The rows written before keep their text with `[]`.
+- **Client:** `src/features/recipes/api/mealNamesApi.ts` (a missing table or function reads as no names; a rename says
+  "migration 229 not applied"), `src/features/diary/api/dayStoryApi.ts` (reads `placements`, asking again without it on
+  42703 / PGRST204 until 229 is live).
+- **Checks:** `scripts/verify-db-meal-names.mjs` with `scripts/db-tests/meal-names/` (226's table copied word for word,
+  229 twice; the browser cannot write either table directly or reach the AI's writer; the rename and its Undo; the AI
+  never over the owner's name; the CHECKs; another account, a locked-out one and no user; placements). CI step "Meal
+  names database scenarios".
 
 ---
 
