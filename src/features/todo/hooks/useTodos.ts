@@ -20,7 +20,7 @@ import {
 } from '../api/tasksApi'
 import { drainGoogleTasksOutbox } from '../api/googleTasksOutbox'
 import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
-import { toast, useCalendarStore } from '../../../app/store'
+import { toast, useCalendarStore, type ToastAction } from '../../../app/store'
 import { logError } from '../../../shared/utils/logError'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
@@ -32,7 +32,8 @@ import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, sectionForDay } from '../taskRules'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
 import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { applyTaskPatch, lateTickDay, taskUpdateMessage } from '../taskWrites'
+import { applyTaskPatch, doneAtOnDay, doneOnBounds, lateTickDay, plainOwnDay, taskUpdateMessage } from '../taskWrites'
+import { isTrainingTask } from '../taskRules'
 import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
 
 // Aggregated overview of every active task (+ recently done) — the Daily "Tasks"
@@ -233,26 +234,33 @@ function useUntickReport(lead: 'Task reopened' | 'Task cancelled') {
 /** A tick, with the task's own day when it came late (taskWrites.lateTickDay; null for an untick). */
 interface Tick extends StatusChange { lateDay: string | null }
 
+/** The late tick's button (owner, 14.12.2026: "need a solution quick simple"): "On Sat 12.12.2026", its tip starting
+ *  with its words; its tap is Done on. One for every tick that offers it (a task, a repeat's day). */
+export function lateTickStep(day: string, onClick: () => void): ToastAction {
+  const on = `On ${formatWeekdayDate(day)}`
+  return { label: on, tip: `${on} — done on its own day, not today (Done on)`, onClick }
+}
+
 /**
  * The tick and the untick of a task (every way in: useTaskActions().setDone). A tick that came late — the task's own
  * day is before today (owner, 14.12.2026: "if I have completed a task on some day but it was a task from 2 days ago
  * maybe i did that 2 days ago and forgot to mark. need a solution quick simple.") — still closes it today (owner,
- * 07.12.2026: "Today, change later"), and its Done toast offers that day: "Task done · On Fri 11.12.2026", whose one
- * tap is `redate` (useTaskActions' Done on: "Done on 11.12.2026 · Undo").
+ * 07.12.2026: "Today, change later"), and its Done toast offers that day: "Task done · On Sat 12.12.2026", whose one
+ * tap is Done on ("Done on 12.12.2026 · Undo").
  */
-export function useToggleTask(opts: { redate?: (task: Task, day: string) => void } = {}) {
+export function useToggleTask() {
   const qc = useQueryClient()
   const untick = useUntickReport('Task reopened')
-  const { redate } = opts
+  const doneOn = useDoneOn()
   return useMutationWithFeedback({
     action: 'toggle_task',
     mutationFn: async ({ id, isDone }: { id: string; isDone: boolean }): Promise<Tick> => {
       // The slot's day is read beside the write (a tick never moves it); a failed read falls back to the due day.
       const [r, slot] = await Promise.all([
         writeStatus(id, { status: isDone ? 'done' : 'open' }),
-        isDone && redate ? fetchTaskSlotDays(id).catch(() => null) : Promise.resolve(null),
+        isDone ? fetchTaskSlotDays(id).catch(() => null) : Promise.resolve(null),
       ])
-      return { ...r, lateDay: isDone && redate ? lateTickDay(r.task, slot, todayStr()) : null }
+      return { ...r, lateDay: isDone ? lateTickDay(r.task, plainOwnDay(r.task, slot), todayStr()) : null }
     },
     onMutate: async ({ id, isDone }) => {
       await qc.cancelQueries({ queryKey: qk.tasks.all })
@@ -266,12 +274,7 @@ export function useToggleTask(opts: { redate?: (task: Task, day: string) => void
       sendWatchesSoon(qc, r.outcomes)
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
-      if (day && redate) {
-        const on = `On ${formatWeekdayDate(day)}`
-        toast.doneOffer(doneMessage(r.outcomes), {
-          label: on, tip: `${on} — done on its own day, not today (Done on)`, onClick: () => redate(r.task, day),
-        })
-      }
+      if (day) toast.doneOffer(doneMessage(r.outcomes), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
     },
     onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
@@ -281,6 +284,23 @@ export function useToggleTask(opts: { redate?: (task: Task, day: string) => void
     // episode plan's watch (216) moves Media's lists.
     invalidates: ['taskGraph', 'media'],
   })
+}
+
+/**
+ * Done on as one action (owner, 07.12.2026: "Today, change later"): a done task's day changed afterwards, between the
+ * day it was made and today (taskWrites.doneOnBounds) — the item screen's row (useTaskActions().setDoneOn) and a late
+ * tick's "On …" (a task's, a repeat day's). A training session is done by its session or its Hevy workout: never here.
+ */
+export function useDoneOn() {
+  const doneOn = useSetDoneOn()
+  function setDoneOn(task: Task, day: string): Promise<void> {
+    const { min, max } = doneOnBounds(task, todayStr())
+    if (task.status !== 'done' || isTrainingTask(task) || day < min || day > max) return Promise.resolve()
+    const at = doneAtOnDay(task, day, new Date())
+    if (at === task.completed_at) return Promise.resolve()
+    return doneOn.mutateAsync({ id: task.id, at, was: task.completed_at }).then(() => undefined, () => undefined)
+  }
+  return { setDoneOn, isPending: doneOn.isPending }
 }
 
 /**

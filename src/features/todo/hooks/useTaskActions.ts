@@ -6,8 +6,7 @@ import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
 import { useJobDayQuestion } from '../../items/useJobDayQuestion'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
-import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTask } from './useTodos'
-import { doneAtOnDay, doneOnBounds } from '../taskWrites'
+import { useCancelTask, useDeleteTask, useDoneOn, useToggleTask, useUpdateTask } from './useTodos'
 import type { Task, TaskStatus } from '../types'
 import { UNCHECKED_TEXT, useImportSend } from '../../calendar/imports/useImportMarks'
 import { inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT } from '../../../shared/components/plan-modal/itemScreenWords'
@@ -50,8 +49,7 @@ export function doneByWorkout(task: Task): boolean {
  */
 export function useTaskActions() {
   const modal = useEntityModal()
-  // A late tick's toast offers the task's own day (owner, 14.12.2026: "need a solution quick simple"): Done on below.
-  const toggle = useToggleTask({ redate: (task, day) => { void setDoneOn(task, day) } })
+  const toggle = useToggleTask()
   const cancelTask = useCancelTask()
   const update = useUpdateTask()
   const remove = useDeleteTask()
@@ -59,7 +57,7 @@ export function useTaskActions() {
   const repeatDay = useRepeatDay()
   const askJob = useJobDayQuestion()
   const moveItem = useMoveItemToDay()
-  const doneOn = useSetDoneOn()
+  const doneOn = useDoneOn()
   // An iPhone event (220): a read-only calendar's can't be moved or deleted here (IT021); an invited one's move and
   // delete ask D11's question about what waits now, and only Send sends it (useImportSend).
   const importSend = useImportSend()
@@ -154,15 +152,8 @@ export function useTaskActions() {
   /** A read-only calendar's event (IT021): rows don't offer what would change it (a move, a delete). */
   const readOnly = (task: Task) => importSend.markOf(refsOf(task))?.readOnly === true
 
-  /** Done on (owner, 07.12.2026: "Today, change later"): a done task's day changed afterwards, between the day it was
-   *  made and today (taskWrites.doneOnBounds). A training session is done by its session or its Hevy workout. */
-  function setDoneOn(task: Task, day: string): Promise<void> {
-    const { min, max } = doneOnBounds(task, todayStr())
-    if (task.status !== 'done' || isTrainingTask(task) || day < min || day > max) return Promise.resolve()
-    const at = doneAtOnDay(task, day, new Date())
-    if (at === task.completed_at) return Promise.resolve()
-    return quietly(doneOn.mutateAsync({ id: task.id, at, was: task.completed_at }))
-  }
+  /** Done on (owner, 07.12.2026: "Today, change later"): a done task's day changed afterwards (useDoneOn). */
+  const setDoneOn = doneOn.setDoneOn
 
   /** Asks first, says what happened, offers Undo (the owner's rule for every delete). */
   async function removeTask(task: Task): Promise<void> {
