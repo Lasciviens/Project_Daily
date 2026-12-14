@@ -51,12 +51,20 @@ export const STORY_LIMITS = {
   /** Titles of one kind (tasks done, missed …), and lines of the timeline. */
   titlesMax: 20,
   timelineMax: 60,
+  /** Fewer timeline lines than this: the length follows the facts (`<length>`), never padded to 150 words. */
+  shortTimeline: 8,
   /** A free text's length in a line (a title, a name). */
   titleMax: 80,
   /** "Usual" sleep: the nights before, and how many must be known. */
   usualNights: 14,
   usualMin: 5,
 } as const
+
+/** The app's number format (the Diary's header and the Health row write "7,073 steps", "1,681 kcal"): a comma between
+ *  thousands, so the story keeps it (coordinator, 14.12.2026). Money is not in the story. */
+const thousands = (s: string) => s.replace(/(\d) (?=\d{3}(?!\d))/g, '$1,')
+const grpc = (v: number) => thousands(grp(v))
+const sgnc = (d: number, unit = '') => thousands(sgn(d, unit))
 
 const OSLO_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -139,6 +147,8 @@ export interface DayRows {
   checks: FactRow[]
   /** The owner's Diary words of the day (170), or null. */
   words: string | null
+  /** The day's slots that have a task (time_blocks dated the day, with their task's status and owner). */
+  blocks: FactRow[]
 }
 
 // ── Sleep ───────────────────────────────────────────────────────────────────
@@ -250,8 +260,8 @@ export function dayAverage(rows: FactRow[], metric: string, day: string): number
 /** " (the day before X: +D; 7-day average A: +D)" — only the comparisons that exist. */
 function compared(value: number, dayBefore: number | null, weekAvg: number | null, unit: string): string {
   const parts: string[] = []
-  if (dayBefore !== null) parts.push(`the day before ${grp(Math.round(dayBefore))}${unit}: ${sgn(Math.round(value) - Math.round(dayBefore), unit)}`)
-  if (weekAvg !== null) parts.push(`7-day average ${grp(Math.round(weekAvg))}${unit}: ${sgn(Math.round(value) - Math.round(weekAvg), unit)}`)
+  if (dayBefore !== null) parts.push(`the day before ${grpc(Math.round(dayBefore))}${unit}: ${sgnc(Math.round(value) - Math.round(dayBefore), unit)}`)
+  if (weekAvg !== null) parts.push(`7-day average ${grpc(Math.round(weekAvg))}${unit}: ${sgnc(Math.round(value) - Math.round(weekAvg), unit)}`)
   return parts.length ? ` (${parts.join('; ')})` : ''
 }
 
@@ -265,12 +275,12 @@ export function bodyFacts(rows: DayRows): string[] | null {
     if (!(value > 0)) continue
     const before = (sums.get(prev) ?? 0) > 0 ? (sums.get(prev) as number) : null
     const avg = avgOf(week.map(d => sums.get(d) ?? 0).filter(v => v > 0))
-    lines.push(`${label} ${grp(Math.round(value))}${unit}${compared(value, before, avg, unit)}.`)
+    lines.push(`${label} ${grpc(Math.round(value))}${unit}${compared(value, before, avg, unit)}.`)
   }
   const rhr = dayLatest(rows.metrics, 'resting_heart_rate', rows.day)
   if (rhr !== null) {
     const avg = avgOf(week.map(d => dayLatest(rows.metrics, 'resting_heart_rate', d)).filter((v): v is number => v !== null))
-    lines.push(`Resting heart rate ${Math.round(rhr)} bpm${avg === null ? '' : ` (7-day average ${Math.round(avg)} bpm: ${sgn(Math.round(rhr) - Math.round(avg), ' bpm')})`}.`)
+    lines.push(`Resting heart rate ${Math.round(rhr)} bpm${avg === null ? '' : ` (7-day average ${Math.round(avg)} bpm: ${sgnc(Math.round(rhr) - Math.round(avg), ' bpm')})`}.`)
   }
   const hrv = dayAverage(rows.metrics, 'heart_rate_variability', rows.day)
   if (hrv !== null) lines.push(`HRV ${Math.round(hrv)} ms.`)
@@ -281,7 +291,7 @@ export function bodyFacts(rows: DayRows): string[] | null {
     const earlier = points.filter(p => p.date < rows.day)
     const last = earlier[earlier.length - 1]
     const source = BODYWEIGHT_SOURCE_LABEL[onDay.source] ?? onDay.source
-    lines.push(`Weight ${r1(onDay.kg)} kg (${dataLine(source, 30)}${last ? `; the weigh-in before: ${r1(last.kg)} kg on ${dmy(last.date)}, ${sgn(r1(onDay.kg) - r1(last.kg), ' kg')}` : ''}).`)
+    lines.push(`Weight ${r1(onDay.kg)} kg (${dataLine(source, 30)}${last ? `; the weigh-in before: ${r1(last.kg)} kg on ${dmy(last.date)}, ${sgnc(r1(onDay.kg) - r1(last.kg), ' kg')}` : ''}).`)
   }
   return lines.length ? lines : null
 }
@@ -323,7 +333,7 @@ export function dayFoodFacts(rows: DayRows, dosesUnreadable: boolean): DayFoodFa
   }
   const mealText = (m: { slot: string; names: string[]; kcal: number }) => {
     const shown = m.names.slice(0, 8).map(n => quoted(n)).join(', ')
-    return `${SLOT_WORD[m.slot] ?? 'Meal'}: ${shown}${m.names.length > 8 ? ` +${m.names.length - 8} more` : ''} — ${grp(Math.round(m.kcal))} kcal`
+    return `${SLOT_WORD[m.slot] ?? 'Meal'}: ${shown}${m.names.length > 8 ? ` +${m.names.length - 8} more` : ''} — ${grpc(Math.round(m.kcal))} kcal`
   }
   const timeline: TimelineLine[] = []
   const lines: string[] = []
@@ -342,18 +352,20 @@ export function dayFoodFacts(rows: DayRows, dosesUnreadable: boolean): DayFoodFa
   const waterGoal = t && numOrNull(t.water_ml) !== null && (numOrNull(t.water_ml) as number) > 0 ? numOrNull(t.water_ml) as number : null
   if (today.length) {
     const k = Math.round(kcal), p = Math.round(protein)
-    lines.unshift(`Eaten ${grp(k)} kcal${kcalGoal !== null ? ` of ${grp(kcalGoal)} kcal (${sgn(k - kcalGoal, ' kcal')})` : ''}; protein ${grp(p)} g${proteinGoal !== null ? ` of ${grp(proteinGoal)} g (${sgn(p - proteinGoal, ' g')})` : ''}.`)
+    lines.unshift(`Eaten ${grpc(k)} kcal${kcalGoal !== null ? ` of ${grpc(kcalGoal)} kcal (${sgnc(k - kcalGoal, ' kcal')})` : ''}; protein ${grpc(p)} g${proteinGoal !== null ? ` of ${grpc(proteinGoal)} g (${sgnc(p - proteinGoal, ' g')})` : ''}.`)
     const byDay = new Map<string, number>()
     for (const f of rows.food) if (str(f.date) < rows.day && str(f.date) >= shiftDay(rows.day, -7)) byDay.set(str(f.date), (byDay.get(str(f.date)) ?? 0) + num(f.calories))
     const logged = [...byDay.values()].filter(v => v > 0)
-    if (logged.length) lines.push(`7-day average ${grp(Math.round(avgOf(logged) as number))} kcal (on ${logged.length} days with food logged).`)
+    if (logged.length) lines.push(`7-day average ${grpc(Math.round(avgOf(logged) as number))} kcal (on ${logged.length} days with food logged).`)
   }
   const waterMl = rows.water.filter(w => str(w.date) === rows.day).reduce((a, w) => a + num(w.amount_ml), 0)
   if (waterMl > 0) lines.push(`Water ${r1(waterMl / 1000)} L${waterGoal !== null ? ` of ${r1(waterGoal / 1000)} L` : ''}.`)
   let doseData = false
   if (dosesUnreadable) lines.push('Supplements: COULD NOT BE READ.')
   else if (rows.doses.length) {
-    doseData = true
+    // Only a dose the owner acted on counts as something recorded (review, 14.12.2026): a schedule's missed doses are
+    // listed, but they alone never make a day worth a story.
+    doseData = rows.doses.some(d => d.status === 'taken' || d.status === 'skipped')
     const taken = rows.doses.filter(d => d.status === 'taken').length
     const named = (status: string) => rows.doses.filter(d => d.status === status).slice(0, STORY_LIMITS.titlesMax)
       .map(d => `${quoted(d.title)}${typeof d.dose_time === 'string' && /^\d{2}:\d{2}/.test(d.dose_time) ? ` ${d.dose_time.slice(0, 5)}` : ''}`)
@@ -437,9 +449,9 @@ export function workoutFacts(rows: DayRows): { timeline: TimelineLine[]; count: 
     const s = f.sessions[0]
     const end = Date.parse(str(w.end_time))
     const minutes = Number.isFinite(end) ? Math.round((end - startMs(w)) / 60_000) : 0
-    const bits = [minutes > 0 ? `${minutes} min` : '', s ? `${s.working_sets} working sets` : '', s && s.volume_kg > 0 ? `${grp(s.volume_kg)} kg` : ''].filter(Boolean)
+    const bits = [minutes > 0 ? `${minutes} min` : '', s ? `${s.working_sets} working sets` : '', s && s.volume_kg > 0 ? `${grpc(s.volume_kg)} kg` : ''].filter(Boolean)
     const lift = f.key_lifts[0]
-    const liftText = lift ? `; top set ${quoted(lift.exercise)} ${lift.top_set}${lift.change === 'new_best' ? `, a new best (before: ${grp(lift.best_before_kg ?? 0)} kg)` : lift.change === 'same' ? ', the same as the best before' : lift.change === 'lower' ? `, below the best before (${grp(lift.best_before_kg ?? 0)} kg)` : ''}` : ''
+    const liftText = lift ? `; top set ${quoted(lift.exercise)} ${lift.top_set}${lift.change === 'new_best' ? `, a new best (before: ${grpc(lift.best_before_kg ?? 0)} kg)` : lift.change === 'same' ? ', the same as the best before' : lift.change === 'lower' ? `, below the best before (${grpc(lift.best_before_kg ?? 0)} kg)` : ''}` : ''
     timeline.push({ minute: osloMinute(startMs(w)).minute, text: `Workout ${quoted(str(w.title) || 'Workout')} (Hevy)${bits.length ? `: ${bits.join(', ')}` : ''}${liftText}` })
   }
   let watch = 0
@@ -468,7 +480,7 @@ export function closedWord(t: FactRow): 'missed' | 'skipped' | 'cancelled' {
   return t.schedule_block_id && t.occurrence_date ? 'skipped' : 'cancelled'
 }
 
-export function dayTaskFacts(rows: DayRows, sessions: number): { lines: string[]; timeline: TimelineLine[] } | null {
+export function dayTaskFacts(rows: DayRows, sessions: number, slotted: ReadonlySet<string> = new Set()): { lines: string[]; timeline: TimelineLine[] } | null {
   const dayOf = (t: FactRow) => { const ms = Date.parse(str(t.completed_at)); return Number.isFinite(ms) ? osloMinute(ms) : null }
   // The job's day is the Work line; a session's task is its workout (the Diary shows each once).
   const isJobTask = (t: FactRow) => !!rows.job && t.schedule_block_id === rows.job.id
@@ -477,7 +489,8 @@ export function dayTaskFacts(rows: DayRows, sessions: number): { lines: string[]
   const done = onDay.filter(t => t.status === 'done' && !(sessions > 0 && t.source_type === 'training_session'))
   const closed = onDay.filter(t => t.status === 'cancelled')
   if (!done.length && !closed.length) return null
-  const timeline: TimelineLine[] = done.slice(0, STORY_LIMITS.titlesMax)
+  // A task done in its slot is told once, at the slot (`Done as planned`), as the Diary shows it.
+  const timeline: TimelineLine[] = done.filter(t => !slotted.has(str(t.id))).slice(0, STORY_LIMITS.titlesMax)
     .map(t => ({ minute: (dayOf(t) as { minute: number }).minute, text: `Task done: ${quoted(t.title)}` }))
   const week = Array.from({ length: 7 }, (_, i) => shiftDay(rows.day, -(i + 1)))
   const perDay = week.map(d => counted.filter(t => t.status === 'done' && dayOf(t)?.day === d).length)
@@ -486,10 +499,50 @@ export function dayTaskFacts(rows: DayRows, sessions: number): { lines: string[]
     return list.length ? `${list.slice(0, STORY_LIMITS.titlesMax).map(t => quoted(t.title)).join(', ')}${list.length > STORY_LIMITS.titlesMax ? ` +${list.length - STORY_LIMITS.titlesMax} more` : ''}` : 'none'
   }
   const lines = [
-    `Done ${done.length} (7-day average ${grp(r1(avgOf(perDay) as number))})${done.length > STORY_LIMITS.titlesMax ? `; +${done.length - STORY_LIMITS.titlesMax} more done not in the timeline` : ''}.`,
+    `Done ${done.length} (7-day average ${grpc(r1(avgOf(perDay) as number))})${done.length > STORY_LIMITS.titlesMax ? `; +${done.length - STORY_LIMITS.titlesMax} more done not in the timeline` : ''}.`,
     `Missed: ${names('missed')}. Skipped: ${names('skipped')}. Cancelled: ${names('cancelled')}.`,
   ]
   return { lines, timeline }
+}
+
+// ── The day's slots (time_blocks) ───────────────────────────────────────────
+
+/**
+ * The day's timed slots (review, 14.12.2026: "add the day's done calendar events"): a slot whose task is done is "Done as
+ * planned" at its start (its task is then not told again). Left out: a slot with no task (a calendar entry: planned, not
+ * proof it happened — and an iPhone calendar the owner unticked can only be told from 220's tables, which the `claude`
+ * function never names, verify-db-icloud-import), the job's slot, a training session's slot (its workout tells it) and a
+ * slot whose task is not done. At most `titlesMax`.
+ */
+export function blockFacts(rows: DayRows, sessions: number): { timeline: TimelineLine[]; slotted: Set<string> } {
+  const timeline: TimelineLine[] = []
+  const slotted = new Set<string>()
+  for (const b of rows.blocks) {
+    if (str(b.date) !== rows.day || typeof b.start_time !== 'string' || !/^\d{2}:\d{2}/.test(b.start_time)) continue
+    if (!b.task_id || (rows.job && b.schedule_block_id === rows.job.id)) continue
+    const task = obj(b.task)
+    // The service role reads without row level security: a joined task is the owner's own or it is not used.
+    const own = task.user_id === undefined || task.user_id === rows.user_id
+    if (!own) continue
+    const [h, m] = [Number(b.start_time.slice(0, 2)), Number(b.start_time.slice(3, 5))]
+    if (!(h < 24 && m < 60)) continue
+    if (task.status !== 'done') continue
+    slotted.add(str(b.task_id))
+    if (sessions > 0 && task.source_type === 'training_session') continue
+    if (timeline.length < STORY_LIMITS.titlesMax) timeline.push({ minute: h * 60 + m, text: `Done as planned: ${quoted(b.title)}` })
+  }
+  return { timeline, slotted }
+}
+
+/** The evening's bed time: the start of the night that ends the next day (already read). Same day → the timeline; after
+ *  midnight → a line of its own. Null when that night has no timed sessions (or is entered by hand). */
+export function bedtimeFacts(rows: DayRows): { timeline: TimelineLine | null; line: string | null } {
+  const next = nightClock(rows.sleep, shiftDay(rows.day, 1))
+  if (!next) return { timeline: null, line: null }
+  const bed = osloMinute(next.bedMs)
+  if (bed.day === rows.day) return { timeline: { minute: bed.minute, text: 'Went to bed' }, line: null }
+  if (bed.day === shiftDay(rows.day, 1) && bed.minute < 6 * 60) return { timeline: null, line: `Went to bed after midnight, at ${clockOf(bed.minute)}.` }
+  return { timeline: null, line: null }
 }
 
 // ── Free time ───────────────────────────────────────────────────────────────
@@ -590,12 +643,15 @@ export function dayFacts(rows: DayRows, unreadable: readonly string[] = []): Day
   const food = bad('food') ? null : dayFoodFacts(rows, bad('supplements'))
   const work = bad('work') ? null : workFacts(rows)
   const workouts = bad('workouts') ? { timeline: [], count: 0, sessions: 0 } : workoutFacts(rows)
-  const tasks = bad('tasks') ? null : dayTaskFacts(rows, workouts.sessions)
+  const blocks = bad('tasks') ? { timeline: [], slotted: new Set<string>() } : blockFacts(rows, workouts.sessions)
+  const tasks = bad('tasks') ? null : dayTaskFacts(rows, workouts.sessions, blocks.slotted)
+  const bedtime = bad('sleep') ? { timeline: null, line: null } : bedtimeFacts(rows)
   const free = bad('free_time') ? null : freeTimeFacts(rows)
   const checks = bad('checks') ? { lines: [], notes: [] } : checkFacts(rows)
   const all: TimelineLine[] = [
     ...(sleep?.wake ? [{ minute: sleep.wake.minute, text: `Woke up${sleep.wake.bed ? ` (bed ${sleep.wake.bed})` : ''}` }] : []),
-    ...(food?.timeline ?? []), ...(work?.timeline ?? []), ...workouts.timeline, ...(tasks?.timeline ?? []), ...(free?.timeline ?? []),
+    ...(food?.timeline ?? []), ...(work?.timeline ?? []), ...workouts.timeline, ...blocks.timeline, ...(tasks?.timeline ?? []), ...(free?.timeline ?? []),
+    ...(bedtime.timeline ? [bedtime.timeline] : []),
   ]
     // The time order is code's: by Oslo minute, then by the order the sections are built in (stable sort).
     .sort((a, b) => a.minute - b.minute)
@@ -608,15 +664,27 @@ export function dayFacts(rows: DayRows, unreadable: readonly string[] = []): Day
   ].filter(Boolean)
   return {
     day: rows.day, synced: rows.synced, timeline, timeline_more: all.length - timeline.length,
-    sleep: sleep?.lines ?? null, body, food: food && food.lines.length ? food.lines : null, work: work?.lines ?? null,
+    sleep: sleep || bedtime.line ? [...(sleep?.lines ?? []), ...(bedtime.line ? [bedtime.line] : [])] : null, body, food: food && food.lines.length ? food.lines : null, work: work?.lines ?? null,
     tasks: tasks?.lines ?? null, free_time: free && free.lines.length ? free.lines : null,
     check_answers: checks.lines, owner_words: words, owner_notes: notes, kinds, unreadable: [...unreadable].sort(),
   }
 }
 
-/** Whether the day gets a story: 3 kinds of things recorded, or the owner's own Diary words (owner, 13.12.2026). */
+/** The kinds that are something the owner did; sleep and the body's numbers are background (review, 14.12.2026). */
+export const ACTIVE_KINDS: readonly string[] = ['food', 'work', 'workouts', 'tasks', 'free_time']
+
+/**
+ * Whether the day gets a story: the owner's own Diary words, or 3 kinds of things recorded of which at least one is
+ * active (owner, 13.12.2026: "Skip it, offer "Write anyway""; the active-kind rule is the review's, 14.12.2026: a night,
+ * the steps and a dose schedule are a watch on the wrist, not a day to tell).
+ */
 export function enoughForStory(f: DayFacts): boolean {
-  return f.kinds.length >= STORY_LIMITS.minSections || !!f.owner_words
+  return !!f.owner_words || (f.kinds.length >= STORY_LIMITS.minSections && f.kinds.some(k => ACTIVE_KINDS.includes(k)))
+}
+
+/** Whether the text says `<length>`: Write anyway, a thin day, or a short timeline (the length follows the facts). */
+export function shortDay(f: DayFacts, anyway: boolean): boolean {
+  return anyway || !enoughForStory(f) || f.timeline.length + f.timeline_more < STORY_LIMITS.shortTimeline
 }
 
 /** "Saturday 12.12.2026". */
