@@ -184,8 +184,10 @@ ok(labels.length > 10 && labels.every(l => l.split(/\s+/).length <= 2), 'every c
 
 const every = dayChecks({ ...quiet(Y), sleep: sleepOf([]), food: [], work: work(null), training: [session('missed')], doses: [dose(Y, 'missed'), dose(Y, 'missed', '20:00')] })
 ok(every.length >= 5 && every.every(c => c.question.endsWith('?')), 'every line is a question (it ends with "?")')
-ok(/<CheckMenu entries=\{\[/.test(card) && /label: 'Open'/.test(card) && /label: 'Note'/.test(card) && /label: 'Later'/.test(card)
-    && !/<IconButton size="sm" label="Later/.test(card), 'each row has one ⋯ (Open, Note, Later) — never three unlabelled icons')
+ok(/<CheckMenu entries=\{\[/.test(card) && /label: 'Open'/.test(card) && /label: 'Note'/.test(card) && !/label: 'Later'/.test(card)
+    && /<LaterButton onLater=\{onLater\} \/>/.test(card) && /<IconButton size="sm" label="Later — ask again on the next visit"/.test(card),
+  'each row: ⋯ holds Open and Note; Later stays one tap (its clock and tip)')
+ok(/if \(entries\.length === 1\) \{[\s\S]{0,120}<IconButton size="sm" label=\{e\.tip\}/.test(card), 'a ⋯ with one entry is that entry\'s own icon button, no menu')
 ok(/Which repeat is your job\?/.test(card), 'the job row asks "Which repeat is your job?"')
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

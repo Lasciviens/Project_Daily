@@ -7,11 +7,10 @@ import { useMutationWithFeedback } from '../../shared/hooks/useMutationWithFeedb
 import { qk } from '../../shared/query/keys'
 import { toast } from '../../app/store'
 import { todayStr } from '../../shared/utils/dateUtils'
-import { describeRepeatDay } from './itemRules'
-import { answerJobDay, setJobPlan, undoJobDay, type JobDayAnswer, type JobDayState } from './workLogApi'
+import { answerJobDay, setJobPlan, undoJobDay, type JobDayAnswer, type JobDayState, type JobDayUndone } from './workLogApi'
 import { drainICloudSoon } from '../calendar/areas/appleAreas'
 import { syncGoogleTasksSoon } from '../todo/hooks/useTodos'
-import { jobDayMessage, type JobAnswer } from './jobDay'
+import { jobDayMessage, jobSameMessage, jobUndoMessage, type JobAnswer } from './jobDay'
 
 interface AnswerInput { scheduleBlockId: string; date: string; title: string; answer: JobAnswer; why?: string }
 
@@ -23,7 +22,7 @@ interface AnswerInput { scheduleBlockId: string; date: string; title: string; an
  * `doneOn` is the one-line switch if the owner wants a past day dated to its day).
  */
 export function useAnswerJobDay() {
-  const undo = useMutationWithFeedback<{ changed: boolean; missed: boolean }, { scheduleBlockId: string; date: string; title: string; before: JobDayState | null; after: JobDayState }>({
+  const undo = useMutationWithFeedback<JobDayUndone, { scheduleBlockId: string; date: string; title: string; before: JobDayState | null; after: JobDayState }>({
     action: 'job_day_undo',
     logPayload: false, // the On leave reason is the owner's words
     mutationFn: async v => {
@@ -31,7 +30,8 @@ export function useAnswerJobDay() {
       drainICloudSoon()
       return r
     },
-    successMessage: (r, v) => (r.changed ? `${v.title}: ${describeRepeatDay('undo', v.date, r.missed)}` : 'Changed since — left as it is'),
+    // From what the day is now (227 answers it): done again, skipped again, back to missed, open again.
+    successMessage: (r, v) => jobUndoMessage(v.title, r),
     invalidates: ['taskGraph', qk.items.all],
   })
   return useMutationWithFeedback<JobDayAnswer, AnswerInput>({
@@ -46,6 +46,8 @@ export function useAnswerJobDay() {
     },
     silent: 'its onSuccess says it, with Undo',
     onSuccess: (r, v) => {
+      // Nothing changed (the day already was so): said plainly, with no Undo to offer.
+      if (!r.changed) { toast.success(jobSameMessage(v, todayStr())); return }
       toast.undo(jobDayMessage(v, todayStr()), () => {
         void undo.mutateAsync({ scheduleBlockId: v.scheduleBlockId, date: v.date, title: v.title, before: r.before, after: r.after }).catch(() => { /* the mutation said why */ })
       })

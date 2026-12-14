@@ -204,6 +204,8 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   const r = buildDiary({ ...base, activities: [act('a1', '2026-10-28T06:10:00+01:00')] })
   eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}`), ['06:10|workout|Morning Run|31 min'], 'a Strava activity is a row at its start, with its minutes')
   eq(diaryMark(r[0]).emoji, '🏃', '…marked 🏃 (cardio), as the Month marks it')
+  eq(r[0].open, { kind: 'page', to: '/training?tab=log&view=strava' }, '…and it opens Training\'s Strava log')
+  eq(buildDiary({ ...base, activities: [act('a3', '2026-10-28T17:00:00+01:00', { title: 'Evening Strength' })] }).map(x => diaryMark(x).emoji), ['🏋️'], 'a strength activity is marked 🏋️ (the same check as the Watch)')
   const watch = { id: 'w1', name: 'Outdoor Run', start_time: '2026-10-28T05:12:00Z', end_time: null, duration_seconds: 1860, kcal: 300, hevy_workout_id: null, source_app: 'com.apple.health.watch' }
   eq(buildDiary({ ...base, activities: [act('a1', '2026-10-28T06:10:00+01:00')], healthWorkouts: [watch] }).map(x => x.title), ['Outdoor Run'],
     'one the Watch recorded too (starting within 5 minutes) is the Watch\'s row — each thing once')

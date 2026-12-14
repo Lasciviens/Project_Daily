@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { MetaLine, cx } from '../../../../shared/ui'
+import { MetaLine, Truncate } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayTasks } from '../../../todo/hooks/useTodos'
 import { useScheduleBlocks } from '../../hooks/useSchedule'
@@ -66,11 +66,14 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
   const parts = [lead, ...items].filter(p => p !== false && p != null && p !== '')
   return (
     <span title={full} className="flex h-[1lh] flex-wrap overflow-hidden tabular-nums">
-      {parts.map((part, i) => (
-        <span key={i} className={cx('whitespace-nowrap', i === 0 && 'max-w-full overflow-hidden')}>
-          {i > 0 && <span aria-hidden>{'\u00a0·\u00a0'}</span>}{part}
-        </span>
-      ))}
+      {parts.map((part, i) => (i === 0
+        // The first part is cut with an ellipsis if even it doesn't fit (a long greeting on a narrow phone).
+        ? <Truncate key={i} className="max-w-full">{part}</Truncate>
+        : (
+          <span key={i} className="whitespace-nowrap">
+            <span aria-hidden>{'\u00a0·\u00a0'}</span>{part}
+          </span>
+        )))}
     </span>
   )
 }

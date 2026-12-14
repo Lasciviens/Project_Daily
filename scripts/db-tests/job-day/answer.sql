@@ -118,6 +118,7 @@ begin
   u := public.app_job_day_undo(p, w_d(-8), r -> 'before', r -> 'after');
   perform j_ok((u ->> 'changed')::boolean and (w_task(v)).status = 'done' and k_at(v) = w_at(-8, '14:00') and (w_task(v)).details is null,
     'U1 Undo: done again, on its own day at its own time (not today), with no leave left');
+  perform j_ok(u ->> 'status' = 'done' and not (u ->> 'missed')::boolean, 'U1 …and its answer says what the day is now (done), for the toast');
   u := public.app_job_day_undo(p, w_d(-8), r -> 'before', r -> 'after');
   perform j_ok(not (u ->> 'changed')::boolean and (w_task(v)).status = 'done', 'U2 a second Undo changes nothing');
   -- Office over a day On leave, then Undo: skipped On leave again, with its reason.
@@ -125,6 +126,7 @@ begin
   perform j_ok((w_task((r ->> 'taskId')::uuid)).status = 'done' and (w_task((r ->> 'taskId')::uuid)).details = '{"where":"office"}'::jsonb,
     'U3 setup: Office over On leave ticks it (the reason goes)');
   u := public.app_job_day_undo(p, w_d(-4), r -> 'before', r -> 'after');
+  perform j_ok(u ->> 'status' = 'cancelled' and not (u ->> 'missed')::boolean, 'U3 …the answer says skipped (cancelled, not missed)');
   perform j_ok((w_task((r ->> 'taskId')::uuid)).status = 'cancelled' and (w_task((r ->> 'taskId')::uuid)).closed_reason is null
       and (w_task((r ->> 'taskId')::uuid)).details = '{"why":"Vacation in Bergen","where":"leave"}'::jsonb,
     'U3 …Undo: skipped On leave again, with its reason');
@@ -164,5 +166,6 @@ begin
   perform j_ok((u ->> 'changed')::boolean and (w_day(p, w_d(-10))).status = 'cancelled' and (w_day(p, w_d(-10))).closed_reason = 'missed'
       and (w_day(p, w_d(-10))).details is null,
     'U7 …Undo: Missed again on its day (219), no Where left');
+  perform j_ok(u ->> 'status' = 'cancelled' and (u ->> 'missed')::boolean, 'U7 …and the answer says back to missed');
 end $$;
 reset role;

@@ -177,5 +177,16 @@ check('the popup: today asks "Where are you working today?", a past day "Where w
 check('My job has its tip: "My job — ticking a day asks Home, Office or On leave"',
   /tip="My job — ticking a day asks Home, Office or On leave"/.test(src('src/features/items/components/JobSwitchRow.tsx'))
   && /<div title=\{tip\}/.test(src('src/shared/components/plan-modal/ItemRows.tsx')))
+check('the Undo says what the day is now (227 answers status and missed): done again, skipped again, back to missed, open again; a later change says so',
+  J.jobUndoMessage('Job Power', { changed: true, status: 'done', missed: false }) === 'Job Power: done again'
+  && J.jobUndoMessage('Job Power', { changed: true, status: 'cancelled', missed: false }) === 'Job Power: skipped again'
+  && J.jobUndoMessage('Job Power', { changed: true, status: 'cancelled', missed: true }) === 'Job Power: back to missed'
+  && J.jobUndoMessage('Job Power', { changed: true, status: 'open', missed: false }) === 'Job Power: open again'
+  && J.jobUndoMessage('Job Power', { changed: false, status: 'done', missed: false }) === 'Changed since — left as it is'
+  && /successMessage: \(r, v\) => jobUndoMessage\(v\.title, r\)/.test(hook) && /status: str\(r\.status\), missed: r\.missed === true/.test(src('src/features/items/workLogApi.ts')))
+check('an answer that changed nothing offers no Undo — a plain toast ("Job Power: Office — already so")',
+  /if \(!r\.changed\) \{ toast\.success\(jobSameMessage\(v, todayStr\(\)\)\); return \}/.test(hook)
+  && J.jobSameMessage({ title: 'Job Power', date: '2026-12-14', answer: 'office' }, '2026-12-14') === 'Job Power: Office — already so')
+check('a database without 227 says so plainly', /'The job day needs migration 227 — not applied yet\.'/.test(src('src/features/items/workLogApi.ts')))
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

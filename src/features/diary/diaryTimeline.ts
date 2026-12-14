@@ -335,7 +335,10 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (!t || t.day !== input.day) continue
     const at = Date.parse(a.start_date!)
     if (watchStarts.some(s => Math.abs(s - at) <= 5 * 60_000)) continue
-    push({ key: `activity:${a.id}`, kind: 'workout', when: t.hhmm, title: a.title || 'Activity', detail: a.minutes ? `${a.minutes} min` : null }, t.minutes)
+    // 🏋️ for a strength activity (the Watch's own check), 🏃 else; it opens Training's Strava log (Training keeps no
+    // page per day).
+    push({ key: `activity:${a.id}`, kind: isStrengthWorkout(a.title) ? 'training' : 'workout', when: t.hhmm, title: a.title || 'Activity',
+      detail: a.minutes ? `${a.minutes} min` : null, open: { kind: 'page', to: '/training?tab=log&view=strava' } }, t.minutes)
   }
 
   const watchedTitles: string[] = []

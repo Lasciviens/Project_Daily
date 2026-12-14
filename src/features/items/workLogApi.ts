@@ -78,7 +78,7 @@ export async function setJobPlan(input: { planId: string; on: boolean }): Promis
 export interface JobDayState { status: string; closedReason: string | null; completedAt: string | null; details: unknown }
 export interface JobDayAnswer { taskId: string; changed: boolean; before: JobDayState | null; after: JobDayState }
 
-const JOB_ANSWER_NOT_MIGRATED = 'The job day needs migration 227 — migration 227 not applied yet.'
+const JOB_ANSWER_NOT_MIGRATED = 'The job day needs migration 227 — not applied yet.'
 
 /** The job day's answer (227), one transaction: ticked (home, office) or skipped (leave) with its Where and reason.
  *  `doneOn` dates a tick to that day (null: the tick's own "today"). */
@@ -100,11 +100,14 @@ export async function answerJobDay(input: { scheduleBlockId: string; date: strin
 }
 
 /** Its Undo (227): the day put back exactly as the answer read it, only while it still holds what the answer wrote. */
-export async function undoJobDay(input: { scheduleBlockId: string; date: string; before: JobDayState | null; after: JobDayState }): Promise<{ changed: boolean; missed: boolean }> {
+export async function undoJobDay(input: { scheduleBlockId: string; date: string; before: JobDayState | null; after: JobDayState }): Promise<JobDayUndone> {
   const { data, error } = await supabase.rpc('app_job_day_undo', {
     p_plan: input.scheduleBlockId, p_day: input.date, p_before: input.before, p_after: input.after,
   })
   if (error) throw new Error(isMissingRpc(error) ? JOB_ANSWER_NOT_MIGRATED : error.message || 'The answer could not be undone')
   const r = obj(data)
-  return { changed: r.changed === true, missed: r.missed === true }
+  return { changed: r.changed === true, status: str(r.status), missed: r.missed === true }
 }
+
+/** What app_job_day_undo did, and what the day is now (227): its toast says it from these. */
+export interface JobDayUndone { changed: boolean; status: string | null; missed: boolean }

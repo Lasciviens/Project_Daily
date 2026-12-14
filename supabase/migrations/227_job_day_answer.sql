@@ -185,14 +185,15 @@ begin
   select * into t from public.tasks where id = v_task and user_id = v_user for update;
   -- Only while the day still holds what the answer wrote.
   if t.status is distinct from (p_after ->> 'status') or to_jsonb(t.details) is distinct from coalesce(p_after -> 'details', 'null'::jsonb) then
-    return jsonb_build_object('changed', false);
+    return jsonb_build_object('changed', false, 'status', t.status, 'missed', t.status = 'cancelled' and coalesce(t.closed_reason = 'missed', false));
   end if;
 
   -- No task before: as Undo skip / Not done (a day still to come opens, a past one is Missed again — 219).
   if p_before is null or jsonb_typeof(p_before) <> 'object' then
     update public.tasks set details = null where id = v_task and user_id = v_user;
     v_ans := public.app_repeat_day(p_plan, p_day, 'undo', v_today);
-    return jsonb_build_object('changed', true, 'missed', coalesce((v_ans ->> 'missed')::boolean, false));
+    select * into t from public.tasks where id = v_task and user_id = v_user;
+    return jsonb_build_object('changed', true, 'status', t.status, 'missed', t.status = 'cancelled' and coalesce(t.closed_reason = 'missed', false));
   end if;
 
   -- Input: each field checked before it is written.
@@ -214,7 +215,9 @@ begin
     update public.tasks set completed_at = v_at where id = v_task and user_id = v_user;
   end if;
   update public.tasks set details = v_details where id = v_task and user_id = v_user and details is distinct from v_details;
-  return jsonb_build_object('changed', true, 'missed', v_reason = 'missed');
+  -- What the day is now, for the toast ("done again", "skipped again", "open again", "back to missed").
+  select * into t from public.tasks where id = v_task and user_id = v_user;
+  return jsonb_build_object('changed', true, 'status', t.status, 'missed', t.status = 'cancelled' and coalesce(t.closed_reason = 'missed', false));
 end
 $$;
 revoke all on function public.app_job_day_undo(uuid, date, jsonb, jsonb) from public, anon, service_role;

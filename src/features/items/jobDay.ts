@@ -48,3 +48,16 @@ export function jobDayMessage(a: { title: string; date: string; answer: JobAnswe
   return a.answer === 'leave' ? `${head} skipped: on leave` : `${head}: ${WORK_WHERE_LABEL[a.answer]}`
 }
 
+
+/** What the Undo says, from what the day is now (227's app_job_day_undo): "Job Power: done again", "…: skipped again",
+ *  "…: back to missed", "…: open again"; a day that changed since is left alone and says so. */
+export function jobUndoMessage(title: string, r: { changed: boolean; status: string | null; missed: boolean }): string {
+  if (!r.changed) return 'Changed since — left as it is'
+  const now = r.status === 'done' ? 'done again' : r.status === 'cancelled' ? (r.missed ? 'back to missed' : 'skipped again') : 'open again'
+  return `${title}: ${now}`
+}
+
+/** An answer that changed nothing (the day already was so) says it plainly, with no Undo. */
+export function jobSameMessage(a: { title: string; date: string; answer: JobAnswer }, today: string): string {
+  return `${jobDayMessage(a, today)} — already so`
+}

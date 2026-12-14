@@ -101,17 +101,26 @@ function MarkJobRow({ repeat, onLater }: { repeat: { id: string }; onLater: () =
       <Truncate as="p" className="min-w-0 flex-1 text-body text-fg">Which repeat is your job?</Truncate>
       <Button size="sm" tip="Mark — open your work repeat and turn on My job (only that one asks where you worked)"
         onClick={() => modal.open({ kind: 'schedule-block', id: repeat.id, startScope: 'all' })}>Mark</Button>
-      <CheckMenu entries={[{ label: 'Later', tip: 'Later — ask again on the next visit', icon: <Clock />, run: onLater }]} />
+      <LaterButton onLater={onLater} />
     </li>
   )
 }
 
-/** A row's one ⋯ (review, 14.12.2026: one menu, not three unlabelled icons): Open (the feature's own page or popup),
- *  Note (a typed answer), Later (asked again next visit) — each its word, its full meaning in the tip. */
+/** Later, the most used: one tap, its clock and tip (never inside ⋯). */
+function LaterButton({ onLater }: { onLater: () => void }) {
+  return <IconButton size="sm" label="Later — ask again on the next visit" onClick={onLater}><Clock /></IconButton>
+}
+
+/** A row's ⋯ (review, 14.12.2026: not a row of unlabelled icons): Open (the feature's own page or popup) and Note (a
+ *  typed answer), each its word, its full meaning in the tip. One entry is its own icon button, with no menu. */
 function CheckMenu({ entries }: { entries: readonly { label: string; tip: string; icon: ReactNode; run: () => void }[] }) {
+  if (entries.length === 1) {
+    const [e] = entries
+    return <IconButton size="sm" label={e.tip} onClick={e.run}>{e.icon}</IconButton>
+  }
   return (
     <Menu as="div" className="shrink-0">
-      <MenuButton className="icon-btn h-9 w-9 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="More — open, note or later" aria-label="More — open, note or later">
+      <MenuButton className="icon-btn h-9 w-9 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="More — open or note" aria-label="More — open or note">
         <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
       </MenuButton>
       <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0 motion-reduce:transition-none">
@@ -136,15 +145,15 @@ function CheckRow({ check, day, today, onLater }: { check: DayCheck<Dose>; day: 
   const [noteOpen, setNoteOpen] = useState(false)
   const { chips, more } = answersFor(check, a)
   return (
-    // A phone: the question and its one ⋯, the answers under it; a wide card: one line (question · answers · ⋯).
+    // A phone: the question with ⋯ (Open, Note) and Later, the answers under it; a wide card: one line.
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 py-2 [grid-template-areas:'q_i'_'c_c'] first:pt-0 last:pb-0 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto] @[40rem]:[grid-template-areas:'q_c_i']">
       <Truncate as="p" className="min-w-0 text-body text-fg [grid-area:q]">{check.question}</Truncate>
-      <div className="[grid-area:i]">
+      <div className="flex items-center gap-0.5 [grid-area:i]">
         <CheckMenu entries={[
           ...(more ? [{ label: 'Open', tip: more.tip, icon: <ChevronRight />, run: more.run }] : []),
           { label: 'Note', tip: 'Note — answer in your own words', icon: <PencilLine />, run: () => setNoteOpen(o => !o) },
-          { label: 'Later', tip: 'Later — ask again on the next visit', icon: <Clock />, run: onLater },
         ]} />
+        <LaterButton onLater={onLater} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5 [grid-area:c]">
         {chips.map(c => (
