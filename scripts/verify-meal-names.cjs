@@ -50,7 +50,7 @@ check('three foods 18:30-18:35 are one sitting at 18:30; a gap over an hour star
 check('foods with no time are the meal\'s untimed sitting, `food:<slot>`, after the timed ones', same(S.mealSittings('breakfast', CASES[3].filter(m => m.meal_slot === 'breakfast')).map(s => s.key), ['food:breakfast:07:30', 'food:breakfast']))
 check('every key a named meal can have fits SITTING_KEY; a supplement or an unknown meal never does', ['food:dinner:18:30', 'food:snack', 'food:breakfast:00:00', 'food:lunch:23:59'].every(k => S.SITTING_KEY.test(k)) && ['food:supplement:08:05', 'food:brunch:10:00', 'food:dinner:24:00', 'food:dinner:8:00', 'training:x', 'food:dinner:18:30 '].every(k => !S.SITTING_KEY.test(k)) && same(S.NAMED_MEAL_SLOTS, ['breakfast', 'lunch', 'dinner', 'snack']))
 check('sittingTime is foodLogUtils.eatenTimeLabel\'s rule', [['18:30:00', '18:30'], ['07:05', '07:05'], [null, null], ['', null], ['7:05', null], [undefined, null]].every(([t, want]) => S.sittingTime(t) === want && require('../src/features/recipes/components/foodLogUtils.ts').eatenTimeLabel(t) === want))
-check('the Diary\'s gap is the same hour (MEAL_GAP_MINUTES)', S.MEAL_GAP_MINUTES === 60 && /const MEAL_GAP_MINUTES = 60\b|MEAL_GAP_MINUTES/.test(read('src/features/diary/diaryTimeline.ts')))
+check('one rule: the Diary\'s meal rows ARE mealSittings (diaryTimeline calls it; no gap or grouping of its own)', /const sittings = mealSittings\(g\.slot, g\.items\)/.test(code('src/features/diary/diaryTimeline.ts')) && /key: s\.key, kind: 'food'/.test(code('src/features/diary/diaryTimeline.ts')) && !/MEAL_GAP_MINUTES/.test(code('src/features/diary/diaryTimeline.ts')) && S.MEAL_GAP_MINUTES === 60)
 
 const fnSrc = read('supabase/functions/claude/index.ts')
 const region = fnSrc.slice(fnSrc.search(/^\/\/ <diary-shared>$/m), fnSrc.search(/^\/\/ <\/diary-shared>$/m))
@@ -86,6 +86,29 @@ check('a rename is one action with Undo (useMutationWithFeedback, its own toast)
     && /supabase\.rpc\('meal_name_set'/.test(read('src/features/recipes/api/mealNamesApi.ts')) && !/from\('meal_names'\)\.(insert|update|upsert|delete)/.test(read('src/features/recipes/api/mealNamesApi.ts')) && ![tab, line].some(t => /integrations\/supabase/.test(t)))
 check('useMealNames(from, to) answers a map by mealNameKey(day, sitting), empty while loading, on a failed read and before 229', /export function useMealNames\(from: string, to: string, enabled = true\): MealNameIndex/.test(hook) && /return q\.data \?\? EMPTY/.test(hook) && /if \(isMissing\(error\)\) return new Map\(\)/.test(read('src/features/recipes/api/mealNamesApi.ts')))
 check('the names\' query keys live under their own root', /mealNames: \{\s*all: \['meal-names'\] as const,\s*range: \(from: string, to: string\) => \['meal-names', from, to\] as const/.test(read('src/shared/query/keys.ts')) && /mealNames: \[qk\.mealNames\.all\]/.test(read('src/shared/query/invalidate.ts')))
+
+console.log('The Diary\'s rows: the meal names and the owner\'s words placed (Diary v2 wiring)')
+{
+  const { withDayAi } = require('../src/features/diary/diaryAi.ts')
+  const R = require('../src/features/diary/dayStoryRules.ts')
+  const day = DAY
+  const rows = buildDiary({ day, meals: [food('dinner', '18:30:00', 'Chicken breast, cooked (kyllingfilet)'), food('dinner', '18:35:00', 'White rice'), food('lunch', '12:00:00', 'Soup')], workouts: [{ id: 'w1', title: 'Lower A', start_time: '2026-12-12T16:30:00Z', minutes: 58 }], watches: [], reading: [], bookTitles: new Map(), tasksDone: [], planned: [], lastPlayed: null })
+  const names = M.readMealNames([ROW, { ...ROW, sitting: 'food:lunch:12:00', name: 'Suppe med brød', source: 'owner', ai_name: 'Soup with bread' }])
+  const placed = R.placementsByRow({ placements: R.readPlacements([{ row: 'training:w1', text: 'gym was hard' }, { row: 'training:w1', text: 'new best!' }, { row: 'food:dinner:18:30', text: 'mixed the crème fraîche in' }, { row: 'nothing:here', text: 'lost' }]) })
+  const out = withDayAi(rows, day, names, placed)
+  const dinner = out.find(r => r.key === 'food:dinner:18:30'), lunch = out.find(r => r.key === 'food:lunch:12:00'), gym = out.find(r => r.key === 'training:w1')
+  check('a named meal\'s row: the name as its title (✨ for the AI\'s; the owner\'s as typed, no mark), the foods it had under it, the kcal kept; it opens its name\'s popup',
+    dinner.title === ROW.name && dinner.aiNamed === true && dinner.sub === 'Dinner · Chicken breast, cooked (kyllingfilet), White rice' && dinner.detail === rows.find(r => r.key === dinner.key).detail
+      && lunch.title === 'Suppe med brød' && lunch.aiNamed === false && dinner.open.kind === 'meal-name' && dinner.open.sitting === 'food:dinner:18:30' && dinner.open.name.name === ROW.name, [dinner, lunch])
+  check('the owner\'s words go on their rows as typed, after each other (withNote); a key with no row shows nothing; other rows unchanged', gym.note === 'gym was hard\nnew best!' && dinner.note === 'mixed the crème fraîche in' && out.length === rows.length && !out.some(r => (r.note ?? '').includes('lost')) && gym.title === rows.find(r => r.key === 'training:w1').title)
+  const plain = withDayAi(rows, day, new Map(), new Map())
+  check('with no names and no placements the rows are as before, but a meal row opens "Name the meal"', plain.every((r, i) => r.title === rows[i].title && !r.sub && !r.note) && plain.filter(r => r.kind === 'food').every(r => r.open?.kind === 'meal-name' && r.open.name === null))
+  const list = code('src/features/diary/components/HappenedList.tsx'), dd = code('src/features/diary/hooks/useDiaryDay.ts'), view = code('src/features/diary/components/DiaryView.tsx')
+  check('the Diary wires it: useMealNames(day, day) and the day\'s placements into withDayAi; the list draws ✨, the foods line, and opens the one rename popup (MealNameSheet)',
+    /const mealNames = useMealNames\(day, day\)/.test(dd) && /placementsByRow\(story\.data\?\.story\)/.test(dd) && /withDayAi\(buildDiary\(input\), day, mealNames, placed\)/.test(dd)
+      && /r\.aiNamed && <Sparkles aria-label="Named by AI"/.test(list) && /r\.sub && <Truncate lines=\{2\}/.test(list) && /case 'meal-name': return setNaming\(o\)/.test(list) && /<MealNameSheet day=\{naming\.day\}/.test(list)
+      && /sub: r\.sub, aiNamed: r\.aiNamed/.test(view))
+}
 
 console.log(`\n${ok} passed, ${bad} failed`)
 process.exit(bad ? 1 : 0)

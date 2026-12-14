@@ -161,6 +161,8 @@ export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | un
   }
   // A rewrite keeps the story on screen until its new text is ready (review, 14.12.2026): the line says what is going on.
   const kept = !!story?.content
+  // A thin day with eaten meals: only its meals are being named (no notes); Write anyway comes when they are.
+  if (view === 'queued' && story?.facts.meals_only === true) return 'Naming the meals… usually within an hour'
   if (view === 'queued') return kept ? 'Rewriting… usually within an hour' : 'Writing… usually within an hour'
   if (view === 'failed') return kept ? `${when} · the rewrite failed` : 'Not written'
   if (view === 'skipped') return kept ? `${when} · the rewrite was skipped` : 'Skipped'
@@ -170,7 +172,9 @@ export function dayStorySubtitle(view: DayStoryView, story: DayStory | null | un
 /** The line under the title of a day with no notes: why, in one sentence. */
 export function dayStoryNote(view: DayStoryView, story: DayStory | null | undefined): string | null {
   if (view === 'failed') return story?.failure ?? 'The notes could not be written.'
-  if (view === 'skipped') return 'Too little recorded for notes.'
+  // A thin day: no notes, though its meals may have been named (Food and What happened show them).
+  if (view === 'skipped') return typeof story?.facts.named === 'number' && story.facts.named > 0 ? 'Too little recorded for notes. The meals were named.' : 'Too little recorded for notes.'
+  if (view === 'queued' && story?.facts.meals_only === true) return 'Too little recorded for notes.'
   return null
 }
 

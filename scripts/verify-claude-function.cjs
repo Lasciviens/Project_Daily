@@ -3413,6 +3413,30 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   const thinWorld = () => dsWorld({ tables: dayTables({ food_log_entries: [], schedule_blocks: [], tasks: [], diary_entries: [] }) })
   ds = await go(null, { request: schedReq(storyBody), world: thinWorld(), network: batchNet(), at: SM })
   check('2 kinds recorded (sleep, steps) and no Diary words: skipped too_little — the row says why, no ledger row, no reservation, no fetch', ds.json?.skipped === 'too_little' && storiesOf(ds)[0]?.status === 'skipped' && storiesOf(ds)[0].failure === 'Too little recorded for notes.' && storiesOf(ds)[0].facts.sent_text === undefined && ds.world.calls.length === 0 && ds.world.reserves.length === 0 && ds.net.seen.length === 0, ds.json)
+  {
+    // A thin day with eaten meals (the lead's wiring round, 14.12.2026): no notes, but its meals are named.
+    const foodOnly = () => dsWorld({ tables: dayTables({ health_metrics: dayTables().health_metrics.filter(r => r.date === '2026-12-13'), schedule_blocks: [], tasks: [], diary_entries: [] }) })
+    const n = batchNet()
+    const m = await go(null, { request: schedReq(storyBody), world: foodOnly(), network: n, at: SM })
+    const row = storiesOf(m)[0], sentM = sentOf(n)
+    check('a thin day with eaten meals is queued for its meals only: the day and its sittings and the meals-only line, nothing else; reserved like any request', m.json?.queued === true && row.status === 'queued' && row.facts.meals_only === true
+      && sentM === '<day>Saturday 12.12.2026</day>\n<meals>\nfood:breakfast:07:45 | Breakfast 07:45: "Oatmeal"\n</meals>\n<only_meals>Little else was recorded: answer with "meals" only, no notes and no placements.</only_meals>' && m.world.reserves.length === 1 && m.world.reserves[0].p_job === 'day_story', [m.json, sentM])
+    n.state.status = 'ended'; n.state.reportId = row.call_id
+    n.state.lines = (id) => [okLine(id, JSON.stringify({ meals: [{ key: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }], notes: ['Steps reached 9,841.'] }))]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m.world, network: n, at: Date.parse('2026-12-13T06:30:00Z') })
+    check('…read back: the meal named, the day stays skipped with the thin day\'s sentence (Write anyway on the card), no notes taken, no notice, the ledger row ok', row.status === 'skipped' && row.failure === 'Too little recorded for notes.' && row.content === null && row.facts.named === 1
+      && same(m.world.mealNames?.[0]?.p_names, [{ sitting: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }]) && !(m.world.notices ?? []).length && m.world.calls.find(c => c.id === row.call_id)?.outcome === 'ok', row)
+    const n2 = batchNet()
+    const m2 = await go(null, { request: schedReq(storyBody), world: foodOnly(), network: n2, at: SM })
+    n2.state.status = 'ended'; n2.state.reportId = storiesOf(m2)[0].call_id; n2.state.lines = (id) => [okLine(id, 'Not JSON at all.')]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m2.world, network: n2, at: Date.parse('2026-12-13T06:30:00Z') })
+    const r2 = storiesOf(m2)[0]
+    r2.call_id && (n2.state.reportId = r2.call_id)
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m2.world, network: n2, at: Date.parse('2026-12-13T07:30:00Z') })
+    check('…an unusable meals-only answer is retried once like any, then the day stays skipped (never "failed": its notes were never asked for)', storiesOf(m2)[0].status === 'skipped' && storiesOf(m2)[0].facts.retried === true && n2.state.created.length === 2 && !(m2.world.mealNames ?? []).length, storiesOf(m2)[0])
+    const off = await go(null, { request: schedReq(storyBody), world: dsWorld({ ...foodOnly(), account: { ai_enabled: false } }), network: batchNet(), at: SM })
+    check('…behind every wall: with all AI off nothing is sent', off.json?.reason === 'off' && off.net.seen.length === 0, off.json)
+  }
   for (const [label, over, reason] of [['the master switch', { account: { ai_enabled: false } }, 'off'], ['the job\'s own switch', { jobRow: { enabled: false } }, 'off'], ['no API key', { env: { ANTHROPIC_API_KEY: undefined } }, 'not_configured']]) {
     ds = await go(null, { request: schedReq(storyBody), world: dsWorld(over), network: batchNet(), at: SM })
     check(`${label}: nothing queued, one ledger row (${reason}, no cost), the day recorded as failed in our own words, no notice`, ds.json?.ok === false && ds.json.reason === reason && ds.net.seen.length === 0 && ds.world.calls.length === 1 && ds.world.calls[0].outcome === reason && ds.world.calls[0].cost_usd === 0 && storiesOf(ds)[0]?.status === 'failed' && /switched off|not set up/.test(storiesOf(ds)[0].failure) && !(ds.world.notices ?? []).length, [ds.json, storiesOf(ds)[0]])

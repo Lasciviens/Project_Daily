@@ -419,7 +419,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
     const list = src('src/features/diary/components/HappenedList.tsx')
     ok(/modal\.open\(\{ kind: 'media'/.test(list) && /kind: 'training-session', workoutId/.test(list) && /open: r\.open/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the one list opens what a row names, for the Diary and the Month alike')
-    ok(/aria-label=\{label\}/.test(list) && /const label = \[tip, r\.compare/.test(list) && /r\.markLabel/.test(list.slice(list.indexOf('const tip'))), '…its button\'s name keeps the row\'s kind and time (and, read aloud, its comparison and note)')
+    ok(/aria-label=\{label\}/.test(list) && /const label = \[tip, r\.aiNamed \? 'Named by AI' : '', r\.sub, r\.compare/.test(list) && /r\.markLabel/.test(list.slice(list.indexOf('const tip'))), '…its button\'s name keeps the row\'s kind and time (and, read aloud, its comparison and note)')
   }
   ok(!/min-h-\[44px\]/.test(widget) && !/pointer:coarse/.test(src('src/shared/ui/Checkbox.tsx')), 'no 44px touch step on the day buttons or the checkboxes')
   ok(/title=\{name\}/.test(widget) && /aria-label=\{name\}/.test(widget), 'a day\'s button shows its lines in words on hover (title) and reads them aloud')

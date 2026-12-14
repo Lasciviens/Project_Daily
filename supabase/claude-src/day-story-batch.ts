@@ -35,7 +35,7 @@ import { answerProblem, BATCH_GIVE_UP_MS, BATCH_NO_ID_MS, BATCH_REQUEST_MS, BATC
 import { patchCall } from './report-store.ts'
 import { realDay } from './chat-tools.ts'
 import { osloDay, osloMidnight, pushWindowOpen } from './week-facts.ts'
-import { dayFactsText, enoughForStory, shortDay, STORY_LIMITS, storyDayAllowed, storyWindow } from './day-facts.ts'
+import { dayFactsText, enoughForStory, mealsOnlyDay, mealsOnlyText, shortDay, STORY_LIMITS, storyDayAllowed, storyWindow } from './day-facts.ts'
 import { daySynced, readDayFacts } from './day-data.ts'
 import { DAY_STORY_JOB, readDayAnswer, storyRetryNote } from './job-day-story.ts'
 import {
@@ -140,8 +140,11 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   const facts = await readDayFacts(ctx.adminDb, ctx.userId, day, synced)
   if (DAY_SECTIONS.every(s => facts.unreadable.includes(s))) return stop('error', 'The day could not be read from the database, so nothing was queued.', settings.model)
 
-  // A thin day (owner, 13.12.2026: "Skip it, offer "Write anyway""): no call and no cost; the card offers Write anyway.
-  if (!enoughForStory(facts) && !anyway) {
+  // A thin day (owner, 13.12.2026: "Skip it, offer "Write anyway""): no notes; the card offers Write anyway. One with
+  // eaten meals still asks for the meals' names (meals only: a small request behind every wall below); one without has
+  // no call and no cost.
+  const mealsOnly = mealsOnlyDay(facts, anyway)
+  if (!enoughForStory(facts) && !anyway && !mealsOnly) {
     const nowIso = ctx.now().toISOString()
     const factsJson = facts as unknown as Record<string, unknown>
     let storyId: string
@@ -162,13 +165,13 @@ export async function makeDayStory(ctx: RunContext, body: Record<string, unknown
   // A thin day (or Write anyway) is told to be as long as its facts allow, never padded to 150 words.
   // A short timeline too (review, 14.12.2026): the length follows the facts.
   const short = shortDay(facts, anyway)
-  const userText = dayFactsText(facts)
+  const userText = mealsOnly ? mealsOnlyText(facts) : dayFactsText(facts)
   const request = buildRequest(job, settings, userText, settings.thinking)
   // The most this request could cost, at the batch price: held against the budget before anything is sent.
   const worstCost = worstCostOf(request.model, request.instructions.length + request.userText.length, request.maxOutputTokens, 'batch')
   // What the model reads is saved with the facts: the Diary card shows it as "Text sent".
   // `shape: 'notes'`: the answer is the day's notes, meal names and placements (Diary v2), not a story (the card tells them apart).
-  const factsJson = { ...facts, sent_text: userText, short, shape: 'notes' } as unknown as Record<string, unknown>
+  const factsJson = { ...facts, sent_text: userText, short, shape: 'notes', ...(mealsOnly ? { meals_only: true } : {}) } as unknown as Record<string, unknown>
 
   // The row first: the unique (user, day) key is what stops two makes of one day at the same moment.
   let storyId = ctx.newId()
@@ -302,6 +305,18 @@ async function endStory(ctx: RunContext, story: StoryRow, message: string, stopR
   }, true, story.created_at)
 }
 
+/**
+ * Ends a thin day's meals-only request: the row is `skipped` with the thin day's sentence again (the card offers Write
+ * anyway for the notes); the earlier text, if any, stays. No notice. 'ready' when it is saved (the meals were the job).
+ */
+async function endThinDay(ctx: RunContext, story: StoryRow, facts: Record<string, unknown>): Promise<'ready' | 'failed'> {
+  const saved = await patchStory(ctx.adminDb, ctx.userId, story.id, {
+    status: 'skipped', failure: TOO_LITTLE, facts, claimed_at: null, push_due: false, ...(story.content ? {} : { ready_at: ctx.now().toISOString() }),
+  }, true, story.created_at)
+  if (!saved) ctx.report('a thin day\'s meal names were read but its row could not be saved')
+  return saved ? 'ready' : 'failed'
+}
+
 /** At most this many refused answers are kept on a story (server-written, to tune the checks on real answers). */
 const REFUSED_KEPT = 2
 const REFUSED_TEXT_MAX = 2_600
@@ -374,11 +389,15 @@ async function checkOneStory(ctx: RunContext, story: StoryRow): Promise<'ready' 
     // never a second retry, never for a refusal.
     const retryable = (!failure || answer.ending === 'cut_off') && story.made_by === 'schedule' && !story.retried
     if (retryable && (await retryStory(ctx, story, failure ?? bad ?? '', kept))) return 'retried'
+    // A thin day's meals-only request that failed: the day stays a thin day (skipped, Write anyway), never "failed".
+    if (story.facts.meals_only === true) return endThinDay(ctx, story, kept)
     // The placements are the notes' part of the row: kept on a first write (a rewrite keeps the good notes' own).
     await endStory(ctx, story, rowFailure ?? 'The answer could not be used.', null, false, kept, parts && !story.content ? { placements: parts.placements } : {})
     return 'failed'
   }
   await storyLedgerFinish(ctx, story, { ...real, outcome: 'ok', error: null })
+  // A thin day's meals-only request: its meals are named (above); the day itself stays skipped, Write anyway on the card.
+  if (story.facts.meals_only === true) return endThinDay(ctx, story, { ...story.facts, named: parts.meals.length, dropped: parts.dropped })
   // The notes, one a line (the card draws each line as a note); what was dropped is counted for tuning the checks.
   const text = parts.notes.join('\n')
   const facts = { ...story.facts, named: parts.meals.length, dropped: parts.dropped }

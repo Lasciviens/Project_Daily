@@ -777,6 +777,29 @@ export function sentKeys(sentText: string, tag: 'meals' | 'rows'): Set<string> {
   return keys
 }
 
+/** The line a thin day's meals-only request ends with (the lead's wiring round, 14.12.2026: the owner wants meal names
+ *  on Food every day): the model names the meals and writes nothing else; readDayAnswer then takes no notes or
+ *  placements. */
+export const MEALS_ONLY_TAG = '<only_meals>Little else was recorded: answer with "meals" only, no notes and no placements.</only_meals>'
+
+/**
+ * A thin day with eaten meals: too little for notes, but its meals still get names. The text holds only the day and its
+ * sittings — no timeline, no body, no owner's words (none were written, or the day would not be thin) — and the
+ * meals-only line, so the request stays small.
+ */
+export function mealsOnlyText(f: DayFacts): string {
+  return [`<day>${dayHeading(f.day)}</day>`, '<meals>', ...f.meals.map(mealLine), '</meals>', MEALS_ONLY_TAG].join('\n')
+}
+
+/** Whether a thin day still asks for its meals' names: not Write anyway, too little for notes, eaten sittings, food read. */
+export function mealsOnlyDay(f: DayFacts, anyway: boolean): boolean {
+  return !anyway && !enoughForStory(f) && f.meals.length > 0 && !f.unreadable.includes('food')
+}
+
+/**
+ * The text the model reads. Every line is code's; the free texts in it are escaped. Capped at `textMax` characters: the
+ * timeline is cut first (from its end, saying "+N more"), then the rows to place words on, then the owner's notes.
+ */
 export function dayFactsText(f: DayFacts): string {
   const build = (timeline: TimelineLine[], cut: number, notes: string[], rows: RowRef[]) => {
     const out: string[] = [`<day>${dayHeading(f.day)}</day>`, `<sync>${f.synced ? 'Health synced after the day ended.' : 'Health data may be incomplete: the phone had not synced after midnight.'}</sync>`]

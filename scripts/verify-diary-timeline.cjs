@@ -120,6 +120,17 @@ eq(buildDiary(base), [], 'an empty day has no rows')
   eq(sitting.map(r => `${r.when}|${r.title}|${r.detail}`), ['|Breakfast · Toast|100 kcal', '08:12|Breakfast · Oats, Coffee, Juice|365 kcal'],
     'a breakfast tapped in over a few minutes is one row at its first time; a log with no time keeps its own row at the usual hour (07:00, before it)')
 }
+{
+  // One sitting rule (Diary v2): the food rows' keys are daily/mealSittings' keys, the ones meal_names (229) and the nightly
+  // job use (verify-meal-names compares more cases).
+  const S = require('../src/features/daily/mealSittings')
+  const at = (m, t) => ({ ...m, eaten_time: t })
+  const ms = [at(meal('a', 'snack', 'A', 10), '10:00:00'), at(meal('b', 'snack', 'B', 10), '11:00:00'), at(meal('c', 'snack', 'C', 10), '12:01:00'), meal('d', 'dinner', 'D', 10), at(meal('e', 'dinner', 'E', 10), '18:30:00')]
+  const keys = buildDiary({ ...base, meals: ms }).filter(r => r.kind === 'food').map(r => r.key).sort()
+  const want = ['snack', 'dinner'].flatMap(slot => S.mealSittings(slot, ms.filter(m => m.meal_slot === slot)).map(x => x.key)).sort()
+  eq(keys, want, 'the food rows are mealSittings\' sittings, by its keys (one rule with Food and the meal names)')
+  eq(/mealSittings\(g\.slot, g\.items\)/.test(require('fs').readFileSync(require('path').join(__dirname, '../src/features/diary/diaryTimeline.ts'), 'utf8')), true, 'diaryTimeline groups meals only through mealSittings')
+}
 
 // Night owl: 00:30 Oslo on the 28th is the 27th in UTC.
 eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026-10-27T23:30:00Z', minutes: 20 }] }).map(r => r.when), ['00:30'],

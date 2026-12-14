@@ -1,10 +1,11 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PenLine } from 'lucide-react'
+import { PenLine, Sparkles } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Truncate } from '../../../shared/ui'
 import { repeatDayRequest } from '../../daily/dayItems'
 import type { HappenedOpen } from '../happenedOpen'
+import { MealNameSheet } from '../../recipes/components/MealNameLine'
 import { blockRem, DAY_PART_LABEL, groupByPart, spanLine, type DayPart, type RowSpan } from '../happenedTimeline'
 
 /** One row of a day's "What happened": its time, a mark (an icon or an emoji) with what it says, a title and a
@@ -29,6 +30,10 @@ export interface HappenedListRow {
   compare?: string | null
   /** The owner's own words about this row, shown as typed under it (a Check your day note). Several: a line each. */
   note?:   string | null
+  /** A line under the title: a named meal's foods (Diary v2). */
+  sub?:    string | null
+  /** The title is the AI's name for the meal: ✨ before it. */
+  aiNamed?: boolean
 }
 
 /** A line at the top of the list (dayCompare.dayHighlights). */
@@ -48,6 +53,8 @@ export function HappenedList({ rows, highlights }: { rows: readonly HappenedList
   const modal = useEntityModal()
   const navigate = useNavigate()
   const groups = useMemo(() => groupByPart(rows), [rows])
+  // A meal's name: the rename popup Food uses (one component), opened in place.
+  const [naming, setNaming] = useState<Extract<HappenedOpen, { kind: 'meal-name' }> | null>(null)
   const openThing = (o: HappenedOpen) => {
     switch (o.kind) {
       case 'media': return modal.open({ kind: 'media', tmdbId: o.tmdbId, mediaType: o.mediaType })
@@ -60,6 +67,7 @@ export function HappenedList({ rows, highlights }: { rows: readonly HappenedList
       case 'repeat-day': return modal.open(repeatDayRequest(o.id, o.date))
       case 'book': return modal.open({ kind: 'book', id: o.id })
       case 'page': return navigate(o.to)
+      case 'meal-name': return setNaming(o)
     }
   }
   return (
@@ -82,6 +90,7 @@ export function HappenedList({ rows, highlights }: { rows: readonly HappenedList
           </ol>
         </section>
       ))}
+      {naming && <MealNameSheet day={naming.day} sitting={naming.sitting} name={naming.name} onClose={() => setNaming(null)} />}
     </div>
   )
 }
@@ -90,6 +99,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
   const head = (
     <span className="flex min-w-0 items-start gap-2">
       <span role="img" aria-label={r.markLabel} className="flex h-5 w-4 shrink-0 items-center justify-center text-meta text-fg-muted [&_svg]:h-4 [&_svg]:w-4">{r.mark}</span>
+      {r.aiNamed && <Sparkles aria-label="Named by AI" className="mt-[0.1875rem] h-3.5 w-3.5 shrink-0 text-fg-muted" />}
       <Truncate lines={r.titleLines ?? 1} className="min-w-0 flex-1 text-body text-fg">{r.title}</Truncate>
       {r.detail && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{r.detail}</span>}
     </span>
@@ -97,6 +107,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
   // Under the title, lined up with it (past the mark): the block's time range, the comparison, the owner's note.
   const under = (
     <>
+      {r.sub && <Truncate lines={2} className="block pl-6 text-meta text-fg-muted">{r.sub}</Truncate>}
       {r.span && <span className="block pl-6 text-meta tabular-nums text-fg-muted">{spanLine(r.span)}</span>}
       {r.compare && <span className="block pl-6 text-meta text-fg-muted">{r.compare}</span>}
       {r.note && (
@@ -130,9 +141,11 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
   const open = r.open
   // The button's name keeps what the row says: the thing, its kind and its time ("Open The Archive · S2E6 — Watched an
   // episode at 21:00"), and a block its range.
-  const tip = `Open ${[r.title, r.detail].filter(Boolean).join(' · ')} — ${r.markLabel}${r.span ? ` ${spanLine(r.span)}` : r.when && r.when !== '–' ? ` at ${r.when}` : ''}`
+  // A meal's row opens its name's popup: the button says so.
+  const verb = r.open?.kind === 'meal-name' ? (r.open.name ? 'Rename' : 'Name the meal') : 'Open'
+  const tip = `${verb} ${[r.title, r.detail].filter(Boolean).join(' · ')} — ${r.markLabel}${r.span ? ` ${spanLine(r.span)}` : r.when && r.when !== '–' ? ` at ${r.when}` : ''}`
   // Read aloud, the comparison and the note too (the name replaces what the button holds).
-  const label = [tip, r.compare, r.note ? `Your note: ${r.note}` : ''].filter(Boolean).join('. ')
+  const label = [tip, r.aiNamed ? 'Named by AI' : '', r.sub, r.compare, r.note ? `Your note: ${r.note}` : ''].filter(Boolean).join('. ')
   return (
     <li>
       {open ? (

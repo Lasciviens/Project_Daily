@@ -110,6 +110,12 @@ console.log('Diary v2: the notes, a story written before, the owner\'s words pla
       && R.readPlacements(Array.from({ length: 12 }, () => ({ row: 'sleep', text: 'tired' }))).length === 8 && R.readPlacements({ row: 'sleep', text: 'x' }).length === 0 && R.readPlacements(null).length === 0
       && J(R.readPlacements([{ row: 'sleep', text: '  tired ' }])) === J([{ row: 'sleep', text: 'tired' }]))
   check('…every row reads them (a row of 226 with none has [])', J(R.readDayStory({ ...ROW, placements: P }).placements) === J(P) && J(R.readDayStory(ROW).placements) === J([]))
+  const thinQ = R.readDayStory({ ...ROW, status: 'queued', content: null, facts: { meals_only: true, short: true } })
+  const thinDone = R.readDayStory({ ...ROW, status: 'skipped', content: null, facts: { meals_only: true, short: true, named: 2 } })
+  check('a thin day with eaten meals: "Naming the meals…" while queued (no button), then skipped — "The meals were named." — with Write anyway for the notes',
+    R.dayStorySubtitle('queued', thinQ, null) === 'Naming the meals… usually within an hour' && R.dayStoryNote('queued', thinQ) === 'Too little recorded for notes.' && R.dayStoryButton('queued') === null
+      && R.dayStoryNote('skipped', thinDone) === 'Too little recorded for notes. The meals were named.' && R.dayStoryButton('skipped').label === 'Write anyway' && R.storyAnyway('skipped', thinDone)
+      && R.dayStoryNote('skipped', R.readDayStory({ ...ROW, status: 'skipped', facts: {} })) === 'Too little recorded for notes.')
   check('placementsByRow: the owner\'s words by the Diary row they are about (a row\'s note), in order', J([...R.placementsByRow({ placements: P }).entries()]) === J([['training:w1', ['gym was hard', 'new best']], ['food:dinner:18:30', ['mixed the crème fraîche in']]]) && R.placementsByRow(null).size === 0)
   check('the columns ask for placements, with 226\'s alone to fall back on before 229 runs (42703 / PGRST204 naming placements)', R.DAY_STORY_COLUMNS === `${R.DAY_STORY_COLUMNS_226}, placements` && /isMissingPlacements/.test(api) && /'42703'/.test(api) && /ask\(DAY_STORY_COLUMNS_226\)/.test(api))
 }

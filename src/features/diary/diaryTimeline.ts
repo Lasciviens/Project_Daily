@@ -7,8 +7,9 @@
 // here is stored or counted again (scripts/verify-diary-timeline.cjs).
 
 import { litres, mealsBySlot } from '../daily/foodGlance'
+import { mealSittings } from '../daily/mealSittings'
 import { eatenTotals, splitTitleQty, type MacroAmounts } from '../recipes/foodIngredients'
-import { MEAL_USUAL_TIME, eatenTimeLabel } from '../recipes/components/foodLogUtils'
+import { MEAL_USUAL_TIME } from '../recipes/components/foodLogUtils'
 import { CARDIO_EMOJI, EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, moneyByDay, moneyText } from '../daily/monthLines'
 import { moneyAmountWords, moneyName, type HappenedMoney } from '../daily/monthHappened'
 import { addDaysIso, occursOn, type RepeatRule } from '../daily/recurrence'
@@ -82,6 +83,10 @@ export interface DiaryRow {
   /** The owner's own words about this row, shown as typed under it: a Check your day note on the question about it
    *  (diary_checks.note). Several are one string, a line each (`withNote`). */
   note?:  string | null
+  /** A line under the title: a named meal's foods ("Dinner · Chicken breast, White rice"), the title the row had. */
+  sub?:   string | null
+  /** The title is the AI's name for the meal (✨); the owner's own name has no mark. */
+  aiNamed?: boolean
 }
 
 /** The row with one more note under it (a line of its own after any it has). */
@@ -173,8 +178,6 @@ function local(iso: string): { day: string; hhmm: string; minutes: number } | nu
   return { day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, hhmm: `${pad(d.getHours())}:${pad(d.getMinutes())}`, minutes: d.getHours() * 60 + d.getMinutes() }
 }
 const clockMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
-/** Foods of one meal logged this close together are one sitting (one Diary row). */
-const MEAL_GAP_MINUTES = 60
 /** Where a meal with no clock time sits among the clock times: its usual hour (Food's MEAL_USUAL_TIME). */
 const usualMinutes = (slot: string) => {
   const t = (MEAL_USUAL_TIME as Record<string, string | undefined>)[slot]
@@ -290,29 +293,16 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
   const meals = input.doses ? input.meals.filter(m => !m.logEntry?.supplement_schedule_id) : input.meals
 
   // Food's own grouping and eaten kcal (foodGlance.mealsBySlot), every food listed by name (no amounts). A meal sits
-  // at the time it was logged (181 — owner, 31.10.2026: "log times … so I can see on my diary"): foods logged
-  // within MEAL_GAP_MINUTES of each other are one sitting, one row at its first time (a breakfast tapped in over a
-  // few minutes stays one row); a longer gap starts another (a 10:30 and a 16:05 snack). A log from before 181 has
-  // no time and sits at its meal's usual hour.
+  // at the time it was logged (181 — owner, 31.10.2026: "log times … so I can see on my diary"): its sittings are the
+  // one rule Food and the nightly meal names share (daily/mealSittings: foods logged within an hour of each other are
+  // one sitting, one row at its first time; a longer gap starts another — a 10:30 and a 16:05 snack). A log from before
+  // 181 has no time and sits at its meal's usual hour. The row's key is the sitting's key (meal_names, 229).
   for (const g of mealsBySlot(meals)) {
-    const sittings: { time: string; items: typeof g.items }[] = []
-    const timed = g.items
-      .map(m => ({ m, t: eatenTimeLabel(m.eaten_time) }))
-      .filter((x): x is { m: typeof g.items[number]; t: string } => x.t !== null)
-      .sort((a, b) => clockMinutes(a.t) - clockMinutes(b.t))
-    let last = -Infinity
-    for (const { m, t } of timed) {
-      const at = clockMinutes(t)
-      if (sittings.length && at - last <= MEAL_GAP_MINUTES) sittings[sittings.length - 1].items.push(m)
-      else sittings.push({ time: t, items: [m] })
-      last = at
-    }
-    const untimed = g.items.filter(m => eatenTimeLabel(m.eaten_time) === null)
-    if (untimed.length) sittings.push({ time: '', items: untimed })
+    const sittings = mealSittings(g.slot, g.items)
     for (const s of sittings) {
       const kcal = sittings.length === 1 ? g.kcal : eatenTotals(s.items).calories
       push({
-        key: s.time ? `food:${g.slot}:${s.time}` : `food:${g.slot}`, kind: 'food', when: s.time, lines: 2,
+        key: s.key, kind: 'food', when: s.time, lines: 2,
         title: `${g.name} · ${s.items.map(m => splitTitleQty(m.title).name).join(', ')}`, detail: kcal > 0 ? `${kcal} kcal` : null,
       }, s.time ? clockMinutes(s.time) : usualMinutes(g.slot))
     }

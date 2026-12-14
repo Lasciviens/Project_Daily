@@ -220,10 +220,11 @@ const REPORT_FACTS = reportFacts('2026-11-09')
 // queued ones back, and only then the old text moves to previous_content (as the function's check). The meal names the
 // same night writes are seed.cjs's `meal_names`.
 const STORY_TEXT = 'Good sleep: 7 h 12 min, a little more than usual.\nA new best on "Squat" at 100 kg × 5.\nProtein 18 g under the target again.'
-const STORY_PLACEMENTS = [{ row: 'sleep', text: 'tired' }, { row: 'food:lunch:12:15', text: 'lunch w/ Kari at Jernbanetorget, good talk' }]
+// Pieces of yesterday's seeded Diary words (seed.cjs diary_entries), on the rows they are about: the Watch's walk, the night.
+const STORY_PLACEMENTS = [{ row: 'workout:4ea70000-0000-4000-8000-000000000101', text: 'Long walk along the river' }, { row: 'sleep', text: 'Slept well.' }]
 const STORY_EARLIER = 'Woke at 07:10 and was at the office from 08:12 to 16:05. Trained "Lower A" at 17:30 and walked for 34 min in the evening. Ate 1 933 kcal of 2 200 kcal and walked 9 840 steps.'
 function storySentText(day) {
-  return `<day>${dmyOf(day)}</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal", "Coffee" — 512 kcal\n08:12 Started work at the office (Job "Job Demo")\n16:05 Left work — 7 h 53 min at work\n17:30 Workout "Lower A" (Hevy): 58 min, 18 working sets; top set "Squat" 100 kg × 5, a new best (before: 97.5 kg)\n18:10 Walk (Apple Watch): 34 min, 180 kcal\n20:15 Watched "Severance" S2E3\n21:40 Task done: "Call the bank"\n</timeline>\n<body>Steps 9 840 (the day before 7 210: +2 630).</body>\n<food>Eaten 1 933 kcal of 2 200 kcal (-267 kcal); protein 142 g of 160 g (-18 g).</food>\n<free_time>Read "Dune" for 35 min.</free_time>\n<owner_words>tired. lunch w/ Kari at Jernbanetorget, good talk</owner_words>`
+  return `<day>${dmyOf(day)}</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal", "Coffee" — 512 kcal\n08:12 Started work at the office (Job "Job Demo")\n16:05 Left work — 7 h 53 min at work\n17:30 Workout "Lower A" (Hevy): 58 min, 18 working sets; top set "Squat" 100 kg × 5, a new best (before: 97.5 kg)\n18:10 Walk (Apple Watch): 34 min, 180 kcal\n20:15 Watched "Severance" S2E3\n21:40 Task done: "Call the bank"\n</timeline>\n<body>Steps 9 840 (the day before 7 210: +2 630).</body>\n<food>Eaten 1 933 kcal of 2 200 kcal (-267 kcal); protein 142 g of 160 g (-18 g).</food>\n<free_time>Read "Dune" for 35 min.</free_time>\n<owner_words>Long walk along the river after dinner. Slept well.</owner_words>`
 }
 /** The seeded stories (ids a1ca5700-…), relative to today in Oslo; `calls` are their ledger rows (batch price). */
 function dayStoryRows(today, owner, osloInstant) {

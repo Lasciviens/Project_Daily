@@ -132,7 +132,7 @@ function DiaryTimelineCard({ day }: { day: string }) {
             <HappenedList highlights={highlights} rows={rows.map(r => {
               const mark = diaryMark(r)
               return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open,
-                part: r.part, span: r.span, compare: r.compare, note: r.note }
+                part: r.part, span: r.span, compare: r.compare, note: r.note, sub: r.sub, aiNamed: r.aiNamed }
             })} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}

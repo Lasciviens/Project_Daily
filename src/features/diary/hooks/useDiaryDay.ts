@@ -34,6 +34,10 @@ import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { buildDiary, diaryHighlights, diaryNight, diarySummary, type DiaryInput, type DiaryRow } from '../diaryTimeline'
 import { COMPARE, type DayHighlight, type DiaryHistory } from '../dayCompare'
 import { useDiaryChecks } from './useDiaryChecks'
+import { useDayStory } from './useDayStory'
+import { useMealNames } from '../../recipes/hooks/useMealNames'
+import { placementsByRow } from '../dayStoryRules'
+import { withDayAi } from '../diaryAi'
 
 /** One source of the day's list: its name (said when it fails), whether it is still loading, whether it failed. */
 export interface DiarySource { name: string; loading: boolean; failed: boolean }
@@ -144,7 +148,12 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
     blocks.data, spans.data, hidden, lastPlayed.data, repeats.data, sleep.points, sleep.nights, steps.summary.value, energy.activeSummary.value,
     rhr.daily, hrv.daily, weight.data, appleWorkouts.data, activities, doses.isLoading, doses.isError, doses.doses, money.data, water.data, targetsLoaded, targets])
 
-  const rows = useMemo(() => buildDiary(input), [input])
+  // The night's AI (Diary v2): the meals' names (or the owner's own) and the owner's words placed on their rows. The
+  // rows never wait for them: a name or a note that lands later only changes its own row's words.
+  const mealNames = useMealNames(day, day)
+  const story = useDayStory(day, day < today)
+  const placed = useMemo(() => placementsByRow(story.data?.story), [story.data])
+  const rows = useMemo(() => withDayAi(buildDiary(input), day, mealNames, placed), [input, day, mealNames, placed])
   const highlights = useMemo(() => diaryHighlights(input), [input])
   const summary = useMemo(() => diarySummary(input), [input])
 
