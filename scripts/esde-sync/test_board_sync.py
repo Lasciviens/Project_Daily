@@ -218,6 +218,24 @@ class CardDetection(Base):
         self.assertEqual(card.roms, (self.storage / CARD / "ROMs").resolve())
         self.assertEqual(card.roms_from, "sibling")
 
+    def test_card_found_from_the_mount_list_when_storage_cannot_be_listed(self):
+        # Android 15 refuses apps a listing of /storage (seen on the Odin 3, 21.12.2026);
+        # the card is still reachable by name and listed in /proc/self/mounts.
+        mounts = self.root / "mounts"
+        mounts.write_text(f"/dev/fuse {self.storage / 'emulated'} fuse rw 0 0\n"
+                          f"/dev/fuse {self.storage / CARD} fuse rw 0 0\n"
+                          "proc /proc proc rw 0 0\n")
+        self.storage.chmod(0o300)  # write + enter, no listing
+        try:
+            if os.access(self.storage, os.R_OK):
+                self.skipTest("running as a user that ignores directory permissions")
+            card = reader.detect_card(self.storage, mounts=mounts)
+            self.assertEqual(card.esde, (self.storage / CARD / "ES-DE").resolve())
+            with self.assertRaises(Stop):
+                reader.detect_card(self.storage, mounts=self.root / "no-such-mounts")
+        finally:
+            self.storage.chmod(0o700)
+
     def test_no_card(self):
         empty = self.root / "empty"
         (empty / "emulated" / "0").mkdir(parents=True)

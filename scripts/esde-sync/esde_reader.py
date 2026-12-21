@@ -30,6 +30,7 @@ READ_FIELDS = set(TEXT_FIELDS) | set(NUMBER_FIELDS) | set(FLAG_FIELDS) | {"ratin
 UPDATE_FIELDS = ("system", "path", "name", "playcount", "playtime", "lastplayed", "broken", "favorite")
 FINGERPRINT_FIELDS = ("playcount", "playtime", "lastplayed", "favorite", "broken")
 STORAGE_ROOT = Path("/storage")
+MOUNTS_FILE = Path("/proc/self/mounts")
 COLLECTION_FILE = "custom-Play Queue.cfg"
 
 
@@ -82,14 +83,36 @@ def _has_gamelists(gamelists: Path) -> bool:
         return False
 
 
-def candidates(storage_root: Path = STORAGE_ROOT) -> List[Path]:
-    """Every place an ES-DE folder may live; the card's id is never hard-coded."""
-    found = []
+def mounted_volumes(storage_root: Path = STORAGE_ROOT, mounts: Path = MOUNTS_FILE) -> List[Path]:
+    """Volumes mounted directly under /storage, from the kernel's mount list.
+
+    Android refuses apps a listing of /storage itself (checked on the Odin 3,
+    21.12.2026: "Permission denied"), but every mounted card is in the mount list.
+    """
+    found = set()
     try:
-        entries = sorted(storage_root.iterdir())
+        lines = mounts.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        entries = []
-    for entry in entries:
+        return []
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        point = Path(fields[1].replace("\\040", " "))
+        if point.parent == storage_root:
+            found.add(point)
+    return sorted(found)
+
+
+def candidates(storage_root: Path = STORAGE_ROOT, mounts: Path = MOUNTS_FILE) -> List[Path]:
+    """Every place an ES-DE folder may live; the card's id is never hard-coded."""
+    entries = set(mounted_volumes(storage_root, mounts))
+    try:
+        entries.update(storage_root.iterdir())
+    except OSError:
+        pass  # Android: listing /storage is refused; the mount list above covers it.
+    found = []
+    for entry in sorted(entries):
         if entry.name in ("emulated", "self"):
             continue
         found.append(entry / "ES-DE" / "gamelists")
@@ -122,9 +145,9 @@ def read_settings(path: Path) -> Optional[Dict[str, str]]:
 
 
 def detect_card(storage_root: Path = STORAGE_ROOT, gamelists: Optional[Path] = None,
-                roms: Optional[Path] = None) -> Card:
+                roms: Optional[Path] = None, mounts: Path = MOUNTS_FILE) -> Card:
     if gamelists is None:
-        found = candidates(storage_root)
+        found = candidates(storage_root, mounts)
         if not found:
             raise Stop("SD card or ES-DE folder not found. Is the card in and storage allowed?",
                        "SD card or ES-DE folder not found")
