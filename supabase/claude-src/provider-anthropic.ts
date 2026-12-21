@@ -28,7 +28,7 @@ import {
 } from 'npm:@anthropic-ai/sdk@1.5.0'
 import type {
   AnswerEnding, BatchLine, BatchResults, BatchStatus, BatchSubmitted, Block, CacheMiss, ChatAnswer, ChatDelta, ChatRequest, ModelAnswer, ModelFailure, ModelList, ModelRequest, Provider,
-  ProviderInfo, SentRequest, TokenCount, TokenUsage,
+  ProviderInfo, SentRequest, TokenCount, TokenUsage, WebSearchHit,
 } from './types.ts'
 import { searchResultBlock } from './search-results.ts'
 
@@ -56,6 +56,10 @@ const ANTHROPIC_COUNT_MAX = 2_000_000_000
 /** The search results kept from one answer: how many, and the longest address (a longer one is never a link a job may use). */
 const ANTHROPIC_SEARCH_URLS_MAX = 40
 const ANTHROPIC_SEARCH_URL_MAX = 2_048
+// A result's title and a search's query as Anthropic reports them: cut here, checked again by the job that reads them.
+const ANTHROPIC_SEARCH_TITLE_MAX = 300
+const ANTHROPIC_SEARCH_QUERY_MAX = 500
+const ANTHROPIC_SEARCH_QUERIES_MAX = 10
 
 /** What the person reads when a chat round was cut for taking too long. */
 export const ANTHROPIC_CHAT_TIMEOUT_MESSAGE = 'No answer — Anthropic took too long. Try again.'
@@ -97,7 +101,7 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
       const body = anthropicRequest(request)
       const sent = anthropicSent(request, body, timeout)
       try {
-        return { ...anthropicAnswer(await client.messages.create(body, { timeout })), sent }
+        return { ...anthropicAnswer(await client.messages.create(body, { timeout, ...(request.signal ? { signal: request.signal } : {}) })), sent }
       } catch (error) {
         // The SDK's error object can hold the request and its headers: only single, named fields are read from it.
         return { ...anthropicFailure(error, apiKey, timeout), sent }
@@ -350,14 +354,30 @@ function anthropicAnswer(message: Anthropic.Message & { _request_id?: string | n
   let text = ''
   const thoughts: string[] = []
   const searchUrls: string[] = []
+  const searchHits: WebSearchHit[] = []
+  const citedUrls: string[] = []
+  const searchQueries: string[] = []
   // An answer is a list of blocks; one that thought first begins with thinking blocks. Read each by its type.
   for (const block of message.content) {
-    if (block.type === 'text') text += block.text
-    else if (block.type === 'thinking' && block.thinking) thoughts.push(block.thinking)
+    if (block.type === 'text') {
+      text += block.text
+      // A web search's citations (always on): only the address is read; the job keeps it only when it is one of the results below.
+      for (const c of Array.isArray(block.citations) ? block.citations : []) {
+        if (c.type === 'web_search_result_location' && typeof c.url === 'string' && c.url.length <= ANTHROPIC_SEARCH_URL_MAX && !citedUrls.includes(c.url) && citedUrls.length < ANTHROPIC_SEARCH_URLS_MAX) citedUrls.push(c.url)
+      }
+    } else if (block.type === 'thinking' && block.thinking) thoughts.push(block.thinking)
+    // The words a search really ran with (the model wrote them inside this call): for the log and the person, never a target.
+    else if (block.type === 'server_tool_use' && block.name === 'web_search') {
+      const query = block.input !== null && typeof block.input === 'object' ? (block.input as { query?: unknown }).query : undefined
+      if (typeof query === 'string' && searchQueries.length < ANTHROPIC_SEARCH_QUERIES_MAX) searchQueries.push(anthropicCut(query, ANTHROPIC_SEARCH_QUERY_MAX))
+    }
     // What Anthropic's own search returned: `content` is a list of `web_search_result` (url, title, ...) or, on an error, one error object.
     else if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
       for (const hit of block.content) {
-        if (hit.type === 'web_search_result' && typeof hit.url === 'string' && hit.url.length <= ANTHROPIC_SEARCH_URL_MAX && searchUrls.length < ANTHROPIC_SEARCH_URLS_MAX) searchUrls.push(hit.url)
+        if (hit.type === 'web_search_result' && typeof hit.url === 'string' && hit.url.length <= ANTHROPIC_SEARCH_URL_MAX && searchUrls.length < ANTHROPIC_SEARCH_URLS_MAX) {
+          searchUrls.push(hit.url)
+          searchHits.push({ url: hit.url, title: typeof hit.title === 'string' ? anthropicCut(hit.title, ANTHROPIC_SEARCH_TITLE_MAX) : '' })
+        }
       }
     }
   }
@@ -373,6 +393,9 @@ function anthropicAnswer(message: Anthropic.Message & { _request_id?: string | n
     servedModel: typeof message.model === 'string' ? anthropicCut(message.model, 80) : null,
     webSearches: anthropicCount(message.usage?.server_tool_use?.web_search_requests),
     searchUrls,
+    searchHits,
+    citedUrls,
+    searchQueries,
   }
 }
 

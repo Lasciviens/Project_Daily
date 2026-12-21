@@ -73,9 +73,11 @@ ok(/missingTable\(error\)\) return \[\]/.test(read('src/features/media/bookmarks
 // 7. JustWatch's credit where its data shows (TMDB's watch-provider terms: docs/integrations/tmdb.md).
 const C = read('src/integrations/tmdb/client.ts')
 ok(/JUSTWATCH_CREDIT = 'Streaming data: JustWatch'/.test(C), true, 'one credit text')
-for (const f of ['src/features/media/components/MediaDetailInfo.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx'])
+// The title popup's (and the notification center's panel's) where to watch is TitleWatchFacts since 21.12.2026.
+for (const f of ['src/features/media/components/TitleWatchFacts.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx'])
   ok(/\{JUSTWATCH_CREDIT\}/.test(read(f)), true, `${f.split('/').pop()} credits JustWatch`)
 ok(/streaming_arrival: JUSTWATCH_CREDIT/.test(read('src/features/notifications/components/NotificationList.tsx')), true, 'a streaming_arrival notice credits JustWatch')
+ok(/<TitleWatchFacts /.test(read('src/features/media/components/MediaDetailInfo.tsx')), true, 'the title popup shows where to watch through TitleWatchFacts')
 // 8. A notice's title opens through one opener: a row in the center and a push's address (/media?tmdb=&type=).
 const NL = read('src/features/notifications/components/NotificationList.tsx')
 ok(/useOpenNoticeTitle\(\)/.test(NL) && !/kind: 'media'/.test(NL), true, 'the center\'s rows open a title through useOpenNoticeTitle')

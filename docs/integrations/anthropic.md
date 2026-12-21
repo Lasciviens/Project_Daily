@@ -152,7 +152,7 @@ Checked against the docs saved for phase 4 (`vision`, `prompt caching`, `preserv
 | `output_config.format` together with tools while thinking is off | Not combined: the chat's tools are not strict, and our own check holds their inputs. |
 | `strict: true` on the chat's tools | Dropped 22.11.2026: the grammar compile can take up to 180 s (trap 29). Strict returns only if a live Diagnose chat step shows the first request answers within seconds, and then only with the tool set frozen. |
 | IP allowlist in the Console | Supabase's edge egress addresses are not fixed. |
-| Web search / fetch for the chat | `place_ideas` (PR #628) uses web search, so web search stays enabled in the Console; the chat does not use it. |
+| Web search / fetch inside the chat's own request | The chat's request carries no server tool. Since 21.12.2026 Ask AI searches through its own `search_web` tool, which runs the separate internal job `web_lookup` with the web search tool (`docs/integrations/anthropic-web-search.md`); web fetch is not used anywhere. |
 
 
 | Field or feature | Why not |

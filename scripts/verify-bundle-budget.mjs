@@ -42,7 +42,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/home/pages/HomePage.tsx': 585,             // [557]
   'src/features/daily/pages/DailyPage.tsx': 565,           // [533]
   'src/features/recipes/pages/RecipesPage.tsx': 535,       // [507] Food
-  'src/features/settings/pages/SettingsPage.tsx': 555,     // [526]
+  'src/features/settings/pages/SettingsPage.tsx': 558,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own
   'src/features/games/test-game/TestGamePage.tsx': 505,    // [478] Games
   'src/features/training/pages/TrainingPage.tsx': 480,     // [457]
   'src/features/health/pages/HealthPage.tsx': 460,         // [436]

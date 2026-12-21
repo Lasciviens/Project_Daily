@@ -25,8 +25,10 @@ export const getPopularMovies = () =>
 export const getPopularTV = () =>
   tmdbFetch<PagedResponse<TMDBSearchTV>>('/tv/popular')
 
+// A film's Norwegian release dates come with it (release_dates): the notification center's panel shows its cinema status
+// from the same cached answer the title popup reads (docs/integrations/tmdb.md, "The notification center's panel").
 export const getMovieFull = (tmdbId: number) =>
-  tmdbFetch<TMDBMovieFull>(`/movie/${tmdbId}`, { append_to_response: 'credits,watch/providers,videos' })
+  tmdbFetch<TMDBMovieFull>(`/movie/${tmdbId}`, { append_to_response: 'credits,watch/providers,videos,release_dates' })
 
 export const getTVFull = (tmdbId: number) =>
   tmdbFetch<TMDBTVFull>(`/tv/${tmdbId}`, { append_to_response: 'credits,watch/providers,videos' })

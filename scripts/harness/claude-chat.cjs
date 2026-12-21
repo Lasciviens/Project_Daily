@@ -12,6 +12,8 @@
 //   a message with "english"              → a propose_update_food card for today's first one-off line with a title
 //                                            that is not English (Salatbolle → Salad bowl); Confirm changes the title
 //   a message with "train", "bus" or "departure" → a get_transit step and an answer with times (made-up: Jernbanetorget)
+//   a message with "cinema", "kino" or "stream" → a search_web step and an answer with the "Searched the web" line and
+//                                            its sources (made-up example.com pages)
 //   a message with "dentist"              → a find_text step and an answer with two citations
 //   a message with "protein"              → a plain answer that also noted an idea (the quiet line under it: "This could be a widget")
 //   a message with "wall" or "long"       → the chat is full (the "start a new chat" wall)
@@ -86,6 +88,19 @@ function plan(text, store, mode) {
   if (/\b(train|bus|metro|tram|departure|departures)\b/.test(lower)) {
     return { kind: 'transit', steps: ['Looking up bus and train times'], tool_name: 'get_transit', reply: 'From Jernbanetorget the next departures are the **metro 3 to Mortensrud at 21:03** (platform 1, 4 min late) and the **bus 70 to Skullerud at 21:03** (platform N, 2 min late).' }
   }
+  if (/\b(cinemas?|kino|stream|streaming)\b/.test(lower)) {
+    const web = {
+      searches: 2, queries: ['Dune Part Three showtimes Oslo'],
+      sources: [
+        { url: 'https://www.kino.example.com/film/dune-part-three', title: 'Dune: Part Three – showtimes in Oslo', host: 'kino.example.com' },
+        { url: 'https://stream.example.org/no/dune', title: 'Where to watch Dune in Norway', host: 'stream.example.org' },
+        { url: 'https://news.example.net/film/dune-review', title: 'Dune: Part Three review', host: 'news.example.net' },
+        // A long host: the chip cuts it from the left, so its real end shows.
+        { url: 'https://www.tickets.cinema-group-norway.example.com/oslo/dune', title: 'Tickets for Dune in Oslo', host: 'tickets.cinema-group-norway.example.com' },
+      ],
+    }
+    return { kind: 'web', steps: ['Searching the web'], tool_name: 'search_web', query: 'Dune cinema Oslo', web, reply: 'Yes: **Dune: Part Three** is showing at Saga and Colosseum in Oslo this week, with evening shows at 18:00 and 21:15. It is not on a streaming service in Norway yet.' }
+  }
   if (/dentist|find|where/.test(lower)) {
     const task = tasks.find(t => /dentist|tannlege/i.test(String(t.title))) ?? tasks[0]
     const citations = [
@@ -108,7 +123,7 @@ function keepChat(store, body, p, text, costUsd, runId) {
     const coach = body.mode === 'coach'
     // The tools a new chat starts with: the owner's switches (ai_tool_settings), like the function; a write tool only ask or off.
     const off = new Set((t('ai_tool_settings') ?? []).filter(r => r.user_id === owner && r.mode === 'off').map(r => r.tool))
-    const all = coach ? ['get_day_plan', 'get_about_me', 'get_training_week', 'get_health_trends', 'get_pt_verdicts', 'note_shortcut'] : ['get_day_plan', 'get_week_figures', 'get_food_day', 'find_text', 'get_about_me', 'ask_database', 'propose_add_task', 'propose_log_food', 'note_shortcut', 'get_transit', 'search_docs', 'note_lesson', 'find_food', 'propose_update_food', 'propose_update_task']
+    const all = coach ? ['get_day_plan', 'get_about_me', 'get_training_week', 'get_health_trends', 'get_pt_verdicts', 'note_shortcut'] : ['get_day_plan', 'get_week_figures', 'get_food_day', 'find_text', 'get_about_me', 'ask_database', 'propose_add_task', 'propose_log_food', 'note_shortcut', 'get_transit', 'search_docs', 'note_lesson', 'find_food', 'propose_update_food', 'propose_update_task', 'search_web']
     const words = String((store.tables.ai_settings ?? [])[0]?.chat_instructions ?? '')
     conversation = { id: randomUUID(), user_id: owner, created_at: now, updated_at: now, title: text.slice(0, 60), model: 'claude-haiku-5-5', effort: 'medium', thinking: 'adaptive', tools_hash: 'a'.repeat(64), system_hash: 'b'.repeat(64), tool_names: all.filter(n => !off.has(n)), mode: coach ? 'coach' : 'chat', owner_instructions: words, status: 'open', message_count: 0, last_prompt_tokens: 0, cost_usd: 0, deleted_at: null }
     t('ai_conversations').push(conversation)
@@ -122,10 +137,11 @@ function keepChat(store, body, p, text, costUsd, runId) {
   })
   const toolUse = p.kind === 'proposal'
     ? p.proposals.map((x, i) => ({ type: 'tool_use', id: `toolu_${seq0}_${i}`, name: { add_task: 'propose_add_task', log_food: 'propose_log_food', update_food: 'propose_update_food', update_task: 'propose_update_task' }[x.tool], input: {} }))
-    : p.kind === 'coach' || p.kind === 'transit' ? [{ type: 'tool_use', id: `toolu_${seq0}`, name: p.tool_name, input: {} }] : p.kind === 'find' ? [{ type: 'tool_use', id: `toolu_${seq0}`, name: 'find_text', input: {} }] : []
+    : p.kind === 'coach' || p.kind === 'transit' ? [{ type: 'tool_use', id: `toolu_${seq0}`, name: p.tool_name, input: {} }] : p.kind === 'find' ? [{ type: 'tool_use', id: `toolu_${seq0}`, name: 'find_text', input: {} }]
+      : p.kind === 'web' ? [{ type: 'tool_use', id: `toolu_${seq0}`, name: 'search_web', input: { query: p.query } }] : []
   t('ai_messages').push({ id: randomUUID(), conversation_id: conversation.id, user_id: owner, seq: seq0 + 1, role: 'user', content: [...(Array.isArray(body.images) ? body.images.slice(0, 2).map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })) : []), { type: 'text', text }], digest: 'c'.repeat(64), call_id: null, meta: {}, created_at: now })
   t('ai_messages').push({ id: randomUUID(), conversation_id: conversation.id, user_id: owner, seq: seq0 + 2, role: 'assistant', content: [...toolUse, { type: 'text', text: p.reply }], digest: 'd'.repeat(64), call_id: callId,
-    meta: { message_id: `msg_${seq0}`, cost_usd: costUsd, run_id: runId, ...(p.citations ? { citations: p.citations } : {}) }, created_at: now })
+    meta: { message_id: `msg_${seq0}`, cost_usd: costUsd, run_id: runId, ...(p.citations ? { citations: p.citations } : {}), ...(p.web ? { web: p.web } : {}) }, created_at: now })
   const cards = []
   if (p.kind === 'proposal') {
     p.proposals.forEach((x, i) => {
@@ -152,12 +168,12 @@ function chatAnswer(body, store, opts = {}) {
   const p = plan(text, store, known ? known.mode : body.mode === 'coach' ? 'coach' : 'chat')
   if (p.kind === 'wall') return stream([{ event: 'error', reason: 'wall', message: 'This chat is full. Start a new chat: it keeps working at its best when it is short.', conversation_id: body.conversation_id ?? undefined }])
   if (p.kind === 'refuse') return stream([{ event: 'start', conversation_id: randomUUID(), is_new: true }, { event: 'text', t: 'Let me think about ' }, { event: 'retract' }, { event: 'error', reason: 'declined', message: 'The model declined to answer this one. Try asking it in other words.', cost_usd: 0.0013, run_id: randomUUID() }])
-  const costUsd = p.kind === 'plain' ? 0.0004 : 0.0021
+  const costUsd = p.kind === 'plain' ? 0.0004 : p.kind === 'web' ? 0.0243 : 0.0021
   const runId = randomUUID()
   const { conversation, cards } = keepChat(store, body, p, text, costUsd, runId)
   const events = [{ event: 'start', conversation_id: conversation.id, is_new: conversation.message_count === 2 }]
-  const toolName = p.kind === 'find' ? 'find_text' : p.kind === 'proposal' || p.kind === 'coach' || p.kind === 'transit' ? p.tool_name : 'tool'
-  const toolInput = p.kind === 'transit' ? { action: 'departures', from: 'Jernbanetorget' } : p.kind === 'find' ? { query: 'dentist', kind: 'any' } : p.kind === 'proposal' ? { title: p.proposals[0].args.title } : {}
+  const toolName = p.kind === 'find' ? 'find_text' : p.kind === 'proposal' || p.kind === 'coach' || p.kind === 'transit' || p.kind === 'web' ? p.tool_name : 'tool'
+  const toolInput = p.kind === 'transit' ? { action: 'departures', from: 'Jernbanetorget' } : p.kind === 'find' ? { query: 'dentist', kind: 'any' } : p.kind === 'web' ? { query: p.query } : p.kind === 'proposal' ? { title: p.proposals[0].args.title } : {}
   const foodWords = ['cottage cheese', 'strawberry jam']
   ;(p.steps ?? []).forEach((label, i) => {
     const name = /food's values/.test(label) ? 'find_food' : /change to a food line/.test(label) ? 'propose_update_food' : /day's food/.test(label) ? 'get_food_day' : /food line/.test(label) ? 'propose_log_food' : toolName
@@ -167,7 +183,7 @@ function chatAnswer(body, store, opts = {}) {
   const words = p.reply.split(/(?<= )/)
   for (const w of words) events.push({ event: 'text', t: w })
   for (const card of cards) events.push({ event: 'proposal', ...card })
-  events.push({ event: 'done', conversation_id: conversation.id, text: p.reply, citations: p.citations ?? [], proposals: cards, replaced: cards.flatMap(c => c.replaces), rounds: p.steps ? 2 : 1, cost_usd: costUsd, wall: false, run_id: runId, ending: 'complete', prompt_tokens: 3030, suggestion: p.suggestion ?? null, thinking: 'The question names a topic, so I looked it up with the search tool and read what it returned.' })
+  events.push({ event: 'done', conversation_id: conversation.id, text: p.reply, citations: p.citations ?? [], proposals: cards, replaced: cards.flatMap(c => c.replaces), rounds: p.steps ? 2 : 1, cost_usd: costUsd, wall: false, run_id: runId, ending: 'complete', prompt_tokens: 3030, suggestion: p.suggestion ?? null, web: p.web ?? null, thinking: 'The question names a topic, so I looked it up with the search tool and read what it returned.' })
   return stream(events)
 }
 
@@ -217,6 +233,7 @@ const CHAT_JOB_ABOUT = {
     ['propose_log_food', 'Only PROPOSES a write: nothing is saved until you tap Confirm. One food line.'],
     ['get_about_me', 'Reads (code prepares the answer). Your own saved notes about yourself.'],
     ['get_transit', 'Reads Entur\'s open data. Live departures from a stop, or a trip from A to B.'],
+    ['search_web', 'Searches the web through a separate call that sees only the checked search words; the sources are shown under the answer.'],
   ].map(([name, what]) => ({ name, what })),
   features: ['Our own loop: read tools run side by side, at most 8 requests per answer', 'Writes are proposals only'], sourceFiles: ['supabase/claude-src/chat-loop.ts', 'supabase/claude-src/chat-tools.ts'],
 }

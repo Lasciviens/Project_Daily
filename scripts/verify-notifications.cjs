@@ -54,11 +54,12 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
     ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
-    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
-    ['season_announced', '/media'], ['season_premiere', '/media'], ['cinema_date', '/media'], ['title_trailer', '/media'], ['streaming_arrival', '/media'], ['morning_summary', '/home'],
+    ['release_reminder', '/notifications'], ['follow_new_title', '/notifications'], ['follow_trailer', '/notifications'],
+    ['season_announced', '/notifications'], ['season_premiere', '/notifications'], ['cinema_date', '/notifications'], ['title_trailer', '/notifications'],
+    ['streaming_arrival', '/notifications'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
-check('noticeRoute reads only the kind, a day, the report\'s uuid, a title\'s TMDB id and type and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page',
-  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind' \| 'subject_tmdb' \| 'subject_media'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+check('noticeRoute reads only the kind, a day, the report\'s uuid and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page (21.12.2026: no TMDB id or type any more)',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
     K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
   [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
@@ -86,6 +87,11 @@ check('an unknown kind, a service outside the list, a link without an id, a wron
     A.noticeFromRow({ ...row, due_on: '10.12.2026' }), A.noticeFromRow({ ...row, link_kind: 'url' })], [null, null, null, null, null])
 check('a long name is cut, a TMDB id must be a whole number', [A.noticeFromRow({ ...row, subject: 'x'.repeat(500) })?.subject.length, A.noticeFromRow({ ...row, subject_tmdb: '1;drop' })?.subject_tmdb],
   [300, null])
+check('a thing\'s name and the extra are printable only (no control, bidi, format or private characters), spaces folded, cut (noticePlain; guardian, 21.12.2026)',
+  [A.noticeFromRow({ ...row, subject: 'Dune\u202E\u0007\n  Part\u2028Two\u200F\uE000' })?.subject, A.noticeFromRow({ ...row, subject_extra: 'Net\u202Eflix\r\n' })?.extra,
+    A.noticeFromRow({ ...row, subject: '\u202E\u0000 ' })?.subject, A.noticeFromRow({ ...row, subject_extra: 'x'.repeat(200) })?.extra.length,
+    A.noticeFromRow({ ...row, subject_extra: 'The app can’t follow this repeat yet' })?.extra],
+  ['Dune Part Two', 'Netflix', null, 80, 'The app can’t follow this repeat yet'])
 check('217: a poster is a TMDB path only (a URL, a scheme, a parent step or a query are left out); the media type is movie or tv',
   [A.noticeFromRow({ ...row, subject_poster: '/abc_D-1.jpg', subject_media: 'tv' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: 'https://evil.example/a.jpg' })?.subject_poster,
     A.noticeFromRow({ ...row, subject_poster: '//evil.example/a.jpg' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: '/../a.jpg' })?.subject_poster,
@@ -158,6 +164,33 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
   [/options=\{\[\n\s+\{ value: 'unread', label: <>Unread/.test(list), /\{ value: 'archive', label: 'Archive'/.test(list), /<FieldSelect label="Type"/.test(list),
     /readAll\.mutate\(group === 'all' \? undefined : kindsOfGroup\(group\)\)/.test(list), /\{mode === 'dropdown' && \(\n[\s\S]*?<Link to="\/notifications"[\s\S]*?\{settings\}/.test(list),
     /groupNoticesByDay\(lines,/.test(list), /<MoreNotices /.test(list), !/<select\b|ListboxOptions|ComboboxOptions/.test(list)], [true, true, true, true, true, true, true, true])
+{
+  // The center by type (owner, 21.12.2026: "I need you to categorize my notifications and create a notification center
+  // under settings"; chose "Center grouped + in Settings (Recommended)").
+  const sheet = read('src/features/notifications/components/NoticeGroupSettingsSheet.tsx')
+  const settingsTab = read('src/features/notifications/components/NotificationSettings.tsx')
+  check('by type: the page lists each type with notices in the tab under its heading, in the registry\'s order (both tabs); the drop-down reads one list, the page none of its own',
+    [/\{page \? \(\n\s+<NoticeTypes tab=\{tab\} only=\{group\} mode=\{mode\} onDone=\{onDone\} focus=\{focus\} \/>/.test(list),
+      // A film or TV push's landed notice (21.12.2026) also shows its own type, counted out or not (part 2's merge).
+      /const shown = NOTICE_GROUPS\.filter\(g => \(only === 'all' \|\| g\.group === only\) && \(\(counts\.data\?\.\[g\.group\] \?\? 0\) > 0 \|\| g\.group === landedIn\)\)/.test(list),
+      /const counts = useNoticeGroupCounts\(tab, true\)/.test(list), /useNoticeFeed\(\{ tab, group, pageSize: DROPDOWN_LIMIT, enabled: mode === 'dropdown' \}\)/.test(list),
+      /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
+    [true, true, true, true, true])
+  check('by type: each heading has its count, collapses (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
+    [/<span className="count-badge shrink-0">\{count\}/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
+      /<NoticeGroupSettingsSheet group=\{settingsOf\} onClose=\{\(\) => setSettingsOf\(null\)\} \/><\/Suspense>/.test(list), /<NoticeGroupChannels group=\{group\} \/>/.test(sheet),
+      /<NoticeGroupChannels group=\{g\.group\} \/>/.test(settingsTab), !/SegmentedControl/.test(settingsTab),
+      /COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/features/notifications/hooks/useCollapsedNoticeGroups.ts')),
+      /const COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/security/accountState.ts')) && /localStorage\.removeItem\(COLLAPSED_NOTICE_GROUPS_KEY\)/.test(read('src/security/accountState.ts'))],
+    [true, true, true, true, true, true, true, true])
+  check('by type: the open types\' first pages come together and show at once (no type pushes the next down); the missed doses stay one row inside Supplements; the drop-down names each row\'s type in its tooltip, never on the detail line',
+    [/const answered = useNoticeFeedsAnswered\(/.test(list), /void qc\.prefetchInfiniteQuery\(noticeFeedOptions\(f\)\)/.test(read('src/features/notifications/hooks/useNoticeTypes.ts')),
+      /function NoticeDays\([\s\S]*?const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), /<NoticeDays rows=\{rows\} tab=\{tab\} mode=\{mode\} onDone=\{onDone\}( focusId=\{focusId\})? \/>/.test(list),
+      /const type = mode === 'dropdown' && !inGroup \? KIND_TYPE\[n\.kind\] : null/.test(list), /title=\{type \?\? undefined\}/.test(list), /\{type && <span/.test(list)],
+    [true, true, true, true, true, true, false])
+  check('Settings → Notifications has the "Notification center" entry to the page (the bell\'s See all goes there too)',
+    [/center: <NotificationCenterEntry \/>/.test(settingsTab), /<Card as=\{Link\} to="\/notifications"/.test(settingsTab), /1: \['center', 'device', 'kinds'\]/.test(settingsTab)], [true, true, true])
+}
 const swipeSrc = read('src/shared/hooks/useSwipeAction.ts')
 check('every row: swipe to archive (touch, useSwipeAction — Reduce Motion respected there) and the same action as a button',
   [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className=\{cx\('shrink-0', inGroup && '\[@media\(pointer:coarse\)\]:hidden'\)\} onClick=\{toggle\}\n\s+label=\{doses \? `Archive all /.test(list) && /: unread \? 'Archive: move it to the archive/.test(list),
@@ -216,7 +249,7 @@ check('the morning push carries no ids, and its tag is the day\'s (morning:<day>
 check('the morning summary and the weekly digest: no date in the title (the day heading says it), Home and the center; no channel to choose',
   [K.noticeTitle(f('morning_summary', { due_on: '2026-12-03' }), today), K.noticeTitle(f('weekly_digest', { due_on: '2026-11-30' }), today),
     K.noticeRoute({ kind: 'morning_summary' }), K.NOTICE_KINDS.filter(k => k.fixed).map(k => k.kind),
-    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NotificationSettings.tsx'))],
+    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NoticeGroupChannels.tsx'))],
   ['Morning summary', 'Weekly digest', '/home', ['morning_summary', 'weekly_digest'], true])
 check('a summary\'s second line is its push\'s first line (the delivery record); none when it was not kept',
   [K.noticeDetail(f('morning_summary', { extra: '3 open tasks · Buy milk' })), K.noticeDetail(f('weekly_digest', {})), K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
@@ -252,7 +285,7 @@ check('a dose, a report, a rollback, a wish',
   ['Kreatin not taken yet', '08:00 · 5 g · dose of 26.11.2026', 'Weekly report is ready', 'Week 16.11.2026 – 22.11.2026', 'The weekly report could not be made',
     'A change for quick guess made more corrections, so the earlier setup is back', 'This winter starts today — 3 things on your list', 'This winter started on 20.11.2026', ''])
 const rel = K.noticePush([f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' })], 'now', today)
-check('one release reminder: its own push, as before (the title in the push\'s first line)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/media'])
+check('one release reminder: its own push, as before (the title in the push\'s first line); it lands in the center (21.12.2026)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/notifications'])
 check('the morning line counts a title that repeats once ("… (2)")',
   K.noticeMorningLine([f('sign_in_failed', { service: 'trakt' }), f('sign_in_failed', { service: 'trakt' }), f('wish_period_start', { subject: 'This winter', due_on: today, extra: '2 things on your list' })], today),
   ' · 🔔 Trakt needs you to sign in again (2), This winter starts today — 2 things on your list')
@@ -277,14 +310,18 @@ check('…without a name or an extra they still read as English; a passed start 
     K.noticeDetail(f('season_announced', { due_on: '2027-03-14' })), K.noticeDetail(f('season_announced'))],
   ['A show: New season announced', 'Heat is now on a streaming service', 'Severance Season 3 started 20.11.2026', 'Starts 14.03.2027', 'Start date not announced yet'])
 const titleKinds = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
-check('a title\'s news opens its popup by TMDB id (/media?tmdb=…&type=…); an id or type of the wrong shape falls back to /media',
-  [...titleKinds.map(kind => K.noticeRoute({ kind, subject_tmdb: 693134, subject_media: 'movie' })),
+// 21.12.2026 (owner: "those should show more info when clicked (takes me to notification center) and in notification
+// center it self"): every film or TV notice — 218's five, the follows' two, the release reminder — lands in the center on
+// its own row; the address carries no TMDB id or type, whatever the row says.
+const mediaKinds = [...titleKinds, 'follow_new_title', 'follow_trailer', 'release_reminder']
+check('a film or TV notice leads to the center (/notifications), never to an address built from its TMDB id or type',
+  [...mediaKinds.map(kind => K.noticeRoute({ kind, subject_tmdb: 693134, subject_media: 'movie' })),
     K.noticeRoute({ kind: 'season_premiere', subject_tmdb: 1399, subject_media: 'tv' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: '1;x', subject_media: 'movie' }),
-    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 1.5, subject_media: 'movie' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 12, subject_media: 'game' }),
-    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: -3, subject_media: 'tv' }), K.noticeRoute({ kind: 'release_reminder', subject_tmdb: 12, subject_media: 'movie' })],
-  [...titleKinds.map(() => '/media?tmdb=693134&type=movie'), '/media?tmdb=1399&type=tv', '/media', '/media', '/media', '/media', '/media'])
+    [...K.NOTICE_MEDIA_KINDS].sort().join(','), K.NOTICE_KINDS.filter(k => k.group === 'media').map(k => k.kind).sort().join(',')],
+  [...mediaKinds.map(() => '/notifications'), '/notifications', '/notifications', [...mediaKinds].sort().join(','), [...mediaKinds].sort().join(',')])
 const tp = K.noticePush([f('cinema_date', { subject: 'Dune: Part Three', due_on: '2026-12-18', subject_tmdb: 693134, subject_media: 'movie', id: REPORT })], 'now', today)
-check('one title notice: its own push, to the title\'s popup, carrying its id', [tp.title, tp.url], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/media?tmdb=693134&type=movie&notice=${REPORT}`])
+check('one title notice: its own push, to the center with its id (the center opens that row: useNoticeLanding → useNoticeFocus)',
+  [tp.title, tp.url, tp.tag], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/notifications?notice=${REPORT}`, `notice:${REPORT}`])
 const sp = K.noticePush([f('streaming_arrival', { subject: 'Dune: Part Two', extra: 'Netflix', subject_tmdb: 693134, subject_media: 'movie' })], 'now', today)
 const sp2 = K.noticePush([f('streaming_arrival', { subject: 'Heat', extra: 'Viaplay' }), f('sign_in_failed', { service: 'trakt' })], 'now', today)
 check('a push about a streaming service credits JustWatch (the in-app detail does not: NotificationList adds it there)',
@@ -304,9 +341,9 @@ check('the address a push opens is input: only a positive whole number and movie
 check('the five kinds: Films & TV in Settings and the type filter, each with its icon; a row of the new link kind shows',
   [titleKinds.every(k => K.NOTICE_KINDS.find(x => x.kind === k)?.group === 'media'), K.NOTICE_GROUPS.find(g => g.group === 'media').label,
     A.noticeFromRow({ ...row, kind: 'cinema_date', link_kind: 'media_title_event', due_on: '2026-12-18', subject_media: 'movie' })?.link_kind,
-    titleKinds.every(k => new RegExp(`'${k}'`).test(list.match(/const MEDIA_POPUP_KINDS[^\n]*\n[^\n]*/)?.[0] ?? ''))],
+    /const media = NOTICE_MEDIA_KINDS\.has\(n\.kind\)/.test(list) && /import \{ NOTICE_MEDIA_KINDS, withFocused \} from '\.\.\/noticeMedia'/.test(list)],
   [true, 'Films & TV', 'media_title_event', true])
-check('push-send hands a claimed title notice\'s TMDB id and type to noticeRoute, checked',
+check('push-send reads a claimed title notice\'s TMDB id and type checked (the push no longer puts them in its address)',
   [/subject_tmdb: typeof r\.subject_tmdb === 'number' && Number\.isInteger\(r\.subject_tmdb\) && r\.subject_tmdb > 0 \? r\.subject_tmdb : null/.test(pushSend),
     /subject_media: r\.subject_media === 'movie' \|\| r\.subject_media === 'tv' \? r\.subject_media : null/.test(pushSend)], [true, true])
 
@@ -467,6 +504,17 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   calls.length = 0
   await A.fetchUnreadCount(['supplement_due'])
   check('2. …a type\'s count stays that type\'s', calls.find(c => c[0] === 'in')?.[2], ['supplement_due'])
+  // The page's type headings (owner, 21.12.2026: "I need you to categorize my notifications"): one count per type.
+  calls.length = 0
+  fakeSupabase.from = () => chain({ count: 2, error: null })
+  const unreadByType = await A.fetchNoticeGroupCounts('unread')
+  const unreadCalls = calls.slice()
+  calls.length = 0
+  await A.fetchNoticeGroupCounts('archive')
+  check('the type headings: one count per type of the registry, each of exactly its kinds; Unread counts read_at empty, Archive read_at set',
+    [Object.keys(unreadByType), Object.values(unreadByType).every(n => n === 2), unreadCalls.filter(c => c[0] === 'in').map(c => c[2].join(',')),
+      unreadCalls.filter(c => c[0] === 'is' && c[1] === 'read_at' && c[2] === null).length, calls.filter(c => c[0] === 'not' && c[1] === 'read_at' && c[2] === 'is' && c[3] === null).length],
+    [K.NOTICE_GROUPS.map(g => g.group), true, K.NOTICE_GROUPS.map(g => K.kindsOfGroup(g.group).join(',')), K.NOTICE_GROUPS.length, K.NOTICE_GROUPS.length])
   const raw = (n, kind = 'follow_new_title') => ({ ...row, id: `1111111${n}-1111-1111-1111-111111111111`, kind, created_at: `2026-11-2${n}T08:00:00Z` })
   fakeSupabase.rpc = async () => ({ data: [raw(6), raw(5), raw(4, 'a_kind_from_a_newer_database')], error: null })
   const page = await A.fetchNoticePage({ limit: 3, tab: 'unread' })
@@ -488,11 +536,12 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   const hooks = read('src/features/notifications/hooks/useNotifications.ts')
   check('2. the feed\'s next page comes from its page; a changed count refreshes every list (the bell calls it; a refresh already running is kept)',
     [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\?\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
-      /if \(last\.current !== undefined && last\.current !== count\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)/.test(hooks),
+      /if \(last\.current !== undefined && last\.current !== count\) refreshLists\(qc\)/.test(hooks)
+        && /function refreshLists\(qc: QueryClient\) \{\n\s+for \(const queryKey of \[qk\.notifications\.feeds\(\), qk\.notifications\.groupCounts\(\)\]\) void qc\.invalidateQueries\(\{ queryKey \}, \{ cancelRefetch: false \}\)/.test(hooks),
       /useFeedFollowsUnread\(answer\)/.test(read('src/features/notifications/components/NotificationBell.tsx')), /feedRows\(feed\.data\?\.pages\)/.test(list)],
     [true, true, true, true, true])
   check('2. …and the lists refresh when the app comes back to the front (TanStack\'s focusManager; review, 14.12.2026)',
-    /useEffect\(\(\) => focusManager\.subscribe\(focused => \{\n\s+if \(focused\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)\n\s+\}\), \[qc\]\)/.test(hooks), true)
+    /useEffect\(\(\) => focusManager\.subscribe\(focused => \{\n\s+if \(focused\) refreshLists\(qc\)\n\s+\}\), \[qc\]\)/.test(hooks), true)
 
   // The missed doses collapse into one row (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse.").
   const CO = require('../src/features/notifications/noticeCollapse.ts')
@@ -509,17 +558,17 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
       CO.dosesDetail([dose('d3', 'x'), dose('d2', 'x')]), CO.dosesDetail([{ subject: null, extra: '08:00 · 5 g' }])],
     ['10 doses not taken yet', 'Kreatin 08:00 · Omega-3 07:00 +1', 'Kreatin 08:00', 'A supplement 08:00'])
   check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (a count: the list\'s own More loads them)',
-    [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
+    [/const doseCount = useUnreadOfKind\(DOSE_KIND, tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
-      /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
+      /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \|\| media \? open : undefined\}/.test(list),
       /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} inGroup=\{!readOnly\} \/>\)\}/.test(list),
       /\{doses\.total > doses\.rows\.length && \(/.test(list) && /<span className="px-1\.5 text-meta text-fg-muted">\+\{doses\.total - doses\.rows\.length\} more<\/span>/.test(list) && !/doses\.onMore/.test(list),
       /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],
     [true, true, 2, true, true, true, true, true, 'supplement_due'])
   check('collapse: its Archive and swipe archive every unread dose, loaded or not, through Read all of the kind ("N archived · Undo", Undo brings back exactly those ids); the armed swipe says "Archive all"',
     [/if \(doses\) archiveAll\.mutate\(\[DOSE_KIND\], \{ onError: \(\) => swipe\.reset\(\) \}\)/.test(list), /const archiveAll = useMarkAllNoticesRead\(\)/.test(list),
-      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(ids\)\)/.test(hooks),
-      /mutationFn: \(ids: string\[\]\) => setNoticesRead\(ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
+      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(\{ ids, moves \}\)\)/.test(hooks),
+      /mutationFn: \(v: \{ ids: string\[\]; moves: GroupMoves \}\) => setNoticesRead\(v\.ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
       /label=\{doses \? `Archive all \$\{doses\.total\}: /.test(list), /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(hooks)],
     [true, true, true, true, true, true, true, true])
   calls.length = 0

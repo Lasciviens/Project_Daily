@@ -25,6 +25,7 @@ import { LEARN_EVAL_JOB } from './job-learn-eval.ts'
 import { TEST_BENCH_JOB } from './job-test-bench.ts'
 import { DIAGNOSE_JOB } from './job-diagnose.ts'
 import { CHAT_JOB } from './chat-rules.ts'
+import { WEB_LOOKUP_JOB } from './job-web-lookup.ts'
 
 export const JOB_LIST: readonly JobDefinition[] = [
   ITEM_FILL_JOB, RECIPE_FROM_TEXT_JOB, RECIPE_FROM_LINK_JOB, RECIPE_MACROS_JOB, QUICK_GUESS_JOB, QUICK_GUESS_OPTIONS_JOB,
@@ -33,6 +34,8 @@ export const JOB_LIST: readonly JobDefinition[] = [
   // Shop → a thing from photos (owner, 25.11.2026).
   PRODUCT_PHOTO_JOB,
   QUICK_LIST_PARSE_JOB, COACH_ASSESSMENT_JOB, KOBO_ASK_JOB, PHONE_ASK_JOB, WEEKLY_REPORT_JOB, DAY_STORY_JOB, SUGGEST_WEEKLY_JOB, LEARN_EVAL_JOB, TEST_BENCH_JOB, DIAGNOSE_JOB, CHAT_JOB,
+  // Ask AI's web search (owner, 21.12.2026): internal, only the chat's search_web starts it.
+  WEB_LOOKUP_JOB,
 ]
 
 // A Map, not a plain object: a name like "constructor" or "__proto__" finds nothing in it.

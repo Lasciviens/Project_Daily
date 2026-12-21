@@ -162,6 +162,21 @@ export async function countRecentCalls(userDb: Db, userId: string, job: string, 
   }
 }
 
+/**
+ * How many rows of `job` the account has since `sinceIso`, any outcome but `budget` (a call a wall stopped did nothing),
+ * the pending ones included: a job's own day cap (run.ts, after the call's reservation). Null when it can't be read: the
+ * caller then sends nothing.
+ */
+export async function countJobCallsSince(userDb: Db, userId: string, job: string, sinceIso: string): Promise<number | null> {
+  try {
+    const { count, error } = await userDb.from('ai_calls').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).eq('job', job).neq('outcome', 'budget').gte('created_at', sinceIso)
+    return error || typeof count !== 'number' ? null : count
+  } catch {
+    return null
+  }
+}
+
 /** What `ai_reserve` decided. `reserved`: a row with outcome 'pending' now holds the worst case against the budget. */
 export type Reservation =
   | { kind: 'reserved'; id: string }

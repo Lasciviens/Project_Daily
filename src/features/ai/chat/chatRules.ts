@@ -38,6 +38,7 @@ export const TOOL_LABELS: Record<string, { label: string; what: string }> = {
   find_food: { label: 'Find a food', what: "Looks up a food's values per 100 g: your own foods first, then Kassalapp and Open Food Facts. The app works out the portion itself." },
   propose_update_food: { label: 'Fix a food line', what: "Proposes a change to one of today's food lines (its title or its values). Nothing is saved until you tap Confirm; Undo puts it back." },
   propose_update_task: { label: 'Rename a task', what: 'Proposes a new title for one task. Nothing is saved until you tap Confirm; Undo puts it back.' },
+  search_web: { label: 'Web search', what: 'Searches the web when you ask, sending only your words and plain search words. Then that chat proposes nothing.' },
 }
 export const toolLabel = (name: string): string => TOOL_LABELS[name]?.label ?? name
 
@@ -106,6 +107,11 @@ export function joinSpoken(typed: string, spoken: string): string {
 
 export interface ChatCitation { kind: 'task' | 'diary'; id: string; title: string; day: string | null }
 
+/** A web source the answer shows: an https address the search returned, its title and the host the person reads. */
+export interface WebSource { url: string; title: string; host: string }
+/** What an answer's web searches brought (search_web): how many searches ran, what the search engine got, the sources. */
+export interface ChatWeb { searches: number; queries: string[]; sources: WebSource[] }
+
 export type CardState = 'pending' | 'confirmed' | 'cancelled' | 'failed' | 'expired' | 'busy' | 'undone' | 'replaced'
 
 /** The kinds of proposal: two that add a row, two that change one (the function's `PROPOSAL_TOOLS`). */
@@ -161,6 +167,8 @@ export interface ChatTurn {
   photoUrls: string[]
   /** The kind of idea this answer noted for the Suggestions list (`widget`, `chart`…), or null. Only the kind: the idea's own text is shown in the list, never here. */
   suggestion: string | null
+  /** The answer's web searches and their sources, or null when it did not search. */
+  web: ChatWeb | null
 }
 
 /** The only events the function sends. */
@@ -172,7 +180,7 @@ export type ChatEvent =
   | { event: 'detail'; name: string; input: Record<string, string | number>; ok: boolean }
   /** `replaces`: older cards of this chat it took the place of (they now say "Replaced"). */
   | { event: 'proposal'; card: ChatCard; replaces: string[] }
-  | { event: 'done'; conversationId: string; text: string; citations: ChatCitation[]; cards: ChatCard[]; replaced: string[]; costUsd: number; wall: boolean; cutOff: boolean; promptTokens: number; runId: string | null; thinking: string; suggestion: string | null }
+  | { event: 'done'; conversationId: string; text: string; citations: ChatCitation[]; cards: ChatCard[]; replaced: string[]; costUsd: number; wall: boolean; cutOff: boolean; promptTokens: number; runId: string | null; thinking: string; suggestion: string | null; web: ChatWeb | null }
   | { event: 'error'; reason: string; message: string; conversationId: string | null; costUsd: number; runId: string | null }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -198,6 +206,52 @@ export function readCitations(v: unknown): ChatCitation[] {
     out.push({ kind: c.kind, id: c.id, title: str(c.title, 100) || (c.kind === 'diary' ? 'Diary' : 'Task'), day })
   }
   return out
+}
+
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is taken out
+const HIDDEN_MARKS = /[\u0000-\u001f\u007f\p{Cf}\p{Co}\p{Cs}]/gu
+
+/**
+ * A source address the app may open: https only, no user, password or port, no white space or hidden mark, a real host
+ * name (not an IP address). The host shown is the browser's own parse of it (a non-ASCII name in its xn-- form, so a
+ * look-alike shows as what it is), never a stored one.
+ */
+export function webLink(v: unknown): { url: string; host: string } | null {
+  if (typeof v !== 'string' || v.length > 2048 || !/^https:\/\/[^\s\p{C}]+$/u.test(v)) return null
+  let u: URL
+  try { u = new URL(v) } catch { return null }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return null
+  const host = u.hostname.toLowerCase()
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || !/[a-z]/.test(host.split('.').pop() ?? '')) return null
+  return { url: v, host: host.replace(/^www\./, '') }
+}
+
+/**
+ * The host as a source chip shows it: whole, or cut from the LEFT so its real end (at least the last two labels) always
+ * shows — a long host can't hide the real site behind a familiar start ("kino.example.com.evil.example" ends in
+ * "evil.example"). At most `max` characters after the "…"; a last-two-labels part longer than that shows its own end.
+ */
+export function shownHost(host: string, max = 32): string {
+  if (host.length <= max) return host
+  const labels = host.split('.')
+  let tail = labels.slice(-2).join('.')
+  for (let i = labels.length - 3; i >= 0 && `${labels[i]}.${tail}`.length <= max; i--) tail = `${labels[i]}.${tail}`
+  return `…${tail.length > max ? tail.slice(-max) : tail}`
+}
+
+/** An answer's web searches from the stream or a stored answer (input: every source checked again), or null. */
+export function readWeb(v: unknown): ChatWeb | null {
+  if (!isObject(v)) return null
+  const line = (x: unknown, max: number) => (typeof x === 'string' ? x.replace(HIDDEN_MARKS, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '')
+  const searches = typeof v.searches === 'number' && Number.isFinite(v.searches) && v.searches > 0 ? Math.min(Math.floor(v.searches), 20) : 0
+  const sources: WebSource[] = []
+  for (const x of Array.isArray(v.sources) ? v.sources.slice(0, 8) : []) {
+    const link = isObject(x) ? webLink(x.url) : null
+    if (!link || sources.some(s => s.url === link.url)) continue
+    sources.push({ ...link, title: line((x as Record<string, unknown>).title, 120) || link.host })
+  }
+  const queries = (Array.isArray(v.queries) ? v.queries : []).map(q => line(q, 200)).filter(Boolean).slice(0, 8)
+  return searches > 0 || sources.length ? { searches, queries, sources } : null
 }
 
 /** One event of the stream as the app's own type, or null for anything this app does not know (it is ignored). */
@@ -232,6 +286,7 @@ export function readChatEvent(name: string, data: unknown): ChatEvent | null {
         promptTokens: typeof data.prompt_tokens === 'number' && Number.isFinite(data.prompt_tokens) && data.prompt_tokens >= 0 ? data.prompt_tokens : 0,
         runId: typeof data.run_id === 'string' && UUID.test(data.run_id) ? data.run_id : null, thinking: str(data.thinking, 8000),
         suggestion: isObject(data.suggestion) && typeof data.suggestion.kind === 'string' && /^[a-z_]{3,20}$/.test(data.suggestion.kind) ? data.suggestion.kind : null,
+        web: readWeb(data.web),
       }
     }
     case 'error':
@@ -265,7 +320,7 @@ export function parseSse(buffer: string): { events: { name: string; data: unknow
 }
 
 export const newTurn = (key: string, role: ChatTurn['role'], text = ''): ChatTurn =>
-  ({ key, role, text, steps: [], citations: [], cards: [], costUsd: null, runId: null, thinking: '', errorReason: null, streaming: role === 'assistant', error: null, cutOff: false, photos: 0, photoUrls: [], suggestion: null })
+  ({ key, role, text, steps: [], citations: [], cards: [], costUsd: null, runId: null, thinking: '', errorReason: null, streaming: role === 'assistant', error: null, cutOff: false, photos: 0, photoUrls: [], suggestion: null, web: null })
 
 /**
  * The answer's turn after one more event. Text from a later request of the same answer (after a lookup) starts a new
@@ -295,7 +350,7 @@ export function applyChatEvent(turn: ChatTurn, event: ChatEvent): ChatTurn {
     }
     case 'done':
       return {
-        ...turn, text: event.text || turn.text, citations: event.citations, costUsd: event.costUsd, runId: event.runId, thinking: event.thinking, suggestion: event.suggestion,
+        ...turn, text: event.text || turn.text, citations: event.citations, costUsd: event.costUsd, runId: event.runId, thinking: event.thinking, suggestion: event.suggestion, web: event.web,
         // The cards already shown keep what has been read for them; a card the stream did not announce is added.
         cards: replacedIn([...turn.cards, ...event.cards.filter(c => !turn.cards.some(x => x.id === c.id))], event.replaced),
         streaming: false, cutOff: event.cutOff, error: null, errorReason: null,
@@ -305,6 +360,15 @@ export function applyChatEvent(turn: ChatTurn, event: ChatEvent): ChatTurn {
     default:
       return turn
   }
+}
+
+/**
+ * The lookups a finished answer shows: the web search's own step is left out once the answer has its "Searched the web"
+ * line (that line says the same, with what the search engine really got). While the answer is coming, or when the search
+ * failed (no line), the step stays.
+ */
+export function shownSteps(turn: Pick<ChatTurn, 'steps' | 'web' | 'streaming'>): ChatStep[] {
+  return turn.web && !turn.streaming ? turn.steps.filter(st => st.name !== 'search_web') : turn.steps
 }
 
 /** The cards with the named ones marked replaced (only a card still waiting: a decided one never changes). */
@@ -426,6 +490,7 @@ const STEP_WORDS: Record<string, string> = {
   find_text: 'Searching your tasks and diary', ask_database: 'Asking the database', propose_add_task: 'Preparing a task for you to confirm', propose_log_food: 'Preparing a food line for you to confirm',
   find_food: "Looking up the food's values", propose_update_food: 'Preparing a change to a food line for you to confirm', propose_update_task: 'Preparing a new task title for you to confirm',
   get_training_week: "Looking at the week's training", get_health_trends: "Looking at the week's health figures", get_pt_verdicts: "Reading the coach's saved verdicts", note_shortcut: 'Noting a suggestion', get_transit: 'Looking up bus and train times',
+  search_web: 'Searching the web',
 }
 
 function cardState(status: string, expiresAt: string, now: number): CardState {
@@ -471,6 +536,7 @@ export function turnsFromStored(messages: readonly StoredMessageRow[], proposals
     if (typeof meta.run_id === 'string' && UUID.test(meta.run_id)) answer.runId = meta.run_id
     if (typeof meta.cost_usd === 'number' && Number.isFinite(meta.cost_usd)) answer.costUsd = (answer.costUsd ?? 0) + meta.cost_usd
     if (Array.isArray(meta.citations)) answer.citations = readCitations(meta.citations)
+    if (isObject(meta.web)) answer.web = readWeb(meta.web)
     if (isObject(meta.suggestion) && typeof meta.suggestion.kind === 'string' && /^[a-z_]{3,20}$/.test(meta.suggestion.kind)) answer.suggestion = meta.suggestion.kind
     if (meta.ending === 'cut_off') answer.cutOff = true
   }

@@ -427,7 +427,8 @@ export interface NoticeFacts {
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
    *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes). */
   extra?: string | null
-  /** A film's or show's TMDB id (218's title kinds: their address opens its popup; checked again there). */
+  /** A film's or show's TMDB id (the film and TV kinds: the center's panel reads the title by it, checked again there;
+   *  never part of an address since 21.12.2026). */
   subject_tmdb?: number | null
   /** Whether that id is a film or a show. */
   subject_media?: 'movie' | 'tv' | null
@@ -443,8 +444,10 @@ const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${da
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
-/** The five kinds about a library or bookmarked title (218, media_title_events). */
-const TITLE_KINDS: readonly NoticeKind[] = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+/** The kinds about one film or show (218's five, the follows' two, the release reminder): their notice opens on its own
+ *  row in the center, with the title's details (21.12.2026: NoticeMediaPanel), and their push lands there. */
+export const NOTICE_MEDIA_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['season_announced', 'season_premiere', 'title_trailer',
+  'cinema_date', 'streaming_arrival', 'follow_new_title', 'follow_trailer', 'release_reminder'])
 /** A repeating iPhone event's extra when the app can't follow its repeat (221's icloud_import_notice_extra, word for
  *  word): only Decline is offered. */
 export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet'
@@ -593,18 +596,12 @@ export function noticeDetail(n: NoticeFacts): string {
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD: a dose's, a day story's), the
  *  weekly report's uuid and a repeating iPhone event's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind' | 'subject_tmdb' | 'subject_media'>): string {
-  // A title's news opens the title's popup on Media (/media?tmdb=<id>&type=<movie|tv>): a positive whole number and
-  // one of two words, checked again here; else the Media page.
-  if (TITLE_KINDS.includes(n.kind)) {
-    const id = n.subject_tmdb
-    const ok = typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2_147_483_647 && (n.subject_media === 'movie' || n.subject_media === 'tv')
-    return ok ? `/media?tmdb=${id}&type=${n.subject_media}` : '/media'
-  }
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind'>): string {
+  // A film or TV notice lands in the center on its own row, open (owner, 21.12.2026: "those should show more info when
+  // clicked (takes me to notification center)"): its push adds notice=<id> (withNoticeId), the center opens that row.
+  if (NOTICE_MEDIA_KINDS.has(n.kind)) return '/notifications'
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
-    case 'follow_new_title': case 'follow_trailer': return '/media?view=lists'
-    case 'release_reminder': return '/media'
     case 'supplement_due': return n.due_on && NOTICE_DAY.test(n.due_on) ? `/recipes?dose=due&day=${n.due_on}` : '/recipes'
     case 'weekly_report_ready': return n.link_id && NOTICE_UUID.test(n.link_id) ? `/home?report=${n.link_id.toLowerCase()}` : '/home'
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
@@ -722,7 +719,7 @@ async function claimNotices(userId: string, channel: NoticePush, stamp: string):
     due_on: typeof r.due_on === 'string' ? r.due_on : null, subject: noticePushSubject(typeof r.subject === 'string' ? r.subject : null),
     link_id: typeof r.link_id === 'string' ? r.link_id : null, link_kind: typeof r.link_kind === 'string' ? r.link_kind : null,
     extra: noticePushSubject(typeof r.extra === 'string' ? r.extra : null),
-    // 218: a title's news opens its popup (noticeRoute checks both again).
+    // 218: a title's TMDB id and type (checked; its push lands in the center since 21.12.2026, noticeRoute).
     subject_tmdb: typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null,
     subject_media: r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null,
   }))

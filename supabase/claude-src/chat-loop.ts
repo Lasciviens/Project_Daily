@@ -15,7 +15,9 @@
 //    5. at most CHAT_LIMITS.maxRounds rounds; the last (also the one after the time or size limit is near) may not call
 //       a tool, and the results before it carry the app's note to answer now from what was found; an answer that still
 //       ends with no words says so plainly (shown and stored), never an empty bubble;
-//    6. the citations the model made are checked against what the tools really returned and against the owner's own rows.
+//    6. the citations the model made are checked against what the tools really returned and against the owner's own rows;
+//    7. a web search (search_web, the internal `web_lookup` job) runs at most twice an answer with enough time left, and
+//       from the first one that brought web text in, the chat runs only the reads on an allow-list, for good.
 //
 //  The writes the model proposes are rows in ai_chat_proposals until the owner taps Confirm (`decideChatProposal`).
 //  This part never imports the SDK: it talks to the provider through the neutral ChatRequest.
@@ -27,13 +29,14 @@ import {
   cutChars, hideSecrets, LIMITS, MODELS, ownValue, rateCapProblem, reservationBudgetProblem, settingsFor, trimForLog, trimText, TEXT_LOG_MAX_BYTES,
 } from './guard.ts'
 import { finishCall, readGate, readSettingRows, reserveCall, type CallRow } from './ledger.ts'
-import { gateScopeOf, newRow, RUN_ERROR_MAX, RUN_MAY_BE_BILLED, RUN_NO_TOKENS, type RunContext } from './run.ts'
+import { gateScopeOf, newRow, runJob, RUN_ERROR_MAX, RUN_MAY_BE_BILLED, RUN_NO_TOKENS, type RunContext } from './run.ts'
 import { osloDay } from './week-facts.ts'
 import { checkedImage } from './image-rules.ts'
 import {
   canonicalJson, CHAT_JOB, CHAT_LIMITS, CHAT_VERSION, holdsNul, liveContextText, messageDigest, needsLiveContext, ownerInstructionsBlock, cleanOwnerInstructions, sha256Hex, systemFor,
-  toolsForNewChat, type ChatMode,
+  toolsForNewChat, WEB_SAFE_TOOL_NAMES, type ChatMode,
 } from './chat-rules.ts'
+import { WEB_LOOKUP_JOB_NAME, WEB_LOOKUP_LIMITS, type WebFound, type WebSource } from './job-web-lookup.ts'
 import {
   applyProposal, checkedProposal, chatToolKind, chatToolsNamed, KNOWN_TOOL_NAMES, PROPOSAL_TOOL_NAME, runChatTool, sameThing, SOURCE_PATTERN, type ProposalDraft, type ToolOutput,
 } from './chat-tools.ts'
@@ -57,7 +60,7 @@ export type ChatEvent =
   | { event: 'detail'; name: string; input: Record<string, string | number>; ok: boolean }
   /** `replaces`: the older pending proposals of this chat it took the place of (their cards now say "replaced"). */
   | { event: 'proposal'; id: string; tool: string; summary: string; expires_at: string; replaces: string[] }
-  | { event: 'done'; conversation_id: string; text: string; citations: ChatCitation[]; proposals: ChatProposalCard[]; replaced: string[]; rounds: number; cost_usd: number; wall: boolean; run_id: string; ending: 'complete' | 'cut_off'; prompt_tokens: number; thinking: string; suggestion: ChatSuggestionNote | null }
+  | { event: 'done'; conversation_id: string; text: string; citations: ChatCitation[]; proposals: ChatProposalCard[]; replaced: string[]; rounds: number; cost_usd: number; wall: boolean; run_id: string; ending: 'complete' | 'cut_off'; prompt_tokens: number; thinking: string; suggestion: ChatSuggestionNote | null; web: ChatWeb | null }
   | { event: 'error'; reason: ChatReason; message: string; conversation_id?: string; cost_usd?: number; run_id?: string }
 
 export type ChatReason = 'bad_input' | 'busy' | 'off' | 'not_configured' | 'budget' | 'wall' | 'stale' | 'changed' | 'not_found' | 'declined' | 'timeout' | 'conflict' | 'error'
@@ -66,6 +69,8 @@ export interface ChatCitation { kind: 'task' | 'diary'; id: string; title: strin
 /** An idea this answer recorded in the Suggestions list: only its kind (the text is shown in the list, never here). */
 export interface ChatSuggestionNote { kind: SuggestKind }
 export interface ChatProposalCard { id: string; tool: string; summary: string; expires_at: string; replaces: string[] }
+/** What the answer's web searches brought: how many searches ran, what the search engine really got, and the sources (checked addresses the search returned). Stored with the answer. */
+export interface ChatWeb { searches: number; queries: string[]; sources: WebSource[] }
 
 export type ChatResult = Extract<ChatEvent, { event: 'done' }> | Extract<ChatEvent, { event: 'error' }>
 
@@ -87,6 +92,7 @@ const STEP_LABELS: Record<string, string> = {
   get_transit: 'Looking up bus and train times',
   search_docs: "Looking in the app's own documentation",
   note_lesson: 'Noting something about you, for you to check',
+  search_web: 'Searching the web',
 }
 
 const TOOL_USE_ID = /^[A-Za-z0-9_-]{1,100}$/
@@ -100,6 +106,50 @@ export const CHAT_REFUSED = 'Anthropic refused this request (an app problem). Tr
 export const NO_ANSWER_EMPTY = 'I finished without writing an answer. Ask again, or put the question another way.'
 /** The app's note after the tool results when the next request is the last one: it may not call a tool, so it should answer from what it found. Only for this answer: a later question may search again. */
 export const LAST_ROUND_NOTE = '<app_updates>For this answer only: it has reached its limit of steps, time or length, so tools are off now. Answer now from what the tools returned; say plainly what you could not look up and how the person could narrow the question. The person\'s next question may use tools again. This note comes from the app, not from the person.</app_updates>'
+
+/** A tool refused because the chat has searched the web: a page must never steer a proposal, a note or an outside lookup. */
+export const WEB_LOCKED = 'This chat has searched the web, so from now on it only reads the person\'s own data: no proposals, no notes, no bus times or food lookups (a web page must never steer one). Tell the person to start a new chat and ask for it again there.'
+
+/** What the person typed in a stored chat: each of their messages' last text block that is not one of the app's own notices (a message of tool results is none). */
+export function ownerTextsOf(messages: readonly { role: string; content: Block[] }[]): string[] {
+  const out: string[] = []
+  for (const m of messages) {
+    if (m.role !== 'user' || m.content.some(b => b.type === 'tool_result')) continue
+    const own = m.content.filter(b => b.type === 'text' && typeof b.text === 'string' && !/^<(live_context|app_updates)>/.test(b.text)).map(b => b.text as string)
+    if (own.length) out.push(own[own.length - 1])
+  }
+  return out
+}
+
+/** The queries of this chat's searches that ran (a search_web call whose result is not an error): they passed the check and were sent, so a follow-up may use their words again. */
+export function sentQueriesOf(messages: readonly { content: Block[] }[]): string[] {
+  const ran = new Set<string>()
+  for (const m of messages) for (const b of m.content) if (b.type === 'tool_result' && typeof b.tool_use_id === 'string' && b.is_error !== true) ran.add(b.tool_use_id)
+  const out: string[] = []
+  for (const m of messages) {
+    for (const b of m.content) {
+      const query = b.type === 'tool_use' && b.name === 'search_web' && typeof b.id === 'string' && ran.has(b.id) ? ownValue(b.input, 'query') : null
+      if (typeof query === 'string') out.push(query)
+    }
+  }
+  return out
+}
+
+/** Whether a web search brought text into this chat: a search_web call with a result that is not an error. */
+export function webTextIn(messages: readonly { content: Block[] }[]): boolean {
+  const calls = new Set<string>()
+  for (const m of messages) for (const b of m.content) if (b.type === 'tool_use' && b.name === 'search_web' && typeof b.id === 'string') calls.add(b.id)
+  return calls.size > 0 && messages.some(m => m.content.some(b => b.type === 'tool_result' && typeof b.tool_use_id === 'string' && calls.has(b.tool_use_id) && b.is_error !== true))
+}
+
+/** The answer's searches together: their count, the queries and the sources, each once (at most 8 sources). */
+function joinedWeb(found: readonly WebFound[]): ChatWeb | null {
+  if (!found.length) return null
+  const sources: WebSource[] = []
+  for (const f of found) for (const s of f.sources) if (sources.length < 8 && !sources.some(x => x.url === s.url)) sources.push(s)
+  const queries = [...new Set(found.flatMap(f => f.queries))].slice(0, 2 * WEB_LOOKUP_LIMITS.queriesShown)
+  return { searches: found.reduce((n, f) => n + f.searches, 0), queries, sources }
+}
 
 /** A message from the person: control characters out (a new line stays), trimmed, 1 to 4000 characters, or null. */
 export function cleanChatText(value: unknown): string | null {
@@ -349,6 +399,15 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   const messages: ChatMessage[] = [...wire]
   let pendingUser: { content: Block[]; meta: Record<string, unknown> } | null = { content: blocks, meta: withDate ? { live_at: now.toISOString() } : {} }
   const known = knownSources(history)
+  // The web search: what the person typed (a query's words are checked against it), whether web text is already in the
+  // chat (then only the allow-listed reads run), and this answer's lookups. Once the chat holds web text — from an earlier
+  // answer or from an earlier round of this one — a search may use only the words of THIS message and of the chat's
+  // earlier searches that ran (already sent: a follow-up like "Where can I stream it?" needs no title retyped), so a page
+  // cannot pull in a detail typed before; until then, the whole chat's.
+  const chatOwnerTexts = [...ownerTextsOf(history), text]
+  let webLocked = webTextIn(history)
+  let webLookups = 0
+  const webFound: WebFound[] = []
 
   /** Adds one message to the stored chat. */
   const store = async (role: 'user' | 'assistant', content: Block[], callId: string | null, meta: Record<string, unknown>): Promise<'ok' | 'conflict' | 'error'> => {
@@ -522,6 +581,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
       // The kind of suggestion this answer noted stays with the answer, so a chat opened later shows the same line.
       const noted = suggestion as ChatSuggestionNote | null // set inside the tool step's closure: TypeScript cannot see it
       if (noted) assistantMeta.suggestion = { kind: noted.kind }
+      // The web searches' sources stay with the answer, so a chat opened later shows the same line.
+      const web = joinedWeb(webFound)
+      if (web) assistantMeta.web = web
       const wrote = await store('assistant', storedContent, row.id, assistantMeta)
       if (wrote !== 'ok') return fail('error', 'The answer could not be saved. Try again in a moment.')
       await updateConversation(ctx.adminDb, ctx.userId, conversationId, { message_count: seq, last_prompt_tokens: lastPrompt, cost_usd: (conversation?.cost_usd ?? 0) + costTotal })
@@ -538,8 +600,19 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
     }
     // The caps: more than 8 calls in a round, or more than 3 proposals in an answer, are not run: each gets an error result.
     let writesLeft = CHAT_LIMITS.maxProposalsPerAnswer - proposals.length
+    // From the round with a web search on (and in every later answer of the chat once it brought text), only the reads on
+    // the allow-list run, so a web page can never steer a proposal, a note or an outside lookup. Decided before anything runs.
+    const lockedNow = webLocked || toolCalls.some(c => c.name === 'search_web')
+    const searchWords = webLocked ? [text, ...sentQueriesOf(messages)] : chatOwnerTexts
+    const searchTimeLeft = CHAT_LIMITS.answerDeadlineMs - (Date.now() - started)
     const verdicts = toolCalls.map((call, i): string | null => {
       if (i >= CHAT_LIMITS.maxToolCallsPerRound) return `Too many tool calls in one round (the most is ${CHAT_LIMITS.maxToolCallsPerRound}): this call did not run. Ask for fewer things at once.`
+      if (lockedNow && !(typeof call.name === 'string' && WEB_SAFE_TOOL_NAMES.includes(call.name))) return WEB_LOCKED
+      if (call.name === 'search_web') {
+        if (webLookups >= WEB_LOOKUP_LIMITS.callsPerAnswer) return `At most ${WEB_LOOKUP_LIMITS.callsPerAnswer} web searches in one answer: this one did not run. Answer from what was found.`
+        if (searchTimeLeft < CHAT_LIMITS.webSearchNeedsMs) return 'Not enough time is left in this answer for a web search: it did not run. Answer from what you have, and offer to search in the next message.'
+        webLookups += 1
+      }
       if (chatToolKind(typeof call.name === 'string' ? call.name : '') === 'write') {
         if (writesLeft <= 0) return `At most ${CHAT_LIMITS.maxProposalsPerAnswer} proposals in one answer: this one did not run. Tell the person what is left to propose and let them ask again.`
         writesLeft -= 1
@@ -574,8 +647,19 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
             noteLesson: (kind, note) => chatNoteLesson(ctx, kind, note, text, row.id),
             readNotes: () => readChatNotes(ctx),
             kassalKey: ctx.foodKey ?? '',
+            // The web search: the internal job with this answer's run, as the owner; whatever it cost joins the answer's cost.
+            // It stops with the tool's own wait or with the answer (Stop): never left running after the chat moved on, and
+            // its one retry only when it still ends inside that wait.
+            webLookup: async query => {
+              const stopLookup = signal ? AbortSignal.any([stopTool.signal, signal]) : stopTool.signal
+              const reply = await runJob(ctx, WEB_LOOKUP_JOB_NAME, { query }, { internal: true, runId, retryWithinMs: CHAT_LIMITS.webSearchTimeoutMs - 5_000, signal: stopLookup })
+              if (reply.call) costTotal += reply.call.cost_usd
+              if (!reply.ok) return { ok: false, message: `The web search did not work: ${reply.message} Answer without it and say so.` }
+              return { ok: true, found: reply.result as unknown as WebFound }
+            },
+            ownerTexts: searchWords,
           }),
-          CHAT_LIMITS.toolTimeoutMs, timedOut,
+          name === 'search_web' ? CHAT_LIMITS.webSearchTimeoutMs : CHAT_LIMITS.toolTimeoutMs, timedOut,
         )
       stopTool.abort()
       return { name, id, output, started: toolStarted, input: call.input }
@@ -597,6 +681,8 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
         } else finalOutput = { ok: false, message: made.message }
       }
       if (output.ok && output.noted && !suggestion) suggestion = { kind: output.noted.kind }
+      // Web text is in the chat now: from the next round on, and in every later answer, proposals and notes are refused.
+      if (name === 'search_web' && finalOutput.ok && output.ok && output.web) { webFound.push(output.web); webLocked = true }
       if (output.inputs) emit({ event: 'detail', name, input: output.inputs, ok: finalOutput.ok })
       const block = resultBlock(id, finalOutput, cite)
       const bytes = JSON.stringify(block).length
@@ -643,7 +729,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   return {
     event: 'done', conversation_id: conversationId, text: endedWith.text, citations, proposals, replaced, rounds: answerMessages.length,
     cost_usd: Math.round(costTotal * 1_000_000) / 1_000_000, wall, run_id: runId, ending: endedWith.ending,
-    prompt_tokens: lastPrompt, thinking: thinkingSummary, suggestion,
+    prompt_tokens: lastPrompt, thinking: thinkingSummary, suggestion, web: joinedWeb(webFound),
   }
 }
 
