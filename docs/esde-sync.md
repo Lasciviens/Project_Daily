@@ -96,9 +96,16 @@ the sync has finished.
   favorite in ES-DE). One direction: ES-DE → the Games page.
 - **Play sessions** (`game_play_sessions`, migration 240) — when a sync raises a game's play time or
   launch count, the database writes one row with the difference and the time ES-DE says it was last
-  played. A sync covers everything since the previous one, so one row can hold several real
-  sessions. Nothing is written on the first report of a game (its history is unknown), on a
-  decrease, or when the same batch arrives twice. This is what "hours per week" will be counted from.
+  played (never later than now). A sync covers everything since the previous one, so one row can
+  hold several real sessions. The difference is measured against a server-only record of what the
+  sync last reported (`esde_play_baseline`), never against figures the app lets you edit — so an
+  edit on the Games page or an Activity Undo cannot fake or double a session. The record was
+  started from the RP6's last figures, so the Odin's first sync records the play since then; a new
+  game starts at zero, so its first play counts. Nothing is written on a decrease, when the same
+  batch arrives twice, or when the jump is bigger than the time since the last report (plus an
+  hour). Deleting a game keeps its sessions (unlinked); Undo links them back. After an Undo puts a
+  deleted game back, its next sync records no session for that one interval and starts a new
+  record. This is what "hours per week" will be counted from.
 - **Run log** (`esde_sync_runs`, migration 240) — one row per run that reached the server: when,
   sleep or manual, ok or failed, counts, the health report, and how many runs failed since the last
   good one (those could not report themselves). Rows older than 180 days are removed.
