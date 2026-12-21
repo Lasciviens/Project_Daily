@@ -52,7 +52,7 @@ const SDK_NAMES = ['Anthropic', 'APIConnectionError', 'APIConnectionTimeoutError
   'ContentTooLargeError', 'InternalServerError', 'NotFoundError', 'OverloadedError', 'PermissionDeniedError', 'RateLimitError', 'UnprocessableEntityError']
 const builtSource = fs.readFileSync(path.join(REPO, 'supabase/functions/claude/index.ts'), 'utf8')
 const builtCode = sucrase.transform(builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''), { transforms: ['typescript'] }).code
-const EXPOSED = ['WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'lastSearchAt', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
+const EXPOSED = ['WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
 const FIXED_NOW = new Date('2026-11-22T13:30:00Z') // Sunday 22.11.2026, 14:30 in Oslo
 class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(FixedDate.at) } }
 FixedDate.at = FIXED_NOW.getTime()
@@ -2300,14 +2300,26 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     r = await chat({ conversation_id: null, text: ASK }, { world: makeWorld({ tables: { tasks: [], time_blocks: [] } }), network: nNoSearch })
     check('a lookup that did not search is refused by its check (and tried once more with the fixed sentence): never passed off as web results', nNoSearch.lookups.length === 2 && /did not search the web/.test(nNoSearch.lookups[1].body.messages[0].content) && /did not work/.test(nNoSearch.chats[1]?.body.messages.at(-1).content.find(b => b.type === 'tool_result')?.content ?? ''))
 
-    // The person's words count only from this message and since the chat's last search (guardian M1): a detail typed earlier
-    // cannot be pulled into a later search, whatever a page asked for.
+    // Once the chat holds web text, a search may use only the words of the CURRENT message (guardian, 21.12.2026): a detail
+    // typed earlier cannot be pulled into a later search, whatever a page asked for. Before the first search: the whole chat.
     const wSince = makeWorld({ tables: { tasks: [], time_blocks: [] } })
     let rs = await chat({ conversation_id: null, text: 'I had knee surgery last week, so I rest.' }, { world: wSince, network: webNet([textMsg('Get well soon.', { id: 'msg_k1' })]) })
     const sinceId = final(rs).conversation_id
     const nS1 = webNet([toolMsg([['tu_k1', 'search_web', { query: 'Dune cinema Oslo' }]]), textMsg('Yes, it is on.', { id: 'msg_k2' })])
     rs = await chat({ conversation_id: sinceId, text: ASK }, { world: wSince, network: nS1 })
     check('the first search of a chat may use the words of this message', nS1.lookups.length === 1 && final(rs).event === 'done')
+    const wWhole = makeWorld({ tables: { tasks: [], time_blocks: [] } })
+    let rw = await chat({ conversation_id: null, text: 'Is Severance any good?' }, { world: wWhole, network: webNet([textMsg('People like it.', { id: 'msg_v1' })]) })
+    const nW2 = webNet([toolMsg([['tu_v1', 'search_web', { query: 'Severance streaming Norway' }]]), textMsg('On a streaming service.', { id: 'msg_v2' })])
+    rw = await chat({ conversation_id: final(rw).conversation_id, text: 'Where can I stream it?' }, { world: wWhole, network: nW2 })
+    check('before the chat\'s first search, a word of an earlier message counts (the chat had no web text yet)', nW2.lookups.length === 1 && final(rw).event === 'done')
+    // Web text from an EARLIER ROUND of the same answer: the next search may use this message's words only.
+    const wRound = makeWorld({ tables: { tasks: [], time_blocks: [] } })
+    rw = await chat({ conversation_id: null, text: 'I had knee surgery last week.' }, { world: wRound, network: webNet([textMsg('Get well soon.', { id: 'msg_r1' })]) })
+    const nRound = webNet([toolMsg([['tu_r1', 'search_web', { query: 'Dune cinema Oslo' }]]), toolMsg([['tu_r2', 'search_web', { query: 'Dune knee surgery' }]], { id: 'msg_r2b' }), textMsg('ok', { id: 'msg_r2c' })])
+    rw = await chat({ conversation_id: final(rw).conversation_id, text: ASK }, { world: wRound, network: nRound })
+    const roundResult = nRound.chats[2]?.body.messages.at(-1).content.find(b => b.type === 'tool_result')
+    check('web text from an earlier round of the same answer narrows the next search to this message\'s words: "knee surgery" typed before is refused, nothing more is sent', nRound.lookups.length === 1 && roundResult?.is_error === true && /person did not write/.test(roundResult.content), [nRound.lookups.length, roundResult?.content])
     const nS2 = webNet([toolMsg([['tu_k2', 'search_web', { query: 'knee surgery recovery' }], ['tu_k3', 'search_web', { query: 'Dune tomorrow' }]]), textMsg('ok', { id: 'msg_k3' })])
     rs = await chat({ conversation_id: sinceId, text: 'And tomorrow?' }, { world: wSince, network: nS2 })
     const sinceResults = nS2.chats[1]?.body.messages.at(-1).content.filter(b => b.type === 'tool_result') ?? []
@@ -2316,7 +2328,6 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     const nS3 = webNet([toolMsg([['tu_k4', 'search_web', { query: 'Dune showtimes tomorrow' }]]), textMsg('ok', { id: 'msg_k4' })])
     rs = await chat({ conversation_id: sinceId, text: 'Is Dune on tomorrow?' }, { world: wSince, network: nS3 })
     check('…the person names it again in a new message: the search runs', nS3.lookups.length === 1 && nS3.lookups[0].body.messages[0].content === '<question>Dune showtimes tomorrow</question>')
-    check('lastSearchAt: the index of the message with the last search_web call, or -1', probe.lastSearchAt([{ content: [{ type: 'tool_use', name: 'search_web' }] }, { content: [] }, { content: [{ type: 'tool_use', name: 'search_web' }] }, { content: [{ type: 'text', text: 'x' }] }]) === 2 && probe.lastSearchAt([{ content: [] }]) === -1)
 
     // The tools that send the model's words to an outside service are locked too (guardian L3).
     const nOut = webNet([toolMsg([['tu_x1', 'get_transit', { action: 'departures', from: 'Jernbanetorget', to: '', date: '', time: '', time_means: 'leave_at', mode: 'any' }], ['tu_x2', 'find_food', { query: 'knee surgery', source: 'any' }]]), textMsg('ok', { id: 'msg_x2' })])
@@ -2355,6 +2366,7 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
       check('Stop (the app goes away) cancels a running lookup: its request is aborted at once and its ledger row finished', startedLookup && hungSignal?.aborted === true && callsOf(wStop).find(c => c.job === 'web_lookup')?.outcome === 'error', [startedLookup, hungSignal?.aborted, callsOf(wStop).map(c => [c.job, c.outcome])])
     } finally { global.setTimeout = fastTimeout }
     check('the one retry of a lookup must end inside the chat\'s wait: it is allowed only within 45 s, and the lookup\'s own limit is 35 s', /retryWithinMs: CHAT_LIMITS\.webSearchTimeoutMs - 5_000/.test(source0()) && LIM.webSearchTimeoutMs - 5_000 > 35_000)
+    check('no retry once the run was stopped: the retry\'s condition starts with the signal, so nothing more is reserved or sent', /if \(!opts\.signal\?\.aborted && !attempt\.verdict\.ok && attempt\.verdict\.outcome === 'invalid'/.test(source0()))
 
     // Time: a search needs enough of the answer's time left.
     const t0 = Date.now()

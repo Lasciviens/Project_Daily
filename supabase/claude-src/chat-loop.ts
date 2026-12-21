@@ -121,12 +121,6 @@ export function ownerTextsOf(messages: readonly { role: string; content: Block[]
   return out
 }
 
-/** Where the chat's last search_web call is (the index of its message), or -1: the person's words for a search are taken only from after it. */
-export function lastSearchAt(messages: readonly { content: Block[] }[]): number {
-  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].content.some(b => b.type === 'tool_use' && b.name === 'search_web')) return i
-  return -1
-}
-
 /** Whether a web search brought text into this chat: a search_web call with a result that is not an error. */
 export function webTextIn(messages: readonly { content: Block[] }[]): boolean {
   const calls = new Set<string>()
@@ -391,10 +385,11 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   const messages: ChatMessage[] = [...wire]
   let pendingUser: { content: Block[]; meta: Record<string, unknown> } | null = { content: blocks, meta: withDate ? { live_at: now.toISOString() } : {} }
   const known = knownSources(history)
-  // The web search: what the person typed in this message and since the chat's last search (a query's words are checked
-  // against them, so details typed earlier cannot be pulled in), whether web text is already in the chat (then only the
-  // allow-listed reads run), and this answer's lookups.
-  const ownerTexts = [...ownerTextsOf(history.slice(lastSearchAt(history) + 1)), text]
+  // The web search: what the person typed (a query's words are checked against it), whether web text is already in the
+  // chat (then only the allow-listed reads run), and this answer's lookups. Once the chat holds web text — from an earlier
+  // answer or from an earlier round of this one — a search may use only the words of THIS message, so a page cannot pull
+  // in a detail typed before; until then, the whole chat's.
+  const chatOwnerTexts = [...ownerTextsOf(history), text]
   let webLocked = webTextIn(history)
   let webLookups = 0
   const webFound: WebFound[] = []
@@ -646,7 +641,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
               if (!reply.ok) return { ok: false, message: `The web search did not work: ${reply.message} Answer without it and say so.` }
               return { ok: true, found: reply.result as unknown as WebFound }
             },
-            ownerTexts,
+            ownerTexts: webLocked ? [text] : chatOwnerTexts,
           }),
           name === 'search_web' ? CHAT_LIMITS.webSearchTimeoutMs : CHAT_LIMITS.toolTimeoutMs, timedOut,
         )

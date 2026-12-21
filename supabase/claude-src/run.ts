@@ -224,7 +224,8 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, 
   // 8b · Retry ONCE when our own check refused the answer, sending the check's exact sentence (never asking the model
   //      to grade itself). A second ledger row (same run, step 2), reserved like any call; when it cannot be reserved
   //      (a cap, the budget), the first refusal stands.
-  if (!attempt.verdict.ok && attempt.verdict.outcome === 'invalid' && attempt.verdict.problem && Date.now() - runStarted + (request.timeoutMs ?? requestTimeoutMs(settings.maxOutputTokens)) < Math.min(RETRY_WITHIN_MS, opts.retryWithinMs ?? RETRY_WITHIN_MS)) {
+  // Never a retry once the caller stopped the run (Ask AI's Stop, or its wait for a web lookup ran out): nothing more is reserved or sent.
+  if (!opts.signal?.aborted && !attempt.verdict.ok && attempt.verdict.outcome === 'invalid' && attempt.verdict.problem && Date.now() - runStarted + (request.timeoutMs ?? requestTimeoutMs(settings.maxOutputTokens)) < Math.min(RETRY_WITHIN_MS, opts.retryWithinMs ?? RETRY_WITHIN_MS)) {
     const again = newRow(ctx, job)
     again.run_id = row.run_id
     again.step = 2
