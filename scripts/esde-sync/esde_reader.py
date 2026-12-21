@@ -63,6 +63,7 @@ class Card:
     gamelists: Path   # ES-DE/gamelists
     roms: Path        # the ROM root
     roms_from: str    # "option", "settings" or "sibling"
+    media: Optional[Path] = None  # ES-DE's downloaded_media folder (covers live here)
 
     @property
     def settings(self) -> Path:
@@ -163,17 +164,19 @@ def detect_card(storage_root: Path = STORAGE_ROOT, gamelists: Optional[Path] = N
     if gamelists.name != "gamelists" or "CLEANUP" in gamelists.parts:
         raise Stop("--gamelists must point to the live ES-DE/gamelists folder", "wrong gamelists folder")
     esde = gamelists.parent
+    settings = read_settings(esde / "settings" / "es_settings.xml") or {}
     if roms is not None:
         source = "option"
     else:
-        settings = read_settings(esde / "settings" / "es_settings.xml") or {}
         configured = settings.get("ROMDirectory", "").strip()
         # Only an absolute path is trusted; placeholders like %ESPATH% are not expanded.
         if configured.startswith("/"):
             roms, source = Path(configured), "settings"
         else:
             roms, source = esde.parent / "ROMs", "sibling"
-    return Card(esde=esde, gamelists=gamelists, roms=rom_location(roms), roms_from=source)
+    media_setting = settings.get("MediaDirectory", "").strip()
+    media = Path(media_setting) if media_setting.startswith("/") else esde / "downloaded_media"
+    return Card(esde=esde, gamelists=gamelists, roms=rom_location(roms), roms_from=source, media=media)
 
 
 def rom_location(roms: Path) -> Path:

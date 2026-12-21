@@ -98,10 +98,8 @@ def redact(text: str, secret: str) -> str:
 def load_json(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (ValueError, UnicodeDecodeError):
-        return None
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None  # missing, unreadable or half-written: treated as never written
 
 
 def save_json(path: Path, value) -> None:

@@ -27,13 +27,14 @@ from pathlib import Path
 import signal
 import sys
 import time
+import re
 from typing import Callable, List, Mapping, Optional, TextIO, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import backups  # noqa: E402
-from board_client import Client, Refused, Transport  # noqa: E402
-from esde_reader import (STORAGE_ROOT, Card, Scan, Stop, collection_enabled, detect_card,  # noqa: E402
+from board_client import Client, Refused, TooManyRuns, Transport  # noqa: E402
+from esde_reader import (MOUNTS_FILE, STORAGE_ROOT, Card, Scan, Stop, collection_enabled, detect_card,  # noqa: E402
                          fingerprint, full_payload, key, read_settings, scan, update_payload)
 import health  # noqa: E402
 import play_queue  # noqa: E402
@@ -44,6 +45,8 @@ BATCH = 150
 TIMEZONE = "Europe/Oslo"
 INVENTORY_PAGES = 1000
 SUMMARY_LIMIT = 80
+STUCK_AFTER = 3  # runs failing on the same pending batch before each one is reported as failed
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 @dataclass
@@ -54,6 +57,8 @@ class Env:
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], datetime] = lambda: datetime.now().astimezone()
     storage_root: Path = STORAGE_ROOT
+    mounts: Path = MOUNTS_FILE
+    probe: Optional[Callable[[str], bool]] = None
     out: TextIO = sys.stdout
     err: TextIO = sys.stderr
 
@@ -65,6 +70,7 @@ class Options:
     full: bool = False
     gamelists: Optional[Path] = None
     roms: Optional[Path] = None
+    use_card: bool = False
 
 
 def iso(moment: datetime) -> str:
@@ -83,6 +89,17 @@ def clip(text: str, limit: int = SUMMARY_LIMIT) -> str:
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
+def clean(value):
+    """Every text the board receives without control characters (the server refuses them)."""
+    if isinstance(value, str):
+        return CONTROL.sub("", value)
+    if isinstance(value, dict):
+        return {clean(k): clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean(v) for v in value]
+    return value
+
+
 @dataclass
 class Run:
     env: Env
@@ -97,6 +114,7 @@ class Run:
     health: dict = field(default_factory=dict)
     lines: List[str] = field(default_factory=list)
     client: Optional[Client] = None
+    backed_up: bool = False
 
     def say(self, text: str) -> None:
         text = st.redact(text, self.secret)
@@ -112,13 +130,14 @@ def connect(run: Run, required: bool) -> Optional[Client]:
     if not run.secret and not required:
         return None
     url = st.read_url(env.paths)
-    run.client = Client(url, run.secret, env.transport, env.sleep, run.say)
+    run.client = Client(url, run.secret, env.transport, env.sleep, run.say, env.probe)
     return run.client
 
 
 def read_card(run: Run) -> Tuple[Card, Scan]:
     run.stage = "card"
-    card = detect_card(run.env.storage_root, run.options.gamelists, run.options.roms)
+    card = detect_card(run.env.storage_root, run.options.gamelists, run.options.roms, run.env.mounts)
+    check_folder(run, card)
     result = scan(card)
     run.games_on_card = len(result.games)
     run.health = health.report(result, card)
@@ -127,12 +146,29 @@ def read_card(run: Run) -> Tuple[Card, Scan]:
     return card, result
 
 
+def check_folder(run: Run, card: Card) -> None:
+    """The ES-DE folder never switches silently (a second card, a card read as internal storage)."""
+    remembered = st.load_json(run.env.paths.state("card.json"))
+    before = remembered.get("esde") if isinstance(remembered, dict) else None
+    accepted = run.options.use_card or run.options.gamelists is not None
+    if isinstance(before, str) and before != str(card.esde) and not accepted:
+        raise Stop(f"ES-DE folder changed from {before} to {card.esde} — run with --use-card once to accept",
+                   "ES-DE folder changed — run with --use-card once to accept")
+    if accepted and not run.options.dry_run:
+        remember_folder(run, card)
+
+
+def remember_folder(run: Run, card: Card) -> None:
+    st.save_json(run.env.paths.state("card.json"), {"esde": str(card.esde)})
+
+
 def backup(run: Run, card: Card) -> None:
     run.stage = "backup"
     paths = run.env.paths
     last = st.load_json(paths.state("last-backup.json"))
     digest = last.get("digest") if isinstance(last, dict) else None
-    made = backups.make(card.gamelists, paths.backup_dir, digest, run.env.now())
+    made = backups.make(card.gamelists, paths.backup_dir, digest, run.env.now(), card.collection)
+    run.backed_up = made.made
     if made.made:
         st.save_json(paths.state("last-backup.json"), {"digest": made.digest, "file": str(made.path)})
         run.say(f"Game lists backed up: {made.path}")
@@ -156,11 +192,13 @@ def inventory(client: Client) -> set:
     raise Stop("The board's game list is too long.", "board game list too long")
 
 
-def _send(run: Run, payloads: List[dict], new_keys: List[str], number: int, total: int) -> None:
+def _send(run: Run, payloads: List[dict], new_keys: List[str], number: int, total: int,
+          failed_runs: int = 0) -> None:
     """One batch: saved as pending before it leaves, forgotten once the board confirms it."""
     paths = run.env.paths
     assert run.client is not None
-    st.save_json(paths.state("pending.json"), {"url": run.client.base, "games": payloads, "new": new_keys})
+    st.save_json(paths.state("pending.json"), {"url": run.client.base, "games": payloads, "new": new_keys,
+                                               "failed_runs": failed_runs})
     run.say(f"Sending batch {number}/{total} ({len(payloads)} games)")
     try:
         answer = run.client.call("import_esde_games", {"timezone": TIMEZONE, "batch": number, "batches": total,
@@ -212,8 +250,10 @@ def replay_pending(run: Run, card: Card, result: Scan, state: dict) -> None:
         else:
             payloads.append(full_payload(now) if key(game) in new else update_payload(now))
             refreshed.append(now)
+    tries = pending.get("failed_runs")
+    tries = tries if type(tries) is int and tries >= 0 else 0
     run.say(f"Resending {len(payloads)} games a failed run left unconfirmed")
-    _send(run, payloads, [k for k in new if isinstance(k, str)], 1, 1)
+    _send(run, payloads, [k for k in new if isinstance(k, str)], 1, 1, tries)
     for game in refreshed:
         state["games"][key(game)] = fingerprint(game)
     st.save_json(paths.state("fingerprints.json"), state)
@@ -266,10 +306,12 @@ def report(run: Run, status: str, failures_since_last_ok: int, error: Optional[s
         "started_at": iso(run.started), "finished_at": iso(max(finished, run.started)),
         "trigger": run.options.trigger, "status": status, "games_on_card": run.games_on_card,
         "created": run.created, "updated": run.updated, "queue_games": run.queue_games,
-        "failures_since_last_ok": failures_since_last_ok, "error": error, "health": run.health,
+        "failures_since_last_ok": failures_since_last_ok,
+        "error": (clean(error) or "unknown error")[:500] if error is not None or status != "ok" else None,
+        "health": run.health,
         "script_version": SCRIPT_VERSION,
     }}
-    run.client.call("report_run", body, attempts)
+    run.client.call("report_run", clean(body), attempts)
 
 
 def ok_summary(run: Run) -> str:
@@ -308,6 +350,9 @@ def sync(env: Env, options: Options) -> Tuple[int, str]:
             return _sync(run)
     except st.Busy:
         return 0, "Sync skipped: another sync is already running"
+    except OSError as error:
+        return failed(run, Stop(f"Cannot open the run lock: {error.strerror or type(error).__name__}",
+                                "cannot open the run lock"))
 
 
 def _sync(run: Run) -> Tuple[int, str]:
@@ -326,10 +371,19 @@ def _sync(run: Run) -> Tuple[int, str]:
         entries, left_out = fetch_queue(run, card)
         settings = read_settings(card.settings)
         run.health = health.report(result, card, left_out, collection_enabled(settings) if settings else None)
-        if play_queue.write(card.collection, entries):
+        if play_queue.needs_write(card.collection, entries):
+            if not run.backed_up and card.collection.is_file():
+                run.say(f"Play Queue file backed up: {backups.make_queue(card.collection, paths.backup_dir, run.env.now())}")
+            play_queue.write(card.collection, entries)
             run.say(f"Play Queue collection updated ({len(entries)} games)")
+        remember_folder(run, card)
         run.stage = "report"
-        report(run, "ok", st.failures(paths)["count"], None)
+        try:
+            report(run, "ok", st.failures(paths)["count"], None)
+        except TooManyRuns as stop:
+            return failed(run, stop, "Sync done, but the board refused the run log (too many runs today)")
+        except Stop as stop:
+            return failed(run, stop, "Synced, but the run log could not be saved")
         st.remove(paths.state("failures.json"))
         summary = ok_summary(run)
         finish(run, "ok", summary, None)
@@ -344,18 +398,46 @@ def _sync(run: Run) -> Tuple[int, str]:
                                 f"unexpected error during {run.stage}"))
 
 
-def failed(run: Run, stop: Stop) -> Tuple[int, str]:
+def _count_stuck(run: Run) -> Tuple[bool, int]:
+    """(a batch is still pending, how many runs in a row failed on it including this one)."""
     paths = run.env.paths
-    error = clip(st.redact(str(stop), run.secret), 500)
+    pending = st.load_json(paths.state("pending.json"))
+    if not isinstance(pending, dict) or not isinstance(pending.get("games"), list):
+        return False, 0
+    tries = pending.get("failed_runs")
+    tries = tries if type(tries) is int and tries >= 0 else 0
+    if run.stage in ("pending", "send"):
+        tries += 1
+        pending["failed_runs"] = tries
+        try:
+            st.save_json(paths.state("pending.json"), pending)
+        except OSError:
+            pass
+    return True, tries
+
+
+def failed(run: Run, stop: Stop, summary: Optional[str] = None) -> Tuple[int, str]:
+    paths = run.env.paths
+    error = clip(st.redact(f"{run.stage}: {stop}", run.secret), 500)
     try:
         count = st.record_failure(paths, iso(run.env.now()), run.stage, error)
     except OSError:
         count = st.failures(paths)["count"] + 1
-    summary = clip(st.redact(f"Sync failed: {stop.short}" + (" — kept for next time" if stop.retry else ""),
-                             run.secret))
+    kept, tries = _count_stuck(run)
+    stuck = tries >= STUCK_AFTER
+    if summary is None:
+        if stuck:
+            summary = f"Sync failed: {stop.short} — same batch failed {tries} runs in a row"
+            error = clip(st.redact(f"{run.stage}: {stop.short} (same batch failed {tries} runs in a row)",
+                                   run.secret), 500)
+        else:
+            summary = f"Sync failed: {stop.short}" + (" — kept for next time" if kept else "")
+    summary = clip(st.redact(summary, run.secret))
     # A lasting failure (card missing, data refused) is reported right away, once, so "Last synced"
-    # on the board shows it; a passing one (network, timeout) shows up in the next good run's count.
-    if run.client is not None and not stop.retry and stop.short != "device secret refused" and run.stage != "report":
+    # on the board shows it; a passing one (network, timeout) shows up in the next good run's count,
+    # unless the same batch keeps failing.
+    if (run.client is not None and (not stop.retry or stuck) and stop.short != "device secret refused"
+            and run.stage != "report"):
         try:
             report(run, "failed", count, error, attempts=1)
         except Exception as also:  # noqa: BLE001 — the failure itself is what gets shown
@@ -432,9 +514,13 @@ def doctor(env: Env, options: Options) -> int:
     check(storage, "Storage permission granted", "No storage permission: run termux-setup-storage")
     card = None
     try:
-        card = detect_card(env.storage_root, options.gamelists, options.roms)
+        card = detect_card(env.storage_root, options.gamelists, options.roms, env.mounts)
         result = scan(card)
         check(True, f"Card: {card.esde} ({len(result.games)} games, ROMs from {card.roms_from})", "")
+        remembered = st.load_json(paths.state("card.json"))
+        before = remembered.get("esde") if isinstance(remembered, dict) else None
+        check(before in (None, str(card.esde)), "Same ES-DE folder as the last good sync",
+              f"ES-DE folder changed from {before} to {card.esde}: run sync --use-card once to accept")
     except (Stop, OSError) as error:
         check(False, "", f"Card: {getattr(error, 'short', None) or error}")
     try:
@@ -477,7 +563,7 @@ def doctor(env: Env, options: Options) -> int:
 def card_folder(env: Env, options: Options) -> int:
     """Prints the detected ES-DE folder (install.sh keeps its SD copy there)."""
     try:
-        card = detect_card(env.storage_root, options.gamelists, options.roms)
+        card = detect_card(env.storage_root, options.gamelists, options.roms, env.mounts)
     except Stop as error:
         print(error.short, file=env.err)
         return 1
@@ -500,6 +586,8 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
             command.add_argument("--trigger", choices=("sleep", "manual"), default="manual")
             command.add_argument("--dry-run", action="store_true", help="Read only: no backup, no writes anywhere")
             command.add_argument("--full", action="store_true", help="Send every known game, not only changed ones")
+            command.add_argument("--use-card", action="store_true",
+                                 help="Accept a different ES-DE folder than the last good sync used")
     return parser.parse_args(argv)
 
 
@@ -519,6 +607,7 @@ def main(argv: Optional[List[str]] = None, env: Optional[Env] = None) -> int:
         env.paths = st.Paths(home=env.paths.home, backup_dir=args.backup_dir)
     options = Options(trigger=getattr(args, "trigger", "manual"), dry_run=getattr(args, "dry_run", False),
                       full=getattr(args, "full", False), gamelists=getattr(args, "gamelists", None),
+                      use_card=getattr(args, "use_card", False),
                       roms=getattr(args, "roms", None))
     if args.command == "status":
         return status(env)

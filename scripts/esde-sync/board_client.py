@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import socket
 import time
 from typing import Callable, Optional, Tuple
 import urllib.error
@@ -22,6 +23,8 @@ URL_PATTERN = re.compile(r"https://[a-z0-9-]+\.supabase\.co")
 ATTEMPTS = 3
 TIMEOUT = 60
 MAX_ANSWER = 16 * 1024 * 1024
+NETWORK_WAIT = 60
+PROBE_EVERY = 5
 
 # (url, body, headers, timeout) -> (HTTP status, answer bytes); raises NetworkError.
 Transport = Callable[[str, bytes, dict, float], Tuple[int, bytes]]
@@ -29,6 +32,10 @@ Transport = Callable[[str, bytes, dict, float], Tuple[int, bytes]]
 
 class Refused(Stop):
     """HTTP 400: the board checked the request, wrote nothing, and would refuse it again."""
+
+
+class TooManyRuns(Stop):
+    """HTTP 409 too_many_runs from report_run: the board keeps a daily limit of run logs."""
 
 
 class NetworkError(Exception):
@@ -56,9 +63,19 @@ def urllib_transport(url: str, body: bytes, headers: dict, timeout: float) -> Tu
         raise NetworkError(type(error).__name__) from None
 
 
+def socket_probe(host: str) -> bool:
+    """Can the board's host be resolved and reached? A plain TCP connect, nothing sent."""
+    try:
+        with socket.create_connection((host, 443), timeout=PROBE_EVERY):
+            return True
+    except OSError:
+        return False
+
+
 class Client:
     def __init__(self, base: str, secret: str, transport: Optional[Transport] = None,
-                 sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = lambda _: None):
+                 sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = lambda _: None,
+                 probe: Optional[Callable[[str], bool]] = None):
         if not URL_PATTERN.fullmatch(base):
             raise Stop("The board address is not a Supabase address.", "board address is not valid")
         if not secret:
@@ -68,6 +85,24 @@ class Client:
         self._transport = transport or urllib_transport
         self._sleep = sleep
         self._log = log
+        # An injected transport (tests) never probes the real network unless given a probe.
+        self._probe = probe or (socket_probe if transport is None else None)
+        self._waited = False
+
+    def wait_for_network(self) -> bool:
+        """Right after the screen turns off, Wi-Fi may still be waking up: wait up to 60 s."""
+        if self._probe is None:
+            return True
+        host = self.base.split("://", 1)[1]
+        for attempt in range(NETWORK_WAIT // PROBE_EVERY + 1):
+            if self._probe(host):
+                return True
+            if attempt == 0:
+                self._log(f"Waiting up to {NETWORK_WAIT} s for the network")
+            if attempt < NETWORK_WAIT // PROBE_EVERY:
+                self._sleep(PROBE_EVERY)
+        self._log("Still no network; trying anyway")
+        return False
 
     def redact(self, text: str) -> str:
         return text.replace(self._secret, "[hidden]")
@@ -77,6 +112,9 @@ class Client:
                           separators=(",", ":"), allow_nan=False).encode("utf-8")
         headers = {"Content-Type": "application/json", "x-esde-secret": self._secret}
         url = f"{self.base}/functions/v1/{FUNCTION}"
+        if not self._waited:
+            self._waited = True
+            self.wait_for_network()
         for attempt in range(attempts):
             try:
                 status, answer = self._transport(url, wire, headers, TIMEOUT)
@@ -98,6 +136,9 @@ class Client:
                 text = json.dumps(errors, ensure_ascii=False)[:300]
                 raise Refused(self.redact(f"The board refused the {action} request; nothing was written. {text}"),
                               "the board refused the data")
+            elif status == 409 and (_object(answer) or {}).get("error") == "too_many_runs":
+                raise TooManyRuns(f"The board refused the {action} request: too many runs today.",
+                                  "too many runs today")
             elif status and status not in (408, 429) and not 500 <= status < 600:
                 raise Stop(f"The board answered HTTP {status} to {action}; stopped.", f"board answered HTTP {status}")
             if attempt + 1 == attempts:

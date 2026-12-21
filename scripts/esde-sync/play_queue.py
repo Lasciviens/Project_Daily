@@ -59,14 +59,22 @@ def lines(games: object, roms: Path) -> Tuple[List[str], int]:
     return result, left_out
 
 
+def _content(entries: List[str]) -> bytes:
+    return "".join(line + "\n" for line in entries).encode("utf-8")
+
+
+def needs_write(collection: Path, entries: List[str]) -> bool:
+    try:
+        return collection.read_bytes() != _content(entries)
+    except FileNotFoundError:
+        return True
+
+
 def write(collection: Path, entries: List[str]) -> bool:
     """Replace the collection file atomically; False when it already says the same."""
-    content = "".join(line + "\n" for line in entries).encode("utf-8")
-    try:
-        if collection.read_bytes() == content:
-            return False
-    except FileNotFoundError:
-        pass
+    if not needs_write(collection, entries):
+        return False
+    content = _content(entries)
     try:
         collection.parent.mkdir(exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=".play-queue-", dir=collection.parent)

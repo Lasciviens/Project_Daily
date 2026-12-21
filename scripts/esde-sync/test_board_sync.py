@@ -108,12 +108,14 @@ class FakeBoard:
         self.runs = []
         self.calls = []
         self.imports = []
+        self.bodies = []  # every raw request body, exactly as it left the device
         self.script = {}
         self.page_size = page_size
 
     def __call__(self, url, body, headers, timeout):
         assert url == f"{URL}/functions/v1/esde-sync", url
         assert headers["x-esde-secret"] == SECRET
+        self.bodies.append(body)
         request = json.loads(body)
         action = request["action"]
         self.calls.append(action)
@@ -184,11 +186,17 @@ class Base(unittest.TestCase):
         secret.chmod(0o600)
         self.board = FakeBoard()
         self.sleeps = []
+        self.probes = []
         self.out, self.err = io.StringIO(), io.StringIO()
         self.env = board_sync.Env(paths=self.paths, environ={}, transport=self.board, sleep=self.sleeps.append,
-                                  now=Clock(), storage_root=self.storage, out=self.out, err=self.err)
+                                  now=Clock(), storage_root=self.storage, mounts=self.root / "no-mounts",
+                                  probe=lambda host: self.probes.append(host) or True,
+                                  out=self.out, err=self.err)
 
     def tearDown(self):
+        # Every test: the secret travels only in the header, never in a request body.
+        for body in self.board.bodies:
+            self.assertNotIn(SECRET.encode(), body)
         self._tmp.cleanup()
 
     def sync(self, *args):
@@ -545,7 +553,8 @@ class Failures(Base):
         code, line = self.sync()
         self.assertEqual((code, line), (0, "Synced · 5 updated · queue 0"))
         self.assertEqual(len(self.board.variants), 5)
-        self.assertNotIn("Chrono Quest", [g["name"] for b in self.board.imports[4:] for g in b])
+        self.assertEqual(len(self.board.imports), 4, "three lost answers, then the one resend — nothing more")
+        self.assertEqual([g["name"] for g in self.board.imports[3]], [g["name"] for g in self.board.imports[0]])
 
     def test_pending_batch_is_refreshed_with_the_current_card(self):
         self.board.script["import_esde_games"] = ["network"] * 3
@@ -578,11 +587,11 @@ class Failures(Base):
         self.assertEqual(self.sleeps, [2, 4])
         self.sleeps.clear()
         self.board.script["play_queue"] = [(429, {}), (408, {}), (502, {})]
-        self.assertEqual(self.sync(), (1, "Sync failed: server error 502 — kept for next time"))
+        self.assertEqual(self.sync(), (1, "Sync failed: server error 502"), "nothing is pending, so nothing is kept")
         self.board.script["inventory"] = [(404, {})]
         self.assertEqual(self.sync(), (1, "Sync failed: board answered HTTP 404"))
         self.board.script["inventory"] = [(200, {"status": "error"})] * 3
-        self.assertEqual(self.sync(), (1, "Sync failed: unreadable answer — kept for next time"))
+        self.assertEqual(self.sync(), (1, "Sync failed: unreadable answer"))
 
     def test_card_missing_still_fails_and_is_reported(self):
         os.rename(self.storage / CARD, self.root / "card-out")
@@ -606,6 +615,7 @@ class Failures(Base):
         def boom(*args):
             raise RuntimeError(f"exploded with {SECRET}")
 
+        self.assertIn("report_run", self.board.calls, "the failed run's report was sent and checked too")
         self.env.transport = boom
         code, line = self.sync()
         self.assertEqual(line, "Sync failed: unexpected error during inventory")
@@ -755,6 +765,244 @@ class Commands(Base):
     def test_card_command(self):
         self.assertEqual(board_sync.main(["card"], self.env), 0)
         self.assertEqual(self.out.getvalue().strip(), str(self.esde.resolve()))
+
+
+# ─── Fix round: stuck batches, report failures, folder switch, network wait ──
+
+class FixRound(Base):
+    def test_a_batch_failing_three_runs_in_a_row_is_reported_each_time(self):
+        self.board.script["import_esde_games"] = ["network"] * 12
+        lines = [self.sync()[1] for _ in range(4)]
+        self.assertEqual(lines[:2], ["Sync failed: no network — kept for next time"] * 2)
+        self.assertEqual(lines[2], "Sync failed: no network — same batch failed 3 runs in a row")
+        self.assertEqual(lines[3], "Sync failed: no network — same batch failed 4 runs in a row")
+        self.assertEqual([r["status"] for r in self.board.runs], ["failed", "failed"], "runs 3 and 4 report")
+        self.assertEqual(self.board.runs[0]["error"], "pending: no network (same batch failed 3 runs in a row)")
+        self.assertEqual(self.state("pending.json")["failed_runs"], 4, "the batch stays pending")
+        self.assertEqual(self.sync(), (0, "Synced · 5 new · queue 0"))
+        self.assertIsNone(self.state("pending.json"))
+        self.assertEqual(self.board.runs[-1]["failures_since_last_ok"], 4)
+
+    def test_run_log_failure_after_everything_was_sent(self):
+        self.board.script["report_run"] = [(503, {})] * 3
+        self.assertEqual(self.sync(), (1, "Synced, but the run log could not be saved"))
+        self.assertEqual(len(self.board.variants), 5)
+        self.assertIsNone(self.state("pending.json"))
+        self.assertEqual(self.state("failures.json")["recent"][0]["stage"], "report")
+        self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+        self.assertEqual(self.board.runs[-1]["failures_since_last_ok"], 1)
+
+    def test_too_many_runs_is_not_retried(self):
+        self.board.script["report_run"] = [(409, {"status": "error", "error": "too_many_runs"})]
+        self.assertEqual(self.sync(), (1, "Sync done, but the board refused the run log (too many runs today)"))
+        self.assertEqual(self.board.calls.count("report_run"), 1)
+        self.assertEqual(self.sleeps, [])
+        self.board.script["inventory"] = [(409, {"error": "something else"})]
+        self.assertEqual(self.sync(), (1, "Sync failed: board answered HTTP 409"))
+
+    def test_report_texts_carry_no_control_characters(self):
+        (self.esde / "gamelists" / "psx" / "gamelist.xml").write_text(
+            PSX.replace("./Lost Disc.chd", "./Lost&#13;Disc&#9;\u0085.chd"))
+        self.board.script["import_esde_games"] = [(400, {"errors": {"0": "bad\r\nline\x1b[31m"}})]
+        self.sync()
+        self.sync()
+        self.assertEqual(len(self.board.runs), 2)
+
+        def texts(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict):
+                for k, v in value.items():
+                    yield k
+                    yield from texts(v)
+            elif isinstance(value, list):
+                for v in value:
+                    yield from texts(v)
+
+        for text in texts(self.board.runs):
+            self.assertIsNone(board_sync.CONTROL.search(text), repr(text))
+        self.assertEqual(self.board.runs[1]["health"]["missing_rom_examples"], ["psx/./LostDisc.chd"])
+        self.assertIn('"bad\\r\\nline\\u001b[31m"', self.board.runs[0]["error"], "JSON-escaped, so still readable")
+
+    def test_run_lock_that_cannot_be_opened_is_a_clean_failure(self):
+        self.paths.state_dir.parent.mkdir(parents=True)
+        self.paths.state_dir.write_text("a file where the folder should be")
+        self.assertEqual(self.sync(), (1, "Sync failed: cannot open the run lock"))
+
+    def test_the_es_de_folder_never_switches_silently(self):
+        self.assertEqual(self.sync()[0], 0)
+        first = self.esde.resolve()
+        self.assertEqual(self.state("card.json"), {"esde": str(first)})
+        os.rename(self.storage / CARD, self.storage / "EEEE-0000")
+        code, line = self.sync()
+        self.assertEqual((code, line), (1, "Sync failed: ES-DE folder changed — run with --use-card once to accept"))
+        moved = (self.storage / "EEEE-0000" / "ES-DE").resolve()
+        self.assertEqual(self.board.runs[-1]["status"], "failed")
+        self.assertIn(f"from {first} to {moved}", self.board.runs[-1]["error"])
+        self.assertEqual(self.sync("--dry-run")[1],
+                         "Dry run failed: ES-DE folder changed — run with --use-card once to accept")
+        self.assertEqual(self.sync("--use-card"), (0, "Synced · 5 updated · queue 0"),
+                         "accepting the folder resets its fingerprints, so every game is sent once")
+        self.assertEqual(self.state("card.json"), {"esde": str(moved)})
+        self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+
+    def test_waits_for_the_network_before_the_first_request(self):
+        self.sync()
+        self.assertEqual(self.probes, ["exampleproject.supabase.co"], "probed once per run, before the first call")
+        answers = iter([False, False, False, True])
+        sleeps, said = [], []
+        client = Client(URL, SECRET, transport=self.board, sleep=sleeps.append, log=said.append,
+                        probe=lambda host: next(answers))
+        client.call("play_queue")
+        client.call("play_queue")
+        self.assertEqual(sleeps, [5, 5, 5])
+        self.assertEqual(said, ["Waiting up to 60 s for the network"])
+        sleeps.clear()
+        client = Client(URL, SECRET, transport=self.board, sleep=sleeps.append, log=said.append,
+                        probe=lambda host: False)
+        client.call("play_queue")
+        self.assertEqual(sleeps, [5] * 12, "60 s at most, then it goes on")
+        self.assertEqual(said[-1], "Still no network; trying anyway")
+
+
+class CoverHealth(Base):
+    def test_no_cover_and_empty_cover(self):
+        media = self.root / "media"
+        covers = media / "snes" / "covers"
+        (covers / "Hacks").mkdir(parents=True)
+        (covers / "Chrono Quest.PNG").write_bytes(b"png")
+        (covers / "Puzzle Town.jpg").write_bytes(b"")
+        (covers / "Hacks" / "Star Run.v1.2.webp").write_bytes(b"webp")
+        (covers / "Other.txt").write_bytes(b"not a cover")
+        (media / "gba" / "covers").mkdir(parents=True)
+        (media / "gba" / "covers" / "Pocket Hero.jpeg").write_bytes(b"")
+        (media / "gba" / "covers" / "Pocket Hero.png").write_bytes(b"real")
+        card = reader.Card(esde=self.esde, gamelists=self.esde / "gamelists", roms=self.root, roms_from="sibling",
+                           media=media)
+        games = [{"system": "snes", "path": "./Chrono Quest.sfc"}, {"system": "snes", "path": "./Puzzle Town.sfc"},
+                 {"system": "snes", "path": "./Hacks/Star Run.v1.2.sfc"}, {"system": "snes", "path": "./Other.sfc"},
+                 {"system": "gba", "path": "./Pocket Hero.gba"}, {"system": "psx", "path": "./Night Drive.chd"}]
+        self.assertEqual(health.cover_counts(card, games), (2, 1))
+
+    def test_media_folder_from_es_settings_and_counts_in_the_report(self):
+        self.assertEqual(self.card().media, self.esde.resolve() / "downloaded_media")
+        elsewhere = self.root / "media-elsewhere"
+        (self.esde / "settings" / "es_settings.xml").write_text(
+            SETTINGS.replace("<bool", f'<string name="MediaDirectory" value="{elsewhere}" /><bool'))
+        self.assertEqual(self.card().media, elsewhere)
+        self.sync()
+        report = self.board.runs[-1]["health"]
+        self.assertEqual((report["no_cover"], report["empty_cover"]), (5, 0))
+
+
+class QueueBackups(Base):
+    queue = [{"system": "gba", "path": "./Pocket Hero.gba", "title": "Pocket Hero", "order": 1}]
+
+    def test_the_play_queue_file_is_backed_up_before_it_is_replaced(self):
+        collection = self.esde / "collections" / "custom-Play Queue.cfg"
+        self.board.queue = list(self.queue)
+        self.sync()
+        folder = self.paths.backup_dir
+        self.assertEqual(backups.existing(folder, backups.PLAY_QUEUE), [], "no file existed before")
+        # Only the queue changes: a backup holding just the old file.
+        self.board.queue = []
+        self.sync()
+        queue_only = backups.existing(folder, backups.PLAY_QUEUE)
+        self.assertEqual(len(queue_only), 1)
+        with tarfile.open(queue_only[0]) as archive:
+            self.assertEqual(archive.getnames(), ["collections/custom-Play Queue.cfg"])
+            self.assertEqual(archive.extractfile("collections/custom-Play Queue.cfg").read(),
+                             b"%ROMPATH%/gba/Pocket Hero.gba\n")
+        self.assertEqual(collection.read_text(), "")
+        # Game lists and queue change together: the queue file rides in the game-list backup.
+        self.board.queue = list(self.queue)
+        (self.esde / "gamelists" / "gba" / "gamelist.xml").write_text(GBA.replace("<playcount>1", "<playcount>2"))
+        self.sync()
+        self.assertEqual(len(backups.existing(folder, backups.PLAY_QUEUE)), 1)
+        newest = backups.existing(folder)[-1]
+        with tarfile.open(newest) as archive:
+            self.assertEqual(archive.extractfile("collections/custom-Play Queue.cfg").read(), b"")
+        # Unchanged queue: no backup at all.
+        before = sorted(p.name for p in folder.iterdir())
+        self.sync()
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), before)
+
+    def test_keep_30_of_each_kind_and_remove_partials(self):
+        folder = self.paths.backup_dir
+        folder.mkdir(parents=True)
+        for day in range(1, 32):
+            (folder / f"2026-11-{day:02}_10-00-00_play-queue.tar.gz").write_bytes(b"old")
+            (folder / f"2026-11-{day:02}_10-00-00.tar.gz").write_bytes(b"old")
+        (folder / ".partial-abc123.tar.gz").write_bytes(b"half")
+        queue = self.root / "custom-Play Queue.cfg"
+        queue.write_text("%ROMPATH%/a/b.zip\n")
+        made = backups.make_queue(queue, folder, datetime(2026, 12, 21, 20, 0, 0))
+        self.assertEqual(made.name, "2026-12-21_20-00-00_play-queue.tar.gz")
+        self.assertEqual(len(backups.existing(folder, backups.PLAY_QUEUE)), 30)
+        self.assertEqual(len(backups.existing(folder)), 31, "game-list backups are counted on their own")
+        self.assertFalse((folder / ".partial-abc123.tar.gz").exists())
+        self.assertIsNone(backups.make_queue(self.root / "missing.cfg", folder, datetime(2026, 12, 21)))
+
+
+class Wrapper(unittest.TestCase):
+    """termux-tasker/board-sync with a stub python3 (and timeout) on PATH."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.home = root / "home"
+        (self.home / ".local/share/esde-sync").mkdir(parents=True)
+        (self.home / ".local/share/esde-sync/board_sync.py").write_text("")
+        self.bin = root / "bin"
+        self.bin.mkdir()
+        self.bare = root / "bare"  # no python3, no timeout
+        self.bare.mkdir()
+        self.stub("python3", '[ -n "${STUB_ARGS:-}" ] && echo "$*"\n'
+                             '[ -n "${STUB_OUT:-}" ] && printf "progress\\n%s\\n" "$STUB_OUT"\n'
+                             'exit "${STUB_CODE:-0}"\n')
+        self.stub("timeout", 'shift 3\nexec "$@"\n')
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def stub(self, name, body):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+
+    def run_wrapper(self, path_dir=None, *args, **stub):
+        import subprocess
+        env = {"HOME": str(self.home), "PATH": str(path_dir or self.bin), **stub}
+        done = subprocess.run(["/bin/bash", str(HERE / "termux-tasker" / "board-sync"), *args], env=env,
+                              capture_output=True, text=True, timeout=30)
+        lines = done.stdout.splitlines()
+        return done.returncode, lines[-1] if lines else ""
+
+    def test_every_exit_ends_with_one_meaningful_line(self):
+        ok = "Synced · 1 updated · queue 0"
+        self.assertEqual(self.run_wrapper(None, "sleep", STUB_OUT=ok), (0, ok))
+        self.assertEqual(self.run_wrapper(None, STUB_OUT="Sync failed: no network", STUB_CODE="1"),
+                         (1, "Sync failed: no network"))
+        self.assertEqual(self.run_wrapper(None, STUB_OUT="Sync failed: took too long", STUB_CODE="124"),
+                         (124, "Sync failed: took too long"))
+        self.assertEqual(self.run_wrapper(None, STUB_CODE="124"), (124, "Sync failed: took over 15 minutes"))
+        (self.home / ".local/state/esde-sync").mkdir(parents=True)
+        (self.home / ".local/state/esde-sync/pending.json").write_text("{}")
+        self.assertEqual(self.run_wrapper(None, STUB_CODE="124"),
+                         (124, "Sync failed: took over 15 minutes — kept for next time"))
+        self.assertEqual(self.run_wrapper(None, STUB_CODE="137"), (137, "Sync failed: stopped unexpectedly (exit 137)"))
+        self.assertEqual(self.run_wrapper(None, STUB_CODE="0"), (1, "Sync failed: stopped unexpectedly (exit 0)"))
+        self.assertEqual(self.run_wrapper(self.bare), (127, "Sync failed: stopped unexpectedly (exit 127)"))
+        (self.bin / "python3").unlink()
+        self.assertEqual(self.run_wrapper(None), (127, "Sync failed: stopped unexpectedly (exit 127)"))
+
+    def test_trigger_and_install_checks(self):
+        code, line = self.run_wrapper(None, "sleep", STUB_ARGS="1", STUB_OUT="")
+        self.assertEqual(code, 0)
+        self.assertTrue(line.endswith("sync --trigger sleep"), line)
+        self.assertEqual(self.run_wrapper(None, "oops"), (1, "Sync failed: unknown trigger"))
+        (self.home / ".local/share/esde-sync/board_sync.py").unlink()
+        self.assertEqual(self.run_wrapper(None), (1, "Sync failed: not installed — run install.sh"))
 
 
 if __name__ == "__main__":

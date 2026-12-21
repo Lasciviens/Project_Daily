@@ -1,15 +1,17 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Installs (or updates) the ES-DE ↔ Lasci's Board sync in Termux. Safe to run again.
 #
-#   bash install.sh [--url https://<project>.supabase.co]
+#   bash install.sh [--url https://<project>.supabase.co] [--new-secret]
 #
 # Run it with bash from the folder that holds these files (a download folder,
 # or the SD copy in <card>/ES-DE/scripts/esde-sync/). It:
 #   - copies the scripts to ~/.local/share/esde-sync (the real copy, private to Termux),
 #   - writes ~/.config/esde-sync/config.json (the board address only),
-#   - asks for the device secret at a hidden prompt, only when it is not saved yet,
+#   - asks for the device secret at a hidden prompt, only when it is not saved yet
+#     (--new-secret asks again and replaces the saved one),
 #   - installs the Termux:Tasker script ~/.termux/tasker/board-sync,
 #   - keeps a copy of itself and the scripts on the card,
+#   - removes unfinished backups (.partial-*.tar.gz) a stopped sync left behind,
 #   - checks the setup (doctor) and does a dry run that writes nothing.
 # The secret is never printed and never copied to the card.
 set -euo pipefail
@@ -22,12 +24,15 @@ state_dir="$HOME/.local/state/esde-sync"
 tasker_dir="$HOME/.termux/tasker"
 files=(board_sync.py esde_reader.py board_client.py sync_state.py backups.py play_queue.py health.py install.sh)
 url="${SUPABASE_URL:-https://hsaedwwqpcjizeozjbch.supabase.co}"
+backup_dir="${ESDE_SYNC_BACKUP_DIR:-/storage/emulated/0/Saves/es-de-gamelists}"
+new_secret=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --url)
       [ "$#" -ge 2 ] || { echo "--url needs an address"; exit 1; }
       url="$2"; shift 2 ;;
+    --new-secret) new_secret=1; shift ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -44,10 +49,6 @@ command -v python3 >/dev/null 2>&1 || pkg install -y python
 mkdir -p "$app_dir" "$config_dir" "$state_dir" "$tasker_dir"
 chmod 700 "$app_dir" "$config_dir" "$state_dir"
 
-# The RP6's older scripts and their memory, if this Termux ever had them.
-rm -f "$app_dir/esde_lib.py" "$app_dir/esde-yeni-oyunlar.py" "$app_dir/esde-oyun-guncelle.py" \
-      "$app_dir/push-esde-library.py" "$app_dir/sync-esde.py" "$app_dir/sync-esde-content.py" \
-      "$state_dir/update-state.json" "$state_dir/state.json" "$state_dir/state.json.lock"
 rm -rf "$app_dir/__pycache__"
 
 if [ "$source_dir" != "$(cd -- "$app_dir" && pwd -P)" ]; then
@@ -64,22 +65,31 @@ printf '{"url":"%s"}\n' "$url" > "$config_dir/config.json.tmp"
 mv -f "$config_dir/config.json.tmp" "$config_dir/config.json"
 chmod 600 "$config_dir/config.json"
 
-if [ ! -s "$config_dir/secret" ]; then
-  secret="${ESDE_SYNC_SECRET:-}"
+if [ "$new_secret" -eq 1 ] || [ ! -s "$config_dir/secret" ]; then
+  secret=""
+  [ "$new_secret" -eq 1 ] || secret="${ESDE_SYNC_SECRET:-}"
   if [ -z "$secret" ]; then
     read -r -s -p 'Device secret (ESDE_SYNC_SECRET, hidden while typing): ' secret
     echo
   fi
   if ! [[ "$secret" =~ ^[!-~]{8,512}$ ]]; then
-    echo "The secret must be 8 to 512 characters without spaces. Nothing was saved."
+    echo "The secret must be 8 to 512 characters without spaces; nothing was changed."
     exit 1
   fi
   printf '%s' "$secret" > "$config_dir/secret.tmp"
   mv -f "$config_dir/secret.tmp" "$config_dir/secret"
   unset secret
+  echo "Device secret saved."
 fi
 chmod 600 "$config_dir/secret"
 echo "Installed in $app_dir"
+
+for partial in "$backup_dir"/.partial-*.tar.gz; do
+  if [ -f "$partial" ] && [ ! -L "$partial" ]; then
+    rm -f -- "$partial"
+    echo "Removed an unfinished backup: $partial"
+  fi
+done
 
 # The SD copy: a spare, never the one that runs. Skipped when running from it.
 if esde_dir="$(python3 "$app_dir/board_sync.py" card)"; then
@@ -103,4 +113,4 @@ if [ "$ok" -ne 0 ]; then
   echo "(the secret is saved; it is not asked again)"
   exit 1
 fi
-echo "Ready. In Tasker, run Termux:Tasker with board-sync and the argument sleep (screen off) or manual."
+echo "Ready — in Tasker, the Lasci's Board Sync project runs board-sync with sleep when the screen turns off and with manual from its button task."
