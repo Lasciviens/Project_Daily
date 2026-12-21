@@ -6,7 +6,7 @@ Server contract: [`docs/games/screenscraper-integration.md` §10](games/screensc
 The retired RP6 widgets (September–October 2026): [`archive/rp6-termux-widgets.md`](archive/rp6-termux-widgets.md).
 
 **Device:** AYN Odin 3 (Android 15) · **Termux:** the GitHub build 0.118.3 + Termux:Tasker 0.9.0 ·
-**Tasker:** 6.7.9 · **Last device check:** _filled in after the first real run_.
+**Tasker:** 6.7.9 · **Last device check:** 21.12.2026 (first real sync, then every widget button and the screen-off sync).
 
 ## What the owner asked for (21.12.2026)
 
@@ -19,6 +19,8 @@ The retired RP6 widgets (September–October 2026): [`archive/rp6-termux-widgets
 - The real copy of the scripts lives on the device; the SD card keeps a copy; no hard-coded card.
 - Play Queue on the Odin, favorites, "Last synced", "Continue playing" (games played 30 min+, in
   Analytics only) — the screens come in the next PR; this one starts recording the data.
+- "Add a widget with the syncs we have. And explain me what they are what they do" — the
+  **Lascis Board** home-screen widget (below).
 
 ## Words used here
 
@@ -34,9 +36,26 @@ The retired RP6 widgets (September–October 2026): [`archive/rp6-termux-widgets
 
 | When | What starts it | What happens |
 |---|---|---|
-| The screen turns off | Tasker profile **Board Sync - Screen Off** → task **Board Sync Sleep** → Termux:Tasker → `board-sync sleep` | One full sync (below), then a notification with the result |
-| By hand | Tasker task **Board Sync** (run it from Tasker, or add a Tasker task shortcut to the home screen) → `board-sync manual` | The same sync |
-| Any time, to look | Termux: `python ~/.local/share/esde-sync/board_sync.py status` (or `doctor`) | Prints the last run, anything queued, failures and the newest backup; `doctor` checks the setup |
+| The screen turns off | Tasker profile **Board Sync - Screen Off** → task **Board Sync Sleep** → task **Board Tool** → Termux:Tasker → `board-sync sleep` | One sync (below), then a notification with the result, then the widget shows it |
+| By hand | The widget's **Sync** button, or the Tasker task **Board Sync** → `board-sync manual` | The same sync |
+| The other buttons | The widget (next section) | Full sync, preview, status, setup check |
+| In Termux | `python ~/.local/share/esde-sync/board_sync.py sync` (or `status`, `doctor`) | The same commands, with every step printed |
+
+### The home-screen widget
+
+A Tasker widget named **Lascis Board** (3 × 2 cells). Its top line is the last sync: when, what
+started it and its result, e.g. `21.12.2026 21:14 (screen off) · Synced · no changes · queue 1`.
+It refreshes after every run, the screen-off sync included. While a button's run is going it shows
+`Running: <mode> …` and hides the buttons, so a run can't be started twice. Every result also comes
+as a **Lascis Board** notification.
+
+| Button | Runs | What it does | Writes to the board? |
+|---|---|---|---|
+| **Sync** | `board-sync manual` | The normal sync: new games, changed play figures and favorites, the Play Queue, a backup first if the game lists changed. Same as the screen-off sync. | Yes, only what changed (and on the Odin: the Play Queue file and a backup) |
+| **Full sync** | `board-sync full` | The same, but sends every game's play figures again, not only the changed ones. For when the board and the Odin may disagree (a restored database). **It replaces play time, launch count and last played that were edited on the Games page with the Odin's numbers** — a normal Sync leaves such an edit alone until the game is played again. There is no "are you sure?" step. | Yes, every game |
+| **Preview** | `board-sync preview` | Reads the card and the board and says what a sync would do (`Dry run · 3 to update · 1 new · queue 12 · nothing written`). No backup, no Play Queue file. | No |
+| **Status** | `board-sync status` | The last run, a batch waiting to be resent, failed runs since the last good one, the newest backup. | No |
+| **Check** | `board-sync check` | The setup check (`doctor`): Python, storage access, the card, the board address, the secret, the backup folder, the Play Queue folder, the Tasker script. Shows only what needs a look, then `Doctor: all checks passed` or how many to fix. | No |
 
 The sleep sync runs straight away, while Android still allows network (Doze, Android's deep sleep,
 starts about a minute later; Termux and Tasker are on Doze's exception list). The separate
@@ -77,7 +96,8 @@ the sync has finished.
    sort order, so the queue order may not show in ES-DE.
 8. **Report** — sends the run's result and the library health counts to the server (the run log,
    below), and writes `last-run.json` and a line in `sync.log` on the device.
-9. **Notify** — the one line the program prints is the notification text, e.g.
+9. **Notify** — the one line the program prints is the notification text (Tasker's notification
+   category **Lascis Board**), e.g.
    `Synced · 3 updated · 1 new · queue 12` or `Sync failed: no network — kept for next time`.
    Progress goes to `sync.log`, not to the notification. Before the first request the sync waits
    up to 60 seconds for the network (Wi-Fi may still be reconnecting).
@@ -131,8 +151,7 @@ Files: `scripts/esde-sync/` in this repo. The device holds an installed copy, no
    `~/.local/share/esde-sync/`, writes `~/.config/esde-sync/config.json` (the server address only),
    installs `~/.termux/tasker/board-sync`, keeps a copy on the card in `ES-DE/scripts/esde-sync/`,
    then runs `doctor` and a dry run (reads everything, sends nothing).
-3. Tasker: the **Lascis Board Sync** project (below). It is set up by hand once; a reinstall of
-   the scripts keeps it.
+3. Tasker: import the **Lascis Board Sync** project (below). A reinstall of the scripts keeps it.
 4. ES-DE, once, after the first sync has written the file: Main menu → **Game collection
    settings** → **Custom game collections** → tick **Play Queue**. Don't create it with "Create new
    custom collection" and don't add games to it in ES-DE — the next sync replaces its contents with
@@ -141,15 +160,25 @@ Files: `scripts/esde-sync/` in this repo. The device holds an installed copy, no
 To update: copy the new folder and run `install.sh` again. It keeps the secret and the sync state.
 To replace the secret (after setting a new one in Supabase): `bash install.sh --new-secret`.
 
-### The Tasker project (set up 21.12.2026)
+### The Tasker project (set up 21.12.2026, widget added the same day)
 
-Project **Lascis Board Sync**, two tasks and one profile:
+The project is a file in this repo: `scripts/esde-sync/tasker/Lascis_Board_Sync.prj.xml`, exported
+from the Odin's Tasker. To set it up on a device: copy it to `Tasker/projects/` on the internal
+storage, then in Tasker long-press the house tab at the bottom → **Import Project**. Tasker needs
+file access for the import (it asks); it can be taken back afterwards. A change made in Tasker is
+exported again (long-press the project tab → Export → XML to Storage) and committed here, so the
+file and the device stay the same.
 
-| Item | Setting |
+| Item | What it does |
 |---|---|
-| Task **Board Sync** | 1. Plugin → Termux:Tasker: executable `board-sync`, arguments `manual`, "Execute in a terminal session" off, "Wait for result for commands" on; Timeout 1000 s (longer than the script's own 15-minute limit); Continue Task After Error on. 2. Notify: title `Lascis Board`, text `%stdout`, if `%stdout` is set. 3. Notify: title `Lascis Board`, text `Sync failed: Termux did not answer`, if `%stdout` isn't set. |
-| Task **Board Sync Sleep** | A copy of Board Sync with the argument `sleep`. |
+| Task **Board Tool** | Every run. Takes the mode from the widget button (`%mode`) or from Board Sync / Board Sync Sleep (`%par1`; neither → `manual`). Shows `Running: <mode> …` on the widget (not for `sleep`), runs Termux:Tasker `board-sync <mode>` (wait for the result, timeout 1000 s — longer than the script's own 15-minute limit — continue after an error), notifies `Lascis Board` with the result (`Sync failed: Termux did not answer` when there is none; notification category **Lascis Board**), then runs Board Widget. |
+| Task **Board Widget** | Runs `board-sync widget` (one line: the last sync) and draws the widget with it and the five buttons (Widget v2, custom layout). Run it by hand once after adding the widget. |
+| Task **Board Sync** | Board Tool with `manual` (kept for a Tasker shortcut). |
+| Task **Board Sync Sleep** | Board Tool with `sleep`. |
 | Profile **Board Sync - Screen Off** | Event → Display → Display Off → Board Sync Sleep. |
+
+To add the widget: long-press the home screen → **Widgets** → Tasker → **Widget v2** → Add → name
+it exactly `Lascis Board` → resize it to 3 × 2 → run the task **Board Widget** once in Tasker.
 
 Tasker holds `com.termux.permission.RUN_COMMAND` (granted over USB), and Termux and Tasker are both
 on Doze's exception list (`dumpsys deviceidle whitelist`), which is what Android shows as battery
@@ -187,6 +216,10 @@ from the dozing device.
 | `ES-DE is still saving` | A game list changed while reading; the next run tries again. |
 | `the board refused the data` | Nothing was written for that batch; `sync.log` names the entries. |
 | No notification at all | Tasker → is the profile on? `doctor` in Termux; Tasker needs the Termux "Run commands" permission. |
+| `Preview failed: …` / `Status failed: …` / `Check failed: …` | The same meanings as the sync lines above, for that button. |
+| The widget says `Termux did not answer` | Termux:Tasker returned nothing: open Termux once, then press a button again. |
+| The widget stays on `Running: …` | The run is still going (a full sync takes about a minute) or Tasker stopped; it is redrawn by the next run, or by running **Board Widget** in Tasker. |
+| The widget shows "Configure contents…" | It isn't named `Lascis Board`, or Board Widget hasn't run yet. |
 
 To restore a game list from a backup: close ES-DE, then in Termux (one system, here `snes`):
 `tar -xzf /storage/emulated/0/Saves/es-de-gamelists/<file>.tar.gz -C <card>/ES-DE gamelists/snes/gamelist.xml`
@@ -205,3 +238,7 @@ test Postgres), `bash -n scripts/esde-sync/install.sh`.
   variant deletion), `esde-content-sync` (original images, XML source), the five RP6 widgets and
   their scripts. Termux replaced by the GitHub build (the Play Store build has no way for Tasker to
   start it).
+- **21.12.2026** — first real sync on the Odin (1,017 games, 12 new). The Lascis Board widget:
+  `board-sync` gained `full`, `preview`, `status`, `check` and `widget`; the Tasker project became
+  a file in the repo (`scripts/esde-sync/tasker/`) with one Board Tool task and a notification
+  category.

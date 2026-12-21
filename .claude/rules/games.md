@@ -27,3 +27,4 @@ Background: `docs/features/games.md`, `docs/games/screenscraper-integration.md`,
 - The handheld sync uploads no picture and deletes no game (owner, 21.12.2026: "It should not upload images we can remove that one."); a missing cover shows in Needs review. On a game that exists it writes only play figures, favorite and broken, plus the existing Backlog → Playing move after 30 minutes.
 - `game_play_sessions` is written only by the `game_platforms` trigger for the service role (migration 240); never insert sessions from a function or the browser.
 - The sync writes only `ES-DE/collections/custom-Play Queue.cfg` on the card (plus the installer's spare copy in `ES-DE/scripts/esde-sync/`) and backups to internal storage; never a `gamelist.xml`.
+- The Odin's Tasker project is `scripts/esde-sync/tasker/Lascis_Board_Sync.prj.xml`, exported from the device: a change made in Tasker is exported and committed, so the repo and the device stay the same.

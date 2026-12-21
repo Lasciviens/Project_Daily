@@ -2,7 +2,7 @@
 """Sync the handheld's ES-DE library with Lasci's Board.
 
     board_sync.py sync [--trigger sleep|manual] [--dry-run] [--full]
-    board_sync.py status
+    board_sync.py status [--short]
     board_sync.py doctor
 
 `sync` prints its progress on stderr and exactly one line on stdout: the short
@@ -469,9 +469,30 @@ def dry_run(run: Run) -> Tuple[int, str]:
         return 1, clip(f"Dry run failed: file error during {run.stage} ({error.strerror or type(error).__name__})")
 
 
-def status(env: Env) -> int:
+TRIGGER_WORDS = {"sleep": "screen off", "manual": "by hand"}
+WIDGET_LIMIT = 160
+
+
+def widget_line(last: object) -> str:
+    """The home-screen widget's one line: when the last sync ran and how it went.
+
+    It goes into the widget's JSON layout as plain text, so it never holds a
+    double quote, a backslash, a line break or any other control character.
+    """
+    if not isinstance(last, dict):
+        return "No sync yet"
+    trigger = TRIGGER_WORDS.get(str(last.get("trigger")), "sync")
+    text = f"{shown(last.get('finished_at'))} ({trigger}) · {last.get('summary') or 'no summary'}"
+    text = " ".join(CONTROL.sub(" ", text).replace('"', "'").replace("\\", "/").split())
+    return clip(text, WIDGET_LIMIT)
+
+
+def status(env: Env, short: bool = False) -> int:
     paths, out = env.paths, env.out
     last = st.load_json(paths.state("last-run.json"))
+    if short:
+        print(widget_line(last), file=out)
+        return 0
     if isinstance(last, dict):
         print(f"Last run: {shown(last.get('finished_at'))} ({last.get('trigger')}) — {last.get('summary')}", file=out)
     else:
@@ -582,6 +603,8 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
             command.add_argument("--roms", type=Path, help="The ROM root (default: ES-DE's setting, else ROMs next to ES-DE)")
         if name in ("sync", "status", "doctor"):
             command.add_argument("--backup-dir", type=Path, help="Where game-list backups go")
+        if name == "status":
+            command.add_argument("--short", action="store_true", help="One line for the home-screen widget")
         if name == "sync":
             command.add_argument("--trigger", choices=("sleep", "manual"), default="manual")
             command.add_argument("--dry-run", action="store_true", help="Read only: no backup, no writes anywhere")
@@ -610,7 +633,7 @@ def main(argv: Optional[List[str]] = None, env: Optional[Env] = None) -> int:
                       use_card=getattr(args, "use_card", False),
                       roms=getattr(args, "roms", None))
     if args.command == "status":
-        return status(env)
+        return status(env, short=args.short)
     if args.command == "doctor":
         return doctor(env, options)
     if args.command == "card":

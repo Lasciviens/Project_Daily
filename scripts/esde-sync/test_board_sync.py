@@ -751,6 +751,21 @@ class Commands(Base):
         self.assertIn("Failed runs since the last good one: 1", text)
         self.assertIn("(1 kept)", text)
         self.assertNotIn(SECRET, text)
+        self.out.seek(0)
+        self.out.truncate()
+        self.assertEqual(board_sync.main(["status", "--short"], self.env), 0)
+        self.assertEqual(self.out.getvalue(),
+                         "21.12.2026 20:00 (by hand) · Sync failed: no network — kept for next time\n")
+
+    def test_widget_line_is_one_json_safe_line(self):
+        self.assertEqual(board_sync.widget_line(None), "No sync yet")
+        line = board_sync.widget_line({"finished_at": "2026-12-21T20:55:10+01:00", "trigger": "sleep",
+                                       "summary": 'Sync failed: "odd"\\path\nnext\x00\x1b[1m\x7fend'})
+        self.assertEqual(line, "21.12.2026 20:55 (screen off) · Sync failed: 'odd'/path next [1m end")
+        long = board_sync.widget_line({"finished_at": "bad", "trigger": "other", "summary": "x" * 400})
+        self.assertTrue(long.startswith("unknown time (sync) · x"), long)
+        self.assertEqual(len(long), board_sync.WIDGET_LIMIT)
+        self.assertTrue(long.endswith("…"))
 
     def test_doctor(self):
         self.assertEqual(board_sync.main(["doctor"], self.env), 1)
@@ -969,6 +984,7 @@ class Wrapper(unittest.TestCase):
         self.bare.mkdir()
         self.stub("python3", '[ -n "${STUB_ARGS:-}" ] && echo "$*"\n'
                              '[ -n "${STUB_OUT:-}" ] && printf "progress\\n%s\\n" "$STUB_OUT"\n'
+                             '[ -n "${STUB_RAW:-}" ] && printf "%b\\n" "$STUB_RAW"\n'
                              'exit "${STUB_CODE:-0}"\n')
         self.stub("timeout", 'shift 3\nexec "$@"\n')
 
@@ -987,6 +1003,14 @@ class Wrapper(unittest.TestCase):
                               capture_output=True, text=True, timeout=30)
         lines = done.stdout.splitlines()
         return done.returncode, lines[-1] if lines else ""
+
+    def run_wrapper_all(self, *args, **stub):
+        """Like run_wrapper, but returns every stdout line."""
+        import subprocess
+        env = {"HOME": str(self.home), "PATH": str(self.bin), **stub}
+        done = subprocess.run(["/bin/bash", str(HERE / "termux-tasker" / "board-sync"), *args], env=env,
+                              capture_output=True, text=True, timeout=30)
+        return done.returncode, done.stdout.splitlines()
 
     def test_every_exit_ends_with_one_meaningful_line(self):
         ok = "Synced · 1 updated · queue 0"
@@ -1010,9 +1034,43 @@ class Wrapper(unittest.TestCase):
         code, line = self.run_wrapper(None, "sleep", STUB_ARGS="1", STUB_OUT="")
         self.assertEqual(code, 0)
         self.assertTrue(line.endswith("sync --trigger sleep"), line)
-        self.assertEqual(self.run_wrapper(None, "oops"), (1, "Sync failed: unknown trigger"))
+        self.assertEqual(self.run_wrapper(None, "oops"), (1, "Sync failed: unknown mode"))
         (self.home / ".local/share/esde-sync/board_sync.py").unlink()
         self.assertEqual(self.run_wrapper(None), (1, "Sync failed: not installed — run install.sh"))
+        self.assertEqual(self.run_wrapper(None, "check"), (1, "Check failed: not installed — run install.sh"))
+
+    def test_each_mode_runs_its_command(self):
+        for mode, command in (("manual", "sync --trigger manual"), ("full", "sync --trigger manual --full"),
+                              ("preview", "sync --trigger manual --dry-run"), ("status", "status"),
+                              ("widget", "status --short"), ("check", "doctor")):
+            code, lines = self.run_wrapper_all(mode, STUB_ARGS="1")
+            self.assertEqual(code, 0, mode)
+            self.assertTrue(lines and lines[0].endswith(command), (mode, lines))
+
+    def test_status_and_check_keep_their_lines(self):
+        status = "Last run: 21.12.2026 20:55 (sleep) — Synced\nWaiting to resend: nothing"
+        self.assertEqual(self.run_wrapper_all("status", STUB_RAW=status),
+                         (0, ["Last run: 21.12.2026 20:55 (sleep) — Synced", "Waiting to resend: nothing"]))
+        doctor = ("OK    Python 3.14\nNOTE  Play Queue collection not enabled yet\nOK    Card\n"
+                  "FIX   Device secret missing: run install.sh\nDoctor: 1 problem(s) to fix")
+        self.assertEqual(self.run_wrapper_all("check", STUB_RAW=doctor, STUB_CODE="1"),
+                         (1, ["NOTE  Play Queue collection not enabled yet", "FIX   Device secret missing: run install.sh",
+                              "Doctor: 1 problem(s) to fix"]))
+        self.assertEqual(self.run_wrapper_all("check", STUB_RAW="OK    Python 3.14\nDoctor: all checks passed"),
+                         (0, ["Doctor: all checks passed"]))
+        self.assertEqual(self.run_wrapper_all("widget", STUB_OUT="21.12.2026 20:55 (screen off) · Synced"),
+                         (0, ["21.12.2026 20:55 (screen off) · Synced"]))
+
+    def test_failures_name_the_mode(self):
+        self.assertEqual(self.run_wrapper(None, "preview", STUB_CODE="124"), (124, "Preview failed: took over 15 minutes"))
+        self.assertEqual(self.run_wrapper(None, "status", STUB_CODE="124"), (124, "Status failed: took over 2 minutes"))
+        self.assertEqual(self.run_wrapper(None, "check", STUB_CODE="137"), (137, "Check failed: stopped unexpectedly (exit 137)"))
+        (self.home / ".local/state/esde-sync").mkdir(parents=True)
+        (self.home / ".local/state/esde-sync/pending.json").write_text("{}")
+        self.assertEqual(self.run_wrapper(None, "full", STUB_CODE="124"),
+                         (124, "Sync failed: took over 15 minutes — kept for next time"))
+        self.assertEqual(self.run_wrapper(None, "widget", STUB_CODE="124"),
+                         (124, "Last sync unknown — status failed: took over 2 minutes"))
 
 
 if __name__ == "__main__":

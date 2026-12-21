@@ -1,48 +1,82 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Termux:Tasker runs this from ~/.termux/tasker/board-sync (install.sh puts it there).
-#   $1 = sleep | manual (default manual): what started the sync.
-# The last line on stdout is always one meaningful notification text; the exit
-# code is 0 when the sync worked and non-zero when it did not.
+#   $1 = what to do (default manual):
+#     sleep    the sync the screen turning off starts
+#     manual   the same sync, started by hand
+#     full     a sync that sends every game again, not only the changed ones
+#     preview  what a sync would send: reads the card and the board, writes nothing anywhere
+#     status   the last run, anything waiting to resend, failed runs, the newest backup
+#     check    the setup check (doctor): only the lines that need a look, then the verdict
+#     widget   one line for the home-screen widget: when the last sync ran and how it went
+# The sync modes, preview and widget print one meaningful line last (the notification text);
+# status and check print a few lines. The exit code is 0 when it worked and non-zero when it did not.
 # Progress goes to stderr and to ~/.local/state/esde-sync/sync.log.
 # Shell built-ins only, apart from python3 and the optional timeout and wake lock.
 set -u
-trigger="${1:-manual}"
-case "$trigger" in
-  sleep|manual) ;;
-  *) echo "Sync failed: unknown trigger"; exit 1 ;;
+mode="${1:-manual}"
+limit=900
+limit_text="15 minutes"
+case "$mode" in
+  sleep|manual) args=(sync --trigger "$mode"); label="Sync" ;;
+  full) args=(sync --trigger manual --full); label="Sync" ;;
+  preview) args=(sync --trigger manual --dry-run); label="Preview" ;;
+  status) args=(status); label="Status"; limit=120; limit_text="2 minutes" ;;
+  widget) args=(status --short); label="Last sync unknown — status"; limit=120; limit_text="2 minutes" ;;
+  check) args=(doctor); label="Check"; limit=120; limit_text="2 minutes" ;;
+  *) echo "Sync failed: unknown mode"; exit 1 ;;
 esac
 app="$HOME/.local/share/esde-sync/board_sync.py"
 pending="$HOME/.local/state/esde-sync/pending.json"
 if [ ! -f "$app" ]; then
-  echo "Sync failed: not installed — run install.sh"
+  echo "$label failed: not installed — run install.sh"
   exit 1
 fi
 if command -v termux-wake-lock >/dev/null 2>&1; then
   termux-wake-lock >/dev/null 2>&1
   trap 'termux-wake-unlock >/dev/null 2>&1 || true' EXIT
 fi
-# A hung run must not hold the run lock forever: TERM after 15 minutes, KILL a minute later.
+# A hung run must not hold the run lock forever: TERM after the limit, KILL a minute later.
 if command -v timeout >/dev/null 2>&1; then
-  output="$(timeout -k 60 900 python3 "$app" sync --trigger "$trigger")"
+  output="$(timeout -k 60 "$limit" python3 "$app" "${args[@]}")"
 else
-  output="$(python3 "$app" sync --trigger "$trigger")"
+  output="$(python3 "$app" "${args[@]}")"
 fi
 result=$?
-# Python prints exactly one line; keep only the last one in any case ($(...) drops trailing newlines).
-last="${output##*$'\n'}"
-if [ -n "$last" ]; then
-  printf '%s\n' "$last"
-  exit "$result"
+if [ "$mode" = check ] && [ -n "$output" ]; then
+  # Only what needs a look: the OK lines are dropped, NOTE/FIX lines and the verdict stay.
+  kept=""
+  rest="$output"$'\n'
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    case "$line" in
+      "OK "*) ;;
+      *) kept+="$line"$'\n' ;;
+    esac
+  done
+  output="${kept%$'\n'}"
+fi
+if [ -n "$output" ]; then
+  if [ "$mode" = status ] || [ "$mode" = check ]; then
+    printf '%s\n' "$output"
+    exit "$result"
+  fi
+  # Python prints exactly one line; keep only the last one in any case ($(...) drops trailing newlines).
+  last="${output##*$'\n'}"
+  if [ -n "$last" ]; then
+    printf '%s\n' "$last"
+    exit "$result"
+  fi
 fi
 code=$result
-[ "$result" -eq 0 ] && result=1  # no summary means it did not finish
+[ "$result" -eq 0 ] && result=1  # no output means it did not finish
 if [ "$result" -eq 124 ]; then
-  if [ -f "$pending" ]; then
-    echo "Sync failed: took over 15 minutes — kept for next time"
+  if [ "$label" = Sync ] && [ -f "$pending" ]; then
+    echo "Sync failed: took over $limit_text — kept for next time"
   else
-    echo "Sync failed: took over 15 minutes"
+    echo "$label failed: took over $limit_text"
   fi
 else
-  echo "Sync failed: stopped unexpectedly (exit $code)"
+  echo "$label failed: stopped unexpectedly (exit $code)"
 fi
 exit "$result"
