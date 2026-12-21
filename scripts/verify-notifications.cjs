@@ -158,6 +158,32 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
   [/options=\{\[\n\s+\{ value: 'unread', label: <>Unread/.test(list), /\{ value: 'archive', label: 'Archive'/.test(list), /<FieldSelect label="Type"/.test(list),
     /readAll\.mutate\(group === 'all' \? undefined : kindsOfGroup\(group\)\)/.test(list), /\{mode === 'dropdown' && \(\n[\s\S]*?<Link to="\/notifications"[\s\S]*?\{settings\}/.test(list),
     /groupNoticesByDay\(lines,/.test(list), /<MoreNotices /.test(list), !/<select\b|ListboxOptions|ComboboxOptions/.test(list)], [true, true, true, true, true, true, true, true])
+{
+  // The center by type (owner, 21.12.2026: "I need you to categorize my notifications and create a notification center
+  // under settings"; chose "Center grouped + in Settings (Recommended)").
+  const sheet = read('src/features/notifications/components/NoticeGroupSettingsSheet.tsx')
+  const settingsTab = read('src/features/notifications/components/NotificationSettings.tsx')
+  check('by type: the page lists each type with notices in the tab under its heading, in the registry\'s order (both tabs); the drop-down reads one list, the page none of its own',
+    [/\{page \? \(\n\s+<NoticeTypes tab=\{tab\} only=\{group\} mode=\{mode\} onDone=\{onDone\} \/>/.test(list),
+      /const shown = NOTICE_GROUPS\.filter\(g => \(only === 'all' \|\| g\.group === only\) && \(counts\.data\?\.\[g\.group\] \?\? 0\) > 0\)/.test(list),
+      /const counts = useNoticeGroupCounts\(tab, true\)/.test(list), /useNoticeFeed\(\{ tab, group, pageSize: DROPDOWN_LIMIT, enabled: mode === 'dropdown' \}\)/.test(list),
+      /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
+    [true, true, true, true, true])
+  check('by type: each heading has its count, folds (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
+    [/<span className="count-badge shrink-0">\{count\}/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
+      /<NoticeGroupSettingsSheet group=\{settingsOf\} onClose=\{\(\) => setSettingsOf\(null\)\} \/><\/Suspense>/.test(list), /<NoticeGroupChannels group=\{group\} \/>/.test(sheet),
+      /<NoticeGroupChannels group=\{g\.group\} \/>/.test(settingsTab), !/SegmentedControl/.test(settingsTab),
+      /FOLDED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.folded'/.test(read('src/features/notifications/hooks/useFoldedNoticeGroups.ts')),
+      /const FOLDED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.folded'/.test(read('src/security/accountState.ts')) && /localStorage\.removeItem\(FOLDED_NOTICE_GROUPS_KEY\)/.test(read('src/security/accountState.ts'))],
+    [true, true, true, true, true, true, true, true])
+  check('by type: the open types\' first pages come together and show at once (no type pushes the next down); the missed doses stay one row inside Supplements; the drop-down names each row\'s type',
+    [/const answered = useNoticeFeedsAnswered\(/.test(list), /void qc\.prefetchInfiniteQuery\(noticeFeedOptions\(f\)\)/.test(read('src/features/notifications/hooks/useNoticeTypes.ts')),
+      /function NoticeDays\([\s\S]*?const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), /<NoticeDays rows=\{rows\} tab=\{tab\} mode=\{mode\} onDone=\{onDone\} \/>/.test(list),
+      /const type = mode === 'dropdown' && !inGroup \? KIND_TYPE\[n\.kind\] : null/.test(list)],
+    [true, true, true, true, true])
+  check('Settings → Notifications has the "Notification center" entry to the page (the bell\'s See all goes there too)',
+    [/center: <NotificationCenterEntry \/>/.test(settingsTab), /<Card as=\{Link\} to="\/notifications"/.test(settingsTab), /1: \['center', 'device', 'kinds'\]/.test(settingsTab)], [true, true, true])
+}
 const swipeSrc = read('src/shared/hooks/useSwipeAction.ts')
 check('every row: swipe to archive (touch, useSwipeAction — Reduce Motion respected there) and the same action as a button',
   [/const swipe = useSwipeAction\(\(\) => toggle\(\), !readOnly\)/.test(list), /\{\.\.\.swipe\.rowProps\}/.test(list), /<IconButton size="sm" className=\{cx\('shrink-0', inGroup && '\[@media\(pointer:coarse\)\]:hidden'\)\} onClick=\{toggle\}\n\s+label=\{doses \? `Archive all /.test(list) && /: unread \? 'Archive: move it to the archive/.test(list),
@@ -216,7 +242,7 @@ check('the morning push carries no ids, and its tag is the day\'s (morning:<day>
 check('the morning summary and the weekly digest: no date in the title (the day heading says it), Home and the center; no channel to choose',
   [K.noticeTitle(f('morning_summary', { due_on: '2026-12-03' }), today), K.noticeTitle(f('weekly_digest', { due_on: '2026-11-30' }), today),
     K.noticeRoute({ kind: 'morning_summary' }), K.NOTICE_KINDS.filter(k => k.fixed).map(k => k.kind),
-    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NotificationSettings.tsx'))],
+    /k\.fixed\n\s+\/\/[^\n]*\n\s+\? <p className="text-meta font-medium text-fg-2">Always: it is the push itself<\/p>/.test(read('src/features/notifications/components/NoticeGroupChannels.tsx'))],
   ['Morning summary', 'Weekly digest', '/home', ['morning_summary', 'weekly_digest'], true])
 check('a summary\'s second line is its push\'s first line (the delivery record); none when it was not kept',
   [K.noticeDetail(f('morning_summary', { extra: '3 open tasks · Buy milk' })), K.noticeDetail(f('weekly_digest', {})), K.noticeDetail(f('wish_period_start', { subject: 'This winter' }))],
@@ -467,6 +493,17 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   calls.length = 0
   await A.fetchUnreadCount(['supplement_due'])
   check('2. …a type\'s count stays that type\'s', calls.find(c => c[0] === 'in')?.[2], ['supplement_due'])
+  // The page's type headings (owner, 21.12.2026: "I need you to categorize my notifications"): one count per type.
+  calls.length = 0
+  fakeSupabase.from = () => chain({ count: 2, error: null })
+  const unreadByType = await A.fetchNoticeGroupCounts('unread')
+  const unreadCalls = calls.slice()
+  calls.length = 0
+  await A.fetchNoticeGroupCounts('archive')
+  check('the type headings: one count per type of the registry, each of exactly its kinds; Unread counts read_at empty, Archive read_at set',
+    [Object.keys(unreadByType), Object.values(unreadByType).every(n => n === 2), unreadCalls.filter(c => c[0] === 'in').map(c => c[2].join(',')),
+      unreadCalls.filter(c => c[0] === 'is' && c[1] === 'read_at' && c[2] === null).length, calls.filter(c => c[0] === 'not' && c[1] === 'read_at' && c[2] === 'is' && c[3] === null).length],
+    [K.NOTICE_GROUPS.map(g => g.group), true, K.NOTICE_GROUPS.map(g => K.kindsOfGroup(g.group).join(',')), K.NOTICE_GROUPS.length, K.NOTICE_GROUPS.length])
   const raw = (n, kind = 'follow_new_title') => ({ ...row, id: `1111111${n}-1111-1111-1111-111111111111`, kind, created_at: `2026-11-2${n}T08:00:00Z` })
   fakeSupabase.rpc = async () => ({ data: [raw(6), raw(5), raw(4, 'a_kind_from_a_newer_database')], error: null })
   const page = await A.fetchNoticePage({ limit: 3, tab: 'unread' })
@@ -488,11 +525,12 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   const hooks = read('src/features/notifications/hooks/useNotifications.ts')
   check('2. the feed\'s next page comes from its page; a changed count refreshes every list (the bell calls it; a refresh already running is kept)',
     [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\?\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
-      /if \(last\.current !== undefined && last\.current !== count\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)/.test(hooks),
+      /if \(last\.current !== undefined && last\.current !== count\) refreshLists\(qc\)/.test(hooks)
+        && /function refreshLists\(qc: QueryClient\) \{\n\s+for \(const queryKey of \[qk\.notifications\.feeds\(\), qk\.notifications\.groupCounts\(\)\]\) void qc\.invalidateQueries\(\{ queryKey \}, \{ cancelRefetch: false \}\)/.test(hooks),
       /useFeedFollowsUnread\(answer\)/.test(read('src/features/notifications/components/NotificationBell.tsx')), /feedRows\(feed\.data\?\.pages\)/.test(list)],
     [true, true, true, true, true])
   check('2. …and the lists refresh when the app comes back to the front (TanStack\'s focusManager; review, 14.12.2026)',
-    /useEffect\(\(\) => focusManager\.subscribe\(focused => \{\n\s+if \(focused\) void qc\.invalidateQueries\(\{ queryKey: qk\.notifications\.feeds\(\) \}, \{ cancelRefetch: false \}\)\n\s+\}\), \[qc\]\)/.test(hooks), true)
+    /useEffect\(\(\) => focusManager\.subscribe\(focused => \{\n\s+if \(focused\) refreshLists\(qc\)\n\s+\}\), \[qc\]\)/.test(hooks), true)
 
   // The missed doses collapse into one row (owner, 09.12.2026: "Collapse them to one. And allow to uncollapse.").
   const CO = require('../src/features/notifications/noticeCollapse.ts')
@@ -509,7 +547,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
       CO.dosesDetail([dose('d3', 'x'), dose('d2', 'x')]), CO.dosesDetail([{ subject: null, extra: '08:00 · 5 g' }])],
     ['10 doses not taken yet', 'Kreatin 08:00 · Omega-3 07:00 +1', 'Kreatin 08:00', 'A supplement 08:00'])
   check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (a count: the list\'s own More loads them)',
-    [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
+    [/const doseCount = useUnreadOfKind\(DOSE_KIND, tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
       /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
       /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} inGroup=\{!readOnly\} \/>\)\}/.test(list),

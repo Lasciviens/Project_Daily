@@ -1,8 +1,8 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import {
-  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind,
-  type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
+  NOTICE_GROUPS, NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind, kindsOfGroup,
+  type NoticeChannel, type NoticeFacts, type NoticeGroup, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
 // The notifications (211/212/217, docs/features/notifications.md). Rows are the server's: the browser reads them and sets
@@ -156,6 +156,21 @@ export async function fetchUnreadCount(kinds?: readonly NoticeKind[]): Promise<n
     throw error
   }
   return count ?? 0
+}
+
+/** How many notices each type holds in one tab (the center's type headings, 21.12.2026): its unread ones, or its
+ *  archived ones. One count per type, side by side; like the bell's, only of the kinds this build can show. */
+export async function fetchNoticeGroupCounts(tab: NoticeTab): Promise<Record<NoticeGroup, number>> {
+  const counts = await Promise.all(NOTICE_GROUPS.map(async ({ group }) => {
+    const q = supabase.from('notifications').select('id', { count: 'exact', head: true }).in('kind', kindsOfGroup(group))
+    const { count, error } = await (tab === 'archive' ? q.not('read_at', 'is', null) : q.is('read_at', null))
+    if (error) {
+      if (isMissingTable(error)) return [group, 0] as const
+      throw error
+    }
+    return [group, count ?? 0] as const
+  }))
+  return Object.fromEntries(counts) as Record<NoticeGroup, number>
 }
 
 /** Archived (read) or back in Unread (its Undo). */

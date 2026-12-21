@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { focusManager, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { focusManager, infiniteQueryOptions, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -43,14 +43,19 @@ export function useFeedFollowsUnread(count: number | undefined) {
   const last = useRef(count)
   useEffect(() => {
     if (count === undefined) return
-    if (last.current !== undefined && last.current !== count) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
+    if (last.current !== undefined && last.current !== count) refreshLists(qc)
     last.current = count
   }, [count, qc])
   // Also when the app comes back to the front (a push tapped, another app left): a notice that came while one was read
   // elsewhere leaves the count as it was, and the list must show it all the same (review, 14.12.2026).
   useEffect(() => focusManager.subscribe(focused => {
-    if (focused) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
+    if (focused) refreshLists(qc)
   }), [qc])
+}
+
+/** Every cached list of the center and its types' counts (the page's headings follow the lists they head). */
+function refreshLists(qc: QueryClient) {
+  for (const queryKey of [qk.notifications.feeds(), qk.notifications.groupCounts()]) void qc.invalidateQueries({ queryKey }, { cancelRefetch: false })
 }
 
 /** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
@@ -61,17 +66,21 @@ function takeOutOfLists(qc: QueryClient, ids: readonly string[]) {
   removeRowsFromCache(qc, qk.notifications.feeds(), set)
 }
 
-/** The center's list (the bell's drop-down and the page): one tab — Unread or Archive —, every kind or one type, a page
- *  at a time, newest first. Each page knows where the next starts from what the database answered. */
-export function useNoticeFeed(o: { tab: NoticeTab; group: NoticeGroup | 'all'; pageSize: number; enabled: boolean }) {
-  return useInfiniteQuery({
-    queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
-    queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
-    initialPageParam: null as NoticeCursor | null,
-    getNextPageParam: (last): NoticeCursor | undefined => last?.next ?? undefined,
-    staleTime: STALE.short,
-    enabled: o.enabled,
-  })
+/** Which list of the center: one tab, every kind or one type, its page size. */
+export type NoticeFeedOf = { tab: NoticeTab; group: NoticeGroup | 'all'; pageSize: number }
+
+export const noticeFeedOptions = (o: NoticeFeedOf) => infiniteQueryOptions({
+  queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
+  queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
+  initialPageParam: null as NoticeCursor | null,
+  getNextPageParam: (last): NoticeCursor | undefined => last?.next ?? undefined,
+  staleTime: STALE.short,
+})
+
+/** The center's list (the bell's drop-down, a type on the page): one tab — Unread or Archive —, every kind or one type,
+ *  a page at a time, newest first. Each page knows where the next starts from what the database answered. */
+export function useNoticeFeed(o: NoticeFeedOf & { enabled: boolean }) {
+  return useInfiniteQuery({ ...noticeFeedOptions(o), enabled: o.enabled })
 }
 
 /** The most unread Shop notices Needs a look lists (the feed's own cap). */
