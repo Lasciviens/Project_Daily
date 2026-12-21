@@ -263,7 +263,8 @@ button to open the title or plan to watch."
     for Norway it says "Not streaming in Norway yet" first, then — under its own title, "Where to watch (TR)" or "Where
     to watch (US)" — Turkey's services, else the US's (the popup's order before; any other country is never shown), so
     another country's service never reads as Norway's. **TMDB's API gives no link per service and no prices**: one link
-    at the end, **TMDB**, opens TMDB's watch page for the title in a new tab
+    at the end, **Offers ↗** (not "TMDB": the title popup's own TMDB link goes to the title's page), opens TMDB's watch
+    page for the title in a new tab
     (`https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=<NO|TR|US>`, built from the title's checked id, never the
     answer's `link`), where JustWatch's link to each service is; "Rent and buy: prices on the service" (or the one of
     them listed), never a made-up price. Credited "Streaming data: JustWatch" (TMDB's terms) — one credit on screen: a
@@ -641,7 +642,7 @@ and the wiring: the landing on `/notifications` hands its id to the center, the 
 notice stays open, another kind is read at once, an unknown id is let go), the row opens the lazy panel in an
 `ErrorBoundary`, closing it reads nothing and an opened row is read by its own hook when its list goes away (not after
 its own Archive), one JustWatch credit on screen, the panel and the title popup render the one `TitleWatchFacts` ("Not
-streaming in Norway yet" before another country's services, plain labels, one TMDB link built from the id), the panel
+streaming in Norway yet" before another country's services, plain labels, one Offers link to TMDB's watch page built from the id), the panel
 reads TMDB only through the popup's cached reads, every picture from a checked path, one player (`TrailerFrame`, both
 picking by `newestTrailer`) with no other iframe in the app and no 44 px rule. `verify-notifications` checks the routes
 (every film or TV kind to `/notifications`, a push's `#/notifications?notice=<id>`) and `noticeFromRow`'s cleaning of

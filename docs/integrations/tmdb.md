@@ -197,7 +197,7 @@ and of the documented `release_dates` example:
 
 ### Fields deliberately unused
 
-- **`link`** in the watch providers: no address from an answer is ever used. One link, "TMDB", at the end of where to
+- **`link`** in the watch providers: no address from an answer is ever used. One link, "Offers" (named apart from the popup's own TMDB link to the title's page), at the end of where to
   watch is built from the title's own checked id and the shown country (`NO`, `TR` or `US`):
   `https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=<country>` (checked 21.12.2026: TMDB answers
   `/movie/550/watch?locale=NO` with a 301 to `/movie/550-fight-club/watch?locale=NO`, the page that lists JustWatch's

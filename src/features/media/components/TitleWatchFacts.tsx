@@ -14,7 +14,8 @@ import {
  *     "Not streaming in Norway yet" first and then, under its own title ("Where to watch (US)"), the first of Turkey
  *     and the US it lists — never as a Norwegian answer.
  * Each service is a plain label (its TMDB logo and name): TMDB's API gives no link per service and no prices. One link,
- * TMDB, at the end leads to TMDB's watch page for the title (built from its checked id, never the answer's `link`), where
+ * Offers, at the end leads to TMDB's watch page for the title (named apart from the popup's own TMDB link to the title's
+ * page, 21.12.2026) (built from its checked id, never the answer's `link`), where
  * JustWatch's link to each service is; credited "Streaming data: JustWatch" (TMDB's terms). TMDB's answer is input: every
  * field comes through titleFacts' checks. Nothing when TMDB's answer has neither part.
  */
@@ -71,9 +72,10 @@ function WhereToWatchPart({ watch, url }: { watch: WhereToWatch; url: string | n
         <span>{prices && `${prices} · `}{JUSTWATCH_CREDIT}</span>
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-            title="TMDB: where to watch it, with a link to each service (TMDB’s page; opens a new tab)"
+            title="Offers: where to watch it, on TMDB (JustWatch's links to each service; opens a new tab)"
+            aria-label="Offers: where to watch it, on TMDB (JustWatch's links to each service; opens a new tab)"
             className="inline-flex items-center gap-0.5 font-semibold text-accent-600 hover:text-accent-700">
-            TMDB<ExternalLink aria-hidden className="h-3 w-3" />
+            Offers<ExternalLink aria-hidden className="h-3 w-3" />
           </a>
         )}
       </p>

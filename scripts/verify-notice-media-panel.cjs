@@ -211,12 +211,13 @@ check('same job, one component: the cinema and where to watch are TitleWatchFact
   [/<TitleWatchFacts raw=\{raw\} type=\{type\} id=\{id\} today=\{today\}/.test(panel), /<TitleWatchFacts raw=\{detail\} type=\{isMovie \? 'movie' : 'tv'\} id=\{detail\.id\} today=\{todayStr\(\)\} \/>/.test(info),
     /flatrate|watch\/providers|ProviderLogo|providerCountry/.test(info + panel), /whereToWatch\(raw\)/.test(facts), /cinemaStatus\(raw, today, watch\.region === 'NO'\)/.test(facts)],
   [true, true, false, true, true])
-check('…another country\'s services only after "Not streaming in Norway yet", under their own title; each service a plain label (TMDB gives no per-service link and no prices); one link, TMDB, built from the id',
+check('…another country\'s services only after "Not streaming in Norway yet", under their own title; each service a plain label (TMDB gives no per-service link and no prices); one link, Offers (never a second "TMDB" beside the popup\'s), to TMDB\'s watch page built from the id',
   [/\{!norway && <p className="text-meta text-fg-2">Not streaming in Norway yet<\/p>\}/.test(facts), /\{!norway && watch\.region && <SectionLabel className="mt-1">Where to watch \(\{watch\.region\}\)<\/SectionLabel>\}/.test(facts),
     facts.indexOf('Not streaming in Norway yet') < facts.indexOf('Where to watch ({watch.region})'), (facts.match(/<a /g) || []).length, (facts.match(/href=\{/g) || []).length,
     /url=\{isTmdbId\(id\) \? tmdbWatchUrl\(type, id, watch\.region \?\? 'NO'\) : null\}/.test(facts), /<a href=\{url\} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/.test(facts),
-    /<span className="chip py-0\.5">/.test(facts), /\{JUSTWATCH_CREDIT\}/.test(facts), (panel.match(/<a /g) || []).length],
-  [true, true, true, 1, 1, true, true, true, true, 0])
+    /<span className="chip py-0\.5">/.test(facts), /\{JUSTWATCH_CREDIT\}/.test(facts), (panel.match(/<a /g) || []).length,
+    /\n\s+Offers<ExternalLink aria-hidden/.test(facts), /aria-label="Offers: where to watch it, on TMDB \(JustWatch's links to each service; opens a new tab\)"/.test(facts), />\s*TMDB\s*</.test(facts)],
+  [true, true, true, 1, 1, true, true, true, true, 0, true, true, false])
 check('TMDB\'s answer reaches the screen only through titleFacts: pictures on TMDB\'s fixed host from checked paths, the player from a checked key',
   [/<img src=\{posterUrl\(path, 'w154'\)\}/.test(panel), /<img src=\{posterUrl\(logoPath, 'w92'\)\}/.test(facts), (panel.match(/<img /g) || []).length + (facts.match(/<img /g) || []).length,
     !/\braw\.|as TMDB|dangerouslySetInnerHTML/.test(panel + facts)],
