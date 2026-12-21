@@ -1,4 +1,4 @@
-# Notifications (Phase 3 B1–B3, 26.11.2026; the notification center, 03.12.2026)
+# Notifications (Phase 3 B1–B3, 26.11.2026; the notification center, 03.12.2026; by type, 21.12.2026)
 
 > Owner, 03.12.2026: "Every single push, notification, alert every single one of them has to go through notifications on
 > the app. So we are changing how our push, notififcation works. Every thing goes through notfications in the app and then
@@ -45,7 +45,35 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     Read all, or the thing being dealt with elsewhere (a fresh sign-in, a taken or skipped dose, a film marked seen)
     moves it to the Archive. **Unread** (a row's button in the Archive, or Undo) brings it back.
   - Grouped by day — **Today**, **Yesterday**, then `DD.MM.YYYY` — newest first, each row with its time (`HH:MM`).
-    A title takes up to two lines; the detail one.
+    A title takes up to two lines; the detail one. On the page each type's list is grouped by day under its heading
+    (below); the drop-down is one list of every type, grouped by day.
+  - **By type on the page** (owner, 21.12.2026: "I need you to categorize my notifications and create a notification
+    center under settings"; the lead answered that the center, its types and their settings already existed, and the
+    owner chose "Center grouped + in Settings (Recommended)": "The center lists notices grouped under category headings
+    (Films & TV, Supplements, Sign-ins…) with counts, and Settings gets a "Notification center" entry that opens it. Its
+    settings per category sit on the same screen. The bell still opens it too."). `/notifications` lists each type that
+    has notices in the open tab — Unread and Archive alike — under its own heading, in the type list's order (Sign-ins,
+    Calendar, AI, Films & TV, Supplements, Shop, Wishes, Summaries; `NOTICE_GROUPS`). A heading has:
+    - a chevron and the type's name, which **collapse** the type (its rows hide; the count stays) and expand it again. Which types are collapsed
+      is remembered on this device for both tabs (`useCollapsedNoticeGroups`, `lasci.notifications.collapsed`, only the type
+      codes this build knows read back, cleared at sign-out) — a lead decision; a new type starts open;
+    - its **count** — the type's unread notices in Unread, its archived ones in Archive (`fetchNoticeGroupCounts`: one
+      count per type, side by side, of the kinds this build knows, under `qk.notifications.groupCounts(tab)`, read again
+      with the lists — when the bell's count changes and when the app comes back to the front);
+    - **⚙** (its tip "Films & TV settings: where each of its notifications goes"): a sheet with that type's kinds and
+      where each one goes — **the same rows** Settings → Notifications lists (`NoticeGroupChannels`, one component;
+      Summaries' sheet adds the morning push's own lines, the morning summary's only choice). The sheet loads apart
+      (`NoticeGroupSettingsSheet`, preloaded when the page is idle).
+
+    Each open type reads its own list, **10 at a time** with its own **More** (`GROUP_PAGE_SIZE`; a collapsed type reads
+    nothing). The open types' first pages are read together and the list shows once each has answered
+    (`useNoticeFeedsAnswered`; a lead decision, 21.12.2026): one type's rows landing never pushes the next type down
+    (THEME §5); after that, a type opened by hand loads under its own heading. The missed doses stay one row inside
+    **Supplements** (below). The **Type** filter shows the one type it picks, always open, 30 at a time, more as its end
+    scrolls into view (as the whole list did before). An empty tab, or a picked type with none, says so as before.
+  - **The drop-down stays one flat, newest-first list** (a lead decision, 21.12.2026: the bell stays quick; whether it
+    should group by type too is an open question for the owner). A row's type is in its tooltip and accessible name, so
+    the detail line keeps its full width.
   - Each kind has its icon and tone (a failure danger, an end or a reminder warn, a ready report success, film news
     upcoming, a wish highlight, a Shop check info; `NOTICE_KINDS[].tone`). A film or show shows its TMDB poster in the
     icon's place (hidden if it fails to load), so every row's text starts at the same line. A dose shows its time and
@@ -123,17 +151,22 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   comes back to the front. When the count changes, every cached list of the center refreshes (`useFeedFollowsUnread`:
   the shown one at once, the others when next shown), so the drop-down never opens on an older list than the badge.
   Tapping it opens a drop-down (Headless UI Popover) with the center: a first line with **See all** and a ⚙ link to
-  Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is.
+  Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is;
+  its rows are one list, newest first, each naming its type (above).
   The drop-down is at most the screen's height less the phone's bars and scrolls inside (the phone held sideways). In the top bar the bell is bordered like Ask AI and Requests; in the phone
   header it is a plain icon button like its neighbours.
 - **/notifications** (`NotificationsPage`, in `navigation.ts` and `pages.ts`; no nav row of its own) is the center in a
-  card, with ⚙ beside Read all.
+  card, with ⚙ beside Read all and the notices by type (above). Every way in: the bell's **See all**, Settings →
+  Notifications' **Notification center** (21.12.2026), a push that carries several notices ("🔔 3 notifications") and
+  Monday's digest row, and ⌘K ("notification center"). The More sheet has no line for it (only the push switch); the
+  phone header's bell is always there.
 - The drop-down, the page and Shop's **Needs a look** are **one component**, `NotificationList`, with the modes
   `dropdown`, `page` and `shop` (owner, 12.11.2026: "same job, one component"; 27.11.2026: Needs a look should "show the
   same notices list as the bell, instead of its own" — "yes"). A mode hides a part (the header, the filter, the per-row
   button, More), never copies it. `shop` is the unread notices of the Shop's kinds (`SHOP_NOTICE_KINDS`, today
   `shop_bought_draft`), compact: no header and no day groups, each row's **Archive** button and swipe (with Undo),
-  nothing at all when there are none.
+  nothing at all when there are none. `page` puts the same rows and day groups (`NoticeRow`, `NoticeDays`) under its
+  type headings (21.12.2026) — the headings are the page mode's part, never a second list.
 - **A notice that waits for an answer or a fix stays in Unread when opened** (a lead decision, 09.12.2026, changing
   217's "opening the thing marks it read and acted" for these kinds; why — the owner's report: "when I open the
   notification centre it does not show unseen ones.. Some how they disappears."). Opening one — its row or its push —
@@ -155,12 +188,16 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   below), everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
   ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
   report's uuid, both typed columns checked again in `noticeRoute`.
-- **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): this device's push switch (moved
-  here from Appearance; first on the phone) in the **Devices** card with the account's devices under it (223, below)
-  and **What the app tells you** — every kind with a picker: **In app** (only the bell),
+- **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): first the **Notification center**
+  entry (21.12.2026; the option the owner chose: "Settings gets a "Notification center" entry that opens it") — one
+  row, "Every notification, by type", with the unread count and a chevron, that opens `/notifications`; then this
+  device's push switch (moved here from Appearance) in the **Devices** card with the account's devices under it (223,
+  below) and **What the app tells you** — every kind with a picker: **In app** (only the bell),
   **Now** (a push within 15 minutes), **Morning** (one line in the morning push), **Weekly** (Monday's 08:00 digest).
   The list is the code registry, grouped by the center's types, so it is also how the owner sees what the app watches.
-  A kind with no choice saved goes where its default says.
+  A kind with no choice saved goes where its default says. Each type's rows are `NoticeGroupChannels`, which the
+  center's ⚙ on a type heading opens too (one component). On a phone: the entry, Devices, then the kinds; from the
+  laptop step the entry over the kinds, Devices beside them.
 - **The Claude API key's dates** are on the Anthropic card in Settings → Subscriptions (connections live in one place;
   `ClaudeKeyDates`): **Made on** (default today), **Lasts** (a number of days or months) and, optionally, the key's
   **Last 4** characters (to tell keys apart). The card shows the end day before the save ("Ends 26.11.2027 (in 365
@@ -693,6 +730,12 @@ Decline through `useSeriesAnswer`, and that `importRuleInWords` gives the words 
 `verify-db-icloud-import-notices` runs 221 twice on stand-ins of 220's two tables and its scenarios (the shapes, the first
 import's one notice, one per series and the cap of 10, an answer or a removal archives, the readers' scoping, push-send's
 claim, held deletes and their settle, the rule in words; PR check with `DEPLOY_TEST_DB_URL`).
+
+`verify-notifications` also checks (21.12.2026) the center by type: the page's `NoticeTypes` (each type with notices,
+in the registry's order, its own list), one count per type of exactly its kinds (Unread: `read_at` empty; Archive: set),
+the heading’s count, collapse (remembered, cleared at sign-out) and ⚙ sheet rendering the same `NoticeGroupChannels` as
+Settings, the first pages read together, the missed doses inside Supplements, the drop-down's type on each row and
+Settings' **Notification center** entry.
 
 `verify-notifications` (the registry's words and routes, the row check, the key's end day, the producers — PlayStation's
 refusal point too —, push-send's path and the verbatim block, one list for the bell, the page and Shop) and

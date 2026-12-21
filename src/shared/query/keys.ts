@@ -53,6 +53,8 @@ export const qk = {
     feeds: () => ['notifications', 'feed'] as const,
     /** The unread count: every kind (the bell), or one type of the center's filter. */
     unread: (group = 'all') => ['notifications', 'unread', group] as const,
+    /** Each type's count in one tab (the center's type headings); no tab: both tabs' (their prefix). */
+    groupCounts: (tab?: 'unread' | 'archive') => (tab ? ['notifications', 'group-counts', tab] as const : ['notifications', 'group-counts'] as const),
     /** The unread count of one kind (the missed doses' collapsed row). */
     unreadKind: (kind: string) => ['notifications', 'unread-kind', kind] as const,
     /** One notice's kind, by its id (an older push's landing on Settings). */

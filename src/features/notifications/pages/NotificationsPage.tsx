@@ -5,7 +5,9 @@ import { NotificationList } from '../components/NotificationList'
 type NotificationsSection = 'list'
 const NOTIFICATIONS_BOARD: BoardLayouts<NotificationsSection> = { 1: ['list'] }
 
-/** /notifications — every notification, newest first: the bell's "See all" (the same list as its drop-down). */
+/** /notifications — the notification center: every notification under its type's heading (21.12.2026), reached from the
+ *  bell's "See all", Settings → Notifications' "Notification center" and a push that carries several notices (the same
+ *  list as the bell's drop-down, in its `page` mode). */
 export function NotificationsPage() {
   return (
     <PageContainer>
