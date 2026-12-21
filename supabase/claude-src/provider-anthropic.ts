@@ -101,7 +101,7 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
       const body = anthropicRequest(request)
       const sent = anthropicSent(request, body, timeout)
       try {
-        return { ...anthropicAnswer(await client.messages.create(body, { timeout })), sent }
+        return { ...anthropicAnswer(await client.messages.create(body, { timeout, ...(request.signal ? { signal: request.signal } : {}) })), sent }
       } catch (error) {
         // The SDK's error object can hold the request and its headers: only single, named fields are read from it.
         return { ...anthropicFailure(error, apiKey, timeout), sent }

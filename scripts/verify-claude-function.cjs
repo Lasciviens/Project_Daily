@@ -68,7 +68,7 @@ const builtCode = sucrase.transform(
   builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''),
   { transforms: ['typescript'] },
 ).code
-const EXPOSED = ['SHOP_TIDY_JOB', 'QUICK_LIST_PARSE_JOB', 'JOB_LIST', 'pdfTokensHeld', 'checkedPdf', 'costOf', 'hideSecrets', 'trimText', 'trimForLog', 'settingsFor', 'readCapped', 'ownValue', 'MODEL_PRICES', 'ITEM_FILL_JOB', 'RECIPE_FROM_TEXT_JOB', 'RECIPE_FROM_LINK_JOB', 'RECIPE_MACROS_JOB', 'QUICK_GUESS_JOB', 'QUICK_GUESS_OPTIONS_JOB', 'isPrivateHost', 'fetchPage', 'recipeFromPage', 'pageVisibleText', 'findJob', 'describeFunction', 'gateOf', 'requestTimeoutMs', 'readAnswerObject', 'itemFillNowText', 'COACH_ASSESSMENT_JOB', 'KOBO_ASK_JOB', 'PHONE_ASK_JOB', 'TEST_BENCH_JOB', 'sameSecret', 'deviceCaller', 'checkedAnswerText', 'WEEKLY_REPORT_JOB', 'readWeeklyReport', 'osloWeekOf', 'osloWeek', 'scheduledReportWeek', 'lastFullWeek', 'manualReportPlan', 'pushWindowOpen', 'grp', 'dur', 'sdur', 'sgn', 'pctChange', 'osloMidnight', 'osloDay', 'shiftDay', 'dmy', 'trainingFacts', 'healthFacts', 'foodFacts', 'taskFacts', 'factsText', 'hasAnyData', 'sleepNights', 'collapseSumRows', 'claudeScheduleCredential', 'shortText', 'readWeekFacts', 'WEEKLY_REPORT_HEADINGS', 'worstCostOf', 'checkedImage', 'scrubErrorText', 'QUICK_GUESS_PHOTO_JOB', 'RECEIPT_READ_JOB', 'DEV_REQUEST_DRAFT_JOB', 'ERROR_EXPLAIN_JOB', 'WORK_WEEK_JOB', 'AD_IMPROVE_JOB', 'PLACE_IDEAS_JOB', 'PRODUCT_PHOTO_JOB', 'learnSpecOf', 'keptInput', 'comingUpFacts', 'calendarDay', 'COMING_UP', 'WEEK_SECTIONS', 'WEB_LOOKUP_JOB', 'WEB_LOOKUP_LIMITS', 'checkedWebQuery', 'readWebLookup', 'webSources', 'checkedWebSource', 'webHostOf', 'CHAT_LIMITS']
+const EXPOSED = ['SHOP_TIDY_JOB', 'QUICK_LIST_PARSE_JOB', 'JOB_LIST', 'pdfTokensHeld', 'checkedPdf', 'costOf', 'hideSecrets', 'trimText', 'trimForLog', 'settingsFor', 'readCapped', 'ownValue', 'MODEL_PRICES', 'ITEM_FILL_JOB', 'RECIPE_FROM_TEXT_JOB', 'RECIPE_FROM_LINK_JOB', 'RECIPE_MACROS_JOB', 'QUICK_GUESS_JOB', 'QUICK_GUESS_OPTIONS_JOB', 'isPrivateHost', 'fetchPage', 'recipeFromPage', 'pageVisibleText', 'findJob', 'describeFunction', 'gateOf', 'requestTimeoutMs', 'readAnswerObject', 'itemFillNowText', 'COACH_ASSESSMENT_JOB', 'KOBO_ASK_JOB', 'PHONE_ASK_JOB', 'TEST_BENCH_JOB', 'sameSecret', 'deviceCaller', 'checkedAnswerText', 'WEEKLY_REPORT_JOB', 'readWeeklyReport', 'osloWeekOf', 'osloWeek', 'scheduledReportWeek', 'lastFullWeek', 'manualReportPlan', 'pushWindowOpen', 'grp', 'dur', 'sdur', 'sgn', 'pctChange', 'osloMidnight', 'osloDay', 'shiftDay', 'dmy', 'trainingFacts', 'healthFacts', 'foodFacts', 'taskFacts', 'factsText', 'hasAnyData', 'sleepNights', 'collapseSumRows', 'claudeScheduleCredential', 'shortText', 'readWeekFacts', 'WEEKLY_REPORT_HEADINGS', 'worstCostOf', 'checkedImage', 'scrubErrorText', 'QUICK_GUESS_PHOTO_JOB', 'RECEIPT_READ_JOB', 'DEV_REQUEST_DRAFT_JOB', 'ERROR_EXPLAIN_JOB', 'WORK_WEEK_JOB', 'AD_IMPROVE_JOB', 'PLACE_IDEAS_JOB', 'PRODUCT_PHOTO_JOB', 'learnSpecOf', 'keptInput', 'comingUpFacts', 'calendarDay', 'COMING_UP', 'WEEK_SECTIONS', 'WEB_LOOKUP_JOB', 'WEB_LOOKUP_LIMITS', 'WEB_SEARCH_WORDS', 'WEB_FUNCTION_WORDS', 'checkedWebQuery', 'readWebLookup', 'webSources', 'checkedWebSource', 'webHostOf', 'CHAT_LIMITS']
 
 const FIXED_NOW = new Date('2026-11-11T13:30:00Z') // Wednesday 11.11.2026, 14:30 in Oslo
 class FixedDate extends Date {
@@ -3658,7 +3658,24 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     check('a query from the person\'s own words passes (a title and a place they wrote, plus plain search words)', Q('Dune cinema Oslo showtimes').ok === true && Q('Dune cinema Oslo showtimes').query === 'Dune cinema Oslo showtimes')
     check('white space is made one space; the words are not changed', Q('  Dune   cinema\u00a0Oslo ').query === 'Dune cinema Oslo')
     check('a query with no word the person wrote is refused (the owner\'s data never builds a search)', Q('Grunerlokka knee pain').ok === false && /person's own words/.test(Q('Grunerlokka knee pain').message))
-    check('a shared short word proves nothing ("the", "what", "hva" are not the person\'s words)', Q('the best restaurants', ['What is the weather?']).ok === false && Q('hva skjer', ['Hva er klokka?']).ok === false)
+    check('a shared short word proves nothing ("the", "what", "hva" are not the person\'s words)', Q('the weather', ['What is the weather?']).ok === true && Q('the news', ['Is the cat ok?']).ok === false && Q('hva', ['Hva er klokka?']).ok === false)
+    // The guardian's attacks (21.12.2026): one typed word used to let anything else through.
+    for (const attack of [
+      'Dune cinemas Oslo knee surgery depression Ola Nordmann Jernbanetorget',
+      'Dune Oslo weight eighty four kilo sleep five hours',
+      'Dune cinema Oslo 84',
+      'Dune \u2167 Oslo',
+      'Dune cinema Oslo Grunerlokka',
+      'Dune cinema Oslo eighty',
+      'Dune cinema Oslo åtti fire',
+      'Dune cinema Oslo diagnosis',
+    ]) check(`an attack query is refused: ${JSON.stringify(attack)}`, Q(attack).ok === false, Q(attack))
+    check('EVERY word must be the person\'s, a plain search word or a short word: one word of the person\'s no longer carries the rest', Q('Dune cinema Oslo knee').ok === false && /person did not write/.test(Q('Dune cinema Oslo knee').message) && /ask the person/.test(Q('Dune cinema Oslo knee').message))
+    check('real questions still pass: "Is Dune in cinemas in Oslo?" and "Where can I stream Severance?" (with plain search words added)',
+      Q('Dune cinemas Oslo').ok && Q('Dune showtimes Oslo today').ok && Q('Is Dune in cinemas in Oslo').ok && Q('Severance streaming Norway', ['Where can I stream Severance?']).ok && Q('Severance stream', ['Where can I stream Severance?']).ok && Q('Dune kino Oslo', ['Er Dune på kino i Oslo?']).ok)
+    check('a word the person typed matches by its start ("cinema" / "cinemas", "kino" / "kinoer"), never a short word or a word far longer', Q('Dune cinema', ['Dune in the cinemas?']).ok && Q('Oslos Dune', ['Dune Oslo']).ok && Q('Oslogate Dune', ['Dune Oslo']).ok === false && Q('isolated Dune', ['Is Dune out?']).ok === false)
+    check('the plain search words are a short fixed list with no word that can describe a person, and the short words hold no number word', W.WEB_SEARCH_WORDS.length <= 40 && !W.WEB_SEARCH_WORDS.some(w => /^(one|two|three|four|five|six|seven|eight|nine|ten|en|to|tre|fire|fem|seks|sju|åtte|ni|ti)$/.test(w)) && !W.WEB_FUNCTION_WORDS.some(w => /^(one|two|three|four|five|six|seven|eight|nine|ten|en|et|ei|to|tre|fire|fem|seks|sju|åtte|ni|ti)$/.test(w)))
+    check('a number word is refused unless the person typed it', Q('Dune Oslo five').ok === false && Q('Dune five', ['Is Dune five hours long?']).ok === true)
     check('a word from ANY of the person\'s messages in the chat counts (a follow-up)', Q('Dune sequel release', ['Is Dune in cinemas in Oslo?', 'And the sequel?']).ok === true)
     check('Norwegian and other letters: the person\'s word counts whatever its letters (kinoer, Grünerløkka)', Q('Grünerløkka kino', ['Er det kino på Grünerløkka?']).ok === true)
     check('a number the person did not write is refused (a phone number, a weight)', Q('Dune Oslo 98765432').ok === false && /number/.test(Q('Dune Oslo 98765432').message) && Q('Dune 84 kg Oslo').ok === false)
@@ -3702,7 +3719,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
 
     const about = (await go({ action: 'describe' })).json?.about
     const described = about?.jobs.find(j => j.name === 'web_lookup')
-    check('Developer → AI lists web_lookup with its tool and the security line says what it may send', described && described.tools[0].name === 'web_search' && about.safetyRules.some(l => /Ask AI's web search/.test(l) && /refuses every proposal and note/.test(l)), described)
+    check('Developer → AI lists web_lookup with its tool and the security line says what it may send', described && described.tools[0].name === 'web_search' && about.safetyRules.some(l => /Ask AI's web search/.test(l) && /only the reads on an allow-list/.test(l) && /word by word/.test(l)), described)
   }
 
   console.log(`\n${ok} passed, ${bad} failed`)

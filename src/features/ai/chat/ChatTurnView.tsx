@@ -9,7 +9,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatUsd } from '../claude/ledgerRules'
 import { SUGGESTION_LINE, type SuggestionKind } from '../claude/suggestRules'
-import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, webLink, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn, type ChatWeb } from './chatRules'
+import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, shownHost, webLink, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn, type ChatWeb } from './chatRules'
 import { messageCopyText } from './chatTranscript'
 import { CopyButton, ReportButton } from './ChatReport'
 
@@ -46,8 +46,8 @@ function CitationLink({ citation }: { citation: ChatCitation }) {
 
 /**
  * The answer searched the web: what the search engine really got, and the sources as plain links. Each address is
- * checked again here (https only, the host the browser parses is the one shown) and opens in a new tab with no opener
- * and no referrer.
+ * checked again here (https only, the host the browser parses is the one shown, cut from the left so its real end always
+ * shows) and opens in a new tab with no opener and no referrer.
  */
 function WebLine({ web }: { web: ChatWeb }) {
   const asked = web.queries.map(q => `“${q}”`).join(', ')
@@ -67,7 +67,7 @@ function WebLine({ web }: { web: ChatWeb }) {
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 <Truncate as="span" className="min-w-0">{s.title}</Truncate>
-                <span className="shrink-0 text-fg-faint">{s.host}</span>
+                <span className="shrink-0 text-fg-faint" title={s.host}>{shownHost(s.host)}</span>
               </a>
             </li>
           ))}

@@ -126,10 +126,17 @@ export const WEB_TOOL_NAMES = ['search_web'] as const
 /** Every tool that writes (only ever by a proposal and the owner's Confirm): never `on`. */
 export const ALL_WRITE_TOOL_NAMES: readonly string[] = [...WRITE_TOOL_NAMES, ...FIX_TOOL_NAMES]
 /**
- * What a chat refuses from the moment a web search brought web text into it, for the rest of that chat: every proposal
- * and every note, so a web page can never steer one (chat-loop.ts decides before the calls run).
+ * The ALLOW-list of what a chat may still run once a web search brought web text into it, for the rest of that chat
+ * (guardian review, 21.12.2026): pure reads of the owner's own data or the app's docs that write nothing and send nothing
+ * outside, and the search itself (its own word check holds what leaves). Every other tool — every proposal, both notes, and
+ * the tools that send the model's words to an outside service (get_transit: Entur; find_food: Kassalapp, Open Food Facts) —
+ * is refused, and so is any tool added later until it is put here on purpose (chat-loop.ts decides before the calls run;
+ * verify-claude-chat §20 classifies every tool).
  */
-export const WEB_LOCKED_TOOL_NAMES: readonly string[] = [...ALL_WRITE_TOOL_NAMES, ...NOTE_TOOL_NAMES, 'note_lesson']
+export const WEB_SAFE_TOOL_NAMES: readonly string[] = [
+  'get_day_plan', 'get_week_figures', 'get_food_day', 'find_text', 'get_about_me', 'ask_database',
+  ...COACH_ONLY_TOOL_NAMES, 'search_docs', ...WEB_TOOL_NAMES,
+]
 /** The fixed order the everyday chat's tools are sent in (it is part of the cached prefix). */
 export const CHAT_TOOL_ORDER: readonly string[] = [...READ_TOOL_NAMES, ...WRITE_TOOL_NAMES, ...NOTE_TOOL_NAMES, ...TRANSIT_TOOL_NAMES, ...LEARN_TOOL_NAMES, ...FOOD_TOOL_NAMES, ...FIX_TOOL_NAMES, ...WEB_TOOL_NAMES]
 /** Every tool the code has, in one fixed order: the everyday chat's reads and writes, then the coach's own, then the note tool, then live transit, then the learning tools, then the food lookup and the two fix tools, then the web search. A chat's list is a subset of it, in this order. */
@@ -327,7 +334,7 @@ export function holdsNul(value: unknown): boolean {
 export const CHAT_JOB: JobDefinition = {
   name: CHAT_JOB_NAME,
   title: 'Ask AI',
-  what: "The assistant chat: you ask, it looks things up with its tools (your day, your week's figures, your food, your own words, your saved notes about yourself, live public transport from Entur, and as the last resort one read-only database question) and answers. It can only PROPOSE a task, a food line, or a fix to one of today's food lines or a task's title: nothing is saved until you tap Confirm in the app. A food's values come from your own foods, Kassalapp or Open Food Facts (find_food), and code works out the portion. When you ask about something current it may search the web (search_web: a separate call that gets only the checked search words, never your data; at most 2 an answer and 20 a day; the sources are shown under the answer), and from the first search on that chat proposes nothing. Every chat is stored as it was sent, so Anthropic's cache and its check of the model's thinking keep working.",
+  what: "The assistant chat: you ask, it looks things up with its tools (your day, your week's figures, your food, your own words, your saved notes about yourself, live public transport from Entur, and as the last resort one read-only database question) and answers. It can only PROPOSE a task, a food line, or a fix to one of today's food lines or a task's title: nothing is saved until you tap Confirm in the app. A food's values come from your own foods, Kassalapp or Open Food Facts (find_food), and code works out the portion. When you ask about something current it may search the web (search_web: a separate call that gets only the search words, and code lets through only your own words of that message or since the last search, a short fixed list of plain search words and short words like \"in\"; at most 2 an answer and 20 a day; the sources are shown under the answer), and from the first search on that chat only reads your own data: no proposal, no note, no bus times or food lookup. Every chat is stored as it was sent, so Anthropic's cache and its check of the model's thinking keep working.",
   kind: 'conversation',
   callers: ['app'],
   version: CHAT_VERSION,
@@ -352,7 +359,7 @@ export const CHAT_JOB: JobDefinition = {
     'Your own controls: each tool Allowed / Ask first / Off (applies to new chats; Off also stops a running one), and your own instructions as a second cached block, frozen per chat',
     'Photos: up to 2 a message and 4 a chat, checked from their own bytes, kept inside the chat (the replay must be exact) and removed with it',
     'The Training coach chat: the same loop with the coach\'s own instructions and read-only tools (training week, health trends, the saved verdicts)',
-    'Web search (search_web): the internal web_lookup job, which sees only the checked search words; the sources it returned are shown as links; from the first search on, the chat refuses every proposal and note',
+    'Web search (search_web): the internal web_lookup job, which sees only the search words, checked word by word (your own words of that message or since the last search, a fixed list of search words, short words); the sources it returned are shown as links; from the first search on, the chat runs only the reads on an allow-list (no proposal, note, bus times or food lookup)',
   ],
   prepare() {
     return { problem: 'Ask AI is started from the chat, not as a one-shot job.' }

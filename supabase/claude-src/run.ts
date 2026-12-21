@@ -99,12 +99,14 @@ export function newRow(ctx: RunContext, job: JobDefinition | null | undefined): 
 /**
  * How the function's own code starts a job (never a request): `internal` lets it run a job marked `internal` (Ask AI's
  * web lookup, from the chat loop); `runId` puts its rows in the caller's run (the chat answer's cost line shows them
- * together); `retryWithinMs` is the time the one retry must fit in (default RETRY_WITHIN_MS).
+ * together); `retryWithinMs` is the time the one retry must fit in (default RETRY_WITHIN_MS); `signal` cancels the
+ * request (the chat's Stop or its wait running out): a call already sent then fails and keeps its worst case.
  */
-export interface RunOptions { internal?: boolean; runId?: string; retryWithinMs?: number }
+export interface RunOptions { internal?: boolean; runId?: string; retryWithinMs?: number; signal?: AbortSignal }
 
 export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, opts: RunOptions = {}): Promise<RunReply> {
   const runStarted = Date.now()
+  if (opts.signal?.aborted) return { ok: false, reason: 'error', message: 'It was stopped before it started.' }
   const job = findJob(jobName)
   const row = newRow(ctx, job)
   if (opts.runId) row.run_id = opts.runId
@@ -214,6 +216,7 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, 
   const knowledge = learn?.knowledge ?? []
   if (knowledge.length) row.instructions_version = `${job.version}${LEARN_VERSION_SUFFIX}`
   const request = buildRequest(job, settings, userText, choice.thinking ?? settings.thinking, ctx.timeoutMs, { images: prepared.images, documents: prepared.documents, webSearchMax: prepared.webSearchMax, knowledge })
+  if (opts.signal) request.signal = opts.signal
 
   // 6–8 · Reserve, send, read, ledger (one attempt).
   let attempt = await sendOnce(ctx, ctx.provider, job, settings, prepared, request, row, documentTokens)
@@ -357,7 +360,8 @@ async function sendOnce(
     if (answer.ok) {
       row.response = trimForLog({
         text: answer.text, ...(answer.refusal ? { refusal: answer.refusal } : {}),
-        // What the provider's web search really ran with and returned (the addresses only: page text is never kept).
+        // What the provider's web search really ran with and returned (the result addresses; the answer's text above may
+        // quote the pages it read).
         ...(answer.searchQueries?.length ? { search_queries: answer.searchQueries } : {}),
         ...(answer.searchUrls?.length ? { search_results: answer.searchUrls } : {}),
       }, TEXT_LOG_MAX_BYTES)

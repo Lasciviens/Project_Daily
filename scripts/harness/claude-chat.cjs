@@ -95,6 +95,8 @@ function plan(text, store, mode) {
         { url: 'https://www.kino.example.com/film/dune-part-three', title: 'Dune: Part Three – showtimes in Oslo', host: 'kino.example.com' },
         { url: 'https://stream.example.org/no/dune', title: 'Where to watch Dune in Norway', host: 'stream.example.org' },
         { url: 'https://news.example.net/film/dune-review', title: 'Dune: Part Three review', host: 'news.example.net' },
+        // A long host: the chip cuts it from the left, so its real end shows.
+        { url: 'https://www.tickets.cinema-group-norway.example.com/oslo/dune', title: 'Tickets for Dune in Oslo', host: 'tickets.cinema-group-norway.example.com' },
       ],
     }
     return { kind: 'web', steps: ['Searching the web'], tool_name: 'search_web', query: 'Dune cinema Oslo', web, reply: 'Yes: **Dune: Part Three** is showing at Saga and Colosseum in Oslo this week, with evening shows at 18:00 and 21:15. It is not on a streaming service in Norway yet.' }

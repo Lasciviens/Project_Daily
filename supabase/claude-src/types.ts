@@ -46,6 +46,8 @@ export interface ModelRequest {
   thinking?: 'adaptive' | 'off'
   /** How long the provider may take, in milliseconds. Left out: the provider's own limit (30 s). */
   timeoutMs?: number
+  /** Cancels the request (Ask AI's web lookup: the chat's Stop, or the tool's wait running out). Never logged. */
+  signal?: AbortSignal
   /** Photos the model looks at (a quick guess, a receipt). Already checked by image-rules.ts; never stored anywhere. */
   images?: RequestImage[]
   /** PDFs the model reads (a receipt). Already checked by image-rules.ts (`checkedPdf`); never stored anywhere. */

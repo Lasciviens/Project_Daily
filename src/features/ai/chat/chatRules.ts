@@ -38,7 +38,7 @@ export const TOOL_LABELS: Record<string, { label: string; what: string }> = {
   find_food: { label: 'Find a food', what: "Looks up a food's values per 100 g: your own foods first, then Kassalapp and Open Food Facts. The app works out the portion itself." },
   propose_update_food: { label: 'Fix a food line', what: "Proposes a change to one of today's food lines (its title or its values). Nothing is saved until you tap Confirm; Undo puts it back." },
   propose_update_task: { label: 'Rename a task', what: 'Proposes a new title for one task. Nothing is saved until you tap Confirm; Undo puts it back.' },
-  search_web: { label: 'Web search', what: "Searches the web when you ask about something current (a film in cinemas, where to stream it): a separate search that gets only the search words, never your data; at most 2 an answer and 20 a day. The answer shows its sources. From the first search on, that chat proposes nothing." },
+  search_web: { label: 'Web search', what: "Searches the web when you ask about something current (a film in cinemas, where to stream it): a separate search that gets only the search words. They may hold only your own words of that message (or since the chat's last search), a short fixed list of search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused. At most 2 an answer and 20 a day. The answer shows its sources. From the first search on, that chat only reads your own data: no proposals, notes, bus times or food lookups." },
 }
 export const toolLabel = (name: string): string => TOOL_LABELS[name]?.label ?? name
 
@@ -224,6 +224,19 @@ export function webLink(v: unknown): { url: string; host: string } | null {
   const host = u.hostname.toLowerCase()
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || !/[a-z]/.test(host.split('.').pop() ?? '')) return null
   return { url: v, host: host.replace(/^www\./, '') }
+}
+
+/**
+ * The host as a source chip shows it: whole, or cut from the LEFT so its real end (at least the last two labels) always
+ * shows — a long host can't hide the real site behind a familiar start ("kino.example.com.evil.example" ends in
+ * "evil.example"). At most `max` characters after the "…"; a last-two-labels part longer than that shows its own end.
+ */
+export function shownHost(host: string, max = 32): string {
+  if (host.length <= max) return host
+  const labels = host.split('.')
+  let tail = labels.slice(-2).join('.')
+  for (let i = labels.length - 3; i >= 0 && `${labels[i]}.${tail}`.length <= max; i--) tail = `${labels[i]}.${tail}`
+  return `…${tail.length > max ? tail.slice(-max) : tail}`
 }
 
 /** An answer's web searches from the stream or a stored answer (input: every source checked again), or null. */
