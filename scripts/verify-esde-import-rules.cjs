@@ -140,6 +140,46 @@ eq(R.isTrue('false'), false, 'the string "false" is false')
 eq(R.isTrue(undefined), false, 'an omitted flag is false')
 eq(R.isTrue(1), false, 'a 1 is not the flag ES-DE writes')
 
+// ── esdeFavorite: an optional real boolean ──────────────────────────────────
+eq(R.esdeFavorite(true), true, 'a favorite is true')
+eq(R.esdeFavorite(false), false, 'a reported "not a favorite" is false, not absent')
+eq(R.esdeFavorite(undefined), null, 'an omitted favorite is not reported (the stored value stays)')
+eq(R.esdeFavorite(null), null, 'null is not reported either')
+eq(R.esdeFavorite('true'), 'invalid', 'the string "true" is refused — the device sends a boolean')
+eq(R.esdeFavorite(1), 'invalid', 'a 1 is refused')
+eq(R.esdeFavorite({}), 'invalid', 'an object is refused')
+
+// ── rollUpEsdeFavorite ──────────────────────────────────────────────────────
+eq(R.rollUpEsdeFavorite([true]), true, 'a new game\'s single favorite variant is its own roll-up')
+eq(R.rollUpEsdeFavorite([false]), false, 'a new game\'s single non-favorite variant rolls up to false')
+eq(R.rollUpEsdeFavorite([null]), null, 'a single unreported variant stays null')
+eq(R.rollUpEsdeFavorite([false, true]), true, 'any favorite variant makes the game a favorite')
+eq(R.rollUpEsdeFavorite([true, false]), true, 'whatever the order')
+eq(R.rollUpEsdeFavorite([false, null]), false, 'every reported variant says no: false, and an unreported one does not change that')
+eq(R.rollUpEsdeFavorite([null, null]), null, 'no variant reported: null, never false')
+eq(R.rollUpEsdeFavorite([]), null, 'no variants at all: null')
+eq(R.rollUpEsdeFavorite([undefined, true]), true, 'an absent value beside a favorite is a favorite')
+
+// ── the function's hand-mirrored copy of the two favorite rules ─────────────
+// Compared word for word (the source's `export` and doc comments aside), so a
+// change to one without the other fails here.
+{
+  const fs = require('fs')
+  const path = require('path')
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+  const body = (src, name) => {
+    const m = new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}\\n`).exec(src)
+    return m ? m[0].replace(/\s+/g, ' ').trim() : null
+  }
+  const source = read('src/features/games/api/esdeImportRules.ts')
+  const fn = read('supabase/functions/esde-sync/index.ts')
+  const block = (/\/\/ <esde-favorite>[\s\S]*?\/\/ <\/esde-favorite>/.exec(fn) || [''])[0]
+  for (const name of ['esdeFavorite', 'rollUpEsdeFavorite']) {
+    const a = body(source, name), b = body(block, name)
+    eq(a !== null && a === b, true, `esde-sync's <esde-favorite> copy of ${name} matches esdeImportRules.ts`)
+  }
+}
+
 // ── report ──────────────────────────────────────────────────────────────────
 if (failures.length > 0) {
   console.error(`\n${failures.length} FAILED of ${passed + failures.length}:\n`)

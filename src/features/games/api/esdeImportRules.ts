@@ -122,6 +122,33 @@ export function esdeGenres(v: unknown): string[] | null {
  */
 export const esdeKey = (system: string, path: string): string => JSON.stringify([system, path])
 
+/**
+ * ES-DE's `<favorite>`, as the device sends it: an optional JSON boolean.
+ * Absent (or null) means "not reported" and leaves the stored value alone;
+ * anything that is not a real boolean is refused — the string "true" too,
+ * because the device's own reader turns the XML text into a boolean first, so
+ * a string here means a broken client, not a fact.
+ */
+export function esdeFavorite(v: unknown): boolean | null | 'invalid' {
+  if (v === undefined || v === null) return null
+  return typeof v === 'boolean' ? v : 'invalid'
+}
+
+/**
+ * `games.esde_favorite` from its variants' `esde_favorite`: true if any
+ * variant is a favorite, false if every variant that reported says no, null
+ * when none reported — "never reported" is not the same claim as "not a
+ * favorite". A brand-new game's single variant is its own roll-up.
+ */
+export function rollUpEsdeFavorite(values: (boolean | null | undefined)[]): boolean | null {
+  let out: boolean | null = null
+  for (const v of values) {
+    if (v === true) return true
+    if (v === false) out = false
+  }
+  return out
+}
+
 export type EsdeStatRow = {
   esde_playcount?: number | null
   esde_playtime_seconds?: number | null
