@@ -204,9 +204,9 @@
   The request contract is `docs/games/screenscraper-integration.md` **§10**,
   written against a measured real export (§9); migration 093 creates the key it
   upserts against. **The receiving side is built and live:** the `esde-sync` edge
-  function (its own device secret, `ESDE_SYNC_SECRET`), followed by
-  `esde-media-sync` and `esde-content-sync` for covers, original images and source
-  data. The RP6 widgets and the recovery steps: `docs/termux-widgets.md`.
+  function (its own device secret, `ESDE_SYNC_SECRET`); since 21.12.2026 it is the
+  only one (`esde-media-sync` and `esde-content-sync` were retired — no device
+  uploads). The Odin 3's sync and its recovery steps: `docs/esde-sync.md`.
 
 ## Communication (two-channel — see `coord/README.md`)
 This doc is the **stable spec only** (roles, rules, claims, task board). The actual
