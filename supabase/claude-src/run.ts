@@ -20,9 +20,10 @@ import {
   trimText, TEXT_LOG_MAX_BYTES, type RunSettings,
 } from './guard.ts'
 import {
-  countRecentCalls, finishCall, readGate, readSettingRows, reserveCall, summaryOf, writeCall, type CallRow, type Db, type GateScope,
+  countJobCallsSince, countRecentCalls, finishCall, readGate, readSettingRows, reserveCall, summaryOf, writeCall, type CallRow, type Db, type GateScope,
 } from './ledger.ts'
 import { findJob } from './jobs.ts'
+import { osloDay, osloMidnight } from './week-facts.ts'
 import { LEARN_RULE, LEARN_VERSION_SUFFIX, learnAfter, learnBefore, noteSourceRead, passesJobCheck } from './learn-run.ts'
 
 /** What the owner is told (217: every push is a notification row first). Codes only — the database writes the notice
@@ -95,10 +96,18 @@ export function newRow(ctx: RunContext, job: JobDefinition | null | undefined): 
   }
 }
 
-export async function runJob(ctx: RunContext, jobName: unknown, input: unknown): Promise<RunReply> {
+/**
+ * How the function's own code starts a job (never a request): `internal` lets it run a job marked `internal` (Ask AI's
+ * web lookup, from the chat loop); `runId` puts its rows in the caller's run (the chat answer's cost line shows them
+ * together); `retryWithinMs` is the time the one retry must fit in (default RETRY_WITHIN_MS).
+ */
+export interface RunOptions { internal?: boolean; runId?: string; retryWithinMs?: number }
+
+export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, opts: RunOptions = {}): Promise<RunReply> {
   const runStarted = Date.now()
   const job = findJob(jobName)
   const row = newRow(ctx, job)
+  if (opts.runId) row.run_id = opts.runId
   /** Ends the run before the model is called: a ledger row with no tokens, and the reason for the app. */
   const stop = async (reason: Exclude<Outcome, 'ok'>, message: string): Promise<RunReply> => {
     row.outcome = reason
@@ -120,7 +129,8 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown):
 
   // 2 · The job, by name from the fixed list, and its own check of the input.
   if (!job) return stop('bad_input', 'There is no AI job with that name.')
-  if (!job.callers.includes(ctx.caller) || job.mode === 'batch') return stop('bad_input', `"${job.title}" can't be started from here.`)
+  // An internal job (Ask AI's web lookup) is started only by the function's own code, never by a request that names it.
+  if (!job.callers.includes(ctx.caller) || job.mode === 'batch' || (job.internal === true && opts.internal !== true)) return stop('bad_input', `"${job.title}" can't be started from here.`)
   const prepared = job.prepare(input, ctx.now())
   if ('problem' in prepared) return stop('bad_input', prepared.problem)
 
@@ -211,7 +221,7 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown):
   // 8b · Retry ONCE when our own check refused the answer, sending the check's exact sentence (never asking the model
   //      to grade itself). A second ledger row (same run, step 2), reserved like any call; when it cannot be reserved
   //      (a cap, the budget), the first refusal stands.
-  if (!attempt.verdict.ok && attempt.verdict.outcome === 'invalid' && attempt.verdict.problem && Date.now() - runStarted + (request.timeoutMs ?? requestTimeoutMs(settings.maxOutputTokens)) < RETRY_WITHIN_MS) {
+  if (!attempt.verdict.ok && attempt.verdict.outcome === 'invalid' && attempt.verdict.problem && Date.now() - runStarted + (request.timeoutMs ?? requestTimeoutMs(settings.maxOutputTokens)) < Math.min(RETRY_WITHIN_MS, opts.retryWithinMs ?? RETRY_WITHIN_MS)) {
     const again = newRow(ctx, job)
     again.run_id = row.run_id
     again.step = 2
@@ -287,6 +297,19 @@ async function sendOnce(
     row.error = cutChars(reservationBudgetProblem(settings, job.title), RUN_ERROR_MAX)
     return { kind: 'stopped', reply: { ok: false, reason: 'budget', message: reservationBudgetProblem(settings, job.title), call: summaryOf(row) } }
   }
+  // 6b · A job's own day cap (Ask AI's web lookup), counted AFTER this call's reservation with its own row included: calls
+  //      reserved at the same moment all count, so the cap is never passed (at worst both are refused). Over it, or when
+  //      the count can't be read, the row is finished at no cost and nothing is sent.
+  if (prepared.dayCap !== undefined) {
+    const used = await countJobCallsSince(ctx.userDb, ctx.userId, job.name, osloMidnight(osloDay(ctx.now())).toISOString())
+    if (used === null || used > prepared.dayCap) {
+      const message = used === null ? 'Today\'s count could not be read, so nothing was sent. Try again in a moment.' : `Today's ${prepared.dayCap} uses of "${job.title}" are used up; they start again at midnight.`
+      row.outcome = used === null ? 'error' : 'budget'
+      row.error = cutChars(message, RUN_ERROR_MAX)
+      await finish(ctx, row)
+      return { kind: 'stopped', reply: { ok: false, reason: used === null ? 'error' : 'budget', message, call: summaryOf(row) } }
+    }
+  }
   const started = Date.now()
   const answer = await send(ctx, provider, request)
   row.duration_ms = Math.max(0, Date.now() - started)
@@ -332,7 +355,12 @@ async function sendOnce(
       ...(answer.sent ? { sent_to_provider: answer.sent } : {}),
     }, TEXT_LOG_MAX_BYTES)
     if (answer.ok) {
-      row.response = trimForLog({ text: answer.text, ...(answer.refusal ? { refusal: answer.refusal } : {}) }, TEXT_LOG_MAX_BYTES)
+      row.response = trimForLog({
+        text: answer.text, ...(answer.refusal ? { refusal: answer.refusal } : {}),
+        // What the provider's web search really ran with and returned (the addresses only: page text is never kept).
+        ...(answer.searchQueries?.length ? { search_queries: answer.searchQueries } : {}),
+        ...(answer.searchUrls?.length ? { search_results: answer.searchUrls } : {}),
+      }, TEXT_LOG_MAX_BYTES)
       row.thinking = answer.thinking ? trimText(answer.thinking, TEXT_LOG_MAX_BYTES) : null
     }
   }
@@ -488,7 +516,10 @@ function judge(answer: ModelAnswer | ModelFailure, prepared: PreparedRun, maxOut
   if (answer.ending !== 'complete') return failed('error', `The model stopped in a way this app does not handle yet (${answer.stopReason}).`)
   let check: AnswerCheck
   try {
-    check = prepared.read(answer.text, { thinking: answer.thinking, servedModel: answer.servedModel, webSearches: answer.webSearches, searchUrls: answer.searchUrls ?? [] })
+    check = prepared.read(answer.text, {
+      thinking: answer.thinking, servedModel: answer.servedModel, webSearches: answer.webSearches, searchUrls: answer.searchUrls ?? [],
+      searchHits: answer.searchHits ?? [], citedUrls: answer.citedUrls ?? [], searchQueries: answer.searchQueries ?? [],
+    })
   } catch {
     check = { ok: false, problem: 'its check failed' }
   }

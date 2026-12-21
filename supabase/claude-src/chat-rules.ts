@@ -44,6 +44,10 @@ export const CHAT_LIMITS = {
   databaseRows: 40,
   /** A tool that takes longer than this is an error result, not a hung answer. */
   toolTimeoutMs: 12_000,
+  /** search_web's own limit: one web lookup (35 s) and, when the first was fast, its one retry. */
+  webSearchTimeoutMs: 50_000,
+  /** A search starts only with this much of the answer's time left (its own limit, then a round to answer). */
+  webSearchNeedsMs: 70_000,
   /** Once a request's stream has started, it is cut after this long with no event (every event starts the clock again). */
   idleMs: 30_000,
   /** A request that has shown no stream event at all after this long is cut (a compile or a stall, never an answer). */
@@ -75,7 +79,7 @@ export const CHAT_LIMITS = {
 
 export const CHAT_JOB_NAME = 'chat'
 /** Changes whenever the instructions or a tool's words change; every ledger row of the chat carries it. */
-export const CHAT_VERSION = '2026-11-24.1'
+export const CHAT_VERSION = '2026-12-21.1'
 
 // ── The permission wall (the Settings screen for it comes in phase 4b) ──────
 
@@ -113,12 +117,23 @@ export const LEARN_TOOL_NAMES = ['search_docs', 'note_lesson'] as const
  */
 export const FOOD_TOOL_NAMES = ['find_food'] as const
 export const FIX_TOOL_NAMES = ['propose_update_food', 'propose_update_task'] as const
+/**
+ * The web search (owner, 21.12.2026: "and give that ai access to internet.. Safely!" — the Ask AI chat): a read-kind tool
+ * that runs the internal `web_lookup` job (job-web-lookup.ts). The everyday chat only (not the coach, not the phone), on
+ * by default, switched Off like any read. Last in the order (the order is part of the cached prefix).
+ */
+export const WEB_TOOL_NAMES = ['search_web'] as const
 /** Every tool that writes (only ever by a proposal and the owner's Confirm): never `on`. */
 export const ALL_WRITE_TOOL_NAMES: readonly string[] = [...WRITE_TOOL_NAMES, ...FIX_TOOL_NAMES]
+/**
+ * What a chat refuses from the moment a web search brought web text into it, for the rest of that chat: every proposal
+ * and every note, so a web page can never steer one (chat-loop.ts decides before the calls run).
+ */
+export const WEB_LOCKED_TOOL_NAMES: readonly string[] = [...ALL_WRITE_TOOL_NAMES, ...NOTE_TOOL_NAMES, 'note_lesson']
 /** The fixed order the everyday chat's tools are sent in (it is part of the cached prefix). */
-export const CHAT_TOOL_ORDER: readonly string[] = [...READ_TOOL_NAMES, ...WRITE_TOOL_NAMES, ...NOTE_TOOL_NAMES, ...TRANSIT_TOOL_NAMES, ...LEARN_TOOL_NAMES, ...FOOD_TOOL_NAMES, ...FIX_TOOL_NAMES]
-/** Every tool the code has, in one fixed order: the everyday chat's reads and writes, then the coach's own, then the note tool, then live transit, then the learning tools, then the food lookup and the two fix tools. A chat's list is a subset of it, in this order. */
-export const ALL_TOOL_ORDER: readonly string[] = [...READ_TOOL_NAMES, ...WRITE_TOOL_NAMES, ...COACH_ONLY_TOOL_NAMES, ...NOTE_TOOL_NAMES, ...TRANSIT_TOOL_NAMES, ...LEARN_TOOL_NAMES, ...FOOD_TOOL_NAMES, ...FIX_TOOL_NAMES]
+export const CHAT_TOOL_ORDER: readonly string[] = [...READ_TOOL_NAMES, ...WRITE_TOOL_NAMES, ...NOTE_TOOL_NAMES, ...TRANSIT_TOOL_NAMES, ...LEARN_TOOL_NAMES, ...FOOD_TOOL_NAMES, ...FIX_TOOL_NAMES, ...WEB_TOOL_NAMES]
+/** Every tool the code has, in one fixed order: the everyday chat's reads and writes, then the coach's own, then the note tool, then live transit, then the learning tools, then the food lookup and the two fix tools, then the web search. A chat's list is a subset of it, in this order. */
+export const ALL_TOOL_ORDER: readonly string[] = [...READ_TOOL_NAMES, ...WRITE_TOOL_NAMES, ...COACH_ONLY_TOOL_NAMES, ...NOTE_TOOL_NAMES, ...TRANSIT_TOOL_NAMES, ...LEARN_TOOL_NAMES, ...FOOD_TOOL_NAMES, ...FIX_TOOL_NAMES, ...WEB_TOOL_NAMES]
 /** The tools the coach chat may be started with (none writes, and none runs SQL). */
 export const COACH_TOOL_ORDER: readonly string[] = ALL_TOOL_ORDER.filter(n => (['get_day_plan', 'get_about_me', ...COACH_ONLY_TOOL_NAMES, ...NOTE_TOOL_NAMES] as string[]).includes(n))
 
@@ -312,7 +327,7 @@ export function holdsNul(value: unknown): boolean {
 export const CHAT_JOB: JobDefinition = {
   name: CHAT_JOB_NAME,
   title: 'Ask AI',
-  what: "The assistant chat: you ask, it looks things up with its tools (your day, your week's figures, your food, your own words, your saved notes about yourself, live public transport from Entur, and as the last resort one read-only database question) and answers. It can only PROPOSE a task, a food line, or a fix to one of today's food lines or a task's title: nothing is saved until you tap Confirm in the app. A food's values come from your own foods, Kassalapp or Open Food Facts (find_food), and code works out the portion. Every chat is stored as it was sent, so Anthropic's cache and its check of the model's thinking keep working.",
+  what: "The assistant chat: you ask, it looks things up with its tools (your day, your week's figures, your food, your own words, your saved notes about yourself, live public transport from Entur, and as the last resort one read-only database question) and answers. It can only PROPOSE a task, a food line, or a fix to one of today's food lines or a task's title: nothing is saved until you tap Confirm in the app. A food's values come from your own foods, Kassalapp or Open Food Facts (find_food), and code works out the portion. When you ask about something current it may search the web (search_web: a separate call that gets only the checked search words, never your data; at most 2 an answer and 20 a day; the sources are shown under the answer), and from the first search on that chat proposes nothing. Every chat is stored as it was sent, so Anthropic's cache and its check of the model's thinking keep working.",
   kind: 'conversation',
   callers: ['app'],
   version: CHAT_VERSION,
@@ -337,6 +352,7 @@ export const CHAT_JOB: JobDefinition = {
     'Your own controls: each tool Allowed / Ask first / Off (applies to new chats; Off also stops a running one), and your own instructions as a second cached block, frozen per chat',
     'Photos: up to 2 a message and 4 a chat, checked from their own bytes, kept inside the chat (the replay must be exact) and removed with it',
     'The Training coach chat: the same loop with the coach\'s own instructions and read-only tools (training week, health trends, the saved verdicts)',
+    'Web search (search_web): the internal web_lookup job, which sees only the checked search words; the sources it returned are shown as links; from the first search on, the chat refuses every proposal and note',
   ],
   prepare() {
     return { problem: 'Ask AI is started from the chat, not as a one-shot job.' }
