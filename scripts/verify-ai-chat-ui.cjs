@@ -165,12 +165,16 @@ console.log('\n6 · the web search: its sources are input, plain links, checked 
     { seq: 4, role: 'assistant', content: [{ type: 'text', text: 'Yes.' }], meta: { web: good } },
   ], [])
   check('a stored answer shows the same web line and the step "Searching the web" with its words', stored.length === 2 && same(stored[1].web, web) && stored[1].steps[0].label === 'Searching the web' && stored[1].steps[0].input[0].value === 'Dune cinema Oslo', stored[1])
-  check('the tool has a plain label for the settings card: "Web search", saying what is really enforced (your own words, a fixed list of search words, refused otherwise) and what a chat with a search may no longer do',
-    R.TOOL_LABELS.search_web?.label === 'Web search' && /only your own words of that message/.test(R.TOOL_LABELS.search_web.what) && /anything else is refused/.test(R.TOOL_LABELS.search_web.what) && /no proposals, notes, bus times or food lookups/.test(R.TOOL_LABELS.search_web.what) && !/never your data/.test(R.TOOL_LABELS.search_web.what))
+  check('the tool has a short label for the settings card (about two lines at 402): what the switch does and the key limit, nothing it does not enforce',
+    R.TOOL_LABELS.search_web?.label === 'Web search' && R.TOOL_LABELS.search_web.what === 'Searches the web when you ask, sending only your words and plain search words. Then that chat proposes nothing.' && R.TOOL_LABELS.search_web.what.length <= 120)
+  const steps = [{ name: 'get_day_plan', label: 'Day', input: [] }, { name: 'search_web', label: 'Searching the web', input: [] }]
+  check('shownSteps: a finished answer with its web line drops the search step (the line says the same, with the real query); while it is coming, or with no line (a failed search), the step stays',
+    same(R.shownSteps({ steps, web, streaming: false }).map(s => s.name), ['get_day_plan']) && R.shownSteps({ steps, web, streaming: true }).length === 2 && R.shownSteps({ steps, web: null, streaming: false }).length === 2)
   check('shownHost: a short host whole; a long one cut from the LEFT so its real end (at least the last two labels) shows',
     R.shownHost('kino.example.com') === 'kino.example.com' && R.shownHost('dune-tickets.secure-login.kino.example.com.evil-site.example') === '…example.com.evil-site.example' && R.shownHost('www.kino.example.com.evil.example', 20) === '…com.evil.example' && R.shownHost(`${'a'.repeat(60)}.example`).endsWith('a.example') && R.shownHost(`${'a'.repeat(60)}.example`).length <= 33)
   const view = fs.readFileSync(path.join(__dirname, '../src/features/ai/chat/ChatTurnView.tsx'), 'utf8')
   check('the view opens a source only as a plain link in a new tab with no opener and no referrer, after checking it again', /<a href=\{s\.url\} target="_blank" rel="noopener noreferrer"/.test(view) && /web\.sources\.flatMap\(s => \{ const link = webLink\(s\.url\)/.test(view) && !/dangerouslySetInnerHTML/.test(view))
+  check('the view draws the steps through shownSteps', /shownSteps\(turn\)\.length > 0 && <Steps steps=\{shownSteps\(turn\)\}/.test(view))
   check('the view shows each source\'s host through shownHost (its real end always visible), with the whole host as its title', /<span className="shrink-0 text-fg-faint" title=\{s\.host\}>\{shownHost\(s\.host\)\}<\/span>/.test(view))
   check('the view says "Searched the web" with the queries, and draws the line only when the answer is finished', /Searched the web/.test(view) && /\{!turn\.streaming && turn\.web && <WebLine web=\{turn\.web\} \/>\}/.test(view))
 }

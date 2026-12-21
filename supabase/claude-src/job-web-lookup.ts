@@ -24,6 +24,8 @@ export const WEB_LOOKUP_LIMITS = {
   callsPerDay: 20,
   queryMin: 2,
   queryMax: 200,
+  /** The most words in one query: also bounds a message spelled out of allowed short words. */
+  queryWordsMax: 12,
   /** The longest answer kept; a longer one is refused, never cut. */
   answerMax: 2000,
   sourcesMax: 5,
@@ -138,26 +140,32 @@ export const WEB_FUNCTION_WORDS: readonly string[] = [
 /** A text's words as the check reads them: NFKC (wide digits and ligatures as plain ones), lower case, split at anything not a letter or digit. */
 const webTokens = (text: string): string[] => text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
 const webHasNumber = (token: string): boolean => /\p{N}/u.test(token)
-/** A word of the query matches one the person typed: the same, or one the start of the other ("cinema" / "cinemas"), both at least 4 letters, at most 3 apart. */
+/** The only endings a query may add to a word the person typed (plural, past, -ing; Norwegian -er, -en, -ene, -et): never free letters. */
+export const WEB_WORD_ENDINGS: readonly string[] = ['s', 'es', 'er', 'ers', 'ed', 'ing', 'e', 'en', 'ene', 'et', 'a', 'r']
+/**
+ * A word of the query matches one the person typed (guardian review, 21.12.2026): the same; or the START of a typed word,
+ * at least 4 letters ("cinema" for "cinemas", "kino" for "kinoer"); or a typed word (at least 3 letters) plus ONE fixed
+ * ending ("cinemas" for "cinema", "streaming" for "stream"). Free letters after a typed word ("dunekne") never match: they
+ * could spell anything.
+ */
 function webSameWord(word: string, typed: string): boolean {
   if (word === typed) return true
-  const a = [...word].length
-  const b = [...typed].length
-  return Math.min(a, b) >= 4 && Math.abs(a - b) <= 3 && (word.startsWith(typed) || typed.startsWith(word))
+  if ([...word].length >= 4 && typed.startsWith(word)) return true
+  return [...typed].length >= 3 && word.startsWith(typed) && WEB_WORD_ENDINGS.includes(word.slice(typed.length))
 }
 
 /** What a refused query is told (for the chat model): what a search may hold, and to ask the person when that is not enough. */
-export const WEB_QUERY_WORDS_RULE = "That search holds a word the person did not write: a search may use only the person's own words of this message (or of their messages since the last search), a few plain search words (showtimes, cinema, streaming, tickets, opening hours, review, release, Norway, today …) and short words like \"in\" or \"the\". Search again with their words only, or ask the person to write what to look up."
+export const WEB_QUERY_WORDS_RULE = "That search holds a word the person did not write: a search may use only the person's own words (once this chat has searched the web: words of this message, or of the chat's earlier searches), a few plain search words (showtimes, cinema, streaming, tickets, opening hours, review, release, Norway, today …) and short words like \"in\" or \"the\". Search again with their words only, or ask the person to write what to look up."
 
 /**
  * The query the chat model wants searched, checked BEFORE anything leaves (the owner's rule: never the owner's private
  * data in a search beyond what they typed; guardian review, 21.12.2026). One plain line of 2–200 characters, no hidden or
  * control character, no e-mail address and no link. Then EVERY word: a short function word (`WEB_FUNCTION_WORDS`), a plain
- * search word (`WEB_SEARCH_WORDS`), or a word the person typed (`webSameWord`); at least one of the person's own words;
- * a word with a digit only when the person typed it, or this year or next (`year`, Oslo). A number written as a word is
- * refused unless typed, like any other word. `ownerTexts` is what the person typed in THIS message and their messages since
- * the chat's last search (chat-loop.ts), so details typed earlier cannot be pulled in. A refusal says what to change;
- * nothing is sent.
+ * search word (`WEB_SEARCH_WORDS`), or a word the person typed (`webSameWord`); at most 12 words; at least one of the
+ * person's own words; a word with a digit only when the person typed it, or this year or next (`year`, Oslo). A number
+ * written as a word is refused unless typed, like any other word. `ownerTexts` is what the words may come from: once the
+ * chat holds web text, THIS message and the chat's earlier searches that ran (already sent); before its first search, the
+ * whole chat (chat-loop.ts). A refusal says what to change; nothing is sent.
  */
 export function checkedWebQuery(raw: unknown, ownerTexts: readonly string[], year: number): { ok: true; query: string } | { ok: false; message: string } {
   if (typeof raw !== 'string') return { ok: false, message: 'The query must be text.' }
@@ -167,10 +175,12 @@ export function checkedWebQuery(raw: unknown, ownerTexts: readonly string[], yea
   if (length < WEB_LOOKUP_LIMITS.queryMin || length > WEB_LOOKUP_LIMITS.queryMax) return { ok: false, message: `The query must be ${WEB_LOOKUP_LIMITS.queryMin} to ${WEB_LOOKUP_LIMITS.queryMax} characters.` }
   const folded = query.normalize('NFKC').toLowerCase()
   if (/@|:\/\/|\bwww\./.test(folded)) return { ok: false, message: 'A search never holds an e-mail address or a link. Leave it out and search again.' }
+  const words = webTokens(query)
+  if (words.length > WEB_LOOKUP_LIMITS.queryWordsMax) return { ok: false, message: `A search may hold at most ${WEB_LOOKUP_LIMITS.queryWordsMax} words. Make it shorter.` }
   const typed = [...new Set(ownerTexts.flatMap(webTokens))]
   const numbers = new Set([...typed.filter(webHasNumber), String(year), String(year + 1)])
   let theirs = 0
-  for (const word of webTokens(query)) {
+  for (const word of words) {
     if (webHasNumber(word)) {
       if (!numbers.has(word)) return { ok: false, message: 'Every number in a search must be one the person wrote (or this year or next). Leave the others out and search again.' }
       continue
@@ -198,7 +208,7 @@ export const WEB_LOOKUP_VERSION = '2026-12-21.1'
 export const WEB_LOOKUP_JOB: JobDefinition = {
   name: WEB_LOOKUP_JOB_NAME,
   title: 'Ask AI web search',
-  what: "Ask AI's web search (owner, 21.12.2026: \"give that ai access to internet.. Safely!\"). When you ask the chat about something current (is a film in cinemas, where to stream it), its search_web tool runs this separate call. It gets only the search words, and code lets through only your own words from that message (or since the chat's last search), a short fixed list of plain search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused before it leaves. Anthropic's web search runs at most 2 searches ($0.01 each). Its short answer and its sources go back to the chat as data, and the chat shows the sources. At most 2 a chat answer and 20 a day; only the chat starts it, and from the first search on that chat only reads your own data (no proposal, no note, no bus times or food lookup).",
+  what: "Ask AI's web search (owner, 21.12.2026: \"give that ai access to internet.. Safely!\"). When you ask the chat about something current (is a film in cinemas, where to stream it), its search_web tool runs this separate call. It gets only the search words, and code lets through at most 12 words: only your own words (once the chat has searched: from that message, or words of its earlier searches), a short fixed list of plain search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused before it leaves. Anthropic's web search runs at most 2 searches ($0.01 each). Its short answer and its sources go back to the chat as data, and the chat shows the sources. At most 2 a chat answer and 20 a day; only the chat starts it, and from the first search on that chat only reads your own data (no proposal, no note, no bus times or food lookup).",
   kind: 'one_shot',
   callers: ['app'],
   internal: true,
@@ -213,7 +223,7 @@ export const WEB_LOOKUP_JOB: JobDefinition = {
   sourceFiles: ['supabase/claude-src/job-web-lookup.ts', 'supabase/claude-src/chat-tools.ts', 'supabase/claude-src/chat-loop.ts'],
   extraFeatures: [
     'Internal: only Ask AI starts it (search_web); a run from the app is refused',
-    'Its only input is the search words, checked word by word first: your own words of that message (or since the last search), a fixed list of plain search words and short words; numbers only as you typed them; no e-mail address or link',
+    'Its only input is the search words, checked word by word first: at most 12, your own words (once the chat has searched: of that message, or of its earlier searches; a typed word may take one plain ending), a fixed list of plain search words and short words; numbers only as you typed them; no e-mail address or link',
     'A day cap of 20, counted from the ledger after each reservation, so it is never passed',
     'The sources are addresses the search itself returned (https, checked), never links the model typed',
   ],

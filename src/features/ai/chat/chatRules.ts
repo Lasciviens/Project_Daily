@@ -38,7 +38,7 @@ export const TOOL_LABELS: Record<string, { label: string; what: string }> = {
   find_food: { label: 'Find a food', what: "Looks up a food's values per 100 g: your own foods first, then Kassalapp and Open Food Facts. The app works out the portion itself." },
   propose_update_food: { label: 'Fix a food line', what: "Proposes a change to one of today's food lines (its title or its values). Nothing is saved until you tap Confirm; Undo puts it back." },
   propose_update_task: { label: 'Rename a task', what: 'Proposes a new title for one task. Nothing is saved until you tap Confirm; Undo puts it back.' },
-  search_web: { label: 'Web search', what: "Searches the web when you ask about something current (a film in cinemas, where to stream it): a separate search that gets only the search words. They may hold only your own words of that message (or since the chat's last search), a short fixed list of search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused. At most 2 an answer and 20 a day. The answer shows its sources. From the first search on, that chat only reads your own data: no proposals, notes, bus times or food lookups." },
+  search_web: { label: 'Web search', what: 'Searches the web when you ask, sending only your words and plain search words. Then that chat proposes nothing.' },
 }
 export const toolLabel = (name: string): string => TOOL_LABELS[name]?.label ?? name
 
@@ -360,6 +360,15 @@ export function applyChatEvent(turn: ChatTurn, event: ChatEvent): ChatTurn {
     default:
       return turn
   }
+}
+
+/**
+ * The lookups a finished answer shows: the web search's own step is left out once the answer has its "Searched the web"
+ * line (that line says the same, with what the search engine really got). While the answer is coming, or when the search
+ * failed (no line), the step stays.
+ */
+export function shownSteps(turn: Pick<ChatTurn, 'steps' | 'web' | 'streaming'>): ChatStep[] {
+  return turn.web && !turn.streaming ? turn.steps.filter(st => st.name !== 'search_web') : turn.steps
 }
 
 /** The cards with the named ones marked replaced (only a card still waiting: a decided one never changes). */

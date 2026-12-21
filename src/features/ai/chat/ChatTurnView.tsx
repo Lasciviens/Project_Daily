@@ -9,7 +9,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatUsd } from '../claude/ledgerRules'
 import { SUGGESTION_LINE, type SuggestionKind } from '../claude/suggestRules'
-import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, shownHost, webLink, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn, type ChatWeb } from './chatRules'
+import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, shownHost, shownSteps, webLink, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn, type ChatWeb } from './chatRules'
 import { messageCopyText } from './chatTranscript'
 import { CopyButton, ReportButton } from './ChatReport'
 
@@ -220,7 +220,7 @@ export function ChatTurnView({ turn, onDecide, onUndo, onReport, reportOff }: { 
   return (
     <div className="flex justify-start">
       <div className="flex min-w-0 max-w-[92%] flex-col items-start gap-1.5">
-        {turn.steps.length > 0 && <Steps steps={turn.steps} streaming={turn.streaming} />}
+        {shownSteps(turn).length > 0 && <Steps steps={shownSteps(turn)} streaming={turn.streaming} />}
         {turn.text ? (
           <p className="max-w-full select-text whitespace-pre-wrap break-words rounded-card rounded-bl-md bg-surface-2 px-3.5 py-2 text-body leading-relaxed text-fg [overflow-wrap:anywhere]"><Bold text={turn.text} /></p>
         ) : turn.streaming && !turn.error ? (
