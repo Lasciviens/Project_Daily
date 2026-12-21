@@ -34,8 +34,8 @@ The retired RP6 widgets (September–October 2026): [`archive/rp6-termux-widgets
 
 | When | What starts it | What happens |
 |---|---|---|
-| The screen turns off | Tasker profile **Board Sync – Screen Off** → Termux:Tasker → `board-sync sleep` | One full sync (below), then a notification with the result |
-| By hand | Tasker task **Board Sync Now** (home-screen shortcut) → `board-sync manual` | The same sync |
+| The screen turns off | Tasker profile **Board Sync - Screen Off** → task **Board Sync Sleep** → Termux:Tasker → `board-sync sleep` | One full sync (below), then a notification with the result |
+| By hand | Tasker task **Board Sync** (run it from Tasker, or add a Tasker task shortcut to the home screen) → `board-sync manual` | The same sync |
 | Any time, to look | Termux: `python ~/.local/share/esde-sync/board_sync.py status` (or `doctor`) | Prints the last run, anything queued, failures and the newest backup; `doctor` checks the setup |
 
 The sleep sync runs straight away, while Android still allows network (Doze, Android's deep sleep,
@@ -45,9 +45,14 @@ the sync has finished.
 
 ### One sync, step by step
 
-1. **Lock** — a second run waits its turn or stops; two never write at once.
+1. **Lock** — if a sync is already running, the new one stops at once with
+   `Sync skipped: another sync is already running`; two never write at once.
 2. **Find the card** — looks for `ES-DE/gamelists` on every mounted card (no card id is stored).
-   No card → the run fails with "SD card or ES-DE folder not found"; nothing is sent.
+   Android does not let apps list `/storage`, so the cards are read from the system's mount
+   list (`/proc/self/mounts`). No card → the run fails with "SD card or ES-DE folder not found";
+   nothing is sent. The folder of the last good run is remembered: if a different ES-DE folder
+   turns up later, the run stops ("ES-DE folder changed — run with --use-card once to accept")
+   instead of sending another library's numbers.
 3. **Read** every `gamelist.xml` (ES-DE saves them at once — its *Save gamelists* setting is
    "always"). Skipped: launcher systems, macOS `._` files, Switch updates/DLC, games whose ROM file
    is gone, games hidden in ES-DE. The run stops if a file changes while it is being read.
@@ -55,7 +60,9 @@ the sync has finished.
    `Saves/es-de-gamelists/<date>_<time>.tar.gz` on the Odin's **internal** storage (so a dead SD
    card cannot take the copies with it). The newest 30 are kept (about 2 MB each).
 5. **Send what is waiting** — a batch that was saved but never confirmed by the server (a lost
-   connection, a crash) is sent first, unchanged.
+   connection, a crash) is sent first, refreshed with the card's current numbers. If the same
+   batch fails three runs in a row, every run after that reports the failure to the board too
+   ("same batch failed N runs in a row") while still trying.
 6. **Send the changes** — games not yet on the Games page are added (text only: title, description,
    developer, publisher, genre, players, release date, rating); games already there get their play
    count, play time, last played, favorite and "broken" flag, but only when one of those changed.
@@ -63,11 +70,15 @@ the sync has finished.
    server confirms it.
 7. **Play Queue** — reads the Games page's Play Queue and writes it, in queue order, to
    `ES-DE/collections/custom-Play Queue.cfg` (one `%ROMPATH%/<system>/<file>` line per game). Only
-   that file; written only when it changed.
+   that file; written only when it changed, and the old file goes into a backup first
+   (`…_play-queue.tar.gz` when nothing else changed). ES-DE lists a custom collection in its own
+   sort order, so the queue order may not show in ES-DE.
 8. **Report** — sends the run's result and the library health counts to the server (the run log,
    below), and writes `last-run.json` and a line in `sync.log` on the device.
-9. **Notify** — the last line the program prints is the notification text, e.g.
+9. **Notify** — the one line the program prints is the notification text, e.g.
    `Synced · 3 updated · 1 new · queue 12` or `Sync failed: no network — kept for next time`.
+   Progress goes to `sync.log`, not to the notification. Before the first request the sync waits
+   up to 60 seconds for the network (Wi-Fi may still be reconnecting).
 
 ### What it never does
 
@@ -109,12 +120,30 @@ Files: `scripts/esde-sync/` in this repo. The device holds an installed copy, no
    `~/.local/share/esde-sync/`, writes `~/.config/esde-sync/config.json` (the server address only),
    installs `~/.termux/tasker/board-sync`, keeps a copy on the card in `ES-DE/scripts/esde-sync/`,
    then runs `doctor` and a dry run (reads everything, sends nothing).
-3. Tasker: import the **Lasci's Board Sync** project (profile + two tasks; see below), or check it
-   is still there after a reinstall.
-4. ES-DE, once: Main menu → **Game collection settings** → **Create new custom collection** →
-   `Play Queue` (ES-DE only shows a custom collection you created or enabled in its menu).
+3. Tasker: the **Lascis Board Sync** project (below). It is set up by hand once; a reinstall of
+   the scripts keeps it.
+4. ES-DE, once, after the first sync has written the file: Main menu → **Game collection
+   settings** → **Custom game collections** → tick **Play Queue**. Don't create it with "Create new
+   custom collection" and don't add games to it in ES-DE — the next sync replaces its contents with
+   the board's queue.
 
 To update: copy the new folder and run `install.sh` again. It keeps the secret and the sync state.
+To replace the secret (after setting a new one in Supabase): `bash install.sh --new-secret`.
+
+### The Tasker project (set up 21.12.2026)
+
+Project **Lascis Board Sync**, two tasks and one profile:
+
+| Item | Setting |
+|---|---|
+| Task **Board Sync** | 1. Plugin → Termux:Tasker: executable `board-sync`, arguments `manual`, "Execute in a terminal session" off, "Wait for result for commands" on; Timeout 1000 s (longer than the script's own 15-minute limit); Continue Task After Error on. 2. Notify: title `Lascis Board`, text `%stdout`, if `%stdout` is set. 3. Notify: title `Lascis Board`, text `Sync failed: Termux did not answer`, if `%stdout` isn't set. |
+| Task **Board Sync Sleep** | A copy of Board Sync with the argument `sleep`. |
+| Profile **Board Sync - Screen Off** | Event → Display → Display Off → Board Sync Sleep. |
+
+Tasker holds `com.termux.permission.RUN_COMMAND` (granted over USB), and Termux and Tasker are both
+on Doze's exception list (`dumpsys deviceidle whitelist`), which is what Android shows as battery
+"Unrestricted". Tested 21.12.2026 with a stand-in script: screen off → the notification arrived
+from the dozing device.
 
 ### Where things live on the Odin
 
@@ -134,15 +163,24 @@ To update: copy the new folder and run `install.sh` again. It keeps the secret a
 | Notification / output | Meaning and next step |
 |---|---|
 | `Synced · …` | Worked. |
-| `Sync failed: no network — kept for next time` | The work stays queued; the next sleep or a manual sync sends it. |
+| `Sync failed: no network — kept for next time` | The work stays queued; the next sleep or a manual sync sends it. ("kept for next time" appears only when a batch is waiting.) |
+| `… — same batch failed N runs in a row` | The same waiting batch keeps failing; the board's run log has the reason. |
+| `Sync failed: stopped unexpectedly (exit N)` / `Sync failed: Termux did not answer` | The program crashed or Termux did not run it; `doctor` in Termux, and `sync.log`. |
+| `Sync failed: took over 15 minutes` | Stopped by the time limit; the next run continues. |
+| `ES-DE folder changed — run with --use-card once to accept` | Another card or ES-DE folder was found. If it is the right one: `python ~/.local/share/esde-sync/board_sync.py sync --use-card`. |
+| `Synced, but the run log could not be saved` | The games went through; only "Last synced" missed this run. |
+| `Sync done, but the board refused the run log (too many runs today)` | More than 100 runs in a day reached the server; the cap protects the database. |
+| `Sync skipped: another sync is already running` | Nothing wrong; one sync at a time. |
 | `SD card or ES-DE folder not found` | Card missing or Termux lost its storage access: Android Settings → Apps → Termux → Permissions → Files → Allow all. |
-| `device secret refused` | The secret on the Odin and in Supabase differ: set a new one in both places (deploy checklist). |
+| `device secret refused` | The secret on the Odin and in Supabase differ: set a new one in Supabase, then `bash ~/.local/share/esde-sync/install.sh --new-secret`. |
 | `ES-DE is still saving` | A game list changed while reading; the next run tries again. |
-| `server rejected the batch` | Nothing was written for that batch; the message names the entries. |
-| No notification at all | Tasker → the profile is on? `doctor` in Termux; Termux:Tasker needs Tasker allowed to run Termux commands. |
+| `the board refused the data` | Nothing was written for that batch; `sync.log` names the entries. |
+| No notification at all | Tasker → is the profile on? `doctor` in Termux; Tasker needs the Termux "Run commands" permission. |
 
-To restore a game list from a backup: close ES-DE, unpack the wanted `.tar.gz` from
-`Saves/es-de-gamelists/` and put the `gamelist.xml` back in `ES-DE/gamelists/<system>/`.
+To restore a game list from a backup: close ES-DE, then in Termux (one system, here `snes`):
+`tar -xzf /storage/emulated/0/Saves/es-de-gamelists/<file>.tar.gz -C <card>/ES-DE gamelists/snes/gamelist.xml`
+(the archive holds `gamelists/<system>/gamelist.xml`, and `collections/custom-Play Queue.cfg` when
+the queue changed).
 
 ## Validation
 
