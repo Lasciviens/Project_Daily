@@ -54,11 +54,12 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
     ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
-    ['release_reminder', '/media'], ['follow_new_title', '/media?view=lists'], ['follow_trailer', '/media?view=lists'],
-    ['season_announced', '/media'], ['season_premiere', '/media'], ['cinema_date', '/media'], ['title_trailer', '/media'], ['streaming_arrival', '/media'], ['morning_summary', '/home'],
+    ['release_reminder', '/notifications'], ['follow_new_title', '/notifications'], ['follow_trailer', '/notifications'],
+    ['season_announced', '/notifications'], ['season_premiere', '/notifications'], ['cinema_date', '/notifications'], ['title_trailer', '/notifications'],
+    ['streaming_arrival', '/notifications'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
-check('noticeRoute reads only the kind, a day, the report\'s uuid, a title\'s TMDB id and type and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page',
-  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind' \| 'subject_tmdb' \| 'subject_media'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+check('noticeRoute reads only the kind, a day, the report\'s uuid and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page (21.12.2026: no TMDB id or type any more)',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
     K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
   [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
@@ -252,7 +253,7 @@ check('a dose, a report, a rollback, a wish',
   ['Kreatin not taken yet', '08:00 · 5 g · dose of 26.11.2026', 'Weekly report is ready', 'Week 16.11.2026 – 22.11.2026', 'The weekly report could not be made',
     'A change for quick guess made more corrections, so the earlier setup is back', 'This winter starts today — 3 things on your list', 'This winter started on 20.11.2026', ''])
 const rel = K.noticePush([f('release_reminder', { subject: 'Dune', due_on: '2026-12-03' })], 'now', today)
-check('one release reminder: its own push, as before (the title in the push\'s first line)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/media'])
+check('one release reminder: its own push, as before (the title in the push\'s first line); it lands in the center (21.12.2026)', [rel.title, rel.body, rel.url], ['🔔 Dune comes out in 1 week', 'Release date 03.12.2026', '#/notifications'])
 check('the morning line counts a title that repeats once ("… (2)")',
   K.noticeMorningLine([f('sign_in_failed', { service: 'trakt' }), f('sign_in_failed', { service: 'trakt' }), f('wish_period_start', { subject: 'This winter', due_on: today, extra: '2 things on your list' })], today),
   ' · 🔔 Trakt needs you to sign in again (2), This winter starts today — 2 things on your list')
@@ -277,14 +278,18 @@ check('…without a name or an extra they still read as English; a passed start 
     K.noticeDetail(f('season_announced', { due_on: '2027-03-14' })), K.noticeDetail(f('season_announced'))],
   ['A show: New season announced', 'Heat is now on a streaming service', 'Severance Season 3 started 20.11.2026', 'Starts 14.03.2027', 'Start date not announced yet'])
 const titleKinds = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
-check('a title\'s news opens its popup by TMDB id (/media?tmdb=…&type=…); an id or type of the wrong shape falls back to /media',
-  [...titleKinds.map(kind => K.noticeRoute({ kind, subject_tmdb: 693134, subject_media: 'movie' })),
+// 21.12.2026 (owner: "those should show more info when clicked (takes me to notification center) and in notification
+// center it self"): every film or TV notice — 218's five, the follows' two, the release reminder — lands in the center on
+// its own row; the address carries no TMDB id or type, whatever the row says.
+const mediaKinds = [...titleKinds, 'follow_new_title', 'follow_trailer', 'release_reminder']
+check('a film or TV notice leads to the center (/notifications), never to an address built from its TMDB id or type',
+  [...mediaKinds.map(kind => K.noticeRoute({ kind, subject_tmdb: 693134, subject_media: 'movie' })),
     K.noticeRoute({ kind: 'season_premiere', subject_tmdb: 1399, subject_media: 'tv' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: '1;x', subject_media: 'movie' }),
-    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 1.5, subject_media: 'movie' }), K.noticeRoute({ kind: 'cinema_date', subject_tmdb: 12, subject_media: 'game' }),
-    K.noticeRoute({ kind: 'cinema_date', subject_tmdb: -3, subject_media: 'tv' }), K.noticeRoute({ kind: 'release_reminder', subject_tmdb: 12, subject_media: 'movie' })],
-  [...titleKinds.map(() => '/media?tmdb=693134&type=movie'), '/media?tmdb=1399&type=tv', '/media', '/media', '/media', '/media', '/media'])
+    [...K.NOTICE_MEDIA_KINDS].sort().join(','), K.NOTICE_KINDS.filter(k => k.group === 'media').map(k => k.kind).sort().join(',')],
+  [...mediaKinds.map(() => '/notifications'), '/notifications', '/notifications', [...mediaKinds].sort().join(','), [...mediaKinds].sort().join(',')])
 const tp = K.noticePush([f('cinema_date', { subject: 'Dune: Part Three', due_on: '2026-12-18', subject_tmdb: 693134, subject_media: 'movie', id: REPORT })], 'now', today)
-check('one title notice: its own push, to the title\'s popup, carrying its id', [tp.title, tp.url], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/media?tmdb=693134&type=movie&notice=${REPORT}`])
+check('one title notice: its own push, to the center with its id (the center opens that row: useNoticeLanding → useNoticeFocus)',
+  [tp.title, tp.url, tp.tag], ['🔔 Dune: Part Three in Norwegian cinemas 18.12.2026', `#/notifications?notice=${REPORT}`, `notice:${REPORT}`])
 const sp = K.noticePush([f('streaming_arrival', { subject: 'Dune: Part Two', extra: 'Netflix', subject_tmdb: 693134, subject_media: 'movie' })], 'now', today)
 const sp2 = K.noticePush([f('streaming_arrival', { subject: 'Heat', extra: 'Viaplay' }), f('sign_in_failed', { service: 'trakt' })], 'now', today)
 check('a push about a streaming service credits JustWatch (the in-app detail does not: NotificationList adds it there)',
@@ -304,9 +309,9 @@ check('the address a push opens is input: only a positive whole number and movie
 check('the five kinds: Films & TV in Settings and the type filter, each with its icon; a row of the new link kind shows',
   [titleKinds.every(k => K.NOTICE_KINDS.find(x => x.kind === k)?.group === 'media'), K.NOTICE_GROUPS.find(g => g.group === 'media').label,
     A.noticeFromRow({ ...row, kind: 'cinema_date', link_kind: 'media_title_event', due_on: '2026-12-18', subject_media: 'movie' })?.link_kind,
-    titleKinds.every(k => new RegExp(`'${k}'`).test(list.match(/const MEDIA_POPUP_KINDS[^\n]*\n[^\n]*/)?.[0] ?? ''))],
+    /const media = NOTICE_MEDIA_KINDS\.has\(n\.kind\)/.test(list) && /import \{ NOTICE_MEDIA_KINDS, withFocused \} from '\.\.\/noticeMedia'/.test(list)],
   [true, 'Films & TV', 'media_title_event', true])
-check('push-send hands a claimed title notice\'s TMDB id and type to noticeRoute, checked',
+check('push-send reads a claimed title notice\'s TMDB id and type checked (the push no longer puts them in its address)',
   [/subject_tmdb: typeof r\.subject_tmdb === 'number' && Number\.isInteger\(r\.subject_tmdb\) && r\.subject_tmdb > 0 \? r\.subject_tmdb : null/.test(pushSend),
     /subject_media: r\.subject_media === 'movie' \|\| r\.subject_media === 'tv' \? r\.subject_media : null/.test(pushSend)], [true, true])
 
@@ -511,7 +516,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (a count: the list\'s own More loads them)',
     [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
-      /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \? open : undefined\}/.test(list),
+      /if \(doses \|\| media\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \|\| media \? open : undefined\}/.test(list),
       /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} inGroup=\{!readOnly\} \/>\)\}/.test(list),
       /\{doses\.total > doses\.rows\.length && \(/.test(list) && /<span className="px-1\.5 text-meta text-fg-muted">\+\{doses\.total - doses\.rows\.length\} more<\/span>/.test(list) && !/doses\.onMore/.test(list),
       /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],

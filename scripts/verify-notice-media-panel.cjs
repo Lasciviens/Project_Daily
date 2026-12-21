@@ -1,0 +1,213 @@
+#!/usr/bin/env node
+/* Verification — a film or TV notice opened in the notification center (owner, 21.12.2026: "Also notifications like xxx
+ * is not streaming in norway it says; where? is it on cinema? anyhting new on cinema? those should show more info when
+ * clicked (takes me to notification center) and in notification center it self."; docs/features/notifications.md, "A
+ * film or TV notice's panel"):
+ *   1. titleFacts (src/features/media/titleFacts.ts) on TMDB's own documented examples and on answers of the wrong
+ *      shape: the basics, where to watch in Norway grouped (subscription, free, rent, buy), the cinema status (the lead's
+ *      rule), the newest trailer, a show's next episode, the watch page's address (built from the id, never the answer's
+ *      link) and the player's address (a checked key on the no-cookie host);
+ *   2. noticeMedia: the kinds that open a panel, what each notice says changed, the landed notice kept in its place;
+ *   3. the wiring: the push lands in the center on its row (useNoticeLanding → useNoticeFocus → useNoticeFocusLanding),
+ *      the row opens into the lazy panel in an ErrorBoundary, the row is read once the panel closes, the one player.
+ * Run: node scripts/verify-notice-media-panel.cjs */
+require('sucrase/register')
+const fs = require('fs')
+const path = require('path')
+const root = path.join(__dirname, '..')
+const read = f => fs.readFileSync(path.join(root, f), 'utf8')
+const T = require('../src/features/media/titleFacts.ts')
+const M = require('../src/features/notifications/noticeMedia.ts')
+const K = require('../src/features/notifications/notificationKinds.ts')
+
+let ok = 0, bad = 0
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected)
+  if (a === e) { ok++; console.log(`  ✓ ${name}`) } else { bad++; console.log(`  ✗ ${name}\n      got      ${a}\n      expected ${e}`) }
+}
+
+// TMDB's own documented example (developer.themoviedb.org/reference/movie-watch-providers, Fight Club 550, its "NO"
+// entry, read 21.12.2026), and the release dates example's "NO" entry (…/reference/movie-release-dates).
+const NO_PROVIDERS = {
+  link: 'https://www.themoviedb.org/movie/550-fight-club/watch?locale=NO',
+  rent: [
+    { logo_path: '/peURlLlr8jggOwK53fJ5wdQl05y.jpg', provider_id: 2, provider_name: 'Apple TV', display_priority: 6 },
+    { logo_path: '/shq88b09gTBYC4hA7K7MUL8Q4zP.jpg', provider_id: 68, provider_name: 'Microsoft Store', display_priority: 9 },
+    { logo_path: '/5GEbAhFW2S5T8zVc1MNvz00pIzM.jpg', provider_id: 35, provider_name: 'Rakuten TV', display_priority: 16 },
+    { logo_path: '/3QsJbibv5dFW2IYuXbTjxDmGGRZ.jpg', provider_id: 423, provider_name: 'Blockbuster', display_priority: 18 },
+    { logo_path: '/dNcz2AZHPEgt4BIKJe56r4visuK.jpg', provider_id: 426, provider_name: 'SF Anytime', display_priority: 19 },
+  ],
+  buy: [
+    { logo_path: '/peURlLlr8jggOwK53fJ5wdQl05y.jpg', provider_id: 2, provider_name: 'Apple TV', display_priority: 6 },
+    { logo_path: '/tbEdFQDwx5LEVr8WpSeXQSIirVq.jpg', provider_id: 3, provider_name: 'Google Play Movies', display_priority: 8 },
+  ],
+  flatrate: [
+    { logo_path: '/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg', provider_id: 337, provider_name: 'Disney Plus', display_priority: 1 },
+    { logo_path: '/emthp39XA2YScoYL1p0sdbAH2WA.jpg', provider_id: 119, provider_name: 'Amazon Prime Video', display_priority: 2 },
+    { logo_path: '/cvl65OJnz14LUlC3yGK1KHj8UYs.jpg', provider_id: 76, provider_name: 'Viaplay', display_priority: 4 },
+    { logo_path: '/5nECaP8nhtrzZfx7oG0yoFMfqiA.jpg', provider_id: 431, provider_name: 'TV 2 Play', display_priority: 20 },
+    { logo_path: '/gKno1uvHwHyhQTKMflDvEqj5oGJ.jpg', provider_id: 578, provider_name: 'Strim', display_priority: 32 },
+  ],
+}
+const NO_RELEASE = { iso_3166_1: 'NO', release_dates: [{ certification: '18', descriptors: [], iso_639_1: '', note: '', release_date: '1999-11-12T00:00:00.000Z', type: 3 }] }
+const fightClub = {
+  id: 550, title: 'Fight Club', release_date: '1999-10-15', vote_average: 8.438, vote_count: 30000, runtime: 139, poster_path: '/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg',
+  overview: 'A ticking-time-bomb insomniac and a slippery soap salesman channel primal male aggression into a shocking new form of therapy.',
+  'watch/providers': { results: { AE: { flatrate: [{ provider_id: 119, provider_name: 'Amazon Prime Video', display_priority: 12 }] }, NO: NO_PROVIDERS } },
+  release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ release_date: '1999-10-15T00:00:00.000Z', type: 3 }] }, NO_RELEASE] },
+  videos: { results: [] },
+}
+
+console.log('1. what a title\'s TMDB answer says for Norway (titleFacts)')
+check('the basics: name, year, rating with one decimal (only with votes), summary, poster path, a film\'s minutes',
+  T.titleBasics(fightClub, 'movie'),
+  { name: 'Fight Club', year: '1999', rating: 8.4, votes: 30000, overview: fightClub.overview, posterPath: '/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', runtime: 139 })
+check('…a show: its name and first air year, no running time',
+  T.titleBasics({ name: 'Fjord Patrol', first_air_date: '2024-03-01', vote_average: 7.04, vote_count: 12, runtime: 50 }, 'tv'),
+  { name: 'Fjord Patrol', year: '2024', rating: 7, votes: 12, overview: null, posterPath: null, runtime: null })
+check('…an answer of the wrong shape: nothing guessed (a URL poster, a rating with no votes, text with controls, a date that is no day)',
+  [T.titleBasics({ title: 'Dune\u202E\u0007\nPart Two', poster_path: 'https://evil.example/p.jpg', vote_average: 9, vote_count: 0, release_date: '2026-02-30' }, 'movie'),
+    T.titleBasics(null, 'movie').name, T.titleBasics([1, 2], 'tv').year, T.titleBasics({ title: 42, overview: { x: 1 }, runtime: 1e9 }, 'movie')],
+  [{ name: 'Dune Part Two', year: null, rating: null, votes: null, overview: null, posterPath: null, runtime: null }, null, null,
+    { name: null, year: null, rating: null, votes: null, overview: null, posterPath: null, runtime: null }])
+check('…a long summary is cut with "…"', [T.titleBasics({ overview: 'x'.repeat(2000) }, 'movie').overview.length, T.titleBasics({ overview: 'x'.repeat(2000) }, 'movie').overview.endsWith('…')], [1200, true])
+
+const w = T.whereToWatch(fightClub)
+check('where to watch in Norway: subscription, rent and buy (free when TMDB lists it), each by TMDB\'s display priority',
+  [w.answered, w.groups.map(g => [g.way, g.services.map(s => s.name)])],
+  [true, [['subscription', ['Disney Plus', 'Amazon Prime Video', 'Viaplay', 'TV 2 Play', 'Strim']],
+    ['rent', ['Apple TV', 'Microsoft Store', 'Rakuten TV', 'Blockbuster', 'SF Anytime']], ['buy', ['Apple TV', 'Google Play Movies']]]])
+check('…each service its id, name and TMDB logo path (never a URL); the answer\'s own link is not kept',
+  [w.groups[0].services[0], JSON.stringify(w).includes('themoviedb.org')], [{ id: 337, name: 'Disney Plus', logoPath: '/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg' }, false])
+check('…free and with ads are one "Free" group; a service listed twice in a group shows once; one without an id or a name is left out; a bad logo is dropped (the name stays, a later listing\'s logo fills it)',
+  T.whereToWatch({ 'watch/providers': { results: { NO: {
+    ads: [{ provider_id: 9, provider_name: 'Plex', display_priority: 3, logo_path: '/a.jpg' }],
+    free: [{ provider_id: 8, provider_name: 'NRK TV', display_priority: 1, logo_path: 'javascript:alert(1)' }, { provider_id: 9, provider_name: 'Plex', display_priority: 3 }],
+    flatrate: [{ provider_id: 0, provider_name: 'Zero' }, { provider_id: 5, provider_name: '\u0000 ' }, { provider_id: 6, provider_name: 'Netflix', display_priority: 'x', logo_path: '/../n.jpg' }],
+  } } } }).groups,
+  [{ way: 'subscription', services: [{ id: 6, name: 'Netflix', logoPath: null }] },
+    { way: 'free', services: [{ id: 8, name: 'NRK TV', logoPath: null }, { id: 9, name: 'Plex', logoPath: '/a.jpg' }] }])
+check('…at most 12 a group; nothing for Norway is "not streaming" (answered); no watch/providers part at all is unknown (never "not streaming")',
+  [T.whereToWatch({ 'watch/providers': { results: { NO: { rent: Array.from({ length: 30 }, (_, i) => ({ provider_id: i + 1, provider_name: `S${i}`, display_priority: i })) } } } }).groups[0].services.length,
+    T.whereToWatch({ 'watch/providers': { results: { AE: NO_PROVIDERS } } }), T.whereToWatch({ id: 1 }), T.whereToWatch({ 'watch/providers': 'x' })],
+  [12, { answered: true, groups: [] }, { answered: false, groups: [] }, { answered: false, groups: [] }])
+check('the watch page: TMDB\'s, built from the title\'s checked id and type (it lists JustWatch\'s links); anything else none',
+  [T.tmdbWatchUrl('movie', 550), T.tmdbWatchUrl('tv', 1399), T.tmdbWatchUrl('movie', '550'), T.tmdbWatchUrl('person', 1), T.tmdbWatchUrl('movie', 1.5), T.tmdbWatchUrl('movie', -2), T.tmdbWatchUrl('movie', 2 ** 31)],
+  ['https://www.themoviedb.org/movie/550/watch?locale=NO', 'https://www.themoviedb.org/tv/1399/watch?locale=NO', null, null, null, null, null])
+check('the words of the groups: Subscription, Free, Rent, Buy; the ways that cost say prices are on the service (TMDB gives none: never a made-up price)',
+  [T.WATCH_WAYS.map(x => x.label), T.pricesNote(w), T.pricesNote({ answered: true, groups: [{ way: 'buy', services: [] }] }), T.pricesNote({ answered: true, groups: [{ way: 'rent', services: [] }] }),
+    T.pricesNote({ answered: true, groups: [{ way: 'subscription', services: [] }] }), T.pricesNote({ answered: false, groups: [] })],
+  [['Subscription', 'Free', 'Rent', 'Buy'], 'Rent and buy: prices on the service', 'Buy: prices on the service', 'Rent: prices on the service', '', ''])
+
+const rd = (...dates) => ({ release_dates: { results: [{ iso_3166_1: 'NO', release_dates: dates.map(([day, type]) => ({ release_date: `${day}T00:00:00.000Z`, type })) }] } })
+const cs = (raw, today, services = false) => T.cinemaStatus(raw, today, services)
+check('the cinema status (a lead decision, 21.12.2026): the earliest Norwegian theatrical date (type 3), else a limited one (type 2)',
+  [cs(fightClub, '2026-12-21'), cs(rd(['2026-12-18', 3], ['2027-01-30', 3]), '2026-12-10'), cs(rd(['2026-12-18', 2]), '2026-12-10'), cs(rd(['2026-12-18', 2], ['2026-12-25', 3]), '2026-12-10')],
+  [{ state: 'past', date: '1999-11-12' }, { state: 'upcoming', date: '2026-12-18' }, { state: 'upcoming', date: '2026-12-18' }, { state: 'upcoming', date: '2026-12-25' }])
+check('…in cinemas now from its day, until a Norwegian digital release (type 4) has come, it is on a Norwegian service, or 90 days have passed',
+  [cs(rd(['2026-12-18', 3]), '2026-12-18'), cs(rd(['2026-12-18', 3]), '2027-03-17'), cs(rd(['2026-12-18', 3]), '2027-03-18'),
+    cs(rd(['2026-12-18', 3], ['2027-02-01', 4]), '2027-01-31').state, cs(rd(['2026-12-18', 3], ['2027-02-01', 4]), '2027-02-01').state,
+    cs(rd(['2026-12-18', 3]), '2026-12-20', true).state, T.CINEMA_RUN_DAYS],
+  [{ state: 'now', date: '2026-12-18' }, { state: 'now', date: '2026-12-18' }, { state: 'past', date: '2026-12-18' }, 'now', 'past', 'past', 90])
+check('…no Norwegian date: none (another country\'s, a digital one, a premiere, a broken day do not count); no release_dates part: unknown',
+  [cs({ release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ release_date: '2026-01-01T00:00:00.000Z', type: 3 }] }] } }, '2026-12-21'),
+    cs(rd(['2026-12-18', 4], ['2026-11-01', 1]), '2026-12-21'), cs(rd(['2026-02-30', 3]), '2026-12-21'), cs({ release_dates: { results: 'x' } }, '2026-12-21'),
+    cs({ id: 1 }, '2026-12-21'), cs(null, '2026-12-21')],
+  [{ state: 'none', date: null }, { state: 'none', date: null }, { state: 'none', date: null }, { state: 'none', date: null }, { state: 'unknown', date: null }, { state: 'unknown', date: null }])
+check('…in words, DD.MM.YYYY; nothing while unknown',
+  [T.cinemaWords({ state: 'upcoming', date: '2026-12-18' }), T.cinemaWords({ state: 'now', date: '2026-12-18' }), T.cinemaWords({ state: 'past', date: '1999-11-12' }),
+    T.cinemaWords({ state: 'none', date: null }), T.cinemaWords({ state: 'unknown', date: null })],
+  ['In cinemas from 18.12.2026', 'In cinemas now · since 18.12.2026', 'Not in cinemas now · opened 12.11.1999', 'No Norwegian cinema date', ''])
+check('a TMDB day: only its day part, a real day', [T.tmdbDay('2012-08-28T00:00:00.000Z'), T.tmdbDay('2012-08-28'), T.tmdbDay('2012-02-30'), T.tmdbDay('2012-08-28x'), T.tmdbDay(20120828)],
+  ['2012-08-28', '2012-08-28', null, null, null])
+
+const vid = (key, extra) => ({ iso_639_1: 'en', iso_3166_1: 'US', name: `V ${key}`, key, site: 'YouTube', size: 1080, type: 'Trailer', official: true, published_at: '2026-01-01T00:00:00.000Z', id: key, ...extra })
+check('the newest trailer: a YouTube Trailer or Teaser, official ones first (218\'s rule), then the newest; a key of YouTube\'s shape only',
+  [T.newestTrailer({ videos: { results: [vid('oldOfficial1', { published_at: '2025-01-01T00:00:00.000Z' }), vid('newFan00001', { official: false, published_at: '2026-06-01T00:00:00.000Z' }),
+    vid('newOfficial1', { type: 'Teaser', published_at: '2026-03-01T00:00:00.000Z' }), vid('clip0000001', { type: 'Clip', published_at: '2026-09-01T00:00:00.000Z' })] } }),
+    T.newestTrailer({ videos: { results: [vid('"><script>'), vid('vimeoKey001', { site: 'Vimeo' }), vid('ab')] } }), T.newestTrailer({ videos: { results: [vid('O-b2VfmmbyA', { official: false, name: undefined })] } }),
+    T.newestTrailer({ videos: 'x' }), T.newestTrailer(null)],
+  [{ key: 'newOfficial1', name: 'V newOfficial1' }, null, { key: 'O-b2VfmmbyA', name: null }, null, null])
+check('the player: YouTube\'s no-cookie host for a checked key only', [T.youTubeEmbedUrl('O-b2VfmmbyA'), T.youTubeEmbedUrl('a/../b?x=1'), T.youTubeEmbedUrl(null)],
+  ['https://www.youtube-nocookie.com/embed/O-b2VfmmbyA?autoplay=1', null, null])
+check('a show\'s next episode to air (TMDB\'s next_episode_to_air), in the popup\'s words; anything of another shape none',
+  [T.nextEpisodeToAir({ next_episode_to_air: { season_number: 3, episode_number: 1, air_date: '2027-03-14' } }), T.nextEpisodeWords({ season: 3, episode: 1, airDate: '2027-03-14' }),
+    T.nextEpisodeWords({ season: 2, episode: 5, airDate: null }), T.nextEpisodeToAir({ next_episode_to_air: null }), T.nextEpisodeToAir({ next_episode_to_air: { season_number: '3', episode_number: 1 } }),
+    T.nextEpisodeToAir({ next_episode_to_air: { season_number: 3, episode_number: 0, air_date: 'soon' } })],
+  [{ season: 3, episode: 1, airDate: '2027-03-14' }, 'S3E1 · 14.03.2027', 'S2E5', null, null, null])
+
+console.log('2. which notices open a panel, and what each says changed (noticeMedia)')
+const mediaKinds = ['follow_new_title', 'follow_trailer', 'release_reminder', 'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+check('the film and TV kinds: every kind of the Films & TV group, the one list noticeRoute reads',
+  [[...M.NOTICE_MEDIA_KINDS].sort(), K.NOTICE_KINDS.filter(k => k.group === 'media').map(k => k.kind).sort(), M.NOTICE_MEDIA_KINDS === K.NOTICE_MEDIA_KINDS,
+    M.isMediaNotice('cinema_date'), M.isMediaNotice('supplement_due'), M.isMediaNotice(null)],
+  [[...mediaKinds].sort(), [...mediaKinds].sort(), true, true, false, false])
+const today = '2026-12-21'
+const nf = (kind, extra = {}) => ({ kind, due_on: null, extra: null, ...extra })
+check('what each notice says changed (its own typed facts only; DD.MM.YYYY)',
+  [M.noticeNews(nf('season_announced', { extra: 'Season 3', due_on: '2027-03-14' }), today), M.noticeNews(nf('season_announced', { extra: 'Season 3' }), today),
+    M.noticeNews(nf('season_premiere', { extra: 'Season 3', due_on: '2027-03-14' }), today), M.noticeNews(nf('season_premiere', { extra: 'Season 3', due_on: '2026-12-01' }), today),
+    M.noticeNews(nf('title_trailer'), today), M.noticeNews(nf('cinema_date', { due_on: '2026-12-25' }), today), M.noticeNews(nf('streaming_arrival', { extra: 'Netflix' }), today),
+    M.noticeNews(nf('release_reminder', { due_on: '2027-01-08' }), today), M.noticeNews(nf('release_reminder'), today), M.noticeNews(nf('follow_new_title'), today),
+    M.noticeNews(nf('follow_trailer'), today), M.noticeNews(nf('cinema_date', { due_on: '2026-12-25&x=1' }), today), M.noticeNews(nf('supplement_due'), today)],
+  ['Season 3 announced · starts 14.03.2027', 'Season 3 announced · no start date yet', 'Season 3 starts 14.03.2027', 'Season 3 started 01.12.2026',
+    'A new trailer is out', 'Norwegian cinema date: 25.12.2026', 'Now on Netflix in Norway', 'Release date 08.01.2027', '', 'A new film from someone you follow',
+    'A new trailer from someone you follow', 'A Norwegian cinema date', ''])
+const r = (id, at) => ({ id, created_at: at })
+const rows = [r('c', '2026-12-21T08:00:00+00:00'), r('b', '2026-12-21T06:20:00+00:00'), r('a', '2026-12-20T06:00:00Z')]
+check('the notice a push landed on is kept in the list in its place by time (also when older than the page, or read), never twice',
+  [M.withFocused(rows, r('x', '2026-12-21T07:00:00.000Z')).map(x => x.id), M.withFocused(rows, r('y', '2026-12-01T00:00:00Z')).map(x => x.id),
+    M.withFocused(rows, r('z', '2026-12-22T00:00:00Z')).map(x => x.id), M.withFocused(rows, r('b', '2026-12-21T06:20:00Z')).map(x => x.id),
+    M.withFocused(rows, null).map(x => x.id), M.withFocused([], r('q', '2026-12-21T00:00:00Z')).map(x => x.id)],
+  [['c', 'x', 'b', 'a'], ['c', 'b', 'a', 'y'], ['z', 'c', 'b', 'a'], ['c', 'b', 'a'], ['c', 'b', 'a'], ['q']])
+
+console.log('3. the wiring')
+const landing = read('src/features/notifications/hooks/useNoticeLanding.ts')
+const focusHook = read('src/features/notifications/hooks/useNoticeFocusLanding.ts')
+const focusStore = read('src/features/notifications/noticeFocus.ts')
+const list = read('src/features/notifications/components/NotificationList.tsx')
+const panel = read('src/features/notifications/components/NoticeMediaPanel.tsx')
+const info = read('src/features/media/components/MediaDetailInfo.tsx')
+check('a push to the center hands its checked id to the center (useNoticeFocus) instead of reading it; every other address reads it as before',
+  [/if \(id && pathname === '\/notifications'\) focus\(id\)\n\s+else if \(id\) mutate\(id\)/.test(landing), /const id = noticeIdFromSearch\(q\)/.test(landing),
+    /create<NoticeFocusState>/.test(focusStore) && !/localStorage|sessionStorage|persist/.test(focusStore)],
+  [true, true, true])
+check('the center reads the landed notice by its id (the account\'s own rows only): a film or TV notice stays open, any other kind is read at once, an unknown id is let go; only the page asks',
+  [/fetchNotices\(\{ limit: 1, tab: 'any', ids: \[id \?\? ''\] \}\)/.test(focusHook), /queryKey: qk\.notifications\.one\(id \?\? ''\)/.test(focusHook),
+    /if \(notice === null\) \{ clear\(id\); return \}/.test(focusHook), /if \(!isMediaNotice\(notice\.kind\)\) \{ mutate\(notice\.id\); clear\(id\) \}/.test(focusHook),
+    /const focus = useNoticeFocusLanding\(page\)/.test(list), /withFocused\(feedRows\(feed\.data\?\.pages\), keepFocused \? focus\.focused : null\)/.test(list),
+    /const keepFocused = tab === 'unread' && !!focus\.focused && \(group === 'all' \|\| kindsOfGroup\(group\)\.includes\(focus\.focused\.kind\)\)/.test(list)],
+  [true, true, true, true, true, true, true])
+check('a film or TV row opens into its panel (also the landed one, scrolled into view) — never the title popup straight away; Open in the panel is the popup',
+  [/const media = NOTICE_MEDIA_KINDS\.has\(n\.kind\)/.test(list), /if \(doses \|\| media\) \{ setOpen\(o => !o\); return \}/.test(list),
+    /const \[open, setOpen\] = useState\(\(\) => media && focused\)/.test(list), /rowRef\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\)/.test(list),
+    /focused=\{!l\.doses && l\.n\.id === focus\.focusId\}/.test(list), /openTitle\(\{ tmdbId: n\.subject_tmdb, mediaType: n\.subject_media \?\? 'movie' \}\)/.test(list),
+    (list.match(/openTitle\(/g) || []).length],
+  [true, true, true, true, true, true, 1])
+check('the panel loads apart (lazyPart, its own Suspense), sits in an ErrorBoundary, and the row is read once it closes — not when the row\'s own Archive or swipe already moved it',
+  [/const NoticeMediaPanel = lazyPart\('notice-media-panel', \(\) => import\('\.\/NoticeMediaPanel'\)/.test(list), !/^import .*NoticeMediaPanel/m.test(list),
+    /<Suspense fallback=\{[^\n]*\}>\n\s+<NoticeMediaPanel n=\{n\} today=\{today\} onLeave=\{leaveMedia\} onOpen=\{openMediaTitle\} \/>/.test(list),
+    /<ErrorBoundary label="Film and TV details" action="notice_media_panel">\n\s+<PanelBody /.test(panel),
+    /function leaveMedia\(\) \{\n\s+clearFocus\(n\.id\)\n\s+if \(!settled\.current && \(!n\.acted_at \|\| unread\)\) act\.mutate\(n\.id\)/.test(list),
+    /function toggle\(\) \{\n\s+settled\.current = true/.test(list), /useLeave\(n\.id, onLeave\)/.test(panel)],
+  [true, true, true, true, true, true, true])
+check('the panel reads TMDB only through the title popup\'s own cached reads (useMovieFull / useTVFull: the browser\'s existing path, asked for once the row opens); a film\'s read brings its release dates',
+  [/useMovieFull\(id !== null && type === 'movie' \? id : null\)/.test(panel), /useTVFull\(id !== null && type === 'tv' \? id : null\)/.test(panel), !/tmdbFetch|(?<!re)fetch\(/.test(panel),
+    /append_to_response: 'credits,watch\/providers,videos,release_dates'/.test(read('src/features/media/api/tmdbApi.ts'))],
+  [true, true, true, true])
+check('TMDB\'s answer reaches the screen only through titleFacts: pictures on TMDB\'s fixed host from checked paths, the one link built from the title\'s id, the player from a checked key',
+  [/<img src=\{posterUrl\(path, 'w154'\)\}/.test(panel), /<img src=\{posterUrl\(logoPath, 'w92'\)\}/.test(panel), (panel.match(/<img /g) || []).length,
+    /<WhereToWatchPart watch=\{watch\} url=\{tmdbWatchUrl\(type, id\)\} \/>/.test(panel), (panel.match(/href=\{/g) || []).length, /href=\{url\}/.test(panel),
+    /rel="noopener noreferrer"/.test(panel), !/\braw\.|as TMDB|dangerouslySetInnerHTML/.test(panel), /\{JUSTWATCH_CREDIT\}/.test(panel), /Not streaming in Norway yet/.test(panel)],
+  [true, true, 2, true, 1, true, true, true, true, true])
+check('one trailer player: TrailerFrame (a checked key on the no-cookie host) in the title popup and the panel; no other iframe in the app',
+  [/<TrailerFrame videoKey=\{trailer\.key\} onClose=\{\(\) => setShowTrailer\(false\)\} \/>/.test(info), /<TrailerFrame videoKey=\{trailer\.key\} onClose=\{\(\) => setPlaying\(false\)\} \/>/.test(panel),
+    /const src = youTubeEmbedUrl\(videoKey\)\n\s+if \(!src\) return null/.test(read('src/features/media/components/TrailerFrame.tsx')),
+    (() => {
+      const files = fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter(f => /\.tsx$/.test(f)).map(f => f.replace(/\\/g, '/'))
+      return files.filter(f => /<iframe\b/.test(read(`src/${f}`))).sort()
+    })()],
+  [true, true, true, ['features/media/components/TrailerFrame.tsx']])
+
+console.log(`\n${ok} passed, ${bad} failed`)
+process.exit(bad ? 1 : 0)

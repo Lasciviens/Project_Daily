@@ -18,7 +18,9 @@ The owner's answers to the plan's questions (03.12.2026):
 
 ## What the owner gets
 
-Five notification kinds, all in the **Films & TV** type group, each opening the title's popup:
+Five notification kinds, all in the **Films & TV** type group, each opening into its panel in the notification center
+(21.12.2026: where to watch in Norway, the cinema status, what's new with the trailer, the title's basics with Open and
+Plan — `docs/features/notifications.md`, "A film or TV notice's panel"; before, the title's popup):
 
 | Kind | When | Example | Default |
 |---|---|---|---|
@@ -114,9 +116,12 @@ An item for a title that is not the account's (not in its library, not bookmarke
   under row level security and the owner lock; audited (Activity's Undo).
 
 The notices' words, second lines and addresses are the registry's (`notificationKinds.ts`, mirrored in `push-send`):
-the season ("Season 3") and the service's name come from the event (`notification_extra`); the address is
-`/media?tmdb=<id>&type=<movie|tv>` (`noticeRoute`, from the feed's or the claim's typed TMDB id and type, checked again;
-`noticeTitleFromSearch` reads it back on landing). In the center a row opens the popup directly.
+the season ("Season 3") and the service's name come from the event (`notification_extra`); the address is the center,
+`/notifications` (`noticeRoute`; a single notice's push adds `notice=<id>`, and the center opens that row — 21.12.2026,
+owner: "those should show more info when clicked (takes me to notification center) and in notification center it
+self."). In the center a row opens its panel; its **Open** is the title's popup. A push sent before 21.12.2026 carries
+`/media?tmdb=<id>&type=<movie|tv>` (from the claim's typed TMDB id and type) and still opens the popup there
+(`noticeTitleFromSearch` reads it back on landing).
 
 ## When TMDB can't be used
 

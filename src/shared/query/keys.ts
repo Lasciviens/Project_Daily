@@ -57,6 +57,8 @@ export const qk = {
     unreadKind: (kind: string) => ['notifications', 'unread-kind', kind] as const,
     /** One notice's kind, by its id (an older push's landing on Settings). */
     kindOf: (id: string) => ['notifications', 'kind-of', id] as const,
+    /** One notice by its id, read or not (the notice a push landed on in the center, 21.12.2026). */
+    one: (id: string) => ['notifications', 'one', id] as const,
     /** What a morning push or a digest said (217's notification_deliveries), by its notice. */
     delivery: (noticeId: string) => ['notifications', 'delivery', noticeId] as const,
     /** The morning push's own lines (217's notification_morning_lines). */

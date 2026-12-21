@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Play, X } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { SectionLabel, Truncate } from '../../../shared/ui'
 import type { TMDBMovieFull, TMDBTVFull, TMDBCastMember, TMDBWatchProvider, TMDBVideo } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { languageName } from '../discoverModel'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
+import { TrailerFrame } from './TrailerFrame'
 
 function formatRuntime(mins: number): string {
   const h = Math.floor(mins / 60)
@@ -166,26 +167,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
         </div>
       )}
 
-      {showTrailer && trailer && (
-        <div>
-          <div className="relative aspect-video overflow-hidden rounded-row bg-scrim">
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?autoplay=1`}
-              title="Trailer"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-              className="absolute inset-0 h-full w-full"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowTrailer(false)}
-            className="mt-1 flex min-h-[44px] items-center gap-1 text-meta text-fg-muted hover:text-fg"
-          >
-            <X aria-hidden className="h-3.5 w-3.5" /> Close trailer
-          </button>
-        </div>
-      )}
+      {showTrailer && trailer && <TrailerFrame videoKey={trailer.key} onClose={() => setShowTrailer(false)} />}
     </div>
   )
 }
