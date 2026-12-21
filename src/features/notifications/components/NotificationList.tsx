@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
@@ -25,11 +25,17 @@ import {
   useUnreadNotices,
 } from '../hooks/useNotifications'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
+import { useNoticeFocusLanding } from '../hooks/useNoticeFocusLanding'
+import { useNoticeFocus } from '../noticeFocus'
+import { NOTICE_MEDIA_KINDS, withFocused } from '../noticeMedia'
 
 // A repeating iPhone event's Accept / Decline, and a calendar's list of them, load with their first notice: the iCloud
 // import's rules and reads stay out of the Notifications page's first download (verify-bundle-budget).
 const SeriesAnswerButtons = lazyPart('notice-series-answer', () => import('./NoticeSeriesParts').then(m => m.SeriesAnswerButtons))
 const CalendarSeriesList = lazyPart('notice-series-list', () => import('./NoticeSeriesParts').then(m => m.CalendarSeriesList))
+// A film or TV notice's panel (21.12.2026) loads once the list has such a row: the title popup's TMDB reads and the
+// plan button stay out of the list's own download.
+const NoticeMediaPanel = lazyPart('notice-media-panel', () => import('./NoticeMediaPanel').then(m => m.NoticeMediaPanel))
 
 // THE notification center (owner, 03.12.2026: "Every thing goes through notfications in the app … 2 tabs; 1 is unreaded,
 // one is archive. Make it look like a professional app notification center!!"; 12.11.2026: "same job, one component"):
@@ -81,9 +87,6 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   icloud_held: <ShieldAlert />,
   icloud_import_changed: <CalendarX2 />,
 }
-// The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
-const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',
-  'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival'])
 const KIND_TONE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.tone])) as Record<NoticeKind, NoticeTone>
 
 const TYPE_CHOICES: readonly FieldChoice<NoticeGroup | 'all'>[] = [
@@ -102,8 +105,14 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   // The Unread tab's count and Read all follow the type filter (owner-critic C16).
   const unread = useUnreadNotices(group).data ?? 0
   const q = shop ? shopQ : feed
+  // The notice a film or TV push landed on (21.12.2026): kept in the page's Unread list, open, until its row closes —
+  // also when it is older than the loaded page or was archived elsewhere.
+  const focus = useNoticeFocusLanding(page)
+  const keepFocused = tab === 'unread' && !!focus.focused && (group === 'all' || kindsOfGroup(group).includes(focus.focused.kind))
   // Read defensively: a page of another shape (an older build's kept copy) gives no rows, never a crash.
-  const rows: Notice[] = shop ? (shopQ.data ?? []) : feedRows(feed.data?.pages)
+  const rows: Notice[] = shop ? (shopQ.data ?? []) : withFocused(feedRows(feed.data?.pages), keepFocused ? focus.focused : null)
+  const hasMedia = rows.some(n => NOTICE_MEDIA_KINDS.has(n.kind))
+  useEffect(() => { if (hasMedia) void NoticeMediaPanel.preload() }, [hasMedia])
   // The missed doses' own count — every unread one, not only the loaded rows (the collapsed row's title and Archive all).
   const doseCount = useUnreadOfKind(DOSE_KIND, !shop && tab === 'unread' && rows.some(n => n.kind === DOSE_KIND && !n.read_at)).data ?? 0
   const lines = collapseDoses(rows, tab === 'unread' ? doseCount : 0)
@@ -188,7 +197,8 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
             <section key={g.day} aria-label={g.label}>
               <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', page ? 'px-2' : 'px-2.5')}>{g.label}</h3>
               <ul className="flex flex-col">
-                {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
+                {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone}
+                  focused={!l.doses && l.n.id === focus.focusId} />)}
               </ul>
             </section>
           ))}
@@ -239,8 +249,10 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
   )
 }
 
-function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inGroup = false }: {
+function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inGroup = false, focused = false }: {
   n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
+  /** The notice a push landed on (21.12.2026): a film or TV notice opens on its panel, scrolled into view. */
+  focused?: boolean
   /** One dose inside the opened missed-doses row, whose own Archive shows beside them: on a touch screen it archives by
    *  swipe and shows no button of its own (review, 14.12.2026: a stack of identical archive icons); with a mouse or
    *  keyboard, where there is no swipe, its button stays (every swipe has a button: the rules). */
@@ -258,8 +270,24 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   const act = useActOnNotice()
   const mark = useMarkNotice()
   const archiveAll = useMarkAllNoticesRead()
-  const [open, setOpen] = useState(false)
+  // A film or TV notice opens into its panel (21.12.2026; owner: "those should show more info when clicked … and in
+  // notification center it self"); it is read once the panel closes, so it stays in place while it is read.
+  const media = NOTICE_MEDIA_KINDS.has(n.kind)
+  const [open, setOpen] = useState(() => media && focused)
   const [posterGone, setPosterGone] = useState(false)
+  const clearFocus = useNoticeFocus(s => s.clear)
+  const rowRef = useRef<HTMLLIElement>(null)
+  // Archived or put back by its own button or swipe: closing its panel then reads nothing (Undo stays exact).
+  const settled = useRef(false)
+  // A push landing on a row already shown opens it too (state follows the prop during render, not in an effect).
+  const [wasFocused, setWasFocused] = useState(focused)
+  if (focused !== wasFocused) {
+    setWasFocused(focused)
+    if (focused && media) setOpen(true)
+  }
+  useEffect(() => {
+    if (focused && media) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [focused, media])
   const unread = !n.read_at
   // Among Needs a look's rows (NeedsALookSheet's LookRow): its padding, a 28 px tile and its title weight — every row
   // there is unread, so the weight would tell nothing.
@@ -274,6 +302,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   const swipe = useSwipeAction(() => toggle(), !readOnly)
   const detail = doses ? dosesDetail(doses.rows) : noticeDetail(n)
   function toggle() {
+    settled.current = true
     // The collapsed doses: every unread dose, loaded or not, with "N archived · Undo" (Undo brings back exactly those).
     if (doses) archiveAll.mutate([DOSE_KIND], { onError: () => swipe.reset() })
     else mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() })
@@ -283,20 +312,31 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   // The way to the thing is fixed per kind (notificationKinds.ts): a Shop thing or a film opens its own popup, the
   // rest their page. Never a URL from the row.
   function openThing() {
-    // The collapsed doses open into their rows; each of those opens its own dose.
-    if (doses) { setOpen(o => !o); return }
+    // The collapsed doses open into their rows; each of those opens its own dose. A film or TV notice opens into its
+    // panel; the panel's close reads it (leaveMedia).
+    if (doses || media) { setOpen(o => !o); return }
     // A notice that waits for an answer or a fix (NOTICE_WAITS) is only marked acted on, once: it stays in Unread.
     if (NOTICE_WAITS.has(n.kind) ? !n.acted_at : !n.acted_at || unread) act.mutate(n.id)
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
-    else if (MEDIA_POPUP_KINDS.has(n.kind) && n.subject_tmdb) {
-      openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
-    } else navigate(noticeRoute(n))
+    else navigate(noticeRoute(n))
+  }
+  // A film or TV notice's panel closed (its row collapsed, the list left): opening it was reading it, as any row's
+  // opening is — unless its own button or swipe already moved it.
+  function leaveMedia() {
+    clearFocus(n.id)
+    if (!settled.current && (!n.acted_at || unread)) act.mutate(n.id)
+  }
+  // Its title's popup by TMDB id (from the feed, checked), the one opener a push to /media also uses.
+  function openMediaTitle() {
+    if (!n.subject_tmdb) return
+    onDone?.()
+    openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
   }
 
   return (
-    <li className="relative min-w-0 overflow-hidden rounded-row">
+    <li ref={rowRef} className="relative min-w-0 overflow-hidden rounded-row">
       {swipe.dx < 0 && (
         <span aria-hidden data-tone={swipe.armed ? (unread ? 'success' : 'info') : undefined}
           className={cx('absolute inset-0 flex items-center justify-end gap-1.5 rounded-row pr-4 text-meta font-semibold [&_svg]:h-4 [&_svg]:w-4',
@@ -305,7 +345,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
         </span>
       )}
       <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-surface')}>
-        <button type="button" onClick={openThing} aria-expanded={delivery || doses ? open : undefined}
+        <button type="button" onClick={openThing} aria-expanded={delivery || doses || media ? open : undefined}
           className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
           {/* A film's or show's poster takes the icon's place, so every row's text starts at the same line. */}
           {poster ? (
@@ -321,7 +361,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
             <span className="flex min-w-0 items-start gap-2">
               <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{doses ? dosesTitle(doses.total) : noticeTitle(n, today)}</Truncate>
               {/* The chevron before the time, so every row's time stands in one column (review, 14.12.2026). */}
-              {doses && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
+              {(doses || media) && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
@@ -338,6 +378,11 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
       </div>
       {asks && <SeriesAnswerButtons seriesId={n.link_id!} canAccept={n.extra !== NOTICE_SERIES_UNSUPPORTED} />}
       {asksEach && <CalendarSeriesList calendarId={n.link_id!.toLowerCase()} onDone={onDone} />}
+      {media && open && (
+        <Suspense fallback={<div aria-busy="true" className="mx-2 mb-2 rounded-row bg-surface-2 p-3"><Skeleton className="h-[5.25rem] w-full" /></div>}>
+          <NoticeMediaPanel n={n} today={today} onLeave={leaveMedia} onOpen={openMediaTitle} />
+        </Suspense>
+      )}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
       {doses && open && (
         <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">

@@ -105,7 +105,10 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     center or Home, and every notice they named stays unread until the owner opens or archives it. An older push still
     on a lock screen with `notices=<id>,…` reads nothing (the list is only taken out of the address). This replaces
     217's rule that opening any push read every notice it delivered (owner-critic C6), which archived notices the owner
-    never saw. A dose reminder carries none: taking or skipping the dose archives it.
+    never saw. A dose reminder carries none: taking or skipping the dose archives it. A push that lands **in the center
+    itself** (`/notifications?notice=<id>`: a film or TV notice, 21.12.2026) does what tapping its row there does: the
+    shell hands the id to the center (`useNoticeFocus`, in memory only), and the center opens that row (below, "A film
+    or TV notice's panel").
   - Archiving, Unread and Read all take the rows out of the cached lists at once (`removeRowsFromPagedCache`); the
     refresh brings them into the other tab. Each page keeps where the next one starts (`fetchNoticePage`'s `next`, from
     the rows the database answered), so a row taken out — or one of a kind this build can't show — never takes **More**
@@ -148,8 +151,8 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   each 14/7/1-day mark is a new notice, so they would pile up in Unread), `weekly_report_failed` (only a re-run of that
   week archives it), and the film news (opening it is seeing it: one "read" with What's new).
 - **Opening a notice** marks it read and acted on (a waiting kind: acted on only, above), then opens the thing by the kind's fixed way: a Shop thing opens its
-  popup by id at its Purchase, a followed film or a release reminder its title popup by its TMDB id (film or show),
-  everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
+  popup by id at its Purchase, a film or TV notice opens into its panel under its row (read once the panel closes;
+  below), everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
   ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
   report's uuid, both typed columns checked again in `noticeRoute`.
 - **Settings → Notifications** (`?tab=notifications`, `NotificationSettingsTab`): this device's push switch (moved
@@ -183,9 +186,9 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `claude_key_rejected` | `claude` when Anthropic rejects the key | Now | Settings → Subscriptions |
 | `claude_key_expiring` | The nightly job: the key's end day as typed, 14, 7 and 1 days before | Morning | Settings → Subscriptions |
 | `shop_bought_draft` | 211's plan-effect trigger (a ticked Shop plan bought the thing) | In app | the Shop thing's popup |
-| `follow_new_title` | A follow's new film (`media_follow_events`, 119), written by the server | Weekly | the film's popup |
-| `follow_trailer` | A follow's new trailer, written by the server | In app | the film's popup |
-| `release_reminder` | 217: `notifications_release_due(user)`, called by push-send's morning run (122's reminders: the nearest mark of 30/7/1/0 days not sent yet; every passed mark written to `sent_offsets`). "Dune comes out in 1 week · Release date 10.12.2026" | Now | the title's popup (film or show) |
+| `follow_new_title` | A follow's new film (`media_follow_events`, 119), written by the server | Weekly | its panel in the center (`/notifications` from a push) |
+| `follow_trailer` | A follow's new trailer, written by the server | In app | its panel in the center |
+| `release_reminder` | 217: `notifications_release_due(user)`, called by push-send's morning run (122's reminders: the nearest mark of 30/7/1/0 days not sent yet; every passed mark written to `sent_offsets`). "Dune comes out in 1 week · Release date 10.12.2026" | Now | its panel in the center (film or show) |
 | `supplement_due` | 217: `notify_supplement_due(user, schedule, day, time)`, called by push-send's supplements run for each claimed dose; one per dose. "Kreatin not taken yet · 08:00 · 5 g · dose of 03.12.2026" (the time from the dedupe key, the amount from the schedule) | Now (the reminder's own push) | the day's dose sheet |
 | `weekly_report_ready` | 217: `notify_weekly_report(user, report)` from `claude` when a scheduled report is ready (inside 07:00–22:00 Oslo). "Weekly report is ready · Week 23.11.2026 – 29.11.2026" | Now | `/home?report=<id>` |
 | `weekly_report_failed` | the same call when the report failed (a later ready one archives it) | Now | Developer → AI → Learn → Batches |
@@ -194,21 +197,75 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `wish_period_start` | 217: the nightly job, one per period (wishes sharing a name, or unnamed the same dates; ideas or planned) starting today, linked to its first wish. "This winter starts today — 3 things on your list" (name and count read at read time) | Morning | Wishes |
 | `morning_summary` | 217: `notify_delivery(user, 'morning_summary', title, lines, notice ids)`, called by push-send's morning run as it sends the morning push: one per Oslo day, its day as `due_on` (the day heading shows it), written read and pushed; its words in `notification_deliveries`. "Morning summary" | the push itself (no channel to choose) | opens on what it said; Home |
 | `weekly_digest` | the same call from the weekly run, as it sends Monday's digest (its words and the ids it carried). "Weekly digest" | the push itself | opens on what it said |
-| `season_announced` | 218: the daily check (`media_watch_apply`) — a library show's season number grows. "Severance: Season 3 announced" | Now | the title's popup (`/media?tmdb=…&type=tv` from a push) |
-| `season_premiere` | 218: a season's start day, new or moved; the show's reminder follows it. "Severance Season 3 starts 14.03.2027" | Now | the title's popup |
-| `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | the title's popup |
-| `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | the title's popup |
-| `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | the title's popup |
+| `season_announced` | 218: the daily check (`media_watch_apply`) — a library show's season number grows. "Severance: Season 3 announced" | Now | its panel in the center (`/notifications?notice=<id>` from a push) |
+| `season_premiere` | 218: a season's start day, new or moved; the show's reminder follows it. "Severance Season 3 starts 14.03.2027" | Now | its panel in the center |
+| `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | its panel in the center |
+| `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | its panel in the center |
+| `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | its panel in the center |
 | `icloud_series_new` | 221: a trigger on the import's `icloud_import_series` — a new repeating event in a picked iPhone calendar, waiting (`asked`, or `unsupported`: only Decline). One per series, "New repeating event: Gym · Every week on Mon" (the rule in words, built in SQL from the stored app rule, never the raw RRULE); on a calendar's first import one for the calendar instead, "8 repeating events on Home wait for your answer" (the count read live); at most 10 series notices per Oslo day, then one such calendar notice per calendar and day. An answer archives it as acted on; once none of a calendar's repeats waits, the calendar's is archived too | Now | the series sheet (`/settings?tab=calendar&series=<uuid>`); a calendar's: Settings → Calendar |
 | `icloud_held` | 221: `notify_icloud_held(user, calendar, count)` from the import — more than 20 deletes at once held back: removals on the iPhone ("Held back: 34 events deleted from Home on the iPhone", linked to the calendar) or the app's deletes to Apple Calendar ("Held back: 21 deletes to Apple Calendar", per account, more than 20 in an hour). One unread per way; the answer on the iPhone calendars card — Send or Keep for the app's deletes, Delete (with Undo) or Keep for the iPhone's removals — or the hold ending archives it (`notify_icloud_held_settle`) | Now | Settings → Calendar (the iPhone calendars card) |
 | `icloud_import_changed` | 221: `notify_icloud_import_changed(user, change, calendar, series)` from the import — it let something go, by a fixed reason code (`calendar_gone` \| `rule_unsupported` \| `app_deletes`, kept in the dedupe key with the Oslo day; the words are the registry's): "Home is gone from your iPhone · Its items stay in the app, hidden" (linked to the calendar), "Repeat changed on the iPhone: Gym · The app can’t follow it · kept as it was" (linked to the accepted series), or "The app deleted iPhone events today · Said once a day · Activity lists each one" (linked to nothing; asked after every delete the app sends, so steady deletes are never silent — guardian review, 07.12.2026). One per thing and day | In app | Settings → Calendar (the iPhone calendars card) |
 
-**Opening a media alert (218):** a row in the center and a push both open the title's popup through one opener,
-`useOpenNoticeTitle` (`hooks/useNoticeLanding.ts`). A push lands on `/media?tmdb=<id>&type=<movie|tv>`: the Media page's
-`useNoticeTitleLanding` checks the two values with `noticeTitleFromSearch` (anything else opens nothing), opens the popup once
-and takes them out of the address; it waits while the address still carries notice ids, which the shell's `useNoticeLanding`
-takes out first, so the two never write the address over each other. A `streaming_arrival` row shows JustWatch's credit once,
-under its second line (`DATA_CREDIT`); the push carries its own (push-send).
+**A film or TV notice's panel (21.12.2026).** The owner, 21.12.2026: "Also notifications like xxx is not streaming in
+norway it says; where? is it on cinema? anyhting new on cinema? those should show more info when clicked (takes me to
+notification center) and in notification center it self." Asked what a tapped notice should show, the owner picked all
+four: **"Where to watch"** ("Every service in Norway: subscription (Netflix, Viaplay…), rent and buy, with prices where
+known, and a link to each."), **"Cinema status"** ("In Norwegian cinemas or not, the cinema date, and whether it's showing
+now."), **"What's new"** ("What changed: new season, premiere date, trailer (playable), next episode.") and **"Title
+basics"** ("Poster, year, rating, short summary, and a button to open the title or plan to watch.").
+
+- **Which notices:** the eight film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
+  218's five, the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
+  follow's or a reminder's push went to Media.
+- **Tapping its row** (every mode of the one `NotificationList`: the bell's drop-down and the page) opens a panel under
+  it (`NoticeMediaPanel`; a chevron on the row says so), and tapping again closes it. **Its push** lands on
+  `/notifications?notice=<id>` (`noticeRoute` gives `/notifications` for these kinds, `withNoticeId` adds the id): the
+  shell's `useNoticeLanding` checks the uuid and hands it to the center (`useNoticeFocus`); the page reads that notice
+  by its id (`useNoticeFocusLanding`: read or not, only the account's own rows answer) and opens its row, scrolled into
+  view — kept in the Unread list in its place by time while it is open (`withFocused`), also when it is older than the
+  loaded page or was archived elsewhere. Any other kind's id on `/notifications` is read at once, as every landing was;
+  an id that names no notice of the account opens and reads nothing. A push sent before 21.12.2026 still lands on
+  `/media?tmdb=<id>&type=<movie|tv>` and opens the title's popup there (`useNoticeTitleLanding`, unchanged).
+- **Read when the panel closes** (a decision of this change, 21.12.2026, not the owner's): opening a notice is still
+  reading it, but the panel stays in its place while it is read — the notice is read and acted on (`useActOnNotice`)
+  when its panel closes: its row tapped again, the page or the drop-down left, the tab or type changed. Why: read =
+  archived, so reading it on opening took the row (and its panel) out of Unread at once. Its own Archive (or Unread)
+  button or swipe reads nothing more on close, so Undo stays exact.
+- **Title basics:** the poster (TMDB's image host, a checked path), the name, year, Film or Series, TMDB users' rating
+  (`★ 7.4/10`, only with votes), the summary (three lines, **More** in place), **Open** (the title's popup, the one
+  opener `useOpenNoticeTitle`) and **Plan** (the shared `PlanThingButton` → `usePlanThis`, linked to the library entry
+  when the title is in the library; a season's start day still to come is the plan's day; "Planned DD.MM.YYYY" while
+  it has an open plan).
+- **What's new:** what the notice says changed (`noticeNews`: "Season 3 starts 14.03.2027", "Norwegian cinema date:
+  25.12.2026", "Now on Netflix in Norway" …), a show's next episode ("Next episode S3E1 · 14.03.2027", TMDB's
+  `next_episode_to_air`, the popup's rule), and **Trailer** — the newest YouTube trailer or teaser, official ones first
+  (218's rule for the trailer notice), played at the panel's width in the one player the title popup also uses
+  (`TrailerFrame`, YouTube's no-cookie host, loaded only on the tap); "No trailer yet" when there is none.
+- **Cinema in Norway** (films only; a lead decision, 21.12.2026 — `titleFacts.cinemaStatus`): the cinema date is the
+  earliest Norwegian theatrical release (type 3, the date the `cinema_date` notice names), else a limited one (type 2).
+  "In cinemas from 03.01.2027" before it; "In cinemas now · since 18.12.2026" from that day until a Norwegian digital
+  release (type 4) has come, the film is on a Norwegian service (any group below) or 90 days have passed
+  (`CINEMA_RUN_DAYS`: TMDB says when a film opens, not when it stops showing); "Not in cinemas now · opened
+  18.12.2026" after; "No Norwegian cinema date" without one. TMDB's answer without its release dates (an older copy
+  kept on the device) shows no cinema part until it is read again.
+- **Where to watch in Norway:** Subscription (TMDB's `flatrate`), Free (`free` and `ads`), Rent and Buy, each by TMDB's
+  display order, each service once, at most 12 a group, as a chip with its logo and name that links to TMDB's watch page
+  for the title (`https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=NO`, built from the title's checked id —
+  JustWatch's links to each service are there; TMDB's API has none per service), in a new tab. TMDB gives no prices:
+  "Rent and buy: prices on the service" (or the one of them listed), never a made-up price. Credited
+  "Streaming data: JustWatch" (TMDB's terms). None in Norway: "Not streaming in Norway yet".
+- **Data:** the title popup's own cached TMDB read through the browser's existing path (`useMovieFull` /
+  `useTVFull`, `qk.media.tmdbQuery('full', …)`, `VITE_TMDB_READ_TOKEN` as a Bearer header — no key added anywhere),
+  asked for only once a panel opens; a film's read now also brings its release dates (`append_to_response` +
+  `release_dates`), so opening the popup after the panel reads nothing again. Every field passes `titleFacts`'
+  checks (`src/features/media/titleFacts.ts`, `docs/integrations/tmdb.md`); the panel sits in an `ErrorBoundary`, and a
+  failed read is one line with **Try again**. The panel's code loads apart (`lazyPart`), once the list has such a row.
+- **Layout:** an inset tile under the row (`bg-surface-2`, never a card in a card); on a phone and in the bell one
+  column, on the page at a laptop's width the parts side by side (`@container`: What's new and the cinema beside Where
+  to watch). Opening brings the row and its panel into view (the bell's list scrolls).
+
+A `streaming_arrival` row shows JustWatch's credit once, under its second line (`DATA_CREDIT`); the push carries its own
+(push-send).
 
 The morning summary and the weekly digest **are** the pushes, so Settings shows them as "Always: it is the push itself"
 and `notification_prefs` refuses a row for them. Each is **written already read**, straight into the Archive: the owner
@@ -527,12 +584,42 @@ have/should have the log so its fine").
   device in a save can at most clear the owner's own pre-223 rows of that kind, which each real install saves again.
   The list never answers an address, a key or the user agent. The browser cannot call `push_live_subscriptions`, the
   login check, the dose producers or the tidy.
+- **A film or TV notice's panel (21.12.2026):**
+  - *A crafted address* (`/notifications?notice=<anything>`, from a link or a forged push): the shell keeps only one
+    uuid (`noticeIdFromSearch`), held in memory; the center reads it with the owner's own rights (only the account's own
+    rows answer), so a stranger's id opens and reads nothing, and the worst is opening one of the owner's own notices —
+    which a tap does anyway. Nothing of it is stored or put in another address.
+  - *A changed link row* (`media_follow_events` and `media_release_reminders` are browser-writable: a stolen session can
+    change a title's TMDB id or type): the panel then shows another title's public TMDB facts. The id is a whole number
+    and the type one of two words (`noticeFromRow`, again in the panel: `isTmdbId`); they only ever choose which public
+    TMDB title is read, by the existing read with the browser's own read token.
+  - *TMDB's answer* (TMDB itself, or anything between us and it): every field passes `titleFacts` — text is plain
+    (control, bidi and private characters out, cut to a length) and shown as React text, never HTML; a picture is a TMDB
+    path (`/x.jpg`, the notices' own pattern) on TMDB's fixed image host; numbers and days are ranged; the trailer is a
+    key of YouTube's shape on the no-cookie host, loaded only on a tap. **No address from the answer is used**: its
+    `link` is ignored and the watch page is built from the title's own checked id on `www.themoviedb.org`, opened with
+    `noopener noreferrer`. An answer of another shape breaks only the panel (`ErrorBoundary`).
+  - *The panel writes nothing* but the notice's own read and acted marks (`useActOnNotice`, the account's own row) and,
+    on **Plan**, the item screen the owner then saves (`usePlanThis`). No key is added to the website: TMDB is read with
+    the token the Media pages already carry.
 - **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
   reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
   the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the
   live list, the tidy and the dose functions are not granted to it.
 
 ## Checks
+
+`verify-notice-media-panel` (21.12.2026) runs `titleFacts` on TMDB's own documented examples (Fight Club's Norwegian
+providers and release dates) and on answers of the wrong shape — the basics, the groups (free and with ads as one, each
+service once, a bad logo dropped, at most 12), the prices note, the cinema status (upcoming, now, ended by a digital
+release, a Norwegian service or 90 days; type 2 when there is no type 3; none; unknown), the newest trailer (official
+first; a key of YouTube's shape only), the next episode, the watch page built from the id and the player's address —,
+`noticeNews`' words, `withFocused`'s place, and the wiring: the landing on `/notifications` hands its id to the center,
+the center reads it by id (a film or TV notice stays open, another kind is read at once, an unknown id is let go), the
+row opens the lazy panel in an `ErrorBoundary`, the row is read when the panel closes (not after its own Archive), the
+panel reads TMDB only through the popup's cached reads, every picture from a checked path, its one link built from the
+id, and one player (`TrailerFrame`) with no other iframe in the app. `verify-notifications` checks the routes (every
+film or TV kind to `/notifications`, a push's `#/notifications?notice=<id>`).
 
 `verify-db-notif-fix` (223, PR check with `DEPLOY_TEST_DB_URL`) runs 223 twice on the notification chain and 068/140's
 `push_subscriptions` with an iPhone's several live rows (two logins, an older iOS), then 217's own scenarios on it and

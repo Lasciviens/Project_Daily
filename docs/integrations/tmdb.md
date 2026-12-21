@@ -35,6 +35,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 |---|---|---|
 | `GET /3/search/movie`, `/3/search/tv` | Media search, and the Trakt match picker (`TraktMatchSheet`) | typing a title (the picker: title + year, 400 ms after the last key) |
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
+| the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel (21.12.2026, below) | opening a film or TV notice's row |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
 | `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos,watch/providers`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
@@ -51,7 +52,8 @@ integer) when a pick is saved.
 Checked 03.12.2026 on TMDB's own reference page for `/movie/{id}/watch/providers` (section "JustWatch Attribution Required"):
 "In order to use this data you must attribute the source of the data as **JustWatch**. If we find any usage not complying with these
 terms we will revoke access to the API." No link is asked for. Every place that shows watch-provider data (the `watch/providers` append,
-`/watch/providers/{type}`, discover's `with_watch_providers`, the `streaming_arrival` notice) shows `JUSTWATCH_CREDIT`
+`/watch/providers/{type}`, discover's `with_watch_providers`, the `streaming_arrival` notice, the notification center's
+film and TV panel) shows `JUSTWATCH_CREDIT`
 ("Streaming data: JustWatch", `src/integrations/tmdb/client.ts`); `verify-media-bookmarks` checks the places.
 
 ## Traps
@@ -134,3 +136,79 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
 - A 401 stops the whole run (the token is refused for every title) and, like a missing or misshaped `TMDB_READ_TOKEN`, tells the owner:
   `notify_service_problem(user, 'tmdb')` (212's sign-in notice; a service code only, best effort — a failed notice never changes the
   answer). A batch `media_watch_apply` refuses is logged by its error code only, with no notice.
+
+## The notification center's film and TV panel (browser, 21.12.2026)
+
+Checked: 21.12.2026 against TMDB's own API reference examples — movie watch providers and movie release dates
+(https://developer.themoviedb.org/reference/movie-watch-providers and …/movie-release-dates, example: Fight Club, 550;
+read from the reference pages that day, their documented example answers, **not a live call** — no token in a
+development session), and the shapes already listed above for videos and TV details. `scripts/verify-notice-media-panel.cjs`
+runs the panel's parsing (`src/features/media/titleFacts.ts`) on that Norwegian example. The owner's request and the panel:
+`docs/features/notifications.md`, "A film or TV notice's panel".
+
+### Endpoints
+
+No new endpoint and no new key. The panel reads the title popup's own cached answer (`useMovieFull` / `useTVFull`,
+`qk.media.tmdbQuery('full', type, id)`), through the browser's existing path (`tmdbFetch`, `VITE_TMDB_READ_TOKEN` as
+`Authorization: Bearer`), only once a notice's row is opened:
+
+| Call | Change |
+|---|---|
+| `GET /3/movie/{id}?append_to_response=credits,watch/providers,videos,release_dates&language=en-US` | `release_dates` added (the panel's cinema status; the popup reads the same cached answer, so one call serves both) |
+| `GET /3/tv/{id}?append_to_response=credits,watch/providers,videos&language=en-US` | none |
+
+### Fields read (and their documented shape)
+
+The Norwegian entry of the documented `watch/providers` example (shortened to two of each):
+
+```json
+"NO": {
+  "link": "https://www.themoviedb.org/movie/550-fight-club/watch?locale=NO",
+  "rent": [{ "logo_path": "/peURlLlr8jggOwK53fJ5wdQl05y.jpg", "provider_id": 2, "provider_name": "Apple TV", "display_priority": 6 },
+           { "logo_path": "/dNcz2AZHPEgt4BIKJe56r4visuK.jpg", "provider_id": 426, "provider_name": "SF Anytime", "display_priority": 19 }],
+  "buy": [{ "logo_path": "/tbEdFQDwx5LEVr8WpSeXQSIirVq.jpg", "provider_id": 3, "provider_name": "Google Play Movies", "display_priority": 8 }],
+  "flatrate": [{ "logo_path": "/cvl65OJnz14LUlC3yGK1KHj8UYs.jpg", "provider_id": 76, "provider_name": "Viaplay", "display_priority": 4 },
+               { "logo_path": "/5nECaP8nhtrzZfx7oG0yoFMfqiA.jpg", "provider_id": 431, "provider_name": "TV 2 Play", "display_priority": 20 }]
+}
+```
+
+and of the documented `release_dates` example:
+
+```json
+{ "iso_3166_1": "NO", "release_dates": [{ "certification": "18", "descriptors": [], "iso_639_1": "", "note": "", "release_date": "1999-11-12T00:00:00.000Z", "type": 3 }] }
+```
+
+| Field | What the panel keeps |
+|---|---|
+| `title` (film) / `name` (show) | plain text (control, bidi and private characters out), at most 300 characters |
+| `release_date` / `first_air_date` | the year of a real day |
+| `vote_average`, `vote_count` | the average out of 10 (one decimal), only with at least one vote |
+| `overview` | plain text, at most 1,200 characters (the screen shows three lines, More in place) |
+| `poster_path` | a TMDB path of the notices' pattern (`NOTICE_POSTER`: a slash, up to 100 letters, digits, `_` or `-`, then `.jpg`, `.jpeg`, `.png` or `.webp`), on `image.tmdb.org` |
+| `runtime` (film) | whole minutes 1–1,000 (a plan's length) |
+| `watch/providers.results.NO.flatrate / free / ads / rent / buy[]` | each `{provider_id, provider_name, logo_path, display_priority}`: a positive whole id, a plain name of at most 60, a logo of the same path pattern (else none, the name stays); sorted by `display_priority` then name, each id once per group (a later listing's logo fills a missing one), at most 12 a group. `free` and `ads` are one "Free" group |
+| `release_dates.results[NO].release_dates[]` | the days (day part only) of types 3 (Theatrical), 2 (Theatrical limited, only when there is no type 3) and 4 (Digital): the cinema status |
+| `videos.results[]` | `site` = `YouTube`, `type` = `Trailer` or `Teaser`, a `key` of 6–20 letters, digits, `_` or `-` (218's pattern); `official` first, then the newest `published_at`; its `name` as plain text |
+| tv `next_episode_to_air` | `season_number` 0–500, `episode_number` 1–10,000, `air_date` a real day |
+
+### Fields deliberately unused
+
+- **`link`** in the watch providers: no address from an answer is ever used. The panel builds TMDB's watch page itself,
+  `https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=NO`, from the title's own checked id (checked 21.12.2026: TMDB
+  answers `/movie/550/watch?locale=NO` with a 301 to `/movie/550-fight-club/watch?locale=NO`, the page that lists
+  JustWatch's link to each service). TMDB's API gives no link per service.
+- **Prices:** TMDB's API has none (the owner asked for "prices where known"): the panel says "prices on the service".
+- Release types 1, 5, 6, `certification`, `descriptors`, `note`, `iso_639_1`, other countries; video `size`, `id`,
+  `iso_*`; every other provider country.
+
+### Traps
+
+- **An older copy on the device:** a film's answer kept from before 21.12.2026 has no `release_dates` until it is read
+  again (every kept answer is read again at start, `persist.ts`); a missing part is *unknown* — the panel then shows no
+  cinema part, never "No Norwegian cinema date". The same for a missing `watch/providers` part (never "Not streaming").
+- **TMDB says when a film opens in cinemas, not when it stops showing:** "in cinemas now" ends at a Norwegian digital
+  release, a Norwegian service, or 90 days after the cinema date (a lead decision, 21.12.2026; `CINEMA_RUN_DAYS`).
+- **`language=en-US` filters the appended videos to English ones** (as for 218's check): a Norwegian-only trailer isn't
+  offered.
+- **Attribution:** the panel shows `JUSTWATCH_CREDIT` under its services.
+
