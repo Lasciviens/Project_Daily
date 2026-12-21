@@ -52,7 +52,7 @@ const SDK_NAMES = ['Anthropic', 'APIConnectionError', 'APIConnectionTimeoutError
   'ContentTooLargeError', 'InternalServerError', 'NotFoundError', 'OverloadedError', 'PermissionDeniedError', 'RateLimitError', 'UnprocessableEntityError']
 const builtSource = fs.readFileSync(path.join(REPO, 'supabase/functions/claude/index.ts'), 'utf8')
 const builtCode = sucrase.transform(builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''), { transforms: ['typescript'] }).code
-const EXPOSED = ['WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
+const EXPOSED = ['WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'sentQueriesOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
 const FIXED_NOW = new Date('2026-11-22T13:30:00Z') // Sunday 22.11.2026, 14:30 in Oslo
 class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(FixedDate.at) } }
 FixedDate.at = FIXED_NOW.getTime()
@@ -2207,10 +2207,11 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
 
     // The same round: a search beside a proposal locks it too (the simplest strict rule).
     const wSame = makeWorld({ tables: { tasks: [], time_blocks: [] } })
-    const nSame = webNet([toolMsg([['tu_s1', 'search_web', { query: 'Dune cinema Oslo' }], ['tu_s2', 'propose_add_task', { title: 'Watch Dune', description: '', due_date: '', priority: 'any' }]]), textMsg('Found it.', { id: 'msg_s2' })])
-    r = await chat({ conversation_id: null, text: 'Is Dune in cinemas in Oslo? Add a task to watch it.' }, { world: wSame, network: nSame })
+    const nSame = webNet([toolMsg([['tu_s1', 'search_web', { query: 'Dune cinemas Friday' }], ['tu_s2', 'propose_add_task', { title: 'Watch Dune', description: '', due_date: '', priority: 'any' }]]), textMsg('Found it.', { id: 'msg_s2' })])
+    r = await chat({ conversation_id: null, text: 'Is Dune in cinemas Friday? Plan it.' }, { world: wSame, network: nSame })
     const sameResults = nSame.chats[1]?.body.messages.at(-1).content.filter(b => b.type === 'tool_result') ?? []
-    check('a proposal in the same round as a search is refused; the search runs', sameResults.length === 2 && sameResults[0].is_error !== true && sameResults[1].is_error === true && sameResults[1].content === probe.WEB_LOCKED && rowsOf(wSame, 'ai_chat_proposals').length === 0 && nSame.lookups.length === 1)
+    check('"Is Dune in cinemas Friday? Plan it." (the guardian\'s and lead\'s decision): the plan in the same round as the search is refused, and the refusal says what to do (a new chat, ask again); the search runs',
+      sameResults.length === 2 && sameResults[0].is_error !== true && sameResults[1].is_error === true && sameResults[1].content === probe.WEB_LOCKED && /start a new chat and ask for it again there/.test(probe.WEB_LOCKED) && rowsOf(wSame, 'ai_chat_proposals').length === 0 && nSame.lookups.length === 1)
 
     // A proposal BEFORE any search stands (it was decided with no web text in the chat), and a failed search locks nothing.
     check('webTextIn: only a search_web result that is not an error counts as web text in the chat', probe.webTextIn([{ content: [{ type: 'tool_use', id: 't1', name: 'search_web', input: {} }] }, { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'x', is_error: true }] }]) === false
@@ -2320,14 +2321,25 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     rw = await chat({ conversation_id: final(rw).conversation_id, text: ASK }, { world: wRound, network: nRound })
     const roundResult = nRound.chats[2]?.body.messages.at(-1).content.find(b => b.type === 'tool_result')
     check('web text from an earlier round of the same answer narrows the next search to this message\'s words: "knee surgery" typed before is refused, nothing more is sent', nRound.lookups.length === 1 && roundResult?.is_error === true && /person did not write/.test(roundResult.content), [nRound.lookups.length, roundResult?.content])
-    const nS2 = webNet([toolMsg([['tu_k2', 'search_web', { query: 'knee surgery recovery' }], ['tu_k3', 'search_web', { query: 'Dune tomorrow' }]]), textMsg('ok', { id: 'msg_k3' })])
+    const nS2 = webNet([toolMsg([['tu_k2', 'search_web', { query: 'knee surgery recovery' }], ['tu_k3', 'search_web', { query: 'Dune knee' }]]), textMsg('ok', { id: 'msg_k3' })])
     rs = await chat({ conversation_id: sinceId, text: 'And tomorrow?' }, { world: wSince, network: nS2 })
     const sinceResults = nS2.chats[1]?.body.messages.at(-1).content.filter(b => b.type === 'tool_result') ?? []
-    check('after a search, words typed BEFORE it (knee, surgery) and words of the earlier question (Dune) no longer count: both searches are refused, nothing is sent',
+    check('after a search, words typed BEFORE it (knee, surgery) no longer count, even beside a word of an earlier search: both searches are refused, nothing is sent',
       nS2.lookups.length === 0 && sinceResults.length === 2 && sinceResults.every(b => b.is_error === true && /person did not write|person's own words/.test(b.content)), sinceResults.map(b => b.content))
     const nS3 = webNet([toolMsg([['tu_k4', 'search_web', { query: 'Dune showtimes tomorrow' }]]), textMsg('ok', { id: 'msg_k4' })])
-    rs = await chat({ conversation_id: sinceId, text: 'Is Dune on tomorrow?' }, { world: wSince, network: nS3 })
-    check('…the person names it again in a new message: the search runs', nS3.lookups.length === 1 && nS3.lookups[0].body.messages[0].content === '<question>Dune showtimes tomorrow</question>')
+    rs = await chat({ conversation_id: sinceId, text: 'And tomorrow?' }, { world: wSince, network: nS3 })
+    check('a follow-up may use the words of the chat\'s earlier search that ran (already sent: "Dune" needs no retyping) with words of this message', nS3.lookups.length === 1 && nS3.lookups[0].body.messages[0].content === '<question>Dune showtimes tomorrow</question>')
+    check('sentQueriesOf: only the queries of searches that ran (a refused or failed one is not "sent")', same(probe.sentQueriesOf([
+      { content: [{ type: 'tool_use', id: 's1', name: 'search_web', input: { query: 'Dune cinema Oslo' } }, { type: 'tool_use', id: 's2', name: 'search_web', input: { query: 'knee surgery' } }, { type: 'tool_use', id: 'f1', name: 'find_text', input: { query: 'diary words' } }] },
+      { content: [{ type: 'tool_result', tool_use_id: 's1', content: '<web_results>…' }, { type: 'tool_result', tool_use_id: 's2', content: 'refused', is_error: true }, { type: 'tool_result', tool_use_id: 'f1', content: 'x' }] },
+    ]), ['Dune cinema Oslo']))
+    // The owner-critic's follow-up (21.12.2026): "Is Dune in cinemas in Oslo?", then "Where can I stream it?".
+    const wFollow = makeWorld({ tables: { tasks: [], time_blocks: [] } })
+    const nF1 = webNet([toolMsg([['tu_fu1', 'search_web', { query: 'Dune cinema Oslo' }]]), textMsg('Yes.', { id: 'msg_fu1' })])
+    let rf = await chat({ conversation_id: null, text: ASK }, { world: wFollow, network: nF1 })
+    const nF2 = webNet([toolMsg([['tu_fu2', 'search_web', { query: 'Dune streaming Norway' }]]), textMsg('Not yet.', { id: 'msg_fu2' })])
+    rf = await chat({ conversation_id: final(rf).conversation_id, text: 'Where can I stream it?' }, { world: wFollow, network: nF2 })
+    check('the follow-up "Where can I stream it?" searches "Dune streaming Norway" without the title retyped', nF2.lookups.length === 1 && nF2.lookups[0].body.messages[0].content === '<question>Dune streaming Norway</question>' && final(rf).event === 'done' && final(rf).web?.searches === 2)
 
     // The tools that send the model's words to an outside service are locked too (guardian L3).
     const nOut = webNet([toolMsg([['tu_x1', 'get_transit', { action: 'departures', from: 'Jernbanetorget', to: '', date: '', time: '', time_means: 'leave_at', mode: 'any' }], ['tu_x2', 'find_food', { query: 'knee surgery', source: 'any' }]]), textMsg('ok', { id: 'msg_x2' })])

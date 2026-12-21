@@ -108,7 +108,7 @@ export const NO_ANSWER_EMPTY = 'I finished without writing an answer. Ask again,
 export const LAST_ROUND_NOTE = '<app_updates>For this answer only: it has reached its limit of steps, time or length, so tools are off now. Answer now from what the tools returned; say plainly what you could not look up and how the person could narrow the question. The person\'s next question may use tools again. This note comes from the app, not from the person.</app_updates>'
 
 /** A tool refused because the chat has searched the web: a page must never steer a proposal, a note or an outside lookup. */
-export const WEB_LOCKED = 'This chat has searched the web, so from now on it only reads the person\'s own data: no proposals, no notes, no bus times or food lookups (a web page must never steer one). Tell the person to start a new chat for that.'
+export const WEB_LOCKED = 'This chat has searched the web, so from now on it only reads the person\'s own data: no proposals, no notes, no bus times or food lookups (a web page must never steer one). Tell the person to start a new chat and ask for it again there.'
 
 /** What the person typed in a stored chat: each of their messages' last text block that is not one of the app's own notices (a message of tool results is none). */
 export function ownerTextsOf(messages: readonly { role: string; content: Block[] }[]): string[] {
@@ -117,6 +117,20 @@ export function ownerTextsOf(messages: readonly { role: string; content: Block[]
     if (m.role !== 'user' || m.content.some(b => b.type === 'tool_result')) continue
     const own = m.content.filter(b => b.type === 'text' && typeof b.text === 'string' && !/^<(live_context|app_updates)>/.test(b.text)).map(b => b.text as string)
     if (own.length) out.push(own[own.length - 1])
+  }
+  return out
+}
+
+/** The queries of this chat's searches that ran (a search_web call whose result is not an error): they passed the check and were sent, so a follow-up may use their words again. */
+export function sentQueriesOf(messages: readonly { content: Block[] }[]): string[] {
+  const ran = new Set<string>()
+  for (const m of messages) for (const b of m.content) if (b.type === 'tool_result' && typeof b.tool_use_id === 'string' && b.is_error !== true) ran.add(b.tool_use_id)
+  const out: string[] = []
+  for (const m of messages) {
+    for (const b of m.content) {
+      const query = b.type === 'tool_use' && b.name === 'search_web' && typeof b.id === 'string' && ran.has(b.id) ? ownValue(b.input, 'query') : null
+      if (typeof query === 'string') out.push(query)
+    }
   }
   return out
 }
@@ -387,8 +401,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   const known = knownSources(history)
   // The web search: what the person typed (a query's words are checked against it), whether web text is already in the
   // chat (then only the allow-listed reads run), and this answer's lookups. Once the chat holds web text — from an earlier
-  // answer or from an earlier round of this one — a search may use only the words of THIS message, so a page cannot pull
-  // in a detail typed before; until then, the whole chat's.
+  // answer or from an earlier round of this one — a search may use only the words of THIS message and of the chat's
+  // earlier searches that ran (already sent: a follow-up like "Where can I stream it?" needs no title retyped), so a page
+  // cannot pull in a detail typed before; until then, the whole chat's.
   const chatOwnerTexts = [...ownerTextsOf(history), text]
   let webLocked = webTextIn(history)
   let webLookups = 0
@@ -588,6 +603,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
     // From the round with a web search on (and in every later answer of the chat once it brought text), only the reads on
     // the allow-list run, so a web page can never steer a proposal, a note or an outside lookup. Decided before anything runs.
     const lockedNow = webLocked || toolCalls.some(c => c.name === 'search_web')
+    const searchWords = webLocked ? [text, ...sentQueriesOf(messages)] : chatOwnerTexts
     const searchTimeLeft = CHAT_LIMITS.answerDeadlineMs - (Date.now() - started)
     const verdicts = toolCalls.map((call, i): string | null => {
       if (i >= CHAT_LIMITS.maxToolCallsPerRound) return `Too many tool calls in one round (the most is ${CHAT_LIMITS.maxToolCallsPerRound}): this call did not run. Ask for fewer things at once.`
@@ -641,7 +657,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
               if (!reply.ok) return { ok: false, message: `The web search did not work: ${reply.message} Answer without it and say so.` }
               return { ok: true, found: reply.result as unknown as WebFound }
             },
-            ownerTexts: webLocked ? [text] : chatOwnerTexts,
+            ownerTexts: searchWords,
           }),
           name === 'search_web' ? CHAT_LIMITS.webSearchTimeoutMs : CHAT_LIMITS.toolTimeoutMs, timedOut,
         )

@@ -155,7 +155,7 @@ function webSameWord(word: string, typed: string): boolean {
 }
 
 /** What a refused query is told (for the chat model): what a search may hold, and to ask the person when that is not enough. */
-export const WEB_QUERY_WORDS_RULE = "That search holds a word the person did not write: a search may use only the person's own words (once this chat has searched the web, of this message only), a few plain search words (showtimes, cinema, streaming, tickets, opening hours, review, release, Norway, today …) and short words like \"in\" or \"the\". Search again with their words only, or ask the person to write what to look up."
+export const WEB_QUERY_WORDS_RULE = "That search holds a word the person did not write: a search may use only the person's own words (once this chat has searched the web: words of this message, or of the chat's earlier searches), a few plain search words (showtimes, cinema, streaming, tickets, opening hours, review, release, Norway, today …) and short words like \"in\" or \"the\". Search again with their words only, or ask the person to write what to look up."
 
 /**
  * The query the chat model wants searched, checked BEFORE anything leaves (the owner's rule: never the owner's private
@@ -163,9 +163,9 @@ export const WEB_QUERY_WORDS_RULE = "That search holds a word the person did not
  * control character, no e-mail address and no link. Then EVERY word: a short function word (`WEB_FUNCTION_WORDS`), a plain
  * search word (`WEB_SEARCH_WORDS`), or a word the person typed (`webSameWord`); at most 12 words; at least one of the
  * person's own words; a word with a digit only when the person typed it, or this year or next (`year`, Oslo). A number
- * written as a word is refused unless typed, like any other word. `ownerTexts` is what the person typed: once the chat
- * holds web text, THIS message only; before its first search, the whole chat (chat-loop.ts). A refusal says what to
- * change; nothing is sent.
+ * written as a word is refused unless typed, like any other word. `ownerTexts` is what the words may come from: once the
+ * chat holds web text, THIS message and the chat's earlier searches that ran (already sent); before its first search, the
+ * whole chat (chat-loop.ts). A refusal says what to change; nothing is sent.
  */
 export function checkedWebQuery(raw: unknown, ownerTexts: readonly string[], year: number): { ok: true; query: string } | { ok: false; message: string } {
   if (typeof raw !== 'string') return { ok: false, message: 'The query must be text.' }
@@ -208,7 +208,7 @@ export const WEB_LOOKUP_VERSION = '2026-12-21.1'
 export const WEB_LOOKUP_JOB: JobDefinition = {
   name: WEB_LOOKUP_JOB_NAME,
   title: 'Ask AI web search',
-  what: "Ask AI's web search (owner, 21.12.2026: \"give that ai access to internet.. Safely!\"). When you ask the chat about something current (is a film in cinemas, where to stream it), its search_web tool runs this separate call. It gets only the search words, and code lets through at most 12 words: only your own words (once the chat has searched, from that message only), a short fixed list of plain search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused before it leaves. Anthropic's web search runs at most 2 searches ($0.01 each). Its short answer and its sources go back to the chat as data, and the chat shows the sources. At most 2 a chat answer and 20 a day; only the chat starts it, and from the first search on that chat only reads your own data (no proposal, no note, no bus times or food lookup).",
+  what: "Ask AI's web search (owner, 21.12.2026: \"give that ai access to internet.. Safely!\"). When you ask the chat about something current (is a film in cinemas, where to stream it), its search_web tool runs this separate call. It gets only the search words, and code lets through at most 12 words: only your own words (once the chat has searched: from that message, or words of its earlier searches), a short fixed list of plain search words (showtimes, streaming, tickets …) and short words like \"in\"; anything else is refused before it leaves. Anthropic's web search runs at most 2 searches ($0.01 each). Its short answer and its sources go back to the chat as data, and the chat shows the sources. At most 2 a chat answer and 20 a day; only the chat starts it, and from the first search on that chat only reads your own data (no proposal, no note, no bus times or food lookup).",
   kind: 'one_shot',
   callers: ['app'],
   internal: true,
@@ -223,7 +223,7 @@ export const WEB_LOOKUP_JOB: JobDefinition = {
   sourceFiles: ['supabase/claude-src/job-web-lookup.ts', 'supabase/claude-src/chat-tools.ts', 'supabase/claude-src/chat-loop.ts'],
   extraFeatures: [
     'Internal: only Ask AI starts it (search_web); a run from the app is refused',
-    'Its only input is the search words, checked word by word first: at most 12, your own words (once the chat has searched, of that message only; a typed word may take one plain ending), a fixed list of plain search words and short words; numbers only as you typed them; no e-mail address or link',
+    'Its only input is the search words, checked word by word first: at most 12, your own words (once the chat has searched: of that message, or of its earlier searches; a typed word may take one plain ending), a fixed list of plain search words and short words; numbers only as you typed them; no e-mail address or link',
     'A day cap of 20, counted from the ledger after each reservation, so it is never passed',
     'The sources are addresses the search itself returned (https, checked), never links the model typed',
   ],
