@@ -21,7 +21,7 @@ case "$mode" in
   full) args=(sync --trigger manual --full); label="Sync" ;;
   preview) args=(sync --trigger manual --dry-run); label="Preview" ;;
   status) args=(status); label="Status"; limit=120; limit_text="2 minutes" ;;
-  widget) args=(status --short); label="Status"; limit=120; limit_text="2 minutes" ;;
+  widget) args=(status --short); label="Last sync unknown — status"; limit=120; limit_text="2 minutes" ;;
   check) args=(doctor); label="Check"; limit=120; limit_text="2 minutes" ;;
   *) echo "Sync failed: unknown mode"; exit 1 ;;
 esac

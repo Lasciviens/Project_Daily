@@ -760,8 +760,8 @@ class Commands(Base):
     def test_widget_line_is_one_json_safe_line(self):
         self.assertEqual(board_sync.widget_line(None), "No sync yet")
         line = board_sync.widget_line({"finished_at": "2026-12-21T20:55:10+01:00", "trigger": "sleep",
-                                       "summary": 'Sync failed: "odd"\\path\nnext'})
-        self.assertEqual(line, "21.12.2026 20:55 (screen off) · Sync failed: 'odd'/path next")
+                                       "summary": 'Sync failed: "odd"\\path\nnext\x00\x1b[1m\x7fend'})
+        self.assertEqual(line, "21.12.2026 20:55 (screen off) · Sync failed: 'odd'/path next [1m end")
         long = board_sync.widget_line({"finished_at": "bad", "trigger": "other", "summary": "x" * 400})
         self.assertTrue(long.startswith("unknown time (sync) · x"), long)
         self.assertEqual(len(long), board_sync.WIDGET_LIMIT)
@@ -1069,7 +1069,8 @@ class Wrapper(unittest.TestCase):
         (self.home / ".local/state/esde-sync/pending.json").write_text("{}")
         self.assertEqual(self.run_wrapper(None, "full", STUB_CODE="124"),
                          (124, "Sync failed: took over 15 minutes — kept for next time"))
-        self.assertEqual(self.run_wrapper(None, "widget", STUB_CODE="124"), (124, "Status failed: took over 2 minutes"))
+        self.assertEqual(self.run_wrapper(None, "widget", STUB_CODE="124"),
+                         (124, "Last sync unknown — status failed: took over 2 minutes"))
 
 
 if __name__ == "__main__":

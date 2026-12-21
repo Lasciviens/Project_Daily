@@ -51,8 +51,8 @@ as a **Lascis Board** notification.
 
 | Button | Runs | What it does | Writes to the board? |
 |---|---|---|---|
-| **Sync** | `board-sync manual` | The normal sync: new games, changed play figures and favorites, the Play Queue, a backup first if the game lists changed. Same as the screen-off sync. | Yes, only what changed |
-| **Full sync** | `board-sync full` | The same, but sends every game's play figures again, not only the changed ones. For when the board and the Odin may disagree (a restored database, numbers edited on the Games page that ES-DE should win). | Yes, every game |
+| **Sync** | `board-sync manual` | The normal sync: new games, changed play figures and favorites, the Play Queue, a backup first if the game lists changed. Same as the screen-off sync. | Yes, only what changed (and on the Odin: the Play Queue file and a backup) |
+| **Full sync** | `board-sync full` | The same, but sends every game's play figures again, not only the changed ones. For when the board and the Odin may disagree (a restored database). **It replaces play time, launch count and last played that were edited on the Games page with the Odin's numbers** — a normal Sync leaves such an edit alone until the game is played again. There is no "are you sure?" step. | Yes, every game |
 | **Preview** | `board-sync preview` | Reads the card and the board and says what a sync would do (`Dry run · 3 to update · 1 new · queue 12 · nothing written`). No backup, no Play Queue file. | No |
 | **Status** | `board-sync status` | The last run, a batch waiting to be resent, failed runs since the last good one, the newest backup. | No |
 | **Check** | `board-sync check` | The setup check (`doctor`): Python, storage access, the card, the board address, the secret, the backup folder, the Play Queue folder, the Tasker script. Shows only what needs a look, then `Doctor: all checks passed` or how many to fix. | No |
@@ -238,3 +238,7 @@ test Postgres), `bash -n scripts/esde-sync/install.sh`.
   variant deletion), `esde-content-sync` (original images, XML source), the five RP6 widgets and
   their scripts. Termux replaced by the GitHub build (the Play Store build has no way for Tasker to
   start it).
+- **21.12.2026** — first real sync on the Odin (1,017 games, 12 new). The Lascis Board widget:
+  `board-sync` gained `full`, `preview`, `status`, `check` and `widget`; the Tasker project became
+  a file in the repo (`scripts/esde-sync/tasker/`) with one Board Tool task and a notification
+  category.

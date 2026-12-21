@@ -477,13 +477,13 @@ def widget_line(last: object) -> str:
     """The home-screen widget's one line: when the last sync ran and how it went.
 
     It goes into the widget's JSON layout as plain text, so it never holds a
-    double quote, a backslash or a line break.
+    double quote, a backslash, a line break or any other control character.
     """
     if not isinstance(last, dict):
         return "No sync yet"
     trigger = TRIGGER_WORDS.get(str(last.get("trigger")), "sync")
     text = f"{shown(last.get('finished_at'))} ({trigger}) · {last.get('summary') or 'no summary'}"
-    text = " ".join(text.replace('"', "'").replace("\\", "/").split())
+    text = " ".join(CONTROL.sub(" ", text).replace('"', "'").replace("\\", "/").split())
     return clip(text, WIDGET_LIMIT)
 
 
