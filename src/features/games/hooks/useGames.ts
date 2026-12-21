@@ -181,7 +181,11 @@ export function useSetPlayStatus(scopeId?: string) {
 export function useDeleteGame() {
   return useRowsDelete({
     table: 'games', action: 'delete_game', invalidates: [['games']],
-    names: { scrape_decisions: 'its ScreenScraper history', game_scrape_records: 'its ScreenScraper record' },
+    names: {
+      scrape_decisions: 'its ScreenScraper history',
+      game_scrape_records: 'its ScreenScraper record',
+      esde_play_baseline: 'its last ES-DE sync figures (the next sync starts fresh)',
+    },
   })
 }
 
@@ -268,7 +272,11 @@ export function useUpdatePlatform() {
 
 /** Removes a platform from a game with Undo (the screen's own dialog asks first). */
 export function useDeletePlatform() {
-  return useRowsDelete({ table: 'game_platforms', action: 'delete_game_platform', invalidates: [['games']] })
+  return useRowsDelete({
+    table: 'game_platforms', action: 'delete_game_platform', invalidates: [['games']],
+    // Service-only bookkeeping (migration 240): Undo can't write it back; the next ES-DE sync restarts it.
+    names: { esde_play_baseline: 'its last ES-DE sync figures (the next sync starts fresh)' },
+  })
 }
 
 export function useSetPrimaryVariant() {
