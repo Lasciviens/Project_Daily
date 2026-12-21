@@ -2,7 +2,7 @@
 // Apple's logo, its calendar's colour, and "Shared" when its calendar is shared (D10). One component for every place
 // the item shows: the Day plan, Upcoming, Work, the task rows and the item screen. Its name and the calendar are its
 // tooltip and accessible name; nothing in it is an address (the marks never carry one).
-import { MarkIcon } from '../../../shared/components/plan-modal/FieldMark'
+import { MarkIcon } from '../../../shared/components/plan-modal/MarkIcon'
 import { cx, Truncate } from '../../../shared/ui'
 import { importMarkOf, importMarkWords, type ItemRefs } from '../../items/itemRules'
 import type { ImportMark } from './importCardRules'

@@ -15,7 +15,7 @@ import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { ImportFilterPicker } from '../../calendar/imports/ImportFilterPicker'
 import { useMonthLines, useNeighbourMonths } from '../hooks/useMonthLines'
 import {
-  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, lineFit, monthLineRoom, shownSlots, type MonthKind, type MonthLine, type MonthSlotLine,
+  MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, lineFit, monthLineRoom, shownSlots, wrapName, type MonthKind, type MonthLine, type MonthSlotLine,
 } from '../monthLines'
 import { monthRoomKey } from '../dailyBoards'
 
@@ -94,7 +94,9 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   // lines made the month several screens tall. Measured before the first paint, so nothing jumps.
   const phone = useBreakpoint() === 'phone'
   const { ref: gridRef, width: gridWidth } = useElementWidthRem()
-  const withLines = !phone && (gridWidth ?? 0) >= 34
+  // Names where the grid has room for them — the grid's own width, not the phone breakpoint: a phone held sideways
+  // (874 wide, a day about 115 px) shows names too (review, 14.12.2026).
+  const withLines = (gridWidth ?? 0) >= 34
   const slotsOf = (dateStr: string) => {
     const facts = { tasks: tasksLanded ? { ...calendar.countsOn(dateStr), names: calendar.namesOn(dateStr) } : undefined, ...lines.factsOf(dateStr) }
     // A kind not landed yet (or hidden) has no slot yet.
@@ -114,8 +116,14 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   const lineRoom = allLanded ? roomSoFar : Math.min(monthLineRoom([...monthSlots.values()], false, charsPerLine, before), maxRoom)
   // A phone's marks: room for two rows only while more than three marks may share a day — the shown kinds until every
   // kind has landed, then the month's busiest day (a month with no day over three marks keeps one row).
-  const marksAtMost = allLanded ? Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length)) : MONTH_KINDS.length - hidden.length
-  const countRows = (gridWidth ?? 0) < 30 && marksAtMost > 3 ? 2 : 1
+  // Remembered like the lines' room: before the kinds land, the rows the month took last time on this device (else the
+  // shown kinds' guess), so the grid doesn't move when the marks come.
+  const narrowMarks = (gridWidth ?? 0) < 30
+  const marksAtMost = Math.max(0, ...[...monthSlots.values()].map(sl => dayMarks(sl).length))
+  const rowsNow = narrowMarks && marksAtMost > 3 ? 2 : 1
+  const guessRows = narrowMarks && MONTH_KINDS.length - hidden.length > 3 ? 2 : 1
+  const rowsBefore = useRememberedCount(`${monthRoomKey(phone)}:marks`, rowsNow, allLanded && !withLines && !failed.length, guessRows)
+  const countRows: 1 | 2 = (allLanded ? rowsNow : rowsBefore) >= 2 ? 2 : 1
 
   return (
     <KeepRoom ids={monthRoomKey(phone)} loading={!allLanded} remember={!failed.length}>
@@ -223,9 +231,11 @@ function KindPicker({ hidden, onToggle }: { hidden: readonly MonthKind[]; onTogg
  *  with something, in the kinds' order; the room for `rows` rows is kept and the marks show once every shown kind
  *  has landed — they share one centred row, so a mark landing later would slide the others (THEME §5). */
 function DayMarks({ slots, rows }: { slots: readonly MonthSlotLine[]; rows: 1 | 2 }) {
+  const marks = dayMarks(slots)
+  // Four marks sit 2 × 2 (never three and a lone one under them); five, 3 + 2.
   return (
-    <span aria-hidden className={cx('mt-0.5 flex max-w-full flex-wrap justify-center text-micro leading-3', rows === 2 ? 'h-6' : 'h-3')}>
-      {dayMarks(slots).map(m => <span key={m.kind} className="w-3.5 text-center">{m.emoji}</span>)}
+    <span aria-hidden className={cx('mx-auto mt-0.5 flex max-w-full flex-wrap justify-center text-micro leading-3', rows === 2 ? 'h-6' : 'h-3', marks.length === 4 && 'w-7')}>
+      {marks.map(m => <span key={m.kind} className="w-3.5 text-center">{m.emoji}</span>)}
     </span>
   )
 }
@@ -252,9 +262,23 @@ function DayLines({ slots, room, charsPerLine }: { slots: readonly MonthSlotLine
 function LineText({ line, charsPerLine }: { line: MonthLine; charsPerLine: number }) {
   const fit = lineFit(line, charsPerLine)
   if (fit.form === 'counts') return <Truncate lines={2} className="min-w-0">{fit.text}</Truncate>
+  if (fit.form === 'wrap') {
+    // Two lines: the name runs on and the ending (✓, S2E11, +N) stays whole at the end of the last line — never a
+    // one-line name with its ending alone under it (review, 14.12.2026). The name is cut to the two lines' room.
+    // The name's last word travels with the ending (no break between them), so the ending never sits alone.
+    const name = wrapName(line.name, line.tail, charsPerLine)
+    const cut = name.lastIndexOf(' ')
+    const glued = cut > 0 && [...name.slice(cut + 1)].length + 1 + [...line.tail].length <= charsPerLine
+    return (
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {glued ? `${name.slice(0, cut)} ` : `${name} `}
+        <span className="whitespace-nowrap">{glued ? `${name.slice(cut + 1)}\u00a0` : ''}{line.tail}</span>
+      </span>
+    )
+  }
   const tail = line.tail && <span className="shrink-0 whitespace-nowrap">{line.tail}</span>
   return (
-    <span className={cx('flex min-w-0', fit.form === 'wrap' ? 'flex-col' : 'gap-1')}>
+    <span className="flex min-w-0 gap-1">
       <Truncate className="min-w-0">{line.name}</Truncate>
       {tail}
     </span>

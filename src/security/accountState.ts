@@ -24,6 +24,8 @@ const SHOP_OWNED_VIEW_KEY = 'lasci.shop.ownedView'
 const MONTH_HIDDEN_KEY = 'lasci.daily.monthHidden'
 // …and the Day plan's and the month's iPhone calendar filter (importCardRules' IMPORT_FILTER_KEY: it names a calendar).
 const IPHONE_FILTER_KEY = 'lasci.daily.iphoneFilter'
+// …and the Notifications page's collapsed types (useCollapsedNoticeGroups' COLLAPSED_NOTICE_GROUPS_KEY).
+const COLLAPSED_NOTICE_GROUPS_KEY = 'lasci.notifications.collapsed'
 
 const PUSH_LOOKUP_MS = 3000
 
@@ -54,9 +56,11 @@ export async function refreshThisDevicePush(): Promise<boolean> {
     const sub = await readThisSubscription(PUSH_LOOKUP_MS)
     if (!sub) return false
     if (await savePushSubscription(sub, false) === 'removed') {
-      // Only once the browser let go: until then the server keeps saying "removed".
+      // Only once the browser let go: until then the server keeps saying "removed". From then on the owner is told and
+      // the devices refresh (the caller invalidates qk.pushDevices on true) whatever the forget does — it is best
+      // effort (review, 14.12.2026: a failed forget skipped the toast and the refresh, so every switch still read on).
       if (await sub.unsubscribe()) {
-        await forgetPushSubscription(sub.endpoint)
+        await forgetPushSubscription(sub.endpoint).catch(() => undefined)
         // A computer may have removed itself (it has no switch, only its row's Remove): no "another device" there.
         const kind = await fetchThisDeviceKind().catch(() => 'mobile' as const)
         toast.info(kind === 'desktop' ? 'Removed from the devices list — no pushes here.' : 'Removed on another device — notifications are off here.')
@@ -90,6 +94,8 @@ export async function clearAccountState(): Promise<void> {
   // Personal → Month: which kinds of lines under the dates are hidden.
   try { localStorage.removeItem(MONTH_HIDDEN_KEY) } catch { /* */ }
   try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
+  // Notifications: which types the page shows collapsed.
+  try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
   // Games: the IGDB review list (this account's games) and the daily auto-sync marks.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
   try {

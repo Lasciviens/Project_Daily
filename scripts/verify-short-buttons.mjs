@@ -11,7 +11,10 @@
  *   3. The touch fallback: app/longPressTips.ts explains a control on a long press — never in a text field, a key ends a held
  *      press, the hold is longer than a tap — and the primitives carry their words (Button tip, IconButton label, a segment's
  *      and a chip's tip).
- *   4. Self-test: a long label, a tip that starts elsewhere and a long segment fail.
+ *      A label shown through a variable ({label}) counts the string literals of its `const` in the same file — a plain
+ *      `const label = a ? '…' : '…'`, or each branch of `const [label, tip] = a ? ['…', '…'] : […]`, whose paired tip must
+ *      start with that branch's label word.
+ *   4. Self-test: a long label, a tip that starts elsewhere, a long segment and a long label fed through a variable fail.
  * Run: node scripts/verify-short-buttons.mjs */
 import { createRequire } from 'node:module'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -188,6 +191,105 @@ export function actionLabelsOf(src) {
   return [...src.matchAll(/\{[^{}\n]*\blabel:\s*'([^']*)'[^\n]*\bonClick\b/g)].map(m => ({ at: src.slice(0, m.index).split('\n').length, label: m[1] }))
 }
 
+/** The variables a label shows on its own: each `{name}` among its children, outside any tag and any other expression. */
+export function shownVariables(children) {
+  const out = []
+  let i = 0
+  while (i < children.length) {
+    if (children[i] === '<') { const close = tagEnd(children, i + 1); i = close < 0 ? children.length : close + 1; continue }
+    if (children[i] === '{') {
+      let depth = 1, j = i + 1
+      for (; j < children.length && depth; j++) { if (children[j] === '{') depth++; else if (children[j] === '}') depth-- }
+      const m = children.slice(i + 1, j - 1).match(/^\s*([A-Za-z_]\w*)\s*$/)
+      if (m) out.push(m[1])
+      i = j
+      continue
+    }
+    i++
+  }
+  return out
+}
+
+/** The initializer of `const <decl> =` starting at `from`: up to the first line end at depth 0 that the next line doesn't
+ *  continue (`?`, `:`, `.`, `&&`, `||`, `??`, `+`). */
+function initializerAt(src, from) {
+  let depth = 0, quote = null, i = from
+  for (; i < src.length; i++) {
+    const ch = src[i]
+    if (quote) { if (ch === quote && src[i - 1] !== '\\') quote = null; continue }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue }
+    if ('([{'.includes(ch)) depth++
+    else if (')]}'.includes(ch)) { depth--; if (depth < 0) break }
+    else if (ch === ';' && !depth) break
+    else if (ch === '\n' && !depth && !/^\s*(\?\?|\?|:|\.|&&|\|\||\+)/.test(src.slice(i + 1))) break
+  }
+  return src.slice(from, i)
+}
+
+/** The parts of a list at depth 0, split on commas (an array literal's elements, without its brackets). */
+function topLevelParts(body) {
+  const parts = []
+  let depth = 0, quote = null, start = 0
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]
+    if (quote) { if (ch === quote && body[i - 1] !== '\\') quote = null; continue }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue }
+    if ('([{'.includes(ch)) depth++
+    else if (')]}'.includes(ch)) depth--
+    else if (ch === ',' && !depth) { parts.push(body.slice(start, i)); start = i + 1 }
+  }
+  parts.push(body.slice(start))
+  return parts.map(p => p.trim())
+}
+
+/** A string literal's text ('…', "…" or `…` with its ${…} taken out), or null when the part is not one. */
+const literalOf = part => {
+  const m = part.match(/^(?:'([^']*)'|"([^"]*)"|`([^`]*)`)$/)
+  return m ? (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '') : null
+}
+
+/** The array literals at depth 0 of an initializer (each branch of `a ? [..] : [..]`). */
+function arraysIn(init) {
+  const out = []
+  let depth = 0, quote = null, start = -1
+  for (let i = 0; i < init.length; i++) {
+    const ch = init[i]
+    if (quote) { if (ch === quote && init[i - 1] !== '\\') quote = null; continue }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue }
+    if ('([{'.includes(ch)) { if (!depth && ch === '[') start = i; depth++ }
+    else if (')]}'.includes(ch)) { depth--; if (!depth && ch === ']' && start >= 0) { out.push(init.slice(start + 1, i)); start = -1 } }
+  }
+  return out
+}
+
+/**
+ * The strings a variable shown as a label can hold, read from its `const` in the same file: `const label = a ? 'X' : 'Y'`
+ * (every string literal of it), or `const [label, tip] = a ? ['X', 'tip X'] : ['Y', 'tip Y']` (each branch's element at the
+ * variable's place, with the element beside it under `pair` when that is named too). [] when no such const is found.
+ */
+export function variableLabels(src, name, pair = null) {
+  const out = []
+  for (const m of src.matchAll(new RegExp(`\\bconst\\s+(?:\\[([^\\]=]*)\\]|${name}\\b)\\s*(?::[^=]+)?=\\s*`, 'g'))) {
+    const init = initializerAt(src, m.index + m[0].length)
+    if (m[1] === undefined) {
+      // Only strings picked by conditions (a ? 'X' : 'Y'): a call, an element or an object is not a label's text.
+      if (!/^[\w\s.?:!&|=<>]*$/.test(init.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '_')) || /<\w/.test(init)) continue
+      for (const x of init.matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) out.push({ label: (x[1] ?? x[2] ?? x[3]).replace(/\$\{[^}]*\}/g, ''), tip: null })
+      continue
+    }
+    const names = m[1].split(',').map(n => n.trim())
+    const at = names.indexOf(name)
+    if (at < 0) continue
+    const tipAt = pair ? names.indexOf(pair) : -1
+    for (const arr of arraysIn(init)) {
+      const parts = topLevelParts(arr)
+      const label = literalOf(parts[at] ?? '')
+      if (label !== null) out.push({ label, tip: tipAt >= 0 ? literalOf(parts[tipAt] ?? '') : null })
+    }
+  }
+  return out
+}
+
 function walk(dir, acc = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -207,8 +309,16 @@ function problemsIn(file, src) {
   for (const b of buttonsOf(src)) {
     // A card or a navigation row that opens something: its words are its content (a title, figures), not a label.
     if (b.tag === 'button' && /className="[^"]*\b(card-interactive|tg-nav-item)\b/.test(b.open)) continue
-    const n = shownWords(b.children, { nested: b.tag !== 'button' })
-    const text = b.children.replace(/\s+/g, ' ').trim()
+    // A label shown through a variable ({label}) counts the strings that feed it; its tip, when it comes from the same
+    // `const [label, tip] = …`, is checked against each branch's label.
+    const tipVar = b.open.match(/\stip=\{\s*([A-Za-z_]\w*)\s*\}/)?.[1] ?? null
+    const fed = shownVariables(b.children).map(v => variableLabels(src, v, tipVar))
+    const n = shownWords(b.children, { nested: b.tag !== 'button' }) + fed.reduce((sum, ls) => sum + Math.max(0, ...ls.map(l => wordsIn(l.label))), 0)
+    for (const l of fed.flat()) {
+      const first = wordList(l.label)[0]
+      if (l.tip && first && wordList(l.tip)[0]?.toLowerCase() !== first.toLowerCase()) tips.push(`${file}:${b.at} "${l.label}" has the tip "${l.tip.slice(0, 60)}"`)
+    }
+    const text = b.children.replace(/\s+/g, ' ').trim() + fed.flat().map(l => ` ${l.label}`).join('')
     if (n > 2 && !excepted(file, text)) long.push(`${file}:${b.at} <${b.tag}> (${n} words: ${text.slice(0, 70)})`)
     // The description: a `tip` (Button), else the button's own `title`; a `title` on a span inside is in the wrong place.
     const tip = propOf(b.open, 'tip') ?? propOf(b.open, 'title')
@@ -275,6 +385,11 @@ check('a long segment, a long action label and a tip that starts elsewhere fail'
 const probe2 = problemsIn('y.tsx', `<button type="button" title="Show the hidden titles" onClick={f}>Hidden</button>\n<button type="button" onClick={f}><Undo2 aria-hidden /> <span title="Undo this save">Undo</span></button>\n<button type="button" onClick={f}><span>Add a new list now</span></button>`)
 check('a plain button\'s title is read as its tip, a description on a <span title> is flagged, and a label wrapped in a plain span counts',
   probe2.tips.some(t => t.includes('Show the hidden titles')) && probe2.tips.some(t => t.includes('<span title>')) && probe2.long.length === 1, JSON.stringify(probe2))
+
+const probe3 = problemsIn('z.tsx', `const [label, tip] = busy ? ['Save and update Apple Calendar', 'Save and update: …']\n    : ['Move…', 'Save and move: …']\nconst word = a ? 'Send' : 'Send them all now'\n<Button tip={tip}>{label}</Button>\n<Button tip="Send: …">{word}</Button>`)
+check('a label fed through a variable counts its strings (const x = a ? … , const [label, tip] = a ? [ … ] : [ … ]) and its paired tip starts with its word',
+  probe3.long.length === 2 && probe3.tips.length === 1 && probe3.tips[0].includes('"Move…"'), JSON.stringify(probe3))
+check('the short pair passes', problemsIn('w.tsx', `const [label, tip] = a ? ['Move…', 'Move: …'] : ['Update', 'Update Apple Calendar: …']\n<Button tip={tip}>{label}</Button>`).long.length === 0)
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

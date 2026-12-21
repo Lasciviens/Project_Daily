@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { focusManager, infiniteQueryOptions, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -12,7 +12,9 @@ import {
 } from '../api/notificationsApi'
 import { MORNING_LINES_DEFAULT, type MorningLines, type NoticeCursor, type NoticeTab } from '../api/notificationsApi'
 import { fetchClaudeKeyDates, saveClaudeKeyDates } from '../api/keyExpiryApi'
-import { NOTICE_KINDS, SHOP_NOTICE_KINDS, kindsOfGroup, type NoticeChannel, type NoticeGroup, type NoticeKind } from '../notificationKinds'
+import {
+  NOTICE_KINDS, NOTICE_WAITS, SHOP_NOTICE_KINDS, isNoticeKind, kindsOfGroup, type NoticeChannel, type NoticeGroup, type NoticeKind,
+} from '../notificationKinds'
 import { formatDate } from '../../../shared/utils/dateFormat'
 
 // A film notice and its What's new event share one "read" (212's triggers), so a read refreshes both.
@@ -36,16 +38,26 @@ export function useUnreadNotices(group: NoticeGroup | 'all' = 'all') {
 
 /** The center's lists follow the bell's count (09.12.2026: the badge counted notices the list did not show yet): when
  *  the count changes — a notice came, or one was read elsewhere —, every cached list is refreshed (the shown one now,
- *  the others when next shown). A refresh already running is not started over. Called by the bell, which the shell
- *  always shows. */
+ *  the others when next shown), and again when the app comes back to the front. A refresh already running is not
+ *  started over. Called by the bell, which the shell always shows. */
 export function useFeedFollowsUnread(count: number | undefined) {
   const qc = useQueryClient()
   const last = useRef(count)
   useEffect(() => {
     if (count === undefined) return
-    if (last.current !== undefined && last.current !== count) void qc.invalidateQueries({ queryKey: qk.notifications.feeds() }, { cancelRefetch: false })
+    if (last.current !== undefined && last.current !== count) refreshLists(qc)
     last.current = count
   }, [count, qc])
+  // Also when the app comes back to the front (a push tapped, another app left): a notice that came while one was read
+  // elsewhere leaves the count as it was, and the list must show it all the same (review, 14.12.2026).
+  useEffect(() => focusManager.subscribe(focused => {
+    if (focused) refreshLists(qc)
+  }), [qc])
+}
+
+/** Every cached list of the center and its types' counts (the page's headings follow the lists they head). */
+function refreshLists(qc: QueryClient) {
+  for (const queryKey of [qk.notifications.feeds(), qk.notifications.groupCounts()]) void qc.invalidateQueries({ queryKey }, { cancelRefetch: false })
 }
 
 /** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
@@ -56,17 +68,21 @@ function takeOutOfLists(qc: QueryClient, ids: readonly string[]) {
   removeRowsFromCache(qc, qk.notifications.feeds(), set)
 }
 
-/** The center's list (the bell's drop-down and the page): one tab — Unread or Archive —, every kind or one type, a page
- *  at a time, newest first. Each page knows where the next starts from what the database answered. */
-export function useNoticeFeed(o: { tab: NoticeTab; group: NoticeGroup | 'all'; pageSize: number; enabled: boolean }) {
-  return useInfiniteQuery({
-    queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
-    queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
-    initialPageParam: null as NoticeCursor | null,
-    getNextPageParam: (last): NoticeCursor | undefined => last?.next ?? undefined,
-    staleTime: STALE.short,
-    enabled: o.enabled,
-  })
+/** Which list of the center: one tab, every kind or one type, its page size. */
+export type NoticeFeedOf = { tab: NoticeTab; group: NoticeGroup | 'all'; pageSize: number }
+
+export const noticeFeedOptions = (o: NoticeFeedOf) => infiniteQueryOptions({
+  queryKey: qk.notifications.feed('list', o.tab, o.group, o.pageSize),
+  queryFn: ({ pageParam }) => fetchNoticePage({ limit: o.pageSize, before: pageParam, tab: o.tab, kinds: o.group === 'all' ? undefined : kindsOfGroup(o.group) }),
+  initialPageParam: null as NoticeCursor | null,
+  getNextPageParam: (last): NoticeCursor | undefined => last?.next ?? undefined,
+  staleTime: STALE.short,
+})
+
+/** The center's list (the bell's drop-down, a type on the page): one tab — Unread or Archive —, every kind or one type,
+ *  a page at a time, newest first. Each page knows where the next starts from what the database answered. */
+export function useNoticeFeed(o: NoticeFeedOf & { enabled: boolean }) {
+  return useInfiniteQuery({ ...noticeFeedOptions(o), enabled: o.enabled })
 }
 
 /** The most unread Shop notices Needs a look lists (the feed's own cap). */
@@ -82,13 +98,67 @@ export function useShopNotices(enabled = true) {
   })
 }
 
+// ── The type headings' counts follow each write (owner-critic, 21.12.2026) ──────────────────────────────────────
+
+const GROUP_OF = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.group])) as Record<NoticeKind, NoticeGroup>
+
+/** How many notices of each type a write moved between Unread and the Archive. */
+type GroupMoves = Partial<Record<NoticeGroup, number>>
+
+const movesOf = (kinds: Iterable<NoticeKind>): GroupMoves => {
+  const m: GroupMoves = {}
+  for (const k of kinds) m[GROUP_OF[k]] = (m[GROUP_OF[k]] ?? 0) + 1
+  return m
+}
+
+/** The notices still in a cached list (the center's, Shop's, a digest's) with these ids: their kind and whether read. */
+function cachedNotices(qc: QueryClient, ids: readonly string[]): Map<string, { kind: NoticeKind; read: boolean }> {
+  const want = new Set(ids)
+  const out = new Map<string, { kind: NoticeKind; read: boolean }>()
+  for (const [, data] of qc.getQueriesData({ queryKey: qk.notifications.all })) {
+    const pages = (data as { pages?: unknown } | undefined)?.pages
+    const lists = Array.isArray(pages) ? pages.map(p => (Array.isArray(p) ? p : (p as { rows?: unknown } | null)?.rows)) : [data]
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue
+      for (const r of list as { id?: unknown; kind?: unknown; read_at?: unknown }[]) {
+        if (r && typeof r.id === 'string' && want.has(r.id) && isNoticeKind(r.kind)) out.set(r.id, { kind: r.kind, read: !!r.read_at })
+      }
+    }
+  }
+  return out
+}
+
+/** The page's type headings count at once what a write moved (`read`: from Unread to the Archive, else back); the
+ *  refresh that follows confirms them. */
+function moveGroupCounts(qc: QueryClient, moves: GroupMoves, read: boolean) {
+  const shift = (tab: NoticeTab, sign: number) => qc.setQueryData<Record<NoticeGroup, number>>(qk.notifications.groupCounts(tab), old => {
+    if (!old) return old
+    const next = { ...old }
+    for (const [g, n] of Object.entries(moves) as [NoticeGroup, number][]) next[g] = Math.max(0, (next[g] ?? 0) + sign * n)
+    return next
+  })
+  shift('unread', read ? -1 : 1)
+  shift('archive', read ? 1 : -1)
+}
+
+/** What Read all moved: of one type, the ids it archived; of several (every type), what each heading counted unread. */
+function readAllMoves(qc: QueryClient, ids: readonly string[], kinds?: readonly NoticeKind[]): GroupMoves {
+  const groups = [...new Set((kinds ?? NOTICE_KINDS.map(k => k.kind)).map(k => GROUP_OF[k]))]
+  if (groups.length === 1) return { [groups[0]]: ids.length }
+  const before = qc.getQueryData<Record<NoticeGroup, number>>(qk.notifications.groupCounts('unread'))
+  const m: GroupMoves = {}
+  for (const g of groups) if (before?.[g]) m[g] = before[g]
+  return m
+}
+
 /** Archive one notice (read), or put it back in Unread, with "Archived · Undo" (217: read = archived). */
 export function useMarkNotice() {
   const qc = useQueryClient()
   const back = useMutationWithFeedback({
     action: 'notice_read_undo',
-    successMessage: (_r: void, v: { id: string; read: boolean }) => (v.read ? 'Archived' : 'Back in Unread'),
-    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
+    successMessage: (_r: void, v: { id: string; read: boolean; moves: GroupMoves }) => (v.read ? 'Archived' : 'Back in Unread'),
+    mutationFn: (v: { id: string; read: boolean; moves: GroupMoves }) => setNoticesRead([v.id], v.read),
+    onSuccess: (_r: void, v: { id: string; read: boolean; moves: GroupMoves }) => moveGroupCounts(qc, v.moves, v.read),
     invalidates: NOTICE_READS,
   })
   return useMutationWithFeedback({
@@ -96,8 +166,12 @@ export function useMarkNotice() {
     silent: 'its own toast reports it with Undo',
     mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
     onSuccess: (_r: void, v: { id: string; read: boolean }) => {
+      // Its kind from the list it was in, before it leaves the lists.
+      const kind = cachedNotices(qc, [v.id]).get(v.id)?.kind
+      const moves = kind ? movesOf([kind]) : {}
       takeOutOfLists(qc, [v.id])
-      toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read }))
+      moveGroupCounts(qc, moves, v.read)
+      toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read, moves }))
     },
     invalidates: NOTICE_READS,
   })
@@ -120,16 +194,19 @@ export function useMarkAllNoticesRead() {
   const back = useMutationWithFeedback({
     action: 'notice_all_read_undo',
     successMessage: 'Back in Unread',
-    mutationFn: (ids: string[]) => setNoticesRead(ids, false),
+    mutationFn: (v: { ids: string[]; moves: GroupMoves }) => setNoticesRead(v.ids, false),
+    onSuccess: (_r: void, v: { ids: string[]; moves: GroupMoves }) => moveGroupCounts(qc, v.moves, false),
     invalidates: NOTICE_READS,
   })
   return useMutationWithFeedback({
     action: 'notice_all_read',
     successMessage: (ids: string[]) => (ids.length === 0 ? 'Nothing unread' : undefined),
     mutationFn: (kinds?: readonly NoticeKind[]) => markAllNoticesRead(kinds),
-    onSuccess: (ids: string[]) => {
+    onSuccess: (ids: string[], kinds?: readonly NoticeKind[]) => {
+      const moves = ids.length ? readAllMoves(qc, ids, kinds) : {}
       takeOutOfLists(qc, ids)
-      if (ids.length) toast.undo(`${ids.length} archived`, () => back.mutate(ids))
+      moveGroupCounts(qc, moves, true)
+      if (ids.length) toast.undo(`${ids.length} archived`, () => back.mutate({ ids, moves }))
     },
     invalidates: NOTICE_READS,
   })
@@ -138,11 +215,41 @@ export function useMarkAllNoticesRead() {
 /** Opening the thing from a notice — its row, or its own push (useNoticeLanding) — marks it read and acted on; the thing
  *  opening is the visible result. */
 export function useActOnNotice() {
+  const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'notice_acted',
     silent: 'opening the thing is the visible result',
     mutationFn: (id: string) => setNoticeActed(id),
+    onSuccess: (_r: void, id: string) => {
+      // An unread notice that doesn't wait for an answer went to the Archive: its heading counts it there.
+      const n = cachedNotices(qc, [id]).get(id)
+      if (n && !n.read && !NOTICE_WAITS.has(n.kind)) moveGroupCounts(qc, movesOf([n.kind]), true)
+    },
     invalidates: NOTICE_READS,
+  })
+}
+
+/** A film or TV notice whose panel was opened, read and acted on once its list goes away — the page or the drop-down
+ *  left, the tab or type changed (a lead decision, 21.12.2026: the row stays in place while it is there, and it is gone
+ *  when the owner comes back, as any opened notice is). Its own hook, for its own reason: the panel the owner opened
+ *  already showed the notice, and the list it would leave is gone. */
+export function useReadOpenedNotice() {
+  return useMutationWithFeedback({
+    action: 'notice_panel_read',
+    silent: 'the panel the owner opened showed the notice; it is read once its list is left, and that list is gone',
+    mutationFn: (id: string) => setNoticeActed(id),
+    invalidates: NOTICE_READS,
+  })
+}
+
+/** The kind of the one notice a push's address named (read or not; null: none, or not this account's) — only for an
+ *  older push's landing that may belong on another Settings tab (SettingsPage). */
+export function useNoticeKind(id: string | null) {
+  return useQuery({
+    queryKey: qk.notifications.kindOf(id ?? ''),
+    queryFn: async () => (await fetchNotices({ limit: 1, tab: 'any', ids: [id ?? ''] }))[0]?.kind ?? null,
+    staleTime: STALE.never,
+    enabled: !!id,
   })
 }
 

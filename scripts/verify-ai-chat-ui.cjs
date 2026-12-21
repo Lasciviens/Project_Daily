@@ -140,6 +140,45 @@ console.log('\n5 · what a card shows, what a step shows (the review)')
   check('C8: no hand-made minimum height on the panel\'s buttons (the primitives keep touch targets comfortable)', noMin.length === 0, noMin)
 }
 
+console.log('\n6 · the web search: its sources are input, plain links, checked again (owner, 21.12.2026)')
+{
+  const good = { searches: 2, queries: ['Dune showtimes  Oslo', 7, 'b\u200b'], sources: [
+    { url: 'https://www.kino.example.com/film/dune', title: 'Dune – showtimes', host: 'evil.example' },
+    { url: 'javascript:alert(1)', title: 'x' }, { url: 'http://plain.example.net/', title: 'x' }, { url: 'https://user:pw@a.example.com/', title: 'x' },
+    { url: 'https://\u0430mazon.example/p', title: 'Look\u200b-alike' }, { url: 'https://stream.example.org/dune', title: '' }, { url: 'https://stream.example.org/dune', title: 'again' },
+    { url: 'https://a.example.com:8443/', title: 'x' }, { url: 'https://93.184.216.34/', title: 'x' }, { url: 'https://intranet/', title: 'x' },
+  ] }
+  const web = R.readWeb(good)
+  check('readWeb: only https addresses with a real host survive (no javascript:, http, user, port, IP or dotless name), each once', same(web.sources.map(s => s.url), ['https://www.kino.example.com/film/dune', 'https://\u0430mazon.example/p', 'https://stream.example.org/dune']), web.sources)
+  check('readWeb: the host shown is the browser\'s own parse (a stored host is never trusted; a look-alike shows as xn--); an empty title is the host', web.sources[0].host === 'kino.example.com' && web.sources[1].host.startsWith('xn--') && web.sources[1].title === 'Look -alike' && web.sources[2].title === 'stream.example.org', web.sources)
+  check('readWeb: the queries one clean line each, anything not text dropped; the count kept', same(web.queries, ['Dune showtimes Oslo', 'b']) && web.searches === 2, web)
+  check('readWeb: at most 8 entries are read (a ninth good one is not)', R.readWeb({ searches: 1, sources: Array.from({ length: 9 }, (_, i) => ({ url: `https://s${i}.example.com/`, title: 'x' })) }).sources.length === 8)
+  check('readWeb: nothing usable is no web line', R.readWeb(null) === null && R.readWeb({ searches: 0, sources: [] }) === null && R.readWeb([]) === null)
+  const done = R.readChatEvent('done', { conversation_id: U(1), text: 'Yes.', citations: [], proposals: [], cost_usd: 0.03, wall: false, web: good })
+  check('done: the web line is read through readWeb', same(done.web, web))
+  const fin = R.applyChatEvent(R.newTurn('a9', 'assistant'), done)
+  check('an answer that searched keeps its web line; a new turn has none', same(fin.web, web) && R.newTurn('a', 'assistant').web === null)
+  const stored = R.turnsFromStored([
+    { seq: 1, role: 'user', content: [{ type: 'text', text: 'Is Dune in cinemas in Oslo?' }], meta: {} },
+    { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'search_web', input: { query: 'Dune cinema Oslo' } }], meta: {} },
+    { seq: 3, role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '<web_results>…' }], meta: {} },
+    { seq: 4, role: 'assistant', content: [{ type: 'text', text: 'Yes.' }], meta: { web: good } },
+  ], [])
+  check('a stored answer shows the same web line and the step "Searching the web" with its words', stored.length === 2 && same(stored[1].web, web) && stored[1].steps[0].label === 'Searching the web' && stored[1].steps[0].input[0].value === 'Dune cinema Oslo', stored[1])
+  check('the tool has a short label for the settings card (about two lines at 402): what the switch does and the key limit, nothing it does not enforce',
+    R.TOOL_LABELS.search_web?.label === 'Web search' && R.TOOL_LABELS.search_web.what === 'Searches the web when you ask, sending only your words and plain search words. Then that chat proposes nothing.' && R.TOOL_LABELS.search_web.what.length <= 120)
+  const steps = [{ name: 'get_day_plan', label: 'Day', input: [] }, { name: 'search_web', label: 'Searching the web', input: [] }]
+  check('shownSteps: a finished answer with its web line drops the search step (the line says the same, with the real query); while it is coming, or with no line (a failed search), the step stays',
+    same(R.shownSteps({ steps, web, streaming: false }).map(s => s.name), ['get_day_plan']) && R.shownSteps({ steps, web, streaming: true }).length === 2 && R.shownSteps({ steps, web: null, streaming: false }).length === 2)
+  check('shownHost: a short host whole; a long one cut from the LEFT so its real end (at least the last two labels) shows',
+    R.shownHost('kino.example.com') === 'kino.example.com' && R.shownHost('dune-tickets.secure-login.kino.example.com.evil-site.example') === '…example.com.evil-site.example' && R.shownHost('www.kino.example.com.evil.example', 20) === '…com.evil.example' && R.shownHost(`${'a'.repeat(60)}.example`).endsWith('a.example') && R.shownHost(`${'a'.repeat(60)}.example`).length <= 33)
+  const view = fs.readFileSync(path.join(__dirname, '../src/features/ai/chat/ChatTurnView.tsx'), 'utf8')
+  check('the view opens a source only as a plain link in a new tab with no opener and no referrer, after checking it again', /<a href=\{s\.url\} target="_blank" rel="noopener noreferrer"/.test(view) && /web\.sources\.flatMap\(s => \{ const link = webLink\(s\.url\)/.test(view) && !/dangerouslySetInnerHTML/.test(view))
+  check('the view draws the steps through shownSteps', /shownSteps\(turn\)\.length > 0 && <Steps steps=\{shownSteps\(turn\)\}/.test(view))
+  check('the view shows each source\'s host through shownHost (its real end always visible), with the whole host as its title', /<span className="shrink-0 text-fg-faint" title=\{s\.host\}>\{shownHost\(s\.host\)\}<\/span>/.test(view))
+  check('the view says "Searched the web" with the queries, and draws the line only when the answer is finished', /Searched the web/.test(view) && /\{!turn\.streaming && turn\.web && <WebLine web=\{turn\.web\} \/>\}/.test(view))
+}
+
 console.log('\n4 · the sign-in token of a request (bug seen live 22.11.2026: three 401s after a hang)')
 ;(async () => {
   const res = (status) => new Response(status === 200 ? 'ok' : 'no', { status })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronRight, FileText, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
+import { Check, ChevronRight, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../../app/store'
 import { DateInput } from '../../../shared/components/DateInput'
@@ -9,12 +9,12 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatUsd } from '../claude/ledgerRules'
 import { SUGGESTION_LINE, type SuggestionKind } from '../claude/suggestRules'
-import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn } from './chatRules'
+import { boldParts, cardStateLabel, citationTarget, isChangeTool, proposalFields, shownHost, shownSteps, webLink, type ChatCard, type ChatCitation, type ChatStep, type ChatTurn, type ChatWeb } from './chatRules'
 import { messageCopyText } from './chatTranscript'
 import { CopyButton, ReportButton } from './ChatReport'
 
 // One turn of the chat: the person's message, or the answer with what it looked up (and the inputs it used), the rows it
-// cites (each a link to the owner's own row), the writes it proposes (a card that shows every field it would write, with
+// cites (each a link to the owner's own row), the web sources it searched (plain links, opened in a new tab), the writes it proposes (a card that shows every field it would write, with
 // the title and the date editable, Confirm and Cancel) and what the answer cost (a link to its calls in Developer → AI).
 // Every message's text can be selected (select-text: an ancestor's no-select rule never reaches it) and copied; an answer
 // can be reported to Dev Requests.
@@ -41,6 +41,39 @@ function CitationLink({ citation }: { citation: ChatCitation }) {
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
       <Truncate as="span" className="min-w-0">{citation.title}{citation.day ? ` · ${formatDate(citation.day)}` : ''}</Truncate>
     </button>
+  )
+}
+
+/**
+ * The answer searched the web: what the search engine really got, and the sources as plain links. Each address is
+ * checked again here (https only, the host the browser parses is the one shown, cut from the left so its real end always
+ * shows) and opens in a new tab with no opener and no referrer.
+ */
+function WebLine({ web }: { web: ChatWeb }) {
+  const asked = web.queries.map(q => `“${q}”`).join(', ')
+  const sources = web.sources.flatMap(s => { const link = webLink(s.url); return link ? [{ ...link, title: s.title }] : [] })
+  return (
+    <div className="flex min-w-0 max-w-full flex-col gap-1">
+      <p className="flex min-w-0 max-w-full items-center gap-1 px-1 text-micro text-fg-muted">
+        <Globe aria-hidden className="h-3 w-3 shrink-0" />
+        <span className="shrink-0">Searched the web</span>
+        {asked && <Truncate as="span" className="min-w-0 text-fg-faint">· {asked}</Truncate>}
+      </p>
+      {sources.length > 0 && (
+        <ul className="flex min-w-0 max-w-full flex-wrap gap-1.5" aria-label="Sources from the web">
+          {sources.map(s => (
+            <li key={s.url} className="min-w-0 max-w-full">
+              <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${s.title} (${s.host}), opens in a new tab`}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <Truncate as="span" className="min-w-0">{s.title}</Truncate>
+                <span className="shrink-0 text-fg-faint" title={s.host}>{shownHost(s.host)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -187,7 +220,7 @@ export function ChatTurnView({ turn, onDecide, onUndo, onReport, reportOff }: { 
   return (
     <div className="flex justify-start">
       <div className="flex min-w-0 max-w-[92%] flex-col items-start gap-1.5">
-        {turn.steps.length > 0 && <Steps steps={turn.steps} streaming={turn.streaming} />}
+        {shownSteps(turn).length > 0 && <Steps steps={shownSteps(turn)} streaming={turn.streaming} />}
         {turn.text ? (
           <p className="max-w-full select-text whitespace-pre-wrap break-words rounded-card rounded-bl-md bg-surface-2 px-3.5 py-2 text-body leading-relaxed text-fg [overflow-wrap:anywhere]"><Bold text={turn.text} /></p>
         ) : turn.streaming && !turn.error ? (
@@ -205,6 +238,7 @@ export function ChatTurnView({ turn, onDecide, onUndo, onReport, reportOff }: { 
             {turn.citations.map(c => <CitationLink key={`${c.kind}${c.id}`} citation={c} />)}
           </div>
         )}
+        {!turn.streaming && turn.web && <WebLine web={turn.web} />}
         {turn.cards.map(card => <ProposalCard key={card.id} card={card} onDecide={onDecide} onUndo={onUndo} />)}
         {!turn.streaming && turn.cutOff && <p className="px-1 text-meta text-fg-muted">The answer was cut off. Ask for a shorter one.</p>}
         {!turn.streaming && turn.thinking && (

@@ -53,8 +53,14 @@ export const qk = {
     feeds: () => ['notifications', 'feed'] as const,
     /** The unread count: every kind (the bell), or one type of the center's filter. */
     unread: (group = 'all') => ['notifications', 'unread', group] as const,
+    /** Each type's count in one tab (the center's type headings); no tab: both tabs' (their prefix). */
+    groupCounts: (tab?: 'unread' | 'archive') => (tab ? ['notifications', 'group-counts', tab] as const : ['notifications', 'group-counts'] as const),
     /** The unread count of one kind (the missed doses' collapsed row). */
     unreadKind: (kind: string) => ['notifications', 'unread-kind', kind] as const,
+    /** One notice's kind, by its id (an older push's landing on Settings). */
+    kindOf: (id: string) => ['notifications', 'kind-of', id] as const,
+    /** One notice by its id, read or not (the notice a push landed on in the center, 21.12.2026). */
+    one: (id: string) => ['notifications', 'one', id] as const,
     /** What a morning push or a digest said (217's notification_deliveries), by its notice. */
     delivery: (noticeId: string) => ['notifications', 'delivery', noticeId] as const,
     /** The morning push's own lines (217's notification_morning_lines). */
@@ -96,6 +102,12 @@ export const qk = {
     spans: (date: string) => ['schedule', 'spans', date] as const,
     /** The last day of each span still on from a day (220, D9): its task isn't overdue while it lasts. */
     openSpans: (today: string) => ['schedule', 'open-spans', today] as const,
+  },
+
+  /** Meal names (meal_names, migration 229): a sitting's name by the night's AI or the owner, for a range of days. */
+  mealNames: {
+    all: ['meal-names'] as const,
+    range: (from: string, to: string) => ['meal-names', from, to] as const,
   },
 
   // Food: the diary (food_log_entries) is read under two roots today.

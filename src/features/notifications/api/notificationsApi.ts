@@ -1,8 +1,8 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import {
-  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind,
-  type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
+  NOTICE_GROUPS, NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind, kindsOfGroup, noticePlain,
+  type NoticeChannel, type NoticeFacts, type NoticeGroup, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
 // The notifications (211/212/217, docs/features/notifications.md). Rows are the server's: the browser reads them and sets
@@ -75,16 +75,19 @@ export function noticeFromRow(r: Record<string, unknown>): Notice | null {
   if (service === undefined) return null
   const due = r.due_on == null ? null : typeof r.due_on === 'string' && DAY.test(r.due_on) ? r.due_on : undefined
   if (due === undefined) return null
-  const subject = str(r.subject)
+  // A thing's name and the extra are text a browser, a person or an outside service wrote (a Shop thing, a series'
+  // summary, a provider's name): printable only — no control, bidi, format or private characters —, spaces folded, cut
+  // (noticePlain, the push's own cleaning; guardian, 21.12.2026).
+  const subject = noticePlain(str(r.subject), SUBJECT_MAX)
   const tmdb = typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null
   const media = r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null
   const poster = typeof r.subject_poster === 'string' && NOTICE_POSTER.test(r.subject_poster) ? r.subject_poster : null
-  const extra = str(r.subject_extra)
+  const extra = noticePlain(str(r.subject_extra), EXTRA_MAX)
   return {
     id, kind: r.kind as NoticeKind, link_kind: linkKind, link_id: linkKind ? linkId : null, service, due_on: due,
     created_at: created, read_at: stamp(r.read_at), acted_at: stamp(r.acted_at),
-    subject: subject ? subject.slice(0, SUBJECT_MAX) : null, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
-    extra: extra ? extra.slice(0, EXTRA_MAX) : null,
+    subject, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
+    extra,
   }
 }
 
@@ -156,6 +159,21 @@ export async function fetchUnreadCount(kinds?: readonly NoticeKind[]): Promise<n
     throw error
   }
   return count ?? 0
+}
+
+/** How many notices each type holds in one tab (the center's type headings, 21.12.2026): its unread ones, or its
+ *  archived ones. One count per type, side by side; like the bell's, only of the kinds this build can show. */
+export async function fetchNoticeGroupCounts(tab: NoticeTab): Promise<Record<NoticeGroup, number>> {
+  const counts = await Promise.all(NOTICE_GROUPS.map(async ({ group }) => {
+    const q = supabase.from('notifications').select('id', { count: 'exact', head: true }).in('kind', kindsOfGroup(group))
+    const { count, error } = await (tab === 'archive' ? q.not('read_at', 'is', null) : q.is('read_at', null))
+    if (error) {
+      if (isMissingTable(error)) return [group, 0] as const
+      throw error
+    }
+    return [group, count ?? 0] as const
+  }))
+  return Object.fromEntries(counts) as Record<NoticeGroup, number>
 }
 
 /** Archived (read) or back in Unread (its Undo). */

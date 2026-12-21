@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { Play, X } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { SectionLabel, Truncate } from '../../../shared/ui'
-import type { TMDBMovieFull, TMDBTVFull, TMDBCastMember, TMDBWatchProvider, TMDBVideo } from '../types'
+import type { TMDBMovieFull, TMDBTVFull, TMDBCastMember } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { todayStr } from '../../../shared/utils/dateUtils'
 import { languageName } from '../discoverModel'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
-import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
+import { newestTrailer, nextEpisodeToAir, nextEpisodeWords } from '../titleFacts'
+import { TrailerFrame } from './TrailerFrame'
+import { TitleWatchFacts } from './TitleWatchFacts'
 
 function formatRuntime(mins: number): string {
   const h = Math.floor(mins / 60)
@@ -16,9 +19,6 @@ function formatRuntime(mins: number): string {
 const formatMoney = (amount: number) => `$${(amount / 1_000_000).toFixed(1)}M`
 const formatDay = (iso: string) =>
   formatDate(iso)
-const formatAirDate = (iso: string) => formatDate(iso)
-
-const findTrailer = (videos: TMDBVideo[]) => videos.find(v => v.site === 'YouTube' && v.type === 'Trailer')
 
 function CastMember({ member }: { member: TMDBCastMember }) {
   const initials = member.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
@@ -40,35 +40,23 @@ function CastMember({ member }: { member: TMDBCastMember }) {
   )
 }
 
-function ProviderLogo({ provider }: { provider: TMDBWatchProvider }) {
-  return (
-    <img
-      src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`}
-      alt={provider.provider_name}
-      title={provider.provider_name}
-      className="h-8 w-8 shrink-0 rounded-control object-cover"
-    />
-  )
-}
-
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <p className="text-meta text-fg-2"><span className="text-fg-muted">{label} </span>{children}</p>
 }
 
-/** Read-only TMDB facts: overview, genres, dates, cast, streaming, crew, trailer. */
+/** Read-only TMDB facts: overview, genres, dates, cast, the cinema and where to watch (TitleWatchFacts, the one answer
+ *  the notification center's panel shows too), crew, the next episode, the trailer. */
 export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMovieFull | TMDBTVFull; isMovie: boolean; afterMeta?: ReactNode }) {
   const [showTrailer, setShowTrailer] = useState(false)
   const movie = isMovie ? (detail as TMDBMovieFull) : null
   const tv = !isMovie ? (detail as TMDBTVFull) : null
 
   const cast = detail.credits?.cast?.slice(0, 10) ?? []
-  const allProviders = detail['watch/providers']?.results ?? {}
-  // Prefer Norway, then Turkey, then the US, then whatever exists.
-  const providerCountry = allProviders['NO'] ? 'NO' : allProviders['TR'] ? 'TR' : allProviders['US'] ? 'US' : Object.keys(allProviders)[0]
-  const streamProviders = (allProviders[providerCountry]?.flatrate ?? []).slice(0, 6)
 
   const director = movie?.credits?.crew?.find(c => c.job === 'Director')
-  const trailer = findTrailer(detail.videos?.results ?? [])
+  // Only a key that can play (titleFacts' check) shows the button: the player then always has its Close.
+  const trailer = newestTrailer(detail)
+  const next = tv ? nextEpisodeToAir(detail) : null
   const hasBudget = (movie?.budget ?? 0) > 0
   const unreleased = !!movie?.release_date && new Date(movie.release_date) > new Date()
   const language = languageName(detail.original_language)
@@ -77,7 +65,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
     .filter(l => l.iso_639_1 !== detail.original_language)
     .map(l => l.english_name || languageName(l.iso_639_1))
     .filter(Boolean)
-  const hasFacts = director || hasBudget || tv?.created_by?.length || tv?.networks?.length || tv?.next_episode_to_air || trailer
+  const hasFacts = director || hasBudget || tv?.created_by?.length || tv?.networks?.length || next || trailer
 
   return (
     <div className="flex flex-col gap-4">
@@ -128,15 +116,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
         </div>
       )}
 
-      {streamProviders.length > 0 && (
-        <div>
-          <SectionLabel className="mb-1.5">
-            Streaming <span className="font-normal normal-case tracking-normal text-fg-faint">({providerCountry})</span>
-          </SectionLabel>
-          <div className="flex gap-2">{streamProviders.map(p => <ProviderLogo key={p.provider_id} provider={p} />)}</div>
-          <p className="mt-1 text-micro text-fg-faint">{JUSTWATCH_CREDIT}</p>
-        </div>
-      )}
+      <TitleWatchFacts raw={detail} type={isMovie ? 'movie' : 'tv'} id={detail.id} today={todayStr()} />
 
       {hasFacts && (
         <div className="flex flex-col gap-1">
@@ -149,16 +129,13 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
           )}
           {tv?.created_by?.length ? <Fact label="Created by">{tv.created_by.map(c => c.name).join(', ')}</Fact> : null}
           {tv?.networks?.length ? <Fact label="Network">{tv.networks.map(n => n.name).join(', ')}</Fact> : null}
-          {tv?.next_episode_to_air && (
-            <p className="text-meta font-medium text-accent-600">
-              Next: S{tv.next_episode_to_air.season_number}E{tv.next_episode_to_air.episode_number} · {formatAirDate(tv.next_episode_to_air.air_date)}
-            </p>
-          )}
+          {next && <p className="text-meta font-medium text-accent-600">Next: {nextEpisodeWords(next)}</p>}
           {trailer && !showTrailer && (
             <button
               type="button"
               onClick={() => setShowTrailer(true)}
-              className="flex min-h-[44px] w-fit items-center gap-1.5 text-meta font-semibold text-accent-600 hover:text-accent-700"
+              title="Watch trailer: play it here"
+              className="flex w-fit items-center gap-1.5 py-1 text-meta font-semibold text-accent-600 hover:text-accent-700"
             >
               <Play aria-hidden className="h-3.5 w-3.5" /> Watch trailer
             </button>
@@ -166,26 +143,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
         </div>
       )}
 
-      {showTrailer && trailer && (
-        <div>
-          <div className="relative aspect-video overflow-hidden rounded-row bg-scrim">
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?autoplay=1`}
-              title="Trailer"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-              className="absolute inset-0 h-full w-full"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowTrailer(false)}
-            className="mt-1 flex min-h-[44px] items-center gap-1 text-meta text-fg-muted hover:text-fg"
-          >
-            <X aria-hidden className="h-3.5 w-3.5" /> Close trailer
-          </button>
-        </div>
-      )}
+      {showTrailer && trailer && <TrailerFrame videoKey={trailer.key} onClose={() => setShowTrailer(false)} />}
     </div>
   )
 }

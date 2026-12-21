@@ -63,7 +63,7 @@ const F = new Function('Deno', 'createClient', `${js}
 // ── A mock iCloud: calendars in a home, objects with versions, a change log for sync tokens ──────────────────
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 class ICloud {
-  constructor() { this.cals = new Map(); this.seq = 1; this.requests = []; this.forget = false; this.failPut = null; this.extra = [] }
+  constructor() { this.cals = new Map(); this.seq = 1; this.requests = []; this.forget = false; this.failPut = null; this.extra = []; this.failAll = null }
   calendar(slug, o = {}) {
     const url = `${HOME}${slug}/`
     this.cals.set(url, { url, name: o.name ?? slug, color: o.color ?? '#FF2D55FF', shared: !!o.shared, write: o.write !== false, sharedBy: o.sharedBy ?? null,
@@ -89,6 +89,8 @@ class ICloud {
   }
   handle(method, url, headers, body) {
     this.requests.push({ method, url, headers, body })
+    // Every request refused (401: Apple turned the password down; 503: iCloud asks the app to wait).
+    if (this.failAll) return { status: this.failAll, body: '' }
     const u = new URL(url)
     if (u.hostname !== 'p01-caldav.icloud.com') return { status: 404, body: '' }
     if (method === 'PROPFIND' && url === HOME) {
@@ -164,7 +166,7 @@ function makeStore() {
     tables: {
       icloud_credentials: [{ user_id: OWNER, apple_id: 'ola@example.com', app_password: 'abcd-efgh-ijkl-mnop', calendar_home_url: HOME, test_calendar_url: null,
         test_sync_token: null, last_error: null, last_check: null, area_calendars: { personal: { url: `${HOME}lasci-personal/` } }, password_sealed: false,
-        connected_at: '2026-11-01T10:00:00Z', drain_until: null }],
+        connected_at: '2026-11-01T10:00:00Z', drain_until: null, import_run_problem: null }],
       calendar_prefs: [], icloud_sync_state: [], schedule_blocks: [], time_blocks: [], tasks: [], icloud_outbox: [],
       icloud_import_calendars: [], icloud_import_events: [], icloud_import_series: [], icloud_import_days: [], hevy_workouts: [],
     },
@@ -747,27 +749,60 @@ async function main() {
     '23,000 BEGIN:VEVENT lines (322 KB): skipped as too big and counted, the run is not held up')
 
   console.log('\n== A whole import run that fails is shown, then cleared (owner, 12.12.2026: "the apple calendar is not syncing") ==')
-  const homeErrorBefore = calRow('Home').last_error
+  const cred = () => rows(STORE, 'icloud_credentials').find(r => r.user_id === OWNER)
+  const lastErrors = () => rows(STORE, 'icloud_import_calendars').map(c => [c.name, c.last_error])
   // A calendar's own, older problem (read a moment ago, so the save's run below doesn't read it again).
   const OWN = 'iCloud answered 503 when this calendar was read'
   Object.assign(calRow('Family'), { picked: true, last_error: OWN, last_read_at: new Date().toISOString() })
+  const errorsBefore = JSON.stringify(lastErrors())
   CLOUD.failHome = true
   r = await call({ action: 'drain', look: true })
   CLOUD.failHome = false
-  const runText = calRow('Home').last_error
-  const others = rows(STORE, 'icloud_import_calendars').filter(c => c.picked && c.name !== 'Family')
-  eq([r.status, /^Last read failed 07\.12\.2026 \d\d:\d\d — iCloud answered 500 when asked for the calendars$/.test(runText ?? ''),
-    others.length > 0 && others.every(c => c.last_error === runText), NO_ADDRESS(runText)],
-  [200, true, true, true], 'the home listing failing on the timer\'s or the app\'s run: every picked calendar keeps "Last read failed DD.MM.YYYY HH:MM — why" (the app\'s own text, no address)')
-  eq(calRow('Family').last_error, OWN, '…never over a calendar\'s own problem: that stays until the calendar is read')
+  const runText = cred().import_run_problem
+  eq([r.status, /^Last read failed 07\.12\.2026 \d\d:\d\d — iCloud answered 500 when asked for the calendars$/.test(runText ?? ''), NO_ADDRESS(runText), JSON.stringify(lastErrors()) === errorsBefore],
+    [200, true, true, true], 'the home listing failing on the timer\'s or the app\'s run: the account keeps "Last read failed DD.MM.YYYY HH:MM — why" (228; the app\'s own text, no address) — no calendar\'s own problem is touched')
   r = await call({ action: 'importList' })
   eq([r.status, r.body.runProblem === runText, r.body.calendars.filter(c => c.picked && c.name !== 'Family').every(c => c.problem === null),
     r.body.calendars.find(c => c.name === 'Family').problem], [200, true, true, OWN],
     'importList says it once (runProblem), not as each calendar\'s own problem; a calendar\'s own problem is still its own')
   r = await call({ action: 'drain', look: false })
-  const after = await call({ action: 'importList' })
-  eq([r.status, calRow('Home').last_error === homeErrorBefore || calRow('Home').last_error === null, after.body.runProblem, calRow('Family').last_error],
-    [200, true, null, OWN], 'the next run that gets as far as the calendars clears the run\'s line only — the older calendar problem survives it')
+  let after = await call({ action: 'importList' })
+  eq([r.status, cred().import_run_problem, after.body.runProblem, calRow('Family').last_error],
+    [200, null, null, OWN], 'the next run that gets as far as the calendars clears the run\'s line only — the older calendar problem survives it')
+
+  // (a) Review, 14.12.2026: every picked calendar already has its own problem — before 228 the run's line went nowhere.
+  const pickedNow = rows(STORE, 'icloud_import_calendars').filter(c => c.picked)
+  const ownBefore = pickedNow.map(c => c.last_error)
+  for (const c of pickedNow) Object.assign(c, { last_error: OWN, last_read_at: new Date().toISOString() })
+  CLOUD.failHome = true
+  r = await call({ action: 'drain', look: true })
+  CLOUD.failHome = false
+  after = await call({ action: 'importList' })
+  eq([r.status, /^Last read failed \d\d\.\d\d\.\d{4} \d\d:\d\d — /.test(after.body.runProblem ?? ''), pickedNow.every(c => c.last_error === OWN)],
+    [200, true, true], '(a) every picked calendar already has its own problem: the failed run is still said (runProblem), and each calendar keeps its own')
+
+  // (b) A refused password and iCloud's "wait" stop the whole run: the import's card says so too, in the app's words.
+  CLOUD.failAll = 401
+  r = await call({ action: 'drain', look: true })
+  CLOUD.failAll = null
+  after = await call({ action: 'importList' })
+  eq([r.status, /^Last read failed \d\d\.\d\d\.\d{4} \d\d:\d\d — Apple did not accept the app-specific password — enter a new one in Settings → Subscriptions → Apple Calendar$/.test(after.body.runProblem ?? ''), NO_ADDRESS(after.body.runProblem)],
+    [400, true, true], '(b) Apple refusing the password: the run\'s line says it (not only the Subscriptions card), in the app\'s own words')
+  CLOUD.failAll = 503
+  r = await call({ action: 'drain', look: true })
+  CLOUD.failAll = null
+  after = await call({ action: 'importList' })
+  eq([/— iCloud asked the app to wait \(too many requests\) — the next run tries again$/.test(after.body.runProblem ?? '')], [true], '(b) iCloud asking the app to wait: said the same way')
+  CLOUD.failAll = 401
+  r = await cron()
+  CLOUD.failAll = null
+  eq([/— Apple did not accept the app-specific password/.test(cred().import_run_problem ?? ''), NO_ADDRESS(r.body)], [true, true], '(b) …also on the timer\'s run')
+  for (const [i, c] of pickedNow.entries()) c.last_error = ownBefore[i] === OWN ? OWN : null
+  r = await call({ action: 'drain', look: true })
+  eq([r.status, cred().import_run_problem], [200, null], '…and a run that gets as far as the calendars clears it')
+  const fnText = src
+  eq([/\.or\(`last_error\.is\.null,last_error\.like\./.test(fnText), /update\(\{ last_error: importRunFailedText/.test(fnText)], [false, false],
+    'no unquoted PostgREST filter value is built from the run\'s text, and no run\'s line is written over a calendar\'s row any more')
 
   console.log('\n== The timer ==')
   r = await cron()

@@ -27,7 +27,7 @@ export function MonthDayHappened({ date, hidden }: { date: Date; hidden: readonl
   const failed = lines.failed.filter(k => shown.includes(k))
   const landed = shown.every(k => lines.answered[k as Exclude<MonthKind, 'tasks'>])
   const rows: HappenedListRow[] = landed ? happenedRows(lines.happenedOn(day)).map(r => ({
-    key: r.key, when: r.when, mark: r.emoji, markLabel: r.what, title: r.title, detail: r.detail, open: r.open,
+    key: r.key, when: r.when, mark: r.emoji, markLabel: r.what, title: r.title, detail: r.detail, open: r.open, part: r.part, span: r.span,
   })) : []
 
   const loading = shown.length > 0 && !landed

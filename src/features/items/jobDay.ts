@@ -7,8 +7,8 @@
 // days that has no Where yet asks Home / Office / On leave first (`JobDayModal`, every way in that ticks it); Home and
 // Office tick the day and set Where through the work log's own write, On leave skips it and keeps the reason. Pure —
 // scripts/verify-job-day.cjs runs it.
-import { cleanDetails, cleanText, DETAIL_LIMITS, type ItemDetails } from './categoryDetails'
-import { WORK_WHERE_LABEL, workLogOf } from './workLog'
+import { cleanText, DETAIL_LIMITS } from './categoryDetails'
+import { WORK_WHERE_LABEL } from './workLog'
 import { formatDate } from '../../shared/utils/dateFormat'
 
 /** The question's three answers, in the owner's order. */
@@ -26,16 +26,7 @@ export const JOB_ANSWER_TIP: Record<JobAnswer, string> = {
 /** The reason's limit (225's check). */
 export const JOB_REASON_MAX = DETAIL_LIMITS.why
 
-/** The one job among the repeats (a Work repeat marked My job), or null when none is. */
-export function jobPlanId(repeats: readonly { id: string; category?: string | null; is_job?: boolean | null }[] | undefined): string | null {
-  return repeats?.find(r => r.is_job === true && r.category === 'work')?.id ?? null
-}
-
-/** Whether ticking this repeat's day asks first: it is the job's day and its Where isn't answered yet (a trip that
- *  logged Office, an earlier answer). Every other item ticks as before. */
-export function asksJobDay(a: { scheduleBlockId: string | null | undefined; jobId: string | null; details: unknown }): boolean {
-  return !!a.scheduleBlockId && a.scheduleBlockId === a.jobId && !workLogOf(a.details)?.where
-}
+export { asksJobDay, jobPlanId } from './jobDayRule'
 
 /** The reason as it is stored: the owner's words (one line; spaces tidied), or undefined for none. */
 export function jobReason(typed: string): string | undefined {
@@ -49,13 +40,6 @@ export function jobReasonProblem(typed: string): string | null {
   return jobReason(typed) ? null : 'Leave out special characters'
 }
 
-/** The day's details after an answer: Where set, In and Out kept; On leave keeps its reason (only there). */
-export function jobDayDetails(before: unknown, answer: JobAnswer, typed = ''): ItemDetails {
-  const base: ItemDetails = { ...cleanDetails(before, 'work') }
-  delete base.why
-  const why = answer === 'leave' ? jobReason(typed) : undefined
-  return cleanDetails({ ...base, where: answer, ...(why ? { why } : {}) }, 'work') ?? { category: 'work', where: answer }
-}
 
 /** What an answer says (with Undo): "Job Power: Office", "Job Power skipped: on leave" — the day named when it isn't
  *  today ("Job Power 09.12.2026: Home"). */
@@ -64,10 +48,23 @@ export function jobDayMessage(a: { title: string; date: string; answer: JobAnswe
   return a.answer === 'leave' ? `${head} skipped: on leave` : `${head}: ${WORK_WHERE_LABEL[a.answer]}`
 }
 
-/** Undo puts the tick or skip back to what it was: a day that was done before (the Diary's On leave on a ticked day)
- *  is ticked again; any other is undone (open, or Missed on a past day — 219). Nothing when the answer changed no
- *  state. */
-export function jobUndoAction(a: { changed: boolean; previousStatus: string | null }): 'done' | 'undo' | null {
-  if (!a.changed) return null
-  return a.previousStatus === 'done' ? 'done' : 'undo'
+
+/** What the Undo says, from what the day is now (227's app_job_day_undo): "Job Power: done again", "…: skipped again",
+ *  "…: back to missed", "…: open again"; a day that changed since is left alone and says so. */
+export function jobUndoMessage(title: string, r: { changed: boolean; status: string | null; missed: boolean }): string {
+  if (!r.changed) return 'Changed since — left as it is'
+  const now = r.status === 'done' ? 'done again' : r.status === 'cancelled' ? (r.missed ? 'back to missed' : 'skipped again') : 'open again'
+  return `${title}: ${now}`
+}
+
+/** An answer that changed nothing (the day already was so) says it plainly, with no Undo. */
+export function jobSameMessage(a: { title: string; date: string; answer: JobAnswer }, today: string): string {
+  return `${jobDayMessage(a, today)} — already so`
+}
+
+/** The day a Home / Office answer dates its tick to (owner, 14.12.2026, asked whether a past work day answered Home or
+ *  Office counts as done on that day or today: "on that day"): the day itself when it is before today, else none —
+ *  today's counts as done now. On leave is a skip, never dated. */
+export function jobDoneOn(answer: JobAnswer, date: string, today: string): string | null {
+  return answer !== 'leave' && date < today ? date : null
 }

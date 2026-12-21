@@ -30,6 +30,7 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
   const [sending, setSending] = useState<JobAnswer | null>(null)
   const problem = jobReasonProblem(why)
   const busy = sending !== null
+  const question = date === today ? 'Where are you working today?' : `Where were you on ${formatDate(date)}?`
 
   const send = async (value: JobAnswer) => {
     setSending(value)
@@ -63,19 +64,19 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
       size="sm"
       dismissible={!busy}
       title={title}
-      subtitle={`Where were you ${date === today ? 'today' : `on ${formatDate(date)}`}?`}
-      footer={
+      // Today asks about now; a past day keeps "Where were you?" (review, 14.12.2026).
+      subtitle={question}
+      // The footer only with Skip day (On leave picked): otherwise an answer is one tap and the × closes.
+      footer={leave ? (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button block className="sm:w-auto" onClick={onClose} disabled={busy} tip="Cancel — leave the day as it is">Cancel</Button>
-          {leave && (
-            <Button block className="sm:w-auto" variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy || !!problem}
-              tip="Skip day — mark the day skipped: on leave" onClick={() => void send('leave')}>Skip day</Button>
-          )}
+          <Button block className="sm:w-auto" variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy || !!problem}
+            tip="Skip day — mark the day skipped: on leave" onClick={() => void send('leave')}>Skip day</Button>
         </div>
-      }
+      ) : undefined}
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Where were you?">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label={question}>
           {ANSWERS.map(a => {
             const on = a.value === 'leave' && leave
             return (

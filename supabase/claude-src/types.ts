@@ -46,6 +46,8 @@ export interface ModelRequest {
   thinking?: 'adaptive' | 'off'
   /** How long the provider may take, in milliseconds. Left out: the provider's own limit (30 s). */
   timeoutMs?: number
+  /** Cancels the request (Ask AI's web lookup: the chat's Stop, or the tool's wait running out). Never logged. */
+  signal?: AbortSignal
   /** Photos the model looks at (a quick guess, a receipt). Already checked by image-rules.ts; never stored anywhere. */
   images?: RequestImage[]
   /** PDFs the model reads (a receipt). Already checked by image-rules.ts (`checkedPdf`); never stored anywhere. */
@@ -128,6 +130,18 @@ export interface ModelAnswer {
   webSearches: number
   /** The addresses the searches returned (https only, each at most 2 048 characters, at most 40): the only links a job may keep from the model's answer. */
   searchUrls?: string[]
+  /** The same results with their titles, as the provider reported them (each title at most 300 characters; at most 40). Input: a job checks them. */
+  searchHits?: WebSearchHit[]
+  /** The addresses the answer's text cites (its web search citations), in order, each once (at most 40). Input: a job keeps one only when it is a search result. */
+  citedUrls?: string[]
+  /** The queries the searches really ran (the model writes them inside the provider's call; each at most 500 characters, at most 10). For the log and the person. */
+  searchQueries?: string[]
+}
+
+/** One result of the provider's web search: its address and its title, as reported (never fetched). */
+export interface WebSearchHit {
+  url: string
+  title: string
 }
 
 /** The call failed. Nothing here is the provider's raw error: `message` and `detail` are already scrubbed. */
@@ -302,6 +316,10 @@ export interface AnswerDetails {
   webSearches: number
   /** The addresses those searches returned, as the provider reported them (never the model's text). */
   searchUrls?: string[]
+  /** Those results with their titles, the addresses the answer cites, and the queries really run: as the provider reported them (input). */
+  searchHits?: WebSearchHit[]
+  citedUrls?: string[]
+  searchQueries?: string[]
 }
 
 /** A job's reading of the model's text: its checked result, or why the text can't be used. */
@@ -352,6 +370,12 @@ export interface PreparedRun {
   imageTokens?: number
   /** Let the model search the web, at most this many times in the call (only a job with `webSearchMax`). */
   webSearchMax?: number
+  /**
+   * The most calls of this job in one Oslo day (Ask AI's web lookup). Counted from the ledger right AFTER this call's own
+   * reservation, its row included, so calls at the same moment all count and the cap is never passed; over it, the row is
+   * finished as `budget` at no cost and nothing is sent.
+   */
+  dayCap?: number
   read(answerText: string, details: AnswerDetails): AnswerCheck
   /** What the request picked, when the job lets it (see RunChoice). Absent: the owner's settings decide. */
   choice?: RunChoice
@@ -385,6 +409,8 @@ export interface JobDefinition {
   timeLimitMs?: number
   /** true: a request may pick the model, the effort and the thinking (inside the lists): the Test bench. */
   pickable?: boolean
+  /** true: only the function's own code starts it (Ask AI's web lookup, from the chat loop); a `run` from the app is refused. */
+  internal?: boolean
   /** true: the request may carry one photo (image-rules.ts), so main.ts reads a body up to the image limit for it. */
   acceptsImage?: boolean
   /** true: the request may carry one PDF instead of a photo (image-rules.ts `checkedPdf`); its tokens are counted by the provider before the reservation. */

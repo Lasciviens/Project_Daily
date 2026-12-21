@@ -248,13 +248,13 @@ for (const [label, rows, expected] of cases) {
 
 // ─── The day story (claude-src/day-facts.ts): stages, bed and wake, the usual night ───
 // The day story names REM, core and awake beside deep (sleepNights), the night's bed and wake (nightClock: the Diary's
-// diaryNight, nightBounds over the kept sessions) and the usual bed and wake (a hand mirror of healthTrendStats' clockMean).
+// diaryNight, nightBounds over the kept sessions). The usual night is the Diary's own rule now (dayCompare, copied in:
+// verify-day-story), so the story's clockMean mirror went (owner-critic, 14.12.2026: one usual).
 {
   process.env.TZ = 'Europe/Oslo'
-  const { nightClock, clockMean: storyClockMean } = require('../supabase/claude-src/day-facts.ts')
+  const { nightClock } = require('../supabase/claude-src/day-facts.ts')
   const { osloClock } = require('../supabase/claude-src/week-facts.ts')
   const { diaryNight } = require('../src/features/diary/diaryTimeline.ts')
-  const { clockMean } = require('../src/features/health/healthTrendStats.ts')
   const hhmm = (ms) => { const c = osloClock(new Date(ms)); return `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}` }
   for (const [label, rows] of cases) {
     const cl = claudeNights(rows)[0]
@@ -270,8 +270,6 @@ for (const [label, rows, expected] of cases) {
     row(at('20', '01:00:00'), at('20', '06:00:00'), 5.0),
   ]
   check('story bed+wake · a manual night has no times (as the Diary)', [nightClock(manualRows, '2026-07-20'), diaryNight(manualRows, computeSleepSummary(manualRows).map(n => ({ date: n.date, total: n.total })), '2026-07-20')?.bed ?? null], [null, null])
-  const CLOCKS = [[], [420], [1430, 10], [1380, 1410, 1435, 5, 20], [600, 660, 720], [0, 720], [100.4, 100.6], [NaN, 30]]
-  check('story clockMean · equals healthTrendStats\' clockMean on every case (the circle: 23:50 and 00:10 → 00:00)', CLOCKS.map(storyClockMean), CLOCKS.map(clockMean))
 }
 
 // ─── Drift guard: the edge files still carry the mirrored rule ───────────────

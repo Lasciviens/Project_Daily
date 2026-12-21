@@ -204,13 +204,18 @@ Read-in runs inside the existing drain lease. In `drainAccount` the order is:
 - Events with `refresh = true` (after Don't send, or Keep) are read again with multiget every run until an `upsert` or `plan` clears the flag.
 - The "Lasci · …" area calendars (D4) are read by this same path. Objects with a `lasci-` UID are skipped, and the read-back keeps handling them.
 - **A whole run that fails** before any calendar is read (the home's listing, the picked calendars' read, a fault in
-  the app's code) is never silent (owner, 12.12.2026: "the apple calendar is not syncing"): before, it went only into
-  the drain's answer, which the timer reduces to counts and the browser ignores. Now every picked calendar's
-  `last_error` that is empty or already a run's line gets `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM —
-  why" on Oslo's clock, the reason the app's own text (`importProblemText`: never an address); a calendar's own problem
-  is never overwritten — and `importList` answers it once as `runProblem` (not as each
-  calendar's `problem`); the card shows it as one line above the list. The next run that gets as far as the calendars
-  clears it (`IMPORT_RUN_FAILED`). An existing column: no migration (`verify-icloud-import-function`).
+  the app's code, Apple refusing the app-specific password, iCloud asking the app to wait) is never silent (owner,
+  12.12.2026: "the apple calendar is not syncing"): before, it went only into the drain's answer, which the timer
+  reduces to counts and the browser ignores. It is kept **per account**, in `icloud_credentials.import_run_problem`
+  (migration 228): `importRunFailedText` — "Last read failed DD.MM.YYYY HH:MM — why" on Oslo's clock, the reason the
+  app's own text (`importRunReason`: the password and the wait in the import's own words, else `importProblemText`:
+  never an address; 228's check refuses an address, a control or bidi character, more than 500). `importList` answers
+  it once as `runProblem` while a calendar is picked (not as each calendar's `problem`); the card shows it as one line
+  above the list. The next run that gets as far as the calendars (or finds none picked) clears it. **Before 228** (a
+  review, 14.12.2026) the line was written over every picked calendar's `last_error` that was empty or already a run's
+  line — so a run where every picked calendar had its own problem said nothing, and a refused password or iCloud's
+  "wait" reached only the Subscriptions card; that write also built a PostgREST filter from unquoted text. Old calendar
+  lines are still read (when the account has none) and cleared by the next run (`verify-icloud-import-function`).
 
 ## §3 Repeating events
 
@@ -368,8 +373,8 @@ list to the Calendar tab, and the owner chose "Move it to Calendar (Recommended)
 the list moves to Settings → Calendar, under "The app's calendars"; the Apple Calendar card in Subscriptions keeps
 connect, disconnect and status, plus one line linking to the list; "Update Apple Calendar" also gets a tooltip that
 says what it does. As built:
-- `ImportCalendarsCard` is its own card on Settings → Calendar (`CalendarTab`, board section `iphone`, between the
-  app's calendars and the item screen), with its header "iPhone calendars" — "Your iPhone's calendars to bring into the
+- `ImportCalendarsCard` is its own card on Settings → Calendar (`CalendarTab`, board section `iphone`: on a phone between
+  the app's calendars and the item screen, from the laptop step on beside them), with its header "iPhone calendars" — "Your iPhone's calendars to bring into the
   app." — and the "N of 10 in" count at the right. It shows only while iCloud is connected; not connected, the tab
   shows no list and the app's calendars card keeps its "iCloud not connected … Settings → Subscriptions" line. While
   the connection is read, the card keeps its room if it showed last time (`useRememberedFlag`), reading nothing yet
@@ -384,10 +389,13 @@ says what it does. As built:
   key kinds stay on Subscriptions); "+N more in Settings" (Settings → Calendar) under a grouped notice; the reason a held app delete waits
   with (`IMPORT_HELD`, in `icloud-calendar`) says "Send or Keep in Settings → Calendar". A push or notice sent before carries
   `tab=subscriptions&series=<uuid>`: `SettingsPage` opens it on Calendar and replaces the address (`series=` kept,
-  after the shell has taken `notice=` out), so its sheet still opens.
-- The Calendar tab's main button has a tooltip per label saying what it does — for **Update Apple Calendar**: it puts
-  the names and colours on the app's own calendars on the iPhone, and the events still waiting go next; it doesn't bring
-  iPhone events in — that's the iPhone calendars list below (the owner's Dev Request of 07.12.2026, point 5: "“Update
+  after the shell has taken `notice=` out), so its sheet still opens. An older push of a calendar's grouped series
+  notice, a held delete or an import change carries `tab=subscriptions&notice=<id>` with no `series=`: Settings keeps
+  the id as it lands, reads that notice's kind by id (`useNoticeKind`), and only for those three kinds moves to
+  Calendar, once per id (`movedNoticeTab`; review, 14.12.2026) — a sign-in or key notice stays on Subscriptions.
+- The Calendar tab's main button has a tooltip per label saying what it does — for **Update** ("Update Apple Calendar: …",
+  the label shortened on 14.12.2026): it puts the names and colours on the app's own calendars on the iPhone, and the
+  events still waiting go next; it doesn't bring iPhone events in — that's the iPhone calendars card (the owner's Dev Request of 07.12.2026, point 5: "“Update
   Apple Calendar” [9] what does it do?").
 
 - **`importApi.ts`** calls `call(action, body)` from `icloudApi.ts` for the five actions, and the

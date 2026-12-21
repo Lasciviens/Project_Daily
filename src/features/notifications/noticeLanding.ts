@@ -20,3 +20,13 @@ export function noticeTitleFromSearch(q: URLSearchParams): { tmdbId: number; med
   const tmdbId = Number(raw)
   return tmdbId <= 2_147_483_647 ? { tmdbId, mediaType: type } : null
 }
+
+/** The iPhone calendar import's kinds: they lead to Settings → Calendar since 11.12.2026 (noticeRoute), but a push sent
+ *  before that carries `tab=subscriptions` (and, but for one repeating event's, no `series=`). */
+const MOVED_TO_CALENDAR: ReadonlySet<string> = new Set(['icloud_series_new', 'icloud_held', 'icloud_import_changed'])
+
+/** The Settings tab an older push's landing belongs on: `calendar` for an import notice that arrived on
+ *  `tab=subscriptions`; null for everything else (the sign-in and key notices stay on Subscriptions). */
+export function movedNoticeTab(tab: string | null, kind: string | null | undefined): 'calendar' | null {
+  return tab === 'subscriptions' && !!kind && MOVED_TO_CALENDAR.has(kind) ? 'calendar' : null
+}

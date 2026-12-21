@@ -35,7 +35,8 @@ export const LONG_PROMPT_OVER_TOKENS = 100_000
 export const LONG_PROMPT_MULTIPLIER = 5
 /**
  * Anthropic's web search tool: $10 per 1,000 searches, on top of the tokens (the results it reads are input tokens,
- * billed as usual). Read from the pricing page 22.11.2026 (docs/integrations/anthropic.md).
+ * billed as usual); a failed search is not billed. Read from the pricing page 22.11.2026 and again 21.12.2026 for Ask AI's
+ * web search (docs/integrations/anthropic.md, docs/integrations/anthropic-web-search.md).
  */
 export const WEB_SEARCH_USD_EACH = 0.01
 /**

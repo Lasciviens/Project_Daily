@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, CalendarX2, Check, ListFilter, MonitorPlay, NotebookPen, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2, X,
+  CalendarRange, CalendarX2, ListFilter, MonitorPlay, NotebookPen, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
-import { Button, Card, IconButton, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, IconButton, KeepRoom, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
@@ -15,25 +15,45 @@ import {
   NOTICE_GROUPS, NOTICE_KINDS, NOTICE_SERIES_UNSUPPORTED, NOTICE_WAITS, isNoticeUuid, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind,
   type NoticeTone,
 } from '../notificationKinds'
-import { useSeriesAnswer } from '../../calendar/imports/useSeriesAnswer'
-import { useImportList } from '../../calendar/imports/useImport'
-import { SERIES_UNSUPPORTED_TEXT, canAccept, seriesGroups } from '../../calendar/imports/importCardRules'
+import { lazyPart } from '../../../shared/utils/lazyPage'
 import { groupNoticesByDay } from '../noticeDays'
 import { DOSE_KIND, collapseDoses, dosesDetail, dosesTitle } from '../noticeCollapse'
 import { NOTICE_POSTER, feedRows, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
-  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
+  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useReadOpenedNotice, useShopNotices,
   useUnreadOfKind,
   useUnreadNotices,
 } from '../hooks/useNotifications'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
+import { GROUP_PAGE_SIZE, useNoticeFeedsAnswered, useNoticeGroupCounts } from '../hooks/useNoticeTypes'
+import { useNoticeFocusLanding } from '../hooks/useNoticeFocusLanding'
+import { useOnLeave } from '../hooks/useOnLeave'
+import { useNoticeFocus } from '../noticeFocus'
+import { NOTICE_MEDIA_KINDS, withFocused } from '../noticeMedia'
+import { useCollapsedNoticeGroups } from '../hooks/useCollapsedNoticeGroups'
+import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
+
+// A repeating iPhone event's Accept / Decline, and a calendar's list of them, load with their first notice: the iCloud
+// import's rules and reads stay out of the Notifications page's first download (verify-bundle-budget).
+const SeriesAnswerButtons = lazyPart('notice-series-answer', () => import('./NoticeSeriesParts').then(m => m.SeriesAnswerButtons))
+const CalendarSeriesList = lazyPart('notice-series-list', () => import('./NoticeSeriesParts').then(m => m.CalendarSeriesList))
+// A film or TV notice's panel (21.12.2026) loads once a list has such a row: the title popup's TMDB reads and the plan
+// button stay out of the list's own download.
+const NoticeMediaPanel = lazyPart('notice-media-panel', () => import('./NoticeMediaPanel').then(m => m.NoticeMediaPanel))
+// A type's settings sheet loads apart (ready when the page is idle): Settings → Notifications carries its rows, and the
+// two share them without a chunk of their own (verify-bundle-budget).
+const NoticeGroupSettingsSheet = lazyPart('notice-type-settings', () => import('./NoticeGroupSettingsSheet').then(m => m.NoticeGroupSettingsSheet))
+const SHEET_PARTS = [NoticeGroupSettingsSheet] as const
 
 // THE notification center (owner, 03.12.2026: "Every thing goes through notfications in the app … 2 tabs; 1 is unreaded,
 // one is archive. Make it look like a professional app notification center!!"; 12.11.2026: "same job, one component"):
 // the bell's drop-down, the Notifications page and Shop → Needs a look render this one component.
 //   · `dropdown` and `page`: the tabs Unread | Archive (read = archived), the type filter, Read all (with Undo), the
-//     notices grouped by day (Today, Yesterday, DD.MM.YYYY) with each one's time, More (and, on the page, more as it
-//     scrolls). The drop-down adds its title, See all and ⚙ in a first line; the page puts ⚙ beside Read all.
+//     notices grouped by day (Today, Yesterday, DD.MM.YYYY) with each one's time, More. The drop-down adds its title,
+//     See all and ⚙ in a first line, and is one list, newest first, each row naming its type; the page puts ⚙ beside
+//     Read all and lists each type under its own heading (owner, 21.12.2026: "I need you to categorize my
+//     notifications"; NoticeTypes) — in both tabs, with its count, its settings (⚙ on the heading) and its own pages,
+//     collapsed or open as last left on this device.
 //   · `shop` (owner, 27.11.2026: "the same notices list as the bell"): the unread notices of the Shop's kinds, compact —
 //     no header, no day groups, nothing at all when there are none (Needs a look says that itself), Needs a look's row
 //     geometry so the two kinds of rows line up in one sheet.
@@ -78,10 +98,9 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   icloud_held: <ShieldAlert />,
   icloud_import_changed: <CalendarX2 />,
 }
-// The kinds about one film or show: opening one opens the title's popup (its TMDB id comes from the feed, checked).
-const MEDIA_POPUP_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['follow_new_title', 'follow_trailer', 'release_reminder',
-  'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival'])
 const KIND_TONE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.tone])) as Record<NoticeKind, NoticeTone>
+/** Each kind's type, named on the drop-down's rows (the page heads each type instead). */
+const KIND_TYPE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, NOTICE_GROUPS.find(g => g.group === k.group)?.label ?? ''])) as Record<NoticeKind, string>
 
 const TYPE_CHOICES: readonly FieldChoice<NoticeGroup | 'all'>[] = [
   { value: 'all', label: 'All types' },
@@ -94,19 +113,18 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   const [group, setGroup] = useState<NoticeGroup | 'all'>('all')
   const page = mode === 'page'
   const shop = mode === 'shop'
-  const feed = useNoticeFeed({ tab, group, pageSize: page ? PAGE_SIZE : DROPDOWN_LIMIT, enabled: !shop })
+  // The page reads each type's list under its heading (NoticeTypes); the drop-down and Shop one list each.
+  const feed = useNoticeFeed({ tab, group, pageSize: DROPDOWN_LIMIT, enabled: mode === 'dropdown' })
   const shopQ = useShopNotices(shop)
   // The Unread tab's count and Read all follow the type filter (owner-critic C16).
   const unread = useUnreadNotices(group).data ?? 0
   const q = shop ? shopQ : feed
   // Read defensively: a page of another shape (an older build's kept copy) gives no rows, never a crash.
   const rows: Notice[] = shop ? (shopQ.data ?? []) : feedRows(feed.data?.pages)
-  // The missed doses' own count — every unread one, not only the loaded rows (the collapsed row's title and Archive all).
-  const doseCount = useUnreadOfKind(DOSE_KIND, !shop && tab === 'unread' && rows.some(n => n.kind === DOSE_KIND && !n.read_at)).data ?? 0
-  const lines = collapseDoses(rows, tab === 'unread' ? doseCount : 0)
-  const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
   const readAll = useMarkAllNoticesRead()
-  const today = todayStr()
+  // The notice a film or TV push landed on (21.12.2026): kept in its type's Unread list on the page, open, until the
+  // list is left — also when it is past the type's first page or was archived elsewhere (NoticeTypes).
+  const focus = useNoticeFocusLanding(page)
 
   // Shop's list sits among Needs a look's rows: no header, and nothing at all while it has none.
   if (shop && !q.isError && (q.isLoading || rows.length === 0)) return null
@@ -164,40 +182,183 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
         </div>
       )}
 
-      {q.isError ? (
-        <p role="alert" className="flex items-center gap-2 px-2 py-2 text-meta text-fg-muted">
-          Notifications could not be read.
-          <Button size="sm" variant="ghost" onClick={() => void q.refetch()}>Try again</Button>
-        </p>
+      {page ? (
+        <NoticeTypes tab={tab} only={group} mode={mode} onDone={onDone} focus={focus} />
+      ) : q.isError ? (
+        <ReadFailed onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
-        <ul aria-busy="true" className="flex flex-col gap-1">
-          {Array.from({ length: page ? 4 : 3 }, (_, i) => <li key={i}><Skeleton className="h-14 w-full rounded-row" /></li>)}
-        </ul>
+        <NoticeSkeleton rows={3} />
       ) : rows.length === 0 ? (
-        <EmptyCenter tab={tab} group={group} compact={!page} />
-      ) : shop ? (
-        <ul className="-mx-2 flex flex-col">
-          {lines.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
-        </ul>
+        <EmptyCenter tab={tab} group={group} compact />
       ) : (
-        <div className="flex flex-col gap-1">
-          {groupNoticesByDay(lines, l => localDayOf(l.n.created_at) ?? today, today).map(g => (
-            <section key={g.day} aria-label={g.label}>
-              <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', page ? 'px-2' : 'px-2.5')}>{g.label}</h3>
-              <ul className="flex flex-col">
-                {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <NoticeDays rows={rows} tab={shop ? 'unread' : tab} mode={mode} onDone={onDone} />
       )}
 
-      {!shop && feed.hasNextPage && <MoreNotices page={page} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
+      {mode === 'dropdown' && feed.hasNextPage && <MoreNotices page={false} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
     </div>
   )
   // The page's list is a card (the icon tiles need its surface; on a phone without its own padding — the rows have
   // theirs); the drop-down is already one.
   return page ? <Card padded={false} className="px-1 py-2 sm:p-5">{body}</Card> : body
+}
+
+/** A list's rows as lines, the missed doses as one row (noticeCollapse.ts): the drop-down's and each type's on the page
+ *  grouped by day (Today, Yesterday, DD.MM.YYYY), newest first; Shop's one flat list (Needs a look's rows). */
+function NoticeDays({ rows, tab, mode, onDone, focusId = null }: {
+  rows: Notice[]; tab: NoticeTab; mode: NotificationListMode; onDone?: () => void
+  /** The notice a push landed on: its row opens (the page only). */
+  focusId?: string | null
+}) {
+  const today = todayStr()
+  // A film or TV panel's code comes as soon as a list has such a row, so opening it is instant.
+  const hasMedia = rows.some(n => NOTICE_MEDIA_KINDS.has(n.kind))
+  useEffect(() => { if (hasMedia) void NoticeMediaPanel.preload() }, [hasMedia])
+  // The missed doses' own count — every unread one, not only the loaded rows (the collapsed row's title and Archive all).
+  const doseCount = useUnreadOfKind(DOSE_KIND, tab === 'unread' && rows.some(n => n.kind === DOSE_KIND && !n.read_at)).data ?? 0
+  const lines = collapseDoses(rows, tab === 'unread' ? doseCount : 0)
+  const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
+  if (mode === 'shop') {
+    return (
+      <ul className="-mx-2 flex flex-col">
+        {lines.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
+      </ul>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      {groupNoticesByDay(lines, l => localDayOf(l.n.created_at) ?? today, today).map(g => (
+        <section key={g.day} aria-label={g.label}>
+          <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', mode === 'page' ? 'px-2' : 'px-2.5')}>{g.label}</h3>
+          <ul className="flex flex-col">
+            {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone}
+              focused={!!focusId && !l.doses && l.n.id === focusId} />)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** The page's list by type (owner, 21.12.2026: "I need you to categorize my notifications and create a notification
+ *  center under settings"; chose "Center grouped + in Settings (Recommended)": "The center lists notices grouped under
+ *  category headings (Films & TV, Supplements, Sign-ins…) with counts … Its settings per category sit on the same
+ *  screen"): every type with notices in the tab, in the registry's order, under its heading — its count, ⚙ for where
+ *  each of its kinds goes (the sheet renders Settings → Notifications' own rows), its own pages. A heading folds its
+ *  type, remembered on this device for both tabs (a lead decision). The type filter shows the one type, always open. */
+function NoticeTypes({ tab, only, mode, onDone, focus }: {
+  tab: NoticeTab; only: NoticeGroup | 'all'; mode: NotificationListMode; onDone?: () => void
+  /** The notice a film or TV push landed on (useNoticeFocusLanding). */
+  focus: { focusId: string | null; focused: Notice | null }
+}) {
+  const counts = useNoticeGroupCounts(tab, true)
+  // A landed notice shows in Unread under its own type — shown and open even when collapsed or counted out (archived
+  // elsewhere), while the type filter allows it.
+  const focusGroup = tab === 'unread' && focus.focused ? NOTICE_KINDS.find(k => k.kind === focus.focused?.kind)?.group ?? null : null
+  const landedIn = focusGroup && (only === 'all' || only === focusGroup) ? focusGroup : null
+  const { collapsed, toggle } = useCollapsedNoticeGroups()
+  const [settingsOf, setSettingsOf] = useState<NoticeGroup | null>(null)
+  // Mounted from its first opening on, so it closes with its own motion.
+  const [sheetUsed, setSheetUsed] = useState(false)
+  if (settingsOf && !sheetUsed) setSheetUsed(true)
+  useIdlePreload(SHEET_PARTS)
+  const shown = NOTICE_GROUPS.filter(g => (only === 'all' || g.group === only) && ((counts.data?.[g.group] ?? 0) > 0 || g.group === landedIn))
+  const single = only !== 'all'
+  const isOpen = (g: NoticeGroup) => single || !collapsed.has(g) || g === landedIn
+  // The open types' first pages come together and the list shows once they all answered: one type's rows landing never
+  // pushes the next type down. Once a tab has shown, a later change (a new type, a type opened) never brings the
+  // skeleton back — a type opened by hand loads under its own heading.
+  const answered = useNoticeFeedsAnswered(shown.filter(g => isOpen(g.group)).map(g => ({ tab, group: g.group, pageSize: single ? PAGE_SIZE : GROUP_PAGE_SIZE })), !!counts.data)
+  const [shownTabs, setShownTabs] = useState<ReadonlySet<NoticeTab>>(() => new Set())
+  const together = !!counts.data && (answered || shownTabs.has(tab))
+  if (together && !shownTabs.has(tab)) setShownTabs(new Set(shownTabs).add(tab))
+  return (
+    <>
+      <KeepRoom ids={`notices:types:${tab}`} loading={!counts.isError && !together} remember={!counts.isError} skeleton={<NoticeSkeleton rows={4} />}>
+        {counts.isError ? <ReadFailed onRetry={() => void counts.refetch()} />
+          : shown.length === 0 ? <EmptyCenter tab={tab} group={only} compact={false} />
+          : (
+            <div className="flex flex-col">
+              {shown.map(g => (
+                <NoticeType key={g.group} group={g.group} label={g.label} count={counts.data?.[g.group] ?? 0} tab={tab} single={single}
+                  open={isOpen(g.group)} onToggle={() => toggle(g.group)} onSettings={() => setSettingsOf(g.group)} mode={mode} onDone={onDone}
+                  focusId={focus.focusId} landed={g.group === landedIn ? focus.focused : null} />
+              ))}
+            </div>
+          )}
+      </KeepRoom>
+      {sheetUsed && <Suspense fallback={null}><NoticeGroupSettingsSheet group={settingsOf} onClose={() => setSettingsOf(null)} /></Suspense>}
+    </>
+  )
+}
+
+/** One type on the page: its heading (fold, name, count, ⚙) and, open, its notices by day with its own More. `single`
+ *  (the type filter picked it): open, no fold, the page's longer pages that also come as its end scrolls into view. */
+function NoticeType({ group, label, count, tab, single, open, onToggle, onSettings, mode, onDone, focusId = null, landed = null }: {
+  group: NoticeGroup; label: string; count: number; tab: NoticeTab; single: boolean; open: boolean
+  onToggle: () => void; onSettings: () => void; mode: NotificationListMode; onDone?: () => void
+  /** The notice a push landed on, and — in its own type — the notice itself, kept in its place by time (withFocused). */
+  focusId?: string | null; landed?: Notice | null
+}) {
+  const size = single ? PAGE_SIZE : GROUP_PAGE_SIZE
+  const feed = useNoticeFeed({ tab, group, pageSize: size, enabled: open })
+  const rows = withFocused(feedRows(feed.data?.pages), landed)
+  const listId = `notice-type-${group}`
+  // While its first page loads: a row for each notice it will show — the missed doses are one row in Unread.
+  const expected = tab === 'unread' && group === 'food' ? 1 : Math.min(count, size)
+  const name = (
+    <>
+      <span className="text-ui font-semibold text-fg">{label}</span>
+      <span className="count-badge shrink-0">{count}<span className="sr-only"> {tab === 'unread' ? 'unread' : 'archived'}</span></span>
+    </>
+  )
+  return (
+    <section aria-labelledby={`${listId}-name`} className="border-t border-line pt-1 first:border-t-0 first:pt-0">
+      <div className="flex min-w-0 items-center gap-1">
+        <h2 id={`${listId}-name`} className="flex min-w-0 flex-1">
+          {single ? (
+            <span className="flex min-h-[44px] min-w-0 items-center gap-2 px-2">{name}</span>
+          ) : (
+            <button type="button" aria-expanded={open} aria-controls={listId} onClick={onToggle}
+              title={`${open ? 'Collapse' : 'Expand'} ${label}`}
+              className="row row-interactive min-w-0 flex-1 gap-2 px-2 text-left">
+              <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
+              {name}
+            </button>
+          )}
+        </h2>
+        <IconButton size="sm" className="shrink-0" onClick={onSettings} label={`${label} settings: where each of its notifications goes`}>
+          <Settings2 aria-hidden />
+        </IconButton>
+      </div>
+      {open && (
+        <div id={listId} className="pb-1">
+          <KeepRoom ids={`notices:type:${tab}:${group}`} loading={feed.isLoading} remember={!feed.isError} skeleton={<NoticeSkeleton rows={expected} day />}>
+            {feed.isError ? <ReadFailed onRetry={() => void feed.refetch()} /> : <NoticeDays rows={rows} tab={tab} mode={mode} onDone={onDone} focusId={focusId} />}
+          </KeepRoom>
+          {feed.hasNextPage && <MoreNotices page={single} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Rows while a list loads; `day`: with the room of the day heading every list starts with (a type's list on the page). */
+function NoticeSkeleton({ rows, day = false }: { rows: number; day?: boolean }) {
+  return (
+    <ul aria-busy="true" className="flex flex-col gap-1">
+      {day && <li aria-hidden className="h-5" />}
+      {Array.from({ length: Math.max(rows, 1) }, (_, i) => <li key={i}><Skeleton className="h-14 w-full rounded-row" /></li>)}
+    </ul>
+  )
+}
+
+function ReadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p role="alert" className="flex items-center gap-2 px-2 py-2 text-meta text-fg-muted">
+      Notifications could not be read.
+      <Button size="sm" variant="ghost" onClick={onRetry}>Try again</Button>
+    </p>
+  )
 }
 
 /** More: older notices. On the page they also come as the list's end scrolls into view; the button stays (no scroll,
@@ -236,8 +397,14 @@ function EmptyCenter({ tab, group, compact }: { tab: NoticeTab; group: NoticeGro
   )
 }
 
-function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
+function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inGroup = false, focused = false }: {
   n: Notice; today: string; mode: NotificationListMode; onDone?: () => void
+  /** The notice a push landed on (21.12.2026): a film or TV notice opens on its panel, scrolled into view. */
+  focused?: boolean
+  /** One dose inside the opened missed-doses row, whose own Archive shows beside them: on a touch screen it archives by
+   *  swipe and shows no button of its own (review, 14.12.2026: a stack of identical archive icons); with a mouse or
+   *  keyboard, where there is no swipe, its button stays (every swipe has a button: the rules). */
+  inGroup?: boolean
   /** The missed doses this row stands for (collapseDoses; `n` is the newest loaded one): the loaded rows it opens into
    *  and how many are unread in all ("+N more" is a count: the list's own More loads them). Its Archive and swipe archive
    *  every unread dose. */
@@ -251,8 +418,27 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
   const act = useActOnNotice()
   const mark = useMarkNotice()
   const archiveAll = useMarkAllNoticesRead()
-  const [open, setOpen] = useState(false)
+  // A film or TV notice opens into its panel (21.12.2026; owner: "those should show more info when clicked … and in
+  // notification center it self"). Closing the panel reads nothing: once opened, it is read when its list goes away
+  // (a lead decision, 21.12.2026; useReadOpenedNotice), so the row stays in place while the owner is there.
+  const media = NOTICE_MEDIA_KINDS.has(n.kind)
+  const [open, setOpen] = useState(() => media && focused)
+  const [opened, setOpened] = useState(() => media && focused)
+  const readOpened = useReadOpenedNotice()
   const [posterGone, setPosterGone] = useState(false)
+  const clearFocus = useNoticeFocus(s => s.clear)
+  const rowRef = useRef<HTMLLIElement>(null)
+  // Archived or put back by its own button or swipe: leaving then reads nothing more (Undo stays exact).
+  const settled = useRef(false)
+  // A push landing on a row already shown opens it too (state follows the prop during render, not in an effect).
+  const [wasFocused, setWasFocused] = useState(focused)
+  if (focused !== wasFocused) {
+    setWasFocused(focused)
+    if (focused && media) { setOpen(true); setOpened(true) }
+  }
+  useEffect(() => {
+    if (focused && media) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [focused, media])
   const unread = !n.read_at
   // Among Needs a look's rows (NeedsALookSheet's LookRow): its padding, a 28 px tile and its title weight — every row
   // there is unread, so the weight would tell nothing.
@@ -266,7 +452,10 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
   const asksEach = n.kind === 'icloud_series_new' && n.link_kind === 'icloud_import_calendar' && isNoticeUuid(n.link_id) && n.extra !== '0' && unread && !readOnly
   const swipe = useSwipeAction(() => toggle(), !readOnly)
   const detail = doses ? dosesDetail(doses.rows) : noticeDetail(n)
+  // The drop-down is one list of every type: each row names its type before its detail (not a dose inside its group).
+  const type = mode === 'dropdown' && !inGroup ? KIND_TYPE[n.kind] : null
   function toggle() {
+    settled.current = true
     // The collapsed doses: every unread dose, loaded or not, with "N archived · Undo" (Undo brings back exactly those).
     if (doses) archiveAll.mutate([DOSE_KIND], { onError: () => swipe.reset() })
     else mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() })
@@ -276,20 +465,32 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
   // The way to the thing is fixed per kind (notificationKinds.ts): a Shop thing or a film opens its own popup, the
   // rest their page. Never a URL from the row.
   function openThing() {
-    // The collapsed doses open into their rows; each of those opens its own dose.
+    // The collapsed doses open into their rows; each of those opens its own dose. A film or TV notice opens into its
+    // panel (and is read when its list is left: useOnLeave below).
+    if (media) { setOpen(o => !o); setOpened(true); return }
     if (doses) { setOpen(o => !o); return }
     // A notice that waits for an answer or a fix (NOTICE_WAITS) is only marked acted on, once: it stays in Unread.
     if (NOTICE_WAITS.has(n.kind) ? !n.acted_at : !n.acted_at || unread) act.mutate(n.id)
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
-    else if (MEDIA_POPUP_KINDS.has(n.kind) && n.subject_tmdb) {
-      openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
-    } else navigate(noticeRoute(n))
+    else navigate(noticeRoute(n))
+  }
+  // A film or TV row's list went away (the page or drop-down left, another tab or type): one whose panel was opened is
+  // read then, as any opened notice is — unless its own button or swipe already moved it. A landed notice is let go.
+  useOnLeave(n.id, media, () => {
+    clearFocus(n.id)
+    if (opened && !settled.current && (!n.acted_at || unread)) readOpened.mutate(n.id)
+  })
+  // Its title's popup by TMDB id (from the feed, checked), the one opener a push to /media also uses.
+  function openMediaTitle() {
+    if (!n.subject_tmdb) return
+    onDone?.()
+    openTitle({ tmdbId: n.subject_tmdb, mediaType: n.subject_media ?? 'movie' })
   }
 
   return (
-    <li className="relative min-w-0 overflow-hidden rounded-row">
+    <li ref={rowRef} className="relative min-w-0 overflow-hidden rounded-row">
       {swipe.dx < 0 && (
         <span aria-hidden data-tone={swipe.armed ? (unread ? 'success' : 'info') : undefined}
           className={cx('absolute inset-0 flex items-center justify-end gap-1.5 rounded-row pr-4 text-meta font-semibold [&_svg]:h-4 [&_svg]:w-4',
@@ -298,7 +499,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
         </span>
       )}
       <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-surface')}>
-        <button type="button" onClick={openThing} aria-expanded={delivery || doses ? open : undefined}
+        <button type="button" onClick={openThing} aria-expanded={delivery || doses || media ? open : undefined} title={type ?? undefined}
           className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
           {/* A film's or show's poster takes the icon's place, so every row's text starts at the same line. */}
           {poster ? (
@@ -313,15 +514,17 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-start gap-2">
               <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{doses ? dosesTitle(doses.total) : noticeTitle(n, today)}</Truncate>
+              {/* The chevron before the time, so every row's time stands in one column (review, 14.12.2026). */}
+              {(doses || media) && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
-              {doses && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
-            {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
+            {/* One credit on screen: an open panel says it under its services. */}
+            {DATA_CREDIT[n.kind] && !(media && open) && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (
-          <IconButton size="sm" className="shrink-0" onClick={toggle}
+          <IconButton size="sm" className={cx('shrink-0', inGroup && '[@media(pointer:coarse)]:hidden')} onClick={toggle}
             label={doses ? `Archive all ${doses.total}: move every missed dose to the archive (or swipe it left)`
               : unread ? 'Archive: move it to the archive (or swipe it left)' : 'Unread: put it back in Unread (or swipe it left)'}>
             {unread ? <Archive /> : <Inbox />}
@@ -330,10 +533,15 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
       </div>
       {asks && <SeriesAnswerButtons seriesId={n.link_id!} canAccept={n.extra !== NOTICE_SERIES_UNSUPPORTED} />}
       {asksEach && <CalendarSeriesList calendarId={n.link_id!.toLowerCase()} onDone={onDone} />}
+      {media && open && (
+        <Suspense fallback={<div aria-busy="true" className="mx-2 mb-2 rounded-row bg-surface-2 p-3"><Skeleton className="h-[5.25rem] w-full" /></div>}>
+          <NoticeMediaPanel n={n} today={today} onOpen={openMediaTitle} />
+        </Suspense>
+      )}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
       {doses && open && (
         <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
-          {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} />)}
+          {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} inGroup={!readOnly} />)}
           {doses.total > doses.rows.length && (
             // A count, not a second More: the list's own More, right below, loads the rest (critic, 09.12.2026).
             <li className="flex px-1 pb-1"><span className="px-1.5 text-meta text-fg-muted">+{doses.total - doses.rows.length} more</span></li>
@@ -341,90 +549,6 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false }: {
         </ul>
       )}
     </li>
-  )
-}
-
-/** Accept / Decline of a repeating iPhone event, under its row's text (the series sheet and Settings use the same hook).
- *  An event the app can't follow offers only Decline (its extra says so). */
-function SeriesAnswerButtons({ seriesId, canAccept, className = 'ml-[2.875rem] mr-2 pb-2', icons = true, onAnswered }: {
-  seriesId: string; canAccept: boolean; className?: string
-  /** The grouped list's rows: words only, so both buttons fit beside the event's name on a phone (one line a row). */
-  icons?: boolean
-  /** After an answer the server took: the grouped list leaves the row out at once. */
-  onAnswered?: () => void
-}) {
-  const answer = useSeriesAnswer()
-  const busy = answer.isPending ? answer.variables?.answer : undefined
-  const done = { onSuccess: () => onAnswered?.() }
-  return (
-    <div className={cx('flex items-center gap-1.5', className)}>
-      {canAccept && (
-        <Button size="sm" variant="secondary" icon={icons ? <Check /> : undefined} tip="Accept · bring this repeating event into the app"
-          loading={busy === 'accept'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'accept' }, done)}>
-          Accept
-        </Button>
-      )}
-      <Button size="sm" variant="ghost" icon={icons ? <X /> : undefined} tip="Decline · never ask about it again"
-        loading={busy === 'decline'} disabled={!!busy} onClick={() => answer.mutate({ id: seriesId, answer: 'decline' }, done)}>
-        Decline
-      </Button>
-    </div>
-  )
-}
-
-/** At most this many repeats under a grouped notice; the rest are in Settings → Calendar. */
-const SERIES_SHOWN = 10
-
-/** A calendar's waiting repeats under its grouped notice, each with Accept / Decline. Read when opened, from the
- *  Settings card's own read (`importList`: it reads the iCloud home, so never in the background); the series' ids are
- *  the server's, the buttons send only an id and an answer. */
-function CalendarSeriesList({ calendarId, onDone }: { calendarId: string; onDone?: () => void }) {
-  const [open, setOpen] = useState(false)
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
-  const q = useImportList({ enabled: open })
-  const waiting = seriesGroups(q.data?.series ?? []).waiting.filter(s => s.calendarId === calendarId && !answered.has(s.id))
-  const shown = waiting.slice(0, SERIES_SHOWN)
-  const more = waiting.length - shown.length
-  return (
-    <div className="ml-[2.875rem] mr-2 flex flex-col pb-2">
-      <Button size="sm" variant="ghost" className="self-start" icon={open ? <ChevronUp /> : <ChevronDown />} aria-expanded={open}
-        tip={open ? 'Hide the repeating events' : 'Answer here: each repeating event with its own Accept and Decline'} onClick={() => setOpen(o => !o)}>
-        {open ? 'Hide' : 'Answer here'}
-      </Button>
-      {open && (
-        q.isLoading ? <Skeleton className="mt-1 h-10 w-full rounded-row" />
-          : q.isError ? (
-            <p role="alert" className="flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">
-              {q.error instanceof Error ? q.error.message : 'The repeating events could not be read'}
-              <Button size="sm" variant="ghost" onClick={() => void q.refetch()}>Try again</Button>
-            </p>
-          ) : waiting.length === 0 ? <p className="px-1 py-1 text-meta text-fg-muted">None wait any more</p>
-          : (
-            <>
-              {/* One line a repeat, the buttons in one column at the right (Decline always in the same place); the
-                  names line up with the notice's title (pl-2), divided like the list around them. */}
-              <ul aria-label="Repeating events to answer" className="flex flex-col divide-y divide-line pl-2">
-                {shown.map(s => (
-                  <li key={s.id} className="flex items-center gap-2 py-1.5">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <Truncate className="text-body text-fg">{s.summary}</Truncate>
-                      <Truncate className={cx('text-meta', s.unsupported ? 'text-warn' : 'text-fg-muted')}>{s.unsupported ? SERIES_UNSUPPORTED_TEXT : s.words ?? 'Repeats'}</Truncate>
-                    </span>
-                    <SeriesAnswerButtons seriesId={s.id} canAccept={canAccept(s)} className="shrink-0" icons={false}
-                      onAnswered={() => setAnswered(a => new Set(a).add(s.id))} />
-                  </li>
-                ))}
-              </ul>
-              {more > 0 && (
-                <Link to="/settings?tab=calendar" onClick={onDone} className="btn-ghost btn-sm self-start text-accent-600"
-                  title="Calendar: every repeating event waiting, on the iPhone calendars card in Settings → Calendar">
-                  +{more} more in Settings
-                </Link>
-              )}
-            </>
-          )
-      )}
-    </div>
   )
 }
 
