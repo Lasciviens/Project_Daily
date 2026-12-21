@@ -479,13 +479,15 @@ READ-ONLY, uploads nothing. Paste the OUTPUT, never the files.
 
 ## 10. The ES-DE import contract — `esde-sync` (`import_esde_games`)
 
-**This section is the contract** between the device-side push
-(`scripts/push-esde-library.py`, also used by the widgets' `sync-esde.py`) and
-the `esde-sync` edge function. Neither side may assume anything it does not
-state. Everything here is derived from the measured export in §9, not from what
-ES-DE could theoretically emit. Pure rules are verified by
-`scripts/verify-esde-import-rules.cjs` (59 assertions), whose source
-`src/features/games/api/esdeImportRules.ts` is hand-mirrored into the function.
+**This section is the contract** between the device-side sync
+(`scripts/esde-sync/`, the Odin 3's Termux program since 21.12.2026 —
+[`docs/esde-sync.md`](../esde-sync.md)) and the `esde-sync` edge function.
+Neither side may assume anything it does not state. Everything here is derived
+from the measured export in §9, not from what ES-DE could theoretically emit.
+Pure rules are verified by `scripts/verify-esde-import-rules.cjs` (77
+assertions, 21.12.2026), whose source `src/features/games/api/esdeImportRules.ts`
+is hand-mirrored into the function; the handler itself by
+`scripts/verify-esde-sync-edge.cjs` against a fake database.
 
 ### Endpoint
 
@@ -524,7 +526,7 @@ migration 100). Both were retired on 21.12.2026 (no device uploads any more); th
 
 | Field | Required | Notes |
 |---|---|---|
-| `action` | yes | exactly `import_esde_games` (the only action) |
+| `action` | no | `import_esde_games` (the default). The other three actions — `inventory`, `play_queue`, `report_run` — are under "The other actions" below; any other value is a 400 |
 | `timezone` | no | IANA zone the device's timestamps are in. Defaults to `Europe/Oslo`. Resolved DST-safely server-side, the same two-pass technique `phone-gateway`'s `import_body_composition` uses; an unknown zone rejects the batch |
 | `batch`, `batches` | no | purely informational, echoed back so a partial run is legible in the device's own log. They carry **no server state** — see "Batching" below |
 | `games` | yes | 1–150 entries |
@@ -547,9 +549,15 @@ migration 100). Both were retired on 21.12.2026 (no device uploads any more); th
   "playtime": 2814,
   "lastplayed": "20260519T210643",
   "hidden": false,
-  "broken": false
+  "broken": false,
+  "favorite": true
 }
 ```
+
+`favorite` (since 21.12.2026, migration 240) is the one field the device sends
+as an explicit boolean: ES-DE writes `<favorite>` only when it is true, so a
+missing tag *is* "not a favorite". Absent from a request = not reported, and the
+stored flag stays as it is.
 
 `system` (the folder name), `path` and `name` are **required** — the only three
 fields §9 measured at 100 % (`system` is the folder the file was read from).
@@ -562,6 +570,20 @@ reads as absent.
 `genre` on the comma, do not rescale `rating`, do not resolve `path` to an
 absolute path. Every one of those conversions is the server's job, and doing it
 twice is how the two sides drift apart.
+
+### The other actions (21.12.2026)
+
+Same endpoint, secret and owner; all answer `{"status":"ok", …}` or an error.
+
+| `action` | Request | Answer | Used for |
+|---|---|---|---|
+| `inventory` | `{"page": 0}` (0–9999) | `{"variants":[{"esde_system","esde_path"}], "more": bool}` — 500 per page | Which games the board already has, so the device sends new games in full and known games' play figures only |
+| `play_queue` | — | `{"games":[{"system","path","title","order"}], "skipped": n}` — `order` is the place in the queue (1 = next), in the board's own queue order; hidden games and games without an ES-DE variant are left out (`skipped`) | The ES-DE collection `custom-Play Queue.cfg` |
+| `report_run` | `{"run":{started_at, finished_at, trigger, status, games_on_card, created, updated, queue_games, failures_since_last_ok, error, health, script_version}}` — every field checked (ranges, ISO times, health an object ≤ 16 KB) | `{"duplicate": bool, "pruned": bool}`; a run sent twice is stored once; runs older than 180 days are removed | The run log `esde_sync_runs` ("Last synced") |
+
+Play sessions are not an action: the database writes them itself when an
+`import_esde_games` update raises a game's play time or launch count
+(`game_play_sessions`, migration 240).
 
 ### What the device must NOT send
 
