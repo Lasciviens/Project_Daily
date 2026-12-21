@@ -173,6 +173,21 @@ export async function claimStoryPush(db: Db, userId: string, id: string, created
   }
 }
 
+/**
+ * The night's meal names for a day, through 229's `meal_names_put_ai` (service role only): each name is the AI's
+ * (`ai_name`) and becomes the shown name only where the owner gave none — a name the owner typed is never replaced. The
+ * keys and names were checked by readDayAnswer; the database checks them again. A failure is reported, never thrown:
+ * the notes are their own part.
+ */
+export async function putAiMealNames(db: Db, userId: string, day: string, meals: readonly { key: string; name: string }[], report: (message: string) => void): Promise<void> {
+  try {
+    const { error } = await db.rpc('meal_names_put_ai', { p_user: userId, p_day: day, p_names: meals.map(m => ({ sitting: m.key, name: m.name })) })
+    if (error) report(`the meal names were not saved: ${error.code ?? 'error'}`)
+  } catch {
+    report('the meal names were not saved')
+  }
+}
+
 /** How many stories the app asked for since `sinceIso` (the ledger's day_story rows by caller app): the 5-a-day wall. Null when unread. */
 export async function countAppMakes(db: Db, userId: string, sinceIso: string): Promise<number | null> {
   try {

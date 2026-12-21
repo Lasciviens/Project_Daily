@@ -303,6 +303,8 @@ function fakeCreateClient(world) {
         // 217: telling the owner is a notice the database writes from codes (the report's id, a job), then a nudge to push-send.
         // 160's dose statuses (the day story reads them as of the end of the day).
         if (name === 'supplement_doses') { (world.doseAsks ??= []).push(structuredClone(args)); return world.dosesError ? { data: null, error: world.dosesError } : { data: structuredClone(world.doses ?? []), error: null } }
+        // 229: the night's meal names (never over the owner's: the database's rule, verify-db-meal-names).
+        if (name === 'meal_names_put_ai') { (world.mealNames ??= []).push(structuredClone(args)); return world.mealNamesError ? { data: null, error: world.mealNamesError } : { data: args.p_names.length, error: null } }
         if (name === 'notify_day_story') {
           (world.notices ??= []).push({ name, args: structuredClone(args), story: structuredClone((world.tables?.ai_day_stories ?? []).find(r => r.id === args.p_story && r.user_id === args.p_user) ?? null) })
           return { data: crypto.randomUUID(), error: null }
@@ -3371,7 +3373,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   check('the reply keeps the Diary card\'s shape { ok, queued, skipped?, story_id?, day }', same(Object.keys(ds.json).sort(), ['day', 'ok', 'queued', 'story_id']))
   check('one fetch (the batch), the key only in the authorization header; custom_id is the ledger row id; the request is Haiku 5.5, 4000 tokens (review, 14.12.2026: no cut-off), medium effort, the job\'s cached instructions', ds.net.seen.length === 1 && ds.net.seen[0].url === 'https://api.anthropic.com/v1/messages/batches' && ds.net.seen[0].headers.authorization === `Bearer ${KEY}` && ds.net.state.created[0].requests.length === 1 && ds.net.state.created[0].requests[0].custom_id === st0.call_id && st0.call_id !== st0.id && ds.net.state.created[0].requests[0].params.model === 'claude-haiku-5-5' && ds.net.state.created[0].requests[0].params.max_tokens === 4000 && ds.net.state.created[0].requests[0].params.output_config?.effort === 'medium' && ds.net.state.created[0].requests[0].params.system[0].text === jobAbout('day_story').instructions, ds.net.state.created[0]?.requests[0].params)
   const sent0 = sentOf(ds.net)
-  check('the text the model reads is code\'s: the day, the timeline in order, the owner\'s words; another account\'s rows never', sent0.startsWith('<day>Saturday 12.12.2026</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal" — 512 kcal\n08:12 Started work at the office (Job "Job Power")\n16:05 Left work — 7 h 53 min at work\n21:40 Task done: "Call the bank"\n</timeline>') && sent0.includes(`<owner_words>\n${STORY_WORDS}\n</owner_words>`) && !/77777|77 777|Someone else|not yours/.test(sent0), sent0)
+  check('the text the model reads is code\'s: the day, the timeline in order, the owner\'s words; another account\'s rows never', sent0.startsWith('<day>Saturday 12.12.2026</day>\n<sync>Health synced after the day ended.</sync>\n<timeline>\n07:10 Woke up (bed 23:40)\n07:45 Breakfast: "Oatmeal" — 512 kcal\n08:12 Started work at the office (Job "Job Power")\n16:05 Left work — 7h 53m at work\n21:40 Task done: "Call the bank"\n</timeline>') && sent0.includes(`<owner_words>\n${STORY_WORDS}\n</owner_words>`) && !/77777|77 777|Someone else|not yours/.test(sent0), sent0)
   check('…saved with the story as "Text sent" (facts.sent_text), with the kinds of the day', st0.facts.sent_text === sent0 && same(st0.facts.kinds, ['sleep', 'body', 'food', 'work', 'tasks']))
   check('the reservation came first, mode batch, caller schedule, job day_story, at the batch price', ds.world.events.indexOf('reserve') >= 0 && ds.world.events.indexOf('reserve') < ds.world.events.indexOf('fetch') && ds.world.reserves[0].p_mode === 'batch' && ds.world.reserves[0].p_caller === 'schedule' && ds.world.reserves[0].p_job === 'day_story' && near(ds.world.reserves[0].p_worst_cost, ds.fn.worstCostOf('claude-haiku-5-5', jobAbout('day_story').instructions.length + sent0.length, 4000, 'batch')) && ds.world.calls[0].stop_reason === 'batch_queued' && st0.batch_id === 'msgbatch_test_1', ds.world.reserves[0])
   check('the doses are asked as of the end of the day, for the owner only', same(ds.world.doseAsks?.[0], { p_user: OWNER, p_from: SD, p_to: SD, p_now: '2026-12-12T23:00:00.000Z' }))
@@ -3410,7 +3412,31 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   section('21 · the day story: a thin day, the walls, a failure that stays our own words')
   const thinWorld = () => dsWorld({ tables: dayTables({ food_log_entries: [], schedule_blocks: [], tasks: [], diary_entries: [] }) })
   ds = await go(null, { request: schedReq(storyBody), world: thinWorld(), network: batchNet(), at: SM })
-  check('2 kinds recorded (sleep, steps) and no Diary words: skipped too_little — the row says why, no ledger row, no reservation, no fetch', ds.json?.skipped === 'too_little' && storiesOf(ds)[0]?.status === 'skipped' && storiesOf(ds)[0].failure === 'Too little recorded for a story.' && storiesOf(ds)[0].facts.sent_text === undefined && ds.world.calls.length === 0 && ds.world.reserves.length === 0 && ds.net.seen.length === 0, ds.json)
+  check('2 kinds recorded (sleep, steps) and no Diary words: skipped too_little — the row says why, no ledger row, no reservation, no fetch', ds.json?.skipped === 'too_little' && storiesOf(ds)[0]?.status === 'skipped' && storiesOf(ds)[0].failure === 'Too little recorded for notes.' && storiesOf(ds)[0].facts.sent_text === undefined && ds.world.calls.length === 0 && ds.world.reserves.length === 0 && ds.net.seen.length === 0, ds.json)
+  {
+    // A thin day with eaten meals (the lead's wiring round, 14.12.2026): no notes, but its meals are named.
+    const foodOnly = () => dsWorld({ tables: dayTables({ health_metrics: dayTables().health_metrics.filter(r => r.date === '2026-12-13'), schedule_blocks: [], tasks: [], diary_entries: [] }) })
+    const n = batchNet()
+    const m = await go(null, { request: schedReq(storyBody), world: foodOnly(), network: n, at: SM })
+    const row = storiesOf(m)[0], sentM = sentOf(n)
+    check('a thin day with eaten meals is queued for its meals only: the day and its sittings and the meals-only line, nothing else; reserved like any request', m.json?.queued === true && row.status === 'queued' && row.facts.meals_only === true
+      && sentM === '<day>Saturday 12.12.2026</day>\n<meals>\nfood:breakfast:07:45 | Breakfast 07:45: "Oatmeal"\n</meals>\n<only_meals>Little else was recorded: answer with "meals" only, no notes and no placements.</only_meals>' && m.world.reserves.length === 1 && m.world.reserves[0].p_job === 'day_story', [m.json, sentM])
+    n.state.status = 'ended'; n.state.reportId = row.call_id
+    n.state.lines = (id) => [okLine(id, JSON.stringify({ meals: [{ key: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }], notes: ['Steps reached 9,841.'] }))]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m.world, network: n, at: Date.parse('2026-12-13T06:30:00Z') })
+    check('…read back: the meal named, the day stays skipped with the thin day\'s sentence (Write anyway on the card), no notes taken, no notice, the ledger row ok', row.status === 'skipped' && row.failure === 'Too little recorded for notes.' && row.content === null && row.facts.named === 1
+      && same(m.world.mealNames?.[0]?.p_names, [{ sitting: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }]) && !(m.world.notices ?? []).length && m.world.calls.find(c => c.id === row.call_id)?.outcome === 'ok', row)
+    const n2 = batchNet()
+    const m2 = await go(null, { request: schedReq(storyBody), world: foodOnly(), network: n2, at: SM })
+    n2.state.status = 'ended'; n2.state.reportId = storiesOf(m2)[0].call_id; n2.state.lines = (id) => [okLine(id, 'Not JSON at all.')]
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m2.world, network: n2, at: Date.parse('2026-12-13T06:30:00Z') })
+    const r2 = storiesOf(m2)[0]
+    r2.call_id && (n2.state.reportId = r2.call_id)
+    await go(null, { request: schedReq({ action: 'report_check' }), world: m2.world, network: n2, at: Date.parse('2026-12-13T07:30:00Z') })
+    check('…an unusable meals-only answer is retried once like any, then the day stays skipped (never "failed": its notes were never asked for)', storiesOf(m2)[0].status === 'skipped' && storiesOf(m2)[0].facts.retried === true && n2.state.created.length === 2 && !(m2.world.mealNames ?? []).length, storiesOf(m2)[0])
+    const off = await go(null, { request: schedReq(storyBody), world: dsWorld({ ...foodOnly(), account: { ai_enabled: false } }), network: batchNet(), at: SM })
+    check('…behind every wall: with all AI off nothing is sent', off.json?.reason === 'off' && off.net.seen.length === 0, off.json)
+  }
   for (const [label, over, reason] of [['the master switch', { account: { ai_enabled: false } }, 'off'], ['the job\'s own switch', { jobRow: { enabled: false } }, 'off'], ['no API key', { env: { ANTHROPIC_API_KEY: undefined } }, 'not_configured']]) {
     ds = await go(null, { request: schedReq(storyBody), world: dsWorld(over), network: batchNet(), at: SM })
     check(`${label}: nothing queued, one ledger row (${reason}, no cost), the day recorded as failed in our own words, no notice`, ds.json?.ok === false && ds.json.reason === reason && ds.net.seen.length === 0 && ds.world.calls.length === 1 && ds.world.calls[0].outcome === reason && ds.world.calls[0].cost_usd === 0 && storiesOf(ds)[0]?.status === 'failed' && /switched off|not set up/.test(storiesOf(ds)[0].failure) && !(ds.world.notices ?? []).length, [ds.json, storiesOf(ds)[0]])
@@ -3422,17 +3448,23 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
     const n = batchNet({ createFails: create })
     ds = await go(null, { request: schedReq(storyBody), world: dsWorld(), network: n, at: SM })
     const row = storiesOf(ds)[0], call = ds.world.calls[0]
-    check(`${label} when the batch is made: the story's failure (the browser reads it) is our own fixed sentence, never Anthropic's or the network's words; the ledger ${billed ? 'keeps the worst case' : 'costs nothing'}; no notice`, row.status === 'failed' && row.failure === 'The batch could not be queued at Anthropic, so the story was not written. Try again later.' && !/boom|hunter2|sk-ant|anthropic\.com|internal/.test(row.failure) && call.outcome === 'error' && (billed ? near(call.cost_usd, ds.world.reserves[0].p_worst_cost) : call.cost_usd === 0) && !leaks(everything(ds)).length && !(ds.world.notices ?? []).length, [row.failure, call.cost_usd])
+    check(`${label} when the batch is made: the story's failure (the browser reads it) is our own fixed sentence, never Anthropic's or the network's words; the ledger ${billed ? 'keeps the worst case' : 'costs nothing'}; no notice`, row.status === 'failed' && row.failure === 'The batch could not be queued at Anthropic, so the notes were not written. Try again later.' && !/boom|hunter2|sk-ant|anthropic\.com|internal/.test(row.failure) && call.outcome === 'error' && (billed ? near(call.cost_usd, ds.world.reserves[0].p_worst_cost) : call.cost_usd === 0) && !leaks(everything(ds)).length && !(ds.world.notices ?? []).length, [row.failure, call.cost_usd])
   }
   ds = await go(null, { request: schedReq(storyBody), world: dsWorld({ failUpdate: (table, values) => table === 'ai_day_stories' && 'batch_id' in values }), network: batchNet(), at: SM })
   check('a batch whose id cannot be saved is cancelled and deleted at once; the failure is our own sentence', ds.json?.ok === false && ds.net.state.cancelled === 1 && ds.net.state.deleted === 1 && storiesOf(ds)[0].failure === 'The batch\'s id could not be saved, so it was cancelled at Anthropic.', [ds.json, storiesOf(ds)[0]?.failure])
 
   section('21 · the day story: check (read back, delete right after, check, announce once)')
-  const STORY_TEXT = `Woke at 07:10 after a night that began at 23:40, the start of a Saturday that the owner described as tiring. Breakfast at 07:45 was "Oatmeal", 512 kcal, and by 08:12 the work day had begun at the office for "Job Power".
-
-The office day ran until 16:05, 7 h 53 min in all. Somewhere in the middle came a lunch with Kari at Jernbanetorget, and the owner remembered it as a good talk, the warm part of an otherwise tired day. Steps added up to 9 840 over the day, a steady amount of walking around the office and the city.
-
-In the evening the small errand that had waited was finally done: "Call the bank" was ticked at 21:40. After that there was nothing more on the list, and the day closed quietly with the work behind it and the weekend ahead.`
+  // Diary v2 (owner, 14.12.2026: "Not a story"): the answer is one JSON object of meal names, notes and placements.
+  const GOOD_ANSWER = {
+    meals: [{ key: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }],
+    notes: ['Steps reached 9,840 on a full office day.', 'Lunch with Kari was a good talk.'],
+    placements: [{ row: 'sleep', text: 'tired' }, { row: 'work:job1', text: 'lunch with Kari at Jernbanetorget, good talk' }],
+  }
+  const STORY_TEXT = JSON.stringify(GOOD_ANSWER)
+  const NOTES_TEXT = GOOD_ANSWER.notes.join('\n')
+  /** An answer whose every note fails one check: the notes part fails (its meals and placements still stand). */
+  const badNotes = (...notes) => JSON.stringify({ ...GOOD_ANSWER, notes })
+  const BAD_NUMBER = badNotes('Steps reached 9,841.')
   const queuedStory = async (over = {}) => {
     const n = batchNet(over.net ?? {})
     const m = await go(null, { request: schedReq(storyBody), world: dsWorld(over.world ?? {}), network: n, at: SM })
@@ -3448,7 +3480,8 @@ In the evening the small errand that had waited was finally done: "Call the bank
   sq.net.state.lines = (id) => [okLine('someone-elses-line', 'x'), okLine(id, STORY_TEXT)]
   sc = await storyCheck(sq, Date.parse('2026-12-13T05:30:00Z'))
   const done = sq.world.tables.ai_day_stories[0]
-  check('ended: the line found by its exact custom_id (not by position), the text checked and saved, ready, the batch deleted at Anthropic right away', sc.json?.day_stories?.ready === 1 && done.status === 'ready' && done.content === STORY_TEXT && done.failure === null && sq.net.state.deleted === 1, [sc.json?.day_stories, done.failure, done.facts?.refused?.[0]?.problem])
+  check('ended: the line found by its exact custom_id (not by position), the answer checked, the notes saved one a line, ready, the batch deleted at Anthropic right away', sc.json?.day_stories?.ready === 1 && done.status === 'ready' && done.content === NOTES_TEXT && done.failure === null && sq.net.state.deleted === 1, [sc.json?.day_stories, done.failure, done.facts?.refused?.[0]?.problem])
+  check('…the owner\'s words placed on the rows code sent, exactly as written; the meal names written through meal_names_put_ai for the owner and the day only', same(done.placements, GOOD_ANSWER.placements) && same(sq.world.mealNames, [{ p_user: OWNER, p_day: SD, p_names: [{ sitting: 'food:breakfast:07:45', name: 'Oatmeal breakfast' }] }]) && done.facts.named === 1 && done.facts.shape === 'notes', [done.placements, sq.world.mealNames])
   const call = sq.world.calls.find(c => c.id === done.call_id)
   check('the ledger row is corrected to the real cost at the batch price', call.outcome === 'ok' && near(call.cost_usd, sc.fn.costOf({ inputTokens: 900, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, outputTokens: 400, thinkingTokens: 0 }, 'claude-haiku-5-5', 'batch').costUsd) && call.cost_usd < sq.reserved, [call.cost_usd, sq.reserved])
   check('06:30 Oslo: the notice is owed (the owner\'s scheduled story) but waits for 07:00', done.push_due === true && done.pushed_at === null && !(sq.world.notices ?? []).length && sq.net.state.pushes.length === 0)
@@ -3456,7 +3489,7 @@ In the evening the small errand that had waited was finally done: "Call the bank
   check('from 07:00: one notice from the story\'s id alone (notify_day_story), then a nudge to push-send; nothing of the text travels', (sq.world.notices ?? []).length === 1 && sq.world.notices[0].name === 'notify_day_story' && same(sq.world.notices[0].args, { p_user: OWNER, p_story: done.id }) && sq.world.notices[0].story?.status === 'ready' && sq.net.state.pushes.length === 1 && same(sq.net.state.pushes[0].body, { trigger: 'notifications' }) && typeof done.pushed_at === 'string' && !/Oatmeal|Kari|Jernbanetorget/.test(JSON.stringify([sq.net.state.pushes, sq.world.notices.map(x => x.args)])))
   await storyCheck(sq, Date.parse('2026-12-13T08:10:00Z'))
   check('…and never twice (stamped before it is sent)', sq.world.notices.length === 1 && sq.net.state.pushes.length === 1)
-  for (const [label, text, want] of [['an invented number', STORY_TEXT.replace('9 840', '9 841'), 'not sent'], ['a quoted title that was not sent', STORY_TEXT.replace('"Call the bank"', '"Rob the bank"'), 'quoted'], ['a link', STORY_TEXT.replace('quietly', 'quietly, see evil.example.com'), 'link'], ['the first person', STORY_TEXT.replace('Woke at 07:10', 'I woke at 07:10'), 'third person']]) {
+  for (const [label, text, want] of [['an invented number', BAD_NUMBER, 'not sent'], ['a quoted title that was not sent', badNotes('Finally "Rob the bank" done.'), 'quoted'], ['a link', badNotes('See evil.example.com today.'), 'link'], ['the first person', badNotes('I woke at 07:10.'), 'I, we or you'], ['not JSON (a story)', 'The owner woke at 07:10 and went to the office.', 'JSON']]) {
     const fq = await queuedStory()
     fq.net.state.status = 'ended'
     fq.net.state.lines = (id) => [okLine(id, text)]
@@ -3464,7 +3497,7 @@ In the evening the small errand that had waited was finally done: "Call the bank
     const r1 = await storyCheck(fq)
     const row = fq.world.tables.ai_day_stories[0], c1 = fq.world.calls.find(x => x.id === firstCall)
     check(`${label}: the scheduled story's answer is thrown away and sent ONCE more — the first ledger row invalid at the real cost, a new reservation and batch from the same text, the story still queued with facts.retried, no notice`,
-      r1.json?.day_stories?.retried === 1 && row.status === 'queued' && row.content === null && row.facts.retried === true && row.call_id !== firstCall && c1.outcome === 'invalid' && c1.cost_usd > 0 && fq.world.reserves.length === 2 && fq.net.state.created.length === 2 && fq.net.state.created[1].requests[0].custom_id === row.call_id && fq.net.state.created[1].requests[0].params.messages[0].content.startsWith(`${row.facts.sent_text}\n<retry>The first answer `) && fq.world.reserves[1].p_caller === 'schedule' && row.facts.earlier_call_ids?.[0] === firstCall && row.facts.refused?.[0]?.problem.length > 0 && row.facts.refused[0].text === text && !(fq.world.notices ?? []).length && fq.net.state.deleted === 1, [r1.json?.day_stories, row.status, c1?.outcome])
+      r1.json?.day_stories?.retried === 1 && row.status === 'queued' && row.content === null && row.facts.retried === true && row.call_id !== firstCall && c1.outcome === 'invalid' && c1.cost_usd > 0 && fq.world.reserves.length === 2 && fq.net.state.created.length === 2 && fq.net.state.created[1].requests[0].custom_id === row.call_id && fq.net.state.created[1].requests[0].params.messages[0].content.startsWith(`${row.facts.sent_text}\n<retry>`) && fq.world.reserves[1].p_caller === 'schedule' && row.facts.earlier_call_ids?.[0] === firstCall && row.facts.refused?.[0]?.problem.length > 0 && row.facts.refused[0].text === text && !(fq.world.notices ?? []).length && fq.net.state.deleted === 1, [r1.json?.day_stories, row.status, c1?.outcome])
     fq.net.state.reportId = row.call_id
     await storyCheck(fq, SM + 4 * 3600_000)
     const c2 = fq.world.calls.find(x => x.id === row.call_id)
@@ -3473,22 +3506,23 @@ In the evening the small errand that had waited was finally done: "Call the bank
   {
     const fq = await queuedStory()
     fq.net.state.status = 'ended'
-    fq.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    fq.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     await storyCheck(fq)
     const row = fq.world.tables.ai_day_stories[0]
+    check('a failed notes part drops only itself: the first answer\'s meal names were saved all the same', fq.world.mealNames?.length === 1 && fq.world.mealNames[0].p_names[0].name === 'Oatmeal breakfast')
     fq.net.state.reportId = row.call_id
     fq.net.state.lines = (id) => [okLine(id, STORY_TEXT)]
     await storyCheck(fq, Date.parse('2026-12-13T06:30:00Z'))
-    check('a retry that passes: the story is ready, and announced once like any scheduled story', row.status === 'ready' && row.content === STORY_TEXT && row.facts.retried === true && (fq.world.notices ?? []).length === 1, [row.status, row.failure])
+    check('a retry that passes: the notes are ready, and announced once like any scheduled story', row.status === 'ready' && row.content === NOTES_TEXT && row.facts.retried === true && (fq.world.notices ?? []).length === 1, [row.status, row.failure])
     const off = await queuedStory()
     off.net.state.status = 'ended'
-    off.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    off.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     off.world.account = { ai_enabled: false }
     await storyCheck(off)
     check('the retry stays behind the walls: with all AI switched off it is not sent, and the story fails', off.world.tables.ai_day_stories[0].status === 'failed' && off.world.reserves.length === 1 && off.net.state.created.length === 1)
     const busy = await queuedStory()
     busy.net.state.status = 'ended'
-    busy.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    busy.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     busy.world.account = { monthly_budget_usd: 0 }
     await storyCheck(busy)
     check('…and the budget wall: no batch, the story fails', busy.world.tables.ai_day_stories[0].status === 'failed' && busy.net.state.created.length === 1)
@@ -3505,7 +3539,7 @@ In the evening the small errand that had waited was finally done: "Call the bank
     check('a cut-off is retried once too (review, 14.12.2026), with the fixed sentence about the length', cutRow.status === 'queued' && cutRow.facts.retried === true && cut.net.state.created.length === 2 && /<retry>The first answer was cut off at its length limit\./.test(cut.net.state.created[1].requests[0].params.messages[0].content), [cutRow.status, cutRow.failure])
     const viaApp = await queuedStory()
     viaApp.net.state.status = 'ended'
-    viaApp.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    viaApp.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     await go({ action: 'report_check' }, { world: viaApp.world, network: viaApp.net, at: SM + 3 * 3600_000 })
     check('the Batches button\'s check (caller app) retries a scheduled story as the timer\'s (ledger caller schedule): it never uses up the app\'s 5 a day', viaApp.world.reserves.length === 2 && viaApp.world.reserves[1].p_caller === 'schedule' && viaApp.world.calls.filter(c => c.job === 'day_story' && c.caller === 'app').length === 0, viaApp.world.reserves.map(r => r.p_caller))
   }
@@ -3522,10 +3556,16 @@ In the evening the small errand that had waited was finally done: "Call the bank
     check('a full minute at the reservation: the same (no row left, the next tick tries)', busy.json?.reason === 'busy' && storiesOf(busy).length === 0, [busy.json, storiesOf(busy)])
     const ready = dsWorld({ tables: dayTables({ ai_day_stories: [{ id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: OWNER, day: SD, made_by: 'app', status: 'ready', failure: null, content: 'The good story.', previous_content: null, previous_ready_at: null, facts: { short: false }, batch_id: null, call_id: crypto.randomUUID(), claimed_at: null, push_due: false, created_at: '2026-12-13T03:20:00.000Z', ready_at: '2026-12-13T04:00:00.000Z', pushed_at: null }] }) })
     const rw = await go({ action: 'story_make', day: SD }, { world: ready, network: batchNet(), at: Date.parse('2026-12-13T10:00:00Z') })
-    rw.net.state.status = 'ended'; rw.net.state.reportId = storiesOf(rw)[0].call_id; rw.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    rw.net.state.status = 'ended'; rw.net.state.reportId = storiesOf(rw)[0].call_id; rw.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     await go({ action: 'report_check' }, { world: rw.world, network: rw.net, at: Date.parse('2026-12-13T10:30:00Z') })
     const kept = storiesOf(rw)[0]
-    check('a rewrite that fails never hides the good story: failed, with its reason, the good text and its time still on the row', kept.status === 'failed' && kept.content === 'The good story.' && kept.ready_at === '2026-12-13T04:00:00.000Z' && kept.previous_content === null && /number/.test(kept.failure) && kept.facts.refused?.length === 1, kept)
+    check('a rewrite that fails never hides the good text: failed, with its reason, the good text, its time and its placements still on the row', kept.status === 'failed' && kept.content === 'The good story.' && kept.ready_at === '2026-12-13T04:00:00.000Z' && kept.previous_content === null && /number/.test(kept.failure) && kept.facts.refused?.length === 1 && kept.placements === undefined, kept)
+    rw.net.state.lines = (id) => [okLine(id, STORY_TEXT)]
+    const again = await go({ action: 'story_make', day: SD }, { world: rw.world, network: rw.net, at: Date.parse('2026-12-13T11:00:00Z') })
+    rw.net.state.reportId = storiesOf(again)[0].call_id
+    await go({ action: 'report_check' }, { world: rw.world, network: rw.net, at: Date.parse('2026-12-13T11:30:00Z') })
+    const re = storiesOf(rw)[0]
+    check('…a rewrite that passes: the new notes, the old story under Earlier version (a story written before Diary v2 is kept)', re.status === 'ready' && re.content === NOTES_TEXT && re.previous_content === 'The good story.' && same(re.placements, GOOD_ANSWER.placements), re)
   }
   {
   }
@@ -3555,7 +3595,7 @@ In the evening the small errand that had waited was finally done: "Call the bank
   }
   const five = Array.from({ length: 5 }, () => ({ id: crypto.randomUUID(), user_id: OWNER, caller: 'app', job: 'day_story', outcome: 'ok', stop_reason: 'end_turn', cost_usd: 0.001, created_at: '2026-12-13T08:00:00.000Z' }))
   ds = await go({ action: 'story_make', day: SD }, { world: dsWorld({ seedCalls: five }), network: batchNet(), at: APP_AT })
-  check('the app\'s 5 a day: a 6th Write today is busy, nothing sent', ds.json?.ok === false && ds.json.reason === 'busy' && /5 stories a day/.test(ds.json.message) && ds.net.seen.length === 0 && storiesOf(ds).length === 0, ds.json)
+  check('the app\'s 5 a day: a 6th Write today is busy, nothing sent', ds.json?.ok === false && ds.json.reason === 'busy' && /5 writes a day/.test(ds.json.message) && ds.net.seen.length === 0 && storiesOf(ds).length === 0, ds.json)
   ds = await go({ action: 'story_make', day: SD }, { world: dsWorld({ seedCalls: five.map(c => ({ ...c, created_at: '2026-12-12T22:30:00.000Z' })) }), network: batchNet(), at: APP_AT })
   check('…counted from Oslo midnight: yesterday evening\'s five do not count today', ds.json?.queued === true, ds.json)
   const readyWorld = dsWorld({ tables: dayTables({ ai_day_stories: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', user_id: OWNER, day: SD, made_by: 'schedule', status: 'ready', failure: null, content: 'The earlier story.', previous_content: null, previous_ready_at: null, facts: {}, batch_id: 'msgbatch_old', call_id: crypto.randomUUID(), claimed_at: null, push_due: true, created_at: '2026-12-13T03:20:00.000Z', ready_at: '2026-12-13T04:00:00.000Z', pushed_at: '2026-12-13T06:00:00.000Z' }] }) })
@@ -3564,22 +3604,22 @@ In the evening the small errand that had waited was finally done: "Call the bank
   check('Write again: the same row back to queued as the app\'s (never announced); the good text STAYS until the new one is ready (review, 14.12.2026)', ds.json?.queued === true && storiesOf(ds).length === 1 && again.status === 'queued' && again.made_by === 'app' && again.content === 'The earlier story.' && again.previous_content === null && again.ready_at === '2026-12-13T04:00:00.000Z' && again.push_due === false && again.pushed_at === null && again.batch_id === 'msgbatch_test_1', again)
   ds.net.state.status = 'ended'; ds.net.state.reportId = again.call_id; ds.net.state.lines = (id) => [okLine(id, STORY_TEXT)]
   await go(null, { request: schedReq({ action: 'report_check' }), world: ds.world, network: ds.net, at: Date.parse('2026-12-13T10:30:00Z') })
-  check('…when it is ready, the earlier text moves to previous_content, and it is never pushed (a rewrite from the app)', again.status === 'ready' && again.content === STORY_TEXT && again.previous_content === 'The earlier story.' && again.previous_ready_at === '2026-12-13T04:00:00.000Z' && again.push_due === false && !(ds.world.notices ?? []).length, again)
+  check('…when it is ready, the earlier text moves to previous_content, and it is never pushed (a rewrite from the app)', again.status === 'ready' && again.content === NOTES_TEXT && again.previous_content === 'The earlier story.' && again.previous_ready_at === '2026-12-13T04:00:00.000Z' && again.push_due === false && !(ds.world.notices ?? []).length, again)
   ds = await go({ action: 'story_make', day: SD }, { world: ds.world, network: batchNet(), at: APP_AT })
   ds = await go({ action: 'story_make', day: SD }, { world: ds.world, network: batchNet(), at: APP_AT })
   check('a second tap while it is queued: already_queued, no second batch', ds.json?.skipped === 'already_queued' && ds.net.seen.length === 0, ds.json)
   ds = await go({ action: 'story_make', day: SD }, { world: thinWorld(), network: batchNet(), at: APP_AT })
   check('Write on a thin day: skipped too_little (no cost)', ds.json?.skipped === 'too_little' && ds.net.seen.length === 0 && storiesOf(ds)[0].status === 'skipped', ds.json)
   ds = await go({ action: 'story_make', day: SD, anyway: true }, { world: ds.world, network: batchNet(), at: APP_AT })
-  check('Write anyway: the thin day is written (owner, 13.12.2026: "Skip it, offer "Write anyway"") and told to be as long as its facts allow, at most 300 words', ds.json?.queued === true && storiesOf(ds)[0].status === 'queued' && ds.net.seen.length === 1 && sentOf(ds.net).endsWith('\n<length>Little was recorded: write as long as the facts allow, at most 300 words; one paragraph is fine.</length>') && storiesOf(ds)[0].facts.short === true, ds.json)
+  check('Write anyway: the thin day is written (owner, 13.12.2026: "Skip it, offer "Write anyway""), saved as short (its Rewrite is written anyway); no <length> line (notes have no length to pad)', ds.json?.queued === true && storiesOf(ds)[0].status === 'queued' && ds.net.seen.length === 1 && !sentOf(ds.net).includes('<length>') && storiesOf(ds)[0].facts.short === true, ds.json)
   {
-    const SHORT_TEXT = 'The owner woke at 07:10 after a night that began at 23:40. They walked 9 840 steps over the day, and that was most of what the day recorded. Nothing else was logged, so the rest of the day stays unwritten here.'
+    const SHORT_TEXT = JSON.stringify({ meals: [], notes: ['A quiet day: 9,840 steps and little else recorded.'], placements: [] })
     ds.net.state.status = 'ended'; ds.net.state.reportId = storiesOf(ds)[0].call_id; ds.net.state.lines = (id) => [okLine(id, SHORT_TEXT)]
     await go(null, { request: schedReq({ action: 'report_check' }), world: ds.world, network: ds.net, at: Date.parse('2026-12-13T10:30:00Z') })
-    check('…a short story of 47 words from the thin day passes (the floor drops to 30 when the text says <length>)', storiesOf(ds)[0].status === 'ready' && storiesOf(ds)[0].content === SHORT_TEXT, storiesOf(ds)[0])
-    check('a day of fewer than 8 timeline lines sends <length> (the length follows the facts; review, 14.12.2026)', sent0.includes('\n<length>') && st0.facts.short === true)
+    check('…one note on a thin day is enough, and no meal is named when none was eaten', storiesOf(ds)[0].status === 'ready' && storiesOf(ds)[0].content === 'A quiet day: 9,840 steps and little else recorded.' && !(ds.world.mealNames ?? []).length, storiesOf(ds)[0])
+    check('a day of fewer than 8 timeline lines is saved as short (facts.short: its Rewrite is written anyway); nothing about length is sent', !sent0.includes('<length>') && st0.facts.short === true)
     const aq = await go({ action: 'story_make', day: SD }, { world: dsWorld(), network: batchNet(), at: APP_AT })
-    aq.net.state.status = 'ended'; aq.net.state.reportId = storiesOf(aq)[0].call_id; aq.net.state.lines = (id) => [okLine(id, STORY_TEXT.replace('9 840', '9 841'))]
+    aq.net.state.status = 'ended'; aq.net.state.reportId = storiesOf(aq)[0].call_id; aq.net.state.lines = (id) => [okLine(id, BAD_NUMBER)]
     await go(null, { request: schedReq({ action: 'report_check' }), world: aq.world, network: aq.net, at: Date.parse('2026-12-13T10:30:00Z') })
     check('an app story whose answer fails is not retried automatically (the card offers Try again)', storiesOf(aq)[0].status === 'failed' && aq.net.state.created.length === 1, storiesOf(aq)[0])
   }

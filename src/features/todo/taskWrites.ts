@@ -3,6 +3,7 @@
 // cached list with applyTaskPatch at once (the tick shows on the tap), then
 // replaces it with the row the write returned, and says taskUpdateMessage.
 import { localDayOf } from '../../shared/utils/dateUtils'
+import { isTrainingTask } from './taskRules'
 import type { Task, UpdateTaskInput } from './types'
 
 // The task as the user sees it right after an action, before the database
@@ -56,4 +57,50 @@ export function doneAtOnDay(task: Pick<Task, 'completed_at' | 'created_at'>, day
   const made = task.created_at ? new Date(task.created_at) : null
   const kept = at > now ? now : made && !Number.isNaN(made.getTime()) && at < made && made <= now ? made : at
   return kept.toISOString()
+}
+
+/** A task's slot as the late tick reads it: its day, and the last day of an iPhone event over several days (220, D9). */
+export interface SlotDays { date: string; end_date?: string | null }
+
+/**
+ * A one-off task's own day for a late tick: its slot's day (an iPhone event over several days: its last day), else its
+ * due day. Null for a repeat's day — its day is its occurrence date, given by `useRepeatDay` — and a training session.
+ */
+export function plainOwnDay(
+  task: Pick<Task, 'due_date' | 'source_type' | 'hevy_routine_id'> & Partial<Pick<Task, 'schedule_block_id' | 'occurrence_date'>>,
+  slot: SlotDays | null,
+): string | null {
+  if (isTrainingTask(task) || (task.schedule_block_id && task.occurrence_date)) return null
+  return slot ? (slot.end_date && slot.end_date > slot.date ? slot.end_date : slot.date) : task.due_date
+}
+
+/**
+ * The day a tick that came late may date itself to (owner, 14.12.2026: "if I have completed a task on some day but it
+ * was a task from 2 days ago maybe i did that 2 days ago and forgot to mark. need a solution quick simple."): the done
+ * task's own day (`plainOwnDay` for a one-off task, the occurrence date for a repeat's day) when that is before `today`
+ * and the tick closed it today. The tick itself stays "done today" (owner, 07.12.2026: "Today, change later"); the
+ * Done toast only offers this day, and Done on (`useDoneOn().setDoneOn`) writes it — so only a day Done on takes: never
+ * a training session (Done on's rule: its session or its Hevy workout closes it), never a day before the task was made
+ * (Done on's limit, `doneOnBounds` — a repeat's day whose task the tick itself made), never today or a day to come, and
+ * only a day of the last 7 (`LATE_TICK_DAYS`; owner-critic, 14.12.2026).
+ */
+export function lateTickDay(
+  task: Pick<Task, 'status' | 'completed_at' | 'created_at' | 'source_type' | 'hevy_routine_id'>,
+  ownDay: string | null,
+  today: string,
+): string | null {
+  if (task.status !== 'done' || isTrainingTask(task)) return null
+  if (localDayOf(task.completed_at) !== today) return null
+  if (!ownDay || ownDay >= today) return null
+  // Only a day of the last week (owner-critic, 14.12.2026): an older task ticked now is ticked now, with no day offered.
+  if (ownDay < weekBefore(today)) return null
+  return ownDay >= doneOnBounds(task, today).min ? ownDay : null
+}
+
+/** How far back the late tick offers the task's own day: the last 7 days before today. */
+export const LATE_TICK_DAYS = 7
+
+/** yyyy-MM-dd, LATE_TICK_DAYS before `today` (noon UTC: no clock change moves it). */
+function weekBefore(today: string): string {
+  return new Date(Date.parse(`${today}T12:00:00Z`) - LATE_TICK_DAYS * 86_400_000).toISOString().slice(0, 10)
 }

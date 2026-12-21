@@ -290,7 +290,7 @@ ok(/const movedSeries = params\.get\('tab'\) === 'subscriptions' && params\.has\
   && /const raw = movedSeries \? 'calendar'/.test(settingsPage)
   && /if \(movedSeries && !noticeIn\) setParams\(p => \{ const n = new URLSearchParams\(p\); n\.set\('tab', 'calendar'\); return n \}, \{ replace: true \}\)/.test(settingsPage),
   'an older push or notice (`?tab=subscriptions&series=<uuid>`) opens Calendar with its sheet: the address replaced, series= kept, after the shell took notice= out')
-const notices = read('src/features/notifications/components/NotificationList.tsx')
+const notices = `${read('src/features/notifications/components/NotificationList.tsx')}\n${read('src/features/notifications/components/NoticeSeriesParts.tsx')}`
 ok(/answer\.mutate\(\{ id: seriesId, answer: 'accept' \}, done\)/.test(notices) && /from '\.\.\/\.\.\/calendar\/imports\/useSeriesAnswer'/.test(notices), 'P4\'s notice row keeps useSeriesAnswer().mutate({ id, answer })')
 {
   const kinds = read('src/features/notifications/notificationKinds.ts'), small = read('src/features/notifications/noticeUuid.ts')

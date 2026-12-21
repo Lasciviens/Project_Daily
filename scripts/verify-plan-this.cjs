@@ -176,7 +176,7 @@ check('one helper for the tick, the reopen and the cancel: it reads a movie or e
 check('the toggle, the cancel and the Undo refresh the task graph and Media (no media key in taskGraph)',
   (todos.match(/invalidates: \['taskGraph', 'media'\]/g) || []).length === 3
   && !/taskGraph: \[[^\]]*qk\.media/.test(read('src/shared/query/invalidate.ts')))
-check('the toggle reports through them', /successMessage: \(r, \{ isDone \}\) => \(isDone \? doneMessage\(r\.outcomes\) : untick\.message\(r\)\)/.test(todos)
+check('the toggle reports through them (a late tick: the same words, with its day — onSuccess)', /successMessage: \(r, \{ isDone \}\) => \(isDone \? \(r\.lateDay \? undefined : doneMessage\(r\.outcomes\)\) : untick\.message\(r\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\)/.test(todos)
   && /reopenMessage\(r\.outcomes, lead\)/.test(todos))
 
 console.log(`\nverify-plan-this: ${passed} passed, ${failed} failed`)
