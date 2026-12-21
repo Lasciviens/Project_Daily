@@ -1,10 +1,10 @@
 # ES-DE completeness audit — 16.09.2026
 
-> **Archived 13.10.2026** (moved from `docs/games/`): a dated snapshot taken before the content widget existed; for the current device side see [the RP6 widget guide](../termux-widgets.md).
+> **Archived 13.10.2026** (moved from `docs/games/`): a dated snapshot taken before the content widget existed; for the current device side see [the RP6 widget guide](rp6-termux-widgets.md).
 
 > Historical pre-expansion findings. After reviewing this report, the user
 > requested the new widgets to exclude **PDF manuals as well as video**.
-> The [current widget guide](../termux-widgets.md) describes migration 100 and
+> The [current widget guide](rp6-termux-widgets.md) describes migration 100 and
 > the new source/original-image uploader. An initial full Termux upload is still
 > required; the historical counts below are not claims about its completion.
 
@@ -17,7 +17,7 @@ sample has ten zero-byte media files; uploading cannot recover their contents.
 This is the evidence for the user's requirement to preserve all game-related
 metadata and media except video. It does not claim that this expansion has been
 implemented. The working widget currently synchronizes selected metadata,
-statistics, covers and deletions; see the [widget guide](../termux-widgets.md).
+statistics, covers and deletions; see the [widget guide](rp6-termux-widgets.md).
 
 ## Sources and method
 

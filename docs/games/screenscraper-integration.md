@@ -4,7 +4,7 @@ The durable reference for two integrations of the Games page: **ScreenScraper**
 (metadata and artwork for retro games, Games → Scrape) and the **ES-DE import**
 from the RP6 handheld (the `esde-sync` contract). The feature itself is
 described in [`docs/features/games.md`](../features/games.md); the device side
-(Termux scripts and widgets) in [`docs/termux-widgets.md`](../termux-widgets.md).
+(Termux on the Odin 3) in [`docs/esde-sync.md`](../esde-sync.md).
 
 > **No credentials live in this file, and none ever should.** `devid` /
 > `devpassword` / the member password are server-side secrets only. See §3 —
@@ -348,7 +348,7 @@ safe if the local state is ever lost.
 PR #440); Claude wrote the receiving functions, the migrations and this
 contract. Who may change which file now follows the two-AI rules in
 `AGENTS.md`. Install, update and troubleshooting:
-[`docs/termux-widgets.md`](../termux-widgets.md).
+[`docs/esde-sync.md`](../esde-sync.md).
 
 ---
 
@@ -508,7 +508,7 @@ and `HEVY_USER_ID` are read from the Edge Function secrets.
 The same secret also opens the two companion endpoints the widgets use:
 `esde-media-sync` (inventory, optimized covers, guarded variant deletion —
 migration 094) and `esde-content-sync` (source XML and original images —
-migration 100). They are described in [`docs/termux-widgets.md`](../termux-widgets.md).
+migration 100). Both were retired on 21.12.2026 (no device uploads any more); their history is in [`docs/archive/rp6-termux-widgets.md`](../archive/rp6-termux-widgets.md).
 
 ### Request
 
@@ -577,7 +577,7 @@ All four are measured facts from §9, not defensive guesses:
 
 The device script adds its own filters on top (ROMs missing from disk,
 standalone Switch DLC/update packages); see
-[`docs/termux-widgets.md`](../termux-widgets.md#which-entries-are-sent). On the
+[`docs/esde-sync.md`](../esde-sync.md#which-games-are-sent). On the
 measured export the real payload was **1125 games**.
 
 ### Batching
@@ -689,7 +689,7 @@ from a miss. After step 1 every row carries a real title, system and filename �
 which is exactly what ScreenScraper matches on.
 
 **How it went:** step 1 landed on 16.09.2026 (1,028 active variants and 866
-optimized covers; dated record in `docs/termux-widgets.md`). The handheld's
+optimized covers; dated record in `docs/archive/rp6-termux-widgets.md`). The handheld's
 content widget later added the parsed source XML and original images. Step 2 is
 the Scrape page, rewritten on 25.09.2026 (§16).
 
@@ -812,16 +812,16 @@ counter); `maxrequestspermin = 1024 × (maxthreads + 1)`; resets at midnight CET
   at **850 MB** in code (`HARD_CAP_MB`; lowered from 950 MB on 04.10.2026 to
   leave 130 MB for the Kobo buckets — inbox 100, covers 20, sleep images 10,
   migrations 125/127), and the ES-DE pushes
-  (`esde-content-sync`, `esde-media-sync`) refuse uploads past the same 850 MB
+  (`esde-content-sync`, `esde-media-sync`; both retired 21.12.2026) refused uploads past the same 850 MB
   with 413 `storage_full`. Unused copies can be found and deleted from the
   settings sheet (`cleanup`, dry run first). Defaults copy box front/back,
   screenshot, title screen, fan art and the HD logo (≈ 285 MB worst case for
   1,100 games), link 3D box/spine/texture/cartridge/Steam grid/logos/
   marquees/manual, skip composites/bezels/themes/pictograms/video.
 - **The ES-DE originals** (537 MB on 25.09.2026; the card's full set is about
-  2.5 GiB, see `docs/termux-widgets.md`) are the obvious reclaim — they are on
+  2.5 GiB, see `docs/archive/rp6-termux-widgets.md`) are the obvious reclaim — they are on
   the handheld's SD card anyway. On 13.10.2026 the owner deleted them; Storage
-  keeps low-resolution pictures only (`docs/termux-widgets.md`).
+  keeps low-resolution pictures only (`docs/archive/rp6-termux-widgets.md`).
 
 ### 16.4 The credential problem, solved twice
 

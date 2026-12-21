@@ -1,4 +1,6 @@
-> **Quota protection — 2026-09-16:** Original-image uploads are disabled server-side after exceeding the Free plan Storage quota. Non-cover originals were removed; covers and source metadata remain. Use **Metadatayi-Senkronize-Et** for new games/statistics/source snapshots and **Kapaklari-Guncelle** for optimized covers. The old full/all-image widgets will stop with HTTP 409 at the original-image step. [Cleanup and 15-game audit](games/esde-quota-cleanup-2026-09-16.md).
+> **Archived 21.12.2026.** The RP6 is gone and these widgets were retired; the Odin 3 runs the rewritten sync described in [`docs/esde-sync.md`](../esde-sync.md). Kept for the dated record and the September/October history.
+
+> **Quota protection — 2026-09-16:** Original-image uploads are disabled server-side after exceeding the Free plan Storage quota. Non-cover originals were removed; covers and source metadata remain. Use **Metadatayi-Senkronize-Et** for new games/statistics/source snapshots and **Kapaklari-Guncelle** for optimized covers. The old full/all-image widgets will stop with HTTP 409 at the original-image step. [Cleanup and 15-game audit](../games/esde-quota-cleanup-2026-09-16.md).
 
 # RP6 Termux widgets: setup, maintenance and extension guide
 
@@ -9,7 +11,7 @@ changing or adding a widget. Keep the implementation in GitHub; the RP6 holds an
 installed copy, not an automatically updating checkout.
 
 The server-side request contract for the game import is
-[`docs/games/screenscraper-integration.md` §10](games/screenscraper-integration.md#10-the-es-de-import-contract--esde-sync-import_esde_games).
+[`docs/games/screenscraper-integration.md` §10](../games/screenscraper-integration.md#10-the-es-de-import-contract--esde-sync-import_esde_games).
 
 **Last device verification:** 16.09.2026, the owner's successful RP6 run of the
 cover-only widget revision (see [Completed work](#completed-work-and-evidence)).
@@ -74,10 +76,10 @@ listed.
 
 1. Put these four files from the **same reviewed revision** into the SD card's
    `Download` directory:
-   - [`push-esde-library.py`](../scripts/push-esde-library.py)
-   - [`sync-esde.py`](../scripts/sync-esde.py)
-   - [`sync-esde-content.py`](../scripts/sync-esde-content.py)
-   - [`setup-esde-widgets.sh`](../scripts/setup-esde-widgets.sh)
+   - [`push-esde-library.py`](../../scripts/push-esde-library.py)
+   - [`sync-esde.py`](../../scripts/sync-esde.py)
+   - [`sync-esde-content.py`](../../scripts/sync-esde-content.py)
+   - [`setup-esde-widgets.sh`](../../scripts/setup-esde-widgets.sh)
 2. On RP6, run once in Termux:
 
    ```sh
@@ -134,15 +136,15 @@ preserves the existing file and does not rotate it.
 
 | Change wanted | Source to edit |
 |---|---|
-| Label, launch options, terminal message, wake lock | [`setup-esde-widgets.sh`](../scripts/setup-esde-widgets.sh), `create_widget` |
-| Workflow, cover matching, deletion guards, new CLI option | [`sync-esde.py`](../scripts/sync-esde.py) |
-| Full XML capture, original image categories, PDF/video exclusions | [`sync-esde-content.py`](../scripts/sync-esde-content.py) |
-| XML allowlist, ROM/add-on filters, import batches/checkpoints | [`push-esde-library.py`](../scripts/push-esde-library.py) |
-| Server game import/mapping | [`esde-sync/index.ts`](../supabase/functions/esde-sync/index.ts) |
-| Server inventory, cover upload, explicit deletion | [`esde-media-sync/index.ts`](../supabase/functions/esde-media-sync/index.ts) |
-| Original image bytes and raw metadata endpoint | [`esde-content-sync/index.ts`](../supabase/functions/esde-content-sync/index.ts) |
-| Source/manifest storage and atomic writes | [Migration 100](../supabase/migrations/100_esde_source_and_assets.sql) |
-| Atomic cover link/deletion database contract | [Migration 094](../supabase/migrations/094_esde_media_and_reconcile.sql); use a **new** migration for future changes |
+| Label, launch options, terminal message, wake lock | [`setup-esde-widgets.sh`](../../scripts/setup-esde-widgets.sh), `create_widget` |
+| Workflow, cover matching, deletion guards, new CLI option | [`sync-esde.py`](../../scripts/sync-esde.py) |
+| Full XML capture, original image categories, PDF/video exclusions | [`sync-esde-content.py`](../../scripts/sync-esde-content.py) |
+| XML allowlist, ROM/add-on filters, import batches/checkpoints | [`push-esde-library.py`](../../scripts/push-esde-library.py) |
+| Server game import/mapping | [`esde-sync/index.ts`](../../supabase/functions/esde-sync/index.ts) |
+| Server inventory, cover upload, explicit deletion | [`esde-media-sync/index.ts`](../../supabase/functions/esde-media-sync/index.ts) |
+| Original image bytes and raw metadata endpoint | [`esde-content-sync/index.ts`](../../supabase/functions/esde-content-sync/index.ts) |
+| Source/manifest storage and atomic writes | [Migration 100](../../supabase/migrations/100_esde_source_and_assets.sql) |
+| Atomic cover link/deletion database contract | [Migration 094](../../supabase/migrations/094_esde_media_and_reconcile.sql); use a **new** migration for future changes |
 
 1. Branch from current `main`; inspect the current source and this guide. Do not
    overwrite newer work using an old local branch or a saved chat excerpt.
@@ -259,7 +261,7 @@ deleted, avoiding unsafe file removal during concurrent linking. Deleting a game
 variant also cleans its managed original-image extensions. ROMs/artwork on SD
 are never deleted by these widgets.
 
-The archived [media and metadata completeness audit](archive/esde-completeness-audit.md)
+The archived [media and metadata completeness audit](esde-completeness-audit.md)
 (16.09.2026) holds the measured ten-game comparison and the whole-card inventory
 that led to the content widgets. Do not infer media existence from a gamelist
 alone.
@@ -436,8 +438,8 @@ git diff --check
   dry-run and concurrent-run locking.
 - `verify-esde-import-rules.cjs` (59 assertions) covers the server's pure import
   rules (timestamps, rating rescale, roll-up).
-- [`verify-esde-media.sql`](../scripts/verify-esde-media.sql) and
-  [`verify-esde-content.sql`](../scripts/verify-esde-content.sql) exercise the
+- [`verify-esde-media.sql`](../../scripts/verify-esde-media.sql) and
+  [`verify-esde-content.sql`](../../scripts/verify-esde-content.sql) exercise the
   real RPCs with synthetic fixtures inside a rollback-only transaction (cover
   linking, manual-cover preservation, user scoping, stale-inventory rollback,
   other-platform preservation, retry behavior; source/asset writes). Run them
@@ -447,7 +449,7 @@ Server side, in place: migrations 093/094/100 and the three functions
 `esde-sync`, `esde-media-sync`, `esde-content-sync`, all with JWT verification
 off because each authenticates `x-esde-secret` itself. They read
 `ESDE_SYNC_SECRET` and `HEVY_USER_ID` from the **Edge Function secrets**
-([`docs/backend/environment.md`](backend/environment.md)).
+([`docs/backend/environment.md`](../backend/environment.md)).
 
 ## Completed work and evidence
 
@@ -505,4 +507,4 @@ done and, on 13.10.2026, deleted the originals again (the note at the top).
 25.09.2026 the bucket held 537 MB of ES-DE originals and 52 MB of ES-DE cover
 previews. On 13.10.2026 the owner deleted the originals and kept only
 low-resolution pictures (see the note at the top); the earlier discussion is in
-[`screenscraper-integration.md` §16.3](games/screenscraper-integration.md#163-storage--the-constraint-and-the-choice).
+[`screenscraper-integration.md` §16.3](../games/screenscraper-integration.md#163-storage--the-constraint-and-the-choice).
