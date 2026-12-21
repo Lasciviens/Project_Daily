@@ -1,0 +1,33 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Termux:Tasker runs this from ~/.termux/tasker/board-sync (install.sh puts it there).
+#   $1 = sleep | manual (default manual): what started the sync.
+# The last line on stdout is the notification text; the exit code is 0 when
+# the sync worked and 1 when it failed (its work stays queued for next time).
+# Progress goes to stderr and to ~/.local/state/esde-sync/sync.log.
+set -u
+trigger="${1:-manual}"
+case "$trigger" in
+  sleep|manual) ;;
+  *) echo "Sync failed: unknown trigger"; exit 1 ;;
+esac
+app="$HOME/.local/share/esde-sync/board_sync.py"
+if [ ! -f "$app" ]; then
+  echo "Sync failed: not installed — run install.sh"
+  exit 1
+fi
+if command -v termux-wake-lock >/dev/null 2>&1; then
+  termux-wake-lock
+  trap 'termux-wake-unlock >/dev/null 2>&1 || true' EXIT
+fi
+# A hung network call must not hold the run lock forever.
+if command -v timeout >/dev/null 2>&1; then
+  timeout -k 60 900 python3 "$app" sync --trigger "$trigger"
+  result=$?
+  if [ "$result" -eq 124 ]; then
+    echo "Sync failed: took over 15 minutes — kept for next time"
+  fi
+else
+  python3 "$app" sync --trigger "$trigger"
+  result=$?
+fi
+exit "$result"
