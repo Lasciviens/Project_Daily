@@ -174,8 +174,11 @@ check('a push to the center hands its checked id to the center (useNoticeFocus) 
 check('the center reads the landed notice by its id (the account\'s own rows only): a film or TV notice stays open, any other kind is read at once, an unknown id is let go; only the page asks',
   [/fetchNotices\(\{ limit: 1, tab: 'any', ids: \[id \?\? ''\] \}\)/.test(focusHook), /queryKey: qk\.notifications\.one\(id \?\? ''\)/.test(focusHook),
     /if \(notice === null\) \{ clear\(id\); return \}/.test(focusHook), /if \(!isMediaNotice\(notice\.kind\)\) \{ mutate\(notice\.id\); clear\(id\) \}/.test(focusHook),
-    /const focus = useNoticeFocusLanding\(page\)/.test(list), /withFocused\(feedRows\(feed\.data\?\.pages\), keepFocused \? focus\.focused : null\)/.test(list),
-    /const keepFocused = tab === 'unread' && !!focus\.focused && \(group === 'all' \|\| kindsOfGroup\(group\)\.includes\(focus\.focused\.kind\)\)/.test(list)],
+    /const focus = useNoticeFocusLanding\(page\)/.test(list), /const rows = withFocused\(feedRows\(feed\.data\?\.pages\), landed\)/.test(list),
+    // Its own type on the page: shown and open (collapsed or counted out) while the type filter allows it.
+    /const landedIn = focusGroup && \(only === 'all' \|\| only === focusGroup\) \? focusGroup : null/.test(list)
+      && /const isOpen = \(g: NoticeGroup\) => single \|\| !collapsed\.has\(g\) \|\| g === landedIn/.test(list)
+      && /landed=\{g\.group === landedIn \? focus\.focused : null\}/.test(list) && /const focusGroup = tab === 'unread' && focus\.focused \?/.test(list)],
   [true, true, true, true, true, true, true])
 const facts = read('src/features/media/components/TitleWatchFacts.tsx')
 const hooks = read('src/features/notifications/hooks/useNotifications.ts')
@@ -183,7 +186,7 @@ const leaveHook = read('src/features/notifications/hooks/useOnLeave.ts')
 check('a film or TV row opens into its panel (also the landed one, scrolled into view) — never the title popup straight away; Open in the panel is the popup',
   [/const media = NOTICE_MEDIA_KINDS\.has\(n\.kind\)/.test(list), /if \(media\) \{ setOpen\(o => !o\); setOpened\(true\); return \}/.test(list),
     /const \[open, setOpen\] = useState\(\(\) => media && focused\)/.test(list), /rowRef\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\)/.test(list),
-    /focused=\{!l\.doses && l\.n\.id === focus\.focusId\}/.test(list), /openTitle\(\{ tmdbId: n\.subject_tmdb, mediaType: n\.subject_media \?\? 'movie' \}\)/.test(list),
+    /focused=\{!!focusId && !l\.doses && l\.n\.id === focusId\}/.test(list), /openTitle\(\{ tmdbId: n\.subject_tmdb, mediaType: n\.subject_media \?\? 'movie' \}\)/.test(list),
     (list.match(/openTitle\(/g) || []).length],
   [true, true, true, true, true, true, 1])
 check('closing the panel reads nothing; an opened one is read when its list goes away (the lead\'s decision, 21.12.2026) — by its own hook with its own silent reason, never after its own Archive or swipe; the landed notice is let go then',

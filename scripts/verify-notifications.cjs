@@ -170,8 +170,9 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
   const sheet = read('src/features/notifications/components/NoticeGroupSettingsSheet.tsx')
   const settingsTab = read('src/features/notifications/components/NotificationSettings.tsx')
   check('by type: the page lists each type with notices in the tab under its heading, in the registry\'s order (both tabs); the drop-down reads one list, the page none of its own',
-    [/\{page \? \(\n\s+<NoticeTypes tab=\{tab\} only=\{group\} mode=\{mode\} onDone=\{onDone\} \/>/.test(list),
-      /const shown = NOTICE_GROUPS\.filter\(g => \(only === 'all' \|\| g\.group === only\) && \(counts\.data\?\.\[g\.group\] \?\? 0\) > 0\)/.test(list),
+    [/\{page \? \(\n\s+<NoticeTypes tab=\{tab\} only=\{group\} mode=\{mode\} onDone=\{onDone\} focus=\{focus\} \/>/.test(list),
+      // A film or TV push's landed notice (21.12.2026) also shows its own type, counted out or not (part 2's merge).
+      /const shown = NOTICE_GROUPS\.filter\(g => \(only === 'all' \|\| g\.group === only\) && \(\(counts\.data\?\.\[g\.group\] \?\? 0\) > 0 \|\| g\.group === landedIn\)\)/.test(list),
       /const counts = useNoticeGroupCounts\(tab, true\)/.test(list), /useNoticeFeed\(\{ tab, group, pageSize: DROPDOWN_LIMIT, enabled: mode === 'dropdown' \}\)/.test(list),
       /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
     [true, true, true, true, true])
@@ -184,7 +185,7 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
     [true, true, true, true, true, true, true, true])
   check('by type: the open types\' first pages come together and show at once (no type pushes the next down); the missed doses stay one row inside Supplements; the drop-down names each row\'s type in its tooltip, never on the detail line',
     [/const answered = useNoticeFeedsAnswered\(/.test(list), /void qc\.prefetchInfiniteQuery\(noticeFeedOptions\(f\)\)/.test(read('src/features/notifications/hooks/useNoticeTypes.ts')),
-      /function NoticeDays\([\s\S]*?const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), /<NoticeDays rows=\{rows\} tab=\{tab\} mode=\{mode\} onDone=\{onDone\} \/>/.test(list),
+      /function NoticeDays\([\s\S]*?const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), /<NoticeDays rows=\{rows\} tab=\{tab\} mode=\{mode\} onDone=\{onDone\}( focusId=\{focusId\})? \/>/.test(list),
       /const type = mode === 'dropdown' && !inGroup \? KIND_TYPE\[n\.kind\] : null/.test(list), /title=\{type \?\? undefined\}/.test(list), /\{type && <span/.test(list)],
     [true, true, true, true, true, true, false])
   check('Settings → Notifications has the "Notification center" entry to the page (the bell\'s See all goes there too)',
