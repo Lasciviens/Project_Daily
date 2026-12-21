@@ -20,12 +20,13 @@ import { groupNoticesByDay } from '../noticeDays'
 import { DOSE_KIND, collapseDoses, dosesDetail, dosesTitle } from '../noticeCollapse'
 import { NOTICE_POSTER, feedRows, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
-  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useShopNotices,
+  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useReadOpenedNotice, useShopNotices,
   useUnreadOfKind,
   useUnreadNotices,
 } from '../hooks/useNotifications'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 import { useNoticeFocusLanding } from '../hooks/useNoticeFocusLanding'
+import { useOnLeave } from '../hooks/useOnLeave'
 import { useNoticeFocus } from '../noticeFocus'
 import { NOTICE_MEDIA_KINDS, withFocused } from '../noticeMedia'
 
@@ -105,7 +106,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   // The Unread tab's count and Read all follow the type filter (owner-critic C16).
   const unread = useUnreadNotices(group).data ?? 0
   const q = shop ? shopQ : feed
-  // The notice a film or TV push landed on (21.12.2026): kept in the page's Unread list, open, until its row closes —
+  // The notice a film or TV push landed on (21.12.2026): kept in the page's Unread list, open, until the list is left —
   // also when it is older than the loaded page or was archived elsewhere.
   const focus = useNoticeFocusLanding(page)
   const keepFocused = tab === 'unread' && !!focus.focused && (group === 'all' || kindsOfGroup(group).includes(focus.focused.kind))
@@ -271,19 +272,22 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   const mark = useMarkNotice()
   const archiveAll = useMarkAllNoticesRead()
   // A film or TV notice opens into its panel (21.12.2026; owner: "those should show more info when clicked … and in
-  // notification center it self"); it is read once the panel closes, so it stays in place while it is read.
+  // notification center it self"). Closing the panel reads nothing: once opened, it is read when its list goes away
+  // (a lead decision, 21.12.2026; useReadOpenedNotice), so the row stays in place while the owner is there.
   const media = NOTICE_MEDIA_KINDS.has(n.kind)
   const [open, setOpen] = useState(() => media && focused)
+  const [opened, setOpened] = useState(() => media && focused)
+  const readOpened = useReadOpenedNotice()
   const [posterGone, setPosterGone] = useState(false)
   const clearFocus = useNoticeFocus(s => s.clear)
   const rowRef = useRef<HTMLLIElement>(null)
-  // Archived or put back by its own button or swipe: closing its panel then reads nothing (Undo stays exact).
+  // Archived or put back by its own button or swipe: leaving then reads nothing more (Undo stays exact).
   const settled = useRef(false)
   // A push landing on a row already shown opens it too (state follows the prop during render, not in an effect).
   const [wasFocused, setWasFocused] = useState(focused)
   if (focused !== wasFocused) {
     setWasFocused(focused)
-    if (focused && media) setOpen(true)
+    if (focused && media) { setOpen(true); setOpened(true) }
   }
   useEffect(() => {
     if (focused && media) rowRef.current?.scrollIntoView({ block: 'nearest' })
@@ -313,8 +317,9 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   // rest their page. Never a URL from the row.
   function openThing() {
     // The collapsed doses open into their rows; each of those opens its own dose. A film or TV notice opens into its
-    // panel; the panel's close reads it (leaveMedia).
-    if (doses || media) { setOpen(o => !o); return }
+    // panel (and is read when its list is left: useOnLeave below).
+    if (media) { setOpen(o => !o); setOpened(true); return }
+    if (doses) { setOpen(o => !o); return }
     // A notice that waits for an answer or a fix (NOTICE_WAITS) is only marked acted on, once: it stays in Unread.
     if (NOTICE_WAITS.has(n.kind) ? !n.acted_at : !n.acted_at || unread) act.mutate(n.id)
     if (delivery) { setOpen(o => !o); return }
@@ -322,12 +327,12 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
     else navigate(noticeRoute(n))
   }
-  // A film or TV notice's panel closed (its row collapsed, the list left): opening it was reading it, as any row's
-  // opening is — unless its own button or swipe already moved it.
-  function leaveMedia() {
+  // A film or TV row's list went away (the page or drop-down left, another tab or type): one whose panel was opened is
+  // read then, as any opened notice is — unless its own button or swipe already moved it. A landed notice is let go.
+  useOnLeave(n.id, media, () => {
     clearFocus(n.id)
-    if (!settled.current && (!n.acted_at || unread)) act.mutate(n.id)
-  }
+    if (opened && !settled.current && (!n.acted_at || unread)) readOpened.mutate(n.id)
+  })
   // Its title's popup by TMDB id (from the feed, checked), the one opener a push to /media also uses.
   function openMediaTitle() {
     if (!n.subject_tmdb) return
@@ -365,7 +370,8 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
-            {DATA_CREDIT[n.kind] && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
+            {/* One credit on screen: an open panel says it under its services. */}
+            {DATA_CREDIT[n.kind] && !(media && open) && <span className="block text-micro text-fg-faint">{DATA_CREDIT[n.kind]}</span>}
           </span>
         </button>
         {!readOnly && (
@@ -380,7 +386,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
       {asksEach && <CalendarSeriesList calendarId={n.link_id!.toLowerCase()} onDone={onDone} />}
       {media && open && (
         <Suspense fallback={<div aria-busy="true" className="mx-2 mb-2 rounded-row bg-surface-2 p-3"><Skeleton className="h-[5.25rem] w-full" /></div>}>
-          <NoticeMediaPanel n={n} today={today} onLeave={leaveMedia} onOpen={openMediaTitle} />
+          <NoticeMediaPanel n={n} today={today} onOpen={openMediaTitle} />
         </Suspense>
       )}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}

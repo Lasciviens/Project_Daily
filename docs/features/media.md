@@ -109,7 +109,7 @@ The daily check (218) keeps a film's reminder on its Norwegian cinema date and a
 
 ## JustWatch's credit (03.12.2026)
 
-TMDB's watch-provider data — the film page's Streaming logos, the Services picker, Discover's "On your services" and the `streaming_arrival` notices ("… is now on Netflix") — is JustWatch's, and TMDB requires crediting it (`docs/integrations/tmdb.md`). Each of those places shows a muted "Streaming data: JustWatch" (`JUSTWATCH_CREDIT`, `src/integrations/tmdb/client.ts`), no link.
+TMDB's watch-provider data — the film page's Where to watch (`TitleWatchFacts`, since 21.12.2026 the one answer the notification center's film and TV panel shows too: Norway's services by way, else Turkey's or the US's under their own title after "Not streaming in Norway yet", plain labels and one TMDB link, with the film's Norwegian cinema status), the Services picker, Discover's "On your services" and the `streaming_arrival` notices ("… is now on Netflix") — is JustWatch's, and TMDB requires crediting it (`docs/integrations/tmdb.md`). Each of those places shows a muted "Streaming data: JustWatch" (`JUSTWATCH_CREDIT`, `src/integrations/tmdb/client.ts`), no link.
 
 ## TMDB images
 

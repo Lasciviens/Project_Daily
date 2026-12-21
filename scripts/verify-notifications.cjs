@@ -87,6 +87,11 @@ check('an unknown kind, a service outside the list, a link without an id, a wron
     A.noticeFromRow({ ...row, due_on: '10.12.2026' }), A.noticeFromRow({ ...row, link_kind: 'url' })], [null, null, null, null, null])
 check('a long name is cut, a TMDB id must be a whole number', [A.noticeFromRow({ ...row, subject: 'x'.repeat(500) })?.subject.length, A.noticeFromRow({ ...row, subject_tmdb: '1;drop' })?.subject_tmdb],
   [300, null])
+check('a thing\'s name and the extra are printable only (no control, bidi, format or private characters), spaces folded, cut (noticePlain; guardian, 21.12.2026)',
+  [A.noticeFromRow({ ...row, subject: 'Dune\u202E\u0007\n  Part\u2028Two\u200F\uE000' })?.subject, A.noticeFromRow({ ...row, subject_extra: 'Net\u202Eflix\r\n' })?.extra,
+    A.noticeFromRow({ ...row, subject: '\u202E\u0000 ' })?.subject, A.noticeFromRow({ ...row, subject_extra: 'x'.repeat(200) })?.extra.length,
+    A.noticeFromRow({ ...row, subject_extra: 'The app can’t follow this repeat yet' })?.extra],
+  ['Dune Part Two', 'Netflix', null, 80, 'The app can’t follow this repeat yet'])
 check('217: a poster is a TMDB path only (a URL, a scheme, a parent step or a query are left out); the media type is movie or tv',
   [A.noticeFromRow({ ...row, subject_poster: '/abc_D-1.jpg', subject_media: 'tv' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: 'https://evil.example/a.jpg' })?.subject_poster,
     A.noticeFromRow({ ...row, subject_poster: '//evil.example/a.jpg' })?.subject_poster, A.noticeFromRow({ ...row, subject_poster: '/../a.jpg' })?.subject_poster,
@@ -516,7 +521,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   check('collapse: every mode renders the lines with the kind\'s count (the feed read is unchanged); the row opens into its loaded doses, each a normal row with its own actions, then "+N more" (a count: the list\'s own More loads them)',
     [/const doseCount = useUnreadOfKind\(DOSE_KIND, !shop && tab === 'unread' && rows\.some\(n => n\.kind === DOSE_KIND && !n\.read_at\)\)\.data \?\? 0/.test(list),
       /const lines = collapseDoses\(rows, tab === 'unread' \? doseCount : 0\)/.test(list), (list.match(/<NoticeRow key=\{l\.doses \? 'doses' : l\.n\.id\} n=\{l\.n\} doses=\{dosesOf\(l\.doses\)\}/g) || []).length,
-      /if \(doses \|\| media\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \|\| media \? open : undefined\}/.test(list),
+      /if \(doses\) \{ setOpen\(o => !o\); return \}/.test(list), /aria-expanded=\{delivery \|\| doses \|\| media \? open : undefined\}/.test(list),
       /\{doses\.rows\.map\(d => <NoticeRow key=\{d\.id\} n=\{d\} today=\{today\} mode=\{mode\} onDone=\{onDone\} inGroup=\{!readOnly\} \/>\)\}/.test(list),
       /\{doses\.total > doses\.rows\.length && \(/.test(list) && /<span className="px-1\.5 text-meta text-fg-muted">\+\{doses\.total - doses\.rows\.length\} more<\/span>/.test(list) && !/doses\.onMore/.test(list),
       /queryKey: qk\.notifications\.unreadKind\(kind\),\n\s+queryFn: \(\) => fetchUnreadCount\(\[kind\]\)/.test(hooks), CO.DOSE_KIND],
