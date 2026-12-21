@@ -677,10 +677,11 @@ jobs:
         run: node scripts/verify-db-notif-fix.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      # Migration 240 (ES-DE sync v2): esde_favorite on games and game_platforms, game_play_sessions written only by the
-      # session trigger for the service role (an increase records one row; an identical re-send, a decrease, the first
-      # report, a too-big jump and anyone else's update record none), esde_sync_runs' checks, the browser writing
-      # neither table, the owner reading only their own rows, and the deletes that take sessions along. 240 runs twice.
+      # Migration 240 (ES-DE sync v2): esde_favorite, the sync's own esde_play_baseline (seeded from the RP6's figures,
+      # made by the sync's insert, moved only by the sync), game_play_sessions written only for the service role (an
+      # increase over the baseline records one row, capped by the clock; an identical re-send, a decrease, a too-big
+      # jump, a browser edit or an Undo record none), esde_sync_runs' checks, the browser writing none of the three, the
+      # owner reading only their own rows, and deletes and merges that keep the play history. 240 runs twice.
       - name: ES-DE sync v2 database scenarios
         run: node scripts/verify-db-esde-sync-v2.mjs
         env:

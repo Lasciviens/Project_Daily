@@ -579,11 +579,14 @@ Same endpoint, secret and owner; all answer `{"status":"ok", …}` or an error.
 |---|---|---|---|
 | `inventory` | `{"page": 0}` (0–9999) | `{"variants":[{"esde_system","esde_path"}], "more": bool}` — 500 per page | Which games the board already has, so the device sends new games in full and known games' play figures only |
 | `play_queue` | — | `{"games":[{"system","path","title","order"}], "skipped": n}` — `order` is the place in the queue (1 = next), in the board's own queue order; hidden games and games without an ES-DE variant are left out (`skipped`) | The ES-DE collection `custom-Play Queue.cfg` |
-| `report_run` | `{"run":{started_at, finished_at, trigger, status, games_on_card, created, updated, queue_games, failures_since_last_ok, error, health, script_version}}` — every field checked (ranges, ISO times, health an object ≤ 16 KB) | `{"duplicate": bool, "pruned": bool}`; a run sent twice is stored once; runs older than 180 days are removed | The run log `esde_sync_runs` ("Last synced") |
+| `report_run` | `{"run":{started_at, finished_at, trigger, status, games_on_card, created, updated, queue_games, failures_since_last_ok, error, health, script_version}}` — every field checked (ranges, ISO times, health an object ≤ 16 KB) | `{"duplicate": bool, "pruned": bool}`; a run sent twice is stored once; runs older than 180 days and past the newest 2,000 are removed. **`409 {"status":"error","error":"too_many_runs"}`** when the account already has 100 runs from the last 24 hours (server clock): nothing is stored, and retrying will not help — the device reports it as a plain failure and does not retry | The run log `esde_sync_runs` ("Last synced") |
 
 Play sessions are not an action: the database writes them itself when an
-`import_esde_games` update raises a game's play time or launch count
-(`game_play_sessions`, migration 240).
+`import_esde_games` update raises a variant's play time or launch count over
+the sync's own baseline (`game_play_sessions` and `esde_play_baseline`,
+migration 240; an edit of the figures in the app records nothing). Every action
+answers a database failure with `500 {"status":"server_error","error":"<stage>"}`
+— a short code, never the database's text.
 
 ### What the device must NOT send
 
@@ -608,8 +611,9 @@ Batches are **independent and idempotent**. There is no run id, no server-side
 assembly, and no ordering requirement: the server upserts whatever arrives and
 answers for that request alone. A failed batch is retried by re-sending it
 unchanged; a full re-push is always safe. That is deliberate — it removes the
-entire class of "half a sync is stuck in the database" failure, and it is why
-no `esde_sync_runs` table exists (093's header note).
+entire class of "half a sync is stuck in the database" failure. The run log
+`esde_sync_runs` (migration 240) is not part of a batch: the device sends one
+`report_run` after the batches, and it only records what happened.
 
 Cap a request at **150 games**, so 1125 games are 8 requests. One
 `(system, path)` may appear only once per batch.
@@ -618,20 +622,32 @@ Cap a request at **150 games**, so 1125 games are 8 requests. One
 
 ```json
 { "status": "ok", "batch": 1, "received": 150,
-  "created": 148, "updated": 2, "skipped": 0, "flagged": 1 }
+  "created": 148, "updated": 2, "skipped": 0, "flagged": 1, "ignored_last_played": 0 }
 ```
 
 - `skipped` — entries the server itself declined (`hidden: true`).
 - `flagged` — written entries with `broken: true` (they are also counted in
   `created` or `updated`).
+- `ignored_last_played` — entries whose `lastplayed` was more than a day ahead
+  of the server's clock: written without it (a crafted date never becomes the
+  game's last play).
 - `400 { "status": "validation_error", "errors": { "3": "path is required" } }`
   — keyed by the entry's index in `games` (or `timezone` / `games` for a
   batch-level problem). **Nothing is written**; the whole batch is rejected, so a
-  fixed-and-resent batch cannot double-apply.
+  fixed-and-resent batch cannot double-apply. Besides the required fields, an
+  entry is refused when `favorite` is not a boolean, a text field is not text or
+  is longer than its limit (`name`, `developer`, `publisher`, `genre`, `players`
+  500 characters; `desc` 20,000), `playcount` is over 100,000 or `playtime` over
+  2,147,483,647.
 - `401` — wrong or missing `x-esde-secret`. `503` — `HEVY_USER_ID` not set.
-- `500 { "status": "server_error", … }` — retry the same batch. If the
-  `games` rows went in but the `game_platforms` insert failed, the answer says
-  `games_written`; a re-sent batch then finds them by key.
+- `500 { "status": "server_error", "error": "<stage>" }` — retry the same
+  batch. `error` is a short stage code (`existing_lookup`, `games_insert`,
+  `game_platforms_insert`, `game_platforms_update`, `rollup_read`,
+  `games_rollup`, `unexpected`); the database's own words go only to the
+  function's log. If the `game_platforms` insert fails after the `games` rows
+  went in, the server deletes those `games` rows again before answering, so the
+  re-sent batch creates each game once (the lookup finds a game by its variant,
+  not by its title).
 
 ### What the server does with each field
 
@@ -649,13 +665,18 @@ row:
 | `players` | `games.players` verbatim (it is a range string, `1-2`) |
 | `releasedate` | year → `games.release_year`; full date → `game_platforms.release_date` |
 | `rating` (0–1) | `game_platforms.rating` **×100**. Never `games.rating` (§5) |
-| `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*` |
+| `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*`; 30 minutes or more of `playtime` also sets `games.play_status = 'playing'` (see Backlog → Playing) |
+| `favorite` | `game_platforms.esde_favorite`, and the same value on `games.esde_favorite` (a new game's only variant is its roll-up); absent = null (never reported) |
 | `broken: true` | `needs_review = true` on both rows |
 | `hidden: true` | entry skipped entirely |
 | — | `external_source = 'esde'` on both rows, `synced_at = now()`, `is_primary_variant = true` (a new game's only variant is its primary) |
 
-**Update** (the key exists) — **play statistics only**, plus
-`needs_review = true` for `broken: true`. Metadata is a create-time fact:
+**Update** (the key exists) — **play statistics and the favorite flag only**,
+plus `needs_review = true` for `broken: true`, and **only the ones the entry
+sent**: a `playcount`, `playtime`, `lastplayed` or `favorite` that is absent
+leaves the stored value as it is (never blanks it). Then the game's roll-up
+(below) and `games.esde_favorite` (any variant true → true, every reported one
+false → false, none reported → null). Metadata is a create-time fact:
 re-writing title/description/genres on every push would silently undo the
 user's own curation (the same shape as the Hevy body-measurement overwrite
 incident). `--full` resends metadata but does not make the server overwrite it.
@@ -672,9 +693,14 @@ Summing is the only rule that cannot discard a real play session. This matters
 for games merged in Games → Advanced → Duplicates (migration 131 moves the
 other copy's variants over); a single-variant game's roll-up is just its own row.
 
-**Backlog → Playing.** When the rolled-up play time reaches **30 minutes** and
-the game's status is `backlog`, the server sets it to `playing`. Only from
-`backlog`: `completed`, `dropped` and `wishlist` are statements the user made.
+**Backlog → Playing.** When a game's play time reaches **30 minutes** and its
+status is `backlog`, the server sets it to `playing` — on create (a new game
+arriving with half an hour already played; lead decision 21.12.2026, from the
+owner's answer to "When you play a game that is in Backlog, should Lasci's
+Board move it to Playing automatically?": "Yes, move it (Recommended)") and on every update
+(the rolled-up play time). Only from `backlog`: `completed`, `dropped` and
+`wishlist` are statements the user made. The rule is `shouldAutoMarkPlaying` in
+`gameStats.ts`, hand-mirrored into the function.
 
 **Not written:** the source-neutral play columns from migration 096
 (`play_seconds` / `play_count` / `last_played_at`). The page reads the live

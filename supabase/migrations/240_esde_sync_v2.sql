@@ -11,22 +11,36 @@
 -- 1. game_platforms.esde_favorite and games.esde_favorite (boolean, nullable, additive). The variant's value is what
 --    ES-DE's <favorite> said; null = never reported. The game's value is the roll-up the esde-sync function writes:
 --    true if any variant is true, false if every reported variant is false, null if none reported.
--- 2. game_play_sessions — one row per increase of a variant's ES-DE play figures that a sync delivered (the seconds
---    and launches added since the last sync, ended at the variant's last-played time). Written ONLY by the trigger
---    below, and only for a write by the service role (the esde-sync function): an allow-list of one role, never a
---    deny-list, so a browser edit of the figures, an Activity Undo or a SQL-editor fix records nothing.
---    · A decrease records nothing (greatest(…, 0)); an identical re-sent batch records nothing (both deltas 0), so
---      a retried batch can never count a session twice; the first report of a variant (old play time AND old play
---      count both null) records nothing — what happened before it is unknown.
---    · A jump bigger than the table's own bounds (over 240 hours or 100,000 launches between two syncs: a restored
---      or copied gamelist, not a session) records nothing either, so a CHECK can never abort the sync's update.
+-- 2. esde_play_baseline — per ES-DE variant, the play time and launch count the SYNC last reported, and when.
+--    Service role only: the browser can neither read nor write it. It exists because game_platforms' own figures are
+--    not evidence: 089's policy lets the owner edit them and Activity's Undo writes old values back, both as
+--    `authenticated`, so a delta taken from OLD would invent a session or count one increase twice. The baseline only
+--    moves with the sync's own writes.
+--    · Made by the sync's insert of a variant (figures as sent, a missing one as 0) and seeded below for every ES-DE
+--      variant that exists today (the RP6 sync's figures, null as 0, its synced_at), so the Odin's first sync
+--      records the play since the last RP6 sync. A variant without a baseline (one Undo put back) records nothing on
+--      its next sync; that sync makes its baseline.
+--    · No audit trigger: server bookkeeping the owner never sees or edits; Activity's Undo must not reach it.
+-- 3. game_play_sessions — one row per increase over the baseline that a sync delivered (the seconds and launches
+--    added, ended at the variant's last-played time, never later than now). Written ONLY by the trigger below, and
+--    only for a write by the service role (the esde-sync function): an allow-list of one role, never a deny-list, so a
+--    browser edit of the figures, an Activity Undo or a SQL-editor fix records nothing and moves no baseline.
+--    · A decrease records nothing (the baseline follows it down); an identical re-sent batch records nothing (both
+--      deltas 0), so a retried batch can never count a session twice; a figure the sync did not send keeps its
+--      baseline.
+--    · A session's seconds are capped at the time since the baseline was taken plus an hour of slack (nobody plays
+--      more than the clock allows). A jump bigger than the table's own bounds (over 240 hours or 100,000 launches: a
+--      restored or copied gamelist, not a session) records nothing, so a CHECK can never abort the sync's update.
+--    · The session points at its variant only (platform_id, on delete set null): deleting or merging a game keeps
+--      the play history (131's merge moves the variants, so their sessions follow). After a delete the session keeps
+--      its seconds with no variant; Undo of the delete cannot write the link back, because the browser has no write
+--      on this table.
 --    · No audit trigger: machine-written and append-only; the owner never edits a row, and Activity's Undo must not
 --      reach them. The browser reads its own rows and nothing else (no write grant, no write policy).
---    · Deleting a game or a variant deletes its sessions (on delete cascade). Undo of such a delete names the table
---      as not put back: the browser has no insert on it, by design.
--- 3. esde_sync_runs — one row per device run reported to the server (esde-sync's report_run): when, sleep or manual,
---    ok or failed, counts, a short error, a health report (a JSON object ≤ 16 KB) and the script's version. The
---    function deletes a run older than 180 days when it stores a new one.
+-- 4. esde_sync_runs — one row per device run reported to the server (esde-sync's report_run): when, sleep or manual,
+--    ok or failed, counts, a short error, a health report (a JSON object; the function allows 16 KB, the table's
+--    check is a looser last line at 32 KB of stored size) and the script's version. The function refuses more than
+--    100 runs a day and keeps at most 2,000 and 180 days.
 --    · No audit trigger: a machine log, never edited by the owner. The browser reads its own rows; only the service
 --      role writes.
 --
@@ -35,13 +49,15 @@
 --
 -- Security (AGENTS.md → the warning; what an attacker controlling each input could do):
 -- · The device (or a stolen device secret) reaches these tables only through esde-sync, as the service role, scoped
---   to HEVY_USER_ID: it can add sessions to its own variants by raising their figures (bounded per row by the CHECKs)
---   and add run rows (validated field by field in the function, bounded again here). Neither table holds a link,
---   a URL or anything code reads back to act on.
--- · A stolen browser session reads its own rows only; it can write neither table, and its own edits of the play
---   figures make no session. The assertion block at the end refuses the deploy if that slipped.
+--   to HEVY_USER_ID: by raising its own variants' figures it can add sessions no longer than the clock since the last
+--   sync allows, ending no later than now; and it can add run rows (validated field by field in the function, at most
+--   100 a day, bounded again here). No table here holds a link, a URL or anything code reads back to act on.
+-- · A stolen browser session reads its own sessions and runs only; it can write none of the three tables and cannot
+--   read the baseline. Its edits of the play figures make no session and move no baseline, so they cannot make the
+--   next sync record a fake session either. The assertion block at the end refuses the deploy if that slipped.
 --
--- Safe to re-run. Changes no existing row. No BEGIN/COMMIT: the deploy runs it as one transaction.
+-- Safe to re-run. Changes no existing row (the seed only adds missing baselines). No BEGIN/COMMIT: the deploy runs
+-- it as one transaction.
 
 -- ─── 1. Favorites ────────────────────────────────────────────────────────────
 alter table public.game_platforms add column if not exists esde_favorite boolean;
@@ -51,12 +67,35 @@ comment on column public.game_platforms.esde_favorite is
 comment on column public.games.esde_favorite is
   'Roll-up of the variants'' esde_favorite (esde-sync): true if any is true, false if every reported one is false, null if none reported.';
 
--- ─── 2. Play sessions ────────────────────────────────────────────────────────
+-- ─── 2. The sync's own baseline ──────────────────────────────────────────────
+create table if not exists public.esde_play_baseline (
+  platform_id      uuid primary key references public.game_platforms(id) on delete cascade,
+  user_id          uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  playtime_seconds integer not null default 0 check (playtime_seconds >= 0),
+  playcount        integer not null default 0 check (playcount >= 0),
+  synced_at        timestamptz not null default now()
+);
+alter table public.esde_play_baseline enable row level security;
+-- Service role only, like a token table: no browser policy, no browser grant.
+revoke all on public.esde_play_baseline from anon, authenticated;
+grant select, insert, update, delete on public.esde_play_baseline to service_role;
+
+comment on table public.esde_play_baseline is
+  'Per ES-DE variant: the play figures the sync last reported and when. Service role only; the session trigger reads deltas from it, never from game_platforms (which the owner can edit).';
+
+-- The RP6 sync's figures as the starting point (null as 0), at the time it wrote them.
+insert into public.esde_play_baseline (platform_id, user_id, playtime_seconds, playcount, synced_at)
+select gp.id, gp.user_id, greatest(coalesce(gp.esde_playtime_seconds, 0), 0), greatest(coalesce(gp.esde_playcount, 0), 0),
+       coalesce(gp.synced_at, gp.updated_at, gp.created_at, now())
+from public.game_platforms gp
+where gp.esde_path is not null
+on conflict (platform_id) do nothing;
+
+-- ─── 3. Play sessions ────────────────────────────────────────────────────────
 create table if not exists public.game_play_sessions (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  game_id     uuid not null references public.games(id) on delete cascade,
-  platform_id uuid not null references public.game_platforms(id) on delete cascade,
+  platform_id uuid references public.game_platforms(id) on delete set null,
   source      text not null default 'esde' check (source in ('esde')),
   ended_at    timestamptz not null,
   seconds     integer not null check (seconds between 0 and 864000),
@@ -78,12 +117,36 @@ grant select on public.game_play_sessions to authenticated;
 grant select, insert, update, delete on public.game_play_sessions to service_role;
 
 create index if not exists idx_game_play_sessions_user_ended on public.game_play_sessions (user_id, ended_at desc);
-create index if not exists idx_game_play_sessions_game on public.game_play_sessions (game_id);
+create index if not exists idx_game_play_sessions_platform on public.game_play_sessions (platform_id);
 
 comment on table public.game_play_sessions is
-  'One row per increase of a variant''s ES-DE play figures seen by a sync. Written only by trg_game_platforms_play_session for the service role; the owner reads.';
+  'One row per increase of a variant''s ES-DE play figures over the sync''s baseline. Written only by trg_game_platforms_play_session for the service role; the owner reads.';
 
--- SECURITY INVOKER, so current_user is the writer: only the service role's update (esde-sync) records a session.
+-- ─── 4. The triggers on game_platforms ───────────────────────────────────────
+-- Both SECURITY INVOKER, so current_user is the writer: they act for the service role's writes (esde-sync) alone.
+
+-- A variant the sync creates starts its baseline at the figures it was created with.
+create or replace function public.game_platforms_play_baseline()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if current_user::text <> 'service_role' or new.esde_path is null then return null; end if;
+  insert into public.esde_play_baseline (platform_id, user_id, playtime_seconds, playcount, synced_at)
+  values (new.id, new.user_id, greatest(coalesce(new.esde_playtime_seconds, 0), 0), greatest(coalesce(new.esde_playcount, 0), 0), now())
+  on conflict (platform_id) do nothing;
+  return null;
+end
+$$;
+revoke all on function public.game_platforms_play_baseline() from public, anon, authenticated;
+drop trigger if exists trg_game_platforms_play_baseline on public.game_platforms;
+create trigger trg_game_platforms_play_baseline
+  after insert on public.game_platforms
+  for each row execute function public.game_platforms_play_baseline();
+
+-- A sync's update records the increase over the baseline, then moves the baseline to what the sync sent.
 create or replace function public.game_platforms_play_session()
 returns trigger
 language plpgsql
@@ -91,20 +154,37 @@ security invoker
 set search_path = ''
 as $$
 declare
+  v_base     public.esde_play_baseline%rowtype;
+  v_time     bigint;
+  v_count    bigint;
   v_seconds  bigint;
   v_launches bigint;
+  v_room     bigint;
 begin
-  if current_user::text <> 'service_role' then return null; end if;
-  -- The first report of this variant: what came before it is unknown.
-  if old.esde_playtime_seconds is null and old.esde_playcount is null then return null; end if;
-  -- greatest() skips a null, so a value the device stopped sending counts as no increase.
-  v_seconds  := greatest(new.esde_playtime_seconds::bigint - coalesce(old.esde_playtime_seconds, 0), 0);
-  v_launches := greatest(new.esde_playcount::bigint - coalesce(old.esde_playcount, 0), 0);
-  if v_seconds = 0 and v_launches = 0 then return null; end if;
+  if current_user::text <> 'service_role' or new.esde_path is null then return null; end if;
+  select * into v_base from public.esde_play_baseline b where b.platform_id = new.id for update;
+  if not found then
+    -- A variant with no baseline (one Undo put back): what came before is unknown. Start one, record nothing.
+    insert into public.esde_play_baseline (platform_id, user_id, playtime_seconds, playcount, synced_at)
+    values (new.id, new.user_id, greatest(coalesce(new.esde_playtime_seconds, 0), 0), greatest(coalesce(new.esde_playcount, 0), 0), now())
+    on conflict (platform_id) do nothing;
+    return null;
+  end if;
+  -- A figure the sync did not send keeps its baseline; a negative one is not a figure.
+  v_time  := greatest(coalesce(new.esde_playtime_seconds, v_base.playtime_seconds), 0);
+  v_count := greatest(coalesce(new.esde_playcount, v_base.playcount), 0);
+  v_seconds  := greatest(v_time - v_base.playtime_seconds, 0);
+  v_launches := greatest(v_count - v_base.playcount, 0);
+  -- No more play than the clock allows since the baseline was taken, plus an hour of slack.
+  v_room := greatest(floor(extract(epoch from (now() - v_base.synced_at)))::bigint, 0) + 3600;
+  v_seconds := least(v_seconds, v_room);
+  update public.esde_play_baseline set playtime_seconds = v_time, playcount = v_count, synced_at = now()
+   where platform_id = new.id;
   -- Bigger than one sync can mean (a restored or copied gamelist): not a session, and never a failed sync.
-  if v_seconds > 864000 or v_launches > 100000 then return null; end if;
-  insert into public.game_play_sessions (user_id, game_id, platform_id, source, ended_at, seconds, launches)
-  values (new.user_id, new.game_id, new.id, 'esde', coalesce(new.esde_last_played, now()), v_seconds, v_launches);
+  if (v_seconds > 0 or v_launches > 0) and v_seconds <= 864000 and v_launches <= 100000 then
+    insert into public.game_play_sessions (user_id, platform_id, source, ended_at, seconds, launches)
+    values (new.user_id, new.id, 'esde', least(coalesce(new.esde_last_played, now()), now()), v_seconds, v_launches);
+  end if;
   return null;
 end
 $$;
@@ -114,7 +194,7 @@ create trigger trg_game_platforms_play_session
   after update of esde_playcount, esde_playtime_seconds on public.game_platforms
   for each row execute function public.game_platforms_play_session();
 
--- ─── 3. Sync runs ────────────────────────────────────────────────────────────
+-- ─── 5. Sync runs ────────────────────────────────────────────────────────────
 create table if not exists public.esde_sync_runs (
   id                     uuid primary key default gen_random_uuid(),
   user_id                uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -128,7 +208,8 @@ create table if not exists public.esde_sync_runs (
   queue_games            integer not null default 0 check (queue_games between 0 and 1000000),
   failures_since_last_ok integer not null default 0 check (failures_since_last_ok between 0 and 1000000),
   error                  text check (error is null or (char_length(error) <= 500 and error ~ '\S')),
-  health                 jsonb not null default '{}'::jsonb check (jsonb_typeof(health) = 'object' and pg_column_size(health) <= 16384),
+  -- A loose last line: esde-sync's own check (16 KB of JSON text) is the exact one.
+  health                 jsonb not null default '{}'::jsonb check (jsonb_typeof(health) = 'object' and pg_column_size(health) <= 32768),
   script_version         text not null check (char_length(script_version) <= 32 and script_version ~ '\S'),
   created_at             timestamptz not null default now()
 );
@@ -148,20 +229,23 @@ grant select on public.esde_sync_runs to authenticated;
 grant select, insert, update, delete on public.esde_sync_runs to service_role;
 
 create index if not exists idx_esde_sync_runs_user_finished on public.esde_sync_runs (user_id, finished_at desc);
+-- report_run's daily cap counts this account's runs by the server's own clock.
+create index if not exists idx_esde_sync_runs_user_created on public.esde_sync_runs (user_id, created_at desc);
 
 comment on table public.esde_sync_runs is
-  'One row per handheld sync run reported by the device (esde-sync report_run). Written only by the service role; kept 180 days.';
+  'One row per handheld sync run reported by the device (esde-sync report_run). Written only by the service role; at most 100 a day, kept 180 days and 2,000 runs.';
 
+select public.owner_lock_apply('public.esde_play_baseline');
 select public.owner_lock_apply('public.game_play_sessions');
 select public.owner_lock_apply('public.esde_sync_runs');
 
--- The deploy stops here, and keeps nothing, if the browser could write either table or a signed-out caller reached
--- them, or if a table lost row level security or the owner lock.
+-- The deploy stops here, and keeps nothing, if the browser could write any of the three tables or read the baseline,
+-- a signed-out caller reached them, or a table lost row level security or the owner lock.
 do $$
 declare
   t text;
 begin
-  foreach t in array array['public.game_play_sessions', 'public.esde_sync_runs'] loop
+  foreach t in array array['public.esde_play_baseline', 'public.game_play_sessions', 'public.esde_sync_runs'] loop
     if has_table_privilege('authenticated', t, 'insert, update, delete, truncate, references, trigger')
        or has_any_column_privilege('authenticated', t, 'insert, update, references') then
       raise exception 'Migration 240 assertion failed: the browser can write %', t;
@@ -179,4 +263,9 @@ begin
       raise exception 'Migration 240 assertion failed: % has no row level security or no owner lock', t;
     end if;
   end loop;
+  if has_table_privilege('authenticated', 'public.esde_play_baseline', 'select')
+     or has_any_column_privilege('authenticated', 'public.esde_play_baseline', 'select')
+     or exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = 'esde_play_baseline' and p.policyname <> 'app_owner_lock') then
+    raise exception 'Migration 240 assertion failed: the browser can read esde_play_baseline';
+  end if;
 end $$;

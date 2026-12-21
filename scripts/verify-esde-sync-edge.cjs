@@ -24,9 +24,9 @@ const env = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KE
 let respond = () => ({ data: [], error: null })
 let log = []
 function from(table) {
-  const q = { table, op: 'select', cols: null, filters: [], orders: [], range: null, limit: null, rows: null, patch: null }
+  const q = { table, op: 'select', cols: null, count: null, filters: [], orders: [], range: null, limit: null, rows: null, patch: null }
   const b = {
-    select(cols) { if (q.op === 'select') q.cols = cols; return b },
+    select(cols, opts) { if (q.op === 'select') { q.cols = cols; q.count = opts?.count ?? null } return b },
     insert(rows) { q.op = 'insert'; q.rows = rows; return b },
     update(patch) { q.op = 'update'; q.patch = patch; return b },
     delete() { q.op = 'delete'; return b },
@@ -35,6 +35,7 @@ function from(table) {
     not(c, o, v) { q.filters.push(['not', c, o, v]); return b },
     in(c, v) { q.filters.push(['in', c, v]); return b },
     lt(c, v) { q.filters.push(['lt', c, v]); return b },
+    gte(c, v) { q.filters.push(['gte', c, v]); return b },
     order(c, o) { q.orders.push([c, o?.ascending !== false]); return b },
     range(a, z) { q.range = [a, z]; return b },
     limit(n) { q.limit = n; return b },
@@ -45,6 +46,9 @@ function from(table) {
 const has = (q, ...f) => q.filters.some(x => JSON.stringify(x) === JSON.stringify(f))
 
 let handler
+const logged = []
+const realError = console.error
+console.error = (...a) => { logged.push(a.join(' ')) }
 const source = read('supabase/functions/esde-sync/index.ts').replace(/^import .*createClient.*$/m, '')
 new Function('Deno', 'createClient', stripTypeScriptTypes(source))(
   { env: { get: name => env[name] }, serve: fn => { handler = fn } }, () => ({ from }))
@@ -275,7 +279,113 @@ const validRun = () => ({
     check('the import still writes no title or description to a known game', pUpd2 && !('title' in pUpd2.patch) && gUpd2 && !('title' in gUpd2.patch) && !('description' in gUpd2.patch))
   }
 
-  console.log('6. the retired functions are gone')
+  console.log('6. report_run: the daily cap and the count prune')
+  {
+    let inserted = 0
+    let counted = 99
+    respond = q => {
+      if (q.op === 'insert') { inserted++; return { data: null, error: null } }
+      if (q.op === 'select' && q.count === 'exact') return { data: null, count: counted, error: null }
+      return { data: [], error: null }
+    }
+    const ok = await call({ action: 'report_run', run: validRun() })
+    const cq = ok.queries.find(q => q.count === 'exact')
+    check('the 100th run of a day is stored', ok.status === 200 && inserted === 1)
+    check('the day is counted by the server\'s clock, for this account', !!cq && has(cq, 'eq', 'user_id', USER)
+      && Math.abs(Date.parse(cq.filters.find(f => f[0] === 'gte')?.[1] === 'created_at' ? cq.filters.find(f => f[0] === 'gte')[2] : '') - (Date.now() - 86400000)) < 60000)
+    counted = 100; inserted = 0
+    const full = await call({ action: 'report_run', run: validRun() })
+    check('the 101st is refused with 409 too_many_runs and nothing is written', full.status === 409 && full.json?.status === 'error'
+      && full.json?.error === 'too_many_runs' && inserted === 0 && !full.queries.some(q => q.op === 'insert' || q.op === 'delete'))
+    respond = q => (q.op === 'select' && q.count !== 'exact' && q.filters.some(f => f[1] === 'started_at') ? { data: [{ id: 'r1' }], error: null }
+      : q.op === 'select' && q.count === 'exact' ? { data: null, count: 500, error: null } : { data: [], error: null })
+    const dup = await call({ action: 'report_run', run: validRun() })
+    check('a re-sent run is still answered ok at the cap (it is already stored)', dup.status === 200 && dup.json?.duplicate === true)
+    const extra = Array.from({ length: 250 }, (_, i) => ({ id: `old-${i}` }))
+    const deletes = []
+    respond = q => {
+      if (q.op === 'delete') { deletes.push(q); return { data: null, error: null } }
+      if (q.op === 'select' && q.count === 'exact') return { data: null, count: 3, error: null }
+      if (q.op === 'select' && q.range) return { data: extra, error: null }
+      return { data: [], error: null }
+    }
+    const pr = await call({ action: 'report_run', run: validRun() })
+    const listQ = pr.queries.find(q => q.op === 'select' && q.range)
+    check('runs past the newest 2,000 are listed newest first', !!listQ && JSON.stringify(listQ.range) === '[2000,2999]'
+      && JSON.stringify(listQ.orders) === '[["finished_at",false],["id",false]]' && has(listQ, 'eq', 'user_id', USER))
+    const byId = deletes.filter(d => d.filters.some(f => f[0] === 'in'))
+    check('and deleted for this account, 100 ids a request', pr.status === 200 && byId.length === 3
+      && byId.every(d => has(d, 'eq', 'user_id', USER)) && byId.map(d => d.filters.find(f => f[0] === 'in')[2].length).join() === '100,100,50')
+  }
+
+  console.log('7. import_esde_games: limits, figures, the create path')
+  {
+    const writes = []
+    let existing = []
+    let failPlatformInsert = false
+    respond = q => {
+      if (q.op === 'insert' && q.table === 'game_platforms' && failPlatformInsert) { writes.push(q); return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "game_platforms_esde_key" (secret detail)' } } }
+      if (q.op !== 'select') { writes.push(q); return { data: null, error: null } }
+      if (q.table === 'game_platforms' && q.cols?.includes('esde_system')) return { data: existing, error: null }
+      if (q.table === 'game_platforms') return { data: [{ game_id: 'g-old', esde_playcount: 2, esde_playtime_seconds: 600, esde_last_played: null, esde_favorite: null }], error: null }
+      if (q.table === 'games') return { data: [{ id: 'g-old', play_status: 'backlog' }], error: null }
+      return { data: [], error: null }
+    }
+    const entry = (over = {}) => ({ system: 'snes', path: './Zelda.sfc', name: 'Zelda', ...over })
+    for (const [label, over] of [
+      ['a title over 500 characters', { name: 'x'.repeat(501) }],
+      ['a description over 20,000 characters', { desc: 'x'.repeat(20001) }],
+      ['a developer over 500 characters', { developer: 'x'.repeat(501) }],
+      ['a publisher over 500 characters', { publisher: 'x'.repeat(501) }],
+      ['a genre over 500 characters', { genre: 'x'.repeat(501) }],
+      ['players over 500 characters', { players: 'x'.repeat(501) }],
+      ['a play count over 100,000', { playcount: 100001 }],
+      ['a play time past 2^31-1', { playtime: 2147483648 }],
+    ]) {
+      const r = await call({ games: [entry(), entry({ path: './Other.sfc', ...over })] })
+      check(`refused: ${label} (400 naming entry 1, nothing read or written)`, r.status === 400 && typeof r.json?.errors?.[1] === 'string' && r.queries.length === 0)
+    }
+
+    writes.length = 0; existing = []
+    const c = await call({ games: [entry({ playtime: 1800, playcount: 2 }), entry({ path: './Short.sfc', name: 'Short', playtime: 1799 }),
+      entry({ path: './Future.sfc', name: 'Future', lastplayed: '20991231T120000' })] })
+    const gIns = writes.find(w => w.table === 'games' && w.op === 'insert'), pIns = writes.find(w => w.table === 'game_platforms' && w.op === 'insert')
+    check('a new game with 30+ minutes played starts as Playing', c.status === 200 && gIns?.rows[0].play_status === 'playing')
+    check('one with less stays in the default backlog', gIns && !('play_status' in gIns.rows[1]))
+    check('a last-played time far in the future is stored as absent and counted', pIns?.rows[2].esde_last_played === null
+      && gIns?.rows[2].esde_last_played === null && c.json?.ignored_last_played === 1)
+
+    writes.length = 0
+    existing = [{ id: 'p-old', game_id: 'g-old', esde_system: 'snes', esde_path: './Zelda.sfc' }]
+    await call({ games: [entry({ playcount: 3 })] })
+    const upd = writes.find(w => w.table === 'game_platforms' && w.op === 'update')
+    check('an update writes only the figures that were sent (play time and last played left as they are)', upd
+      && upd.patch.esde_playcount === 3 && !('esde_playtime_seconds' in upd.patch) && !('esde_last_played' in upd.patch))
+    writes.length = 0
+    await call({ games: [entry({ lastplayed: '20991231T120000', playtime: 700 })] })
+    const upd2 = writes.find(w => w.table === 'game_platforms' && w.op === 'update')
+    check('an update with a future last-played time keeps the stored one', upd2 && upd2.patch.esde_playtime_seconds === 700 && !('esde_last_played' in upd2.patch))
+
+    writes.length = 0; existing = []; failPlatformInsert = true; logged.length = 0
+    const f = await call({ games: [entry(), entry({ path: './Two.sfc', name: 'Two' })] })
+    const gIns2 = writes.find(w => w.table === 'games' && w.op === 'insert')
+    const undo = writes.find(w => w.table === 'games' && w.op === 'delete')
+    check('when the variants\' insert fails, the games just made are deleted again (by id, this account)', f.status === 500 && !!undo
+      && has(undo, 'eq', 'user_id', USER) && JSON.stringify(undo.filters.find(x => x[0] === 'in')?.[2]) === JSON.stringify(gIns2?.rows.map(r => r.id)))
+    check('and the answer is a stage code, with the database\'s words only in the server log', f.json?.status === 'server_error'
+      && f.json?.error === 'game_platforms_insert' && !JSON.stringify(f.json).includes('secret detail') && logged.some(l => l.includes('23505')))
+    failPlatformInsert = false
+
+    respond = () => ({ data: null, error: { code: 'XX000', message: 'relation "public.game_platforms" row (Zelda) failed' } })
+    for (const [label, body] of [['inventory', { action: 'inventory' }], ['play_queue', { action: 'play_queue' }],
+      ['report_run', { action: 'report_run', run: validRun() }], ['import_esde_games', { games: [entry()] }]]) {
+      const r = await call(body)
+      check(`${label}: a database failure answers a short stage code, never the database's text`, r.status === 500
+        && /^[a-z_]+$/.test(r.json?.error ?? '') && !JSON.stringify(r.json).includes('Zelda'), JSON.stringify(r.json))
+    }
+  }
+
+  console.log('8. the retired functions are gone')
   {
     for (const fn of ['esde-media-sync', 'esde-content-sync']) {
       check(`supabase/functions/${fn} does not exist (a folder would be deployed again by the next merge)`, !fs.existsSync(path.join(REPO, 'supabase/functions', fn)))
@@ -300,4 +410,4 @@ const validRun = () => ({
 
   console.log(`\n${ok} passed, ${bad} failed`)
   process.exit(bad ? 1 : 0)
-})().catch(e => { console.error(e); process.exit(1) })
+})().catch(e => { realError(e); process.exit(1) })
