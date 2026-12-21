@@ -32,6 +32,11 @@ FINGERPRINT_FIELDS = ("playcount", "playtime", "lastplayed", "favorite", "broken
 STORAGE_ROOT = Path("/storage")
 MOUNTS_FILE = Path("/proc/self/mounts")
 COLLECTION_FILE = "custom-Play Queue.cfg"
+# The server refuses an entry above these (esde-sync ESDE_TEXT_LIMITS); text is cut to fit so one
+# long description can never block every sync. system/path are the identity and are never cut.
+TEXT_LIMITS = {"system": 64, "path": 1024, "name": 500, "desc": 20000, "developer": 500,
+               "publisher": 500, "genre": 500, "players": 500}
+IDENTITY_FIELDS = ("system", "path")
 
 
 class Stop(Exception):
@@ -327,7 +332,7 @@ def scan(card: Card) -> Scan:
         return {f: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
 
     before = digest()
-    counts = dict(sidecars=0, addons=0, missing_roms=0, hidden=0)
+    counts = dict(sidecars=0, addons=0, missing_roms=0, hidden=0, too_long_path=0)
     missing: List[str] = []
     games: List[dict] = []
     seen = set()
@@ -339,6 +344,9 @@ def scan(card: Card) -> Scan:
             seen.add(identity)
             if game.get("hidden"):
                 counts["hidden"] += 1  # ES-DE's own "don't show me this"
+                continue
+            if any(len(game[f]) > TEXT_LIMITS[f] for f in IDENTITY_FIELDS):
+                counts["too_long_path"] += 1  # the server would refuse it in every batch
                 continue
             games.append(game)
     if digest() != before:
@@ -354,17 +362,25 @@ def _favorite(game: dict) -> bool:
     return bool(game.get("favorite", False))
 
 
+def _fit(result: dict) -> dict:
+    for field, limit in TEXT_LIMITS.items():
+        value = result.get(field)
+        if field not in IDENTITY_FIELDS and isinstance(value, str) and len(value) > limit:
+            result[field] = value[:limit]
+    return result
+
+
 def full_payload(game: dict) -> dict:
-    """A new game: every field the card has (text only, never images)."""
+    """A new game: every field the card has (text only, never images), cut to the server's limits."""
     result = {k: v for k, v in game.items() if k != "hidden"}
     result["favorite"] = _favorite(game)
-    return result
+    return _fit(result)
 
 
 def update_payload(game: dict) -> dict:
     result = {k: game[k] for k in UPDATE_FIELDS if k in game}
     result["favorite"] = _favorite(game)
-    return result
+    return _fit(result)
 
 
 def fingerprint(game: dict) -> str:

@@ -113,4 +113,4 @@ if [ "$ok" -ne 0 ]; then
   echo "(the secret is saved; it is not asked again)"
   exit 1
 fi
-echo "Ready — in Tasker, the Lasci's Board Sync project runs board-sync with sleep when the screen turns off and with manual from its button task."
+echo "Ready — in Tasker, the Lascis Board Sync project runs board-sync with sleep when the screen turns off (profile Board Sync - Screen Off) and with manual from its Board Sync task."

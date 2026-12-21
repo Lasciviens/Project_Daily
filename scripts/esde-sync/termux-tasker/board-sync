@@ -18,7 +18,7 @@ if [ ! -f "$app" ]; then
   exit 1
 fi
 if command -v termux-wake-lock >/dev/null 2>&1; then
-  termux-wake-lock
+  termux-wake-lock >/dev/null 2>&1
   trap 'termux-wake-unlock >/dev/null 2>&1 || true' EXIT
 fi
 # A hung run must not hold the run lock forever: TERM after 15 minutes, KILL a minute later.

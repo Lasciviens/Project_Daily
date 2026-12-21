@@ -229,9 +229,15 @@ begin
     on conflict (platform_id) do nothing;
     return null;
   end if;
-  -- A figure the sync did not send keeps its baseline; a negative one is not a figure.
-  v_time  := greatest(coalesce(new.esde_playtime_seconds, v_base.playtime_seconds), 0);
-  v_count := greatest(coalesce(new.esde_playcount, v_base.playcount), 0);
+  -- A figure counts only when this service-role update changed it. One the sync did not send
+  -- still holds the stored value, which the browser can write (089's policy, Activity's Undo):
+  -- that keeps its baseline. OLD is read only for this comparison, never for a delta.
+  v_time  := case when new.esde_playtime_seconds is distinct from old.esde_playtime_seconds
+                  then greatest(coalesce(new.esde_playtime_seconds, v_base.playtime_seconds), 0)
+                  else v_base.playtime_seconds end;
+  v_count := case when new.esde_playcount is distinct from old.esde_playcount
+                  then greatest(coalesce(new.esde_playcount, v_base.playcount), 0)
+                  else v_base.playcount end;
   v_seconds  := greatest(v_time - v_base.playtime_seconds, 0);
   v_launches := greatest(v_count - v_base.playcount, 0);
   -- No more play than the clock allows since the baseline was taken, plus an hour of slack.

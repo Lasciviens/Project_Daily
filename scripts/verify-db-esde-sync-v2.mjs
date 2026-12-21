@@ -36,7 +36,12 @@ const fail = msg => { console.error(`verify-db-esde-sync-v2: ${msg}`); process.e
     if (!/set search_path = ''/.test(fn)) problems.push(`the ${name} trigger without search_path ''`)
   }
   // The owner can write game_platforms' figures (089's policy, Activity's Undo): a delta from OLD would be forgeable.
-  if (/\bold\./.test(session)) problems.push('the session trigger reads OLD (the browser can write it); deltas come from esde_play_baseline')
+  // OLD may appear only in the two "did this update change the figure" comparisons, never in a delta.
+  const sessionWithoutComparisons = session
+    .replace(/is distinct from old\.esde_playtime_seconds/g, '')
+    .replace(/is distinct from old\.esde_playcount/g, '')
+  if (/\bold\./.test(sessionWithoutComparisons)) problems.push('the session trigger reads OLD outside the changed-figure comparisons (the browser can write it); deltas come from esde_play_baseline')
+  if (!/is distinct from old\.esde_playtime_seconds/.test(session) || !/is distinct from old\.esde_playcount/.test(session)) problems.push('the session trigger must keep the baseline for a figure the sync did not change')
   if (!/from public\.esde_play_baseline b where b\.platform_id = new\.id for update/.test(session)) problems.push('the session trigger does not read the baseline')
   if (!/update public\.esde_play_baseline set playtime_seconds = v_time, playcount = v_count, synced_at = now\(\)/.test(session)) problems.push('the session trigger does not move the baseline')
   if (!/v_seconds := least\(v_seconds, v_room\)/.test(session) || !/\+ 3600;/.test(session)) problems.push('a session is not capped by the clock since the baseline')

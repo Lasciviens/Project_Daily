@@ -301,7 +301,7 @@ class ScanRules(Base):
         result = reader.scan(self.card())
         names = sorted(g["name"] for g in result.games)
         self.assertEqual(names, ["Chrono Quest", "Night Drive", "Pocket Hero", "Puzzle Town", "Sky Island"])
-        self.assertEqual(result.counts, {"sidecars": 1, "addons": 1, "missing_roms": 1, "hidden": 1})
+        self.assertEqual(result.counts, {"sidecars": 1, "addons": 1, "missing_roms": 1, "hidden": 1, "too_long_path": 0})
         self.assertEqual(result.missing_examples, ["psx/./Lost Disc.chd"])
         chrono = next(g for g in result.games if g["name"] == "Chrono Quest")
         self.assertEqual((chrono["playcount"], chrono["playtime"], chrono["favorite"]), (3, 5400, True))
@@ -379,6 +379,16 @@ class Fingerprints(unittest.TestCase):
         self.assertEqual(full["desc"], "Text")
         self.assertTrue(full["favorite"])
         self.assertNotIn("hidden", full)
+
+    def test_text_is_cut_to_the_server_limits_but_identity_never(self):
+        # One over-long description must not make the server refuse the batch on every run.
+        long = {**self.game, "desc": "x" * 25000, "name": "N" * 600, "developer": "d" * 501}
+        full = reader.full_payload(long)
+        self.assertEqual((len(full["desc"]), len(full["name"]), len(full["developer"])), (20000, 500, 500))
+        self.assertEqual(len(reader.update_payload(long)["name"]), 500)
+        self.assertEqual(full["path"], "./A.sfc")
+        self.assertEqual(reader.TEXT_LIMITS["path"], 1024)
+        self.assertEqual(reader.TEXT_LIMITS["system"], 64)
 
 
 # ─── The sync ────────────────────────────────────────────────────────────────
@@ -471,7 +481,7 @@ class Sync(Base):
         self.sync()
         report = self.board.runs[0]["health"]
         self.assertEqual((report["games"], report["favorites"], report["broken"], report["never_played"]), (5, 1, 1, 3))
-        self.assertEqual(report["skipped"], {"sidecars": 1, "addons": 1, "missing_roms": 1, "hidden": 1})
+        self.assertEqual(report["skipped"], {"sidecars": 1, "addons": 1, "missing_roms": 1, "hidden": 1, "too_long_path": 0})
         self.assertEqual(report["systems"], {"gba": 1, "psx": 1, "snes": 2, "switch": 1})
         self.assertTrue(report["play_queue_collection_enabled"])
         big = {"systems": {f"s{i}": i for i in range(3000)}, "missing_rom_examples": ["x" * 120] * 10, "games": 1}

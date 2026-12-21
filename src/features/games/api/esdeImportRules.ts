@@ -156,7 +156,7 @@ export function rollUpEsdeFavorite(values: (boolean | null | undefined)[]): bool
 /** Upper bounds an entry is refused above (400): the database's integer, and text no real gamelist reaches. */
 export const ESDE_MAX_PLAYCOUNT = 100000
 export const ESDE_MAX_PLAYTIME = 2147483647
-export const ESDE_TEXT_LIMITS: Record<string, number> = { name: 500, desc: 20000, developer: 500, publisher: 500, genre: 500, players: 500 }
+export const ESDE_TEXT_LIMITS: Record<string, number> = { system: 64, path: 1024, name: 500, desc: 20000, developer: 500, publisher: 500, genre: 500, players: 500 }
 
 /**
  * Why one entry is refused, or null. A text field that is sent must be text

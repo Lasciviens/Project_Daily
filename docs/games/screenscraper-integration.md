@@ -602,7 +602,7 @@ All four are measured facts from §9, not defensive guesses:
 
 The device script adds its own filters on top (ROMs missing from disk,
 standalone Switch DLC/update packages); see
-[`docs/esde-sync.md`](../esde-sync.md#which-games-are-sent). On the
+[`docs/esde-sync.md`](../esde-sync.md#one-sync-step-by-step). On the
 measured export the real payload was **1125 games**.
 
 ### Batching
@@ -636,8 +636,9 @@ Cap a request at **150 games**, so 1125 games are 8 requests. One
   batch-level problem). **Nothing is written**; the whole batch is rejected, so a
   fixed-and-resent batch cannot double-apply. Besides the required fields, an
   entry is refused when `favorite` is not a boolean, a text field is not text or
-  is longer than its limit (`name`, `developer`, `publisher`, `genre`, `players`
-  500 characters; `desc` 20,000), `playcount` is over 100,000 or `playtime` over
+  is longer than its limit (`system` 64 characters, `path` 1,024; `name`,
+  `developer`, `publisher`, `genre`, `players` 500; `desc` 20,000 — the device
+  cuts text to these and skips a game whose system or path is longer), `playcount` is over 100,000 or `playtime` over
   2,147,483,647.
 - `401` — wrong or missing `x-esde-secret`. `503` — `HEVY_USER_ID` not set.
 - `500 { "status": "server_error", "error": "<stage>" }` — retry the same

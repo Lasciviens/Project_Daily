@@ -247,6 +247,25 @@ begin
                and (select count(*) from public.game_play_sessions) = n + 1, 'S3 and real play after it is counted once');
 end $$;
 reset role;
+-- The browser raises one figure; the next sync sends only the other (ES-DE often writes no <playtime>).
+select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
+set role authenticated;
+update public.game_platforms set esde_playtime_seconds = 9500 + 5000 where id = 'b0000000-0000-4000-8000-000000000001';
+reset role;
+set role service_role;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.game_play_sessions;
+  update public.game_platforms set esde_playcount = 6 where id = 'b0000000-0000-4000-8000-000000000001';
+  perform t_ok((select count(*) from public.game_play_sessions) = n + 1
+               and exists (select 1 from public.game_play_sessions where platform_id = 'b0000000-0000-4000-8000-000000000001' and seconds = 0 and launches = 1)
+               and not exists (select 1 from public.game_play_sessions where seconds = 5000),
+               'S3 a figure the browser raised and the sync did not send makes no fake session');
+  perform t_ok(exists (select 1 from public.esde_play_baseline where platform_id = 'b0000000-0000-4000-8000-000000000001' and playtime_seconds = 9500 and playcount = 6),
+               'S3 and that figure keeps its baseline');
+end $$;
+reset role;
 -- A variant Undo put back: the owner deletes it and the restore inserts it again, both as `authenticated`.
 select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
 set role authenticated;

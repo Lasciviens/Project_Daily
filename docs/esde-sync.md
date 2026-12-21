@@ -53,15 +53,17 @@ the sync has finished.
    nothing is sent. The folder of the last good run is remembered: if a different ES-DE folder
    turns up later, the run stops ("ES-DE folder changed — run with --use-card once to accept")
    instead of sending another library's numbers.
-3. **Read** every `gamelist.xml` (ES-DE saves them at once — its *Save gamelists* setting is
-   "always"). Skipped: launcher systems, macOS `._` files, Switch updates/DLC, games whose ROM file
-   is gone, games hidden in ES-DE. The run stops if a file changes while it is being read.
+3. **Read** every `gamelist.xml` (ES-DE saves them at once — its *Save metadata* setting
+   (`SaveGamelistsMode`) is "always"). Skipped: launcher systems, macOS `._` files, Switch
+   updates/DLC, games whose ROM file is gone, games hidden in ES-DE, and a game whose system or
+   path is longer than the server accepts (64 / 1,024 characters). Text longer than the server's
+   limits (500 characters, a description 20,000) is cut before sending. The run stops if a file changes while it is being read.
 4. **Backup** — if the game lists changed since the last copy, all of them are packed into
    `Saves/es-de-gamelists/<date>_<time>.tar.gz` on the Odin's **internal** storage (so a dead SD
    card cannot take the copies with it). The newest 30 are kept (about 2 MB each).
 5. **Send what is waiting** — a batch that was saved but never confirmed by the server (a lost
    connection, a crash) is sent first, refreshed with the card's current numbers. If the same
-   batch fails three runs in a row, every run after that reports the failure to the board too
+   batch fails three runs in a row, that run and every one after it reports the failure to the board too
    ("same batch failed N runs in a row") while still trying.
 6. **Send the changes** — games not yet on the Games page are added (text only: title, description,
    developer, publisher, genre, players, release date, rating); games already there get their play
@@ -100,12 +102,14 @@ the sync has finished.
   hold several real sessions. The difference is measured against a server-only record of what the
   sync last reported (`esde_play_baseline`), never against figures the app lets you edit — so an
   edit on the Games page or an Activity Undo cannot fake or double a session. The record was
-  started from the RP6's last figures, so the Odin's first sync records the play since then; a new
-  game starts at zero, so its first play counts. Nothing is written on a decrease, when the same
-  batch arrives twice, or when the jump is bigger than the time since the last report (plus an
-  hour). Deleting a game keeps its sessions (unlinked); Undo links them back. After an Undo puts a
-  deleted game back, its next sync records no session for that one interval and starts a new
-  record. This is what "hours per week" will be counted from.
+  started from the RP6's last figures, so the Odin's first sync records the play since then. A game
+  the sync adds starts from the figures it arrives with (play before its first sync is not a
+  session); a never-played game's first play counts. A session is capped at the time since the
+  last report plus an hour; nothing is written on a decrease, when the same batch arrives twice,
+  or for a jump over 240 hours or 100,000 launches (a restored or copied game list). A figure the
+  sync did not change keeps its record, whatever the app holds. Deleting a game keeps its sessions
+  (unlinked); Undo links them back. After an Undo puts a deleted game back, its next sync records
+  no session for that one interval and starts a new record. This is what "hours per week" will be counted from.
 - **Run log** (`esde_sync_runs`, migration 240) — one row per run that reached the server: when,
   sleep or manual, ok or failed, counts, the health report, and how many runs failed since the last
   good one (those could not report themselves). Rows older than 180 days are removed.
@@ -171,7 +175,7 @@ from the dozing device.
 |---|---|
 | `Synced · …` | Worked. |
 | `Sync failed: no network — kept for next time` | The work stays queued; the next sleep or a manual sync sends it. ("kept for next time" appears only when a batch is waiting.) |
-| `… — same batch failed N runs in a row` | The same waiting batch keeps failing; the board's run log has the reason. |
+| `… — same batch failed N runs in a row` | The same waiting batch keeps failing: `python ~/.local/share/esde-sync/board_sync.py status` and `sync.log` show why (the Games page shows the run log after the next PR). To give that batch up, delete `~/.local/state/esde-sync/pending.json`; the next run rebuilds what is still needed. |
 | `Sync failed: stopped unexpectedly (exit N)` / `Sync failed: Termux did not answer` | The program crashed or Termux did not run it; `doctor` in Termux, and `sync.log`. |
 | `Sync failed: took over 15 minutes` | Stopped by the time limit; the next run continues. |
 | `ES-DE folder changed — run with --use-card once to accept` | Another card or ES-DE folder was found. If it is the right one: `python ~/.local/share/esde-sync/board_sync.py sync --use-card`. |
