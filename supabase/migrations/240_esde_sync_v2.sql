@@ -33,10 +33,14 @@
 --      restored or copied gamelist, not a session) records nothing, so a CHECK can never abort the sync's update.
 --    · The session points at its variant only (platform_id, on delete set null): deleting or merging a game keeps
 --      the play history (131's merge moves the variants, so their sessions follow). After a delete the session keeps
---      its seconds with no variant; Undo of the delete cannot write the link back, because the browser has no write
---      on this table.
---    · No audit trigger: machine-written and append-only; the owner never edits a row, and Activity's Undo must not
---      reach them. The browser reads its own rows and nothing else (no write grant, no write policy).
+--      its seconds with no variant, and Delete's Undo (144's app_restore_rows, as the owner) writes the link back:
+--      the browser may UPDATE its own rows, and trg_game_play_sessions_guard lets it change nothing but platform_id,
+--      and only to a variant of the session's own account (the 204 guard and 210 owner-check pattern). Every other
+--      role but the service role is held to the same rule. No browser INSERT or DELETE.
+--    · The baseline is not brought back by that Undo (the browser cannot read or write it): after a variant is
+--      deleted and put back, its next sync records no session for that one interval and starts a new baseline.
+--    · No audit trigger: machine-written; the owner never edits a row's figures, and Activity's Undo must not reach
+--      them.
 -- 4. esde_sync_runs — one row per device run reported to the server (esde-sync's report_run): when, sleep or manual,
 --    ok or failed, counts, a short error, a health report (a JSON object; the function allows 16 KB, the table's
 --    check is a looser last line at 32 KB of stored size) and the script's version. The function refuses more than
@@ -52,9 +56,10 @@
 --   to HEVY_USER_ID: by raising its own variants' figures it can add sessions no longer than the clock since the last
 --   sync allows, ending no later than now; and it can add run rows (validated field by field in the function, at most
 --   100 a day, bounded again here). No table here holds a link, a URL or anything code reads back to act on.
--- · A stolen browser session reads its own sessions and runs only; it can write none of the three tables and cannot
---   read the baseline. Its edits of the play figures make no session and move no baseline, so they cannot make the
---   next sync record a fake session either. The assertion block at the end refuses the deploy if that slipped.
+-- · A stolen browser session reads its own sessions and runs only; it cannot insert or delete either, cannot read the
+--   baseline, and can change a session only by pointing it at another of its own variants (or none). Its edits of
+--   the play figures make no session and move no baseline, so they cannot make the next sync record a fake session
+--   either. The assertion block at the end refuses the deploy if that slipped.
 --
 -- Safe to re-run. Changes no existing row (the seed only adds missing baselines). No BEGIN/COMMIT: the deploy runs
 -- it as one transaction.
@@ -112,8 +117,19 @@ do $$ begin
       for select to authenticated using ((select auth.uid()) = user_id);
   end if;
 end $$;
+do $$ begin
+  if not exists (
+    select 1 from pg_policies where schemaname = 'public' and tablename = 'game_play_sessions' and policyname = 'Users relink own game play sessions'
+  ) then
+    -- Delete's Undo writes the emptied link back as the owner; the guard below limits the write to that link.
+    create policy "Users relink own game play sessions" on public.game_play_sessions
+      for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+  end if;
+end $$;
 revoke all on public.game_play_sessions from anon, authenticated;
-grant select on public.game_play_sessions to authenticated;
+-- UPDATE on the whole row, not only platform_id: app_restore_rows writes every column of a link's row (each back to
+-- the value it holds), so a column grant would make Undo skip the table. The guard keeps every other column fixed.
+grant select, update on public.game_play_sessions to authenticated;
 grant select, insert, update, delete on public.game_play_sessions to service_role;
 
 create index if not exists idx_game_play_sessions_user_ended on public.game_play_sessions (user_id, ended_at desc);
@@ -121,6 +137,49 @@ create index if not exists idx_game_play_sessions_platform on public.game_play_s
 
 comment on table public.game_play_sessions is
   'One row per increase of a variant''s ES-DE play figures over the sync''s baseline. Written only by trg_game_platforms_play_session for the service role; the owner reads.';
+
+-- Whether a session may point at this variant: it is the session's own account's (a foreign key admits any account's
+-- id). SECURITY INVOKER: the browser sees only its own variants anyway.
+create or replace function public.game_play_session_link_ok(p_user uuid, p_platform uuid)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select p_user is not null and p_platform is not null
+     and exists (select 1 from public.game_platforms p where p.id = p_platform and p.user_id = p_user)
+$$;
+revoke all on function public.game_play_session_link_ok(uuid, uuid) from public, anon;
+grant execute on function public.game_play_session_link_ok(uuid, uuid) to authenticated, service_role;
+
+-- BEFORE UPDATE: for every role but the service role (the browser's Undo, a foreign key's SET NULL, the SQL editor)
+-- only platform_id may change, and only to the session's own account's variant or to none. Both refusals are 42501,
+-- which app_restore_rows reports as "not brought back" instead of failing the whole Undo.
+create or replace function public.game_play_sessions_guard()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if current_user::text = 'service_role' then return new; end if;
+  if (to_jsonb(new) - 'platform_id') is distinct from (to_jsonb(old) - 'platform_id') then
+    raise exception 'A play session''s time, figures and account cannot be changed; only its link to a variant'
+      using errcode = '42501';
+  end if;
+  if new.platform_id is not null and new.platform_id is distinct from old.platform_id
+     and not public.game_play_session_link_ok(new.user_id, new.platform_id) then
+    raise exception 'That variant is not yours, or it is not there any more' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function public.game_play_sessions_guard() from public, anon, authenticated;
+drop trigger if exists trg_game_play_sessions_guard on public.game_play_sessions;
+create trigger trg_game_play_sessions_guard
+  before update on public.game_play_sessions
+  for each row execute function public.game_play_sessions_guard();
 
 -- ─── 4. The triggers on game_platforms ───────────────────────────────────────
 -- Both SECURITY INVOKER, so current_user is the writer: they act for the service role's writes (esde-sync) alone.
@@ -239,23 +298,28 @@ select public.owner_lock_apply('public.esde_play_baseline');
 select public.owner_lock_apply('public.game_play_sessions');
 select public.owner_lock_apply('public.esde_sync_runs');
 
--- The deploy stops here, and keeps nothing, if the browser could write any of the three tables or read the baseline,
--- a signed-out caller reached them, or a table lost row level security or the owner lock.
+-- The deploy stops here, and keeps nothing, if the browser could insert or delete in any of the three tables, update
+-- anything but a guarded session, or read the baseline; a signed-out caller reached them; or a table lost row level
+-- security or the owner lock.
 do $$
 declare
   t text;
 begin
   foreach t in array array['public.esde_play_baseline', 'public.game_play_sessions', 'public.esde_sync_runs'] loop
-    if has_table_privilege('authenticated', t, 'insert, update, delete, truncate, references, trigger')
-       or has_any_column_privilege('authenticated', t, 'insert, update, references') then
-      raise exception 'Migration 240 assertion failed: the browser can write %', t;
+    if has_table_privilege('authenticated', t, 'insert, delete, truncate, references, trigger')
+       or has_any_column_privilege('authenticated', t, 'insert, references') then
+      raise exception 'Migration 240 assertion failed: the browser can insert into or delete from %', t;
+    end if;
+    if t <> 'public.game_play_sessions' and (has_table_privilege('authenticated', t, 'update')
+       or has_any_column_privilege('authenticated', t, 'update')) then
+      raise exception 'Migration 240 assertion failed: the browser can update %', t;
     end if;
     if has_table_privilege('anon', t, 'select, insert, update, delete, truncate, references, trigger')
        or has_any_column_privilege('anon', t, 'select, insert, update, references') then
       raise exception 'Migration 240 assertion failed: a signed-out caller reaches %', t;
     end if;
-    if exists (select 1 from pg_policies p where p.schemaname || '.' || p.tablename = t
-                and p.policyname <> 'app_owner_lock' and p.cmd <> 'SELECT') then
+    if exists (select 1 from pg_policies p where p.schemaname || '.' || p.tablename = t and p.policyname <> 'app_owner_lock'
+                and p.cmd <> 'SELECT' and not (t = 'public.game_play_sessions' and p.cmd = 'UPDATE')) then
       raise exception 'Migration 240 assertion failed: % has a policy that lets someone write', t;
     end if;
     if not (select c.relrowsecurity from pg_class c where c.oid = t::regclass)
@@ -263,6 +327,10 @@ begin
       raise exception 'Migration 240 assertion failed: % has no row level security or no owner lock', t;
     end if;
   end loop;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.game_play_sessions'::regclass
+                  and tgname = 'trg_game_play_sessions_guard' and tgenabled <> 'D') then
+    raise exception 'Migration 240 assertion failed: the browser may update game_play_sessions without its guard';
+  end if;
   if has_table_privilege('authenticated', 'public.esde_play_baseline', 'select')
      or has_any_column_privilege('authenticated', 'public.esde_play_baseline', 'select')
      or exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = 'esde_play_baseline' and p.policyname <> 'app_owner_lock') then

@@ -4,7 +4,8 @@
 // role, from the baseline — never from figures the browser can write) and esde_sync_runs. On a throwaway Postgres: a
 // fresh database from scripts/db-tests/esde-sync-v2/base.sql, the real migrations 089 and 093 (the game tables and
 // their ES-DE columns), seed.sql (the library as the RP6 sync left it), the real migration 240 twice (a re-run must
-// add no column, policy, trigger, index or baseline), then scenarios.sql.
+// add no column, policy, trigger, index or baseline), then scenarios.sql. Delete's Undo is the real one: migration 144's
+// functions with 156's app_delete_rows.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-esde-sync-v2.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and
 // passes.
@@ -53,10 +54,17 @@ const fail = msg => { console.error(`verify-db-esde-sync-v2: ${msg}`); process.e
   for (const t of ['game_play_sessions', 'esde_sync_runs']) {
     if (!sql.includes(`select public.owner_lock_apply('public.${t}');`)) problems.push(`no owner lock on ${t}`)
     if (!sql.includes(`revoke all on public.${t} from anon, authenticated;`)) problems.push(`Supabase's default grants on ${t} not taken back`)
-    if (!sql.includes(`grant select on public.${t} to authenticated;`)) problems.push(`${t}: the app's read grant is missing`)
-    if (new RegExp(`grant [^;]*\\b(insert|update|delete)\\b[^;]* on public\\.${t} to [^;]*\\bauthenticated\\b`, 'i').test(sql)) problems.push(`${t}: a write grant to the browser`)
-    if (new RegExp(`create policy [^;]* on public\\.${t}\\s+for (insert|update|delete|all)`, 'i').test(sql)) problems.push(`${t}: a write policy`)
+    // Sessions: the browser may update (Delete's Undo relinks them) under the guard; never insert or delete.
+    const browser = t === 'game_play_sessions' ? 'select, update' : 'select'
+    if (!sql.includes(`grant ${browser} on public.${t} to authenticated;`)) problems.push(`${t}: the app's grant is not "${browser}"`)
+    if (new RegExp(`grant [^;]*\\b(insert|delete${t === 'game_play_sessions' ? '' : '|update'})\\b[^;]* on public\\.${t} to [^;]*\\bauthenticated\\b`, 'i').test(sql)) problems.push(`${t}: a write grant to the browser`)
+    if (new RegExp(`create policy [^;]* on public\\.${t}\\s+for (insert|delete|all${t === 'game_play_sessions' ? '' : '|update'})`, 'i').test(sql)) problems.push(`${t}: a write policy`)
   }
+  const guard = body('game_play_sessions_guard')
+  if (!/if current_user::text = 'service_role' then return new; end if;/.test(guard)
+    || !/\(to_jsonb\(new\) - 'platform_id'\) is distinct from \(to_jsonb\(old\) - 'platform_id'\)/.test(guard)
+    || !/public\.game_play_session_link_ok\(new\.user_id, new\.platform_id\)/.test(guard)) problems.push('the session guard does not hold every column but platform_id, or skips the owner check')
+  if (!/before update on public\.game_play_sessions/.test(sql)) problems.push('the session guard is not a BEFORE UPDATE trigger')
   if (problems.length) fail(`migration 240 has ${problems.join('; ')}`)
 }
 
@@ -76,9 +84,14 @@ let failed = null
 let passed = 0
 try {
   const target = withDb(url, db)
-  for (const f of [join(dir, 'base.sql'), mig('089_games.sql'), mig('093_esde_sync_key.sql'), join(dir, 'seed.sql'), mig240, mig240]) {
+  for (const f of [join(dir, 'base.sql'), mig('089_games.sql'), mig('093_esde_sync_key.sql'), mig('144_delete_with_undo.sql'), join(dir, 'seed.sql'), mig240, mig240]) {
     try { psql(target, ['-f', f]) } catch (e) { throw Object.assign(new Error(`${f} failed`), { stderr: e.stderr }) }
   }
+  // Delete with Undo as it is live: 144's functions with the newest app_delete_rows (156; its later rules name tables
+  // this database does not have, and act only for them).
+  const latest = readFileSync(mig('156_repeat_days_as_tasks.sql'), 'utf8').match(/create or replace function public\.app_delete_rows\([\s\S]*?\n\$\$;/)
+  if (!latest) throw new Error('no app_delete_rows in 156')
+  psql(target, ['-c', latest[0]])
   // Each passing check prints a NOTICE ("ok  …") on stderr; a failing one raises.
   const run = spawnSync('psql', [target, '-v', 'ON_ERROR_STOP=1', '-q', '-f', join(dir, 'scenarios.sql')], { encoding: 'utf8' })
   passed = (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length
@@ -89,5 +102,5 @@ try {
   if (!process.env.KEEP_DB) try { psql(url, ['-c', `drop database if exists ${db}`]) } catch { /* best effort */ }
 }
 if (failed) { console.error(failed); process.exit(1) }
-if (passed < 80) { console.error(`verify-db-esde-sync-v2: only ${passed} scenarios reported ok`); process.exit(1) }
+if (passed < 100) { console.error(`verify-db-esde-sync-v2: only ${passed} scenarios reported ok`); process.exit(1) }
 console.log(`verify-db-esde-sync-v2: static checks passed; migration 240 ran twice and ${passed} scenarios passed`)

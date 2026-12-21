@@ -60,11 +60,13 @@ select t_ok((select bool_and(relrowsecurity) from pg_class where oid in ('public
 select t_ok((select count(*) from pg_policies where tablename = 'esde_play_baseline') = 1
             and exists (select 1 from pg_policies where tablename = 'esde_play_baseline' and policyname = 'app_owner_lock'),
             'S1 esde_play_baseline: the owner lock and no browser policy');
-select t_ok((select count(*) from pg_policies where tablename = 'game_play_sessions') = 2
+select t_ok((select count(*) from pg_policies where tablename = 'game_play_sessions') = 3
             and exists (select 1 from pg_policies where tablename = 'game_play_sessions' and cmd = 'SELECT' and permissive = 'PERMISSIVE'
                          and qual ilike '%( SELECT auth.uid()%')
+            and exists (select 1 from pg_policies where tablename = 'game_play_sessions' and cmd = 'UPDATE' and permissive = 'PERMISSIVE'
+                         and qual ilike '%( SELECT auth.uid()%' and with_check ilike '%( SELECT auth.uid()%')
             and exists (select 1 from pg_policies where tablename = 'game_play_sessions' and policyname = 'app_owner_lock' and permissive = 'RESTRICTIVE'),
-            'S1 game_play_sessions: one select-own policy and the owner lock, and a second run added none');
+            'S1 game_play_sessions: select-own and update-own (the relink) policies and the owner lock, and a second run added none');
 select t_ok((select count(*) from pg_policies where tablename = 'esde_sync_runs') = 2
             and exists (select 1 from pg_policies where tablename = 'esde_sync_runs' and cmd = 'SELECT' and permissive = 'PERMISSIVE'
                          and qual ilike '%( SELECT auth.uid()%')
@@ -74,9 +76,10 @@ select t_ok(has_table_privilege('authenticated', 'public.game_play_sessions', 'S
             and has_table_privilege('authenticated', 'public.esde_sync_runs', 'SELECT'), 'S1 the app may read sessions and runs');
 select t_ok(not has_table_privilege('authenticated', 'public.esde_play_baseline', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'),
             'S1 the app may not even read the baseline');
-select t_ok(not has_table_privilege('authenticated', 'public.game_play_sessions', 'INSERT, UPDATE, DELETE, TRUNCATE')
+select t_ok(not has_table_privilege('authenticated', 'public.game_play_sessions', 'INSERT, DELETE, TRUNCATE')
+            and has_table_privilege('authenticated', 'public.game_play_sessions', 'UPDATE')
             and not has_table_privilege('authenticated', 'public.esde_sync_runs', 'INSERT, UPDATE, DELETE, TRUNCATE'),
-            'S1 the app may not write sessions or runs (Supabase''s default grant taken back)');
+            'S1 the app may not insert or delete sessions, may update them only under the guard, and may not write runs');
 select t_ok(not has_table_privilege('anon', 'public.game_play_sessions', 'SELECT, INSERT, UPDATE, DELETE')
             and not has_table_privilege('anon', 'public.esde_sync_runs', 'SELECT, INSERT, UPDATE, DELETE')
             and not has_table_privilege('anon', 'public.esde_play_baseline', 'SELECT, INSERT, UPDATE, DELETE'), 'S1 a signed-out caller gets nothing');
@@ -85,8 +88,12 @@ select t_ok(has_table_privilege('service_role', 'public.esde_play_baseline', 'SE
             and has_table_privilege('service_role', 'public.esde_sync_runs', 'INSERT') and has_table_privilege('service_role', 'public.esde_sync_runs', 'DELETE'),
             'S1 the service role (esde-sync and its triggers) reads and writes');
 select t_ok(not exists (select 1 from pg_trigger where tgrelid in ('public.esde_play_baseline'::regclass, 'public.game_play_sessions'::regclass,
-              'public.esde_sync_runs'::regclass) and not tgisinternal),
-            'S1 no trigger on the three new tables (no trg_audit: server bookkeeping and machine logs)');
+              'public.esde_sync_runs'::regclass) and not tgisinternal and tgname <> 'trg_game_play_sessions_guard')
+            and (select count(*) from pg_trigger where tgrelid = 'public.game_play_sessions'::regclass and tgname = 'trg_game_play_sessions_guard') = 1,
+            'S1 no audit trigger on the three new tables; the session guard once after two runs');
+select t_ok((select not p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = 'public.game_play_sessions_guard()'::regprocedure)
+            and not has_function_privilege('authenticated', 'public.game_play_sessions_guard()', 'execute'),
+            'S1 the guard is SECURITY INVOKER with an empty search_path and not callable by the browser');
 select t_ok((select count(*) from pg_trigger where tgrelid = 'public.game_platforms'::regclass
               and tgname in ('trg_game_platforms_play_session', 'trg_game_platforms_play_baseline')) = 2,
             'S1 the two triggers are on game_platforms once each after two runs');
@@ -322,12 +329,28 @@ begin
   exception when insufficient_privilege then perform t_ok(true, 'S5 authenticated cannot insert a run'); end;
   begin
     update public.game_play_sessions set seconds = 1;
-    perform t_ok(false, 'S5 authenticated cannot change a session');
-  exception when insufficient_privilege then perform t_ok(true, 'S5 authenticated cannot change a session'); end;
+    perform t_ok(false, 'S5 the guard refuses a browser change of seconds');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 the guard refuses a browser change of seconds'); end;
+  begin
+    update public.game_play_sessions set ended_at = now() - interval '1 day';
+    perform t_ok(false, 'S5 the guard refuses a browser change of ended_at');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 the guard refuses a browser change of ended_at'); end;
+  begin
+    update public.game_play_sessions set launches = launches + 1, platform_id = platform_id;
+    perform t_ok(false, 'S5 the guard refuses a change of launches beside the link');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 the guard refuses a change of launches beside the link'); end;
+  begin
+    update public.game_play_sessions set user_id = '00000000-0000-0000-0000-000000000002';
+    perform t_ok(false, 'S5 the guard refuses moving a session to another account');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 the guard refuses moving a session to another account'); end;
   begin
     update public.game_play_sessions set platform_id = 'b0000000-0000-4000-8000-000000000003';
-    perform t_ok(false, 'S5 authenticated cannot point a session at another variant');
-  exception when insufficient_privilege then perform t_ok(true, 'S5 authenticated cannot point a session at another variant'); end;
+    perform t_ok(false, 'S5 relinking a session to another account''s variant is refused');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 relinking a session to another account''s variant is refused'); end;
+  begin
+    update public.game_play_sessions set platform_id = 'b0000000-0000-4000-8000-0000000000ff' where platform_id is null;
+    perform t_ok(false, 'S5 relinking a session to a variant that does not exist is refused');
+  exception when insufficient_privilege then perform t_ok(true, 'S5 relinking a session to a variant that does not exist is refused'); end;
   begin
     update public.esde_sync_runs set status = 'failed';
     perform t_ok(false, 'S5 authenticated cannot change a run');
@@ -352,6 +375,21 @@ begin
     insert into public.esde_play_baseline (platform_id, playtime_seconds, playcount) values ('b0000000-0000-4000-8000-000000000005', 0, 0);
     perform t_ok(false, 'S5 authenticated cannot make a baseline');
   exception when insufficient_privilege then perform t_ok(true, 'S5 authenticated cannot make a baseline'); end;
+  -- The one write the guard allows: the link, to one of the account's own variants (what Undo does).
+  update public.game_play_sessions set platform_id = 'b0000000-0000-4000-8000-000000000005'
+   where platform_id is null and seconds = 1800 and user_id = '00000000-0000-0000-0000-000000000001';
+  perform t_ok(found, 'S5 the owner may point a session at one of their own variants');
+  update public.game_play_sessions set platform_id = null where platform_id = 'b0000000-0000-4000-8000-000000000005';
+  perform t_ok(found, 'S5 or at none');
+end $$;
+reset role;
+set role service_role;
+do $$
+begin
+  update public.game_play_sessions set seconds = seconds where platform_id = 'b0000000-0000-4000-8000-000000000001';
+  update public.game_play_sessions set ended_at = ended_at - interval '1 second' where platform_id = 'b0000000-0000-4000-8000-000000000001';
+  perform t_ok(found, 'S5 the service role is not held by the guard');
+  update public.game_play_sessions set ended_at = ended_at + interval '1 second' where platform_id = 'b0000000-0000-4000-8000-000000000001';
 end $$;
 reset role;
 set role anon;
@@ -391,12 +429,54 @@ select t_ok((select count(*) from public.game_play_sessions) = 0 and (select cou
 reset role;
 select set_config('test.uid', '', false);
 
--- ── 7. Deletes and merges keep the play history ───────────────────────────────
+-- ── 7. Delete's Undo (144's app_delete_rows / app_restore_rows, as the owner) relinks the sessions ──────
+select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
+set role authenticated;
+do $$
+declare
+  p6 constant uuid := 'b0000000-0000-4000-8000-000000000006';
+  snap jsonb;
+  res  jsonb;
+  n    int;
+begin
+  select count(*) into n from public.game_play_sessions where platform_id = p6;
+  perform t_ok(n = 1, 'S7 before: one session points at the variant');
+  snap := public.app_delete_rows('games', array['a0000000-0000-4000-8000-000000000006']);
+  perform t_ok(snap is not null and not exists (select 1 from public.game_platforms where id = p6), 'S7 the owner deletes the game with its variant');
+  perform t_ok((select count(*) from public.game_play_sessions where platform_id = p6) = 0
+               and exists (select 1 from public.game_play_sessions where platform_id is null and seconds = 300 and launches = 1),
+               'S7 its session is kept, with a null platform_id');
+  perform t_ok(exists (select 1 from jsonb_array_elements(snap -> 'links') l where l ->> 'table' = 'game_play_sessions' and l ->> 'col' = 'platform_id')
+               and not (snap -> 'hidden') ? 'game_play_sessions',
+               'S7 the delete holds the session as a link to put back');
+  res := public.app_restore_rows(snap, '{}'::jsonb);
+  perform t_ok(exists (select 1 from public.game_platforms where id = p6), 'S7 Undo puts the game and its variant back');
+  perform t_ok((select count(*) from public.game_play_sessions where platform_id = p6) = n and (res ->> 'relinked')::int >= 1,
+               'S7 and relinks its session');
+  perform t_ok(not ((res -> 'skipped') ? 'game_play_sessions') and not ((snap -> 'hidden') ? 'game_play_sessions'),
+               'S7 the Undo toast no longer lists game_play_sessions');
+  perform t_ok((snap -> 'hidden') ? 'esde_play_baseline',
+               'S7 the baseline is not brought back (service role only; documented in 240)');
+end $$;
+reset role;
+select t_ok(not exists (select 1 from public.esde_play_baseline where platform_id = 'b0000000-0000-4000-8000-000000000006'),
+            'S7 the variant Undo put back has no baseline');
+set role service_role;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.game_play_sessions;
+  update public.game_platforms set esde_playcount = 4, esde_playtime_seconds = 3000 where id = 'b0000000-0000-4000-8000-000000000006';
+  perform t_ok((select count(*) from public.game_play_sessions) = n, 'S7 its next sync records no session for that one interval and starts a new baseline');
+end $$;
+reset role;
+
+-- ── 8. Deletes and merges keep the play history ───────────────────────────────
 -- 131's merge moves the other copy's variants, then deletes that game: the sessions follow their variant.
 update public.game_platforms set game_id = 'a0000000-0000-4000-8000-000000000001' where id = 'b0000000-0000-4000-8000-000000000002';
 delete from public.games where id = 'a0000000-0000-4000-8000-000000000002';
 select t_ok(exists (select 1 from public.game_play_sessions where platform_id = 'b0000000-0000-4000-8000-000000000002' and seconds = 1800),
-            'S7 a merge keeps the merged copy''s sessions on its variant');
+            'S8 a merge keeps the merged copy''s sessions on its variant');
 select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
 set role authenticated;
 delete from public.games where id = 'a0000000-0000-4000-8000-000000000001';
@@ -404,13 +484,13 @@ reset role;
 select t_ok(not exists (select 1 from public.game_platforms where game_id = 'a0000000-0000-4000-8000-000000000001')
             and not exists (select 1 from public.game_play_sessions where platform_id in ('b0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002'))
             and (select count(*) from public.game_play_sessions where platform_id is null and user_id = '00000000-0000-0000-0000-000000000001') >= 8,
-            'S7 the owner deleting a game keeps its sessions, with no variant (set null, whatever the browser''s grants)');
+            'S8 the owner deleting a game keeps its sessions, with no variant (set null, whatever the browser''s grants)');
 select t_ok(not exists (select 1 from public.esde_play_baseline where platform_id in ('b0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002')),
-            'S7 and deletes its variants'' baselines');
+            'S8 and deletes its variants'' baselines');
 select t_ok((select count(*) from public.game_play_sessions where user_id = '00000000-0000-0000-0000-000000000002') = 1,
-            'S7 another account''s sessions stay');
+            'S8 another account''s sessions stay');
 delete from auth.users where id = '00000000-0000-0000-0000-000000000003';
 select t_ok(not exists (select 1 from public.game_play_sessions where user_id = '00000000-0000-0000-0000-000000000003')
             and not exists (select 1 from public.esde_sync_runs where user_id = '00000000-0000-0000-0000-000000000003')
             and not exists (select 1 from public.esde_play_baseline where user_id = '00000000-0000-0000-0000-000000000003'),
-            'S7 deleting an account deletes its sessions, runs and baselines, and nothing aborts it');
+            'S8 deleting an account deletes its sessions, runs and baselines, and nothing aborts it');
