@@ -6,7 +6,7 @@ import { useAiJobSettings, useAiSettings } from '../../ai/claude/hooks/useClaude
 import { useDayStory, useDayStoryCosts } from '../hooks/useDayStory'
 import { useWriteDayStory } from '../hooks/useWriteDayStory'
 import {
-  DAY_STORY_JOB, dayStoryButton, dayStoryNote, dayStorySubtitle, dayStoryView, earlierLabel, shiftDay, storyParagraphs, storyWritable,
+  DAY_STORY_JOB, dayStoryButton, dayStoryNote, dayStorySubtitle, dayStoryView, earlierLabel, shiftDay, storyAnyway, storyCallIds, storyCostUsd, storyParagraphs, storyWritable,
   type DayStory,
 } from '../dayStoryRules'
 
@@ -54,14 +54,14 @@ function StoryReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying:
  */
 export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day: string; today: string; story: DayStory | null; mode?: 'card' | 'row'; extra?: ReactNode }) {
   const view = dayStoryView(day, today, story)
-  const cost = useDayStoryCosts(mode === 'card' && view === 'ready' && story?.call_id ? [story.call_id] : [])
+  // A retried story cost both tries: the line says the sum (review, 14.12.2026).
+  const cost = useDayStoryCosts(mode === 'card' && view === 'ready' ? storyCallIds(story) : [])
   const settings = useAiSettings()
   const jobs = useAiJobSettings()
   const write = useWriteDayStory()
   const [earlierOpen, setEarlierOpen] = useState(false)
 
-  const row = story?.call_id ? cost.data?.[story.call_id] : undefined
-  const costUsd = row && row.outcome === 'ok' ? row.cost_usd : null
+  const costUsd = storyCostUsd(story, cost.data)
   const paragraphs = storyParagraphs(story?.content)
   const earlier = storyParagraphs(story?.previous_content)
   const note = dayStoryNote(view, story) ?? (mode === 'row' && view === 'queued' ? 'Waiting for Anthropic to answer. It is checked every 15 minutes.' : null)
@@ -70,7 +70,7 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
   const off = settings.data?.ai_enabled === false || (jobs.data ?? []).some(j => j.job === DAY_STORY_JOB && j.enabled === false)
   const action = button && (
     <Button size="sm" icon={view === 'ready' || view === 'failed' ? <RefreshCw /> : undefined} loading={write.isPending} disabled={off}
-      tip={off ? `${button.label} — AI is switched off in Developer → AI → Settings` : button.tip} onClick={() => write.mutate({ day, anyway: view === 'skipped' })}>
+      tip={off ? `${button.label} — AI is switched off in Developer → AI → Settings` : button.tip} onClick={() => write.mutate({ day, anyway: storyAnyway(view, story) })}>
       {button.label}
     </Button>
   )

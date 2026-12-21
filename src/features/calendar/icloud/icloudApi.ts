@@ -5,6 +5,7 @@ import { supabase } from '../../../integrations/supabase/client'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
 import type { DrainItemRef } from '../areas/appleSendRules'
 import type { AreaKey } from '../areas/calendarAreas'
+import { FreshSignInClock, isFreshSignInRefusal } from './freshSignIn'
 
 export interface ICloudStatus {
   connected:    boolean
@@ -115,7 +116,10 @@ export async function call<T>(action: string, extra: Record<string, unknown> = {
   const { data, error } = await supabase.functions.invoke('icloud-calendar', { body: { action, ...extra } })
   if (error) {
     const body = await parseFunctionErrorBody(error)
-    throw new Error(typeof body?.error === 'string' ? body.error : 'iCloud could not be reached')
+    const message = typeof body?.error === 'string' ? body.error : 'iCloud could not be reached'
+    // Refused for an old sign-in: this token never reads fresh again here, so the card asks for the password.
+    if (isFreshSignInRefusal(message)) clock.refusedWith((await supabase.auth.getSession()).data.session?.access_token ?? null)
+    throw new Error(message)
   }
   return data as T
 }
@@ -125,24 +129,18 @@ export const connectICloud = (appleId: string, appPassword: string) => call<IClo
 /** A new app-specific password for the Apple ID already connected (the server keeps the Apple ID). */
 export const renewICloudPassword = (appPassword: string) => call<ICloudStatus>('connect', { renew: true, appPassword })
 
-/** Connecting needs a password sign-in this recent (the server checks the same: icloud-calendar FRESH_SIGN_IN_MS). */
-export const FRESH_SIGN_IN_MS = 10 * 60_000
+export { FRESH_SIGN_IN_MS, isFreshSignInRefusal } from './freshSignIn'
 
-/** Whether this session signed in with the password recently enough to connect: read from the token's `amr` claim, as
- *  the server does — so the owner signs in again BEFORE making an Apple password (Apple shows it only once). */
+/** This page's memory of the session's tokens (freshSignIn.ts): when each was received, a confirm's to trust once, and
+ *  one the server refused. */
+const clock = new FreshSignInClock()
+
+/** Whether this session signed in with the password recently enough to connect: read from the token's `amr` claim on
+ *  the token's own clock (its `iat`), never the phone's — so a phone whose clock is off never loops on the password
+ *  (review, 14.12.2026), and the owner signs in again BEFORE making an Apple password (Apple shows it only once). */
 export async function signedInFreshly(): Promise<boolean> {
   const { data } = await supabase.auth.getSession()
-  const part = data.session?.access_token.split('.')[1]
-  if (!part) return false
-  try {
-    const claims = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')))
-    const at = (Array.isArray(claims.amr) ? claims.amr : [])
-      .filter((m: { method?: unknown }) => m?.method === 'password')
-      .map((m: { timestamp?: unknown }) => Number(m?.timestamp) * 1000).filter(Number.isFinite)
-    return at.length > 0 && Date.now() - Math.max(...at) < FRESH_SIGN_IN_MS
-  } catch {
-    return false
-  }
+  return clock.fresh(data.session?.access_token, Date.now())
 }
 
 /** The fresh sign-in, asked where it is needed (owner, 12.12.2026: "it asks me to sign out and in all the time"):
@@ -153,9 +151,11 @@ export async function confirmPassword(password: string): Promise<void> {
   const { data } = await supabase.auth.getSession()
   const email = data.session?.user.email
   if (!email) throw new Error('Not signed in — sign in again')
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data: signedIn, error } = await supabase.auth.signInWithPassword({ email, password })
   // Supabase's own words (its rate limit included); only its wrong-password code reads plainly.
   if (error) throw new Error(error.code === 'invalid_credentials' ? 'Wrong password' : error.message)
+  // The new token counts from now and is trusted once, for the tap that asked (its iat is the sign-in itself).
+  if (signedIn.session?.access_token) clock.received(signedIn.session.access_token, Date.now())
 }
 export const disconnectICloud = () => call<ICloudStatus>('disconnect')
 export const runICloudCheck = () => call<ICloudCheck>('check')

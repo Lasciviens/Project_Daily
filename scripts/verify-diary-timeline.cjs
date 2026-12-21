@@ -189,6 +189,29 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
     "the doses are one Supplements row (taken, skipped, missed — never one still to come); a taken dose's line leaves the food rows, an extra scoop stays")
   eq(buildDiary({ ...base, meals: [dose], doses: null }).map(x => x.kind), ['food'], "doses not loaded: the dose's line stays a food row (never lost)")
   eq(buildDiary({ ...base, doses: [doses[3]] }), [], 'only doses still to come: no row')
+  // One word for a dose not marked (review, 14.12.2026): "missed" on a day that passed, "not taken yet" today.
+  eq(buildDiary({ ...base, today: DAY, doses: [{ ...doses[0], status: 'due' }, doses[0]] }).map(x => x.title), ['Creatine · 1\u00a0taken · 1\u00a0not\u00a0taken\u00a0yet'],
+    'today a dose not marked yet reads "not taken yet" (a past day\'s reads "missed")')
+  // The whole-day rows (doses, health, money) sit together at the end — never between timed rows.
+  const order = buildDiary({ ...base, doses: [doses[0]], meals: [{ ...meal('l', 'lunch', 'Soup', 400), eaten_time: '23:30:00' }],
+    health: { steps: 9000, activeKcal: null, restingHr: null, hrv: null } }).map(x => x.kind)
+  eq(order, ['food', 'supplement', 'health'], 'whole-day rows after the last timed row (a 23:30 meal comes first)')
+}
+
+// S11 Strava activities — the Month picked day's rule (shownActivities), each once beside the Watch, 🏃 for cardio.
+{
+  const act = (id, at, extra = {}) => ({ id, title: 'Morning Run', start_date: at, minutes: 31, ...extra })
+  const r = buildDiary({ ...base, activities: [act('a1', '2026-10-28T06:10:00+01:00')] })
+  eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}`), ['06:10|workout|Morning Run|31 min'], 'a Strava activity is a row at its start, with its minutes')
+  eq(diaryMark(r[0]).emoji, '🏃', '…marked 🏃 (cardio), as the Month marks it')
+  eq(r[0].open, { kind: 'page', to: '/training?tab=log&view=strava' }, '…and it opens Training\'s Strava log')
+  eq(buildDiary({ ...base, activities: [act('a3', '2026-10-28T17:00:00+01:00', { title: 'Evening Strength' })] }).map(x => diaryMark(x).emoji), ['🏋️'], 'a strength activity is marked 🏋️ (the same check as the Watch)')
+  const watch = { id: 'w1', name: 'Outdoor Run', start_time: '2026-10-28T05:12:00Z', end_time: null, duration_seconds: 1860, kcal: 300, hevy_workout_id: null, source_app: 'com.apple.health.watch' }
+  eq(buildDiary({ ...base, activities: [act('a1', '2026-10-28T06:10:00+01:00')], healthWorkouts: [watch] }).map(x => x.title), ['Outdoor Run'],
+    'one the Watch recorded too (starting within 5 minutes) is the Watch\'s row — each thing once')
+  eq(buildDiary({ ...base, activities: [act('a2', '2026-10-27T18:00:00+01:00')] }), [], 'another day\'s activity is not this day\'s')
+  const strength = { ...watch, id: 'w2', name: 'Functional Strength Training', source_app: 'com.apple.health.watch', start_time: '2026-10-28T15:00:00Z' }
+  eq(buildDiary({ ...base, healthWorkouts: [strength] }).map(x => diaryMark(x).emoji), ['🏋️'], 'a Watch strength workout is marked 🏋️ (strength)')
 }
 
 // S8 work — a Work repeat's day, its log, its task once; a missed day says so, a skipped day is none.
@@ -206,6 +229,15 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [skipped], tasksClosed: [skipped] }), [], 'a skipped work day is no row, and its task no Skipped row')
   eq(buildDiary({ ...base, repeats: [{ ...plan, days_of_week: [4] }] }), [], 'a day the repeat doesn\'t occur on has none (recurrence.occursOn)')
   eq(buildDiary({ ...base, repeats: [{ ...plan, category: 'daily' }] }), [], 'only a Work repeat is a work day')
+  // The job's day with a slot of its own (142's split: On leave today, a This day time change) is one Work row, never
+  // also a planned row (review, 14.12.2026).
+  const slot = { id: 'b1', title: 'Acme', start_time: '09:00:00', task_id: 'wt', task_status: 'done', schedule_block_id: 'wk', date: DAY }
+  eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [done], tasksDone: [done], planned: [slot] }).map(x => `${x.kind}|${x.title}`),
+    ['work|Work · Office'], "a job day with its own slot shows once, as the Work row")
+  const leaveToday = day({ status: 'cancelled', closed_reason: null, details: { where: 'leave', why: 'Sick' } })
+  eq(buildDiary({ ...base, today: DAY, repeats: [{ ...plan, except_dates: [DAY] }], repeatDays: [leaveToday], tasksClosed: [leaveToday],
+    planned: [{ ...slot, task_status: 'cancelled', task_closed_reason: null }] }).map(x => `${x.kind}|${x.title}|${x.detail}`),
+    ['work|Work · On leave|Sick'], '…On leave today (the day split off, its slot cancelled): one row, "Work · On leave"')
   // The job only (225; owner, 12.12.2026: "So just this one spesfic task should be like this not other work tasks").
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [{ ...plan, is_job: false }] }), [], 'a Work repeat that is not the job is no work row')
   const other = day({ id: 'ot', title: 'Stand-up', schedule_block_id: 'su', status: 'done', completed_at: '2026-10-28T08:15:00Z' })
@@ -259,7 +291,8 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   eq(r.map(x => `${x.kind}|${x.title}|${x.detail}`), ['money|Desk lamp|3\u00a0000\u00a0NOK', 'money|Desk lamp · Wall mount|390\u00a0NOK', 'money|Cable · Refund|−100\u00a0NOK'],
     "money: Shop's purchases, costs and refunds of the day in the Month's words; never a sale, never another day")
   eq([r[0].open, diaryMark(r[2]).label], [{ kind: 'shop-item', id: 'i1' }, 'Refund'], 'a purchase opens its Shop thing; a refund says so')
-  eq(diarySummary({ ...base, money }).join(' · '), 'Spent 3\u00a0290\u00a0NOK', "the header's spending is Shop's day sum (moneyByDay): bought + costs − refunds")
+  eq(diarySummary({ ...base, money }).join(' · '), '💸 3\u00a0290\u00a0NOK', "the subtitle's spending is Shop's day sum (moneyByDay): bought + costs − refunds")
+  eq(diarySummary({ ...base, money: [money[0], money[4]] }), [], '…left out when it is the day\'s only money row (said once, by the row)')
 }
 
 // The header line: the day in its features' own numbers, each only when it exists; today's steps and kcal "so far".
@@ -273,7 +306,7 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
     workouts: [{ id: 'h1', title: 'Lower B', start_time: '2026-10-28T16:30:00Z', minutes: 52 }],
     healthWorkouts: [{ id: 'a1', name: 'Outdoor Walk', start_time: '2026-10-28T08:00:00Z', end_time: null, duration_seconds: 1800, kcal: null, hevy_workout_id: null, source_app: 'com.apple.health.watch' }],
   }
-  eq(diarySummary(input).join(' · '), '2.10 L water',
+  eq(diarySummary(input).join(' · '), '💧 2.10 L',
     'one place per number: only what no row or header says — water (the kcal is the header\'s; sleep, steps, work and workouts are rows)')
   eq(diarySummary({ ...input, waterMl: 0 }), [], 'no water and no money: no line')
   eq(diarySummary(base), [], 'an empty day has no header')

@@ -3,7 +3,7 @@
 // shape, a row that fails is dropped, and nothing here ever holds an address. Checked by
 // scripts/verify-icloud-import-card.cjs against this module.
 
-import { isNoticeUuid } from '../../notifications/notificationKinds'
+import { isNoticeUuid } from '../../notifications/noticeUuid'
 import { isIsoDay, MAX_REPEAT_COUNT, MAX_REPEAT_INTERVAL, nextOccurrences } from '../../daily/recurrence'
 import type { TimeBlockCategory } from '../../daily/types'
 import { AREA_KEYS, type AreaKey } from '../areas/calendarAreas'

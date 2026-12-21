@@ -101,6 +101,8 @@ export function useSaveItem(own?: {
   const qc = useQueryClient()
   return useMutationWithFeedback<SavedItem, ItemInput>({
     action: 'save_item',
+    // A day's details may hold the On leave reason — the owner's words — so a failed save logs its action only.
+    logPayload: false,
     mutationFn: async input => {
       const answer = (await saveItemVia(qc, input, saveItem))!
       const saved: SavedItem = {

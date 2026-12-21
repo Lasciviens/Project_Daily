@@ -13,14 +13,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import appleMark from '../../../assets/marks/apple.svg'
-import googleMark from '../../../assets/marks/google.svg'
 import { cx } from '../../ui'
 import { useMotion } from '../../hooks/useMotion'
 import { CardContext, MarkRowContext, type CardMark, type RegisterMark } from './cardMarks'
 import { cardMarkPlaces, cardMarksText, FIELD_GOES_TEXT, type FieldGoes } from './itemScreenRules'
+import { MarkIcon } from './MarkIcon'
 
-const appMark = `${import.meta.env.BASE_URL}logo.svg`
+export { MarkIcon }
+
 
 interface Bubble { text: string; left: number; top: number }
 const BubbleContext = createContext<{ show: (el: HTMLElement, text: string) => void; on: boolean }>({ show: () => undefined, on: false })
@@ -117,14 +117,3 @@ export function FieldMark({ goes, refused, always = false, className, row: named
   )
 }
 
-/** The picture alone (a list of where things go, the Calendar row's choices). Apple's logo is drawn in the text colour
- *  (`bg-fg`); `tint` gives it another (`bg-current`: the colour of the text around it, as an iPhone event's quiet mark). */
-export function MarkIcon({ goes, tint = 'bg-fg' }: { goes: FieldGoes; tint?: string }) {
-  if (goes === 'apple') {
-    // Quoted: a build inlines the small SVG as a data URI with ' in it, which an unquoted url() can't hold (the mask
-    // was dropped and the mark drew as a square).
-    const mask = `url("${appleMark}")`
-    return <span aria-hidden className={cx('h-full w-full', tint)} style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
-  }
-  return <img src={goes === 'app' ? appMark : googleMark} alt="" aria-hidden className="h-full w-full" draggable={false} />
-}

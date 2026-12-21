@@ -175,7 +175,8 @@ eq(/signedInAt\(authHeader\.replace\('Bearer ', ''\)\)\s*\n\s*if \(signedIn === 
       signedInAt(tok({ amr: [{ method: 'password', timestamp: now - 86400 }, { method: 'totp', timestamp: now }] })) === (now - 86400) * 1000,
       signedInAt(tok({ amr: [{ method: 'totp', timestamp: now }] })), signedInAt(tok({ sub: 'x' })), signedInAt('nonsense')],
     [true, true, null, null, null], "connect's sign-in time: the password sign-in only — never a second factor's time, nothing for a token without one")
-  const api = fs.readFileSync(path.join(__dirname, '../src/features/calendar/icloud/icloudApi.ts'), 'utf8')
+  // The card's rule lives in freshSignIn.ts since 14.12.2026 (measured on the token's own clock, not the phone's).
+  const api = fs.readFileSync(path.join(__dirname, '../src/features/calendar/icloud/freshSignIn.ts'), 'utf8')
   eq(/m\?\.method === 'password'/.test(api) && /export const FRESH_SIGN_IN_MS = 10 \* 60_000/.test(api), true,
     'the card asks for a fresh sign-in by the same rule as the server, before the owner makes an Apple password')
 }

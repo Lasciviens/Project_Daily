@@ -7,7 +7,7 @@
 
 import { amountWords } from '../shop/components/shopFormat'
 import { minus, ZERO, type Amount } from '../shop/ownModel'
-import { EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, stripLeadEmoji, watchOrder, type MonthWatch } from './monthLines'
+import { CARDIO_EMOJI, EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, stripLeadEmoji, watchOrder, type MonthWatch } from './monthLines'
 
 import type { HappenedOpen } from '../diary/happenedOpen'
 
@@ -80,7 +80,7 @@ export function happenedRows(input: HappenedInput): HappenedRow[] {
   }
   for (const a of input.activities ?? []) {
     const t = clock(a.start_date)
-    rows.push({ row: { key: `activity:${a.id}`, when: t?.hhmm ?? '', emoji: MONTH_KIND.training.emoji, what: 'Trained on Strava', title: stripLeadEmoji(a.title),
+    rows.push({ row: { key: `activity:${a.id}`, when: t?.hhmm ?? '', emoji: CARDIO_EMOJI, what: 'Trained on Strava', title: stripLeadEmoji(a.title),
       detail: a.minutes ? `${a.minutes} min` : null, open: null }, sort: t?.minutes ?? LAST })
   }
   watchOrder(input.watches ?? []).forEach((w, i) => {
@@ -98,4 +98,11 @@ export function happenedRows(input: HappenedInput): HappenedRow[] {
       detail: moneyAmountWords(e), open: { kind: 'shop-item', id: e.id } }, sort: LAST + 1 })
   }
   return rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.sort - b.sort || a.i - b.i).map(r => r.row)
+}
+
+/** The day's Strava activities to list: a plan a Strava activity covered stands for that activity (the plan names it),
+ *  so it is left out — each thing once. Any activity that day covers every plan of it (sessionState: activityOnDay),
+ *  so which one can't be told: at most one a day. The Month's line and picked day and the Diary use this one rule. */
+export function shownActivities<A>(data: { openPlans: readonly { session: { doneBy: string | null } }[]; activities: readonly A[] }): A[] {
+  return data.activities.slice(data.openPlans.some(o => o.session.doneBy === 'activity') ? 1 : 0)
 }

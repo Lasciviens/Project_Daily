@@ -1,7 +1,7 @@
 // The Day plan's and the month's iPhone filter (docs/features/icloud-import.md §8). A file of its own: the dropdown
 // (FieldSelect, Headless UI's Listbox) stays out of every list that only draws the mark.
 import { ChevronDown } from 'lucide-react'
-import { MarkIcon } from '../../../shared/components/plan-modal/FieldMark'
+import { MarkIcon } from '../../../shared/components/plan-modal/MarkIcon'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { cx, Truncate } from '../../../shared/ui'
 import { CalendarDot } from './ImportMark'

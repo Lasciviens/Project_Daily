@@ -30,7 +30,8 @@ async function optionalRow(read: () => PromiseLike<QueryAnswer>): Promise<DataRo
 /** Whether the phone has posted a health row since the day ended: the story waits for it until 09:00 (storyWindow). */
 export async function daySynced(db: Db, userId: string, day: string): Promise<boolean> {
   try {
-    const { data, error } = await db.from('health_metrics').select('recorded_at').eq('user_id', userId)
+    // The phone's own day metrics only (review, 14.12.2026): the index serves it, never a scan of every health row.
+    const { data, error } = await db.from('health_metrics').select('recorded_at').eq('user_id', userId).in('metric_name', ['step_count', 'active_energy'])
       .gte('recorded_at', osloMidnight(shiftDay(day, 1)).toISOString()).limit(1)
     return !error && Array.isArray(data) && data.length > 0
   } catch {
@@ -47,7 +48,7 @@ async function readBodyweight(db: Db, userId: string, day: string): Promise<DayR
     .eq('user_id', userId).gte('measured_at', osloMidnight(from).toISOString()).lt('measured_at', osloMidnight(shiftDay(day, 1)).toISOString()).order('measured_at').limit(PAGE))
   const apple = await allRows((a, b) => db.from('health_metrics').select('metric_name, date, recorded_at, source, value')
     .eq('user_id', userId).in('metric_name', ['weight_body_mass', 'body_fat_percentage', 'lean_body_mass']).gte('date', from).lte('date', day)
-    .order('recorded_at', { ascending: true }).range(a, b))
+    .order('recorded_at', { ascending: true }).order('id', { ascending: true }).range(a, b))
   // The Diary's own readers' shapes (health/api/bodyweightApi.ts): a day, an instant, and the values.
   const hevyReadings: BodyweightReading[] = hevy.map(r => ({ date: String(r.date), at: typeof r.updated_at === 'string' ? r.updated_at : `${String(r.date)}T12:00:00Z`, kg: kg(r.weight_kg), fatPct: kg(r.fat_percent), leanKg: kg(r.lean_mass_kg) }))
   const reportReadings: BodyweightReading[] = report.flatMap(r => {
@@ -143,6 +144,12 @@ async function readFreeTime(db: Db, userId: string, day: string): Promise<{ watc
   return { watches, reading, books, game }
 }
 
+/** The day's slots that have a task (time_blocks dated the day, with the task's status): a done one is told at its time. */
+async function readBlocks(db: Db, userId: string, day: string): Promise<DataRow[]> {
+  return optionalRows(() => db.from('time_blocks').select('id, date, start_time, title, task_id, schedule_block_id, task:tasks(status, source_type, user_id)')
+    .eq('user_id', userId).eq('date', day).not('task_id', 'is', null).order('start_time').limit(PAGE))
+}
+
 /**
  * The day's facts: every section read and worked out on its own. A section that cannot be read is named in `unreadable`
  * (its facts are left out and the text says so); the others carry on.
@@ -152,14 +159,14 @@ export async function readDayFacts(db: Db, userId: string, day: string, synced: 
   const section = async <T>(names: string[], fallback: T, run: () => Promise<T>): Promise<T> => {
     try { return await run() } catch { unreadable.push(...names); return fallback }
   }
-  const [sleep, confirmed, metrics, bodyweight, training, watch, food, doses, job, tasks, free, checks, words] = await Promise.all([
+  const [sleep, confirmed, metrics, bodyweight, training, watch, food, doses, job, tasks, free, checks, words, slots] = await Promise.all([
     section(['sleep'], [] as DataRow[], async () => (await allRows((a, b) => db.from('health_metrics').select('value, date, source, recorded_at')
       .eq('user_id', userId).eq('metric_name', 'sleep_analysis').gte('date', shiftDay(day, -16)).lte('date', shiftDay(day, 1))
-      .order('recorded_at', { ascending: true }).range(a, b))).rows),
+      .order('recorded_at', { ascending: true }).order('id', { ascending: true }).range(a, b))).rows),
     section([], false, async () => !!(await optionalRow(() => db.from('sleep_night_confirmations').select('night_date').eq('user_id', userId).eq('night_date', day).maybeSingle()))),
     section(['body'], [] as DataRow[], async () => (await allRows((a, b) => db.from('health_metrics').select('metric_name, date, unit, value, recorded_at, source')
       .eq('user_id', userId).in('metric_name', ['step_count', 'active_energy', 'resting_heart_rate', 'heart_rate_variability'])
-      .gte('date', shiftDay(day, -7)).lte('date', day).order('recorded_at', { ascending: true }).range(a, b))).rows),
+      .gte('date', shiftDay(day, -7)).lte('date', day).order('recorded_at', { ascending: true }).order('id', { ascending: true }).range(a, b))).rows),
     section(['body'], { scale: [], report: [], hevy: [] } as DayRows['bodyweight'], () => readBodyweight(db, userId, day)),
     section(['workouts'], { workouts: [], exercises: [], sets: [], templates: [], secondaries: [] } as DayRows['training'], () => readTraining(db, userId, dayRange(day))),
     section(['workouts'], [] as DataRow[], () => readWatchWorkouts(db, userId, day)),
@@ -173,10 +180,11 @@ export async function readDayFacts(db: Db, userId: string, day: string, synced: 
       const row = await optionalRow(() => db.from('diary_entries').select('body').eq('user_id', userId).eq('day', day).maybeSingle())
       return row && typeof row.body === 'string' ? row.body : null
     }),
+    section(['tasks'], [] as DataRow[], () => readBlocks(db, userId, day)),
   ])
   const rows: DayRows = {
     user_id: userId, day, synced, sleep, confirmed, metrics, bodyweight, training, watch, food: food.food, water: food.water, targets: food.targets, doses, job,
-    tasks, watches: free.watches, reading: free.reading, books: free.books, game: free.game, checks, words,
+    tasks, watches: free.watches, reading: free.reading, books: free.books, game: free.game, checks, words, blocks: slots,
   }
   return dayFacts(rows, [...new Set(unreadable)])
 }

@@ -5,7 +5,7 @@ import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEntityModal } from '../../shared/modals'
 import { scheduleBlocksQuery, useScheduleBlocks } from '../daily/hooks/useSchedule'
-import { asksJobDay, jobPlanId } from './jobDay'
+import { asksJobDay, jobPlanId } from './jobDayRule'
 
 /** The repeat marked My job, or null (none marked, or the repeats not read yet). */
 export function useJobPlanId(): string | null {

@@ -1,12 +1,13 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { History, NotebookPen } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard, Skeleton } from '../../../shared/ui'
+import { Button, Card, CardHeader, KeepRoom, PageBoard, Skeleton } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { DIARY_BOARD, type DiarySection } from '../../daily/dailyBoards'
 import { useDiaryEntry, useSaveDiaryEntry } from '../hooks/useDiary'
 import { readDiaryDraft, writeDiaryDraft } from '../diaryDrafts'
 import { diaryMark } from '../diaryTimeline'
 import { useDiaryDay } from '../hooks/useDiaryDay'
+import { useGrow } from '../../../shared/hooks/useGrow'
 import { HappenedList } from './HappenedList'
 import { DiaryChecksCard } from './DiaryChecksCard'
 import { DayStoryCard } from './DayStoryCard'
@@ -41,6 +42,7 @@ function DiaryEntryCard({ day }: { day: string }) {
   const [typed, setTyped] = useState<Record<string, string>>({})
   const draft = typed[day] ?? readDiaryDraft(day)
   const text = draft ?? saved
+  const grow = useGrow(text)
   const dirty = draft != null && draft !== saved
   // A failed save waits for the next change or Retry instead of trying again by itself.
   const [failed, setFailed] = useState<{ day: string; text: string } | null>(null)
@@ -80,9 +82,12 @@ function DiaryEntryCard({ day }: { day: string }) {
         action={entry.isError ? <Button size="sm" onClick={() => entry.refetch()}>Retry</Button>
           : stuck && draft != null ? <Button size="sm" onClick={() => saveNow(draft)}>Retry</Button>
           : undefined} />
+      {/* Three lines that grow as you type (a phone's Diary was long); a laptop keeps its 9rem box. */}
       <textarea
+        ref={grow}
+        rows={3}
         aria-label="Your day"
-        className="input min-h-[9rem] w-full resize-y"
+        className="input w-full resize-none overflow-hidden lg:min-h-[9rem]"
         value={text}
         // Never over words that didn't load: a save would replace them.
         disabled={!entry.isSuccess}
@@ -105,18 +110,21 @@ function DiaryTimelineCard({ day }: { day: string }) {
   const failed = sources.filter(x => x.failed).map(x => x.name)
 
   return (
+    // On a phone Your day and the story sit under the list (review, 14.12.2026): while the day's reads come it keeps
+    // the room the list took last time (any day's on a first visit to this day; else about a day's worth, 30rem), so
+    // they don't move when it lands.
+    <KeepRoom ids={[`diary-timeline:${day}`, 'diary-timeline']} loading={loading} first={30} remember={!failed.length}>
     <Card>
-      <CardHeader icon={<History />} title="What happened" subtitle={loading ? undefined : `${rows.length} ${rows.length === 1 ? 'thing' : 'things'}`} />
+      {/* The subtitle is the day's numbers no row says (💧 water, 💸 the day's spending), each part kept whole; a day with
+          none says how many things it holds. */}
+      <CardHeader icon={<History />} title="What happened"
+        subtitle={loading ? undefined : summary.length
+          ? <span className="tabular-nums">{summary.map((part, i) => <Fragment key={part}>{i > 0 && ' · '}<span className="whitespace-nowrap">{part}</span></Fragment>)}</span>
+          : `${rows.length} ${rows.length === 1 ? 'thing' : 'things'}`} />
       {loading ? (
         <div className="flex flex-col gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-6 w-full" />)}</div>
       ) : (
         <>
-          {/* The app's own numbers, never cut: a few short parts that wrap between them, never inside one. */}
-          {summary.length > 0 && (
-            <p className="mb-1 text-meta tabular-nums text-fg-2">
-              {summary.map((part, i) => <Fragment key={part}>{i > 0 && ' · '}<span className="whitespace-nowrap">{part}</span></Fragment>)}
-            </p>
-          )}
           {rows.length === 0 ? (
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
@@ -129,5 +137,6 @@ function DiaryTimelineCard({ day }: { day: string }) {
         </>
       )}
     </Card>
+    </KeepRoom>
   )
 }

@@ -324,8 +324,9 @@ export function noticeMorningLine(items: readonly NoticeFacts[], today: string):
 // </notification-text>
 
 /** A uuid a notice's address may carry (outside the block above, which push-send copies verbatim): the pages that read
- *  one back check it with the same pattern (Settings' `series=`, 221). */
-export const isNoticeUuid = (x: unknown): x is string => typeof x === 'string' && NOTICE_UUID.test(x)
+ *  one back check it with the same pattern (Settings' `series=`, 221) — noticeUuid.ts, small, so a page that only
+ *  checks an id never loads this file. */
+export { isNoticeUuid } from './noticeUuid'
 
 export type NoticeChannel = 'in_app' | NoticePush
 

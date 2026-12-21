@@ -126,4 +126,13 @@ eq(G.pickBySeed(['a', 'b', 'c'], '2026-10-26:0:film'), G.pickBySeed(['a', 'b', '
   eq(/workouts\.isPlaceholderData/.test(band) && /strava\.isPlaceholderData/.test(band), true, 'another week\'s placeholder read is never counted (the boxes wait)')
 }
 
+// The header's day line on one row: whole parts only — a part that doesn't fit drops with its dot, never cut inside
+// ("7,073 st…"; review, 14.12.2026); the full line is its tooltip.
+{
+  const line = fs.readFileSync(path.join(__dirname, '../src/features/daily/components/summary/DayLine.tsx'), 'utf8')
+  eq(/className="flex h-\[1lh\] flex-wrap overflow-hidden tabular-nums"/.test(line) && /title=\{full\}/.test(line)
+    && /<span key=\{i\} className="whitespace-nowrap">/.test(line) && /<Truncate key=\{i\} className="max-w-full">\{part\}<\/Truncate>/.test(line), true,
+    'the day line keeps whole parts on its one row (the rest wraps out of sight; the first cut with an ellipsis if it alone is too long), its full text in the tooltip')
+}
+
 console.log(`verify-personal-glance: ${n} checks passed`)

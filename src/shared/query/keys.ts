@@ -55,6 +55,8 @@ export const qk = {
     unread: (group = 'all') => ['notifications', 'unread', group] as const,
     /** The unread count of one kind (the missed doses' collapsed row). */
     unreadKind: (kind: string) => ['notifications', 'unread-kind', kind] as const,
+    /** One notice's kind, by its id (an older push's landing on Settings). */
+    kindOf: (id: string) => ['notifications', 'kind-of', id] as const,
     /** What a morning push or a digest said (217's notification_deliveries), by its notice. */
     delivery: (noticeId: string) => ['notifications', 'delivery', noticeId] as const,
     /** The morning push's own lines (217's notification_morning_lines). */

@@ -10,7 +10,7 @@ import { useCancelTask, useDeleteTask, useSetDoneOn, useToggleTask, useUpdateTas
 import { doneAtOnDay, doneOnBounds } from '../taskWrites'
 import type { Task, TaskStatus } from '../types'
 import { UNCHECKED_TEXT, useImportSend } from '../../calendar/imports/useImportMarks'
-import { inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT } from '../../../shared/components/plan-modal/itemScreenRules'
+import { inviteeQuestion, NOT_SENT_TEXT, READ_ONLY_TEXT } from '../../../shared/components/plan-modal/itemScreenWords'
 import { toast } from '../../../app/store'
 
 /** The training plan a task row stands for (the session popup's own target). */

@@ -54,9 +54,11 @@ export async function refreshThisDevicePush(): Promise<boolean> {
     const sub = await readThisSubscription(PUSH_LOOKUP_MS)
     if (!sub) return false
     if (await savePushSubscription(sub, false) === 'removed') {
-      // Only once the browser let go: until then the server keeps saying "removed".
+      // Only once the browser let go: until then the server keeps saying "removed". From then on the owner is told and
+      // the devices refresh (the caller invalidates qk.pushDevices on true) whatever the forget does — it is best
+      // effort (review, 14.12.2026: a failed forget skipped the toast and the refresh, so every switch still read on).
       if (await sub.unsubscribe()) {
-        await forgetPushSubscription(sub.endpoint)
+        await forgetPushSubscription(sub.endpoint).catch(() => undefined)
         // A computer may have removed itself (it has no switch, only its row's Remove): no "another device" there.
         const kind = await fetchThisDeviceKind().catch(() => 'mobile' as const)
         toast.info(kind === 'desktop' ? 'Removed from the devices list — no pushes here.' : 'Removed on another device — notifications are off here.')
