@@ -54,8 +54,8 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     settings per category sit on the same screen. The bell still opens it too."). `/notifications` lists each type that
     has notices in the open tab — Unread and Archive alike — under its own heading, in the type list's order (Sign-ins,
     Calendar, AI, Films & TV, Supplements, Shop, Wishes, Summaries; `NOTICE_GROUPS`). A heading has:
-    - a chevron and the type's name, which **fold** the type (its rows hide; the count stays). Which types are folded
-      is remembered on this device for both tabs (`useFoldedNoticeGroups`, `lasci.notifications.folded`, only the type
+    - a chevron and the type's name, which **collapse** the type (its rows hide; the count stays) and expand it again. Which types are collapsed
+      is remembered on this device for both tabs (`useCollapsedNoticeGroups`, `lasci.notifications.collapsed`, only the type
       codes this build knows read back, cleared at sign-out) — a lead decision; a new type starts open;
     - its **count** — the type's unread notices in Unread, its archived ones in Archive (`fetchNoticeGroupCounts`: one
       count per type, side by side, of the kinds this build knows, under `qk.notifications.groupCounts(tab)`, read again
@@ -65,7 +65,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
       Summaries' sheet adds the morning push's own lines, the morning summary's only choice). The sheet loads apart
       (`NoticeGroupSettingsSheet`, preloaded when the page is idle).
 
-    Each open type reads its own list, **10 at a time** with its own **More** (`GROUP_PAGE_SIZE`; a folded type reads
+    Each open type reads its own list, **10 at a time** with its own **More** (`GROUP_PAGE_SIZE`; a collapsed type reads
     nothing). The open types' first pages are read together and the list shows once each has answered
     (`useNoticeFeedsAnswered`; a lead decision, 21.12.2026): one type's rows landing never pushes the next type down
     (THEME §5); after that, a type opened by hand loads under its own heading. The missed doses stay one row inside
@@ -620,7 +620,7 @@ claim, held deletes and their settle, the rule in words; PR check with `DEPLOY_T
 
 `verify-notifications` also checks (21.12.2026) the center by type: the page's `NoticeTypes` (each type with notices,
 in the registry's order, its own list), one count per type of exactly its kinds (Unread: `read_at` empty; Archive: set),
-the heading's count, fold (remembered, cleared at sign-out) and ⚙ sheet rendering the same `NoticeGroupChannels` as
+the heading’s count, collapse (remembered, cleared at sign-out) and ⚙ sheet rendering the same `NoticeGroupChannels` as
 Settings, the first pages read together, the missed doses inside Supplements, the drop-down's type on each row and
 Settings' **Notification center** entry.
 

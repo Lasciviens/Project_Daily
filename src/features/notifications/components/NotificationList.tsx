@@ -26,7 +26,7 @@ import {
 } from '../hooks/useNotifications'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 import { GROUP_PAGE_SIZE, useNoticeFeedsAnswered, useNoticeGroupCounts } from '../hooks/useNoticeTypes'
-import { useFoldedNoticeGroups } from '../hooks/useFoldedNoticeGroups'
+import { useCollapsedNoticeGroups } from '../hooks/useCollapsedNoticeGroups'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 
 // A repeating iPhone event's Accept / Decline, and a calendar's list of them, load with their first notice: the iCloud
@@ -232,7 +232,7 @@ function NoticeDays({ rows, tab, mode, onDone }: { rows: Notice[]; tab: NoticeTa
  *  type, remembered on this device for both tabs (a lead decision). The type filter shows the one type, always open. */
 function NoticeTypes({ tab, only, mode, onDone }: { tab: NoticeTab; only: NoticeGroup | 'all'; mode: NotificationListMode; onDone?: () => void }) {
   const counts = useNoticeGroupCounts(tab, true)
-  const { folded, toggle } = useFoldedNoticeGroups()
+  const { collapsed, toggle } = useCollapsedNoticeGroups()
   const [settingsOf, setSettingsOf] = useState<NoticeGroup | null>(null)
   // Mounted from its first opening on, so it closes with its own motion.
   const [sheetUsed, setSheetUsed] = useState(false)
@@ -240,7 +240,7 @@ function NoticeTypes({ tab, only, mode, onDone }: { tab: NoticeTab; only: Notice
   useIdlePreload(SHEET_PARTS)
   const shown = NOTICE_GROUPS.filter(g => (only === 'all' || g.group === only) && (counts.data?.[g.group] ?? 0) > 0)
   const single = only !== 'all'
-  const isOpen = (g: NoticeGroup) => single || !folded.has(g)
+  const isOpen = (g: NoticeGroup) => single || !collapsed.has(g)
   // The open types' first pages come together and the list shows once they all answered: one type's rows landing never
   // pushes the next type down. Once a tab has shown, a later change (a new type, a type opened) never brings the
   // skeleton back — a type opened by hand loads under its own heading.
@@ -293,7 +293,7 @@ function NoticeType({ group, label, count, tab, single, open, onToggle, onSettin
             <span className="flex min-h-[44px] min-w-0 items-center gap-2 px-2">{name}</span>
           ) : (
             <button type="button" aria-expanded={open} aria-controls={listId} onClick={onToggle}
-              title={`${open ? 'Fold' : 'Open'} ${label}`}
+              title={`${open ? 'Collapse' : 'Expand'} ${label}`}
               className="row row-interactive min-w-0 flex-1 gap-2 px-2 text-left">
               <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
               {name}

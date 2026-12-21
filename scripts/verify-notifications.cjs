@@ -169,12 +169,12 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
       /const counts = useNoticeGroupCounts\(tab, true\)/.test(list), /useNoticeFeed\(\{ tab, group, pageSize: DROPDOWN_LIMIT, enabled: mode === 'dropdown' \}\)/.test(list),
       /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
     [true, true, true, true, true])
-  check('by type: each heading has its count, folds (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
+  check('by type: each heading has its count, collapses (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
     [/<span className="count-badge shrink-0">\{count\}/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
       /<NoticeGroupSettingsSheet group=\{settingsOf\} onClose=\{\(\) => setSettingsOf\(null\)\} \/><\/Suspense>/.test(list), /<NoticeGroupChannels group=\{group\} \/>/.test(sheet),
       /<NoticeGroupChannels group=\{g\.group\} \/>/.test(settingsTab), !/SegmentedControl/.test(settingsTab),
-      /FOLDED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.folded'/.test(read('src/features/notifications/hooks/useFoldedNoticeGroups.ts')),
-      /const FOLDED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.folded'/.test(read('src/security/accountState.ts')) && /localStorage\.removeItem\(FOLDED_NOTICE_GROUPS_KEY\)/.test(read('src/security/accountState.ts'))],
+      /COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/features/notifications/hooks/useCollapsedNoticeGroups.ts')),
+      /const COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/security/accountState.ts')) && /localStorage\.removeItem\(COLLAPSED_NOTICE_GROUPS_KEY\)/.test(read('src/security/accountState.ts'))],
     [true, true, true, true, true, true, true, true])
   check('by type: the open types\' first pages come together and show at once (no type pushes the next down); the missed doses stay one row inside Supplements; the drop-down names each row\'s type',
     [/const answered = useNoticeFeedsAnswered\(/.test(list), /void qc\.prefetchInfiniteQuery\(noticeFeedOptions\(f\)\)/.test(read('src/features/notifications/hooks/useNoticeTypes.ts')),
@@ -556,8 +556,8 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     [true, true, 2, true, true, true, true, true, 'supplement_due'])
   check('collapse: its Archive and swipe archive every unread dose, loaded or not, through Read all of the kind ("N archived · Undo", Undo brings back exactly those ids); the armed swipe says "Archive all"',
     [/if \(doses\) archiveAll\.mutate\(\[DOSE_KIND\], \{ onError: \(\) => swipe\.reset\(\) \}\)/.test(list), /const archiveAll = useMarkAllNoticesRead\(\)/.test(list),
-      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(ids\)\)/.test(hooks),
-      /mutationFn: \(ids: string\[\]\) => setNoticesRead\(ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
+      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(\{ ids, moves \}\)\)/.test(hooks),
+      /mutationFn: \(v: \{ ids: string\[\]; moves: GroupMoves \}\) => setNoticesRead\(v\.ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
       /label=\{doses \? `Archive all \$\{doses\.total\}: /.test(list), /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(hooks)],
     [true, true, true, true, true, true, true, true])
   calls.length = 0
