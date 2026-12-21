@@ -1,58 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clapperboard, Play } from 'lucide-react'
-import { Button, MetaLine, SectionLabel, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, MetaLine, SectionLabel, Skeleton, Truncate } from '../../../shared/ui'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
+import { useMotion } from '../../../shared/hooks/useMotion'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import { useMovieFull, useTVFull } from '../../media/hooks/useTMDB'
 import { useMovieEntryByTmdb } from '../../media/hooks/useMovies'
 import { useTVEntryByTmdb } from '../../media/hooks/useTVSeries'
 import { TrailerFrame } from '../../media/components/TrailerFrame'
+import { TitleWatchFacts } from '../../media/components/TitleWatchFacts'
 import { PlanThingButton } from '../../items/components/LinkedPlanChips'
-import {
-  WATCH_WAYS, cinemaStatus, cinemaWords, isTmdbId, newestTrailer, nextEpisodeToAir, nextEpisodeWords, pricesNote, titleBasics, tmdbWatchUrl, whereToWatch,
-  type TitleType, type WhereToWatch,
-} from '../../media/titleFacts'
-import { noticeNews } from '../noticeMedia'
+import { isTmdbId, newestTrailer, nextEpisodeToAir, nextEpisodeWords, titleBasics, whereToWatch, type TitleType } from '../../media/titleFacts'
 import type { Notice } from '../api/notificationsApi'
 
 // A film or TV notice opened in the notification center (owner, 21.12.2026: "Also notifications like xxx is not streaming
 // in norway it says; where? is it on cinema? anyhting new on cinema? those should show more info when clicked (takes me
 // to notification center) and in notification center it self."). Under its row, in every mode of the one list
-// (NotificationList), loaded with the first such row that opens (lazyPart). Four parts, the owner's four picks:
+// (NotificationList), loaded with the first such row that opens (lazyPart). The four options the owner picked:
 //   · the title's basics — poster, year, rating, a short summary, Open (the title popup) and Plan (usePlanThis);
-//   · what's new — what the notice says changed, a show's next episode, the newest trailer (played here);
-//   · a film's Norwegian cinema status (titleFacts.cinemaStatus);
-//   · where to watch it in Norway — subscription, free, rent and buy, each service linking to TMDB's watch page for the
-//     title (JustWatch's links to each service), credited to JustWatch; TMDB gives no prices.
+//   · what's new — a show's next episode and the newest trailer (played here); the row above says what changed;
+//   · a film's Norwegian cinema status and where to watch it — TitleWatchFacts, the one answer the title popup shows too
+//     (TMDB's API gives no per-service links and no prices; one link to TMDB's watch page; credited to JustWatch).
 // Its TMDB data is the title popup's own cached read (useMovieFull / useTVFull, the browser's existing TMDB path), asked
 // for only once the row opens. TMDB's answer is input: every field goes through titleFacts' checks, and the panel sits in
-// an ErrorBoundary so an answer of another shape breaks only this panel.
+// an ErrorBoundary so an answer of another shape breaks only this panel. The panel reads nothing itself: its row reads
+// the notice once its list is left (NotificationList's NoticeRow).
 
-/** When the panel closes or its list goes away (its row collapses, the page or drop-down is left, the tab changes): the
- *  row reads it then (21.12.2026: opening keeps the row in place while it is read). Once per panel; a panel of the same
- *  notice mounted again at once (React's development double mount, a row moved in one render) is not a leave. */
-const leaving = new Map<string, number>()
-function useLeave(id: string, onLeave: () => void) {
-  const latest = useRef(onLeave)
-  useEffect(() => { latest.current = onLeave })
-  useEffect(() => {
-    const pending = leaving.get(id)
-    if (pending !== undefined) { window.clearTimeout(pending); leaving.delete(id) }
-    return () => {
-      leaving.set(id, window.setTimeout(() => { leaving.delete(id); latest.current() }, 0))
-    }
-  }, [id])
-}
-
-export function NoticeMediaPanel({ n, today, onLeave, onOpen }: {
+export function NoticeMediaPanel({ n, today, onOpen }: {
   n: Notice
   today: string
-  /** The panel closed (the row reads the notice). */
-  onLeave: () => void
   /** Open the title's popup (the row's one opener, useOpenNoticeTitle). */
   onOpen: () => void
 }) {
-  useLeave(n.id, onLeave)
   return (
     <div className="@container mx-2 mb-2 rounded-row bg-surface-2 p-3" data-testid="notice-media-panel">
       <ErrorBoundary label="Film and TV details" action="notice_media_panel">
@@ -62,6 +41,10 @@ export function NoticeMediaPanel({ n, today, onLeave, onOpen }: {
   )
 }
 
+/** A streaming notice's own words are JustWatch's data: while its panel is open the row's credit gives way to the
+ *  panel's (one credit on screen), so the panel says it in every state. */
+const Credit = () => <p className="text-micro text-fg-faint">{JUSTWATCH_CREDIT}</p>
+
 function PanelBody({ n, today, onOpen }: { n: Notice; today: string; onOpen: () => void }) {
   const id = isTmdbId(n.subject_tmdb) ? n.subject_tmdb : null
   const type: TitleType = n.subject_media === 'tv' ? 'tv' : 'movie'
@@ -69,43 +52,46 @@ function PanelBody({ n, today, onOpen }: { n: Notice; today: string; onOpen: () 
   const tvQ = useTVFull(id !== null && type === 'tv' ? id : null)
   const q = type === 'movie' ? movieQ : tvQ
   const raw: unknown = q.data
-  const news = noticeNews(n, today)
+  const credit = n.kind === 'streaming_arrival'
 
   if (id === null) {
     return (
       <div className="flex flex-col gap-1">
-        {news && <p className="text-meta text-fg-2">{news}</p>}
-        <p className="text-meta text-fg-muted">The title’s details aren’t available: it is not in the library any more.</p>
+        <p className="text-meta text-fg-muted">The title’s details aren’t available.</p>
+        {credit && <Credit />}
       </div>
     )
   }
   if (q.isError) {
     return (
       <div className="flex flex-col gap-1">
-        {news && <p className="text-meta text-fg-2">{news}</p>}
         <p role="alert" className="flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">
           The title’s details could not be read.
           <Button size="sm" variant="ghost" tip="Try again: read the title’s details from TMDB" onClick={() => void q.refetch()}>Try again</Button>
         </p>
+        {credit && <Credit />}
       </div>
     )
   }
-  if (q.isLoading || raw === undefined) return <PanelSkeleton movie={type === 'movie'} />
-  return <PanelFacts n={n} id={id} type={type} raw={raw} today={today} news={news} onOpen={onOpen} />
+  if (q.isLoading || raw === undefined) return <PanelSkeleton movie={type === 'movie'} credit={credit} />
+  return <PanelFacts n={n} id={id} type={type} raw={raw} today={today} credit={credit} onOpen={onOpen} />
 }
 
-function PanelFacts({ n, id, type, raw, today, news, onOpen }: {
-  n: Notice; id: number; type: TitleType; raw: unknown; today: string; news: string; onOpen: () => void
+function PanelFacts({ n, id, type, raw, today, credit, onOpen }: {
+  n: Notice; id: number; type: TitleType; raw: unknown; today: string; credit: boolean; onOpen: () => void
 }) {
+  const motion = useMotion()
   const [playing, setPlaying] = useState(false)
   // Once its facts are in, the opened row (with its panel) is brought into view if it isn't — the bell's list and a
   // row near the screen's end open below the fold; a panel taller than the screen shows its top.
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => { top.current?.closest('li')?.scrollIntoView({ block: 'nearest' }) }, [])
+  // A trailer that starts plays in sight (a phone with a long list of services).
+  const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (playing) frame.current?.scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' })
+  }, [playing, motion])
   const basics = titleBasics(raw, type)
-  const watch = whereToWatch(raw)
-  const onServices = watch.groups.length > 0
-  const cinema = type === 'movie' ? cinemaStatus(raw, today, onServices) : null
   const trailer = newestTrailer(raw)
   const next = type === 'tv' ? nextEpisodeToAir(raw) : null
   const name = basics.name ?? n.subject ?? (type === 'movie' ? 'This film' : 'This show')
@@ -134,39 +120,34 @@ function PanelFacts({ n, id, type, raw, today, news, onOpen }: {
         </div>
       </div>
 
-      {/* Side by side where the panel is wide enough (the page on a laptop); one column on a phone and in the bell. */}
+      {/* One column on a phone and in the bell: what's new, the trailer playing right under its row, then the cinema and
+          where to watch. Where the panel is wide enough (the page on a laptop): what's new beside the cinema and where to
+          watch, the trailer under both at the panel's width. */}
       <div className="grid min-w-0 gap-3 @[36rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @[36rem]:gap-x-5">
-        <div className="flex min-w-0 flex-col gap-3">
-          <section className="flex flex-col gap-1">
-            <SectionLabel>What’s new</SectionLabel>
-            {news && <p className="text-meta text-fg-2">{news}</p>}
-            {next && <p className="text-meta text-fg-2">Next episode {nextEpisodeWords(next)}</p>}
-            {trailer ? (
-              <div className="flex min-w-0 items-center gap-2">
-                <Button size="sm" variant="ghost" icon={<Play aria-hidden />} className="-ml-2 shrink-0 text-accent-600" aria-pressed={playing}
-                  tip="Trailer: play it here" onClick={() => setPlaying(p => !p)}>
-                  Trailer
-                </Button>
-                {trailer.name && <Truncate className="min-w-0 text-meta text-fg-muted">{trailer.name}</Truncate>}
-              </div>
-            ) : <p className="text-meta text-fg-muted">No trailer yet</p>}
-          </section>
+        <section className="flex min-w-0 flex-col gap-1 @[36rem]:col-start-1 @[36rem]:row-start-1">
+          <SectionLabel>What’s new</SectionLabel>
+          {next && <p className="text-meta text-fg-2">Next episode {nextEpisodeWords(next)}</p>}
+          {trailer ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <Button size="sm" variant="ghost" icon={<Play aria-hidden />} className="-ml-2 shrink-0 text-accent-600" aria-pressed={playing}
+                tip="Trailer: play it here" onClick={() => setPlaying(p => !p)}>
+                Trailer
+              </Button>
+              {trailer.name && <Truncate className="min-w-0 text-meta text-fg-muted">{trailer.name}</Truncate>}
+            </div>
+          ) : <p className="text-meta text-fg-muted">No trailer yet</p>}
+        </section>
 
-          {cinema && cinema.state !== 'unknown' && (
-            <section className="flex flex-col gap-1">
-              <SectionLabel>Cinema in Norway</SectionLabel>
-              <p data-state={cinema.state} className={cx('text-meta', cinema.state === 'now' || cinema.state === 'upcoming' ? 'font-medium text-fg' : 'text-fg-2')}>
-                {cinemaWords(cinema)}
-              </p>
-            </section>
-          )}
-        </div>
+        {trailer && playing && (
+          <div ref={frame} className="min-w-0 @[36rem]:col-span-2 @[36rem]:row-start-2">
+            <TrailerFrame videoKey={trailer.key} onClose={() => setPlaying(false)} />
+          </div>
+        )}
 
-        <WhereToWatchPart watch={watch} url={tmdbWatchUrl(type, id)} />
+        <TitleWatchFacts raw={raw} type={type} id={id} today={today} className="@[36rem]:col-start-2 @[36rem]:row-start-1" />
       </div>
-
-      {/* The trailer plays at the panel's full width, under its parts. */}
-      {trailer && playing && <TrailerFrame videoKey={trailer.key} onClose={() => setPlaying(false)} />}
+      {/* TMDB's answer without where to watch: the streaming notice's credit still shows (its row gave it way). */}
+      {credit && !whereToWatch(raw).answered && <Credit />}
     </div>
   )
 }
@@ -180,52 +161,8 @@ function Poster({ path }: { path: string }) {
   )
 }
 
-/** Where to watch it in Norway, grouped (subscription, free, rent, buy), each service linking to TMDB's watch page for
- *  the title (built from its id, titleFacts.tmdbWatchUrl), credited to JustWatch. */
-function WhereToWatchPart({ watch, url }: { watch: WhereToWatch; url: string | null }) {
-  if (!watch.answered) return null
-  const prices = pricesNote(watch)
-  return (
-    <section className="flex flex-col gap-1.5">
-      <SectionLabel>Where to watch in Norway</SectionLabel>
-      {watch.groups.length === 0 ? <p className="text-meta text-fg-2">Not streaming in Norway yet</p> : (
-        <ul className="flex flex-col gap-1.5">
-          {watch.groups.map(g => (
-            <li key={g.way} className="flex min-w-0 items-start gap-2">
-              <span className="w-[5.75rem] shrink-0 pt-0.5 text-meta text-fg-muted">{WATCH_WAYS.find(w => w.way === g.way)?.label}</span>
-              <span className="flex min-w-0 flex-1 flex-wrap gap-1">
-                {g.services.map(s => (
-                  <ServiceChip key={s.id} name={s.name} logoPath={s.logoPath} url={url} />
-                ))}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="text-micro text-fg-faint">{prices && `${prices} · `}{JUSTWATCH_CREDIT}</p>
-    </section>
-  )
-}
-
-function ServiceChip({ name, logoPath, url }: { name: string; logoPath: string | null; url: string | null }) {
-  const body = (
-    <>
-      {logoPath && <img src={posterUrl(logoPath, 'w92')} alt="" loading="lazy" decoding="async" className="-ml-1 h-4 w-4 shrink-0 rounded-sm object-cover" />}
-      <Truncate className="min-w-0">{name}</Truncate>
-    </>
-  )
-  if (!url) return <span className="chip py-0.5">{body}</span>
-  return (
-    <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-      title={`${name}: where to watch it in Norway (TMDB’s page, with JustWatch’s links; opens a new tab)`}
-      className="chip py-0.5 transition-colors hover:border-line-strong hover:text-fg">
-      {body}
-    </a>
-  )
-}
-
 /** The loaded panel's geometry: the basics beside the poster, then two short parts. */
-function PanelSkeleton({ movie }: { movie: boolean }) {
+function PanelSkeleton({ movie, credit }: { movie: boolean; credit: boolean }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
       <div className="flex gap-3">
@@ -240,6 +177,7 @@ function PanelSkeleton({ movie }: { movie: boolean }) {
       <Skeleton className="h-10 w-full" />
       {movie && <Skeleton className="h-8 w-full" />}
       <Skeleton className="h-12 w-full" />
+      {credit && <Credit />}
     </div>
   )
 }

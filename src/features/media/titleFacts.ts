@@ -88,7 +88,8 @@ export function titleBasics(raw: unknown, type: TitleType): TitleBasics {
 // ── Where to watch ──────────────────────────────────────────────────────────
 
 /** How a service offers the title: a subscription (TMDB's `flatrate`), free (`free`, and `ads`: free with ads), to
- *  rent or to buy. */
+ *  rent or to buy. The "Free" group is a builder's decision (21.12.2026), not the owner's: TMDB lists free and
+ *  with-ads services beside the three the owner named. */
 export type WatchWay = 'subscription' | 'free' | 'rent' | 'buy'
 
 /** The groups' order and words. */
@@ -103,24 +104,42 @@ const WAY_KEYS: Record<WatchWay, readonly string[]> = { subscription: ['flatrate
 
 export interface WatchService { id: number; name: string; logoPath: string | null }
 
+/** The countries where-to-watch answers for, in order: Norway, else Turkey, else the US (the title popup's order before
+ *  21.12.2026). Any other is never shown. */
+export const WATCH_REGIONS = ['NO', 'TR', 'US'] as const
+export type WatchRegion = typeof WATCH_REGIONS[number]
+
 export interface WhereToWatch {
   /** False when TMDB's answer has no `watch/providers` part at all (unknown: never "not streaming"). */
   answered: boolean
-  /** The non-empty groups, in WATCH_WAYS' order. */
+  /** The country the groups are of: Norway when TMDB lists it; else the first of Turkey and the US it lists; null when
+   *  none of them (the title is on no service in those countries). Not Norway means "not streaming in Norway". */
+  region: WatchRegion | null
+  /** The non-empty groups, in WATCH_WAYS' order, of `region`. */
   groups: { way: WatchWay; services: WatchService[] }[]
 }
 
 /** The most services one group lists. */
 export const WATCH_SERVICES_MAX = 12
 
-/** Where the title is in a country (Norway by default), grouped by way: each group by TMDB's `display_priority`
- *  (then name), each service once. A service without a readable id or name is left out; a logo that is not a TMDB
- *  path is dropped (the name stays). */
-export function whereToWatch(raw: unknown, region = TITLE_REGION): WhereToWatch {
+/** Where to watch the title — THE answer, one for the title popup and the notification center's panel
+ *  (TitleWatchFacts): Norway's services when TMDB lists Norway, else Turkey's, else the US's (WATCH_REGIONS), grouped by
+ *  way, each group by TMDB's `display_priority` (then name), each service once. A service without a readable id or name
+ *  is left out; a logo that is not a TMDB path is dropped (the name stays). A country listed with nothing readable is
+ *  passed over as if not listed. */
+export function whereToWatch(raw: unknown): WhereToWatch {
   const part = obj(obj(raw)?.['watch/providers'])
-  if (!part) return { answered: false, groups: [] }
-  const here = obj(obj(part.results)?.[region])
-  if (!here) return { answered: true, groups: [] }
+  if (!part) return { answered: false, region: null, groups: [] }
+  const results = obj(part.results)
+  for (const region of WATCH_REGIONS) {
+    const groups = watchGroups(obj(results?.[region]))
+    if (groups.length) return { answered: true, region, groups }
+  }
+  return { answered: true, region: null, groups: [] }
+}
+
+function watchGroups(here: Record<string, unknown> | null): WhereToWatch['groups'] {
+  if (!here) return []
   const groups = WATCH_WAYS.map(({ way }) => {
     const listed = WAY_KEYS[way].flatMap(k => arr(here[k]))
       .map(p => {
@@ -143,30 +162,33 @@ export function whereToWatch(raw: unknown, region = TITLE_REGION): WhereToWatch 
     }
     return { way, services }
   })
-  return { answered: true, groups: groups.filter(g => g.services.length > 0) }
+  return groups.filter(g => g.services.length > 0)
 }
 
-/** TMDB gives no prices (owner, 21.12.2026, asked for "prices where known"): the ways that cost per title say where the
- *  price is, never a made-up one — "Rent and buy: prices on the service"; '' when neither is listed. */
+/** TMDB's API gives no prices (the option the owner picked, 21.12.2026 — its description, written by the lead, which
+ *  the owner picked, said "with prices where known"): the ways that cost per title say where the price is, never a
+ *  made-up one — "Rent and buy: prices on the service"; '' when neither is listed. */
 export function pricesNote(w: WhereToWatch): string {
   const rent = w.groups.some(g => g.way === 'rent'), buy = w.groups.some(g => g.way === 'buy')
   const ways = rent && buy ? 'Rent and buy' : rent ? 'Rent' : buy ? 'Buy' : ''
   return ways ? `${ways}: prices on the service` : ''
 }
 
-/** TMDB's page of where to watch the title in Norway (it lists JustWatch's links to each service). Built from the
- *  title's own checked id and type on TMDB's fixed host — never the `link` in TMDB's answer; null for anything else. */
-export function tmdbWatchUrl(type: unknown, id: unknown): string | null {
-  return (type === 'movie' || type === 'tv') && isTmdbId(id) ? `https://www.themoviedb.org/${type}/${id}/watch?locale=${TITLE_REGION}` : null
+/** TMDB's page of where to watch the title in a country (Norway by default; that page lists JustWatch's link to each
+ *  service — TMDB's API gives no per-service links). Built from the title's own checked id and type and a country of
+ *  WATCH_REGIONS on TMDB's fixed host — never the `link` in TMDB's answer; null for anything else. */
+export function tmdbWatchUrl(type: unknown, id: unknown, region: unknown = TITLE_REGION): string | null {
+  const okRegion = typeof region === 'string' && (WATCH_REGIONS as readonly string[]).includes(region)
+  return (type === 'movie' || type === 'tv') && isTmdbId(id) && okRegion ? `https://www.themoviedb.org/${type}/${id}/watch?locale=${region}` : null
 }
 
 // ── Cinema status ───────────────────────────────────────────────────────────
 
 /**
- * How long after its Norwegian cinema date a film still counts as "in cinemas now" when nothing says it left (a lead
- * decision, 21.12.2026): TMDB lists when a film opens in cinemas, not when it stops showing, and Norwegian cinemas keep
- * most films well under three months. A digital release in Norway (type 4) or a Norwegian streaming, rent or buy
- * service ends the run earlier.
+ * How long after its Norwegian cinema date a film still counts as in cinemas when nothing says it left (a builder's
+ * decision, 21.12.2026 — a guess, never shown as a fact): TMDB lists when a film opens in cinemas, not when it stops
+ * showing, and Norwegian cinemas keep most films well under three months. A digital release in Norway (type 4) or a
+ * Norwegian streaming, rent or buy service ends the run earlier.
  */
 export const CINEMA_RUN_DAYS = 90
 
@@ -176,8 +198,9 @@ export type CinemaState = 'unknown' | 'none' | 'upcoming' | 'now' | 'past'
 export interface CinemaStatus { state: CinemaState; date: string | null }
 
 /**
- * A film's Norwegian cinema status (a lead decision, 21.12.2026). The cinema date is the earliest Norwegian theatrical
- * release (type 3) — the date the `cinema_date` notice names (218's rule) —, else the earliest limited one (type 2).
+ * A film's Norwegian cinema status (a lead decision, 21.12.2026; the 90 days are the builder's). The cinema date is the
+ * earliest Norwegian theatrical release (type 3) — the date the `cinema_date` notice names (218's rule) —, else the
+ * earliest limited one (type 2).
  * It is "now" from that day until a Norwegian digital release (type 4) has come, the film is on a Norwegian service
  * (`onServices`: subscription, free, rent or buy) or CINEMA_RUN_DAYS have passed; "past" after that; "upcoming" before.
  */
@@ -195,13 +218,14 @@ export function cinemaStatus(raw: unknown, today: string, onServices: boolean, r
   return { state: ended ? 'past' : 'now', date }
 }
 
-/** The status in words (DD.MM.YYYY); '' while unknown. */
+/** The status in words (DD.MM.YYYY); '' while unknown. Only what TMDB says is stated: when it opens or opened — never
+ *  "showing now" or "not showing", which the run's end (a guess) can't know. */
 export function cinemaWords(s: CinemaStatus): string {
   const d = s.date ? formatDate(s.date) : ''
   switch (s.state) {
-    case 'upcoming': return `In cinemas from ${d}`
-    case 'now': return `In cinemas now · since ${d}`
-    case 'past': return `Not in cinemas now · opened ${d}`
+    case 'upcoming': return `Opens in cinemas ${d}`
+    case 'now': return `In cinemas since ${d}`
+    case 'past': return `Opened in cinemas ${d}`
     case 'none': return 'No Norwegian cinema date'
     default: return ''
   }

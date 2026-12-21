@@ -4,7 +4,7 @@ import { create } from 'zustand'
 // owner: "those should show more info when clicked (takes me to notification center)"). The shell's landing
 // (useNoticeLanding) puts its id here when the address is /notifications?notice=<uuid>, and the center's page reads it
 // (useNoticeFocusLanding). Kept in memory only — an id the address carried and the landing checked as a uuid, never
-// stored on the device — and let go when its row closes, so a later visit opens nothing.
+// stored on the device — and let go when its list is left, so a later visit opens nothing.
 interface NoticeFocusState {
   id: string | null
   focus: (id: string) => void

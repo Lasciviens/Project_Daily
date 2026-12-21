@@ -151,6 +151,19 @@ export function useActOnNotice() {
   })
 }
 
+/** A film or TV notice whose panel was opened, read and acted on once its list goes away — the page or the drop-down
+ *  left, the tab or type changed (a lead decision, 21.12.2026: the row stays in place while it is there, and it is gone
+ *  when the owner comes back, as any opened notice is). Its own hook, for its own reason: the panel the owner opened
+ *  already showed the notice, and the list it would leave is gone. */
+export function useReadOpenedNotice() {
+  return useMutationWithFeedback({
+    action: 'notice_panel_read',
+    silent: 'the panel the owner opened showed the notice; it is read once its list is left, and that list is gone',
+    mutationFn: (id: string) => setNoticeActed(id),
+    invalidates: NOTICE_READS,
+  })
+}
+
 /** The kind of the one notice a push's address named (read or not; null: none, or not this account's) — only for an
  *  older push's landing that may belong on another Settings tab (SettingsPage). */
 export function useNoticeKind(id: string | null) {

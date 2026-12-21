@@ -24,7 +24,7 @@ export function TrailerFrame({ videoKey, onClose }: { videoKey: string; onClose:
         type="button"
         onClick={onClose}
         title="Close trailer"
-        className="mt-1 flex min-h-[44px] items-center gap-1 text-meta text-fg-muted hover:text-fg"
+        className="mt-1 flex items-center gap-1 py-1 text-meta text-fg-muted hover:text-fg"
       >
         <X aria-hidden className="h-3.5 w-3.5" /> Close trailer
       </button>

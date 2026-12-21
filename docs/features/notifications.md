@@ -151,7 +151,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   each 14/7/1-day mark is a new notice, so they would pile up in Unread), `weekly_report_failed` (only a re-run of that
   week archives it), and the film news (opening it is seeing it: one "read" with What's new).
 - **Opening a notice** marks it read and acted on (a waiting kind: acted on only, above), then opens the thing by the kind's fixed way: a Shop thing opens its
-  popup by id at its Purchase, a film or TV notice opens into its panel under its row (read once the panel closes;
+  popup by id at its Purchase, a film or TV notice opens into its panel under its row (read once its list is left, not when the panel closes;
   below), everything else its page (`noticeRoute`: a dose its day's dose sheet, a ready report `/home?report=<id>`). Nothing is
   ever opened from an address stored in a row — there is none; the only row values an address carries are a day and the
   report's uuid, both typed columns checked again in `noticeRoute`.
@@ -209,10 +209,11 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 **A film or TV notice's panel (21.12.2026).** The owner, 21.12.2026: "Also notifications like xxx is not streaming in
 norway it says; where? is it on cinema? anyhting new on cinema? those should show more info when clicked (takes me to
 notification center) and in notification center it self." Asked what a tapped notice should show, the owner picked all
-four: **"Where to watch"** ("Every service in Norway: subscription (Netflix, Viaplay…), rent and buy, with prices where
-known, and a link to each."), **"Cinema status"** ("In Norwegian cinemas or not, the cinema date, and whether it's showing
-now."), **"What's new"** ("What changed: new season, premiere date, trailer (playable), next episode.") and **"Title
-basics"** ("Poster, year, rating, short summary, and a button to open the title or plan to watch.").
+four options: Where to watch, Cinema status, What's new and Title basics. The options' descriptions, written by the
+lead, which the owner picked: "Every service in Norway: subscription (Netflix, Viaplay…), rent and buy, with prices where
+known, and a link to each." · "In Norwegian cinemas or not, the cinema date, and whether it's showing now." · "What
+changed: new season, premiere date, trailer (playable), next episode." · "Poster, year, rating, short summary, and a
+button to open the title or plan to watch."
 
 - **Which notices:** the eight film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
   218's five, the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
@@ -222,38 +223,52 @@ basics"** ("Poster, year, rating, short summary, and a button to open the title 
   `/notifications?notice=<id>` (`noticeRoute` gives `/notifications` for these kinds, `withNoticeId` adds the id): the
   shell's `useNoticeLanding` checks the uuid and hands it to the center (`useNoticeFocus`); the page reads that notice
   by its id (`useNoticeFocusLanding`: read or not, only the account's own rows answer) and opens its row, scrolled into
-  view — kept in the Unread list in its place by time while it is open (`withFocused`), also when it is older than the
-  loaded page or was archived elsewhere. Any other kind's id on `/notifications` is read at once, as every landing was;
-  an id that names no notice of the account opens and reads nothing. A push sent before 21.12.2026 still lands on
-  `/media?tmdb=<id>&type=<movie|tv>` and opens the title's popup there (`useNoticeTitleLanding`, unchanged).
-- **Read when the panel closes** (a decision of this change, 21.12.2026, not the owner's): opening a notice is still
-  reading it, but the panel stays in its place while it is read — the notice is read and acted on (`useActOnNotice`)
-  when its panel closes: its row tapped again, the page or the drop-down left, the tab or type changed. Why: read =
-  archived, so reading it on opening took the row (and its panel) out of Unread at once. Its own Archive (or Unread)
-  button or swipe reads nothing more on close, so Undo stays exact.
+  view — kept in the Unread list in its place by time while the owner is there (`withFocused`), also when it is older
+  than the loaded page or was archived elsewhere. Any other kind's id on `/notifications` is read at once, as every
+  landing was; an id that names no notice of the account opens and reads nothing. A push sent before 21.12.2026 still
+  lands on `/media?tmdb=<id>&type=<movie|tv>` and opens the title's popup there (`useNoticeTitleLanding`, unchanged).
+- **When it is read** (a lead decision, 21.12.2026 — **a question for the owner**): closing the panel reads nothing. A
+  notice whose panel was opened is read and acted on when its list goes away — the page or the drop-down left, the tab
+  or type changed — so the row stays in place while the owner is there, and it is gone when they come back, as any
+  tapped notice is. Its own read (`useReadOpenedNotice`, silent: the opened panel showed it, and the list is gone; the
+  row's `useOnLeave`). Its own Archive (or Unread) button or swipe makes leaving read nothing more, so Undo stays exact.
+  Why: read = archived, so reading it on opening took the row and its panel out of Unread at once, and reading it on
+  closing archived it without a word. To ask the owner: is "read when you leave the list" what they want, or should an
+  opened film notice stay in Unread until archived by hand?
 - **Title basics:** the poster (TMDB's image host, a checked path), the name, year, Film or Series, TMDB users' rating
   (`★ 7.4/10`, only with votes), the summary (three lines, **More** in place), **Open** (the title's popup, the one
   opener `useOpenNoticeTitle`) and **Plan** (the shared `PlanThingButton` → `usePlanThis`, linked to the library entry
   when the title is in the library; a season's start day still to come is the plan's day; "Planned DD.MM.YYYY" while
   it has an open plan).
-- **What's new:** what the notice says changed (`noticeNews`: "Season 3 starts 14.03.2027", "Norwegian cinema date:
-  25.12.2026", "Now on Netflix in Norway" …), a show's next episode ("Next episode S3E1 · 14.03.2027", TMDB's
-  `next_episode_to_air`, the popup's rule), and **Trailer** — the newest YouTube trailer or teaser, official ones first
-  (218's rule for the trailer notice), played at the panel's width in the one player the title popup also uses
-  (`TrailerFrame`, YouTube's no-cookie host, loaded only on the tap); "No trailer yet" when there is none.
-- **Cinema in Norway** (films only; a lead decision, 21.12.2026 — `titleFacts.cinemaStatus`): the cinema date is the
-  earliest Norwegian theatrical release (type 3, the date the `cinema_date` notice names), else a limited one (type 2).
-  "In cinemas from 03.01.2027" before it; "In cinemas now · since 18.12.2026" from that day until a Norwegian digital
-  release (type 4) has come, the film is on a Norwegian service (any group below) or 90 days have passed
-  (`CINEMA_RUN_DAYS`: TMDB says when a film opens, not when it stops showing); "Not in cinemas now · opened
-  18.12.2026" after; "No Norwegian cinema date" without one. TMDB's answer without its release dates (an older copy
-  kept on the device) shows no cinema part until it is read again.
-- **Where to watch in Norway:** Subscription (TMDB's `flatrate`), Free (`free` and `ads`), Rent and Buy, each by TMDB's
-  display order, each service once, at most 12 a group, as a chip with its logo and name that links to TMDB's watch page
-  for the title (`https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=NO`, built from the title's checked id —
-  JustWatch's links to each service are there; TMDB's API has none per service), in a new tab. TMDB gives no prices:
-  "Rent and buy: prices on the service" (or the one of them listed), never a made-up price. Credited
-  "Streaming data: JustWatch" (TMDB's terms). None in Norway: "Not streaming in Norway yet".
+- **What's new:** a show's next episode ("Next episode S3E1 · 14.03.2027", TMDB's `next_episode_to_air`, the popup's
+  words) and **Trailer** — the newest YouTube trailer or teaser, official ones first (218's rule for the trailer
+  notice), played in the one player the title popup also uses (`TrailerFrame`, YouTube's no-cookie host, loaded only on
+  the tap): on a phone right under the Trailer row, at a laptop's width under both columns, and scrolled into sight when
+  it starts (smoothly unless Reduce Motion is on); "No trailer yet" when there is none. What the notice says changed is
+  the row's own title and second line, right above, so the panel doesn't say it again.
+- **The cinema and where to watch are one component, `TitleWatchFacts`** (`src/features/media/components/`), on the
+  pure `titleFacts`: the panel and the **title popup** (`MediaDetailInfo`) both render it, so one title gives one answer
+  everywhere (21.12.2026: the popup's own Streaming row — subscription logos only — answered differently and is gone).
+  - **Cinema in Norway** (films; a lead decision, 21.12.2026 — `titleFacts.cinemaStatus`): the cinema date is the
+    earliest Norwegian theatrical release (type 3, the date the `cinema_date` notice names), else a limited one (type 2).
+    "Opens in cinemas 03.01.2027" before it; "In cinemas since 18.12.2026" from that day until a Norwegian digital
+    release (type 4), a Norwegian service (any group below) or 90 days; "Opened in cinemas 18.12.2026" after; "No
+    Norwegian cinema date" without one. The words state only TMDB's dates: the 90 days (`CINEMA_RUN_DAYS`) are **a
+    builder's decision**, a guess (TMDB says when a film opens, not when it stops showing), so the screen never claims
+    "showing now" or "not showing". TMDB's answer without its release dates (an older copy kept on the device) shows no
+    cinema part until it is read again.
+  - **Where to watch:** Norway's services, grouped Subscription (TMDB's `flatrate`), Free (`free` and `ads` — **a
+    builder's decision**: TMDB lists them beside the three ways named in the option), Rent and Buy, each by TMDB's
+    display order, each service once, at most 12 a group, each a plain label (its logo and name). When TMDB lists nothing
+    for Norway it says "Not streaming in Norway yet" first, then — under its own title, "Where to watch (TR)" or "Where
+    to watch (US)" — Turkey's services, else the US's (the popup's order before; any other country is never shown), so
+    another country's service never reads as Norway's. **TMDB's API gives no link per service and no prices**: one link
+    at the end, **Offers ↗** (not "TMDB": the title popup's own TMDB link goes to the title's page), opens TMDB's watch
+    page for the title in a new tab
+    (`https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=<NO|TR|US>`, built from the title's checked id, never the
+    answer's `link`), where JustWatch's link to each service is; "Rent and buy: prices on the service" (or the one of
+    them listed), never a made-up price. Credited "Streaming data: JustWatch" (TMDB's terms) — one credit on screen: a
+    `streaming_arrival` row's own credit gives way while its panel is open, and the panel shows it in every state.
 - **Data:** the title popup's own cached TMDB read through the browser's existing path (`useMovieFull` /
   `useTVFull`, `qk.media.tmdbQuery('full', …)`, `VITE_TMDB_READ_TOKEN` as a Bearer header — no key added anywhere),
   asked for only once a panel opens; a film's read now also brings its release dates (`append_to_response` +
@@ -261,10 +276,14 @@ basics"** ("Poster, year, rating, short summary, and a button to open the title 
   checks (`src/features/media/titleFacts.ts`, `docs/integrations/tmdb.md`); the panel sits in an `ErrorBoundary`, and a
   failed read is one line with **Try again**. The panel's code loads apart (`lazyPart`), once the list has such a row.
 - **Layout:** an inset tile under the row (`bg-surface-2`, never a card in a card); on a phone and in the bell one
-  column, on the page at a laptop's width the parts side by side (`@container`: What's new and the cinema beside Where
+  column, on the page at a laptop's width the parts side by side (`@container`: What's new beside the cinema and where
   to watch). Opening brings the row and its panel into view (the bell's list scrolls).
+- **Not verified** (21.12.2026): a real push tapped on the iPhone landing in the center; a live TMDB answer (the panel
+  was run on the harness's made-up answers and TMDB's documented examples only); the YouTube player playing (the
+  harness blocks YouTube); the panel in a weekly digest's carried rows; the bell's drop-down at 402 px wide.
 
-A `streaming_arrival` row shows JustWatch's credit once, under its second line (`DATA_CREDIT`); the push carries its own
+A `streaming_arrival` row shows JustWatch's credit once, under its second line (`DATA_CREDIT`), except while its panel
+is open; the push carries its own
 (push-send).
 
 The morning summary and the weekly digest **are** the pushes, so Settings shows them as "Always: it is the push itself"
@@ -597,11 +616,15 @@ have/should have the log so its fine").
     (control, bidi and private characters out, cut to a length) and shown as React text, never HTML; a picture is a TMDB
     path (`/x.jpg`, the notices' own pattern) on TMDB's fixed image host; numbers and days are ranged; the trailer is a
     key of YouTube's shape on the no-cookie host, loaded only on a tap. **No address from the answer is used**: its
-    `link` is ignored and the watch page is built from the title's own checked id on `www.themoviedb.org`, opened with
-    `noopener noreferrer`. An answer of another shape breaks only the panel (`ErrorBoundary`).
-  - *The panel writes nothing* but the notice's own read and acted marks (`useActOnNotice`, the account's own row) and,
-    on **Plan**, the item screen the owner then saves (`usePlanThis`). No key is added to the website: TMDB is read with
-    the token the Media pages already carry.
+    `link` is ignored, and the one link (TMDB) is built from the title's own checked id and one of three fixed countries
+    on `www.themoviedb.org`, opened with `noopener noreferrer`. A country code is never shown unless it is one of the
+    three. An answer of another shape breaks only the panel (`ErrorBoundary`); the title popup shows the same
+    `TitleWatchFacts` under the same checks.
+  - *Names in the feed* (a Shop thing's, a series' summary, a provider's name): `noticeFromRow` keeps them printable
+    only — no control, bidi, format or private characters, spaces folded, cut (`noticePlain`; guardian, 21.12.2026).
+  - *The panel writes nothing*; its row writes the notice's own read and acted marks (`useReadOpenedNotice`, the
+    account's own row) once its list is left, and **Plan** opens the item screen the owner then saves (`usePlanThis`).
+    No key is added to the website: TMDB is read with the token the Media pages already carry.
 - **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
   reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
   the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the
@@ -611,15 +634,19 @@ have/should have the log so its fine").
 
 `verify-notice-media-panel` (21.12.2026) runs `titleFacts` on TMDB's own documented examples (Fight Club's Norwegian
 providers and release dates) and on answers of the wrong shape — the basics, the groups (free and with ads as one, each
-service once, a bad logo dropped, at most 12), the prices note, the cinema status (upcoming, now, ended by a digital
-release, a Norwegian service or 90 days; type 2 when there is no type 3; none; unknown), the newest trailer (official
-first; a key of YouTube's shape only), the next episode, the watch page built from the id and the player's address —,
-`noticeNews`' words, `withFocused`'s place, and the wiring: the landing on `/notifications` hands its id to the center,
-the center reads it by id (a film or TV notice stays open, another kind is read at once, an unknown id is let go), the
-row opens the lazy panel in an `ErrorBoundary`, the row is read when the panel closes (not after its own Archive), the
-panel reads TMDB only through the popup's cached reads, every picture from a checked path, its one link built from the
-id, and one player (`TrailerFrame`) with no other iframe in the app. `verify-notifications` checks the routes (every
-film or TV kind to `/notifications`, a push's `#/notifications?notice=<id>`).
+service once, a bad logo dropped, at most 12), Norway else Turkey else the US (never another country), the prices note,
+the cinema status (upcoming, now, ended by a digital release, a Norwegian service or 90 days; type 2 when there is no
+type 3; none; unknown) and its words, the newest trailer (official first; a key of YouTube's shape only), the next
+episode, the watch page built from the id and a country of the three, the player's address —, `withFocused`'s place,
+and the wiring: the landing on `/notifications` hands its id to the center, the center reads it by id (a film or TV
+notice stays open, another kind is read at once, an unknown id is let go), the row opens the lazy panel in an
+`ErrorBoundary`, closing it reads nothing and an opened row is read by its own hook when its list goes away (not after
+its own Archive), one JustWatch credit on screen, the panel and the title popup render the one `TitleWatchFacts` ("Not
+streaming in Norway yet" before another country's services, plain labels, one Offers link to TMDB's watch page built from the id), the panel
+reads TMDB only through the popup's cached reads, every picture from a checked path, one player (`TrailerFrame`, both
+picking by `newestTrailer`) with no other iframe in the app and no 44 px rule. `verify-notifications` checks the routes
+(every film or TV kind to `/notifications`, a push's `#/notifications?notice=<id>`) and `noticeFromRow`'s cleaning of
+a name and the extra.
 
 `verify-db-notif-fix` (223, PR check with `DEPLOY_TEST_DB_URL`) runs 223 twice on the notification chain and 068/140's
 `push_subscriptions` with an iPhone's several live rows (two logins, an older iOS), then 217's own scenarios on it and

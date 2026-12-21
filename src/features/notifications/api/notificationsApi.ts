@@ -1,7 +1,7 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import {
-  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind,
+  NOTICE_KIND_SET, NOTICE_SERVICE_SET, NOTICE_WAITS, isNoticeChannel, isNoticeKind, noticePlain,
   type NoticeChannel, type NoticeFacts, type NoticeKind, type NoticeService,
 } from '../notificationKinds'
 
@@ -75,16 +75,19 @@ export function noticeFromRow(r: Record<string, unknown>): Notice | null {
   if (service === undefined) return null
   const due = r.due_on == null ? null : typeof r.due_on === 'string' && DAY.test(r.due_on) ? r.due_on : undefined
   if (due === undefined) return null
-  const subject = str(r.subject)
+  // A thing's name and the extra are text a browser, a person or an outside service wrote (a Shop thing, a series'
+  // summary, a provider's name): printable only — no control, bidi, format or private characters —, spaces folded, cut
+  // (noticePlain, the push's own cleaning; guardian, 21.12.2026).
+  const subject = noticePlain(str(r.subject), SUBJECT_MAX)
   const tmdb = typeof r.subject_tmdb === 'number' && Number.isInteger(r.subject_tmdb) && r.subject_tmdb > 0 ? r.subject_tmdb : null
   const media = r.subject_media === 'movie' || r.subject_media === 'tv' ? r.subject_media : null
   const poster = typeof r.subject_poster === 'string' && NOTICE_POSTER.test(r.subject_poster) ? r.subject_poster : null
-  const extra = str(r.subject_extra)
+  const extra = noticePlain(str(r.subject_extra), EXTRA_MAX)
   return {
     id, kind: r.kind as NoticeKind, link_kind: linkKind, link_id: linkKind ? linkId : null, service, due_on: due,
     created_at: created, read_at: stamp(r.read_at), acted_at: stamp(r.acted_at),
-    subject: subject ? subject.slice(0, SUBJECT_MAX) : null, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
-    extra: extra ? extra.slice(0, EXTRA_MAX) : null,
+    subject, subject_tmdb: tmdb, subject_media: tmdb ? media : null, subject_poster: poster,
+    extra,
   }
 }
 

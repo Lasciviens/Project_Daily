@@ -35,7 +35,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 |---|---|---|
 | `GET /3/search/movie`, `/3/search/tv` | Media search, and the Trakt match picker (`TraktMatchSheet`) | typing a title (the picker: title + year, 400 ms after the last key) |
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
-| the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel (21.12.2026, below) | opening a film or TV notice's row |
+| the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel and the title popup's cinema and where to watch (21.12.2026, below) | opening a film or TV notice's row, or a title |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
 | `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos,watch/providers`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
@@ -137,7 +137,11 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
   `notify_service_problem(user, 'tmdb')` (212's sign-in notice; a service code only, best effort — a failed notice never changes the
   answer). A batch `media_watch_apply` refuses is logged by its error code only, with no notice.
 
-## The notification center's film and TV panel (browser, 21.12.2026)
+## The notification center's film and TV panel and the title popup's where to watch (browser, 21.12.2026)
+
+Both render one component, `TitleWatchFacts` (the cinema status and where to watch), on the pure
+`src/features/media/titleFacts.ts`, so one title gives one answer everywhere; the panel adds the title's basics, the
+next episode and the trailer.
 
 Checked: 21.12.2026 against TMDB's own API reference examples — movie watch providers and movie release dates
 (https://developer.themoviedb.org/reference/movie-watch-providers and …/movie-release-dates, example: Fight Club, 550;
@@ -186,18 +190,20 @@ and of the documented `release_dates` example:
 | `overview` | plain text, at most 1,200 characters (the screen shows three lines, More in place) |
 | `poster_path` | a TMDB path of the notices' pattern (`NOTICE_POSTER`: a slash, up to 100 letters, digits, `_` or `-`, then `.jpg`, `.jpeg`, `.png` or `.webp`), on `image.tmdb.org` |
 | `runtime` (film) | whole minutes 1–1,000 (a plan's length) |
-| `watch/providers.results.NO.flatrate / free / ads / rent / buy[]` | each `{provider_id, provider_name, logo_path, display_priority}`: a positive whole id, a plain name of at most 60, a logo of the same path pattern (else none, the name stays); sorted by `display_priority` then name, each id once per group (a later listing's logo fills a missing one), at most 12 a group. `free` and `ads` are one "Free" group |
+| `watch/providers.results.<NO, else TR, else US>.flatrate / free / ads / rent / buy[]` | the first of Norway, Turkey and the US that lists a readable service (the title popup's order before 21.12.2026; any other country is never shown, and one that isn't Norway shows only after "Not streaming in Norway yet", under its own title); each `{provider_id, provider_name, logo_path, display_priority}`: a positive whole id, a plain name of at most 60, a logo of the same path pattern (else none, the name stays); sorted by `display_priority` then name, each id once per group (a later listing's logo fills a missing one), at most 12 a group. `free` and `ads` are one "Free" group (a builder's decision) |
 | `release_dates.results[NO].release_dates[]` | the days (day part only) of types 3 (Theatrical), 2 (Theatrical limited, only when there is no type 3) and 4 (Digital): the cinema status |
 | `videos.results[]` | `site` = `YouTube`, `type` = `Trailer` or `Teaser`, a `key` of 6–20 letters, digits, `_` or `-` (218's pattern); `official` first, then the newest `published_at`; its `name` as plain text |
 | tv `next_episode_to_air` | `season_number` 0–500, `episode_number` 1–10,000, `air_date` a real day |
 
 ### Fields deliberately unused
 
-- **`link`** in the watch providers: no address from an answer is ever used. The panel builds TMDB's watch page itself,
-  `https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=NO`, from the title's own checked id (checked 21.12.2026: TMDB
-  answers `/movie/550/watch?locale=NO` with a 301 to `/movie/550-fight-club/watch?locale=NO`, the page that lists
-  JustWatch's link to each service). TMDB's API gives no link per service.
-- **Prices:** TMDB's API has none (the owner asked for "prices where known"): the panel says "prices on the service".
+- **`link`** in the watch providers: no address from an answer is ever used. One link, "Offers" (named apart from the popup's own TMDB link to the title's page), at the end of where to
+  watch is built from the title's own checked id and the shown country (`NO`, `TR` or `US`):
+  `https://www.themoviedb.org/<movie|tv>/<id>/watch?locale=<country>` (checked 21.12.2026: TMDB answers
+  `/movie/550/watch?locale=NO` with a 301 to `/movie/550-fight-club/watch?locale=NO`, the page that lists JustWatch's
+  link to each service). **TMDB's API gives no link per service**, so each service is a plain label.
+- **Prices:** TMDB's API has none (the option the owner picked — its description, written by the lead, which the owner
+  picked, said "with prices where known"): where to watch says "prices on the service", never a made-up price.
 - Release types 1, 5, 6, `certification`, `descriptors`, `note`, `iso_639_1`, other countries; video `size`, `id`,
   `iso_*`; every other provider country.
 
@@ -206,9 +212,11 @@ and of the documented `release_dates` example:
 - **An older copy on the device:** a film's answer kept from before 21.12.2026 has no `release_dates` until it is read
   again (every kept answer is read again at start, `persist.ts`); a missing part is *unknown* — the panel then shows no
   cinema part, never "No Norwegian cinema date". The same for a missing `watch/providers` part (never "Not streaming").
-- **TMDB says when a film opens in cinemas, not when it stops showing:** "in cinemas now" ends at a Norwegian digital
-  release, a Norwegian service, or 90 days after the cinema date (a lead decision, 21.12.2026; `CINEMA_RUN_DAYS`).
+- **TMDB says when a film opens in cinemas, not when it stops showing:** the run ends at a Norwegian digital release, a
+  Norwegian service, or 90 days after the cinema date (`CINEMA_RUN_DAYS`, a builder's decision, 21.12.2026 — a guess),
+  so the words state only the dates: "In cinemas since 18.12.2026", then "Opened in cinemas 18.12.2026".
 - **`language=en-US` filters the appended videos to English ones** (as for 218's check): a Norwegian-only trailer isn't
   offered.
-- **Attribution:** the panel shows `JUSTWATCH_CREDIT` under its services.
+- **Attribution:** `TitleWatchFacts` shows `JUSTWATCH_CREDIT` under its services (one credit on screen: a
+  `streaming_arrival` row's own gives way while its panel is open).
 
