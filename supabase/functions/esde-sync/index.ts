@@ -1,5 +1,15 @@
-// esde-sync — the RP6 Android handheld pushes its EmulationStation-DE library
-// here. DELIBERATELY ITS OWN FUNCTION, not an action on phone-gateway: that
+// esde-sync — the Android handheld (the Odin 3 since 21.12.2026; the RP6
+// before it) syncs its EmulationStation-DE library here. Actions (body.action):
+//   import_esde_games (the default) — a batch of ≤150 gamelist entries: creates
+//     new games, updates play figures and the favorite flag of known ones;
+//   inventory  — one page (500) of the variants the board already has;
+//   play_queue — the board's Play Queue, one ES-DE variant per game;
+//   report_run — the device's log line for one sync run (esde_sync_runs, 240).
+// Nothing here uploads a picture or deletes a game: the retired
+// esde-media-sync / esde-content-sync functions did that (owner, 21.12.2026:
+// "It should not upload images we can remove that one").
+//
+// DELIBERATELY ITS OWN FUNCTION, not an action on phone-gateway: that
 // gateway is the iPhone's entry point (Shortcuts / Scriptable) and carries the
 // iPhone's own device secret. A different physical device, with a different
 // secret and a different lifecycle, gets its own door — revoking one must
@@ -18,7 +28,8 @@
 //
 // ⚠ The pure field/timestamp/roll-up logic below is HAND-MIRRORED from
 // src/features/games/api/esdeImportRules.ts, which is where it is actually
-// verified (scripts/verify-esde-import-rules.cjs, 59 assertions). A Deno
+// verified (scripts/verify-esde-import-rules.cjs, which also compares the two
+// favorite functions below with their source word for word). A Deno
 // function cannot import from src/, hence two copies — the same arrangement
 // googleTasksOutboxRules.ts already uses for the Google Tasks outbox.
 // **Change one, change the other**, and re-run the verify script.
@@ -50,6 +61,14 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 type AnyRecord = Record<string, unknown>
+
+// A failure answers with a short stage code only; the detail (a Postgres code
+// and message, never a secret or a header) goes to the function's own log.
+function serverError(stage: string, detail: unknown): Response {
+  const d = (typeof detail === 'object' && detail !== null ? detail : {}) as { code?: unknown; message?: unknown }
+  console.error(`esde-sync ${stage} failed: ${String(d.code ?? '')} ${String(d.message ?? detail).slice(0, 300)}`)
+  return json({ status: 'server_error', error: stage }, 500)
+}
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -130,9 +149,99 @@ const esdeText = (v: unknown): string | null => {
 }
 const isTrue = (v: unknown): boolean => v === true || v === 'true'
 
-/** Mirrors gameStats.ts::AUTO_PLAYING_SECONDS — a Deno function cannot import
- *  from src/, so this is a hand-kept copy. Change both. */
+// <esde-sync-mirror> — hand-mirrored from src/features/games/api/esdeImportRules.ts,
+// word for word apart from `export` and comments
+// (scripts/verify-esde-import-rules.cjs compares the two). Change both.
+
+/**
+ * ES-DE's `<favorite>`, as the device sends it: an optional JSON boolean.
+ * Absent (or null) means "not reported" and leaves the stored value alone;
+ * anything that is not a real boolean is refused — the string "true" too,
+ * because the device's own reader turns the XML text into a boolean first, so
+ * a string here means a broken client, not a fact.
+ */
+function esdeFavorite(v: unknown): boolean | null | 'invalid' {
+  if (v === undefined || v === null) return null
+  return typeof v === 'boolean' ? v : 'invalid'
+}
+
+/**
+ * `games.esde_favorite` from its variants' `esde_favorite`: true if any
+ * variant is a favorite, false if every variant that reported says no, null
+ * when none reported — "never reported" is not the same claim as "not a
+ * favorite". A brand-new game's single variant is its own roll-up.
+ */
+function rollUpEsdeFavorite(values: (boolean | null | undefined)[]): boolean | null {
+  let out: boolean | null = null
+  for (const v of values) {
+    if (v === true) return true
+    if (v === false) out = false
+  }
+  return out
+}
+
+/** Upper bounds an entry is refused above (400): the database's integer, and text no real gamelist reaches. */
+const ESDE_MAX_PLAYCOUNT = 100000
+const ESDE_MAX_PLAYTIME = 2147483647
+const ESDE_TEXT_LIMITS: Record<string, number> = { system: 64, path: 1024, name: 500, desc: 20000, developer: 500, publisher: 500, genre: 500, players: 500 }
+
+/**
+ * Why one entry is refused, or null. A text field that is sent must be text
+ * within its limit (counted in characters, as Postgres counts them); a play
+ * figure must not pass its bound. An absent field is fine.
+ */
+function esdeEntryProblem(g: Record<string, unknown>): string | null {
+  for (const [field, max] of Object.entries(ESDE_TEXT_LIMITS)) {
+    const v = g[field]
+    if (v !== undefined && v !== null && (typeof v !== 'string' || [...v].length > max)) return `${field} must be text of at most ${max} characters`
+  }
+  const count = esdeInt(g.playcount)
+  if (count !== null && count > ESDE_MAX_PLAYCOUNT) return `playcount is over ${ESDE_MAX_PLAYCOUNT}`
+  const time = esdeInt(g.playtime)
+  if (time !== null && time > ESDE_MAX_PLAYTIME) return `playtime is over ${ESDE_MAX_PLAYTIME} seconds`
+  return null
+}
+
+/** How far ahead of the server a last-played time may be before it is ignored. */
+const ESDE_FUTURE_SLACK_MS = 86400000
+
+type EsdeFigures = { esde_playcount?: number; esde_playtime_seconds?: number; esde_last_played?: string }
+
+/**
+ * The play figures one entry reports — ONLY those it sent, so an update never
+ * blanks a figure ES-DE left out (absent means unchanged, as for favorite). A
+ * last-played time more than a day ahead of the server is treated as absent
+ * and flagged, so a crafted date can never become the game's last play.
+ */
+function esdePlayFigures(g: Record<string, unknown>, tz: string, nowMs: number): { figures: EsdeFigures; futureLastPlayed: boolean } {
+  const figures: EsdeFigures = {}
+  const count = esdeInt(g.playcount)
+  if (count !== null) figures.esde_playcount = count
+  const time = esdeInt(g.playtime)
+  if (time !== null) figures.esde_playtime_seconds = time
+  const last = esdeIso(g.lastplayed, tz)
+  let futureLastPlayed = false
+  if (last !== null) {
+    if (Date.parse(last) > nowMs + ESDE_FUTURE_SLACK_MS) futureLastPlayed = true
+    else figures.esde_last_played = last
+  }
+  return { figures, futureLastPlayed }
+}
+// </esde-sync-mirror>
+
+// <auto-playing> — hand-mirrored from src/features/games/gameStats.ts
+// (AUTO_PLAYING_SECONDS, shouldAutoMarkPlaying); the verify script compares
+// them. Half an hour of recorded play means a game is not sitting in a
+// backlog. ONLY from 'backlog', the default nothing chose: 'completed',
+// 'dropped' and 'wishlist' are statements the user made, and a sync must never
+// argue with one. Thirty minutes, not the first launch: booting a ROM to check
+// it runs is the most common thing that happens in a retro library.
 const AUTO_PLAYING_SECONDS = 30 * 60
+
+function shouldAutoMarkPlaying(status: string | null | undefined, seconds: number | null | undefined): boolean {
+  return status === 'backlog' && (seconds ?? 0) >= AUTO_PLAYING_SECONDS
+}
+// </auto-playing>
 
 // ES-DE's <rating> is a 0-1 decimal; game_platforms.rating is 0-100 and CHECKed
 // to that range, so a malformed value is dropped rather than clamped into a
@@ -144,7 +253,8 @@ const esdeRating = (v: unknown): number | null => {
   return Math.round(n * 1000) / 10
 }
 
-type Entry = { system: string; path: string; name: string; raw: AnyRecord }
+// favorite: null = not reported, so the stored value is left as it is.
+type Entry = { system: string; path: string; name: string; favorite: boolean | null; raw: AnyRecord }
 
 // The batch-local identity of an ES-DE entry. JSON, not a delimiter-joined
 // string: a ROM path is arbitrary user text and any separator picked by hand
@@ -172,12 +282,16 @@ function validateBatch(body: AnyRecord): { ok: true; entries: Entry[]; tz: strin
     if (!system) { errors[i] = 'system is required'; return }
     if (!path) { errors[i] = 'path is required'; return }
     if (!name) { errors[i] = 'name is required'; return }
+    const favorite = esdeFavorite(g.favorite)
+    if (favorite === 'invalid') { errors[i] = 'favorite must be true or false when sent'; return }
+    const problem = esdeEntryProblem(g)
+    if (problem) { errors[i] = problem; return }
     // A key repeated inside one batch would make the batch's outcome depend on
     // statement order — reject it rather than silently last-wins.
     const key = keyOf(system, path)
     if (seen.has(key)) { errors[i] = `duplicate (system, path) within this batch: ${system} ${path}`; return }
     seen.add(key)
-    entries.push({ system, path, name, raw: g })
+    entries.push({ system, path, name, favorite, raw: g })
   })
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
@@ -206,15 +320,6 @@ function gameMetadata(e: Entry): AnyRecord {
     genres: genre ? genre.split(',').map(x => x.trim()).filter(Boolean) : null,
     release_year: released ? released.y : null,
     external_source: SOURCE,
-  }
-}
-
-function platformStats(e: Entry, tz: string, now: string): AnyRecord {
-  return {
-    esde_playcount: esdeInt(e.raw.playcount),
-    esde_playtime_seconds: esdeInt(e.raw.playtime),
-    esde_last_played: esdeIso(e.raw.lastplayed, tz),
-    synced_at: now,
   }
 }
 
@@ -252,6 +357,400 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0
 }
 
+// ─── import_esde_games ─────────────────────────────────────────────────────────
+async function importGames(body: AnyRecord, userId: string): Promise<Response> {
+  const parsed = validateBatch(body)
+  if (!parsed.ok) return json({ status: 'validation_error', errors: parsed.errors }, 400)
+  const { entries, tz } = parsed
+  const nowMs = Date.now()
+  const now = new Date(nowMs).toISOString()
+
+  // `hidden` is ES-DE's own "don't show me this" flag — no reason to import
+  // a row the user already hid on the device.
+  const kept = entries.filter(e => !isTrue(e.raw.hidden))
+  const skipped = entries.length - kept.length
+  if (kept.length === 0) {
+    return json({ status: 'ok', batch: esdeInt(body.batch), received: entries.length, created: 0, updated: 0, skipped, flagged: 0, ignored_last_played: 0 })
+  }
+  const played = new Map(kept.map(e => [e, esdePlayFigures(e.raw, tz, nowMs)]))
+  const ignoredLastPlayed = [...played.values()].filter(f => f.futureLastPlayed).length
+
+  // Bound lookup URLs: 150 long Switch paths can exceed the REST API's
+  // 16 KB URL limit. Finish every lookup before starting any writes.
+  const byKey = new Map<string, AnyRecord>()
+  for (let offset = 0; offset < kept.length; offset += 20) {
+    const chunk = kept.slice(offset, offset + 20)
+    const { data: existingRows, error: selErr } = await supabase
+      .from('game_platforms')
+      .select('id, game_id, esde_system, esde_path')
+      .eq('user_id', userId)
+      .in('esde_path', chunk.map(e => e.path))
+    if (selErr) return serverError('existing_lookup', selErr)
+    for (const r of existingRows ?? []) byKey.set(keyOf(r.esde_system, r.esde_path), r)
+  }
+
+  const newOnes = kept.filter(e => !byKey.has(keyOf(e.system, e.path)))
+  const updates = kept.filter(e => byKey.has(keyOf(e.system, e.path)))
+
+  // ── Create: one games row + one game_platforms row per entry. Ids are
+  //    generated here rather than read back, so nothing depends on a
+  //    multi-row insert returning in insertion order. ──
+  if (newOnes.length > 0) {
+    const gameRows: AnyRecord[] = []
+    const platformRows: AnyRecord[] = []
+    for (const e of newOnes) {
+      const gameId = crypto.randomUUID()
+      const { figures } = played.get(e)!
+      const stats = {
+        esde_playcount: figures.esde_playcount ?? null,
+        esde_playtime_seconds: figures.esde_playtime_seconds ?? null,
+        esde_last_played: figures.esde_last_played ?? null,
+        synced_at: now,
+      }
+      const broken = isTrue(e.raw.broken)
+      gameRows.push({
+        id: gameId, user_id: userId,
+        ...gameMetadata(e),
+        // A brand-new game has exactly one variant, so its roll-up IS this entry.
+        esde_playcount: stats.esde_playcount,
+        esde_playtime_seconds: stats.esde_playtime_seconds,
+        esde_last_played: stats.esde_last_played,
+        esde_favorite: rollUpEsdeFavorite([e.favorite]),
+        synced_at: now,
+        needs_review: broken,
+        // A new game starts in the backlog; with half an hour already played it
+        // is not sitting there (the same rule as an update's, below).
+        ...(shouldAutoMarkPlaying('backlog', stats.esde_playtime_seconds) ? { play_status: 'playing' } : {}),
+      })
+      platformRows.push({
+        user_id: userId, game_id: gameId,
+        // The display value starts as the device's folder name and is the
+        // user's to rename from then on; esde_system is what the key uses.
+        system: e.system, esde_system: e.system, esde_path: e.path,
+        // A brand-new game has exactly one variant, so that variant IS the
+        // primary one. Leaving this false (the column default) is what left
+        // the whole imported library with no primary variant, which the UI
+        // reads as "which system is this game on?" having no answer and
+        // Needs Review flags on its own. Only ever true on the create path:
+        // an existing game's chosen primary is never touched by a re-push.
+        is_primary_variant: true,
+        rating: esdeRating(e.raw.rating),
+        release_date: esdeDate(e.raw.releasedate),
+        external_source: SOURCE,
+        needs_review: broken,
+        esde_favorite: e.favorite,
+        ...stats,
+      })
+    }
+    const { error: gErr } = await supabase.from('games').insert(gameRows)
+    if (gErr) return serverError('games_insert', gErr)
+    const { error: pErr } = await supabase.from('game_platforms').insert(platformRows)
+    if (pErr) {
+      // Take the just-made games back out: the lookup above finds a game by
+      // its variant, so a retry would otherwise make a second game for each,
+      // and the first would stay with no variant at all.
+      const ids = gameRows.map(g => String(g.id))
+      const { error: undoErr } = await supabase.from('games').delete().eq('user_id', userId).in('id', ids)
+      if (undoErr) console.error(`esde-sync games_cleanup failed: ${String(undoErr.code ?? '')} ${String(undoErr.message ?? '').slice(0, 300)}`)
+      return serverError('game_platforms_insert', pErr)
+    }
+  }
+
+  // ── Update: play statistics ONLY — and only the figures that were sent. ──
+  // ES-DE owns play stats; the user owns their library. Re-writing
+  // title/description/genres on every push would silently undo their own
+  // curation — the same shape as the Hevy body-measurement overwrite
+  // incident. Metadata is a create-time fact here; ScreenScraper is the
+  // provider that fills gaps later. A figure ES-DE left out is not a zero:
+  // it stays as it is, like an unsent favorite.
+  // The first failure of the parallel writes below (a holder, so TypeScript sees the closures' writes).
+  const failed: { failure: { stage: string; error: unknown } | null } = { failure: null }
+  await inChunks(updates, 10, async (e) => {
+    const row = byKey.get(keyOf(e.system, e.path))!
+    const patch: AnyRecord = { ...played.get(e)!.figures, synced_at: now }
+    if (isTrue(e.raw.broken)) patch.needs_review = true
+    // Not sent = not reported: the stored flag stays.
+    if (e.favorite !== null) patch.esde_favorite = e.favorite
+    const { error } = await supabase.from('game_platforms').update(patch).eq('id', row.id).eq('user_id', userId)
+    if (error && !failed.failure) failed.failure = { stage: 'game_platforms_update', error }
+  })
+  if (failed.failure) return serverError(failed.failure.stage, failed.failure.error)
+
+  // ── Roll up onto games, only where there is something to roll up. A
+  //    single-variant game's roll-up is the row just written, so the 1125
+  //    games measured in doc §9 cost nothing extra here. ──
+  const updatedGameIds = [...new Set(updates.map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string))]
+  if (updatedGameIds.length > 0) {
+    const { data: variants, error: vErr } = await supabase
+      .from('game_platforms')
+      .select('game_id, esde_playcount, esde_playtime_seconds, esde_last_played, esde_favorite')
+      .eq('user_id', userId)
+      .in('game_id', updatedGameIds)
+    if (vErr) return serverError('rollup_read', vErr)
+
+    // Current statuses, so a game with real hours behind it can stop being a
+    // backlog entry — and so nothing else is ever touched.
+    const { data: statusRows } = await supabase
+      .from('games').select('id, play_status').eq('user_id', userId).in('id', updatedGameIds)
+    const statusById = new Map((statusRows ?? []).map((r: AnyRecord) => [String(r.id), String(r.play_status)]))
+
+    const grouped = new Map<string, (VariantPlay & { esde_favorite: boolean | null })[]>()
+    for (const v of variants ?? []) {
+      const arr = grouped.get(v.game_id) ?? []
+      arr.push(v); grouped.set(v.game_id, arr)
+    }
+    await inChunks([...grouped.entries()], 10, async ([gameId, rows]) => {
+      const stats = { ...rollUp(rows), esde_favorite: rollUpEsdeFavorite(rows.map(r => r.esde_favorite)) }
+      const promote = shouldAutoMarkPlaying(statusById.get(gameId), stats.esde_playtime_seconds)
+      const { error } = await supabase.from('games')
+        .update({ ...stats, synced_at: now, ...(promote ? { play_status: 'playing' } : {}) })
+        .eq('id', gameId).eq('user_id', userId)
+      if (error && !failed.failure) failed.failure = { stage: 'games_rollup', error }
+    })
+    // Read through a cast: TypeScript still thinks the check above left it null.
+    const rollupFailure = failed.failure as { stage: string; error: unknown } | null
+    if (rollupFailure) return serverError(rollupFailure.stage, rollupFailure.error)
+  }
+
+  return json({
+    status: 'ok',
+    batch: esdeInt(body.batch),
+    received: entries.length,
+    created: newOnes.length,
+    updated: updates.length,
+    skipped,
+    flagged: kept.filter(e => isTrue(e.raw.broken)).length,
+    // Entries whose last-played time was more than a day ahead of the server:
+    // stored without it.
+    ignored_last_played: ignoredLastPlayed,
+  })
+}
+
+// ─── inventory ───────────────────────────────────────────────────────────────
+// What the board already has, so the device sends full fields only for a game
+// that is new and play figures only for one that changed. Keys only: no title,
+// no picture, nothing of the owner's own edits.
+const INVENTORY_PAGE = 500
+
+async function inventory(body: AnyRecord, userId: string): Promise<Response> {
+  const page = body.page ?? 0
+  if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 0 || page >= 10000) {
+    return json({ status: 'validation_error', errors: { page: 'page must be a whole number from 0 to 9999' } }, 400)
+  }
+  const from = page * INVENTORY_PAGE
+  const { data, error } = await supabase.from('game_platforms')
+    .select('esde_system, esde_path')
+    .eq('user_id', userId).not('esde_path', 'is', null)
+    .order('id', { ascending: true }).range(from, from + INVENTORY_PAGE - 1)
+  if (error) return serverError('inventory', error)
+  const rows = data ?? []
+  return json({
+    status: 'ok',
+    variants: rows.map((r: AnyRecord) => ({ esde_system: r.esde_system, esde_path: r.esde_path })),
+    more: rows.length === INVENTORY_PAGE,
+  })
+}
+
+// ─── play_queue ──────────────────────────────────────────────────────────────
+// The board's Play Queue, read the way the Games page reads it
+// (src/features/games/api/gamesApi.ts fetchPlayQueue): queued games, a hidden
+// game left out, in play order, then title, then id. `order` is the game's
+// place in that queue (1 = next), so the device's list matches the board's
+// numbering even where a queued game has no ES-DE variant to send.
+async function playQueue(userId: string): Promise<Response> {
+  const queued: AnyRecord[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('games')
+      .select('id, title, play_order')
+      .eq('user_id', userId).not('play_order', 'is', null).neq('play_status', 'hidden')
+      .order('play_order', { ascending: true }).order('title', { ascending: true }).order('id', { ascending: true })
+      .range(from, from + 999)
+    if (error) return serverError('play_queue', error)
+    queued.push(...(data ?? []))
+    if ((data ?? []).length < 1000 || from >= 20000) break
+  }
+
+  // One ES-DE variant per game: the primary one when it has an ES-DE path,
+  // else the ES-DE variant with the lowest id.
+  const chosen = new Map<string, AnyRecord>()
+  const ids = queued.map(g => String(g.id))
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('game_platforms')
+      .select('id, game_id, esde_system, esde_path, is_primary_variant')
+      .eq('user_id', userId).in('game_id', ids.slice(i, i + 100)).not('esde_path', 'is', null)
+    if (error) return serverError('play_queue_variants', error)
+    for (const v of data ?? []) {
+      if (typeof v.esde_system !== 'string' || !v.esde_system || typeof v.esde_path !== 'string' || !v.esde_path) continue
+      const key = String(v.game_id)
+      const best = chosen.get(key)
+      const better = !best
+        || (v.is_primary_variant === true && best.is_primary_variant !== true)
+        || (v.is_primary_variant === best.is_primary_variant && String(v.id) < String(best.id))
+      if (better) chosen.set(key, v)
+    }
+  }
+
+  const games: AnyRecord[] = []
+  let skipped = 0
+  queued.forEach((g, i) => {
+    const v = chosen.get(String(g.id))
+    if (!v) { skipped++; return }
+    games.push({ system: v.esde_system, path: v.esde_path, title: g.title, order: i + 1 })
+  })
+  return json({ status: 'ok', games, skipped })
+}
+
+// ─── report_run ──────────────────────────────────────────────────────────────
+// The device's own line for one sync run (migration 240's esde_sync_runs).
+// Every field is checked here against an allow-list or a range, and the table's
+// CHECKs refuse again whatever slipped through. Runs older than 180 days go
+// when a new one is stored.
+const RUN_FIELDS = ['started_at', 'finished_at', 'trigger', 'status', 'games_on_card', 'created', 'updated',
+  'queue_games', 'failures_since_last_ok', 'error', 'health', 'script_version'] as const
+const RUN_COUNTS = ['games_on_card', 'created', 'updated', 'queue_games', 'failures_since_last_ok'] as const
+const RUN_MAX_COUNT = 1_000_000
+const RUN_KEEP_DAYS = 180
+const RUN_KEEP_COUNT = 2000
+const RUN_MAX_PER_DAY = 100
+const DAY_MS = 86_400_000
+const HEALTH_MAX_BYTES = 16384
+const HEALTH_MAX_DEPTH = 4
+const isPlainObject = (v: unknown): v is AnyRecord => typeof v === 'object' && v !== null && !Array.isArray(v)
+// Code points, as Postgres's char_length counts them.
+const charLength = (s: string) => [...s].length
+// No control character but tab and newline: a NUL would fail the insert, the rest has no place in a log line.
+const CONTROL = { test: (s: string): boolean => [...s].some(ch => { const c = ch.charCodeAt(0); return (c < 32 && c !== 9 && c !== 10) || c === 127 }) }
+
+/** An ISO 8601 instant with its offset ("2026-12-21T22:00:00Z", "…+01:00"), every part in range; else null. */
+function isoInstantMs(v: unknown): number | null {
+  if (typeof v !== 'string' || v.length > 40) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-](\d{2}):(\d{2}))$/.exec(v)
+  if (!m) return null
+  const [y, mo, d, h, mi, se] = m.slice(1, 7).map(Number)
+  const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth || h > 23 || mi > 59 || se > 59) return null
+  if (m[8] !== 'Z' && (Number(m[9]) > 14 || Number(m[10]) > 59)) return null
+  const ms = Date.parse(v)
+  return Number.isFinite(ms) ? ms : null
+}
+
+function jsonDepth(v: unknown): number {
+  if (Array.isArray(v)) return 1 + Math.max(0, ...v.map(jsonDepth))
+  if (isPlainObject(v)) return 1 + Math.max(0, ...Object.values(v).map(jsonDepth))
+  return 0
+}
+
+/** A key or a text anywhere inside holds a control character (Postgres refuses a NUL in jsonb). */
+function jsonHasControl(v: unknown): boolean {
+  if (typeof v === 'string') return CONTROL.test(v)
+  if (Array.isArray(v)) return v.some(jsonHasControl)
+  if (isPlainObject(v)) return Object.entries(v).some(([k, x]) => CONTROL.test(k) || jsonHasControl(x))
+  return false
+}
+
+type RunRow = Record<(typeof RUN_FIELDS)[number], unknown>
+
+function validateRun(run: unknown, nowMs: number): { ok: true; row: RunRow } | { ok: false; errors: AnyRecord } {
+  if (!isPlainObject(run)) return { ok: false, errors: { run: 'run must be an object' } }
+  const errors: AnyRecord = {}
+  for (const k of Object.keys(run)) {
+    if (!(RUN_FIELDS as readonly string[]).includes(k)) errors[k.slice(0, 40)] = 'unknown field'
+  }
+
+  const started = isoInstantMs(run.started_at)
+  const finished = isoInstantMs(run.finished_at)
+  if (started === null) errors.started_at = 'started_at must be an ISO 8601 time with its offset'
+  else if (started < Date.UTC(2020, 0, 1)) errors.started_at = 'started_at is before 2020'
+  if (finished === null) errors.finished_at = 'finished_at must be an ISO 8601 time with its offset'
+  else if (finished > nowMs + DAY_MS) errors.finished_at = 'finished_at is more than a day ahead of the server'
+  if (started !== null && finished !== null) {
+    if (finished < started) errors.finished_at = 'finished_at is before started_at'
+    else if (finished - started > DAY_MS) errors.finished_at = 'a run lasts at most a day'
+  }
+
+  if (run.trigger !== 'sleep' && run.trigger !== 'manual') errors.trigger = 'trigger must be sleep or manual'
+  if (run.status !== 'ok' && run.status !== 'failed') errors.status = 'status must be ok or failed'
+
+  for (const k of RUN_COUNTS) {
+    const n = run[k] ?? 0
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0 || n > RUN_MAX_COUNT) errors[k] = `${k} must be a whole number from 0 to ${RUN_MAX_COUNT}`
+  }
+
+  const error = run.error ?? null
+  if (error !== null) {
+    if (typeof error !== 'string' || !/\S/.test(error) || charLength(error) > 500 || CONTROL.test(error)) {
+      errors.error = 'error must be text of 1 to 500 characters (no control characters), or null'
+    }
+  }
+
+  const health = run.health ?? {}
+  if (!isPlainObject(health)) errors.health = 'health must be an object'
+  else if (new TextEncoder().encode(JSON.stringify(health)).length > HEALTH_MAX_BYTES) errors.health = `health is over ${HEALTH_MAX_BYTES} bytes`
+  else if (jsonDepth(health) > HEALTH_MAX_DEPTH) errors.health = `health is nested deeper than ${HEALTH_MAX_DEPTH} levels`
+  else if (jsonHasControl(health)) errors.health = 'health holds a control character'
+
+  if (typeof run.script_version !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$/.test(run.script_version)) {
+    errors.script_version = 'script_version must be 1 to 32 characters of letters, digits and . _ + -'
+  }
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  return {
+    ok: true,
+    row: {
+      started_at: new Date(started!).toISOString(),
+      finished_at: new Date(finished!).toISOString(),
+      trigger: run.trigger, status: run.status,
+      games_on_card: run.games_on_card ?? 0, created: run.created ?? 0, updated: run.updated ?? 0,
+      queue_games: run.queue_games ?? 0, failures_since_last_ok: run.failures_since_last_ok ?? 0,
+      error, health, script_version: run.script_version,
+    },
+  }
+}
+
+async function reportRun(body: AnyRecord, userId: string): Promise<Response> {
+  const nowMs = Date.now()
+  const parsed = validateRun(body.run, nowMs)
+  if (!parsed.ok) return json({ status: 'validation_error', errors: parsed.errors }, 400)
+  const row = parsed.row
+
+  // A report re-sent after a lost answer is the same run: stored once.
+  const { data: same, error: sameErr } = await supabase.from('esde_sync_runs').select('id')
+    .eq('user_id', userId).eq('started_at', row.started_at).eq('finished_at', row.finished_at).eq('trigger', row.trigger).limit(1)
+  if (sameErr) return serverError('run_lookup', sameErr)
+  const duplicate = (same ?? []).length > 0
+  if (!duplicate) {
+    // At most RUN_MAX_PER_DAY runs in 24 hours, by the server's own clock: a
+    // device stuck in a loop (or a stolen secret) cannot fill the table. 409,
+    // not 429: retrying would not help, and the device reports it plainly.
+    const { count, error: countErr } = await supabase.from('esde_sync_runs').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).gte('created_at', new Date(nowMs - DAY_MS).toISOString())
+    if (countErr) return serverError('run_count', countErr)
+    if ((count ?? 0) >= RUN_MAX_PER_DAY) return json({ status: 'error', error: 'too_many_runs' }, 409)
+    const { error } = await supabase.from('esde_sync_runs').insert({ ...row, user_id: userId })
+    // 23514: a table CHECK refused what the checks above let through — the device's fault, not the server's.
+    if (error?.code === '23514') return json({ status: 'validation_error', errors: { run: 'refused by the database checks' } }, 400)
+    if (error) return serverError('run_insert', error)
+  }
+
+  // Keep 180 days and at most RUN_KEEP_COUNT runs. The run is stored either
+  // way; a failed prune is tried again with the next report.
+  let pruned = true
+  const cutoff = new Date(nowMs - RUN_KEEP_DAYS * DAY_MS).toISOString()
+  const { error: oldErr } = await supabase.from('esde_sync_runs').delete().eq('user_id', userId).lt('finished_at', cutoff)
+  if (oldErr) { pruned = false; console.error(`esde-sync run_prune_age failed: ${String(oldErr.code ?? '')}`) }
+  const { data: extra, error: extraErr } = await supabase.from('esde_sync_runs').select('id').eq('user_id', userId)
+    .order('finished_at', { ascending: false }).order('id', { ascending: false }).range(RUN_KEEP_COUNT, RUN_KEEP_COUNT + 999)
+  if (extraErr) { pruned = false; console.error(`esde-sync run_prune_count failed: ${String(extraErr.code ?? '')}`) }
+  const extraIds = (extra ?? []).map((r: AnyRecord) => String(r.id))
+  for (let i = 0; i < extraIds.length; i += 100) {
+    const { error } = await supabase.from('esde_sync_runs').delete().eq('user_id', userId).in('id', extraIds.slice(i, i + 100))
+    if (error) { pruned = false; console.error(`esde-sync run_prune_count failed: ${String(error.code ?? '')}`); break }
+  }
+  return json({ status: 'ok', duplicate, pruned })
+}
+
+const ACTIONS = ['import_esde_games', 'inventory', 'play_queue', 'report_run']
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (req.method !== 'POST') return json({ status: 'error', error: 'Method Not Allowed' }, 405)
@@ -262,159 +761,20 @@ Deno.serve(async (req) => {
   const userId = Deno.env.get('HEVY_USER_ID')
   if (!userId) return json({ status: 'error', error: 'Server not configured (HEVY_USER_ID)' }, 503)
 
-  const body = await req.json().catch(() => ({})) as AnyRecord
-  const action = String(body.action ?? 'import_esde_games')
-  if (action !== 'import_esde_games') {
-    return json({ status: 'error', error: `Unknown action "${action}" (only import_esde_games)` }, 400)
+  const parsedBody = await req.json().catch(() => null)
+  if (!isPlainObject(parsedBody)) return json({ status: 'validation_error', errors: { body: 'the body must be a JSON object' } }, 400)
+  const body = parsedBody
+  const action = body.action ?? 'import_esde_games'
+  if (typeof action !== 'string' || !ACTIONS.includes(action)) {
+    return json({ status: 'error', error: `Unknown action (one of ${ACTIONS.join(', ')})` }, 400)
   }
 
   try {
-    const parsed = validateBatch(body)
-    if (!parsed.ok) return json({ status: 'validation_error', errors: parsed.errors }, 400)
-    const { entries, tz } = parsed
-    const now = new Date().toISOString()
-
-    // `hidden` is ES-DE's own "don't show me this" flag — no reason to import
-    // a row the user already hid on the device.
-    const kept = entries.filter(e => !isTrue(e.raw.hidden))
-    const skipped = entries.length - kept.length
-    if (kept.length === 0) {
-      return json({ status: 'ok', batch: esdeInt(body.batch), received: entries.length, created: 0, updated: 0, skipped, flagged: 0 })
-    }
-
-    // Bound lookup URLs: 150 long Switch paths can exceed the REST API's
-    // 16 KB URL limit. Finish every lookup before starting any writes.
-    const byKey = new Map<string, AnyRecord>()
-    for (let offset = 0; offset < kept.length; offset += 20) {
-      const chunk = kept.slice(offset, offset + 20)
-      const { data: existingRows, error: selErr } = await supabase
-        .from('game_platforms')
-        .select('id, game_id, esde_system, esde_path')
-        .eq('user_id', userId)
-        .in('esde_path', chunk.map(e => e.path))
-      if (selErr) return json({ status: 'server_error', error: `existing variants lookup: ${selErr.message}` }, 500)
-      for (const r of existingRows ?? []) byKey.set(keyOf(r.esde_system, r.esde_path), r)
-    }
-
-    const newOnes = kept.filter(e => !byKey.has(keyOf(e.system, e.path)))
-    const updates = kept.filter(e => byKey.has(keyOf(e.system, e.path)))
-
-    // ── Create: one games row + one game_platforms row per entry. Ids are
-    //    generated here rather than read back, so nothing depends on a
-    //    multi-row insert returning in insertion order. ──
-    if (newOnes.length > 0) {
-      const gameRows: AnyRecord[] = []
-      const platformRows: AnyRecord[] = []
-      for (const e of newOnes) {
-        const gameId = crypto.randomUUID()
-        const stats = platformStats(e, tz, now)
-        const broken = isTrue(e.raw.broken)
-        gameRows.push({
-          id: gameId, user_id: userId,
-          ...gameMetadata(e),
-          // A brand-new game has exactly one variant, so its roll-up IS this entry.
-          esde_playcount: stats.esde_playcount,
-          esde_playtime_seconds: stats.esde_playtime_seconds,
-          esde_last_played: stats.esde_last_played,
-          synced_at: now,
-          needs_review: broken,
-        })
-        platformRows.push({
-          user_id: userId, game_id: gameId,
-          // The display value starts as the device's folder name and is the
-          // user's to rename from then on; esde_system is what the key uses.
-          system: e.system, esde_system: e.system, esde_path: e.path,
-          // A brand-new game has exactly one variant, so that variant IS the
-          // primary one. Leaving this false (the column default) is what left
-          // the whole imported library with no primary variant, which the UI
-          // reads as "which system is this game on?" having no answer and
-          // Needs Review flags on its own. Only ever true on the create path:
-          // an existing game's chosen primary is never touched by a re-push.
-          is_primary_variant: true,
-          rating: esdeRating(e.raw.rating),
-          release_date: esdeDate(e.raw.releasedate),
-          external_source: SOURCE,
-          needs_review: broken,
-          ...stats,
-        })
-      }
-      const { error: gErr } = await supabase.from('games').insert(gameRows)
-      if (gErr) return json({ status: 'server_error', error: `games insert: ${gErr.message}` }, 500)
-      const { error: pErr } = await supabase.from('game_platforms').insert(platformRows)
-      // The games rows are already in. Report that plainly rather than
-      // implying nothing was written — a re-sent batch finds them by key and
-      // takes the update path, so the retry stays safe either way.
-      if (pErr) return json({ status: 'server_error', error: `game_platforms insert: ${pErr.message}`, games_written: gameRows.length }, 500)
-    }
-
-    // ── Update: play statistics ONLY. ──
-    // ES-DE owns play stats; the user owns their library. Re-writing
-    // title/description/genres on every push would silently undo their own
-    // curation — the same shape as the Hevy body-measurement overwrite
-    // incident. Metadata is a create-time fact here; ScreenScraper is the
-    // provider that fills gaps later.
-    let failure: string | null = null
-    await inChunks(updates, 10, async (e) => {
-      const row = byKey.get(keyOf(e.system, e.path))!
-      const patch: AnyRecord = platformStats(e, tz, now)
-      if (isTrue(e.raw.broken)) patch.needs_review = true
-      const { error } = await supabase.from('game_platforms').update(patch).eq('id', row.id).eq('user_id', userId)
-      if (error && !failure) failure = `game_platforms update: ${error.message}`
-    })
-    if (failure) return json({ status: 'server_error', error: failure }, 500)
-
-    // ── Roll up onto games, only where there is something to roll up. A
-    //    single-variant game's roll-up is the row just written, so the 1125
-    //    games measured in doc §9 cost nothing extra here. ──
-    const updatedGameIds = [...new Set(updates.map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string))]
-    if (updatedGameIds.length > 0) {
-      const { data: variants, error: vErr } = await supabase
-        .from('game_platforms')
-        .select('game_id, esde_playcount, esde_playtime_seconds, esde_last_played')
-        .eq('user_id', userId)
-        .in('game_id', updatedGameIds)
-      if (vErr) return json({ status: 'server_error', error: `roll-up read: ${vErr.message}` }, 500)
-
-      // Current statuses, so a game with real hours behind it can stop being a
-      // backlog entry — and so nothing else is ever touched (see below).
-      const { data: statusRows } = await supabase
-        .from('games').select('id, play_status').eq('user_id', userId).in('id', updatedGameIds)
-      const statusById = new Map((statusRows ?? []).map((r: AnyRecord) => [String(r.id), String(r.play_status)]))
-
-      const grouped = new Map<string, VariantPlay[]>()
-      for (const v of variants ?? []) {
-        const arr = grouped.get(v.game_id) ?? []
-        arr.push(v); grouped.set(v.game_id, arr)
-      }
-      await inChunks([...grouped.entries()], 10, async ([gameId, rows]) => {
-        const stats = rollUp(rows)
-        // Half an hour of recorded play means it is not sitting in a backlog,
-        // whatever nobody got round to setting. ONLY from 'backlog', which is
-        // the default nothing chose: 'completed', 'dropped' and 'wishlist' are
-        // statements the user made, and a sync must never argue with one — in
-        // particular this can never un-complete a game someone replays.
-        // Thirty minutes, not the first launch, because booting a ROM to check
-        // it runs is the most common thing that happens in a retro library.
-        const promote = statusById.get(gameId) === 'backlog'
-          && (stats.esde_playtime_seconds ?? 0) >= AUTO_PLAYING_SECONDS
-        const { error } = await supabase.from('games')
-          .update({ ...stats, synced_at: now, ...(promote ? { play_status: 'playing' } : {}) })
-          .eq('id', gameId).eq('user_id', userId)
-        if (error && !failure) failure = `games roll-up: ${error.message}`
-      })
-      if (failure) return json({ status: 'server_error', error: failure }, 500)
-    }
-
-    return json({
-      status: 'ok',
-      batch: esdeInt(body.batch),
-      received: entries.length,
-      created: newOnes.length,
-      updated: updates.length,
-      skipped,
-      flagged: kept.filter(e => isTrue(e.raw.broken)).length,
-    })
+    if (action === 'inventory') return await inventory(body, userId)
+    if (action === 'play_queue') return await playQueue(userId)
+    if (action === 'report_run') return await reportRun(body, userId)
+    return await importGames(body, userId)
   } catch (e) {
-    return json({ status: 'server_error', error: (e as Error).message }, 500)
+    return serverError('unexpected', e)
   }
 })

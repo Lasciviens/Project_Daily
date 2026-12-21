@@ -140,6 +140,85 @@ eq(R.isTrue('false'), false, 'the string "false" is false')
 eq(R.isTrue(undefined), false, 'an omitted flag is false')
 eq(R.isTrue(1), false, 'a 1 is not the flag ES-DE writes')
 
+// ── esdeFavorite: an optional real boolean ──────────────────────────────────
+eq(R.esdeFavorite(true), true, 'a favorite is true')
+eq(R.esdeFavorite(false), false, 'a reported "not a favorite" is false, not absent')
+eq(R.esdeFavorite(undefined), null, 'an omitted favorite is not reported (the stored value stays)')
+eq(R.esdeFavorite(null), null, 'null is not reported either')
+eq(R.esdeFavorite('true'), 'invalid', 'the string "true" is refused — the device sends a boolean')
+eq(R.esdeFavorite(1), 'invalid', 'a 1 is refused')
+eq(R.esdeFavorite({}), 'invalid', 'an object is refused')
+
+// ── rollUpEsdeFavorite ──────────────────────────────────────────────────────
+eq(R.rollUpEsdeFavorite([true]), true, 'a new game\'s single favorite variant is its own roll-up')
+eq(R.rollUpEsdeFavorite([false]), false, 'a new game\'s single non-favorite variant rolls up to false')
+eq(R.rollUpEsdeFavorite([null]), null, 'a single unreported variant stays null')
+eq(R.rollUpEsdeFavorite([false, true]), true, 'any favorite variant makes the game a favorite')
+eq(R.rollUpEsdeFavorite([true, false]), true, 'whatever the order')
+eq(R.rollUpEsdeFavorite([false, null]), false, 'every reported variant says no: false, and an unreported one does not change that')
+eq(R.rollUpEsdeFavorite([null, null]), null, 'no variant reported: null, never false')
+eq(R.rollUpEsdeFavorite([]), null, 'no variants at all: null')
+eq(R.rollUpEsdeFavorite([undefined, true]), true, 'an absent value beside a favorite is a favorite')
+
+// ── esdeEntryProblem: the bounds an entry is refused above ───────────────────
+eq(R.esdeEntryProblem({ name: 'Sonic', desc: 'x'.repeat(20000), genre: 'Platform', playcount: 100000, playtime: 2147483647 }), null,
+  'everything at its bound passes')
+eq(R.esdeEntryProblem({ name: 'x'.repeat(501) }), 'name must be text of at most 500 characters', 'a title over 500 characters is refused')
+eq(R.esdeEntryProblem({ name: 'é'.repeat(500) }), null, 'characters are counted, not bytes')
+eq(R.esdeEntryProblem({ name: 'Sonic', desc: 'x'.repeat(20001) }), 'desc must be text of at most 20000 characters', 'a description over 20,000 characters is refused')
+for (const f of ['developer', 'publisher', 'genre', 'players']) {
+  eq(R.esdeEntryProblem({ name: 'Sonic', [f]: 'x'.repeat(501) }), `${f} must be text of at most 500 characters`, `${f} over 500 characters is refused`)
+}
+eq(R.esdeEntryProblem({ name: 'Sonic', desc: 42 }), 'desc must be text of at most 20000 characters', 'a text field that is not text is refused')
+eq(R.esdeEntryProblem({ name: 'Sonic', playcount: 100001 }), 'playcount is over 100000', 'a play count over 100,000 is refused')
+eq(R.esdeEntryProblem({ name: 'Sonic', playtime: '2147483648' }), 'playtime is over 2147483647 seconds', 'a play time past the database integer is refused')
+eq(R.esdeEntryProblem({ name: 'Sonic' }), null, 'absent fields are fine')
+
+// ── esdePlayFigures: only what was sent; no future last play ─────────────────
+const NOW = Date.parse('2026-12-21T20:00:00.000Z')
+eq(R.esdePlayFigures({ playcount: '4', playtime: 2814, lastplayed: '20261221T210000' }, 'Europe/Oslo', NOW),
+  { figures: { esde_playcount: 4, esde_playtime_seconds: 2814, esde_last_played: '2026-12-21T20:00:00.000Z' }, futureLastPlayed: false },
+  'every sent figure is read')
+eq(R.esdePlayFigures({ playcount: 3 }, 'Europe/Oslo', NOW), { figures: { esde_playcount: 3 }, futureLastPlayed: false },
+  'a figure ES-DE left out is not in the figures at all (an update never blanks it)')
+eq(R.esdePlayFigures({}, 'Europe/Oslo', NOW), { figures: {}, futureLastPlayed: false }, 'nothing sent, nothing to write')
+eq(R.esdePlayFigures({ playtime: -5, lastplayed: '00000000T000000' }, 'Europe/Oslo', NOW), { figures: {}, futureLastPlayed: false },
+  'a negative play time and the zero timestamp are absent')
+eq(R.esdePlayFigures({ lastplayed: '20261222T210000' }, 'Europe/Oslo', NOW), { figures: { esde_last_played: '2026-12-22T20:00:00.000Z' }, futureLastPlayed: false },
+  'a last play up to a day ahead (a device clock a little fast) is kept')
+eq(R.esdePlayFigures({ lastplayed: '20261222T220000' }, 'Europe/Oslo', NOW), { figures: {}, futureLastPlayed: true },
+  'a last play more than a day ahead is dropped and flagged')
+
+// ── the Backlog → Playing rule the function mirrors from gameStats.ts ───────
+const G = require('../src/features/games/gameStats.ts')
+eq(G.shouldAutoMarkPlaying('backlog', 1800), true, 'half an hour in the backlog moves a game to Playing (create and update alike)')
+eq(G.shouldAutoMarkPlaying('backlog', 1799), false, 'less than half an hour does not')
+eq(G.shouldAutoMarkPlaying('completed', 99999), false, 'a status the owner set is never argued with')
+
+// ── the function's hand-mirrored copies ─────────────────────────────────────
+// Compared word for word (`export` and comments aside), so a change to one
+// without the other fails here.
+{
+  const fs = require('fs')
+  const path = require('path')
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+  const block = (src, tag) => {
+    const m = new RegExp(`// <${tag}>[\\s\\S]*?// </${tag}>`).exec(src)
+    return m ? m[0] : null
+  }
+  const code = text => text === null ? null : text
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/^export /gm, '').replace(/\s+/g, ' ').trim()
+  const fn = read('supabase/functions/esde-sync/index.ts')
+  const source = code(block(read('src/features/games/api/esdeImportRules.ts'), 'esde-sync-mirror'))
+  const copy = code(block(fn, 'esde-sync-mirror'))
+  eq(source !== null && source.length > 500 && source === copy, true, 'esde-sync\'s <esde-sync-mirror> block matches esdeImportRules.ts')
+  const stats = read('src/features/games/gameStats.ts')
+  const auto = code(block(fn, 'auto-playing'))
+  const want = [/export const AUTO_PLAYING_SECONDS = .*/.exec(stats)?.[0], /export function shouldAutoMarkPlaying[\s\S]*?\n\}/.exec(stats)?.[0]]
+    .map(x => code(x ?? '')).join(' ')
+  eq(auto !== null && auto === want, true, 'esde-sync\'s <auto-playing> block matches gameStats.ts')
+}
+
 // ── report ──────────────────────────────────────────────────────────────────
 if (failures.length > 0) {
   console.error(`\n${failures.length} FAILED of ${passed + failures.length}:\n`)

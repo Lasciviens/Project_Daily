@@ -1,0 +1,48 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Termux:Tasker runs this from ~/.termux/tasker/board-sync (install.sh puts it there).
+#   $1 = sleep | manual (default manual): what started the sync.
+# The last line on stdout is always one meaningful notification text; the exit
+# code is 0 when the sync worked and non-zero when it did not.
+# Progress goes to stderr and to ~/.local/state/esde-sync/sync.log.
+# Shell built-ins only, apart from python3 and the optional timeout and wake lock.
+set -u
+trigger="${1:-manual}"
+case "$trigger" in
+  sleep|manual) ;;
+  *) echo "Sync failed: unknown trigger"; exit 1 ;;
+esac
+app="$HOME/.local/share/esde-sync/board_sync.py"
+pending="$HOME/.local/state/esde-sync/pending.json"
+if [ ! -f "$app" ]; then
+  echo "Sync failed: not installed — run install.sh"
+  exit 1
+fi
+if command -v termux-wake-lock >/dev/null 2>&1; then
+  termux-wake-lock >/dev/null 2>&1
+  trap 'termux-wake-unlock >/dev/null 2>&1 || true' EXIT
+fi
+# A hung run must not hold the run lock forever: TERM after 15 minutes, KILL a minute later.
+if command -v timeout >/dev/null 2>&1; then
+  output="$(timeout -k 60 900 python3 "$app" sync --trigger "$trigger")"
+else
+  output="$(python3 "$app" sync --trigger "$trigger")"
+fi
+result=$?
+# Python prints exactly one line; keep only the last one in any case ($(...) drops trailing newlines).
+last="${output##*$'\n'}"
+if [ -n "$last" ]; then
+  printf '%s\n' "$last"
+  exit "$result"
+fi
+code=$result
+[ "$result" -eq 0 ] && result=1  # no summary means it did not finish
+if [ "$result" -eq 124 ]; then
+  if [ -f "$pending" ]; then
+    echo "Sync failed: took over 15 minutes — kept for next time"
+  else
+    echo "Sync failed: took over 15 minutes"
+  fi
+else
+  echo "Sync failed: stopped unexpectedly (exit $code)"
+fi
+exit "$result"

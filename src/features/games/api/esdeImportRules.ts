@@ -122,6 +122,86 @@ export function esdeGenres(v: unknown): string[] | null {
  */
 export const esdeKey = (system: string, path: string): string => JSON.stringify([system, path])
 
+// <esde-sync-mirror> — copied into supabase/functions/esde-sync/index.ts
+// between the same markers, word for word apart from `export` and comments
+// (scripts/verify-esde-import-rules.cjs compares the two). Change both.
+
+/**
+ * ES-DE's `<favorite>`, as the device sends it: an optional JSON boolean.
+ * Absent (or null) means "not reported" and leaves the stored value alone;
+ * anything that is not a real boolean is refused — the string "true" too,
+ * because the device's own reader turns the XML text into a boolean first, so
+ * a string here means a broken client, not a fact.
+ */
+export function esdeFavorite(v: unknown): boolean | null | 'invalid' {
+  if (v === undefined || v === null) return null
+  return typeof v === 'boolean' ? v : 'invalid'
+}
+
+/**
+ * `games.esde_favorite` from its variants' `esde_favorite`: true if any
+ * variant is a favorite, false if every variant that reported says no, null
+ * when none reported — "never reported" is not the same claim as "not a
+ * favorite". A brand-new game's single variant is its own roll-up.
+ */
+export function rollUpEsdeFavorite(values: (boolean | null | undefined)[]): boolean | null {
+  let out: boolean | null = null
+  for (const v of values) {
+    if (v === true) return true
+    if (v === false) out = false
+  }
+  return out
+}
+
+/** Upper bounds an entry is refused above (400): the database's integer, and text no real gamelist reaches. */
+export const ESDE_MAX_PLAYCOUNT = 100000
+export const ESDE_MAX_PLAYTIME = 2147483647
+export const ESDE_TEXT_LIMITS: Record<string, number> = { system: 64, path: 1024, name: 500, desc: 20000, developer: 500, publisher: 500, genre: 500, players: 500 }
+
+/**
+ * Why one entry is refused, or null. A text field that is sent must be text
+ * within its limit (counted in characters, as Postgres counts them); a play
+ * figure must not pass its bound. An absent field is fine.
+ */
+export function esdeEntryProblem(g: Record<string, unknown>): string | null {
+  for (const [field, max] of Object.entries(ESDE_TEXT_LIMITS)) {
+    const v = g[field]
+    if (v !== undefined && v !== null && (typeof v !== 'string' || [...v].length > max)) return `${field} must be text of at most ${max} characters`
+  }
+  const count = esdeInt(g.playcount)
+  if (count !== null && count > ESDE_MAX_PLAYCOUNT) return `playcount is over ${ESDE_MAX_PLAYCOUNT}`
+  const time = esdeInt(g.playtime)
+  if (time !== null && time > ESDE_MAX_PLAYTIME) return `playtime is over ${ESDE_MAX_PLAYTIME} seconds`
+  return null
+}
+
+/** How far ahead of the server a last-played time may be before it is ignored. */
+export const ESDE_FUTURE_SLACK_MS = 86400000
+
+export type EsdeFigures = { esde_playcount?: number; esde_playtime_seconds?: number; esde_last_played?: string }
+
+/**
+ * The play figures one entry reports — ONLY those it sent, so an update never
+ * blanks a figure ES-DE left out (absent means unchanged, as for favorite). A
+ * last-played time more than a day ahead of the server is treated as absent
+ * and flagged, so a crafted date can never become the game's last play.
+ */
+export function esdePlayFigures(g: Record<string, unknown>, tz: string, nowMs: number): { figures: EsdeFigures; futureLastPlayed: boolean } {
+  const figures: EsdeFigures = {}
+  const count = esdeInt(g.playcount)
+  if (count !== null) figures.esde_playcount = count
+  const time = esdeInt(g.playtime)
+  if (time !== null) figures.esde_playtime_seconds = time
+  const last = esdeIso(g.lastplayed, tz)
+  let futureLastPlayed = false
+  if (last !== null) {
+    if (Date.parse(last) > nowMs + ESDE_FUTURE_SLACK_MS) futureLastPlayed = true
+    else figures.esde_last_played = last
+  }
+  return { figures, futureLastPlayed }
+}
+// </esde-sync-mirror>
+
 export type EsdeStatRow = {
   esde_playcount?: number | null
   esde_playtime_seconds?: number | null

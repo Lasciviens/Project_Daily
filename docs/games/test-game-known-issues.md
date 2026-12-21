@@ -26,9 +26,10 @@ Last checked against the code: 13.10.2026.
 - **ES-DE fan art and screenshots load at full size.** Where a game has no
   ScreenScraper copy, the hero and the detail gallery fall back to the handheld's
   original images in `game_platforms.esde_assets` (`esdeOf` in
-  `testGameModel.ts`; up to 20 MB each). Display-sized copies need a change in
-  the RP6 uploader (`scripts/sync-esde-content.py`) or a server-side resize.
-  Covers are fine: the handheld uploads a 640 px WebP preview for them.
+  `testGameModel.ts`; up to 20 MB each). The owner deleted those originals on
+  13.10.2026 and the handheld uploads no pictures since 21.12.2026 (the RP6
+  uploader is retired — `docs/esde-sync.md`), so these references now point at
+  missing files; only a server-side resize of ScreenScraper copies remains.
 
 ### Open owner questions
 

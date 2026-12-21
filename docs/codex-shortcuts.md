@@ -60,7 +60,7 @@
 | Files | Claimed by | Task | Since |
 |---|---|---|---|
 | `docs/kitchen-scale/` (and the planned `firmware/kitchen-scale/`) | Claude | Kitchen scale project | 14.10.2026 |
-| `.github/workflows/deploy.yml` (setup-cli v3.2.0), `supabase/functions/esde-content-sync/index.ts` and `docs/termux-widgets.md` (the RP6 branch's original-upload block), `docs/games/esde-quota-cleanup-2026-09-16.md`, `docs/backend/edge-functions.md` | Claude | Housekeeping after PR #600: the deploy's Supabase CLI action, the RP6 quota block | 09.11.2026 |
+| `supabase/functions/esde-*`, `supabase/migrations/240_esde_sync_v2.sql`, `scripts/esde-sync/`, `scripts/*esde*`, `docs/esde-sync.md`, `docs/archive/rp6-termux-widgets.md`, ES-DE parts of `docs/features/games.md` and `.claude/rules/games.md`, the retired-functions step in `.github/workflows/deploy.yml` | Claude | ES-DE sync v2 for the Odin 3 (PR 1: device + server + data) | 21.12.2026 |
 | `src/features/shop/**`, `supabase/functions/shop-price/`, new `supabase/migrations/` for Shop, `docs/features/shop.md`, `.claude/rules/shop.md` (planning; nothing changed yet) | Claude | Shop renovation (phased; plan first, owner decides) | 09.11.2026 |
 | `src/shared/ui/dragReorder/`, `src/shared/hooks/useOrderSave.ts`, Books Up next / Kobo menu order, Food Quick guess list, Projects phases / blocks / table columns, Games play queue (`TgQueueView*`) | Claude | One shared drag to reorder for every ordered list (owner: "Yes, all lists"), branch `claude/charming-newton-yhk8i-shared-drag` | 25.11.2026 |
 
@@ -204,9 +204,9 @@
   The request contract is `docs/games/screenscraper-integration.md` **§10**,
   written against a measured real export (§9); migration 093 creates the key it
   upserts against. **The receiving side is built and live:** the `esde-sync` edge
-  function (its own device secret, `ESDE_SYNC_SECRET`), followed by
-  `esde-media-sync` and `esde-content-sync` for covers, original images and source
-  data. The RP6 widgets and the recovery steps: `docs/termux-widgets.md`.
+  function (its own device secret, `ESDE_SYNC_SECRET`); since 21.12.2026 it is the
+  only one (`esde-media-sync` and `esde-content-sync` were retired — no device
+  uploads). The Odin 3's sync and its recovery steps: `docs/esde-sync.md`.
 
 ## Communication (two-channel — see `coord/README.md`)
 This doc is the **stable spec only** (roles, rules, claims, task board). The actual

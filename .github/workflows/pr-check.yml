@@ -687,6 +687,15 @@ jobs:
         run: node scripts/verify-db-notif-fix.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 240 (ES-DE sync v2): esde_favorite, the sync's own esde_play_baseline (seeded from the RP6's figures,
+      # made by the sync's insert, moved only by the sync), game_play_sessions written only for the service role (an
+      # increase over the baseline records one row, capped by the clock; an identical re-send, a decrease, a too-big
+      # jump, a browser edit or an Undo record none), esde_sync_runs' checks, the browser writing none of the three, the
+      # owner reading only their own rows, and deletes and merges that keep the play history. 240 runs twice.
+      - name: ES-DE sync v2 database scenarios
+        run: node scripts/verify-db-esde-sync-v2.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
       # Migration 228 (review fixes, 14.12.2026): the morning push's record taken back when devices exist but none took
       # it (that id, that account, that kind, that Oslo day only; the service role's only), so a later run may send it;
       # a whole failed iPhone calendar import run kept on the account (icloud_credentials.import_run_problem: never an

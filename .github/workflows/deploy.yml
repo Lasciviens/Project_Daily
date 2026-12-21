@@ -236,6 +236,27 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
 
+      # ES-DE sync v2 (21.12.2026): esde-media-sync (cover uploads, variant deletion) and esde-content-sync (original
+      # images, source XML) have no folder any more, and the deploy never prunes, so their last deployed versions are
+      # deleted here. Same pattern as the ai-proxy step: it lists the deployed functions first and deletes only what is
+      # there, so "already gone" is success; a failed list or a failed delete fails the step. Once it has run green on
+      # main this step can be removed in a later PR.
+      - name: Delete the retired ES-DE media and content functions
+        if: steps.gate.outputs.backend == 'true' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          deployed="$(supabase functions list --project-ref "$SUPABASE_PROJECT_REF")"
+          for fn in esde-media-sync esde-content-sync; do
+            if printf '%s\n' "$deployed" | grep -Eq "(^|[^A-Za-z0-9_-])${fn}([^A-Za-z0-9_-]|\$)"; then
+              supabase functions delete "$fn" --project-ref "$SUPABASE_PROJECT_REF" --yes
+              echo "::notice::${fn} deleted from Supabase."
+            else
+              echo "${fn} is not deployed: nothing to delete."
+            fi
+          done
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
   build-and-deploy:
     needs: backend
     if: needs.backend.outputs.web == 'true'

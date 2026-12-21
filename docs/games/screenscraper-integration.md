@@ -4,7 +4,7 @@ The durable reference for two integrations of the Games page: **ScreenScraper**
 (metadata and artwork for retro games, Games → Scrape) and the **ES-DE import**
 from the RP6 handheld (the `esde-sync` contract). The feature itself is
 described in [`docs/features/games.md`](../features/games.md); the device side
-(Termux scripts and widgets) in [`docs/termux-widgets.md`](../termux-widgets.md).
+(Termux on the Odin 3) in [`docs/esde-sync.md`](../esde-sync.md).
 
 > **No credentials live in this file, and none ever should.** `devid` /
 > `devpassword` / the member password are server-side secrets only. See §3 —
@@ -348,7 +348,7 @@ safe if the local state is ever lost.
 PR #440); Claude wrote the receiving functions, the migrations and this
 contract. Who may change which file now follows the two-AI rules in
 `AGENTS.md`. Install, update and troubleshooting:
-[`docs/termux-widgets.md`](../termux-widgets.md).
+[`docs/esde-sync.md`](../esde-sync.md).
 
 ---
 
@@ -479,13 +479,15 @@ READ-ONLY, uploads nothing. Paste the OUTPUT, never the files.
 
 ## 10. The ES-DE import contract — `esde-sync` (`import_esde_games`)
 
-**This section is the contract** between the device-side push
-(`scripts/push-esde-library.py`, also used by the widgets' `sync-esde.py`) and
-the `esde-sync` edge function. Neither side may assume anything it does not
-state. Everything here is derived from the measured export in §9, not from what
-ES-DE could theoretically emit. Pure rules are verified by
-`scripts/verify-esde-import-rules.cjs` (59 assertions), whose source
-`src/features/games/api/esdeImportRules.ts` is hand-mirrored into the function.
+**This section is the contract** between the device-side sync
+(`scripts/esde-sync/`, the Odin 3's Termux program since 21.12.2026 —
+[`docs/esde-sync.md`](../esde-sync.md)) and the `esde-sync` edge function.
+Neither side may assume anything it does not state. Everything here is derived
+from the measured export in §9, not from what ES-DE could theoretically emit.
+Pure rules are verified by `scripts/verify-esde-import-rules.cjs` (77
+assertions, 21.12.2026), whose source `src/features/games/api/esdeImportRules.ts`
+is hand-mirrored into the function; the handler itself by
+`scripts/verify-esde-sync-edge.cjs` against a fake database.
 
 ### Endpoint
 
@@ -508,7 +510,7 @@ and `HEVY_USER_ID` are read from the Edge Function secrets.
 The same secret also opens the two companion endpoints the widgets use:
 `esde-media-sync` (inventory, optimized covers, guarded variant deletion —
 migration 094) and `esde-content-sync` (source XML and original images —
-migration 100). They are described in [`docs/termux-widgets.md`](../termux-widgets.md).
+migration 100). Both were retired on 21.12.2026 (no device uploads any more); their history is in [`docs/archive/rp6-termux-widgets.md`](../archive/rp6-termux-widgets.md).
 
 ### Request
 
@@ -524,7 +526,7 @@ migration 100). They are described in [`docs/termux-widgets.md`](../termux-widge
 
 | Field | Required | Notes |
 |---|---|---|
-| `action` | yes | exactly `import_esde_games` (the only action) |
+| `action` | no | `import_esde_games` (the default). The other three actions — `inventory`, `play_queue`, `report_run` — are under "The other actions" below; any other value is a 400 |
 | `timezone` | no | IANA zone the device's timestamps are in. Defaults to `Europe/Oslo`. Resolved DST-safely server-side, the same two-pass technique `phone-gateway`'s `import_body_composition` uses; an unknown zone rejects the batch |
 | `batch`, `batches` | no | purely informational, echoed back so a partial run is legible in the device's own log. They carry **no server state** — see "Batching" below |
 | `games` | yes | 1–150 entries |
@@ -547,9 +549,15 @@ migration 100). They are described in [`docs/termux-widgets.md`](../termux-widge
   "playtime": 2814,
   "lastplayed": "20260519T210643",
   "hidden": false,
-  "broken": false
+  "broken": false,
+  "favorite": true
 }
 ```
+
+`favorite` (since 21.12.2026, migration 240) is the one field the device sends
+as an explicit boolean: ES-DE writes `<favorite>` only when it is true, so a
+missing tag *is* "not a favorite". Absent from a request = not reported, and the
+stored flag stays as it is.
 
 `system` (the folder name), `path` and `name` are **required** — the only three
 fields §9 measured at 100 % (`system` is the folder the file was read from).
@@ -562,6 +570,23 @@ reads as absent.
 `genre` on the comma, do not rescale `rating`, do not resolve `path` to an
 absolute path. Every one of those conversions is the server's job, and doing it
 twice is how the two sides drift apart.
+
+### The other actions (21.12.2026)
+
+Same endpoint, secret and owner; all answer `{"status":"ok", …}` or an error.
+
+| `action` | Request | Answer | Used for |
+|---|---|---|---|
+| `inventory` | `{"page": 0}` (0–9999) | `{"variants":[{"esde_system","esde_path"}], "more": bool}` — 500 per page | Which games the board already has, so the device sends new games in full and known games' play figures only |
+| `play_queue` | — | `{"games":[{"system","path","title","order"}], "skipped": n}` — `order` is the place in the queue (1 = next), in the board's own queue order; hidden games and games without an ES-DE variant are left out (`skipped`) | The ES-DE collection `custom-Play Queue.cfg` |
+| `report_run` | `{"run":{started_at, finished_at, trigger, status, games_on_card, created, updated, queue_games, failures_since_last_ok, error, health, script_version}}` — every field checked (ranges, ISO times, health an object ≤ 16 KB) | `{"duplicate": bool, "pruned": bool}`; a run sent twice is stored once; runs older than 180 days and past the newest 2,000 are removed. **`409 {"status":"error","error":"too_many_runs"}`** when the account already has 100 runs from the last 24 hours (server clock): nothing is stored, and retrying will not help — the device reports it as a plain failure and does not retry | The run log `esde_sync_runs` ("Last synced") |
+
+Play sessions are not an action: the database writes them itself when an
+`import_esde_games` update raises a variant's play time or launch count over
+the sync's own baseline (`game_play_sessions` and `esde_play_baseline`,
+migration 240; an edit of the figures in the app records nothing). Every action
+answers a database failure with `500 {"status":"server_error","error":"<stage>"}`
+— a short code, never the database's text.
 
 ### What the device must NOT send
 
@@ -577,7 +602,7 @@ All four are measured facts from §9, not defensive guesses:
 
 The device script adds its own filters on top (ROMs missing from disk,
 standalone Switch DLC/update packages); see
-[`docs/termux-widgets.md`](../termux-widgets.md#which-entries-are-sent). On the
+[`docs/esde-sync.md`](../esde-sync.md#one-sync-step-by-step). On the
 measured export the real payload was **1125 games**.
 
 ### Batching
@@ -586,8 +611,9 @@ Batches are **independent and idempotent**. There is no run id, no server-side
 assembly, and no ordering requirement: the server upserts whatever arrives and
 answers for that request alone. A failed batch is retried by re-sending it
 unchanged; a full re-push is always safe. That is deliberate — it removes the
-entire class of "half a sync is stuck in the database" failure, and it is why
-no `esde_sync_runs` table exists (093's header note).
+entire class of "half a sync is stuck in the database" failure. The run log
+`esde_sync_runs` (migration 240) is not part of a batch: the device sends one
+`report_run` after the batches, and it only records what happened.
 
 Cap a request at **150 games**, so 1125 games are 8 requests. One
 `(system, path)` may appear only once per batch.
@@ -596,20 +622,33 @@ Cap a request at **150 games**, so 1125 games are 8 requests. One
 
 ```json
 { "status": "ok", "batch": 1, "received": 150,
-  "created": 148, "updated": 2, "skipped": 0, "flagged": 1 }
+  "created": 148, "updated": 2, "skipped": 0, "flagged": 1, "ignored_last_played": 0 }
 ```
 
 - `skipped` — entries the server itself declined (`hidden: true`).
 - `flagged` — written entries with `broken: true` (they are also counted in
   `created` or `updated`).
+- `ignored_last_played` — entries whose `lastplayed` was more than a day ahead
+  of the server's clock: written without it (a crafted date never becomes the
+  game's last play).
 - `400 { "status": "validation_error", "errors": { "3": "path is required" } }`
   — keyed by the entry's index in `games` (or `timezone` / `games` for a
   batch-level problem). **Nothing is written**; the whole batch is rejected, so a
-  fixed-and-resent batch cannot double-apply.
+  fixed-and-resent batch cannot double-apply. Besides the required fields, an
+  entry is refused when `favorite` is not a boolean, a text field is not text or
+  is longer than its limit (`system` 64 characters, `path` 1,024; `name`,
+  `developer`, `publisher`, `genre`, `players` 500; `desc` 20,000 — the device
+  cuts text to these and skips a game whose system or path is longer), `playcount` is over 100,000 or `playtime` over
+  2,147,483,647.
 - `401` — wrong or missing `x-esde-secret`. `503` — `HEVY_USER_ID` not set.
-- `500 { "status": "server_error", … }` — retry the same batch. If the
-  `games` rows went in but the `game_platforms` insert failed, the answer says
-  `games_written`; a re-sent batch then finds them by key.
+- `500 { "status": "server_error", "error": "<stage>" }` — retry the same
+  batch. `error` is a short stage code (`existing_lookup`, `games_insert`,
+  `game_platforms_insert`, `game_platforms_update`, `rollup_read`,
+  `games_rollup`, `unexpected`); the database's own words go only to the
+  function's log. If the `game_platforms` insert fails after the `games` rows
+  went in, the server deletes those `games` rows again before answering, so the
+  re-sent batch creates each game once (the lookup finds a game by its variant,
+  not by its title).
 
 ### What the server does with each field
 
@@ -627,13 +666,18 @@ row:
 | `players` | `games.players` verbatim (it is a range string, `1-2`) |
 | `releasedate` | year → `games.release_year`; full date → `game_platforms.release_date` |
 | `rating` (0–1) | `game_platforms.rating` **×100**. Never `games.rating` (§5) |
-| `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*` |
+| `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*`; 30 minutes or more of `playtime` also sets `games.play_status = 'playing'` (see Backlog → Playing) |
+| `favorite` | `game_platforms.esde_favorite`, and the same value on `games.esde_favorite` (a new game's only variant is its roll-up); absent = null (never reported) |
 | `broken: true` | `needs_review = true` on both rows |
 | `hidden: true` | entry skipped entirely |
 | — | `external_source = 'esde'` on both rows, `synced_at = now()`, `is_primary_variant = true` (a new game's only variant is its primary) |
 
-**Update** (the key exists) — **play statistics only**, plus
-`needs_review = true` for `broken: true`. Metadata is a create-time fact:
+**Update** (the key exists) — **play statistics and the favorite flag only**,
+plus `needs_review = true` for `broken: true`, and **only the ones the entry
+sent**: a `playcount`, `playtime`, `lastplayed` or `favorite` that is absent
+leaves the stored value as it is (never blanks it). Then the game's roll-up
+(below) and `games.esde_favorite` (any variant true → true, every reported one
+false → false, none reported → null). Metadata is a create-time fact:
 re-writing title/description/genres on every push would silently undo the
 user's own curation (the same shape as the Hevy body-measurement overwrite
 incident). `--full` resends metadata but does not make the server overwrite it.
@@ -650,9 +694,14 @@ Summing is the only rule that cannot discard a real play session. This matters
 for games merged in Games → Advanced → Duplicates (migration 131 moves the
 other copy's variants over); a single-variant game's roll-up is just its own row.
 
-**Backlog → Playing.** When the rolled-up play time reaches **30 minutes** and
-the game's status is `backlog`, the server sets it to `playing`. Only from
-`backlog`: `completed`, `dropped` and `wishlist` are statements the user made.
+**Backlog → Playing.** When a game's play time reaches **30 minutes** and its
+status is `backlog`, the server sets it to `playing` — on create (a new game
+arriving with half an hour already played; lead decision 21.12.2026, from the
+owner's answer to "When you play a game that is in Backlog, should Lasci's
+Board move it to Playing automatically?": "Yes, move it (Recommended)") and on every update
+(the rolled-up play time). Only from `backlog`: `completed`, `dropped` and
+`wishlist` are statements the user made. The rule is `shouldAutoMarkPlaying` in
+`gameStats.ts`, hand-mirrored into the function.
 
 **Not written:** the source-neutral play columns from migration 096
 (`play_seconds` / `play_count` / `last_played_at`). The page reads the live
@@ -689,7 +738,7 @@ from a miss. After step 1 every row carries a real title, system and filename �
 which is exactly what ScreenScraper matches on.
 
 **How it went:** step 1 landed on 16.09.2026 (1,028 active variants and 866
-optimized covers; dated record in `docs/termux-widgets.md`). The handheld's
+optimized covers; dated record in `docs/archive/rp6-termux-widgets.md`). The handheld's
 content widget later added the parsed source XML and original images. Step 2 is
 the Scrape page, rewritten on 25.09.2026 (§16).
 
@@ -812,16 +861,16 @@ counter); `maxrequestspermin = 1024 × (maxthreads + 1)`; resets at midnight CET
   at **850 MB** in code (`HARD_CAP_MB`; lowered from 950 MB on 04.10.2026 to
   leave 130 MB for the Kobo buckets — inbox 100, covers 20, sleep images 10,
   migrations 125/127), and the ES-DE pushes
-  (`esde-content-sync`, `esde-media-sync`) refuse uploads past the same 850 MB
+  (`esde-content-sync`, `esde-media-sync`; both retired 21.12.2026) refused uploads past the same 850 MB
   with 413 `storage_full`. Unused copies can be found and deleted from the
   settings sheet (`cleanup`, dry run first). Defaults copy box front/back,
   screenshot, title screen, fan art and the HD logo (≈ 285 MB worst case for
   1,100 games), link 3D box/spine/texture/cartridge/Steam grid/logos/
   marquees/manual, skip composites/bezels/themes/pictograms/video.
 - **The ES-DE originals** (537 MB on 25.09.2026; the card's full set is about
-  2.5 GiB, see `docs/termux-widgets.md`) are the obvious reclaim — they are on
+  2.5 GiB, see `docs/archive/rp6-termux-widgets.md`) are the obvious reclaim — they are on
   the handheld's SD card anyway. On 13.10.2026 the owner deleted them; Storage
-  keeps low-resolution pictures only (`docs/termux-widgets.md`).
+  keeps low-resolution pictures only (`docs/archive/rp6-termux-widgets.md`).
 
 ### 16.4 The credential problem, solved twice
 
