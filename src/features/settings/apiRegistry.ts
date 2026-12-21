@@ -502,7 +502,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     auth: 'device-secret', secrets: ['ESDE_SYNC_SECRET', 'HEVY_USER_ID'],
     direction: 'both', cadence: 'Automatic when the handheld\'s screen turns off, plus manual',
     usedIn: [{ label: 'Games library', path: '/games' }, { label: 'Data health', path: '/games?section=analytics' }],
-    tables: ['games', 'game_platforms', 'game_play_sessions', 'esde_sync_runs'], migrations: ['089', '093', '240'],
+    tables: ['games', 'game_platforms', 'game_play_sessions', 'esde_play_baseline', 'esde_sync_runs'], migrations: ['089', '093', '240'],
     cost: 'free', limits: 'Up to 150 games per batch; run reports are kept 180 days.',
     caveats: ['Its own secret, separate from the iPhone\'s — revoking one never revokes the other.', 'Re-pushes only update play stats, never your edits.'],
     since: '15.09.2026', sinceFrom: 'supabase/functions/esde-sync/index.ts',
