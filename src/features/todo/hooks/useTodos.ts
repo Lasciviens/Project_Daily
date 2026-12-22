@@ -85,13 +85,14 @@ export function useDayTasks(day: string) {
   return { ...split, repeatDays, section: sectionForDay(day, today), isLoading: query.isLoading, isFetching: query.isFetching, ready: query.data !== undefined, isError: query.isError && query.data === undefined, refetch: query.refetch }
 }
 
+/** Shared options (the start's first reads use them too). yyyy-MM-dd, both in. */
+export const tasksByWeekQuery = (startStr: string, endStr: string) => queryOptions({
+  queryKey: qk.tasks.week(startStr, endStr),
+  queryFn: () => fetchTasksByWeek(startStr, endStr),
+})
+
 export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
-  const startStr = format(weekStart, 'yyyy-MM-dd')
-  const endStr   = format(weekEnd,   'yyyy-MM-dd')
-  return useQuery({
-    queryKey: qk.tasks.week(startStr, endStr),
-    queryFn: () => fetchTasksByWeek(startStr, endStr),
-  })
+  return useQuery(tasksByWeekQuery(format(weekStart, 'yyyy-MM-dd'), format(weekEnd, 'yyyy-MM-dd')))
 }
 
 /** Shared options (Personal → Month prefetches its neighbouring months with them). yyyy-MM-dd, both in. */

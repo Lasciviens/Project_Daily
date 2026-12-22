@@ -223,6 +223,15 @@ export function confirmAnswersOwner(userId: string): void {
   if (restoreWaits && client) restoreNow(client, userId)
 }
 
+/**
+ * The account whose answers may be in memory now: the stored session's at the start, the real session's once it
+ * answered, nobody after a sign-out. The start's early reads ask it when the gate opens (app/startReadsRules.ts):
+ * the gate opens on a sign-out too.
+ */
+export function answersOwner(): string | null {
+  return owner
+}
+
 /** Sign-out, here or elsewhere (accountState.ts): the device copy goes, and so do the answers in memory. */
 export function forgetKeptAnswers(): Promise<void> {
   owner = null
