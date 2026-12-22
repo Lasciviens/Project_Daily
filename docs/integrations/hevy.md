@@ -4,11 +4,14 @@ Checked: 22.12.2026 against Hevy's own pages — docs only, no call with a key: 
 (https://developers.hevy.com/openapi.json, shown at https://developers.hevy.com/docs, where
 https://api.hevyapp.com/docs/ now redirects; version "0.0.1", 28 operations) and the developer site's
 Authentication, Rate limits, "API key & webhooks" and Developer terms pages. The code was last brought in line
-with the spec on 14.10.2026 (22 operations then); what the 22.12.2026 check found is in the Log and is not
-built, except the webhook's delivery rule (`hevy-sync` answers 200 first since that day). **No live sample was read for the fields added on
-14.10.2026**: a development session has no Hevy key, so `thumbnail_url`, user info, the workout count,
-exercise history, the custom-exercise and folder writes are coded to the spec's types and checked where they
-enter (the shared Hevy block's `clean…` helpers, hevy-api's `cleanHistoryEntry` / `cleanFolder`). The older
+with the spec on 14.10.2026 (22 operations then). Of what the 22.12.2026 check found, three things are built
+since that day: the webhook's delivery rule (`hevy-sync` answers 200 first), the **pinned notes** of an exercise
+and the **pictures** of a workout and of a body measurement (migration 243 — "Pinned notes and pictures" below);
+the rest is in the Log and is not built. **No live sample was read for the fields added on 14.10.2026 or on
+22.12.2026**: a development session has no Hevy key, so `thumbnail_url`, user info, the workout count,
+exercise history, the custom-exercise and folder writes, the pinned notes, `media` and `picture_url` are coded to
+the spec's types and checked where they enter (the shared Hevy block's `clean…` helpers, hevy-api's
+`cleanHistoryEntry` / `cleanFolder`). The older
 calls were live-tested when they were built (the body-measurement PUT, the workout and routine payloads —
 `docs/features/training.md`).
 
@@ -49,8 +52,8 @@ version; the developer site says "The API key and webhooks need Hevy Pro."
 
 ## Endpoints we call
 
-20 of the spec's 28 operations are called (one only through an action no screen uses yet). The two single-item
-GETs that would add nothing, and the six operations that are new on 22.12.2026, are listed at the end.
+21 of the spec's 28 operations are called (one only through an action no screen uses yet). The two single-item
+GETs that would add nothing, and the five operations new on 22.12.2026 that are not called, are listed at the end.
 
 | Endpoint | Called by | When | Limits |
 |---|---|---|---|
@@ -74,6 +77,7 @@ GETs that would add nothing, and the six operations that are new on 22.12.2026, 
 | `GET /v1/body_measurements` (`page`, `pageSize`) | `hevy-initial-sync`; `hevy-incremental-sync` `refreshBodyMeasurements` | Import all; Sync | pageSize ≤ 10; 404 "Page not found" |
 | `POST /v1/body_measurements` | `hevy-api` `upsert_body_measurement` | only when the PUT answers 404 (no entry for that date) | 409 when the date exists; 201 empty body |
 | `PUT /v1/body_measurements/{date}` | `hevy-api` `upsert_body_measurement` | saving a measurement (Health → Body) | overwrites every field; 200 empty body |
+| `GET /v1/pinned_notes` (`page`, `pageSize`) | `syncAllPinnedNotes` (shared block) in both syncs and in `hevy-sync` after a workout is stored | Import all; Sync; each webhook call (best effort) | pageSize ≤ 100; "oldest first"; 400 "Invalid page or pageSize" |
 
 Not called, deliberately:
 
@@ -82,14 +86,16 @@ Not called, deliberately:
 - `GET /v1/body_measurements/{date}` — the save merges with the stored day here, which every Sync refreshes
   from the full list; a second live read of one day hasn't been needed.
 
-New in the spec on 22.12.2026 and not called — nothing is decided about them yet (Log, 22.12.2026):
+New in the spec on 22.12.2026 and not called:
 
 - `POST /v1/workouts/{workoutId}/images` — adds a picture to a workout: JPEG, PNG or WebP as the raw body, at
-  most 10 MB (413), and a workout holds 3 images and videos in total (400).
+  most 10 MB (413), and a workout holds 3 images and videos in total (400). The app only **shows** pictures
+  (read from the workout's `media`); it uploads none.
 - `PUT /v1/body_measurements/{date}/image` — the progress picture of a measurement that exists (404 without
-  one); the same formats and size.
-- `GET` / `POST /v1/pinned_notes`, `PUT` / `DELETE /v1/pinned_notes/{noteId}` — the notes pinned to an exercise
-  template (`pageSize` ≤ 100, an `exercise_template_id` filter).
+  one); the same formats and size. Not called: the app only shows the picture (read from `picture_url`).
+- `POST /v1/pinned_notes`, `PUT` / `DELETE /v1/pinned_notes/{noteId}` — pinned notes are read-only here: they are
+  written, changed and deleted in the Hevy app. `GET /v1/pinned_notes`'s `exercise_template_id` filter is not
+  used either (the whole list is read, so a deleted note can be told from one that is still there).
 
 ## Fields we read and write
 
@@ -114,6 +120,9 @@ New in the spec on 22.12.2026 and not called — nothing is decided about them y
 | ExerciseHistoryEntry `workout_id`, `workout_title`, `workout_start_time`, `workout_end_time`, `exercise_template_id`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `rpe`, `custom_metric`, `set_type` | numbers nullable; `set_type` string | shown only (never stored): grouped by workout, date `DD.MM.YYYY`, each set with its type |
 | BodyMeasurement `date`, `weight_kg`, `lean_mass_kg`, `fat_percent`, `neck_cm`, `shoulder_cm`, `chest_cm`, `left/right_bicep_cm`, `left/right_forearm_cm` | numbers \| null | `hevy_body_measurements` |
 | BodyMeasurement `abdomen`, `waist`, `hips`, `left_thigh`, `right_thigh`, `left_calf`, `right_calf` (no `_cm` in the spec) | numbers \| null | read as `m.waist ?? m.waist_cm` (either name) into `abdomen_cm` … `right_calf_cm`; written to Hevy under the spec's names |
+| PinnedNote `id`, `exercise_template_id`, `content`, `created_at` (list answer `{ page, page_count, pinned_notes }`) | `id` string (uuid), `exercise_template_id` string ("79D0BB3A"), `content` string (the write side caps it at 10,000), `created_at` ISO 8601 | `hevy_pinned_notes` (243; `created_at` → `hevy_created_at`). `content` is the owner's own words, stored as typed — never trimmed, cut or translated; a note without an id, an exercise id or words is skipped |
+| Workout **`media[]`**: `type`, `url`, `thumbnail_url` | `type` `image` \| `video` (required), `url` string (required), `thumbnail_url` string ("Only present for videos"); "in display order" | `hevy_workouts.media` (243), a JSON list of `{ type, picture_url }`: an image's `url`, a video's `thumbnail_url` (its still). Only an https address on Hevy's picture host (below), at most 10 |
+| BodyMeasurement **`picture_url`** | string \| null, read-only ("URL of the progress picture. Upload one with PUT /v1/body_measurements/{date}/image.") | `hevy_progress_pictures.picture_url` (243, **service role only**) and `hevy_body_measurements.has_picture`; the same host rule |
 | Paging `page_count` | integer | when to stop |
 
 ## Fields we deliberately don't use
@@ -127,11 +136,73 @@ New in the spec on 22.12.2026 and not called — nothing is decided about them y
 - ExerciseHistoryEntry `workout_end_time` is passed on but not shown; `exercise_template_id` is only used to
   drop an entry for another exercise.
 - Paging `page` (an echo of the request).
-- New on 22.12.2026 and not read — nothing is decided about them yet: Workout `media[]` (`type` image | video,
-  `url`, and a video's `thumbnail_url`), the exercises' `pinned_notes[]` (`id`, `content`, `created_at`) in
-  workouts and routines, and BodyMeasurement `picture_url`.
+- A video's own `url` in Workout `media[]`: only its still (`thumbnail_url`) is stored and shown; the video plays
+  in the Hevy app. A video without a `thumbnail_url` is left out.
+- The exercises' `pinned_notes[]` (`id`, `content`, `created_at`) inside workouts and routines: per the spec they
+  are "The notes on this exercise in this workout", with ids that "change every time the workout is updated". The
+  popup shows the notes pinned to the exercise **template** (`GET /v1/pinned_notes`); a workout's or a routine's
+  exercise still stores the deprecated joined `notes` (Traps: "Exercise `notes` is deprecated").
+- PinnedNote: nothing left out.
+
+## Pinned notes and pictures (migration 243, 22.12.2026)
+
+The owner's words (22.12.2026): "Also do a check for api and integrations if there some sort of updates or New
+features we can use add them and update the files". From the list that check gave, the owner picked "Hevy notes +
+pictures" (the option's wording was the lead's) and later said: "You can go for rest." Everything below this line
+that reads as a choice is the builder's, not an owner rule.
+
+- **Pinned notes** — the cues pinned to an exercise in Hevy. Every sync reads the whole list (`syncAllPinnedNotes`,
+  100 a page) into `hevy_pinned_notes`; the exercise popup shows an exercise's notes, oldest first like Hevy, from
+  the database. **Read-only:** the browser may only select its own rows, and no function calls the three write
+  operations. **A note deleted in Hevy leaves here with the next sync** — but only after a complete listing (every
+  page in the spec's shape); an incomplete one stores what it read and deletes nothing. The webhook reads them too
+  (a cue is often written during the workout that was just saved): after the workout is stored, only while the
+  worker's time allows, and a failure there fails nothing.
+- **A workout's pictures** — `media[]` is read from the workout answers the functions already get (the webhook's
+  `GET /v1/workouts/{id}`, the events feed, the workout list, the answers to our own workout writes): no extra
+  request. An answer that carries no `media` list leaves the stored pictures alone; an empty list clears them.
+  The session popup shows them as small squares; one opens large.
+- **A progress picture** — `picture_url` is read from the body-measurement list both syncs already read. It is a
+  picture of the owner's body, and its address opens it for anyone who holds it, so the address is kept **out of
+  the browser's database rights**: `hevy_progress_pictures` has no grant and no policy for the browser. The
+  reason is the assistant: its read query (`ask_database` → `ai_run_read_query`) runs with the browser's own
+  rights, so any column the app could select, the assistant could read — and the AI call log would keep. The app
+  gets **one day's** address from `hevy-api`'s `progress_picture` action (the owner's token, `HEVY_USER_ID`), only
+  when the camera button on Health → Body is pressed. `hevy_body_measurements.has_picture` says which days have
+  one — all the browser, and so the assistant, can know. Where the address never goes: the assistant's tools and
+  the AI call log (no right on the table; `verify-db-hevy-notes-pictures` asks the real read query), the activity
+  log (no audit trigger on the table; the read is a query, not a logged action), the function logs (counts and
+  error codes only), the device copy of answers (`hevy-progress-picture` is in `NEVER_KEPT`, and the hook drops the
+  answer when the popup closes). It does sit in the browser's own picture cache once shown, like any picture.
+- **One rule for a picture address**, in three places that must say the same (`verify-hevy-notes-pictures`
+  compares them): `cleanHevyPictureUrl` (the shared block, where it enters and again on its way out of `hevy-api`),
+  `hevy_picture_url_ok()` (243's check, for every writer — the browser may insert a workout, 182) and
+  `hevyPictureUrl` (`hevyPictures.ts`, right before an `<img>` is drawn). Only **https** on
+  **`d2l9nsnmtah87f.cloudfront.net`**, plain URL characters, at most 2,048; the address is taken apart, rebuilt and
+  compared whole — never a prefix test. Pictures are drawn with a plain `<img referrerPolicy="no-referrer"
+  loading="lazy">` in a box of a fixed size; no function ever fetches a picture.
 
 ## Traps
+
+- **The picture host is the spec's example, not a promise (22.12.2026).** Every example of `media.url`,
+  `media.thumbnail_url` and `picture_url` in the spec is on `d2l9nsnmtah87f.cloudfront.net`; nothing in the spec or
+  on the developer site names the hosts Hevy serves pictures from. The allow-list holds that one host, so **if real
+  pictures come from another host, none is stored or shown** — nothing breaks: the Sync toast says "N pictures not
+  stored (not on Hevy's picture host)" and the functions log the count (never an address). The fix is then a new
+  migration for `hevy_picture_url_ok()` plus the two constants, after reading a real address.
+- **Older workouts get their pictures with Import all.** Sync reads only the workouts changed since the last
+  sync (the events feed) and the webhook only the saved one, so a workout stored before 243 has `media` NULL
+  until it changes in Hevy or **Import all** reads every workout again. Progress pictures and pinned notes come
+  with any Sync (their lists are read whole).
+- **Saving a measurement here may remove its progress picture in Hevy — not stated, not tested.** `PUT
+  /v1/body_measurements/{date}` says "All fields are overwritten; omitted fields are set to null", `picture_url`
+  is read-only (it cannot be sent), and the spec does not say whether the PUT keeps the picture. The app's save
+  leaves its own mark and stored address alone; the next Sync shows what Hevy really holds.
+- **A progress picture's address is not a secret Hevy protects.** The spec's example is a plain address on a
+  public picture host, with no signature in it. Anyone who gets the address can open the picture, which is why it
+  is kept where neither the browser's database rights nor the assistant reach (above).
+- **Pinned notes have no "changed since".** The list has no `updated_at` and no event feed, so every sync reads all
+  of it (100 a page) and compares ids; an edited note keeps its id and replaces the stored words.
 
 - **Exercise `notes` is deprecated (spec, 22.12.2026) — and it is the field we read and write.** In a workout's
   and a routine's exercises `notes` is now "All of the exercise's pinned_notes joined into one string, oldest
@@ -263,12 +334,27 @@ New in the spec on 22.12.2026 and not called — nothing is decided about them y
 
 ## Log
 
+### 22.12.2026 — pinned notes and pictures (migration 243)
+
+- `GET /v1/pinned_notes` is called (21 of 28 operations): `hevy_pinned_notes`, read-only, shown in the exercise
+  popup ("Pinned in Hevy"); a note deleted in Hevy is deleted here after a complete listing.
+- Workout `media[]` → `hevy_workouts.media` (an image's address, a video's still), shown in the session popup.
+- BodyMeasurement `picture_url` → `hevy_progress_pictures` (service role only) + `hevy_body_measurements.has_picture`;
+  a camera button on Health → Body's "Logged in Hevy" opens the picture, fetched through `hevy-api`
+  `progress_picture` when pressed.
+- Picture addresses: https on `d2l9nsnmtah87f.cloudfront.net` only (the spec's examples), checked by the functions,
+  the database and the app. The Sync answers gained `pinned_notes`, `progress_pictures` and `pictures_refused`.
+- Not built: the two picture uploads, creating / changing / deleting a pinned note, playing a video.
+- **Not verified live** (no key): the three shapes, the picture host, whether a note's `id` is always a UUID,
+  whether the events feed's workouts carry `media`, whether the body-measurement PUT keeps the picture.
+- Checks: `verify-hevy-notes-pictures`, `verify-db-hevy-notes-pictures`, `verify-hevy-api`.
+
 ### 22.12.2026 — re-checked against the provider
 
-Docs only (no call with a key); nothing below is built, except that `hevy-sync` meets the webhook delivery rule
-since the same day (Traps). The six new operations and three new fields are listed
-under "Not called" and "Fields we deliberately don't use"; the new traps are the first two under Traps and the
-rate limits.
+Docs only (no call with a key). Built the same day: `hevy-sync` meets the webhook delivery rule (Traps), and the
+pinned notes and pictures are read (the entry above). The operations still not called and the fields still not read
+are listed under "Not called" and "Fields we deliberately don't use"; the other new traps are the exercise `notes`
+deprecation, the webhook's removal and the rate limits.
 
 - **Moved** (some time after our read of 25.10.2026): https://api.hevyapp.com/docs/ answers 301 to
   https://developers.hevy.com/docs, the old
@@ -287,9 +373,10 @@ rate limits.
 - **New — rate limits** (https://developers.hevy.com/rate-limits) and **webhook delivery rules**
   (https://developers.hevy.com/api-key): Traps. The delivery rules were met in code the same day (`hevy-sync`
   answers 200 before it works, and retries a failed sync itself).
-- **New, unused — 6 operations (28 in all):** a workout picture upload, a body-measurement progress picture, and
-  the pinned notes of an exercise template (list, create, update, delete). **New, unused — fields:** Workout
-  `media[]`, exercise `pinned_notes[]`, BodyMeasurement `picture_url`. Whether `PUT /v1/body_measurements/{date}`
+- **New — 6 operations (28 in all):** a workout picture upload, a body-measurement progress picture, and
+  the pinned notes of an exercise template (list, create, update, delete); the list is called since the same day,
+  the other five are not. **New — fields:** Workout `media[]` and BodyMeasurement `picture_url` (read since the same
+  day), exercise `pinned_notes[]` (not read). Whether `PUT /v1/body_measurements/{date}`
   ("omitted fields are set to null") keeps the picture is not stated — not verified.
 - **New, unused — OAuth apps** (https://developers.hevy.com/authentication): authorize at
   `https://hevy.com/oauth/authorize`, tokens at `https://hevy.com/api/token`, an access token lasts one hour and

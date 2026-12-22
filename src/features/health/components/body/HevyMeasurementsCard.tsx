@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil, Plus, Ruler } from 'lucide-react'
+import { Camera, ChevronDown, Pencil, Plus, Ruler } from 'lucide-react'
 import { Button, EmptyState, IconButton, Skeleton } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useEntityModal } from '../../../../shared/modals'
@@ -9,6 +9,7 @@ import { entryLines, sortedEntries } from '../../hevyMeasurements'
 import { signed } from '../overview/heroFormat'
 import { SectionCard } from '../sectionKit'
 import { HevyMeasurementRow } from './HevyMeasurementRow'
+import { ProgressPictureModal } from './ProgressPictureModal'
 
 // Health → Body, under the scale: everything typed into Hevy's body
 // measurements — weight, body fat and lean mass as Hevy has them plus the tape
@@ -16,7 +17,9 @@ import { HevyMeasurementRow } from './HevyMeasurementRow'
 // into the scale charts above. Log / edit open the `body-measurement` popup
 // by DATE (moved here from Training → Log → Body). Like the scale charts, it
 // follows the page's day: "Latest" is the newest entry on or before the viewed
-// day, and anything logged after it is counted, not shown.
+// day, and anything logged after it is counted, not shown. An entry Hevy
+// holds a progress picture for (`has_picture`, migration 243) gets a camera
+// button; the picture is only asked for when its popup opens.
 
 const SHOW = 5
 const fmt = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })
@@ -26,6 +29,7 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
   const { data = [], isLoading, isError } = useHevyBodyMeasurements()
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState(false)
+  const [pictureDate, setPictureDate] = useState<string | null>(null)
   const allRows = sortedEntries(data, ALL_FIELDS)
   const rows = allRows.filter(r => r.date <= anchor)
   const newer = allRows.length - rows.length
@@ -70,7 +74,10 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-body font-semibold text-fg-2">Latest · {fmtMeasDate(latest.date)}</p>
-              <IconButton label="Edit the latest entry" onClick={() => edit(latest.date)} className="-mr-2"><Pencil /></IconButton>
+              <div className="-mr-2 flex shrink-0 items-center">
+                {latest.has_picture === true && <IconButton label="Progress picture of the latest entry" onClick={() => setPictureDate(latest.date)}><Camera /></IconButton>}
+                <IconButton label="Edit the latest entry" onClick={() => edit(latest.date)}><Pencil /></IconButton>
+              </div>
             </div>
             <ul className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3 @[44rem]:grid-cols-4">
               {lines.map(l => (
@@ -93,7 +100,7 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
                 <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
                 {open ? 'Hide earlier' : `Earlier · ${rest.length}`}
               </button>
-              {open && <ul>{shown.map(r => <HevyMeasurementRow key={r.date} row={r} onEdit={() => edit(r.date)} />)}</ul>}
+              {open && <ul>{shown.map(r => <HevyMeasurementRow key={r.date} row={r} onEdit={() => edit(r.date)} onPicture={r.has_picture === true ? () => setPictureDate(r.date) : undefined} />)}</ul>}
               {open && rest.length > SHOW && (
                 <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(a => !a)}>
                   {all ? 'Show fewer' : `Show all ${rest.length}`}
@@ -103,6 +110,7 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
           )}
         </>
       )}
+      {pictureDate && <ProgressPictureModal date={pictureDate} onClose={() => setPictureDate(null)} />}
     </SectionCard>
   )
 }

@@ -368,6 +368,11 @@ export const qk = {
     thumbnails: () => ['hevy', 'thumbnails'] as const,
     /** hevy_account (154) and the stored workouts its count is compared with. */
     account: () => ['hevy', 'account'] as const,
+    /** The notes pinned to one exercise in Hevy (migration 243), for the exercise popup. */
+    pinnedNotes: (templateId: string) => ['hevy', 'pinned-notes', templateId] as const,
+    /** One day's progress picture address (243), read through hevy-api. Its own root: never kept on the device (persistRules NEVER_KEPT). */
+    progressPictureAll: ['hevy-progress-picture'] as const,
+    progressPicture: (date: string) => ['hevy-progress-picture', date] as const,
     /** Hevy's own history of one exercise, read live through hevy-api. */
     exerciseHistory: (templateId: string, range: string) => ['hevy', 'exercise-history', templateId, range] as const,
     prs: () => ['hevy', 'prs'] as const,

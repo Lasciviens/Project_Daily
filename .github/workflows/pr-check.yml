@@ -370,6 +370,17 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 243: Hevy's pinned notes (read-only for the app, written by
+      # the syncs, as typed), a workout's pictures (only addresses on Hevy's
+      # own picture host, for every writer — the browser's workout insert
+      # too) and the progress pictures (a table only the service role reads:
+      # the browser has no right on it, and the assistant's read query, the
+      # real 185/189, is refused), with the stored rows untouched.
+      - name: Hevy notes and pictures database scenarios
+        run: node scripts/verify-db-hevy-notes-pictures.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 183: time zones from the phone on the live item chain (a
       # zone per slot and plan: only names the database knows, the phone's
       # for a new item, the plan's for a day split off it, kept by an edit;

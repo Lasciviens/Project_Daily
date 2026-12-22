@@ -58,8 +58,11 @@ export interface HevyWorkout {
   updated_at: string
   created_at: string
   exercises: HevyWorkoutExercise[]
+  /** Workout.media (the spec, 22.12.2026): images and videos, in display order. Checked by cleanWorkoutMedia. */
+  media?: unknown
 }
 
+/** Stores the workout, its exercises and sets, and (243) its pictures. Says how many picture addresses it refused. */
 export async function upsertWorkoutToDb(
   supabase: SupabaseClient,
   userId: string,
@@ -67,25 +70,31 @@ export async function upsertWorkoutToDb(
 ) {
   const now = new Date().toISOString()
 
-  // 1. Upsert workout row
-  const { error: workoutErr } = await supabase
+  // 1. Upsert workout row. Its pictures go with it only when the answer carries a media list: an answer without one
+  //    leaves the stored pictures alone, an empty list clears them.
+  const media = cleanWorkoutMedia(workout.media)
+  const row = {
+    id: workout.id,
+    user_id: userId,
+    title: workout.title,
+    routine_id: workout.routine_id,
+    description: workout.description,
+    start_time: workout.start_time,
+    end_time: workout.end_time,
+    hevy_updated_at: workout.updated_at,
+    hevy_created_at: workout.created_at,
+    synced_at: now,
+  }
+  let { error: workoutErr } = await supabase
     .from('hevy_workouts')
-    .upsert(
-      {
-        id: workout.id,
-        user_id: userId,
-        title: workout.title,
-        routine_id: workout.routine_id,
-        description: workout.description,
-        start_time: workout.start_time,
-        end_time: workout.end_time,
-        hevy_updated_at: workout.updated_at,
-        hevy_created_at: workout.created_at,
-        synced_at: now,
-      },
-      { onConflict: 'id' },
-    )
+    .upsert(media.pictures ? { ...row, media: media.pictures } : row, { onConflict: 'id' })
+  // Before migration 243 there is no media column: store the rest.
+  if (workoutErr && media.pictures && isMissingColumn(workoutErr, 'media')) {
+    ;({ error: workoutErr } = await supabase.from('hevy_workouts').upsert(row, { onConflict: 'id' }))
+  }
   if (workoutErr) throw workoutErr
+  // The count only: never an address, never the workout's id.
+  if (media.refused > 0) console.warn(`hevy: ${media.refused} picture address(es) of a workout not stored (not a picture on Hevy's own picture host)`)
 
   // 2. Delete existing exercises for this workout
   const { error: delErr } = await supabase
@@ -137,6 +146,7 @@ export async function upsertWorkoutToDb(
   // A planned session this workout fulfils is marked done and linked to it
   // by the database itself (migration 141, trigger on hevy_workouts) — for
   // every writer, never a future plan, and nothing is deleted.
+  return { pictures_refused: media.refused }
 }
 
 export interface HevyRoutineSet {
@@ -537,6 +547,184 @@ export async function syncAllExerciseTemplates(
   })
   return stored
 }
+// ── Pinned notes and pictures (migration 243) ──────────────────────────────
+// Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote,
+// WorkoutMedia, BodyMeasurement.picture_url); no live sample was read
+// (docs/integrations/hevy.md). A picture address comes from an outside
+// service and ends up in an <img src>: it is checked here where it enters,
+// by the database's own check (hevy_picture_url_ok), on its way out of
+// hevy-api and again by the app before it is drawn (hevyPictures.ts).
+
+/** The one host Hevy's spec shows its pictures on (every example of media.url, media.thumbnail_url and picture_url). */
+const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
+/** Path and query: plain URL characters only (243's check says the same). */
+const HEVY_PICTURE_PATH = /^\/[A-Za-z0-9._~%/+=&?-]+$/
+const HEVY_PICTURE_URL_MAX = 2048
+/** A day as Hevy writes it (BodyMeasurement.date). */
+const HEVY_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** A picture address that may be stored and shown: https on Hevy's own
+ *  picture host and nothing else. It is taken apart, each part is tested,
+ *  and the address is built again from the parts: only a text equal to the
+ *  one built here passes (never a prefix test on a URL). null otherwise. */
+export function cleanHevyPictureUrl(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > HEVY_PICTURE_URL_MAX) return null
+  let u: URL
+  try { u = new URL(v) } catch { return null }
+  if (u.protocol !== 'https:' || u.hostname !== HEVY_PICTURE_HOST || u.port !== '' || u.username !== '' || u.password !== '' || u.hash !== '') return null
+  const rest = `${u.pathname}${u.search}`
+  if (!HEVY_PICTURE_PATH.test(rest)) return null
+  const built = `https://${HEVY_PICTURE_HOST}${rest}`
+  return built === v ? built : null
+}
+
+export interface HevyWorkoutPicture { type: 'image' | 'video'; picture_url: string }
+/** The spec allows a workout 3 images and videos; 243's check allows 10. */
+const HEVY_MEDIA_MAX = 10
+
+/** Workout.media as it is stored: an image's address, a video's still (its
+ *  thumbnail_url; the video itself is not stored), in Hevy's order.
+ *  `pictures` is null when the answer carries no media list. `refused`
+ *  counts the entries left out (another type, no still, an address that is
+ *  not on Hevy's picture host, more than 10). */
+export function cleanWorkoutMedia(raw: unknown): { pictures: HevyWorkoutPicture[] | null; refused: number } {
+  if (!Array.isArray(raw)) return { pictures: null, refused: 0 }
+  const pictures: HevyWorkoutPicture[] = []
+  let refused = 0
+  for (const m of raw) {
+    const entry = isRecord(m) ? m : {}
+    const type = entry.type
+    if (type !== 'image' && type !== 'video') { refused++; continue }
+    const url = cleanHevyPictureUrl(type === 'image' ? entry.url : entry.thumbnail_url)
+    if (!url || pictures.length >= HEVY_MEDIA_MAX) { refused++; continue }
+    pictures.push({ type, picture_url: url })
+  }
+  return { pictures, refused }
+}
+
+export interface HevyPinnedNoteRow {
+  id: string
+  exercise_template_id: string
+  content: string
+  hevy_created_at: string | null
+}
+/** PostPinnedNoteRequestBody.content's maxLength in the spec. */
+const HEVY_NOTE_MAX = 10000
+
+/** One PinnedNote, or null when it is not what the spec describes. The
+ *  words are the owner's own: kept as typed, never trimmed or cut. */
+export function cleanPinnedNote(raw: unknown): HevyPinnedNoteRow | null {
+  if (!isRecord(raw) || Array.isArray(raw)) return null
+  const id = typeof raw.id === 'string' && HEVY_TEMPLATE_ID.test(raw.id) ? raw.id : null
+  const templateId = hevyTemplateId(raw.exercise_template_id)
+  const content = typeof raw.content === 'string' && /\S/.test(raw.content) && !raw.content.includes('\u0000')
+    && [...raw.content].length <= HEVY_NOTE_MAX ? raw.content : null
+  if (!id || !templateId || content === null) return null
+  const at = typeof raw.created_at === 'string' ? Date.parse(raw.created_at) : NaN
+  return { id, exercise_template_id: templateId, content, hevy_created_at: Number.isNaN(at) ? null : new Date(at).toISOString() }
+}
+
+/** One column of every stored row of the account, 1,000 at a time (PostgREST's cap). */
+async function storedValues(
+  supabase: SupabaseClient,
+  table: string,
+  column: string,
+  userId: string,
+  only?: { column: string; value: boolean },
+): Promise<string[]> {
+  const out: string[] = []
+  for (let from = 0; ; from += 1000) {
+    let q = supabase.from(table).select(column).eq('user_id', userId)
+    if (only) q = q.eq(only.column, only.value)
+    const { data, error } = await q.order(column).range(from, from + 999)
+    if (error) throw error
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>
+    for (const r of rows) out.push(String(r[column]))
+    if (rows.length < 1000) return out
+  }
+}
+
+/** Every note pinned to an exercise template (GET /v1/pinned_notes, 100 a
+ *  page), stored. After a COMPLETE listing the stored notes Hevy no longer
+ *  lists are deleted: a note deleted in Hevy leaves here with the next sync.
+ *  An incomplete listing deletes nothing. */
+export async function syncAllPinnedNotes(
+  supabase: SupabaseClient,
+  userId: string,
+  hevyApiKey: string,
+): Promise<{ stored: number; complete: boolean }> {
+  const seen = new Set<string>()
+  const { complete } = await hevyListAll('/v1/pinned_notes', 'pinned_notes', 100, hevyApiKey, async (items) => {
+    const now = new Date().toISOString()
+    const byId = new Map<string, HevyPinnedNoteRow>()
+    for (const n of items.map(cleanPinnedNote)) if (n) byId.set(n.id, n)
+    if (byId.size === 0) return
+    const { error } = await supabase.from('hevy_pinned_notes')
+      .upsert([...byId.values()].map((n) => ({ ...n, user_id: userId, synced_at: now })), { onConflict: 'user_id,id' })
+    if (error) throw error
+    for (const id of byId.keys()) seen.add(id)
+  })
+  if (!complete) return { stored: seen.size, complete }
+  const gone = (await storedValues(supabase, 'hevy_pinned_notes', 'id', userId)).filter((id) => !seen.has(id))
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error } = await supabase.from('hevy_pinned_notes').delete().eq('user_id', userId).in('id', gone.slice(i, i + 100))
+    if (error) throw error
+  }
+  return { stored: seen.size, complete }
+}
+
+/** The progress pictures of the body measurements a sync just read
+ *  (BodyMeasurement.picture_url) → hevy_progress_pictures, which only the
+ *  service role reads (243): the browser's database rights are also the
+ *  assistant's, so the address of a picture of the owner's body is never in
+ *  a table the browser can select. hevy_body_measurements only says that a
+ *  day has one (has_picture). After a COMPLETE listing, a day Hevy no longer
+ *  lists with a picture loses its row and its mark. Call it after the
+ *  measurement rows are stored. */
+export async function storeProgressPictures(
+  supabase: SupabaseClient,
+  userId: string,
+  measurements: unknown[],
+  complete: boolean,
+): Promise<{ stored: number; refused: number }> {
+  const byDay = new Map<string, string>()
+  let refused = 0
+  for (const m of measurements) {
+    if (!isRecord(m) || m.picture_url == null) continue
+    const day = typeof m.date === 'string' && HEVY_DAY.test(m.date) ? m.date : null
+    const url = cleanHevyPictureUrl(m.picture_url)
+    if (day && url) byDay.set(day, url)
+    else refused++
+  }
+  const days = [...byDay.keys()]
+  const now = new Date().toISOString()
+  const mark = async (list: string[], has: boolean) => {
+    for (let i = 0; i < list.length; i += 100) {
+      const { error } = await supabase.from('hevy_body_measurements').update({ has_picture: has })
+        .eq('user_id', userId).in('date', list.slice(i, i + 100))
+      if (error) throw error
+    }
+  }
+  for (let i = 0; i < days.length; i += 100) {
+    const { error } = await supabase.from('hevy_progress_pictures').upsert(
+      days.slice(i, i + 100).map((day) => ({ user_id: userId, date: day, picture_url: byDay.get(day), synced_at: now })),
+      { onConflict: 'user_id,date' },
+    )
+    if (error) throw error
+  }
+  await mark(days, true)
+  if (complete) {
+    const gone = (await storedValues(supabase, 'hevy_progress_pictures', 'date', userId)).filter((day) => !byDay.has(day))
+    for (let i = 0; i < gone.length; i += 100) {
+      const { error } = await supabase.from('hevy_progress_pictures').delete().eq('user_id', userId).in('date', gone.slice(i, i + 100))
+      if (error) throw error
+    }
+    const marked = await storedValues(supabase, 'hevy_body_measurements', 'date', userId, { column: 'has_picture', value: true })
+    await mark(marked.filter((day) => !byDay.has(day)), false)
+  }
+  if (refused > 0) console.warn(`hevy: ${refused} progress picture address(es) not stored (not a picture on Hevy's own picture host)`)
+  return { stored: days.length, refused }
+}
 // ── End of the shared Hevy block (scripts/verify-hevy-api.cjs compares the four copies) ──
 
 const ALLOWED_ORIGINS = ['https://lasciviens.github.io', 'http://localhost:5173']
@@ -818,6 +1006,31 @@ async function handleUpsertBodyMeasurement(
   if (dbErr) throw dbErr
 
   return { ok: true }
+}
+
+// ---------------------------------------------------------------------------
+// One day's progress picture — read from the database, never from Hevy
+// ---------------------------------------------------------------------------
+// hevy_progress_pictures (243) is readable by the service role only, so this
+// action is the app's one way to an address: the owner's token, one day at a
+// time. The stored address is checked again on its way out (the last-line
+// guard): only a picture on Hevy's own picture host ever leaves, whatever the
+// table holds. Nothing here is logged, and an error never repeats a value.
+async function handleProgressPicture(
+  supabase: SupabaseClient,
+  userId: string,
+  payload: Record<string, unknown>,
+): Promise<{ picture_url: string | null }> {
+  const date = payload.date
+  if (typeof date !== 'string' || !HEVY_DAY.test(date)) throw new Error('payload.date must be a day (YYYY-MM-DD)')
+  const { data, error } = await supabase
+    .from('hevy_progress_pictures')
+    .select('picture_url')
+    .eq('user_id', userId)
+    .eq('date', date)
+    .maybeSingle()
+  if (error) throw new Error(`Couldn't read the progress picture (${error.code ?? 'error'})`)
+  return { picture_url: cleanHevyPictureUrl((data as { picture_url?: unknown } | null)?.picture_url) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1137,6 +1350,9 @@ Deno.serve(async (req) => {
           break
         case 'sync_missing_workouts':
           result = await handleSyncMissingWorkouts(supabase, user.id, hevyApiKey)
+          break
+        case 'progress_picture':
+          result = await handleProgressPicture(supabase, user.id, payload)
           break
         default:
           return new Response(
