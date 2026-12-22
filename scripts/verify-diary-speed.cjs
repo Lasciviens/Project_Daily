@@ -4,9 +4,10 @@
  * the whole data already? What does it processing so much? Research for fixing those loading times."; the owner
  * picked the lead's fix "A + B + C"):
  *   A  the list shows once the day's own reads have answered — never held by the comparisons' reads; their lines
- *      land in the room the device remembers (src/features/diary/usualRoom.ts);
+ *      land in the room the device remembers for the day, or on a first visit for the day that landed last
+ *      (src/features/diary/usualRoom.ts); where that guess is wrong, what has to move glides (useLateGlide);
  *   B  a day's dose facts are two reads side by side, asked only by an account that has schedules;
- *   C  the day before the shown one is read ahead, unless the device holds it, when the shown day has landed and the page is quiet, only
+ *   C  the day before the shown one is read ahead — what the device does not hold of it — when the shown day has landed and the page is quiet, only
  *      with the hooks' own exported query options and ranges (diaryDayReads.ts, diaryRanges.ts, readAheadRules.ts).
  * Runs the real modules through sucrase under Europe/Oslo; the reads module and the dose read run against stand-ins
  * for the hooks and the database client.
@@ -45,7 +46,7 @@ async function main() {
   const ALL = ['nights', 'steps', 'workouts', 'workDays']
   const row = (key, kind, compare = null) => ({ key, kind, compare })
   const landedRows = [row('sleep', 'sleep', '40 min less than usual'), row('food:1', 'food'), row('training:a', 'training'), row('training:b', 'training', '12 min longer than usual'),
-    row('training:c', 'training', '20 min shorter than usual'), row('work:wk', 'work', 'in 40 min later than usual'), row('health', 'health', 'most this week')]
+    row('training:c', 'training', '20 min shorter than usual'), { ...row('work:wk', 'work', 'in 40 min later than usual'), span: { from: '08:40', to: '16:00', minutes: 440 } }, row('health', 'health', 'most this week')]
   const bare = landedRows.map(r => ({ ...r, compare: null }))
   const hl = kinds => kinds.map((kind, i) => ({ key: `${kind}:${i}`, kind }))
   const shown = R.usualLinesShown(landedRows, hl(['steps-best', 'started']))
@@ -55,7 +56,16 @@ async function main() {
   eq(R.usualRoom(shown, bare, [], ALL), { rows: ['sleep', 'health', 'work:wk', 'training:b'], highlights: ['steps-best'] },
     'while every comparison\'s read is on its way: a line is kept under exactly the rows that showed one (the second workout, not the first; a third keeps none), and one for the highlight')
   eq(R.usualRoom(shown, bare, [], []), { rows: [], highlights: [] }, 'nothing is kept once every read has answered (a day that changed leaves no empty line)')
-  eq(R.usualRoom(undefined, bare, [], ALL), { rows: [], highlights: [] }, 'a first visit keeps nothing (THEME.md §5: a part only some data shows keeps no room on a first visit)')
+  eq(R.usualRoom(undefined, bare, [], ALL), { rows: [], highlights: [] }, 'with nothing remembered at all (a new device) nothing is kept')
+  // What a day cannot get keeps no room, whatever the memory says (it may be another day's: a first visit).
+  const PAST = { day: '2026-12-20', today: '2026-12-22' }, TODAY = { day: '2026-12-22', today: '2026-12-22' }
+  eq(R.usualRoom(shown, bare, [], ALL, PAST), { rows: ['sleep', 'health', 'work:wk', 'training:b'], highlights: ['steps-best'] }, 'a day that is over can get every line the memory names')
+  eq(R.usualRoom(shown, bare, [], ALL, TODAY), { rows: ['sleep', 'work:wk', 'training:b'], highlights: [] }, 'today\'s steps are still running: no room for their line or for "Most steps this month" (dayCompare never says them today)')
+  eq(R.usualRoom(shown, bare.map(r => (r.kind === 'work' ? { ...r, span: null } : r)), [], ALL, PAST).rows, ['sleep', 'health', 'training:b'], 'a job\'s day without both times is compared with nothing: no room under it')
+  const everyHl = R.usualLinesShown([], hl(['steps-best', 'sleep-longest', 'work-long']))
+  eq(R.usualRoom(everyHl, bare, [], ALL, PAST).highlights, ['steps-best', 'sleep-longest', 'work-long'], 'each highlight needs its row: with the health row, the night and the job\'s logged day there, all three keep their line')
+  eq(R.usualRoom(everyHl, bare.filter(r => r.kind !== 'sleep' && r.kind !== 'health'), [], ALL, PAST).highlights, ['work-long'], '…with no night and no health row only the long work day can come')
+  eq(R.usualRoom(everyHl, bare.filter(r => r.kind !== 'work'), [], ALL, TODAY).highlights, ['sleep-longest'], '…and today, with no job\'s day, only the longest night')
   eq([0, -1, 2.5, 256, 4000, NaN].map(n => R.usualRoom(n, bare, [], ALL).rows.size + R.usualRoom(n, bare, [], ALL).highlights.length), [0, 0, 0, 0, 0, 0],
     'a remembered number that is not one of ours keeps nothing (the device\'s storage is input)')
   eq(R.usualRoom(shown, bare, [], ['steps']), { rows: ['health'], highlights: ['steps-best'] }, 'each line waits for its own read only: with the steps still coming, the health row\'s line and the steps highlight')
@@ -63,9 +73,9 @@ async function main() {
   eq(R.usualRoom(shown, bare.map(r => (r.key === 'sleep' ? { ...r, compare: '40 min less than usual' } : r)), [], ALL).rows.has('sleep'), false, 'a row that has its comparison keeps no second line')
   eq(R.usualRoom(shown, bare.filter(r => r.kind !== 'work'), [], ALL).rows, ['sleep', 'health', 'training:b'], 'a row that is not there today keeps none')
   const allHl = R.usualLinesShown([], hl(['steps-best', 'sleep-longest', 'work-long']))
-  eq(R.usualRoom(allHl, [], hl(['work-long']), ALL).highlights, ['steps-best', 'sleep-longest'], 'a highlight already there (a work day of 9 hours is long on its own) keeps no line')
-  eq(R.usualRoom(allHl, [], hl(['started', 'started', 'started']), ALL).highlights, ['steps-best'], 'never more lines than the box holds (4), and never in place of a highlight that is there')
-  eq(R.usualRoom(allHl, [], hl(['started', 'started', 'started', 'started']), ALL).highlights, [], '…a full box keeps none')
+  eq(R.usualRoom(allHl, bare, hl(['work-long']), ALL).highlights, ['steps-best', 'sleep-longest'], 'a highlight already there (a work day of 9 hours is long on its own) keeps no line')
+  eq(R.usualRoom(allHl, bare, hl(['started', 'started', 'started']), ALL).highlights, ['steps-best'], 'never more lines than the box holds (4), and never in place of a highlight that is there')
+  eq(R.usualRoom(allHl, bare, hl(['started', 'started', 'started', 'started']), ALL).highlights, [], '…a full box keeps none')
   eq(R.highlightLines(hl(['work-long', 'started']), ['sleep-longest', 'steps-best']).map(l => `${l.kind}${l.room ? ' (kept)' : ''}`),
     ['steps-best (kept)', 'sleep-longest (kept)', 'work-long', 'started'], 'a kept line stands where its highlight will (the highlights\' own order), so the ones already there don\'t move when it lands')
   eq(R.highlightLines(hl(['steps-best', 'started']), ['work-long']).map(l => `${l.kind}${l.room ? ' (kept)' : ''}`), ['steps-best', 'work-long (kept)', 'started'], '…also between two that are there')
@@ -96,7 +106,7 @@ async function main() {
     eq(rowsBare.map(r => r.key), rowsFull.map(r => r.key), 'the comparisons\' reads change no row and no order: the same rows with and without them (so the list can show before they land)')
     eq(rowsBare.every(r => !r.compare) && hlBare.every(h => h.kind === 'started'), true, '…without them no row says "than usual" and only a first time is a highlight (never a guess)')
     eq(rowsFull.filter(r => r.compare).map(r => r.kind), ['sleep', 'work', 'training', 'health'], 'with them the night, the job\'s day, the workout and the health row each carry a comparison')
-    const room = R.usualRoom(R.usualLinesShown(rowsFull, hlFull), rowsBare, hlBare, ALL)
+    const room = R.usualRoom(R.usualLinesShown(rowsFull, hlFull), rowsBare, hlBare, ALL, { day: DAY, today: '2026-11-05' })
     eq([...room.rows].sort(), rowsFull.filter(r => r.compare).map(r => r.key).sort(), 'the room kept on the next visit is exactly the rows whose comparison lands')
     eq(R.highlightLines(hlBare, room.highlights).map(l => l.kind), hlFull.map(h => h.kind), '…and the highlights box holds its final lines in their final order from the start')
     eq(R.highlightLines(hlBare, room.highlights).filter(l => !l.room).map(l => l.key), hlBare.map(h => h.key), '…with every highlight that is already there still shown')
@@ -107,12 +117,19 @@ async function main() {
     const hook = code('src/features/diary/hooks/useDiaryDay.ts')
     const sources = /const sources: DiarySource\[\] = \[([\s\S]*?)\n {2}\]/.exec(hook)?.[1] ?? ''
     const loading = [...sources.matchAll(/loading: ([\s\S]*?),\s*\n?\s*failed:/g)].map(m => m[1])
-    eq(loading.length, 11, 'the list names its 11 sources')
+    eq(loading.length, 12, 'the list has its 12 sources')
     eq(loading.filter(l => /nightsQ|stepsQ|pastWorkouts|pastTasks/.test(l)), [], 'no source\'s loading counts a comparison\'s read (the nights, the month\'s steps, 8 weeks of workouts, 6 weeks of tasks): the list never waits for them')
     eq(['nightsQ.isError', 'stepsQ.isError', 'pastWorkouts.isError', 'pastTasks.isError'].filter(f => !sources.includes(f)), [], '…a failed one is still named under its feature, as before')
     ok(/const held = \(q: \{ isLoading: boolean; isPlaceholderData: boolean \}\) => q\.isLoading \|\| q\.isPlaceholderData/.test(hook), 'a read that keeps the last range\'s answer has not answered for this day until that is gone')
     eq(['sleep', 'steps', 'energy', 'rhr', 'hrv', 'weight', 'appleWorkouts', 'workouts', 'activitiesQ'].filter(q => !new RegExp(`held\\(${q}\\)`).test(sources)), [],
       '…every day read that does so is held: Health\'s windows, the weight, the Watch\'s workouts, Hevy\'s and Strava\'s day (a row never shows the day before\'s number)')
+    ok(/planContext\.isLoading/.test(loading.join('|')) && /planContext\.isError/.test(sources) && /isLoading: skipsQ\.isLoading \|\| routinesQ\.isLoading \|\| programQ\.isLoading/.test(code('src/features/training/hooks/usePlanContext.ts')),
+      'what gives a planned session its status and routine (the skips, the routines, the current program) is one of the day\'s reads: a training row never changes after the list')
+    ok(/importMarks\.isLoading/.test(loading.join('|')) && /importMarks\.isError/.test(sources) && /const importMarks = useImportMarks\(\)/.test(hook),
+      '…and so are the iPhone calendars\' marks: a row of an unticked calendar is never drawn and then taken away')
+    ok(/\{ name: 'Names and notes', loading: namesQ\.isLoading \|\| story\.isLoading, failed: false \}/.test(sources) && /const namesQ = useQuery\(mealNamesQuery\(day, day\)\)/.test(hook)
+      && /const story = useDayStory\(day, day < today\)/.test(hook) && !/namesQ\.isError|story\.isError/.test(hook),
+      'the meals\' names and the placed notes are waited for (their lines never land under drawn rows) but never needed: a failed one is not a failed source, the list shows without it')
     ok(/const nightsWait = held\(nightsQ\), stepsWait = held\(stepsQ\), workoutsWait = held\(pastWorkouts\), workWait = pastTasks\.isLoading/.test(hook)
       && /return \{ rows, highlights, summary, sources, waiting \}/.test(hook), 'the comparisons\' reads still on their way are named apart (`waiting`)')
     ok(/nights: nightsQ\.data && !nightsQ\.isPlaceholderData \? nightsQ\.data\.nights : null/.test(hook) && /steps: stepsQ\.data && !stepsQ\.isPlaceholderData \? stepsQ\.data : null/.test(hook)
@@ -133,16 +150,29 @@ async function main() {
     ok(/<KeepRoom ids=\{\[`diary-timeline:\$\{day\}`, 'diary-timeline'\]\} loading=\{loading\} first=\{33\} remember=\{landed && !failed\.length\}>/.test(view),
       'the card keeps its last height while the day\'s reads come, and learns it only with the comparisons in')
     ok(/compareRoom: room\.rows\.has\(r\.key\)/.test(view) && /highlights=\{highlightLines\(highlights, room\.highlights\)\}/.test(view), 'the kept lines go to the one list')
+    ok(/\}\)\} late=\{waiting\.length > 0\} key=\{day\} \/>/.test(view), '…which is told while late parts may still land, and is each day\'s own (a glide never runs from another day\'s places)')
     const list = code('src/features/diary/components/HappenedList.tsx')
     ok(/\{r\.compare \? <span className="block pl-6 text-meta text-fg-muted">\{r\.compare\}<\/span>\s+: r\.compareRoom \? <span aria-hidden className="block pl-6 text-meta">\{NBSP\}<\/span> : null\}/.test(list),
       'a kept comparison line is the comparison\'s own line, empty and not read aloud — the same height')
     ok(/h\.room \? \(\s*<li key=\{h\.key\} aria-hidden className="flex min-w-0 items-start gap-2 text-body">\s*<span className="h-5 w-4 shrink-0" \/>\s*<span className="min-w-0 flex-1">\{NBSP\}<\/span>/.test(list),
       '…and a kept highlight line the highlight\'s own line, empty')
+    ok(/highlights\.every\(h => h\.room\) \? '' : 'bg-surface-2'/.test(list) && /aria-hidden=\{highlights\.every\(h => h\.room\) \|\| undefined\}/.test(list),
+      'a box of kept lines only is plain quiet room — no box is drawn, so none shows and goes when no highlight comes')
+    ok(/const list = useRef<HTMLDivElement>\(null\)\s+useLateGlide\(list, late\)/.test(list) && /<div ref=\{list\} className="relative /.test(list)
+      && /<ul data-part="highlights"/.test(list) && /<section key=\{g\.part\} data-part=\{`part:\$\{g\.part\}`\}/.test(list) && /<li data-part=\{`row:\$\{r\.key\}`\}>/.test(list) && /<span data-part=\{`note:\$\{r\.key\}`\}/.test(list),
+      'every box a late part can push is a part of the glide: the highlights, each part of the day, each row, a row\'s note')
+    const glide = code('src/features/diary/hooks/useLateGlide.ts')
+    ok(/if \(!was \|\| !motion\) return/.test(glide) && /const motion = useMotion\(\)/.test(glide), 'the glide runs only with motion on: with Reduce Motion the parts take their place at once')
+    eq([...glide.matchAll(/\.animate\(\[\{ (\w+):/g)].map(m => m[1]).sort(), ['clipPath', 'transform'], '…and only as a transform and a clip: the layout is final at once (nothing delayed, nothing hidden, no layout shift)')
+    ok(!/setTimeout|requestAnimationFrame|opacity|visibility|display/.test(glide), '…with no timer and nothing made invisible')
+    ok(/noted\.current = null\s+if \(!el \|\| \(!armed && !was\)\) return/.test(glide) && /if \(armed\) noted\.current = now/.test(glide), 'places are noted only while late parts may land, and compared once more in the draw that ends it')
     const month = code('src/features/daily/components/MonthDayHappened.tsx')
-    ok(!/compareRoom|highlightLines|useUsualRoom/.test(month), 'the Month\'s picked day keeps no such room (it has no comparisons)')
+    ok(!/compareRoom|highlightLines|useUsualRoom|\blate=/.test(month), 'the Month\'s picked day keeps no such room and glides nothing (it has no comparisons)')
     const hookRoom = code('src/features/diary/hooks/useUsualRoom.ts')
-    ok(/const key = `diary-usual:\$\{day\}`/.test(hookRoom) && /if \(landed && \(shown > 0 \|\| rememberedLayout\(key\) !== undefined\)\) rememberLayout\(key, shown\)/.test(hookRoom),
-      'the memory is the app\'s layout memory, one short key per day; a day with no late line is not written, only corrected')
+    ok(/const ANY_DAY = 'diary-usual'/.test(hookRoom) && /const key = `\$\{ANY_DAY\}:\$\{day\}`/.test(hookRoom) && /if \(!landed\) return\s+rememberLayout\(key, shown\)\s+rememberLayout\(ANY_DAY, shown\)/.test(hookRoom),
+      'the memory is the app\'s layout memory: a landed day is learned under its own short key and as the last landed day')
+    ok(/const own = rememberedLayout\(key\)\s+const last = typeof own === 'number' \? own : rememberedLayout\(ANY_DAY\)/.test(hookRoom) && /usualRoom\(typeof last === 'number' \? last : undefined, rows, highlights, waiting, \{ day, today: todayStr\(\) \}\)/.test(hookRoom),
+      'a day seen for the first time goes by the day that landed last (KeepRoom\'s way: the day\'s, else any day\'s) — less what it cannot get')
     ok(/forgetLayouts/.test(src('src/security/accountState.ts')), '…and it goes at sign-out with the rest of the layout memory')
   }
 
@@ -248,6 +278,15 @@ async function main() {
     A.mayReadAhead({ storedUser: null, answersOwner: U }), A.mayReadAhead({ storedUser: OTHER, answersOwner: U }), A.mayReadAhead({ storedUser: '', answersOwner: '' })],
   [true, false, false, false, false, false], 'only signed in — never signed out (also with a stored session left behind), and never into another account\'s memory')
 
+  {
+    const held = new Map([['a', { rows: [] }], ['none', null]])
+    const asked = []
+    const client = A.missingOnly({ getQueryData: key => held.get(key[0]), prefetchQuery: o => { asked.push(o.queryKey[0]); return Promise.resolve() } })
+    await Promise.all(['a', 'none', 'missing', 'failed'].map(k => client.prefetchQuery({ queryKey: [k] })))
+    eq(asked, ['missing', 'failed'], 'the read-ahead asks only for what the device does not hold: a read in memory (also an empty answer) is left to its hook, a missing or failed one is asked — a day held in part is completed, a held day costs nothing')
+    eq(Object.keys(client), ['prefetchQuery'], '…and that client can do nothing else')
+  }
+
   // The ranges, by the real rules.
   {
     const T = '2026-12-22'
@@ -334,11 +373,10 @@ async function main() {
       'nothing before the shown day has landed; then it waits until no read has been running for a moment, and a day change or leaving the Diary cancels the wait')
     ok(/if \(qc\.isFetching\(\) > 0\) return\s+if \(!mayReadAhead\(\{ storedUser: storedSessionUserId\(\), answersOwner: answersOwner\(\) \}\)\) return/.test(hook),
       'at the moment of reading: never beside a read still running (the wait\'s time limit), never signed out')
-    ok(/const before = readAheadDay\(day\)/.test(hook) && (hook.match(/startDiaryDayReads\(/g) ?? []).length === 1 && /startDiaryDayReads\(qc, before, todayStr\(\)\)/.test(hook), 'one day: the day before the shown one')
-    ok(/const before = readAheadDay\(day\)\s+if \(qc\.getQueryData\(diaryEntryQuery\(before\)\.queryKey\) !== undefined\) return\s+startDiaryDayReads\(/.test(hook),
-      'a day whose words are in memory (read ahead or visited before) is not read ahead again: coming back to the shown day asks nothing')
+    ok(/const before = readAheadDay\(day\)/.test(hook) && (hook.match(/startDiaryDayReads\(/g) ?? []).length === 1 && /startDiaryDayReads\(missing, before, todayStr\(\)\)/.test(hook), 'one day: the day before the shown one')
+    ok(/const missing = missingOnly\(qc\)/.test(hook) && /startDiaryDoseReads\(missing, before\)/.test(hook) && !/prefetchQuery/.test(hook), 'every read of it goes through the client that asks only for what the device does not hold')
     ok(!/\bnew (Set|Map)\b|localStorage|sessionStorage/.test(hook), '…with no memory of its own: the answers in memory are the record, and they go at sign-out')
-    ok(/if \(qc\.getQueryData\(supplementSchedulesQuery\(\)\.queryKey\)\?\.length\) startDiaryDoseReads\(qc, before\)/.test(hook), 'the doses\' facts only for an account whose schedules are known and not empty (the hook\'s own rule): one with none never asks')
+    ok(/if \(qc\.getQueryData\(supplementSchedulesQuery\(\)\.queryKey\)\?\.length\) startDiaryDoseReads\(/.test(hook), 'the doses\' facts only for an account whose schedules are known and not empty (the hook\'s own rule): one with none never asks')
     const view = code('src/features/diary/components/DiaryView.tsx')
     ok(/useDiaryReadAhead\(day, landed\)/.test(view), 'the Diary\'s list starts it, with "the whole day has landed"')
     const users = []

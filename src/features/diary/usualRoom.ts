@@ -4,9 +4,12 @@
 // lines fill in a moment later, in space kept for them)"). The rows wait for the day's own reads only; a "than usual"
 // line and a highlight that needs the weeks before (dayCompare) arrive with their own reads. So nothing under them
 // moves, the device remembers which of those lines a day showed when it last landed (one number per day in the layout
-// memory, shared/hooks/useLayoutMemory) and keeps exactly their room while their reads are on the way. A first visit
-// keeps none (THEME.md §5: a part only some data shows keeps no room on a first visit). Pure —
-// scripts/verify-diary-speed.cjs runs it. The slots below are the builder's decision (22.12.2026), not the owner's words.
+// memory, shared/hooks/useLayoutMemory) and keeps exactly their room while their reads are on the way. A day seen for
+// the first time keeps the room of the day that landed last (as KeepRoom keeps any day's height) — less the lines
+// this day cannot get at all (`cannotLand`). A guess that was wrong is not a jump: the room that stays empty closes,
+// and a line nobody kept room for opens, with what stands under it gliding to its place (hooks/useLateGlide). Pure —
+// scripts/verify-diary-speed.cjs runs it. The slots and the rules below are the builder's decisions (22.12.2026), not
+// the owner's words.
 
 import { HIGHLIGHT_RANK, MAX_HIGHLIGHTS, type HighlightKind } from './dayCompare'
 
@@ -32,8 +35,29 @@ const ROW_SLOTS: readonly { kind: UsualRowKind; nth: number }[] = [
 ]
 const HIGHLIGHT_SLOTS: readonly UsualHighlightKind[] = ['steps-best', 'sleep-longest', 'work-long']
 
-interface RoomRow { key: string; kind: string; compare?: string | null }
+interface RoomRow { key: string; kind: string; compare?: string | null; span?: unknown }
 interface RoomHighlight { kind: HighlightKind }
+
+/** The shown day and the device's day: a rule that never speaks on a day still running keeps no room there. */
+export interface RoomDay { day: string; today: string }
+
+/**
+ * A line the day's own rows already rule out, whatever the weeks before say (dayCompare's rules) — no room is kept
+ * for it, also when another day's memory says there was one: the steps are compared only on a day that is over; the
+ * job's day only with both times logged (its row is a block then); a highlight needs its row — the steps of a day
+ * that is over, a night, a job's day with both times.
+ */
+function cannotLand(line: UsualRowKind | UsualHighlightKind, rows: readonly RoomRow[], when: RoomDay | undefined): boolean {
+  const running = !!when && when.day >= when.today
+  const has = (kind: UsualRowKind) => rows.some(r => r.kind === kind)
+  const loggedJob = rows.some(r => r.kind === 'work' && !!r.span)
+  switch (line) {
+    case 'health': case 'steps-best': return running || !has('health')
+    case 'sleep': case 'sleep-longest': return !has('sleep')
+    case 'work': case 'work-long': return !loggedJob
+    case 'training': return !has('training')
+  }
+}
 
 /** Each slot's row of this list (the nth row of its kind), or undefined. */
 function slotRows<R extends RoomRow>(rows: readonly R[]): (R | undefined)[] {
@@ -58,19 +82,23 @@ export interface UsualRoom {
 const NO_ROOM: UsualRoom = { rows: new Set(), highlights: [] }
 
 /**
- * The room to keep now: a line under each row that showed a comparison last time, has none yet and whose read is
+ * The room to keep now, from `remembered` — the day's own number, or on its first visit the last landed day's: a
+ * line under each row that showed a comparison then, has none yet, can still get one (`cannotLand`) and whose read is
  * still `waiting`; a line for each highlight the same way — never more lines than the box holds (MAX_HIGHLIGHTS), and
  * never in place of a highlight that is already there. Nothing once every read has answered, and nothing for a number
  * that is not one of ours (the device's storage is input).
  */
-export function usualRoom(remembered: number | undefined, rows: readonly RoomRow[], highlights: readonly RoomHighlight[], waiting: readonly UsualRead[]): UsualRoom {
+export function usualRoom(remembered: number | undefined, rows: readonly RoomRow[], highlights: readonly RoomHighlight[], waiting: readonly UsualRead[], when?: RoomDay): UsualRoom {
   if (!waiting.length || remembered == null || !Number.isInteger(remembered) || remembered <= 0 || remembered >= 1 << (ROW_SLOTS.length + HIGHLIGHT_SLOTS.length)) return NO_ROOM
   const had = (bit: number) => (remembered & (1 << bit)) !== 0
   const keys = new Set<string>()
-  slotRows(rows).forEach((r, i) => { if (r && !r.compare && had(i) && waiting.includes(ROW_READ[ROW_SLOTS[i].kind])) keys.add(r.key) })
+  slotRows(rows).forEach((r, i) => {
+    const kind = ROW_SLOTS[i].kind
+    if (r && !r.compare && had(i) && waiting.includes(ROW_READ[kind]) && !cannotLand(kind, kind === 'work' ? [r] : rows, when)) keys.add(r.key)
+  })
   const free = Math.max(0, MAX_HIGHLIGHTS - highlights.length)
   const kinds = HIGHLIGHT_SLOTS
-    .filter((kind, i) => had(ROW_SLOTS.length + i) && waiting.includes(HIGHLIGHT_READ[kind]) && !highlights.some(h => h.kind === kind))
+    .filter((kind, i) => had(ROW_SLOTS.length + i) && waiting.includes(HIGHLIGHT_READ[kind]) && !highlights.some(h => h.kind === kind) && !cannotLand(kind, rows, when))
     .slice(0, free)
   return keys.size || kinds.length ? { rows: keys, highlights: kinds } : NO_ROOM
 }

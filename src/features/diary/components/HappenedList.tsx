@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PenLine, Sparkles } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Truncate } from '../../../shared/ui'
 import { repeatDayRequest } from '../../daily/dayItems'
 import type { HappenedOpen } from '../happenedOpen'
+import { useLateGlide } from '../hooks/useLateGlide'
 import { MealNameSheet } from '../../recipes/components/MealNameLine'
 import { blockRem, DAY_PART_LABEL, groupByPart, spanLine, type DayPart, type RowSpan } from '../happenedTimeline'
 
@@ -54,8 +55,12 @@ export type HappenedHighlight = { key: string; emoji: string; label: string; tex
  * Evening (Night after midnight, All day last); a thing with a start and an end is a block as tall as it was long
  * (within a floor and a cap: happenedTimeline.blockRem), a moment a compact row on the same time column. Each caller
  * builds its own rows; the Month passes no highlights or comparisons (its list is what the Day plan has no row for).
+ * `late`: lines or highlights may still land after the rows (the Diary's comparisons) — what then has to move glides
+ * there (useLateGlide); with the room kept right nothing moves at all.
  */
-export function HappenedList({ rows, highlights }: { rows: readonly HappenedListRow[]; highlights?: readonly HappenedHighlight[] }) {
+export function HappenedList({ rows, highlights, late = false }: { rows: readonly HappenedListRow[]; highlights?: readonly HappenedHighlight[]; late?: boolean }) {
+  const list = useRef<HTMLDivElement>(null)
+  useLateGlide(list, late)
   const modal = useEntityModal()
   const navigate = useNavigate()
   const groups = useMemo(() => groupByPart(rows), [rows])
@@ -77,9 +82,11 @@ export function HappenedList({ rows, highlights }: { rows: readonly HappenedList
     }
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={list} className="relative flex flex-col gap-3">
       {highlights && highlights.length > 0 && (
-        <ul aria-label="Highlights" aria-hidden={highlights.every(h => h.room) || undefined} className="flex flex-col gap-1 rounded-row bg-surface-2 px-3 py-2">
+        // Only kept lines yet: plain quiet room, no box — nothing shows and goes if no highlight comes.
+        <ul data-part="highlights" aria-label="Highlights" aria-hidden={highlights.every(h => h.room) || undefined}
+          className={`flex flex-col gap-1 rounded-row px-3 py-2 ${highlights.every(h => h.room) ? '' : 'bg-surface-2'}`}>
           {highlights.map(h => (h.room ? (
             // A kept line: the same mark box and one line of text, empty.
             <li key={h.key} aria-hidden className="flex min-w-0 items-start gap-2 text-body">
@@ -95,7 +102,7 @@ export function HappenedList({ rows, highlights }: { rows: readonly HappenedList
         </ul>
       )}
       {groups.map(g => (
-        <section key={g.part} aria-label={DAY_PART_LABEL[g.part]}>
+        <section key={g.part} data-part={`part:${g.part}`} aria-label={DAY_PART_LABEL[g.part]}>
           <h3 className="section-label mb-0.5">{DAY_PART_LABEL[g.part]}</h3>
           <ol className="flex flex-col">
             {g.rows.map(r => <Row key={r.key} row={r} onOpen={openThing} />)}
@@ -124,7 +131,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
       {r.compare ? <span className="block pl-6 text-meta text-fg-muted">{r.compare}</span>
         : r.compareRoom ? <span aria-hidden className="block pl-6 text-meta">{NBSP}</span> : null}
       {r.note && (
-        <span className="flex min-w-0 items-start gap-1.5 pl-6 pt-0.5 text-meta text-fg-2">
+        <span data-part={`note:${r.key}`} className="flex min-w-0 items-start gap-1.5 pl-6 pt-0.5 text-meta text-fg-2">
           <span role="img" aria-label="Your note" className="flex h-4 shrink-0 items-center text-fg-faint [&_svg]:h-3 [&_svg]:w-3"><PenLine /></span>
           <Truncate lines={3} className="block min-w-0 flex-1 whitespace-pre-line">{r.note}</Truncate>
         </span>
@@ -160,7 +167,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
   // Read aloud, the comparison and the note too (the name replaces what the button holds).
   const label = [tip, r.aiNamed ? 'Named by AI' : '', r.sub, r.compare, r.note ? `Your note: ${r.note}` : ''].filter(Boolean).join('. ')
   return (
-    <li>
+    <li data-part={`row:${r.key}`}>
       {open ? (
         <button type="button" onClick={() => onOpen(open)} title={tip} aria-label={label}
           className="row-interactive -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-start gap-2 rounded-control px-1 py-1 text-left transition-colors duration-100">

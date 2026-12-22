@@ -1,4 +1,3 @@
-import type { QueryClient } from '@tanstack/react-query'
 import { dayNutritionQuery } from '../daily/hooks/useDayNutrition'
 import { waterDayQuery } from '../daily/hooks/useWater'
 import { spanBlocksQuery, timeBlocksQuery, trainingBlocksQuery, trainingDayTasksQuery } from '../daily/hooks/useSchedule'
@@ -14,6 +13,7 @@ import { mealNamesQuery } from '../recipes/hooks/useMealNames'
 import { doseFactsQuery } from '../supplements/hooks/useSupplements'
 import { isCheckDay } from './dayChecks'
 import { dayCheckRanges, diaryDayRanges } from './diaryRanges'
+import type { ReadsClient } from './readAheadRules'
 import { diaryChecksQuery } from './hooks/useDiaryChecks'
 import { dayStoryQuery } from './hooks/useDayStory'
 import { diaryEntryQuery } from './hooks/useDiary'
@@ -28,7 +28,7 @@ import { diaryEntryQuery } from './hooks/useDiary'
 // another answer (the job's day task, the notes' cost) stays with its hook.
 
 /** A day's reads for the Diary's cards and the page header's day line. `today`: the device's day. */
-export function startDiaryDayReads(qc: QueryClient, day: string, today: string): void {
+export function startDiaryDayReads(qc: ReadsClient, day: string, today: string): void {
   const r = diaryDayRanges(day, today)
   // What happened: the day's own reads — food and water, tasks and slots, training, Health's Day window, the
   // weight, the game played last, Shop's money, Check your day's answers.
@@ -79,6 +79,6 @@ export function startDiaryDayReads(qc: QueryClient, day: string, today: string):
 
 /** A day's taken doses and dose states. Apart from the rest: useSupplementDoses reads them only for an account that
  *  has schedules, so the caller starts this only then (an account with none never asks). */
-export function startDiaryDoseReads(qc: QueryClient, day: string): void {
+export function startDiaryDoseReads(qc: ReadsClient, day: string): void {
   void qc.prefetchQuery(doseFactsQuery(day, day))
 }

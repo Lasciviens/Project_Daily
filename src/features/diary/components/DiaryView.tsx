@@ -112,7 +112,8 @@ function DiaryTimelineCard({ day }: { day: string }) {
   // The list shows once the day's own reads have answered — never held by the comparisons' reads (the weeks before):
   // their "than usual" lines and highlights fill in when they land, in the room this device remembers they took
   // (useUsualRoom), so no row moves (owner, 22.12.2026: "Diary still takes long time to load."; the lead's fix A, which
-  // the owner picked).
+  // the owner picked). Where the room was guessed wrong the rows glide (HappenedList's `late`); each day's list is its
+  // own (`key`), so a glide never runs from another day's places.
   const loading = sources.some(x => x.loading)
   const failed = sources.filter(x => x.failed).map(x => x.name)
   // The whole day is in: its rows and every comparison.
@@ -144,7 +145,7 @@ function DiaryTimelineCard({ day }: { day: string }) {
               const mark = diaryMark(r)
               return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open,
                 part: r.part, span: r.span, compare: r.compare, note: r.note, sub: r.sub, aiNamed: r.aiNamed, compareRoom: room.rows.has(r.key) }
-            })} />
+            })} late={waiting.length > 0} key={day} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
         </>
