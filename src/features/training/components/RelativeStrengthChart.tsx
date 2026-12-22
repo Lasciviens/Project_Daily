@@ -8,6 +8,7 @@ import { Skeleton, useChartColors } from '../../../shared/ui'
 import { TOOLTIP_BOX } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartNote } from './ChartCard'
 import { formatDate, formatDayMonth } from '../../../shared/utils/dateFormat'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Relative Strength vs Bodyweight — a follow-up sports-scientist +
@@ -67,6 +68,7 @@ export function RelativeStrengthChart() {
   const { data, isLoading: loadingHistory } = useTrainingHistory()
   // The ONE merged bodyweight series (smart scale > its report > Hevy).
   const { data: anchors, isLoading: loadingBw } = useBodyweightHistory()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const c = useChartColors()
@@ -154,7 +156,7 @@ export function RelativeStrengthChart() {
         <>
           <p className="text-body font-semibold text-fg">{selected.title}</p>
 
-          <div style={{ height: 150 }}>
+          <div key={drawKey} ref={drawRef} style={{ height: 150 }}>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData} margin={{ top: 4, right: 4, left: -4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -162,8 +164,8 @@ export function RelativeStrengthChart() {
                 <YAxis tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} width={34} domain={['auto', 'auto']} tickFormatter={(v: number) => `${v}`} />
                 <Tooltip cursor={false} content={IndexedTooltip} />
                 <ReferenceLine y={100} stroke={c.axis} strokeOpacity={0.5} strokeDasharray="2 2" />
-                <Line dataKey="strengthIndex" name="Strength" stroke={c.series[1]} strokeWidth={2} dot={<StrengthDot color={c.series[1]} />} activeDot={{ r: 6 }} />
-                <Line dataKey="bodyweightIndex" name="Bodyweight" stroke={c.series[5]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+                <Line dataKey="strengthIndex" name="Strength" stroke={c.series[1]} strokeWidth={2} dot={<StrengthDot color={c.series[1]} />} activeDot={{ r: 6 }} {...draw} />
+                <Line dataKey="bodyweightIndex" name="Bodyweight" stroke={c.series[5]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} {...draw} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>

@@ -9,6 +9,7 @@ import { fmtWeekRange } from '../dateFormat'
 import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
 import { Skeleton, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
 
@@ -60,6 +61,9 @@ export function RecoveryLoadPanel() {
   const c = useChartColors()
   const tip = useTooltipStyle()
   const tick = { fontSize: 9, fill: c.axis }
+  const { key: drawLoadKey, attach: drawLoadRef, series: drawLoad } = useChartDrawIn()
+  const { key: drawSleepKey, attach: drawSleepRef, series: drawSleep } = useChartDrawIn()
+  const { key: drawHeartKey, attach: drawHeartRef, series: drawHeart } = useChartDrawIn()
 
   const toStr = todayStr()
   const fromStr = daysAgoStr(WINDOW_DAYS)
@@ -117,7 +121,7 @@ export function RecoveryLoadPanel() {
   return (
     <ChartCard title="Recovery inputs alongside load">
       <p className="text-meta text-fg-muted">Weekly tonnage</p>
-      <div style={{ height: 72 }}>
+      <div key={drawLoadKey} ref={drawLoadRef} style={{ height: 72 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={weeks} margin={{ top: 2, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -128,13 +132,13 @@ export function RecoveryLoadPanel() {
             <YAxis tick={tick} axisLine={false} tickLine={false} width={32} domain={[0, 'auto']} />
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- recharts formatter's props type is awkward to import cleanly. */}
             <Tooltip cursor={false} formatter={(v: any) => [`${Number(v).toLocaleString('en-GB')} kg`, 'Tonnage']} labelFormatter={weekRangeLabelFormatter} contentStyle={tip.contentStyle} labelStyle={tip.labelStyle} />
-            <Bar dataKey="tonnageKg" fill={c.series[1]} fillOpacity={0.35} radius={[3, 3, 0, 0]} barSize={10} />
+            <Bar dataKey="tonnageKg" fill={c.series[1]} fillOpacity={0.35} radius={[3, 3, 0, 0]} barSize={10} {...drawLoad} />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
       <p className="text-meta text-fg-muted">Average nightly sleep (hours)</p>
-      <div style={{ height: 64 }}>
+      <div key={drawSleepKey} ref={drawSleepRef} style={{ height: 64 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={weeks} margin={{ top: 2, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -148,13 +152,13 @@ export function RecoveryLoadPanel() {
               contentStyle={tip.contentStyle}
               labelStyle={tip.labelStyle}
             />
-            <Line dataKey="sleepHours" stroke={c.series[0]} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} />
+            <Line dataKey="sleepHours" stroke={c.series[0]} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} {...drawSleep} />
           </LineChart>
         </ResponsiveContainer>
       </div>
 
       <p className="text-meta text-fg-muted">Weekly resting heart rate (median, bpm)</p>
-      <div style={{ height: 64 }}>
+      <div key={drawHeartKey} ref={drawHeartRef} style={{ height: 64 }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={weeks} margin={{ top: 2, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -168,7 +172,7 @@ export function RecoveryLoadPanel() {
               contentStyle={tip.contentStyle}
               labelStyle={tip.labelStyle}
             />
-            <Line dataKey="rhrBpm" stroke={c.series[3]} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} />
+            <Line dataKey="rhrBpm" stroke={c.series[3]} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} {...drawHeart} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

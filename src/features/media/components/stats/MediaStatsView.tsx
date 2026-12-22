@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, Clapperboard, Clock, Repeat, Tv } from 'lucide-react'
-import { EmptyState, Skeleton, StatTile } from '../../../../shared/ui'
+import { AnimatedNumber, EmptyState, Skeleton, StatTile } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useYearReview } from '../../hooks/useYearReview'
 import { useMovies } from '../../hooks/useMovies'
@@ -61,7 +61,7 @@ export function MediaStatsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
       <div className="grid grid-cols-2 gap-2 @[44rem]:grid-cols-4">
         <StatTile icon={<Clock />} label="Time watched" value={hours(r.minutes)} hint={days >= 1 ? `≈ ${plural(days, 'day')} of watching` : 'Runtime × plays'} onClick={() => setDrill({ kind: 'all' })} />
         <StatTile icon={<Clapperboard />} label="Movies" value={r.movies.length} hint={r.moviePlays > r.movies.length ? plural(r.moviePlays, 'play') : 'Watched'} onClick={() => setDrill({ kind: 'movies' })} />
-        <StatTile icon={<Tv />} label="Episodes" value={r.episodeCount.toLocaleString('en-GB')} hint={`of ${plural(r.shows.length, 'show')}`} onClick={() => setDrill({ kind: 'episodes' })} />
+        <StatTile icon={<Tv />} label="Episodes" value={<AnimatedNumber value={r.episodeCount} format={n => Math.round(n).toLocaleString('en-GB')} />} hint={`of ${plural(r.shows.length, 'show')}`} onClick={() => setDrill({ kind: 'episodes' })} />
         <StatTile icon={<Repeat />} label="Rewatched" value={r.rewatches.length} hint="Watched more than once" onClick={() => setDrill({ kind: 'rewatches' })} />
       </div>
 

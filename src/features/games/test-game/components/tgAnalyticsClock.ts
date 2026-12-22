@@ -32,16 +32,3 @@ function subscribe(listener: () => void) {
 export function useToday(): number {
   return useSyncExternalStore(subscribe, () => today, () => today)
 }
-
-const REDUCE = '(prefers-reduced-motion: reduce)'
-
-function subscribeMotion(onChange: () => void) {
-  const q = window.matchMedia(REDUCE)
-  q.addEventListener('change', onChange)
-  return () => q.removeEventListener('change', onChange)
-}
-
-/** Chart entry animations run in JS, out of reach of the stylesheet's reduced-motion rule. */
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeMotion, () => window.matchMedia(REDUCE).matches, () => true)
-}

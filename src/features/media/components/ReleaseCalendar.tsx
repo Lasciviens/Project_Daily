@@ -120,7 +120,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
                 onClick={() => onOpenDetail(item.tmdbId, item.type, items.map(x => ({ tmdbId: x.tmdbId, mediaType: x.type })))}
                 className="row row-interactive min-w-0 flex-1 py-1.5 text-left"
               >
-                <img src={posterUrl(item.poster, 'w92')} alt="" className="h-14 w-9 shrink-0 rounded-md bg-surface-2 object-cover" />
+                <img data-popup-origin="" src={posterUrl(item.poster, 'w92')} alt="" className="h-14 w-9 shrink-0 rounded-md bg-surface-2 object-cover" />
                 <span className="min-w-0 flex-1">
                   <Truncate className="text-body font-medium text-fg">{item.title}</Truncate>
                   <span className="flex items-center gap-1 text-meta text-fg-muted tabular-nums">

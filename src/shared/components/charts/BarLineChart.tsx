@@ -2,6 +2,7 @@ import { ComposedChart, Bar, Line, Area, XAxis, YAxis, Tooltip, ResponsiveContai
 import { compactAxisTick } from './axisFormat'
 import { useChartColors } from '../../ui'
 import { TOOLTIP_BOX } from './chartKit'
+import { useChartDrawIn } from './useChartDrawIn'
 
 // Translucent bar + connecting line with dots on top, same colour — used by
 // the exercise progress chart, the body-composition trend and the workout HR
@@ -66,8 +67,9 @@ export function BarLineChart({
   yDomain?: [number | 'auto' | 'dataMin', number | 'auto' | 'dataMax']
 }) {
   const c = useChartColors()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.length > 0 })
   return (
-    <div style={{ height }}>
+    <div key={drawKey} ref={drawRef} style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 4, right: 4, left: -4, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -78,11 +80,11 @@ export function BarLineChart({
           {/* Hover trigger (default): the value appears the moment the
               pointer is over a point; on touch the first tap shows it. */}
           <Tooltip cursor={false} content={<TooltipContent unit={unit} />} />
-          {rangeKey && <Area dataKey={rangeKey} name="Range" stroke="none" fill={color} fillOpacity={0.12} />}
+          {rangeKey && <Area dataKey={rangeKey} name="Range" stroke="none" fill={color} fillOpacity={0.12} {...draw} />}
           {/* barSize 16 + activeDot: the old 9px bar was well under a
               comfortable touch target. A bar click never navigates. */}
-          <Bar dataKey={dataKey} name={tooltipLabel} fill={color} fillOpacity={0.3} radius={[3, 3, 0, 0]} barSize={16} activeBar={false} />
-          <Line dataKey={dataKey} name={tooltipLabel} stroke={color} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 6 }} />
+          <Bar dataKey={dataKey} name={tooltipLabel} fill={color} fillOpacity={0.3} radius={[3, 3, 0, 0]} barSize={16} activeBar={false} {...draw} />
+          <Line dataKey={dataKey} name={tooltipLabel} stroke={color} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 6 }} {...draw} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

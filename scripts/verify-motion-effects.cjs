@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+/* Verification — the four motion effects of THEME.md §7 each have ONE shared mechanism, each is off
+ * under Reduce Motion, and each falls back to what the app did before where the browser can't do it:
+ *   1. a popup grows out of the card that opened it   src/shared/modals/popupGrow.ts → popupGrowEngine.ts (+ popupGrowRules.ts, popupGrow.css)
+ *   2. a chart draws itself in once                    src/shared/components/charts/useChartDrawIn.ts (+ chartDrawRules.ts)
+ *   3. a headline number counts up                     src/shared/ui/AnimatedNumber.tsx (StatTile uses it)
+ *   4. rows rise in as they scroll onto the screen     .scroll-rise in src/index.css
+ * The pure rules run here through sucrase; the other checks read the source. What the browser really
+ * draws is looked at with Playwright on the harness (frames mid-animation, and reducedMotion: 'reduce').
+ * Run: node scripts/verify-motion-effects.cjs */
+require('sucrase/register')
+const fs = require('fs')
+const path = require('path')
+const root = path.join(__dirname, '..')
+const code = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+let passed = 0, failed = 0
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  ✓ ${name}`) } else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`) }
+}
+
+/** Every .ts/.tsx file under src, as paths from the repo root. */
+function sources(dir = 'src') {
+  const out = []
+  for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const p = `${dir}/${e.name}`
+    if (e.isDirectory()) out.push(...sources(p))
+    else if (/\.tsx?$/.test(e.name)) out.push(p)
+  }
+  return out
+}
+const SRC = sources()
+const using = (re) => SRC.filter(f => re.test(code(f)))
+
+/** The at-rules (`@media …`, `@supports …`, `@layer …`) a position in a stylesheet sits inside, outermost first. */
+function enclosing(css, index) {
+  const stack = []
+  let start = 0
+  for (let i = 0; i < index; i++) {
+    const ch = css[i]
+    if (ch === '/' && css[i + 1] === '*') { i = css.indexOf('*/', i + 2) + 1; if (i <= 0) break; start = i + 1; continue }
+    if (ch === '{') { stack.push(css.slice(start, i).trim()); start = i + 1 }
+    else if (ch === '}') { stack.pop(); start = i + 1 }
+    else if (ch === ';') start = i + 1
+  }
+  return stack.filter(s => s.startsWith('@'))
+}
+/** Every place a selector text occurs as (part of) a rule's selector, with the rule's body. */
+function rules(css, selector) {
+  const out = []
+  let at = -1
+  while ((at = css.indexOf(selector, at + 1)) !== -1) {
+    const open = css.indexOf('{', at)
+    const semi = css.indexOf(';', at)
+    if (open === -1 || (semi !== -1 && semi < open)) continue // inside a declaration or a comment, not a selector
+    const lineStart = css.lastIndexOf('\n', at) + 1
+    if (/^\s*(\/\*|\*|\/\/)/.test(css.slice(lineStart, at + 1)) || css.lastIndexOf('/*', at) > css.lastIndexOf('*/', at)) continue
+    out.push({ at, around: enclosing(css, at), body: css.slice(open + 1, css.indexOf('}', open)) })
+  }
+  return out
+}
+
+const css = code('src/index.css')
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('1. A popup grows out of the card that opened it — the rules')
+const G = require('../src/shared/modals/popupGrowRules')
+const VIEW = { width: 402, height: 874 }
+const BOX = { left: 20, top: 300, width: 110, height: 165 }
+const base = { api: true, motion: true, visible: true, origin: BOX, viewport: VIEW }
+check('a press opens the popup it was made for', G.pressOpens('media', 12))
+check('a confirm never grows out of the button that asked', !G.pressOpens('confirm', 12))
+check('an open long after the press is not that press\'s (a notice landing, a timer)', !G.pressOpens('media', G.GROW_PRESS_MS + 1))
+check('the press window is short — one handler, or a brief await in it', G.GROW_PRESS_MS > 0 && G.GROW_PRESS_MS <= 500, String(G.GROW_PRESS_MS))
+check('a box partly on screen counts', G.boxOnScreen({ left: -50, top: 800, width: 110, height: 165 }, VIEW))
+check('a box above, below or beside the screen does not', !G.boxOnScreen({ ...BOX, top: -200 }, VIEW) && !G.boxOnScreen({ ...BOX, top: 900 }, VIEW) && !G.boxOnScreen({ ...BOX, left: 500 }, VIEW))
+check('a box with no size (hidden) does not', !G.boxOnScreen({ ...BOX, width: 0 }, VIEW) && !G.boxOnScreen(null, VIEW))
+check('grows: the browser can, motion is on, the host renders it, the origin is on screen', G.mayGrow({ ...base, hostRendered: true, ageMs: 80 }))
+check('no View Transitions → the usual enter animation', !G.mayGrow({ ...base, api: false, hostRendered: true, ageMs: 80 }))
+check('Reduce Motion → the usual (near-instant) enter', !G.mayGrow({ ...base, motion: false, hostRendered: true, ageMs: 80 }))
+check('a hidden tab → no transition', !G.mayGrow({ ...base, visible: false, hostRendered: true, ageMs: 80 }))
+check('a controlled popup (it has a leave transition of its own) never grows', !G.mayGrow({ ...base, hostRendered: false, ageMs: 80 }))
+check('its code took too long to load → the usual enter animation', !G.mayGrow({ ...base, hostRendered: true, ageMs: G.GROW_CLAIM_MS + 1 }))
+check('the origin left the page → the usual enter animation', !G.mayGrow({ ...base, origin: null, hostRendered: true, ageMs: 80 }))
+const closing = { ...base, panelOnPage: true, dragged: false, browserAnimated: false }
+check('shrinks back: both ends on the page', G.mayShrink(closing))
+check('closed by dragging the sheet down → it closes as before', !G.mayShrink({ ...closing, dragged: true }))
+check('a Back the browser already animated (the iPhone\'s edge swipe) → no second animation', !G.mayShrink({ ...closing, browserAnimated: true }))
+check('the origin scrolled away or is gone → it closes as before', !G.mayShrink({ ...closing, origin: null }) && !G.mayShrink({ ...closing, origin: { ...BOX, top: 2000 } }))
+check('Reduce Motion or no View Transitions → it closes as before', !G.mayShrink({ ...closing, motion: false }) && !G.mayShrink({ ...closing, api: false }))
+
+console.log('1. … and its one mechanism')
+const gate = code('src/shared/modals/popupGrow.ts')
+const grow = code('src/shared/modals/popupGrowEngine.ts')
+const growCss = code('src/shared/modals/popupGrow.css')
+const shell = code('src/shared/modals/ModalShell.tsx')
+const store = code('src/shared/modals/modalStore.ts')
+check('the modal store notes the origin of every open and closes through the shrink', /notePopupOrigin\(request\)/.test(store) && /closeWithShrink\(entry\.request,/.test(store))
+check('ModalShell asks usePopupGrow, only for a popup the host renders (no `open` prop)', /usePopupGrow\(openProp === undefined, rootEl, panelEl\)/.test(shell))
+check('a grown popup never runs Headless UI\'s enter transition too (backdrop and panel)',
+  (shell.match(/transition=\{!grow\.grows\}/g) ?? []).length === 2 && !/<Dialog(Panel|Backdrop)[^>]*\n\s*transition\n/.test(shell))
+check('a drag-to-close is marked, so it never shrinks back', /const closeByDrag = \(\) => \{ grow\.dragged\(\); return close\(\) \}/.test(shell) && /useSheetDrag\([^)]*closeByDrag\)/.test(shell))
+check('the engine checks Reduce Motion and that the browser has View Transitions',
+  /prefers-reduced-motion: reduce/.test(grow) && /typeof document\.startViewTransition === 'function'/.test(grow))
+check('the popup waits see-through, never hidden (a hidden popup could not take focus)', /root\.style\.opacity = '0'/.test(grow) && !/style\.visibility/.test(grow))
+const namers = using(/viewTransitionName|view-transition-name/).filter(f => f !== 'src/shared/modals/popupGrowEngine.ts')
+check('no other file gives an element a view-transition name in code', namers.length === 0, namers.join(', '))
+check('an origin is the one attribute the engine looks for', G.POPUP_ORIGIN_ATTR === 'data-popup-origin' && /`\[\$\{POPUP_ORIGIN_ATTR\}\]`/.test(grow))
+// Speed first: the engine and its CSS are no part of the first download.
+check('the gate loads the engine with a dynamic import, and ModalHost asks for it once the page has drawn (useIdlePreload)',
+  /import\('\.\/popupGrowEngine'\)/.test(gate) && /export const POPUP_GROW_PARTS = \[\{ preload: load \}\]/.test(gate) && /useIdlePreload\(POPUP_GROW_PARTS\)/.test(code('src/shared/modals/ModalHost.tsx')))
+check('without the engine a popup opens and closes as before', /if \(engine\) engine\.noteOrigin\(request\)\s*\n\s*else void load\(\)/.test(gate) && /if \(engine\) engine\.closeWithShrink\(request, apply\)\s*\n\s*else apply\(\)/.test(gate) && /!!engine && hostRendered/.test(gate))
+const staticEngine = SRC.filter(f => /from '[^']*popupGrowEngine'|import '[^']*popupGrowEngine'/.test(code(f)))
+check('nothing imports the engine statically (it would join the first download)', staticEngine.length === 0, staticEngine.join(', '))
+check('the engine brings its own CSS; index.css carries none of it', /import '\.\/popupGrow\.css'/.test(grow) && !/popup-grow/.test(css))
+const origins = using(/data-popup-origin=/).filter(f => /\.tsx$/.test(f))
+check('the origins: the book cover, Shop\'s picture, the Food library card and every interactive Card',
+  ['src/features/books/components/BookCover.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/recipes/components/LibraryCard.tsx', 'src/shared/ui/Card.tsx']
+    .every(f => origins.includes(f)), origins.join(', '))
+// Every way in: a cover inside a control that opens the title popup is an origin, in grids and in rows.
+const mediaCovers = using(/posterUrl\(/).filter(f => /\.tsx$/.test(f) && /kind: 'media'|onOpenDetail\(|onOpen\b|openMedia\(/.test(code(f))
+  && !/MediaDetailModal|NotificationList|NoticeMediaPanel|TraktMatchSheet|DiscoverFilters|TitleWatchFacts|PosterLightbox/.test(f))
+const unmarked = mediaCovers.filter(f => !origins.includes(f))
+check(`every media cover that opens the title popup is an origin (${mediaCovers.length} files)`, mediaCovers.length >= 10 && unmarked.length === 0, unmarked.join(', '))
+const growRules = rules(growCss, `::view-transition-group(${G.POPUP_GROW_NAME})`)
+check('popupGrow.css styles the same name the code gives', growRules.length >= 1, G.POPUP_GROW_NAME)
+check('…outside every @layer (Tailwind deletes ::view-transition-* inside one)', !/@layer/.test(growCss.replace(/\/\*[\s\S]*?\*\//g, '')))
+check('…and switches it off under Reduce Motion', growRules.some(r => r.around.some(a => /prefers-reduced-motion: reduce/.test(a)) && /animation:\s*none\s*!important/.test(r.body)))
+check('while a popup grows, the shell\'s chrome gives up its own names (the scrim then dims it with the page)',
+  /html\[data-popup-grow\] :is\(\.vt-pin-header, \.vt-pin-topbar, \.vt-pin-sidebar, \.vt-pin-tabbar, \.vt-pin-composer\)\s*\{\s*view-transition-name:\s*none;/.test(growCss)
+    && ['.vt-pin-header', '.vt-pin-topbar', '.vt-pin-sidebar', '.vt-pin-tabbar', '.vt-pin-composer'].every(c => css.includes(`${c} `) || css.includes(`${c}  `)))
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('2. A chart draws itself in once — the rules')
+const C = require('../src/shared/components/charts/chartDrawRules')
+const drawing = { motion: true, ready: true, seen: true, drawn: false, morph: false }
+check('draws: motion on, data there, on screen, not drawn yet', C.chartAnimates(drawing))
+check('Reduce Motion → never', !C.chartAnimates({ ...drawing, motion: false }) && !C.chartAnimates({ ...drawing, motion: false, morph: true }))
+check('no data yet → the draw waits for it', !C.chartAnimates({ ...drawing, ready: false }))
+check('below the fold → static until it comes on screen', !C.chartAnimates({ ...drawing, seen: false }))
+check('after its one draw → static (a data refresh, a tooltip, a re-render never animate)', !C.chartAnimates({ ...drawing, drawn: true }))
+check('`morph` keeps a chart easing to a new range after the draw (the Games analytics columns)', C.chartAnimates({ ...drawing, drawn: true, morph: true }))
+check('the draw takes about 400–600 ms', C.CHART_DRAW_MS >= 400 && C.CHART_DRAW_MS <= 600, String(C.CHART_DRAW_MS))
+check('the chart goes static only after the draw is over', C.CHART_SETTLE_MS > C.CHART_DRAW_MS)
+const on = C.drawInProps(true), off = C.drawInProps(false)
+check('the series props: active or not, no delay, the draw\'s duration', on.isAnimationActive === true && off.isAnimationActive === false && on.animationBegin === 0 && on.animationDuration === C.CHART_DRAW_MS)
+check('the curve is spelled out (recharts\' own "ease-out" is an ease-in-out)', /^cubic-bezier\(/.test(on.animationEasing))
+check('a chart on screen is in view; one below the fold is not', C.boxInView({ top: 300, bottom: 440, left: 0, right: 400 }, VIEW) && !C.boxInView({ top: 900, bottom: 1040, left: 0, right: 400 }, VIEW))
+
+console.log('2. … and its one mechanism')
+const hook = code('src/shared/components/charts/useChartDrawIn.ts')
+check('the hook asks useMotion (Reduce Motion) and decides through chartAnimates', /useMotion\(\)/.test(hook) && /chartAnimates\(\{ motion, ready, seen, drawn, morph \}\)/.test(hook))
+check('a chart below the fold waits for an IntersectionObserver, watched once the page has drawn (not in the commit)',
+  /new IntersectionObserver\(/.test(hook) && /window\.setTimeout\(\(\) => io\.observe\(el\), WATCH_AFTER_MS\)/.test(hook) && C.CHART_WATCH_AFTER_MS >= 100 && C.CHART_WATCH_AFTER_MS <= 1000)
+
+/** The opening tag that starts at `at` (`<Bar …>` or `<Bar … />`), braces and all. */
+function openingTag(src, at) {
+  let depth = 0
+  for (let i = at; i < src.length; i++) {
+    const ch = src[i]
+    if (ch === '{') depth++
+    else if (ch === '}') depth--
+    else if (ch === '>' && depth === 0) return src.slice(at, i + 1)
+  }
+  return src.slice(at)
+}
+const SERIES = /<(Bar|Line|Area|Pie|Radar|RadialBar|Scatter|Funnel)\b(?![A-Za-z])/g
+const chartFiles = using(/from 'recharts'/).filter(f => /<ResponsiveContainer\b/.test(code(f)))
+check('every recharts chart is found (12 files)', chartFiles.length === 12, `${chartFiles.length}: ${chartFiles.join(', ')}`)
+const seriesElsewhere = using(/from 'recharts'/).filter(f => !chartFiles.includes(f) && SERIES.test(code(f)))
+check('no chart series outside those files', seriesElsewhere.length === 0, seriesElsewhere.join(', '))
+let seriesCount = 0
+for (const f of chartFiles) {
+  const src = code(f)
+  const name = path.basename(f)
+  // The series variables this file takes from the hook: `series: draw`.
+  const vars = [...src.matchAll(/series: (\w+) \} = useChartDrawIn\(/g)].map(m => m[1])
+  const tags = [...src.matchAll(SERIES)].map(m => openingTag(src, m.index))
+  seriesCount += tags.length
+  check(`${name}: takes its draw from useChartDrawIn`, vars.length >= 1)
+  const own = tags.filter(t => !vars.some(v => t.includes(`{...${v}}`)) && !/isAnimationActive=\{false\}/.test(t))
+  check(`${name}: every series spreads the shared draw (or is plainly static)`, tags.length > 0 && own.length === 0, own.map(t => t.slice(0, 60)).join(' | '))
+  const stray = tags.filter(t => /animationDuration=|animationEasing=|animationBegin=|isAnimationActive=\{(?!false\})/.test(t))
+  check(`${name}: no series decides its own animation`, stray.length === 0, stray.map(t => t.slice(0, 60)).join(' | '))
+  check(`${name}: the chart's box carries the hook's key and ref`, vars.every(v => src.includes(`key={${v}Key} ref={${v}Ref}`)))
+}
+check('series checked', seriesCount >= 20, String(seriesCount))
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('3. A headline number counts up')
+const num = code('src/shared/ui/AnimatedNumber.tsx')
+const tile = code('src/shared/ui/StatTile.tsx')
+check('AnimatedNumber asks useMotion and shows the plain value without it', /const motion = useMotion\(\)/.test(num) && /if \(!motion \|\| !finite\) return <span/.test(num))
+check('it keeps the room of the wider end, so the text beside it never moves', /widerText\(/.test(num) && /invisible \[grid-area:1\/1\]/.test(num))
+check('StatTile counts a whole number up through AnimatedNumber, and shows anything else as given',
+  /typeof value === 'number' && Number\.isInteger\(value\) \? <AnimatedNumber value=\{value\} \/> : value/.test(tile))
+const counters = using(/<AnimatedNumber\b/).filter(f => f !== 'src/shared/ui/AnimatedNumber.tsx')
+check('the count-up is the one AnimatedNumber everywhere (no second counter)', counters.length >= 10 && using(/requestAnimationFrame\(step\)/).every(f => /AnimatedNumber|ProgressRing/.test(f)), `${counters.length} files`)
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('4. Rows rise in as they scroll onto the screen')
+const rise = rules(css, '.scroll-rise > ')
+check('the class has its rule', rise.length === 1, String(rise.length))
+check('every rule sits inside @supports (animation-timeline: view()) — a browser without it shows the list as before',
+  rise.length > 0 && rise.every(r => r.around.some(a => /^@supports \(animation-timeline: view\(\)\)$/.test(a))), rise.map(r => r.around.join(' > ')).join(' || '))
+check('…and inside prefers-reduced-motion: no-preference — under Reduce Motion the rule does not exist',
+  rise.length > 0 && rise.every(r => r.around.some(a => /prefers-reduced-motion: no-preference/.test(a))))
+check('…and outside every @layer', rise.every(r => !r.around.some(a => a.startsWith('@layer'))))
+const main = rise.find(r => /animation:\s*scroll-rise/.test(r.body))
+check('the scroll drives it: animation-timeline: view(), set after the shorthand (which would reset it)',
+  !!main && /animation-timeline:\s*view\(/.test(main.body) && main.body.indexOf('animation-timeline') > main.body.indexOf('animation:'))
+check('`backwards`, not `both` or `forwards`: a row that is in is let go', !!main && /animation:\s*scroll-rise[^;]*\bbackwards\b/.test(main.body) && !/\b(both|forwards)\b/.test(main.body))
+check('a short range at the entering edge', !!main && /animation-range:\s*entry 0px entry \d+px/.test(main.body))
+check('a list\'s first rows only: every waiting row is a layer of its own, so the count is capped',
+  rise.every(r => /\.scroll-rise > :nth-child\(-n \+ \d+\)\s*$/.test(css.slice(r.at, css.indexOf('{', r.at)).trim())))
+const frames = /@keyframes scroll-rise\s*\{\s*from\s*\{([^}]*)\}\s*\}/.exec(css)
+const props = frames ? frames[1].split(';').map(d => d.split(':')[0].trim()).filter(Boolean) : []
+check('only transform and opacity move (the layout never does)', props.length === 2 && props.includes('opacity') && props.includes('transform'), props.join(', '))
+const edge = rules(css, 'main[data-app-scroller] {').find(r => /--scroll-rise-edge:/.test(r.body))
+check('on the phone the range starts at the tab bar\'s top edge, for the page\'s own scroller only',
+  !!main && /view\(block 0px var\(--scroll-rise-edge, 0px\)\)/.test(main.body) && !!edge
+    && edge.around.some(a => /max-width: 767px/.test(a) && /pointer: coarse/.test(a) && /max-height: 499px/.test(a))
+    && /--scroll-rise-edge:\s*calc\(var\(--app-tabbar-h\) \+ env\(safe-area-inset-bottom\)\)/.test(edge.body)
+    && edge.around.some(a => /^@supports \(animation-timeline: view\(\)\)$/.test(a)))
+const lists = using(/scroll-rise/)
+check('the long lists use the one class: media covers, Shop\'s pictures, the Books grids, the notification center',
+  ['src/features/media/components/PosterTile.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
+    'src/features/books/components/library/FacetView.tsx', 'src/features/notifications/components/NotificationList.tsx'].every(f => lists.includes(f)), lists.join(', '))
+const both = SRC.filter(f => code(f).split('\n').some(line => /scroll-rise/.test(line) && /stagger-in/.test(line)))
+check('never together with .stagger-in on one element (both set the children\'s animation)', both.length === 0, both.join(', '))
+
+console.log(`\n${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

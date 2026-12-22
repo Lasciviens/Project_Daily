@@ -5,6 +5,7 @@ import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
 import { useSheetDrag } from '../hooks/useSheetDrag'
 import { useModalDepth } from './ModalLayer'
 import { usePopupTrail } from './popupTrail'
+import { usePopupGrow } from './popupGrow'
 import { cx } from '../ui/cx'
 import { Truncate } from '../ui/Truncate'
 
@@ -60,15 +61,20 @@ export interface ModalShellProps {
  * a nested modal always stacks above the one that opened it.
  */
 export function ModalShell({
-  open = true, onClose, title, subtitle, wrapTitle, headerActions, hero, footer,
+  open: openProp, onClose, title, subtitle, wrapTitle, headerActions, hero, footer,
   size = 'md', mobile = 'sheet', dismissible = true, layer = 'modal',
   bodyClassName, panelClassName, ariaLabel, compact = false, grouped = false, children,
 }: ModalShellProps) {
+  const open = openProp ?? true
   const depth = useModalDepth()
   const close = () => (dismissible ? onClose() : undefined)
   useHistoryDismiss(open, close, dismissible)
-  const { setPanelEl, setBodyEl, backdropRef, handleProps } = useSheetDrag(open && mobile === 'sheet' && dismissible, close)
+  const rootEl = useRef<HTMLElement | null>(null)
   const panelEl = useRef<HTMLElement | null>(null)
+  // Opened from a card or cover, a host-rendered popup grows out of it instead of sliding in (popupGrow.ts).
+  const grow = usePopupGrow(openProp === undefined, rootEl, panelEl)
+  const closeByDrag = () => { grow.dragged(); return close() }
+  const { setPanelEl, setBodyEl, backdropRef, handleProps } = useSheetDrag(open && mobile === 'sheet' && dismissible, closeByDrag)
   usePopupTrail(open, panelEl)
   const setPanel = useCallback((el: HTMLElement | null) => { panelEl.current = el; setPanelEl(el) }, [setPanelEl])
   const z: CSSProperties = { zIndex: layer === 'confirm' ? 'var(--z-confirm)' as unknown as number : `calc(var(--z-modal) + ${depth * 10})` as unknown as number }
@@ -81,16 +87,16 @@ export function ModalShell({
   )
 
   return (
-    <Dialog open={open} onClose={() => { void close() }} className="relative" style={z} aria-label={title == null ? ariaLabel : undefined}>
+    <Dialog ref={rootEl} open={open} onClose={() => { void close() }} className="relative" style={z} aria-label={title == null ? ariaLabel : undefined}>
       <DialogBackdrop
         ref={backdropRef}
-        transition
+        transition={!grow.grows}
         className="fixed inset-0 bg-scrim/55 transition duration-200 data-[closed]:opacity-0 dark:bg-scrim/75"
       />
       <div className={cx('fixed inset-0 flex justify-center', full ? 'items-stretch sm:items-center sm:p-4' : 'items-end sm:items-center sm:p-4')}>
         <DialogPanel
           ref={setPanel}
-          transition
+          transition={!grow.grows}
           className={cx(
             'relative flex w-full flex-col overflow-hidden border border-line shadow-menu', grouped ? 'bg-canvas' : 'bg-surface',
             'transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] data-[closed]:translate-y-full',

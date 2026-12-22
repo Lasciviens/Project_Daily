@@ -24,8 +24,8 @@ const code = (w: DayWatch) => (w.kind === 'episode' && w.season != null && w.epi
 
 function Poster({ path }: { path: string | null }) {
   return path
-    ? <img src={posterUrl(path, 'w92')} alt="" className="h-12 w-8 shrink-0 rounded-[6px] border border-line bg-surface-2 object-cover" />
-    : <span aria-hidden className="grid h-12 w-8 shrink-0 place-items-center rounded-[6px] bg-surface-2 text-fg-faint"><Film className="h-4 w-4" /></span>
+    ? <img data-popup-origin="" src={posterUrl(path, 'w92')} alt="" className="h-12 w-8 shrink-0 rounded-[6px] border border-line bg-surface-2 object-cover" />
+    : <span data-popup-origin="" aria-hidden className="grid h-12 w-8 shrink-0 place-items-center rounded-[6px] bg-surface-2 text-fg-faint"><Film className="h-4 w-4" /></span>
 }
 
 function TitleRow({ poster, title, line, onOpen, label }: { poster: string | null; title: string; line: string; onOpen: () => void; label: string }) {

@@ -283,13 +283,13 @@ Use the React primitive when one exists; the CSS class is for places a component
 
 | Need | Use |
 |---|---|
-| A panel | `<Card>` (`.card`, renders a `<section>`, `p-4 sm:p-5` unless `padded={false}`), interactive `<Card as="button" interactive>` (`.card-interactive`) |
+| A panel | `<Card>` (`.card`, renders a `<section>`, `p-4 sm:p-5` unless `padded={false}`), interactive `<Card as="button" interactive>` (`.card-interactive`; an entity popup opened by pressing it grows out of it, §7) |
 | Card heading | `<CardHeader title icon subtitle action />`, dense: `variant="label"`; `wrap` lets a long title/subtitle wrap (and the action drop below it on a phone) instead of being cut off — use it wherever the text is user data (a routine name) or a sentence that must be read |
 | Eyebrow label | `<SectionLabel>` (`.section-label`) |
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
 | Icon-only button | `<IconButton label="…" bordered?>` (label is required: it's the accessible name and the hover `title`; `.icon-btn`, `.icon-btn-bordered`) |
 | A short button's description on touch | nothing to add: `app/longPressTips.ts` (one listener, loaded in idle time) shows, while a finger rests on a control (575 ms) — a button, link, label, tab, chip or menu line — its nearest `data-tip` or `title`, else its accessible name, in a bubble; that press does not tap, a quick tap still taps, a key ends a held press, and a text field (input, textarea, select, contenteditable) is never touched. Give a short label its words: `Button tip`, `IconButton label`, a `SegmentedControl` option's `tip`, a chip's `tip`, a plain button's `title` |
-| KPI tile | `<StatTile label value unit hint change icon tone onClick inset />` — `change` sits on the number's line after the unit (the weekly report's "↗ +55 %", a tone); `inset` is a compact recessed tile inside a card (`bg-surface-2`, no border or shadow, a `text-lead` number), never a card in a card |
+| KPI tile | `<StatTile label value unit hint change icon tone onClick inset />` — `change` sits on the number's line after the unit (the weekly report's "↗ +55 %", a tone); `inset` is a compact recessed tile inside a card (`bg-surface-2`, no border or shadow, a `text-lead` number), never a card in a card; a whole-number `value` counts up (`AnimatedNumber`, §7) |
 | Page frame | `<PageContainer width="narrow|wide|full">` (caps `max-w-3xl` · `max-w-[135rem]`, the default = the widest board · none; `@container/page`) + `<PageHeader title subtitle actions showTitle>{tabs}</PageHeader>` |
 | Page layout | `<PageBoard sections layout />` (§6.3) |
 | Page header art | `<PageHeader art={<XHeroArt />}>` — the page's drawing behind its header band; Home: `<PageHeroArt>` in its first card (§6.5) |
@@ -646,10 +646,13 @@ Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways
 | Press feedback | `scale(0.98)` buttons, `scale(0.99)` cards, `.press-feedback` `scale(0.96)` + 85% opacity on other tappables |
 | Popup / sheet enter | 300ms `cubic-bezier(0.2,0.8,0.2,1)` (phone slides up), 200ms fade+scale (dialog) |
 | Popup leave | 200ms (dialog, drawer); the phone sheet slides out on its 300ms curve |
+| A popup opened from a card or cover | grows out of it on the enter's own time and curve (300ms phone sheet, 200ms dialog) and shrinks back into it in 240 / 180ms (View Transitions, `popupGrow.ts`); anywhere else the enter above |
 | Route change | 180–220ms slide/crossfade (View Transitions), else the `.page-in` rise (300ms) |
 | Phone content entrance | `.stagger-in` (≤ 639px): children cascade in 35ms steps from 25ms, capped at the 8th |
 | Active tab icon | `animate-tabPop` (300ms overshoot) |
 | A small chart's bars | `motion-safe:animate-barGrow` / `barGrowX` (500ms from the baseline, once, 30–40ms apart; the weekly report) |
+| A chart (recharts) | draws itself in once, 450ms `cubic-bezier(0.2,0.8,0.2,1)`, when it first comes on screen (`useChartDrawIn`); static after |
+| Rows of a long list scrolling onto the screen | `.scroll-rise`: fade + 12px rise over the first 56px above the bottom edge, driven by the scroll (`animation-timeline: view()`) |
 | Drag-to-close release | 220ms settle |
 
 Count-ups (`AnimatedNumber`) keep the number on screen while a new value loads (`ready={false}`) and
@@ -666,7 +669,85 @@ JavaScript motion checks `useMotion()` (false only under reduced motion).
 **`prefers-reduced-motion` always wins**: a global rule takes every animation and transition to ~0 (the
 loading spinner excepted), including popup slides, `tabPop` and the toast entrance. No decorative
 looping animation. View-transition and runtime-only selectors live **outside** `@layer` in `index.css`
-(Tailwind purges them otherwise).
+(Tailwind purges them otherwise); the growing popup's own are in `shared/modals/popupGrow.css`, plain CSS
+that loads with its engine.
+
+### Four effects, one mechanism each (22.12.2026)
+
+The owner, 22.12.2026: "You are also allowed to use some New graphical things such as animation or what was
+it called idk :D" — and: "But remember first goal is to load app and data faster!" The lead offered this
+option and the owner picked it (the lead's words): "New animations — A card or poster grows into its popup
+(View Transitions), charts draw themselves in, numbers count up, lists slide in as you scroll. All respect
+Reduce Motion." So: no animation delays content, no new library, and each effect has one shared mechanism
+(`verify-motion-effects`).
+
+**1. A popup grows out of the card that opened it** — `src/shared/modals/popupGrow.ts` (the thin part
+every page downloads) → `popupGrowEngine.ts` + `popupGrow.css` (the work, loaded once the page has drawn;
+rules: `popupGrowRules.ts`).
+
+- A card or cover says it is an origin with the attribute `data-popup-origin=""`. Mark the picture when a
+  card holds several actions, the card when its one press opens the popup. An `interactive` `Card` is one
+  by itself. Today: every media cover that opens the title popup (`PosterTile`'s grids, and the rows and strips with a
+  cover of their own: Continue watching, the Queue, Coming soon, Bookmarked, Following, Airing this week,
+  Tonight's pick, the Year-in-review rows, Home's recent titles, Daily's Watching card), the book cover
+  (`BookCover`, so every list of books), Shop's picture (`PictureWell`), the Food library card. Not the
+  Games page: its popups are its own `Tg*` dialogs, not `ModalShell`.
+- No screen does anything else: the modal store notes the origin of the press that opened a request (the
+  origin the click was on, or the one inside the pressed button), `ModalShell` lets the browser morph the
+  origin into its panel with one view transition (the shared name `popup-grow`, given only while it runs),
+  and the store's `close` morphs the panel back.
+- Never two animations: a popup that grows has Headless UI's own enter transition off. Only a popup the
+  host renders grows (an entity popup: it unmounts on close, so it has no leave transition to lose); a
+  controlled `ModalShell` is untouched.
+- It falls back to the enter above: without View Transitions (Safari before 18), under Reduce Motion, for a
+  confirm, when the popup's code took more than 1.5 s to load, when the origin is off screen. Closing by
+  dragging the sheet down never shrinks back (the sheet is on its way down); neither does a Back the
+  browser animated itself (the iPhone's edge swipe: `hasUAVisualTransition`). Back, Esc, the backdrop and
+  × close as before, and shrink back where they can.
+- The cost: the popup shows one or two frames later than before (the browser takes its "before" picture
+  first); nothing waits for the animation. The first download carries only the thin part (about 1 kB of
+  gzip on every page): `ModalHost` loads the engine and its CSS at the first quiet moment after the open
+  page has its data (`useIdlePreload`), so a popup opened in the first second or two of a visit still
+  opens the old way.
+
+**2. A chart draws itself in once** — `useChartDrawIn` (`src/shared/components/charts/`, rules:
+`chartDrawRules.ts`). Every recharts series takes its animation from it and never sets
+`isAnimationActive` or a duration of its own:
+
+```tsx
+const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
+<div key={drawKey} ref={drawRef} style={{ height: 140 }}>
+  <ResponsiveContainer>…<Bar {...draw} /><Line {...draw} />
+```
+
+- A chart on screen when it mounts draws at once; one below the fold is there, static, and draws when
+  the scroll brings it in. After that one draw it is static: a data refresh, a tooltip or a re-render
+  never animates (before, recharts' default re-drew a line over 1.5 s on every new answer). Under Reduce
+  Motion it never draws.
+- `{ ready: false }` while the chart has no data yet; `{ morph: true }` keeps a chart easing to its new
+  shape after the draw — only the Games analytics columns, which did that already when the range changes.
+- recharts' own `'ease-out'` is an ease-in-out, so the curve is spelled out.
+
+**3. A headline number counts up** — `AnimatedNumber`, as before. A `StatTile` with a whole-number
+`value` now counts by itself (Books' Today / Streak / Finished / Pages, Media's Movies / Rewatched,
+Strava's Activities, Shop's "You own"); also Media's Episodes, the Improved / Flat / Declined counts
+and a muscle's sets per week. Not a temperature, a rate, a time or money text: a count-up is for a count.
+
+**4. Rows rise in as they scroll onto the screen** — the class `.scroll-rise` on a long list or grid
+(`index.css`): each child fades in and rises 12px while it crosses the bottom edge. Today: every poster
+grid, Shop's picture tiles, the Books grids, the notification center's rows.
+
+- The scroll drives it (`animation-timeline: view()`), so it runs on no timer and nothing on screen at
+  first paint moves; only transform and opacity. Inside `@supports`: a browser without scroll-driven
+  animations (Safari before 26) shows the list as before. Under Reduce Motion the rule does not exist.
+- On the phone the range starts at the tab bar's top edge (the page scrolls on under the bar). The curve
+  puts most of the fade in the first pixels, so a row resting at the edge is not left half-faded.
+- Only a list's first 48 children: every waiting row is a layer of its own (measured on 300 covers in
+  Chromium: 312 layers and clearly more main-thread work while scrolling without the cap, no difference
+  with it). Deeper rows scroll in as before.
+- An ancestor with `overflow: hidden / auto` between the list and the page's scroller switches it off
+  silently (the rows then count as always in view): use `overflow: clip` there, or leave the class off.
+  Never on the same element as `.stagger-in`.
 
 ---
 
@@ -915,6 +996,8 @@ if (!(await modal.confirm({ title: 'Delete this entry?', confirmLabel: 'Delete' 
 - The request union lives in `src/shared/modals/types.ts`; the kind → component map in `registry.ts`
   (a mapped type, so an unregistered kind is a compile error). Outside React, `entityModal` offers the
   same `open` / `close` / `confirm`.
+- A popup opened by pressing a card or cover that carries `data-popup-origin=""` grows out of it and shrinks
+  back into it on close (§7). The opener does nothing for it: no element, no option on `open`.
 
 **Contract (non-negotiable):**
 
@@ -1057,5 +1140,6 @@ chrome. English in the product (`AGENTS.md`).
 - [ ] New nav entry added to `navigation.ts` only.
 - [ ] Motion respects reduced-motion; runtime-only CSS lives outside `@layer`.
 - [ ] Cut text uses `<Truncate>`; JS motion is gated by `useMotion()`.
+- [ ] A chart takes its draw from `useChartDrawIn`; a card or cover that opens an entity popup carries `data-popup-origin=""` (§7).
 - [ ] Page laid out with `PageBoard`; at 1469/2450 at most one side track empty.
 - [ ] A new page passes its header art (§6.5).

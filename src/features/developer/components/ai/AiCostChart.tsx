@@ -3,6 +3,7 @@ import { useChartColors } from '../../../../shared/ui'
 import { TOOLTIP_BOX } from '../../../../shared/components/charts/chartKit'
 import { formatDate, formatDayMonth } from '../../../../shared/utils/dateFormat'
 import { formatCount, formatTokens, formatUsd, type UsageTotals } from '../../../ai/claude/ledgerRules'
+import { useChartDrawIn } from '../../../../shared/components/charts/useChartDrawIn'
 
 // The month's cost, one bar per Oslo day (Overview). A day without calls is a zero, so the days stay in step.
 
@@ -30,15 +31,18 @@ function axisUsd(v: number): string {
 
 export function AiCostChart({ days }: { days: DayTotal[] }) {
   const c = useChartColors()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
-        <XAxis dataKey="day" tickFormatter={formatDayMonth} tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={14} />
-        <YAxis tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} width={44} tickFormatter={axisUsd} domain={[0, 'auto']} />
-        <Tooltip cursor={false} content={DayTooltip} />
-        <Bar dataKey="cost_usd" name="Cost" fill={c.series[0]} fillOpacity={0.85} radius={[3, 3, 0, 0]} maxBarSize={18} activeBar={false} />
-      </BarChart>
-    </ResponsiveContainer>
+    <div key={drawKey} ref={drawRef} className="h-full w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
+          <XAxis dataKey="day" tickFormatter={formatDayMonth} tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={14} />
+          <YAxis tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} width={44} tickFormatter={axisUsd} domain={[0, 'auto']} />
+          <Tooltip cursor={false} content={DayTooltip} />
+          <Bar dataKey="cost_usd" name="Cost" fill={c.series[0]} fillOpacity={0.85} radius={[3, 3, 0, 0]} maxBarSize={18} activeBar={false} {...draw} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   )
 }

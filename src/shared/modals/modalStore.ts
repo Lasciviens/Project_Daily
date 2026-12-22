@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { closeWithShrink, notePopupOrigin } from './popupGrow'
 import type { EntityModalRequest } from './types'
 
 export interface ModalEntry { key: number; request: EntityModalRequest }
@@ -26,14 +27,23 @@ export const useModalStore = create<ModalStore>((set, get) => ({
   stack: [],
   open: (request) => {
     const key = ++seq
+    // A popup opened by pressing a card or cover grows out of it (popupGrow.ts).
+    notePopupOrigin(request)
     set(s => ({ stack: [...s.stack, { key, request }] }))
     return key
   },
   close: (key) => {
-    const before = get().stack
-    const after = key == null ? before.slice(0, -1) : before.filter(e => e.key !== key)
-    set({ stack: after })
-    answerRemoved(before, after)
+    const stack = get().stack
+    const entry = key == null ? stack[stack.length - 1] : stack.find(e => e.key === key)
+    if (!entry) return
+    // Read the stack again when it runs: a shrinking popup leaves a frame later,
+    // and another popup may have opened or closed by then.
+    closeWithShrink(entry.request, () => {
+      const before = get().stack
+      const after = before.filter(e => e !== entry)
+      set({ stack: after })
+      answerRemoved(before, after)
+    })
   },
   closeAll: () => {
     const before = get().stack

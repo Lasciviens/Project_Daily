@@ -655,6 +655,39 @@ html[data-dev-request-pill] main[data-app-scroller] {
   }
 }
 
+/* ── Rows rise in as they scroll onto the screen (.scroll-rise) ────────────
+   The one class for a long list or grid: each child fades in and rises a few
+   pixels while it crosses the bottom edge of the scroller. The scroll itself
+   drives it (animation-timeline: view()), so nothing runs on a timer and
+   nothing on screen at first paint moves: a row already in view is past its
+   range. Only transform and opacity, so the layout never moves. Inside
+   @supports: a browser without scroll-driven animations shows the list as it
+   always did; under Reduce Motion the rule does not exist. `backwards`, not
+   `both`: once a row is in, the animation lets go of it (no stacking context
+   left on the row). The curve puts most of the fade in the first pixels, so a
+   row resting at the edge is never left half-faded. Don't combine with
+   .stagger-in on one element (both set the children's animation). */
+@keyframes scroll-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-rise > :nth-child(-n + 48) {
+      animation: scroll-rise cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+      animation-timeline: view(block 0px var(--scroll-rise-edge, 0px));
+      animation-range: entry 0px entry 56px;
+    }
+    /* The phone shell (useBreakpoint's "phone"): the page scrolls on under the
+       tab bar, so there the range starts at the bar's top edge, where a row
+       first shows. Only for the page's own scroller: a popup has no tab bar. */
+    @media (max-width: 767px), (pointer: coarse) and (max-height: 499px) {
+      main[data-app-scroller] {
+        --scroll-rise-edge: calc(var(--app-tabbar-h) + env(safe-area-inset-bottom));
+      }
+    }
+  }
+}
+
 /* ── Native-app touch feel (mobile app-feel round) ─────────────────────────
    Kept outside @layer alongside the other runtime/utility rules. */
 

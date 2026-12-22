@@ -1,0 +1,67 @@
+/* A popup grows out of the card that opened it (THEME.md §7) — the styles of
+   that one view transition. This file comes with popupGrowEngine.ts, once the
+   open page has drawn, not with the first download. Plain CSS, no @layer: Tailwind
+   deletes ::view-transition-* selectors inside one.
+
+   For one transition the pressed card or cover and the popup's panel share the
+   name popup-grow, so the browser morphs one into the other; on close the
+   panel shrinks back into it. ModalShell switches Headless UI's own enter
+   transition off for that popup, so nothing animates twice. The engine stamps
+   html[data-popup-grow="open|close"] while it runs: the shell's chrome
+   (index.css, .vt-pin-*) gives up its own names for that time, so the scrim
+   dims the header and the tab bar together with the page and the popup is the
+   only layer above it. */
+html[data-popup-grow] :is(.vt-pin-header, .vt-pin-topbar, .vt-pin-sidebar, .vt-pin-tabbar, .vt-pin-composer) {
+  view-transition-name: none;
+}
+/* The popup's own enter times and curve (THEME.md §7): 300ms for the phone
+   sheet, 200ms for the dialog from 640px; back a little faster. */
+::view-transition-group(popup-grow) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-popup-grow='close']::view-transition-group(popup-grow) {
+  animation-duration: 240ms;
+}
+@media (min-width: 640px) {
+  ::view-transition-group(popup-grow) {
+    animation-duration: 200ms;
+  }
+  html[data-popup-grow='close']::view-transition-group(popup-grow) {
+    animation-duration: 180ms;
+  }
+}
+/* The page itself only cross-fades (the scrim coming or going, 180ms as on a
+   route change); its box does not move, so it must not keep the transition
+   alive for the browser's default 250ms. */
+html[data-popup-grow]::view-transition-group(root) {
+  animation-duration: 180ms;
+}
+/* A tap during the move reaches the popup (its ×, the backdrop) instead of
+   being swallowed by the transition's own layer. */
+html[data-popup-grow]::view-transition {
+  pointer-events: none;
+}
+/* Both pictures fill the moving box from its top edge, so neither is squashed
+   while the box changes shape (a 2:3 cover into a wide sheet). They swap
+   while the box is close to the card's own size — at the start of a grow, near
+   the end of a shrink — so the card is never seen blown up to the sheet's size. */
+::view-transition-old(popup-grow),
+::view-transition-new(popup-grow) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  animation-duration: 110ms;
+}
+html[data-popup-grow='close']::view-transition-old(popup-grow),
+html[data-popup-grow='close']::view-transition-new(popup-grow) {
+  animation-delay: 60ms;
+  animation-duration: 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(popup-grow),
+  ::view-transition-old(popup-grow),
+  ::view-transition-new(popup-grow) {
+    animation: none !important;
+  }
+}

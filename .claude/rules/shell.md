@@ -13,7 +13,7 @@ Background: `docs/platform-shell.md`.
 - `AppShell` is one tree for every breakpoint (rotation never remounts the page). A route change resets scroll, resets the chrome and closes the whole popup stack.
 - The document never scrolls (html/body/#root fixed height); `<main data-app-scroller>` scrolls. This is what keeps pull-to-refresh reliable on an iPhone.
 - Never `overflow-x: hidden` on html/body; `#root` uses `overflow-x: clip`.
-- View-transition names are unique per element; all view-transition CSS and every rule for runtime-only class names live outside `@layer`.
+- View-transition names are unique per element; all view-transition CSS and every rule for runtime-only class names live outside `@layer`. Only `shared/modals/popupGrowEngine.ts` gives an element a name in code (`popup-grow`, for the one transition), and `html[data-popup-grow]` un-names the chrome while it runs; its CSS is the engine's own `popupGrow.css` (loaded with it, plain, no `@layer`).
 - `.glass-chrome`: write only the standard `backdrop-filter` (autoprefixer adds the Safari one).
 - AppShell's page (Outlet) wrapper is `h-full` only on routes flagged `fullHeight` (today `/games`); everywhere else it stays auto-height, or tall pages hide their last card under the tab bar.
 - iOS zoom is prevented by `maximum-scale=1` + 16px text controls on touch; never per field.
