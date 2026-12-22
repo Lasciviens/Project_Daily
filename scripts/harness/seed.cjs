@@ -1296,15 +1296,15 @@ function buildTables(now = new Date()) {
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
   )
   // 218 and 242: one media alert of each kind, each with its link row (media_title_events), all unread.
-  const titleEvent = (n, kind, extra) => ({ id: lid('a0780000', n), user_id: owner, kind, title: null, poster_path: null, season: null, air_date: null, provider: null, video_key: null, created_at: at(0, '06:20'), seen_at: null, ...extra })
+  const titleEvent = (n, kind, extra) => ({ id: lid('a0780000', n), user_id: owner, kind, title: null, poster_path: null, season: null, air_date: null, provider: null, video_key: null, ahead: null, created_at: at(0, '06:20'), seen_at: null, ...extra })
   tables.media_title_events = [
     titleEvent(1, 'season_announced', { media_type: 'tv', tmdb_id: 990201, title: 'Fjord Patrol', season: 3 }),
     titleEvent(2, 'season_premiere', { media_type: 'tv', tmdb_id: 990201, title: 'Fjord Patrol', season: 3, air_date: day(30) }),
     titleEvent(3, 'title_trailer', { media_type: 'movie', tmdb_id: 990005, title: 'Ice Road Nine', poster_path: '/harness-movie-5.jpg', video_key: 'dQw4w9WgXcQ' }),
     titleEvent(4, 'cinema_date', { media_type: 'movie', tmdb_id: 990010, title: 'Copper Coast', poster_path: '/harness-movie-10.jpg', air_date: day(13) }),
     titleEvent(5, 'streaming_arrival', { media_type: 'movie', tmdb_id: 990002, title: 'Northern Signal', poster_path: '/harness-movie-2.jpg', provider: 'Netflix' }),
-    // 242: a film's digital release in Norway, its day today.
-    titleEvent(6, 'digital_release', { media_type: 'movie', tmdb_id: 990012, title: 'The Quiet Harbour', poster_path: '/harness-movie-12.jpg', air_date: day(0) }),
+    // 242: a film's digital release in Norway, its day today (written once the day had come: ahead false).
+    titleEvent(6, 'digital_release', { media_type: 'movie', tmdb_id: 990012, title: 'The Quiet Harbour', poster_path: '/harness-movie-12.jpg', air_date: day(0), ahead: false }),
   ]
   tables.notifications.push(...tables.media_title_events.map((e, i) => notice(20 + i, e.kind, {
     link_kind: 'media_title_event', link_id: e.id, due_on: e.air_date, dedupe_key: `${e.kind}:${e.id}`, created_at: at(0, `06:2${i}`), pushed_at: null,

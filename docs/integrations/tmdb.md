@@ -260,12 +260,15 @@ center's panel and the title popup: "Digital release in Norway · Out since 14.0
   "VOD", "Prime Video", "Netflix", "Disney+". The notice therefore says "out digitally in Norway", never "to rent or
   buy"; the panel's where to watch says how.
 - **A date in the past:** the first snapshot of a film is its baseline, so a film that came out digitally before it was
-  added is never announced. For a film already followed, a digital date first seen after its day is told only when it
-  came at most 30 days ago (a builder's decision, 22.12.2026); an older one is stored and counted as out without a
-  notice — a contributor filling in a 2019 date today tells nothing.
+  added is never announced. A film followed before 242 gets the same silent baseline the first time its digital date
+  is compared (the lead's decision, 22.12.2026: the first run after the deploy tells nothing). After that, a digital
+  date first seen after its day is told only when it came at most 30 days ago (a builder's decision, 22.12.2026); an
+  older one is stored and counted as out without a notice — a contributor filling in a 2019 date today tells nothing.
 - **A date that moves:** ahead, a new day is news again (at most one per film and Oslo day, never a day that was news
-  within 7 days — 218's flip rule). Once a date has come and was counted as out, only a **later** date that has come is
-  told; the same day, an earlier one, or a flip back to a day already told is not.
+  within 7 days — 218's flip rule), and the notice that named the old day is archived, so no unread notice says a wrong
+  date. Once a date has come and was counted as out, only a **later** date that has come is told; the same day, an
+  earlier one, or a flip back to a day already told is not. On the day, the "ahead" notice is archived as the "out"
+  one is written: one notice, not two.
 - **Dates are days:** `release_date` is midnight UTC; only its day part is used, never shifted by a time zone. The check
   runs once a day at 09:00 UTC, so "out" is told the morning of the day.
 - **Contributor data:** TMDB's release dates are entered by its users and Norwegian digital dates are often missing or

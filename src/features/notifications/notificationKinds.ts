@@ -55,7 +55,8 @@ export interface NoticeFacts {
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
-   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes). */
+   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes), a digital release's moment
+   *  (ahead: written before its day; out: written once it had come). */
   extra?: string | null
   /** A film's or show's TMDB id (the film and TV kinds: the center's panel reads the title by it, checked again there;
    *  never part of an address since 21.12.2026). */
@@ -146,12 +147,12 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
     case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
     case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
-    // 242: "The Quiet Harbour: out digitally in Norway" once its day has come (the reader's day), and while it is
-    // ahead "The Quiet Harbour: digital in Norway 14.02.2027" (short: a phone's row keeps the day in sight). The day is
-    // on the second line either way.
+    // 242: written ahead of its day (the extra is the server's fixed code "ahead"), "The Quiet Harbour: digital in
+    // Norway 14.02.2027" (short: a phone's row keeps the day in sight); written once the day had come, "The Quiet
+    // Harbour: out digitally in Norway". Never the reader's day: a notice's words don't change after it was written.
     case 'digital_release': {
       const film = n.subject ?? 'A film'
-      return n.due_on && noticeDays(today, n.due_on) > 0 ? `${film}: digital in Norway ${noticeDate(n.due_on)}` : `${film}: out digitally in Norway`
+      return n.extra === 'ahead' ? `${film}: digital in Norway ${n.due_on ? noticeDate(n.due_on) : 'soon'}` : `${film}: out digitally in Norway`
     }
     // 221: "New repeating event: Gym"; "8 repeating events on Home wait for your answer" (the count is live).
     case 'icloud_series_new': {
@@ -203,7 +204,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
-    case 'digital_release': return n.due_on ? `Norwegian digital date ${noticeDate(n.due_on)} · TMDB` : 'Norwegian digital date on TMDB'
+    // 242: the second line carries the whole fact — what, where, the day — and fits a phone's row, so a long film name
+    // that cuts the title never hides it.
+    case 'digital_release': {
+      const what = n.extra === 'ahead' ? 'Digital release in Norway' : 'Out digitally in Norway'
+      return n.due_on ? `${what} · ${noticeDate(n.due_on)}` : what
+    }
     // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
     // notice lists each one with its buttons under the row (NotificationList), and Settings → Calendar lists them all.
     case 'icloud_series_new':
@@ -400,7 +406,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'cinema_date', label: 'Norwegian cinema date', hint: 'A film in your library or bookmarks gets its Norwegian cinema date, or the date moves; its release reminder follows it.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'title_trailer', label: 'New trailer', hint: 'A new trailer for a film or show in your library or bookmarks.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
   { kind: 'streaming_arrival', label: 'Now streaming', hint: 'A film or show in your library arrives on a streaming service in Norway.', defaultChannel: 'in_app', group: 'media', tone: 'success' },
-  { kind: 'digital_release', label: 'Digital release', hint: 'A film you have not watched yet comes out digitally in Norway, or TMDB gets or moves that date.', defaultChannel: 'in_app', group: 'media', tone: 'success' },
+  { kind: 'digital_release', label: 'Digital release', hint: 'A bookmarked film, or a library film not Completed or Dropped, gets or moves its digital release date in Norway (TMDB), or comes out.', defaultChannel: 'in_app', group: 'media', tone: 'success' },
   { kind: 'morning_summary', label: 'Morning summary', hint: 'The morning push itself: what it said is kept, one a day, straight in the Archive (you saw the push). Its lines are chosen under Morning push.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
   { kind: 'weekly_digest', label: 'Weekly digest', hint: 'Monday’s 08:00 push of the Weekly notices itself: what it said is kept, straight in the Archive.', defaultChannel: 'push_now', group: 'summaries', tone: 'info', fixed: true },
   { kind: 'wish_period_start', label: 'Wish period starts', hint: 'A wish period begins today: one for each period, with how many wishes it has (once, on its first day).', defaultChannel: 'push_morning', group: 'wishes', tone: 'highlight' },
