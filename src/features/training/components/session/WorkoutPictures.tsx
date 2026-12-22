@@ -74,7 +74,7 @@ export function WorkoutPictures({ workoutId, kinds, workoutTitle }: { workoutId:
       {open && (
         <ModalShell onClose={() => setOpenUrl(null)} size="md" title={workoutTitle} subtitle={`${name(open.video, openAt)} · from Hevy`}>
           <div className="flex flex-col gap-2">
-            <HevyPicture url={open.url} alt={`${workoutTitle} — ${open.video ? 'video still' : 'picture'} from Hevy`} shape="square" />
+            <HevyPicture url={open.url} alt={`${workoutTitle} — ${open.video ? 'video still' : 'picture'} from Hevy`} />
             {open.video && <p className="text-center text-meta text-fg-muted">A video’s still — the video plays in the Hevy app.</p>}
           </div>
         </ModalShell>

@@ -49,7 +49,7 @@ const shared = blocks['hevy-api']
 for (const fn of ['upsertWorkoutToDb', 'upsertRoutineToDb', 'cleanExerciseTemplate', 'upsertExerciseTemplatesToDb',
   'fetchExerciseTemplateById', 'ensureExerciseTemplates', 'cleanUserInfo', 'cleanWorkoutCount', 'refreshHevyAccount',
   'hevyListAll', 'syncAllRoutineFolders', 'syncAllExerciseTemplates',
-  'cleanHevyPictureUrl', 'cleanWorkoutMedia', 'cleanPinnedNote', 'syncAllPinnedNotes', 'storeProgressPictures']) {
+  'cleanHevyPictureUrl', 'cleanWorkoutMedia', 'replaceWorkoutPictures', 'cleanPinnedNote', 'syncAllPinnedNotes']) {
   check(`shared block defines ${fn}`, new RegExp(`export (async )?function ${fn}\\(`).test(shared))
 }
 

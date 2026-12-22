@@ -1,11 +1,15 @@
--- 243 · Hevy's pinned notes and pictures (docs/integrations/hevy.md, Log 22.12.2026).
+-- 243 · Hevy's pinned notes and workout pictures (docs/integrations/hevy.md, Log 22.12.2026).
 --
 -- The owner's words this answers (22.12.2026): "Also do a check for api and integrations if there some sort of updates
 -- or New features we can use add them and update the files". From the list that check gave, the owner picked "Hevy
 -- notes + pictures" (the option's wording was the lead's) and later said: "You can go for rest."
 --
--- Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote, WorkoutMedia, BodyMeasurement.picture_url).
--- No live sample: a development session has no Hevy key.
+-- Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote, WorkoutMedia). No live sample: a development
+-- session has no Hevy key.
+--
+-- Not here, by the owner's decision (22.12.2026): a body measurement's progress picture. Asked about this PR's
+-- pictures the owner answered "No hevy body pics", and asked which pictures to take out, "No progress pics". So
+-- nothing stores BodyMeasurement.picture_url, and hevy_body_measurements is not touched by this file.
 --
 -- 1. hevy_pinned_notes — the notes pinned to an exercise template in Hevy (GET /v1/pinned_notes), one row per note.
 --    Read-only here: the Hevy syncs write (service role), the browser reads its own rows and does nothing else. The
@@ -17,17 +21,14 @@
 --    hevy_workouts.media_kinds says how many there are and which are video stills ({image,video}; NULL = never
 --    read, a workout synced before 243) — enough for the app to draw the frames, and no address.
 --
--- 3. hevy_progress_pictures — the progress picture of a body measurement (BodyMeasurement.picture_url), one row per
---    day. hevy_body_measurements.has_picture only says that a day has one.
---
--- Both picture tables are readable by the service role ONLY (the lead's decision for workout pictures, 22.12.2026,
--- by the owner's rule "Security > Feature": a workout photo can show the owner's body, and its address opens the
--- picture for anyone who holds it). The browser's own database rights are also the assistant's (its read query,
--- ai_run_read_query, runs with the caller's rights), so a column the browser could select is one the assistant
--- could read, the AI call log would keep and the device copy of answers would hold. The app gets a workout's or one
--- day's addresses from the hevy-api function (`workout_pictures`, `progress_picture`; the owner's token), never
--- from the database. No address sits in a column the browser can write either: the workout row it may insert
--- (182, "Check workouts with Hevy" and its Undo) carries only the kinds.
+-- hevy_workout_pictures is readable by the service role ONLY (the lead's decision, 22.12.2026, by the owner's rule
+-- "Security > Feature": a workout photo can show the owner's body, and its address opens the picture for anyone
+-- who holds it). The browser's own database rights are also the assistant's (its read query, ai_run_read_query,
+-- runs with the caller's rights), so a column the browser could select is one the assistant could read, the AI
+-- call log would keep and the device copy of answers would hold. The app gets one workout's addresses from the
+-- hevy-api function (`workout_pictures`; the owner's token), never from the database. No address sits in a column
+-- the browser can write either: the workout row it may insert (182, "Check workouts with Hevy" and its Undo)
+-- carries only the kinds.
 --
 -- A picture address is input from an outside service and ends up in an <img src>: hevy_picture_url_ok() accepts only
 -- https on the one host Hevy's spec shows its pictures on, plain URL characters, at most 2,048 — for every writer.
@@ -57,8 +58,7 @@ $$;
 
 comment on function public.hevy_picture_url_ok(text) is
   'Whether a text is a picture address the app may store and show: https on Hevy''s own picture host (the one its '
-  'OpenAPI shows), plain URL characters, at most 2,048. Used by the checks of hevy_workout_pictures and '
-  'hevy_progress_pictures (243).';
+  'OpenAPI shows), plain URL characters, at most 2,048. Used by the check of hevy_workout_pictures (243).';
 
 -- Only the service role writes a row that this checks; nobody else needs to call it.
 revoke all on function public.hevy_picture_url_ok(text) from public, anon, authenticated;
@@ -155,34 +155,3 @@ comment on table public.hevy_workout_pictures is
   'assistant tool may read it (243).';
 
 select public.owner_lock_apply('public.hevy_workout_pictures');
-
--- ── 3. Progress pictures ────────────────────────────────────────────────────
-create table if not exists public.hevy_progress_pictures (
-  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  -- The measurement's day (BodyMeasurement.date).
-  date        date not null,
-  picture_url text not null check (public.hevy_picture_url_ok(picture_url)),
-  synced_at   timestamptz not null default now(),
-  created_at  timestamptz not null default now(),
-  primary key (user_id, date)
-);
-alter table public.hevy_progress_pictures enable row level security;
-
--- Service role only, for the same reason.
-revoke all on public.hevy_progress_pictures from anon, authenticated;
-grant select, insert, update, delete on public.hevy_progress_pictures to service_role;
-
-comment on table public.hevy_progress_pictures is
-  'The progress picture of a Hevy body measurement, one address per day (BodyMeasurement.picture_url). Service role '
-  'only: the app gets one day''s address from hevy-api (progress_picture), never from the database, and no assistant '
-  'tool may read it (243).';
-
-select public.owner_lock_apply('public.hevy_progress_pictures');
-
--- Which days have a picture — all the browser (and so the assistant) can know. Written by the Hevy syncs.
-alter table public.hevy_body_measurements
-  add column if not exists has_picture boolean not null default false;
-
-comment on column public.hevy_body_measurements.has_picture is
-  'Whether Hevy holds a progress picture for this day. The address itself is in hevy_progress_pictures, which only '
-  'the service role reads (243).';

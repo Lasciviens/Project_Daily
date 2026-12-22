@@ -145,8 +145,6 @@ export interface HevyBodyMeasurement {
   right_thigh_cm: number | null
   left_calf_cm: number | null
   right_calf_cm: number | null
-  /** Whether Hevy holds a progress picture for this day (migration 243; absent before it). The picture's address is never in this table. */
-  has_picture?: boolean
   created_at: string
   updated_at: string
 }

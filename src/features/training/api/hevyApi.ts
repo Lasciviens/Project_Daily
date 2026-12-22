@@ -17,7 +17,7 @@ import type {
   HevyAccount,
   HevyPinnedNote,
 } from '../types.hevy'
-import { hevyPictureUrl, workoutPictures, type WorkoutPicture } from '../hevyPictures'
+import { workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
@@ -616,7 +616,7 @@ export async function fetchHevyExerciseThumbnails(): Promise<Record<string, stri
   }
 }
 
-// ─── Pinned notes and progress pictures (migration 243) ──────────────────────
+// ─── Pinned notes and workout pictures (migration 243) ───────────────────────
 
 /** The notes pinned to one exercise in Hevy, oldest first (the order Hevy lists them in). Read-only here. Before
  *  migration 243 there is no table: no notes. The guard can go once 243 has run everywhere. */
@@ -640,14 +640,6 @@ export async function fetchHevyPinnedNotes(templateId: string): Promise<HevyPinn
 export async function fetchHevyWorkoutPictures(workoutId: string): Promise<WorkoutPicture[]> {
   const res = await callHevyApi('workout_pictures', { workout_id: workoutId }) as { pictures?: unknown } | null
   return workoutPictures(res?.pictures)
-}
-
-/** One day's progress picture address. It comes through hevy-api with the owner's token: the table that holds it is
- *  closed to the browser (and so to the assistant's read query). null when the day has no picture, or when the
- *  answer is not a picture on Hevy's own picture host. */
-export async function fetchHevyProgressPicture(date: string): Promise<string | null> {
-  const res = await callHevyApi('progress_picture', { date }) as { picture_url?: unknown } | null
-  return hevyPictureUrl(res?.picture_url)
 }
 
 export interface HevyAccountStatus {

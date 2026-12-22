@@ -1,5 +1,6 @@
--- Migration 243's scenarios (Hevy's pinned notes and pictures), after 243 ran twice on the real 024, 026, 154 and
--- 182, with the real 185 and 189 (the assistant's read query) after it (scripts/verify-db-hevy-notes-pictures.mjs).
+-- Migration 243's scenarios (Hevy's pinned notes and workout pictures), after 243 ran twice on the real 024, 026,
+-- 154 and 182, with the real 185 and 189 (the assistant's read query) after it
+-- (scripts/verify-db-hevy-notes-pictures.mjs).
 -- Setup and the catalogue checks run as the superuser; the Hevy syncs write as service_role; the app — and the
 -- assistant's read query — as `authenticated` under row level security and the owner lock. Each `ok` raises on a
 -- mismatch. Addresses are made up (the host is the one Hevy's spec shows).
@@ -299,115 +300,24 @@ delete from public.hevy_pinned_notes where user_id = '00000000-0000-0000-0000-00
 reset role;
 select t_ok((select count(*) from public.hevy_pinned_notes where user_id = '00000000-0000-0000-0000-000000000001') = 1, 'N3 a note deleted in Hevy is deleted here by the sync');
 
--- ── 4. Progress pictures ───────────────────────────────────────────────────
-select t_ok((select relrowsecurity from pg_class where oid = 'public.hevy_progress_pictures'::regclass), 'P4 row level security is on');
-select t_ok((select count(*) from pg_policies where tablename = 'hevy_progress_pictures') = 1
-        and exists (select 1 from pg_policies where tablename = 'hevy_progress_pictures' and policyname = 'app_owner_lock' and permissive = 'RESTRICTIVE'),
-            'P4 its only policy is the owner lock: no policy lets the browser in');
-select t_ok(not has_table_privilege('authenticated', 'public.hevy_progress_pictures', 'SELECT')
-        and not has_table_privilege('authenticated', 'public.hevy_progress_pictures', 'INSERT')
-        and not has_table_privilege('authenticated', 'public.hevy_progress_pictures', 'UPDATE')
-        and not has_table_privilege('authenticated', 'public.hevy_progress_pictures', 'DELETE')
-        and not has_any_column_privilege('authenticated', 'public.hevy_progress_pictures', 'SELECT'),
-            'P4 the browser has no right at all on it, not on one column (Supabase''s default grant taken back)');
-select t_ok(not has_table_privilege('anon', 'public.hevy_progress_pictures', 'SELECT')
-        and not has_any_column_privilege('anon', 'public.hevy_progress_pictures', 'SELECT'), 'P4 nor has a visitor');
-select t_ok(has_table_privilege('service_role', 'public.hevy_progress_pictures', 'SELECT') and has_table_privilege('service_role', 'public.hevy_progress_pictures', 'INSERT')
-        and has_table_privilege('service_role', 'public.hevy_progress_pictures', 'UPDATE') and has_table_privilege('service_role', 'public.hevy_progress_pictures', 'DELETE'),
-            'P4 the service role (the Hevy syncs and hevy-api) reads and writes');
-select t_ok((select count(*) from pg_trigger where tgrelid = 'public.hevy_progress_pictures'::regclass and not tgisinternal) = 0,
-            'P4 no trigger: nothing copies an address into the activity log');
-select t_ok(exists (select 1 from information_schema.columns where table_name = 'hevy_body_measurements' and column_name = 'has_picture'
-                     and data_type = 'boolean' and is_nullable = 'NO' and column_default = 'false'),
-            'P4 hevy_body_measurements.has_picture: a not-null boolean, false by default');
+-- ── 4. No progress pictures (the owner's decision, 22.12.2026) ─────────────
+-- 243 stores nothing of a body measurement's picture and leaves hevy_body_measurements as it was.
+select t_ok(to_regclass('public.hevy_progress_pictures') is null, 'P4 there is no progress picture table');
+select t_ok(not exists (select 1 from information_schema.columns where table_schema = 'public'
+                         and (column_name = 'has_picture' or (table_name = 'hevy_body_measurements' and column_name ilike '%pic%')
+                              or (table_name = 'hevy_body_measurements' and column_name ilike '%url%'))),
+            'P4 no column says that a measurement has a picture, and none holds an address');
 select t_ok((select count(*) from public.hevy_body_measurements) = 3
         and not exists (select 1 from public.hevy_body_measurements t join public.t_before_measurements b on b.k = t.id
-                         where to_jsonb(t) - 'has_picture' is distinct from b.v or t.has_picture),
-            'P4 the stored measurements are untouched, none marked');
-select t_ok(not exists (select 1 from information_schema.columns where table_name = 'hevy_body_measurements' and column_name ilike '%url%'),
-            'P4 no address column on the table the browser reads');
-
-set role service_role;
-do $$
-begin
-  insert into public.hevy_progress_pictures (user_id, date, picture_url) values
-    ('00000000-0000-0000-0000-000000000001', '2026-12-15', 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/olanordmann-1.jpg'),
-    ('00000000-0000-0000-0000-000000000002', '2026-12-15', 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/karinordmann-1.jpg');
-  update public.hevy_body_measurements set has_picture = true where date = '2026-12-15';
-  perform t_ok((select count(*) from public.hevy_progress_pictures) = 2, 'P4 a sync stores a day''s picture, per account');
-  insert into public.hevy_progress_pictures (user_id, date, picture_url) values
-    ('00000000-0000-0000-0000-000000000001', '2026-12-15', 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/olanordmann-2.jpg')
-  on conflict (user_id, date) do update set picture_url = excluded.picture_url, synced_at = now();
-  perform t_ok((select picture_url like '%olanordmann-2.jpg' from public.hevy_progress_pictures where user_id = '00000000-0000-0000-0000-000000000001'),
-               'P4 a picture replaced in Hevy replaces the stored one (one per day)');
-  begin
-    insert into public.hevy_progress_pictures (user_id, date, picture_url) values ('00000000-0000-0000-0000-000000000001', '2026-12-01', 'https://evil.example/a.jpg');
-    perform t_ok(false, 'P4 an address on another host is refused, from the service role too');
-  exception when check_violation then perform t_ok(true, 'P4 an address on another host is refused, from the service role too'); end;
-  begin
-    insert into public.hevy_progress_pictures (user_id, date, picture_url) values ('00000000-0000-0000-0000-000000000001', '2026-12-01', null);
-    perform t_ok(false, 'P4 a row without an address is refused');
-  exception when not_null_violation then perform t_ok(true, 'P4 a row without an address is refused'); end;
-end $$;
-reset role;
-
--- The browser, as the owner: every door to an address is shut.
-set role authenticated;
-do $$
-declare
-  v jsonb;
-begin
-  begin
-    perform 1 from public.hevy_progress_pictures;
-    perform t_ok(false, 'P4 the browser cannot read the table');
-  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_progress_pictures%', 'P4 the browser cannot read the table'); end;
-  begin
-    perform count(*) from public.hevy_progress_pictures;
-    perform t_ok(false, 'P4 …not even count its rows');
-  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_progress_pictures%', 'P4 …not even count its rows'); end;
-  begin
-    insert into public.hevy_progress_pictures (date, picture_url) values ('2026-12-01', 'https://d2l9nsnmtah87f.cloudfront.net/a.jpg');
-    perform t_ok(false, 'P4 the browser cannot write it');
-  exception when insufficient_privilege then perform t_ok(true, 'P4 the browser cannot write it'); end;
-  begin
-    delete from public.hevy_progress_pictures;
-    perform t_ok(false, 'P4 …or delete from it');
-  exception when insufficient_privilege then perform t_ok(true, 'P4 …or delete from it'); end;
-  perform t_ok((select count(*) from public.hevy_body_measurements where has_picture) = 1
-           and (select date from public.hevy_body_measurements where has_picture) = date '2026-12-15',
-               'P4 the browser sees only which of its own days has a picture');
-
-  -- The assistant's read query (ask_database → ai_run_read_query, 185/189) runs with these same rights.
-  begin
-    v := public.ai_run_read_query('select * from hevy_progress_pictures');
-    perform t_ok(false, 'P4 the assistant''s read query cannot read the table');
-  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_progress_pictures%', 'P4 the assistant''s read query cannot read the table'); end;
-  begin
-    v := public.ai_run_read_query('select m.date, p.picture_url from hevy_body_measurements m join hevy_progress_pictures p on p.date = m.date');
-    perform t_ok(false, 'P4 …nor through a join');
-  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_progress_pictures%', 'P4 …nor through a join'); end;
-  begin
-    v := public.ai_run_read_query('select to_jsonb(p) from hevy_progress_pictures p');
-    perform t_ok(false, 'P4 …nor as a whole row');
-  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_progress_pictures%', 'P4 …nor as a whole row'); end;
-  v := public.ai_run_read_query('select * from hevy_body_measurements order by date');
-  perform t_ok(jsonb_array_length(v) = 2 and v::text not ilike '%cloudfront%' and v::text not ilike '%http%' and v -> 1 ->> 'has_picture' = 'true',
-               'P4 what the assistant can read of a measurement holds no address — only that the day has a picture');
-end $$;
-reset role;
-
--- A picture removed in Hevy: the sync deletes the row and clears the mark.
-set role service_role;
-delete from public.hevy_progress_pictures where user_id = '00000000-0000-0000-0000-000000000001' and date = '2026-12-15';
-update public.hevy_body_measurements set has_picture = false where user_id = '00000000-0000-0000-0000-000000000001' and date = '2026-12-15';
-reset role;
-select t_ok(not exists (select 1 from public.hevy_progress_pictures where user_id = '00000000-0000-0000-0000-000000000001')
-        and not exists (select 1 from public.hevy_body_measurements where user_id = '00000000-0000-0000-0000-000000000001' and has_picture),
-            'P4 a picture removed in Hevy is deleted here by the sync');
+                         where to_jsonb(t) is distinct from b.v),
+            'P4 the stored measurements are exactly as before the migration, column for column');
+select t_ok((select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'hevy%pic%') = 1
+        and to_regclass('public.hevy_workout_pictures') is not null,
+            'P4 the only picture table is the workouts'' own');
 
 -- Deleting an account takes its notes and pictures with it.
 delete from auth.users where id = '00000000-0000-0000-0000-000000000002';
-select t_ok(not exists (select 1 from public.hevy_progress_pictures where user_id = '00000000-0000-0000-0000-000000000002')
-        and not exists (select 1 from public.hevy_workout_pictures where user_id = '00000000-0000-0000-0000-000000000002')
+select t_ok(not exists (select 1 from public.hevy_workout_pictures where user_id = '00000000-0000-0000-0000-000000000002')
         and not exists (select 1 from public.hevy_pinned_notes where user_id = '00000000-0000-0000-0000-000000000002'),
             'D5 deleting an account deletes its notes and its pictures');

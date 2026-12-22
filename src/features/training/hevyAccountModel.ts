@@ -116,8 +116,6 @@ export interface HevySyncParts {
   account_error?: string | null
   /** 243: null = the notes pinned to exercises weren't (fully) read this time. */
   pinned_notes?: number | null
-  /** 243: null = the measurements' progress pictures weren't stored this time. */
-  progress_pictures?: number | null
   /** 243: picture addresses Hevy sent that are not on its own picture host (never stored, never shown). */
   pictures_refused?: number
 }
@@ -129,7 +127,6 @@ export function hevySyncNotes(r: HevySyncParts): string {
   if (r.exercise_templates === null) notes.push('exercise library not read')
   if (r.templates_added === null) notes.push('new exercises not checked')
   if (r.pinned_notes === null) notes.push('pinned notes not read')
-  if (r.progress_pictures === null) notes.push('progress pictures not read')
   if (typeof r.pictures_refused === 'number' && r.pictures_refused > 0) {
     notes.push(`${r.pictures_refused} picture${r.pictures_refused === 1 ? '' : 's'} not stored (not on Hevy's picture host)`)
   }

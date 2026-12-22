@@ -1,8 +1,8 @@
-// Runs migration 243's scenarios (Hevy's pinned notes and pictures) on a throwaway Postgres: the base of
+// Runs migration 243's scenarios (Hevy's pinned notes and workout pictures) on a throwaway Postgres: the base of
 // verify-db-hevy-full-api (auth with three accounts, the three API roles with Supabase's default table grants, 139's
 // owner lock), the real migrations 024 and 026 (the Hevy tables), 154 and 182, seed.sql (a workout and measurements
 // synced before 243), the real 243 twice (a re-run must add no column, constraint, policy or table), the real 185
-// and 189 (the assistant's read query, so the scenarios can ask it for a progress picture), then scenarios.sql.
+// and 189 (the assistant's read query, so the scenarios can ask it for a workout's picture), then scenarios.sql.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-hevy-notes-pictures.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL (a laptop without
 // Postgres) it runs the static checks and passes.
@@ -22,18 +22,22 @@ const fail = msg => { console.error(`verify-db-hevy-notes-pictures: ${msg}`); pr
   if (/^\s*(begin|commit|rollback)\s*;/im.test(sql)) fail('243 has a top-level BEGIN/COMMIT')
   if (/security\s+definer/i.test(sql)) fail('243 needs no SECURITY DEFINER function')
   if ((sql.match(/create or replace function/gi) || []).length !== 1 || !/set search_path = ''/.test(sql)) fail('243 has one function (the address check), with an empty search_path')
-  for (const t of ['hevy_workout_pictures', 'hevy_progress_pictures']) {
+  for (const t of ['hevy_workout_pictures']) {
     if (!new RegExp(`revoke all on public\\.${t} from anon, authenticated;`, 'i').test(sql)) fail(`243 must take every right on ${t} from anon and authenticated`)
     if (new RegExp(`grant[^;]*on public\\.${t} to[^;]*(authenticated|anon)`, 'i').test(sql)) fail(`243 must grant ${t} to the service role only`)
     if (new RegExp(`create policy[^;]*on public\\.${t}\\b`, 'i').test(sql)) fail(`${t} gets no policy of its own (service role only)`)
   }
   // No address where the browser reads or writes: the workout row gets the kinds only.
-  if (/add column if not exists (?!media_kinds text\[\]|has_picture boolean)/i.test(sql)) fail('243 adds only media_kinds (text[]) and has_picture (boolean) to tables the browser reads')
+  if (/add column if not exists (?!media_kinds text\[\])/i.test(sql)) fail('243 adds only media_kinds (text[]) to a table the browser reads')
+  // No progress pictures (the owner's decision, 22.12.2026: "No hevy body pics" / "No progress pics"): nothing of a
+  // body measurement's picture is stored, and its table is not touched.
+  if (/hevy_progress_pictures|has_picture|hevy_body_measurements/i.test(sql)) fail('243 must not create hevy_progress_pictures, add has_picture or touch hevy_body_measurements (no progress pictures)')
+  if ((sql.match(/create table if not exists public\.(\w+)/gi) || []).map(m => m.split('.').pop()).join() !== 'hevy_pinned_notes,hevy_workout_pictures') fail('243 creates exactly hevy_pinned_notes and hevy_workout_pictures')
   if (/jsonb/i.test(sql)) fail('243 stores no free-form JSON')
   if (!/grant select on public\.hevy_pinned_notes to authenticated;/i.test(sql) || /grant[^;]*(insert|update|delete)[^;]*on public\.hevy_pinned_notes to authenticated/i.test(sql)) {
     fail('the browser reads hevy_pinned_notes and nothing else')
   }
-  for (const t of ['hevy_pinned_notes', 'hevy_workout_pictures', 'hevy_progress_pictures']) {
+  for (const t of ['hevy_pinned_notes', 'hevy_workout_pictures']) {
     if (!new RegExp(`select public\\.owner_lock_apply\\('public\\.${t}'\\)`).test(sql)) fail(`243 must apply the owner lock to ${t}`)
   }
   if (/trg_audit|log_audit/i.test(sql)) fail('243 puts no audit trigger on the synced Hevy tables (an address must not enter the activity log)')

@@ -562,24 +562,23 @@ export async function syncAllExerciseTemplates(
   })
   return stored
 }
-// ── Pinned notes and pictures (migration 243) ──────────────────────────────
+// ── Pinned notes and workout pictures (migration 243) ──────────────────────
 // Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote,
-// WorkoutMedia, BodyMeasurement.picture_url); no live sample was read
-// (docs/integrations/hevy.md). A picture address comes from an outside
-// service and ends up in an <img src>: it is checked here where it enters,
-// by the database's own check (hevy_picture_url_ok), on its way out of
-// hevy-api and again by the app before it is drawn (hevyPictures.ts).
-// Every address — a workout's and a measurement's — is stored only in a
-// table the service role alone reads: the browser's database rights are also
-// the assistant's (the lead's decision for workout pictures, 22.12.2026).
+// WorkoutMedia); no live sample was read (docs/integrations/hevy.md). A
+// picture address comes from an outside service and ends up in an <img src>:
+// it is checked here where it enters, by the database's own check
+// (hevy_picture_url_ok), on its way out of hevy-api and again by the app
+// before it is drawn (hevyPictures.ts). A workout's picture addresses are
+// stored only in a table the service role alone reads: the browser's
+// database rights are also the assistant's (the lead's decision, 22.12.2026).
+// A body measurement's progress picture (BodyMeasurement.picture_url) is not
+// read at all: the owner's decision, 22.12.2026.
 
-/** The one host Hevy's spec shows its pictures on (every example of media.url, media.thumbnail_url and picture_url). */
+/** The one host Hevy's spec shows its pictures on (every example of media.url and media.thumbnail_url). */
 const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
 /** Path and query: plain URL characters only (243's check says the same). */
 const HEVY_PICTURE_PATH = /^\/[A-Za-z0-9._~%/+=&?-]+$/
 const HEVY_PICTURE_URL_MAX = 2048
-/** A day as Hevy writes it (BodyMeasurement.date). */
-const HEVY_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** A picture address that may be stored and shown: https on Hevy's own
  *  picture host and nothing else. It is taken apart, each part is tested,
@@ -667,13 +666,10 @@ async function storedValues(
   table: string,
   column: string,
   userId: string,
-  only?: { column: string; value: boolean },
 ): Promise<string[]> {
   const out: string[] = []
   for (let from = 0; ; from += 1000) {
-    let q = supabase.from(table).select(column).eq('user_id', userId)
-    if (only) q = q.eq(only.column, only.value)
-    const { data, error } = await q.order(column).range(from, from + 999)
+    const { data, error } = await supabase.from(table).select(column).eq('user_id', userId).order(column).range(from, from + 999)
     if (error) throw error
     const rows = (data ?? []) as unknown as Array<Record<string, unknown>>
     for (const r of rows) out.push(String(r[column]))
@@ -710,58 +706,6 @@ export async function syncAllPinnedNotes(
   return { stored: seen.size, complete }
 }
 
-/** The progress pictures of the body measurements a sync just read
- *  (BodyMeasurement.picture_url) → hevy_progress_pictures, which only the
- *  service role reads (243): the browser's database rights are also the
- *  assistant's, so the address of a picture of the owner's body is never in
- *  a table the browser can select. hevy_body_measurements only says that a
- *  day has one (has_picture). After a COMPLETE listing, a day Hevy no longer
- *  lists with a picture loses its row and its mark. Call it after the
- *  measurement rows are stored. */
-export async function storeProgressPictures(
-  supabase: SupabaseClient,
-  userId: string,
-  measurements: unknown[],
-  complete: boolean,
-): Promise<{ stored: number; refused: number }> {
-  const byDay = new Map<string, string>()
-  let refused = 0
-  for (const m of measurements) {
-    if (!isRecord(m) || m.picture_url == null) continue
-    const day = typeof m.date === 'string' && HEVY_DAY.test(m.date) ? m.date : null
-    const url = cleanHevyPictureUrl(m.picture_url)
-    if (day && url) byDay.set(day, url)
-    else refused++
-  }
-  const days = [...byDay.keys()]
-  const now = new Date().toISOString()
-  const mark = async (list: string[], has: boolean) => {
-    for (let i = 0; i < list.length; i += 100) {
-      const { error } = await supabase.from('hevy_body_measurements').update({ has_picture: has })
-        .eq('user_id', userId).in('date', list.slice(i, i + 100))
-      if (error) throw error
-    }
-  }
-  for (let i = 0; i < days.length; i += 100) {
-    const { error } = await supabase.from('hevy_progress_pictures').upsert(
-      days.slice(i, i + 100).map((day) => ({ user_id: userId, date: day, picture_url: byDay.get(day), synced_at: now })),
-      { onConflict: 'user_id,date' },
-    )
-    if (error) throw error
-  }
-  await mark(days, true)
-  if (complete) {
-    const gone = (await storedValues(supabase, 'hevy_progress_pictures', 'date', userId)).filter((day) => !byDay.has(day))
-    for (let i = 0; i < gone.length; i += 100) {
-      const { error } = await supabase.from('hevy_progress_pictures').delete().eq('user_id', userId).in('date', gone.slice(i, i + 100))
-      if (error) throw error
-    }
-    const marked = await storedValues(supabase, 'hevy_body_measurements', 'date', userId, { column: 'has_picture', value: true })
-    await mark(marked.filter((day) => !byDay.has(day)), false)
-  }
-  if (refused > 0) console.warn(`hevy: ${refused} progress picture address(es) not stored (not a picture on Hevy's own picture host)`)
-  return { stored: days.length, refused }
-}
 // ── End of the shared Hevy block (scripts/verify-hevy-api.cjs compares the four copies) ──
 
 const jsonHeaders = { 'Content-Type': 'application/json' }

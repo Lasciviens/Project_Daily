@@ -373,9 +373,6 @@ export const qk = {
     /** One workout's picture addresses (243), read through hevy-api. Its own root: never kept on the device (persistRules NEVER_KEPT). */
     workoutPicturesAll: ['hevy-workout-pictures'] as const,
     workoutPictures: (workoutId: string) => ['hevy-workout-pictures', workoutId] as const,
-    /** One day's progress picture address (243), read through hevy-api. Its own root: never kept on the device (persistRules NEVER_KEPT). */
-    progressPictureAll: ['hevy-progress-picture'] as const,
-    progressPicture: (date: string) => ['hevy-progress-picture', date] as const,
     /** Hevy's own history of one exercise, read live through hevy-api. */
     exerciseHistory: (templateId: string, range: string) => ['hevy', 'exercise-history', templateId, range] as const,
     prs: () => ['hevy', 'prs'] as const,

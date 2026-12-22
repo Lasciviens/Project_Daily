@@ -1,11 +1,12 @@
-// Hevy's pictures (migration 243): a workout's images and video stills, and a body measurement's progress picture.
+// Hevy's workout pictures (migration 243): a workout's images and video stills. A body measurement's progress
+// picture is not read at all (the owner's decision, 22.12.2026 — docs/integrations/hevy.md).
 // Pure, no imports (scripts/verify-hevy-notes-pictures.cjs runs it and compares its rule with the Hevy functions'
 // and the database's).
 //
 // An address never sits in a table the browser can read (the lead's decision for workout pictures, 22.12.2026, by
 // the owner's rule "Security > Feature"): the assistant's read query has the browser's own database rights, and a
-// picture can show the owner's body. The app gets addresses from the hevy-api function, one workout or one day at a
-// time. A picture address comes from an outside service and ends up in an <img src>, so it is input every time it
+// picture can show the owner's body. The app gets addresses from the hevy-api function, one workout at a time. A
+// picture address comes from an outside service and ends up in an <img src>, so it is input every time it
 // is read: the functions check it where it enters and again on its way out, the database's check refuses anything
 // else, and this is the last check, right before it is drawn. The three say the same thing.
 
