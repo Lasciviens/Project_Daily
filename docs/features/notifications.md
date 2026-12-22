@@ -582,11 +582,25 @@ have/should have the log so its fine").
   practice that is a manual run). With no device at all the record stays (the bell has it). A push the service refuses is logged with its **status code only** (`push-send: the push
   service refused a push (503)`), never the endpoint or the keys; a gone one (404/410) is removed, and that is logged
   the same way.
+- **The message's format: Declarative Web Push** (22.12.2026; the owner picked it from the integrations check's list —
+  the words are the lead's: "More reliable pushes — the new iOS 'Declarative Web Push' format: a notification shows
+  even when the app's background code can't start."). Every push leaves `push-send` through one send, which builds
+  one message for every device (`pushPayload`): the standard's `web_push: 8030` and `notification` (title, body,
+  `navigate` = the app's fixed address plus the push's route, tag, a dose reminder's renotify, and `data` with the
+  route and the count), `mutable: true`, and the fields it always carried at the top for a service worker from before
+  the format. From iOS 18.4 the iPhone shows the push's own notification when the worker can't run; the worker, when
+  it runs, shows none of its own there and only sets the badge. Android and an iPhone before iOS 18.4 hand the
+  message to the worker, which shows it as before. Nothing a notification says, when it comes or where it leads
+  changed. The format, its sources, the versions and what could not be tested: `docs/iphone-web-integration.md` →
+  Declarative Web Push.
 - **Tapping a push** (`public/push-sw.js`): the worker asks only for the windows it controls — this app's — never
   another project's on the shared `lasciviens.github.io` origin (guardian, 09.12.2026: focusing that one would spend
   the tap's permission and its `navigate()` would fail). It focuses the app's window first — while the tap still allows
   it — then navigates it to the push's address; if navigating fails, the window stays in front as it was (never a
-  second window). With no app window, a new one opens at the address.
+  second window). With no app window, a new one opens at the address. The address is always this app's page plus a
+  route of the app's own shape (`#/…`, the worker's `ROUTE`); anything else in a push opens Home. A notification the
+  iPhone showed by itself (a declarative push, iOS 18.4 on) opens its `navigate` — the same address — without the
+  worker.
 - iOS: a push reaches only the app installed on the home screen with notifications on; every push shows a visible
   notification; it can arrive minutes late; nothing runs while the app is closed, so the server does all the work
   (`docs/iphone-web-integration.md`). The app's icon carries the unread count (**Badge on the app icon**, below).
@@ -612,6 +626,13 @@ iPhone has its own Badges switch for the app (Settings → Notifications).
   service worker (`public/push-sw.js`) shows the notification first and then sets the badge; it takes only a whole
   number from 0 to 9999 — anything else, or a push without the field, leaves the badge as it is. A count that can't be
   read — or isn't read within 3 seconds — is left out, never guessed, and never stops a push.
+- **The declarative format never sets it** — a push could name the icon's number itself (`app_badge`), and iOS would
+  show it with none of the worker's code running, also on a signed-out phone. So no push carries that member (a
+  builder's decision, 22.12.2026, for the owner's rule "Security > Feature!", 30.10.2026): the count goes as `unread`
+  and `notification.data.unread`, which only the worker reads, and the worker sets it under the mark as before. On
+  iOS 18.4 on the worker gets the notification the iPhone is about to show: it sets the number without waiting for an
+  answer (Safari gives none there) and the iPhone shows the notification. When the worker can't run, the push still
+  shows and the number waits for the next push or the app.
 - **The mark** — the worker sets the badge only while the signed-in app has left its mark on the device: an empty
   cache named `lasci-app-badge` in Cache Storage, the one store the page and the worker both read
   (`shared/push/appBadge.ts`). The app makes it while notifications are on there, again at every start; turning them
@@ -673,6 +694,19 @@ it clears, has run nowhere real.
   TMDB's fixed host (`posterUrl`), never a URL from a row.
 - **push-send** lost its browser path (a signed-in browser could make the phone show any text with any link) and its
   free-text cron path; every caller is a timer or `claude` with `{ trigger }` only.
+- **The push's format (22.12.2026):**
+  - *The address a tap opens* (`navigate`): built in `push-send` from a fixed constant (the app's public address) plus
+    the push's own route, which is the registry's (a fixed route per kind) and must match the route pattern — never a
+    value from a row, a subscription or a request. A push whose route has another shape gets no `navigate` at all (it
+    goes in the old shape). The worker builds its own tap address from its scope plus a route of that pattern, and
+    reads a `navigate` only when it is exactly its own page (origin and path compared whole): a forged push can open
+    a page of this app, never another site or another project on the shared `github.io` origin.
+  - *The icon's number*: only the worker sets it, under the sign-in mark; the message never carries `app_badge`, in
+    any place a Safari release reads it (inside `notification` up to 18.6, at the top from 26.0), so a signed-out
+    device never shows a count. A number a forged message put there would be iOS's to show — sending a push needs the
+    server's VAPID key and the device's subscription keys, which the browser cannot read (223).
+  - *What the message says*: the same title, body, route, tag and count as before, plus the app's public address.
+    Nothing of a device (its endpoint, its keys) is in it.
 - **The iPhone calendar notices (221):** the browser can't write the import's tables, call `notify_icloud_held` or its
   settle, or reach the triggers, so it can't make, re-point or archive these notices; Accept and Decline go through the
   `icloud-calendar` function (a strict uuid and an allow-listed word). A row's address carries only the series' uuid,
@@ -739,6 +773,20 @@ it clears, has run nowhere real.
   live list, the tidy and the dose functions are not granted to it.
 
 ## Checks
+
+`verify-push-format` (22.12.2026) runs the **real** `push-send` on a stand-in database for every kind of push — a Now
+push of one notice and of several, Monday's digest, the morning push with its Now push, a dose reminder of one dose
+and of several, a push whose count can't be read — and reads each message with the standard's parser (W3C Push API)
+and with WebKit's as each Safari release has it (branches 621 to 624), both re-written from the sources: the marker,
+`mutable` in both places, the same title, body, tag and page as before, the count in both places, **no `app_badge`
+anywhere**, no member and no text that was not in the push before, nothing of a device, the size bound (a 60-dose
+reminder goes in the old shape, still sent), a route of another shape or no title (the old shape), and that every
+route the registry builds fits the pattern the worker shares. It runs the **real** `public/push-sw.js`: the same
+notification from the declarative part, the old fields and both; the notification Safari hands over (nothing shown by
+the worker, same-tag ones closed, the badge set under the mark without waiting for an answer that never comes; signed
+out: nothing); and the tap (its own route, a `navigate` only of exactly its own page, anything else Home).
+`verify-app-badge` runs the badge rule on the declarative shapes too. **Not checked anywhere:** a real push on a real
+iPhone.
 
 `verify-app-badge` (22.12.2026) runs, in node on stand-ins: the page's badge (a count, 0, the 9999 bound, values that
 are no count, a browser without the API, a device that refuses); the real `useAppIconBadge` body (set on a count, again

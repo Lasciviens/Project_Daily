@@ -26,6 +26,8 @@
 // Every push also carries `unread`, the bell's unread count for the account as the push goes (the app icon's badge:
 // public/push-sw.js shows it); a count that can't be had — also one not read within 3 seconds — is left out, never
 // guessed, and never stops the push.
+// Every push goes in the Declarative Web Push format (pushPayload, below; docs/iphone-web-integration.md → Declarative
+// Web Push): the browser itself can show it when the service worker can't run. It never carries `app_badge`.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import webpush from 'npm:web-push@3.6.7'
 
@@ -977,15 +979,60 @@ async function withUnread(userId: string, payload: AnyRecord, soon?: () => Promi
   } catch { return payload }
 }
 
+// ── The push as it goes: Declarative Web Push (docs/iphone-web-integration.md → Declarative Web Push, 22.12.2026) ──
+/** The app's own address. A declarative push names the page to open as an absolute URL (WebKit takes no relative one);
+ *  it is this fixed address plus the push's own route — never read from a row, a subscription or a request. */
+const APP_URL = 'https://lasciviens.github.io/Project_Daily/'
+/** The number that marks a push as declarative (`"web_push": 8030`, after RFC 8030). */
+const DECLARATIVE_PUSH = 8030
+/** An app route as a push carries it: `#/…` in the characters the app's own routes use (public/push-sw.js keeps the
+ *  same pattern; verify-app-badge compares the two). */
+const PUSH_ROUTE = /^#\/[A-Za-z0-9/?&=%._~:+-]*$/
+/** The most bytes a push in both shapes may be. Apple's push service takes 4 KB and RFC 8030 promises 4096 bytes,
+ *  encryption included; over this the push goes in the old shape alone, as it did before. */
+const PUSH_MAX_BYTES = 3800
+
+/** The push as the push service gets it, readable by every receiver in one message:
+ *  - `web_push: 8030` and `notification` (title, body, navigate, tag, renotify, data) are the declarative format: a
+ *    browser that knows it (Safari from iOS 18.4) shows this notification itself when the service worker can't, and a
+ *    tap opens `navigate`;
+ *  - `mutable: true` — outside (the standard's place, Safari from 26.2) and inside `notification` (where Safari 18.4
+ *    to 26.1 reads it) — still hands the push to the service worker when there is one, which sets the app icon's
+ *    badge under its sign-in mark;
+ *  - the same words once more at the top (`title`, `body`, `url`, `tag`, `renotify`, `unread`) are for a service
+ *    worker from before this format, which reads only those.
+ *  It never carries `app_badge`: that member lets the system set the icon's number with none of our code running, so
+ *  also on a signed-out device. The count goes as `unread` (and `notification.data.unread`), which only the service
+ *  worker reads. Nothing is added to what a push says: the same title, body, route, tag and count.
+ *  A push without a title or with a route of another shape, or one too big in both shapes, goes in the old shape. */
+function pushPayload(p: AnyRecord): AnyRecord {
+  const title = typeof p.title === 'string' ? p.title : ''
+  const url = typeof p.url === 'string' && PUSH_ROUTE.test(p.url) ? p.url : null
+  if (!title || !url) return p
+  const notification: AnyRecord = {
+    title,
+    body: typeof p.body === 'string' ? p.body : '',
+    navigate: `${APP_URL}${url}`,
+    ...(typeof p.tag === 'string' && p.tag ? { tag: p.tag } : {}),
+    ...(p.renotify === true ? { renotify: true } : {}),
+    data: { url, ...(isCount(p.unread) ? { unread: p.unread } : {}) },
+    mutable: true,
+  }
+  const both = { web_push: DECLARATIVE_PUSH, notification, mutable: true, ...p }
+  return new TextEncoder().encode(JSON.stringify(both)).length <= PUSH_MAX_BYTES ? both : p
+}
+
 /** `soon`: withUnread's. With no device to send to, nothing is counted. */
 async function sendToAll(userId: string, payload: AnyRecord, soon?: () => Promise<number | null>): Promise<Delivery> {
   const live = await liveSubscriptions(userId)
   return sendTo(live, live?.length ? await withUnread(userId, payload, soon) : payload)
 }
 
-/** Sends to the devices liveSubscriptions read (null: they could not be read, so none). */
+/** Sends to the devices liveSubscriptions read (null: they could not be read, so none). Every push leaves here, so
+ *  every one goes in the declarative format — one message for every kind of device (pushPayload). */
 async function sendTo(live: AnyRecord[] | null, payload: AnyRecord): Promise<Delivery> {
   if (!live) return { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
+  const message = JSON.stringify(pushPayload(payload))
   const subs = live.filter(s => {
     const ok = isPushService(String(s.endpoint ?? ''))
     if (!ok) console.error('push-send: skipped a subscription that is not a browser push service')
@@ -996,7 +1043,7 @@ async function sendTo(live: AnyRecord[] | null, payload: AnyRecord): Promise<Del
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify(payload),
+        message,
       )
       sent++
     } catch (e) {
