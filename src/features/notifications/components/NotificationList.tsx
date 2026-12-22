@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, CalendarX2, ListFilter, MonitorPlay, NotebookPen, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
+  CalendarRange, CalendarX2, ListFilter, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
 import { Button, Card, IconButton, KeepRoom, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -94,6 +94,7 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   title_trailer: <Play />,
   cinema_date: <Ticket />,
   streaming_arrival: <MonitorPlay />,
+  digital_release: <MonitorDown />,
   icloud_series_new: <Repeat />,
   icloud_held: <ShieldAlert />,
   icloud_import_changed: <CalendarX2 />,

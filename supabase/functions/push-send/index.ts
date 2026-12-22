@@ -431,7 +431,7 @@ export type NoticeKind =
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
-  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
+  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival' | 'digital_release'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
   | 'day_story_ready'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
@@ -446,6 +446,7 @@ const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
   release_reminder: true, supplement_due: true, weekly_report_ready: true, weekly_report_failed: true, ai_rolled_back: true,
   wish_period_start: true, morning_summary: true, weekly_digest: true,
   season_announced: true, season_premiere: true, title_trailer: true, cinema_date: true, streaming_arrival: true,
+  digital_release: true,
   icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
   day_story_ready: true,
 }
@@ -455,8 +456,8 @@ export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
-  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release, a dose's day, a report's week, a wish's start,
-   *  the day a day story tells. */
+  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release (in cinemas, or digitally), a dose's day, a
+   *  report's week, a wish's start, the day a day story tells. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -490,10 +491,11 @@ const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${da
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
-/** The kinds about one film or show (218's five, the follows' two, the release reminder): their notice opens on its own
- *  row in the center, with the title's details (21.12.2026: NoticeMediaPanel), and their push lands there. */
+/** The kinds about one film or show (218's five, 242's digital release, the follows' two, the release reminder): their
+ *  notice opens on its own row in the center, with the title's details (21.12.2026: NoticeMediaPanel), and their push
+ *  lands there. */
 export const NOTICE_MEDIA_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['season_announced', 'season_premiere', 'title_trailer',
-  'cinema_date', 'streaming_arrival', 'follow_new_title', 'follow_trailer', 'release_reminder'])
+  'cinema_date', 'streaming_arrival', 'digital_release', 'follow_new_title', 'follow_trailer', 'release_reminder'])
 /** A repeating iPhone event's extra when the app can't follow its repeat (221's icloud_import_notice_extra, word for
  *  word): only Decline is offered. */
 export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet'
@@ -561,6 +563,13 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
     case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
     case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
+    // 242: "The Quiet Harbour: out digitally in Norway" once its day has come (the reader's day), and while it is
+    // ahead "The Quiet Harbour: digital in Norway 14.02.2027" (short: a phone's row keeps the day in sight). The day is
+    // on the second line either way.
+    case 'digital_release': {
+      const film = n.subject ?? 'A film'
+      return n.due_on && noticeDays(today, n.due_on) > 0 ? `${film}: digital in Norway ${noticeDate(n.due_on)}` : `${film}: out digitally in Norway`
+    }
     // 221: "New repeating event: Gym"; "8 repeating events on Home wait for your answer" (the count is live).
     case 'icloud_series_new': {
       if (n.link_kind === 'icloud_import_series') return `New repeating event: ${n.subject ?? 'an iPhone event'}`
@@ -611,6 +620,7 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
+    case 'digital_release': return n.due_on ? `Norwegian digital date ${noticeDate(n.due_on)} · TMDB` : 'Norwegian digital date on TMDB'
     // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
     // notice lists each one with its buttons under the row (NotificationList), and Settings → Calendar lists them all.
     case 'icloud_series_new':

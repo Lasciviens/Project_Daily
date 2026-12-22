@@ -241,6 +241,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | its panel in the center |
 | `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | its panel in the center |
 | `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | its panel in the center |
+| `digital_release` | 242: the daily check (`media_watch_apply`) — a film the owner has not watched yet gets its Norwegian digital date (TMDB's release type 4) or the date moves, "The Quiet Harbour: digital in Norway 14.02.2027"; and once when the day has come, "The Quiet Harbour: out digitally in Norway · Norwegian digital date 14.02.2027 · TMDB". The day is its `due_on`; never twice for one date, never a date more than 30 days old (`docs/features/media-alerts.md`, "Digital release") | In app (a builder's decision, 22.12.2026: no push before the kind existed, and `streaming_arrival`'s default) | its panel in the center |
 | `icloud_series_new` | 221: a trigger on the import's `icloud_import_series` — a new repeating event in a picked iPhone calendar, waiting (`asked`, or `unsupported`: only Decline). One per series, "New repeating event: Gym · Every week on Mon" (the rule in words, built in SQL from the stored app rule, never the raw RRULE); on a calendar's first import one for the calendar instead, "8 repeating events on Home wait for your answer" (the count read live); at most 10 series notices per Oslo day, then one such calendar notice per calendar and day. An answer archives it as acted on; once none of a calendar's repeats waits, the calendar's is archived too | Now | the series sheet (`/settings?tab=calendar&series=<uuid>`); a calendar's: Settings → Calendar |
 | `icloud_held` | 221: `notify_icloud_held(user, calendar, count)` from the import — more than 20 deletes at once held back: removals on the iPhone ("Held back: 34 events deleted from Home on the iPhone", linked to the calendar) or the app's deletes to Apple Calendar ("Held back: 21 deletes to Apple Calendar", per account, more than 20 in an hour). One unread per way; the answer on the iPhone calendars card — Send or Keep for the app's deletes, Delete (with Undo) or Keep for the iPhone's removals — or the hold ending archives it (`notify_icloud_held_settle`) | Now | Settings → Calendar (the iPhone calendars card) |
 | `icloud_import_changed` | 221: `notify_icloud_import_changed(user, change, calendar, series)` from the import — it let something go, by a fixed reason code (`calendar_gone` \| `rule_unsupported` \| `app_deletes`, kept in the dedupe key with the Oslo day; the words are the registry's): "Home is gone from your iPhone · Its items stay in the app, hidden" (linked to the calendar), "Repeat changed on the iPhone: Gym · The app can’t follow it · kept as it was" (linked to the accepted series), or "The app deleted iPhone events today · Said once a day · Activity lists each one" (linked to nothing; asked after every delete the app sends, so steady deletes are never silent — guardian review, 07.12.2026). One per thing and day | In app | Settings → Calendar (the iPhone calendars card) |
@@ -254,8 +255,8 @@ known, and a link to each." · "In Norwegian cinemas or not, the cinema date, an
 changed: new season, premiere date, trailer (playable), next episode." · "Poster, year, rating, short summary, and a
 button to open the title or plan to watch."
 
-- **Which notices:** the eight film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
-  218's five, the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
+- **Which notices:** the nine film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
+  218's five, 242's digital release (22.12.2026), the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
   follow's or a reminder's push went to Media.
 - **Tapping its row** (every mode of the one `NotificationList`: the bell's drop-down and the page) opens a panel under
   it (`NoticeMediaPanel`; a chevron on the row says so), and tapping again closes it. **Its push** lands on
@@ -296,6 +297,11 @@ button to open the title or plan to watch."
     builder's decision**, a guess (TMDB says when a film opens, not when it stops showing), so the screen never claims
     "showing now" or "not showing". TMDB's answer without its release dates (an older copy kept on the device) shows no
     cinema part until it is read again.
+  - **Digital release in Norway** (films; 22.12.2026, `titleFacts.digitalRelease`): the earliest Norwegian release of
+    TMDB's type 4 (Digital), the day the `digital_release` notice names — "Comes out 14.02.2027" before it, "Out since
+    14.02.2027" from that day on. Shown only when TMDB lists a Norwegian digital date (most films have none: no "no
+    date" line), between the cinema and where to watch, in the panel and in the title popup alike. It states the date
+    only; how the film can be watched is where to watch, right under it.
   - **Where to watch:** Norway's services, grouped Subscription (TMDB's `flatrate`), Free (`free` and `ads` — **a
     builder's decision**: TMDB lists them beside the three ways named in the option), Rent and Buy, each by TMDB's
     display order, each service once, at most 12 a group, each a plain label (its logo and name). When TMDB lists nothing
@@ -332,7 +338,7 @@ saw the push, so it adds no daily badge, and every past one stays readable there
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 221);
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 242);
 `verify-db-notification-center`, `verify-db-media-alerts` and `verify-db-icloud-import-notices` compare them and the kind lists.
 
 **The iPhone calendar kinds (221)** read their names from the import's server-only tables (220: the browser has no right
