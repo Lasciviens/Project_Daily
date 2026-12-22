@@ -150,6 +150,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   counted, so the badge never promises a row the list leaves out; it is read again every 5 minutes and when the app
   comes back to the front. When the count changes, every cached list of the center refreshes (`useFeedFollowsUnread`:
   the shown one at once, the others when next shown), so the drop-down never opens on an older list than the badge.
+  The app's icon on the home screen says the same number (22.12.2026, **Badge on the app icon** below).
   Tapping it opens a drop-down (Headless UI Popover) with the center: a first line with **See all** and a ⚙ link to
   Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is;
   its rows are one list, newest first, each naming its type (above).
@@ -587,7 +588,54 @@ have/should have the log so its fine").
   second window). With no app window, a new one opens at the address.
 - iOS: a push reaches only the app installed on the home screen with notifications on; every push shows a visible
   notification; it can arrive minutes late; nothing runs while the app is closed, so the server does all the work
-  (`docs/iphone-web-integration.md`). No app-icon badge yet (the Badging API is a possible later step).
+  (`docs/iphone-web-integration.md`). The app's icon carries the unread count (**Badge on the app icon**, below).
+
+## Badge on the app icon (22.12.2026)
+
+The owner picked this option on 22.12.2026 from a list the lead wrote (the words are the lead's, the choice the
+owner's): "Unread badge on app icon — The iPhone home-screen icon shows the number of unread notifications (works for
+installed web apps)."
+
+The number on the icon is the bell's number: the unread notices of the kinds the app shows (`fetchUnreadCount`'s rows),
+at most 9999. It uses the browser's Badging API (`navigator.setAppBadge` / `clearAppBadge`): on the iPhone the app
+installed on the home screen, with notifications allowed, iOS 16.4 on. A browser without it does nothing. There is no
+setting of its own: it follows **Notifications on this device** (the push switch) and the phone's permission; the
+iPhone has its own Badges switch for the app (Settings → Notifications).
+
+- **The app open** — `useAppIconBadge`, called once by the bell with the bell's own query, so nothing is read twice.
+  After every read of the count the icon says that number, and 0 takes the badge off. The count is read again every
+  5 minutes and when the app comes back to the front (a new notice), and after each write: a notice read, Read all,
+  their Undo, a notice opened by its row or by its push (checked by script, not on a device).
+- **The app closed** — every push `push-send` sends carries `unread`, counted for the account as the push goes: the
+  same rows (unread, the kinds in `NOTICE_KIND_NAMES`, which the registry's block carries into `push-send`). The
+  service worker (`public/push-sw.js`) shows the notification first and then sets the badge; it takes only a whole
+  number from 0 to 9999 — anything else, or a push without the field, leaves the badge as it is. A count that can't be
+  read — or isn't read within 3 seconds — is left out, never guessed, and never stops a push.
+- **The mark** — the worker sets the badge only while the signed-in app has left its mark on the device: an empty
+  cache named `lasci-app-badge` in Cache Storage, the one store the page and the worker both read
+  (`shared/push/appBadge.ts`). The app makes it while notifications are on there, again at every start; turning them
+  off deletes it. Without the mark a push shows its notification and leaves the icon alone.
+- **Signing out** deletes the mark, then takes the badge off (`clearAccountState`: the menu's and the More sheet's
+  sign-out, and a session that ended). Sign-out keeps the browser's push subscription on purpose, so a push may still
+  arrive afterwards: it finds no mark and sets no number (guardian, 22.12.2026). Signing in makes the mark again.
+
+Decisions of the builder (22.12.2026), not the owner's — say so if one should change:
+
+- **Notifications off on a device, no badge there.** With the push switch off (also: removed from the devices list, a
+  computer that holds no subscription) the app takes the badge off and sets none. Why: no push reaches that device, so
+  nothing would keep the number right while the app is closed. Turning the switch on shows the count at once.
+- **A count kept from an earlier visit is never put on the icon** (the device copy of the last answers,
+  `shared/query/persist.ts`): a push may have set a newer number. The first read of the visit sets it.
+- **A repeat dose reminder counts the notices it re-opens.** Its push re-opens an archived dose notice only after a
+  device took it (223's `notify_supplement_reopen`), so the count would be one short: `push-send` adds the read
+  notices of that push's doses of the reminder's own Oslo day (`dosesReopened`, by the key the database gives a dose's
+  notice). If that can't be told, the push carries no count.
+
+**What it can't do.** iOS has no silent push, so with the app closed the number changes only when a push arrives. A
+notice that brings no push (its channel is In app, or it waits for the morning push or Monday's digest) is counted with
+the next push or when the app is opened; one archived without a push (a dose taken, the next-day archive, read on
+another device) stays counted until then. **Not seen on an iPhone yet:** whether the icon shows the number, and that
+it clears, has run nowhere real.
 
 ## Security (what an attacker controlling each input could do)
 
@@ -662,12 +710,46 @@ have/should have the log so its fine").
   - *The panel writes nothing*; its row writes the notice's own read and acted marks (`useReadOpenedNotice`, the
     account's own row) once its list is left, and **Plan** opens the item screen the owner then saves (`usePlanThis`).
     No key is added to the website: TMDB is read with the token the Media pages already carry.
+- **The app icon's badge (22.12.2026):**
+  - *A push's `unread`* is input to the service worker. Only a holder of the VAPID private key and of a device's
+    subscription (both server-only) can send a push at all; the worker still takes nothing but a whole number from 0 to
+    9999 and hands it to the badge — never to a text, an address or a window. The worst is a wrong number on the
+    owner's own icon.
+  - *The count* is read by `push-send` with the service role: every read names the account (the cron's
+    `HEVY_USER_ID`, never a value from the request), the kinds are the registry's fixed list, and only a count comes
+    back — no rows. The keys of the dose notices a reminder re-opens are built from the claim's own rows, each part
+    checked first (a uuid, a day, a time); a dose of another shape builds no key and the push goes without a count.
+  - *A stolen browser session* changes the number only as it changes the bell: by reading the account's own notices.
+  - *A push after sign-out* (guardian, 22.12.2026): sign-out forgets this install's rows on the server but keeps the
+    browser's subscription, so a push already on its way — or one sent with a stolen copy of the keys — still reaches
+    the worker. It sets no badge: the worker asks Cache Storage for the app's mark (`lasci-app-badge`), which sign-out
+    deletes **before** it clears the badge. The mark is a name only (an empty cache), nothing of the account; no other
+    code deletes it or sweeps Cache Storage, and the worker's own caches have other names. Left open: a push the
+    worker is handling in the very moment of the sign-out.
+  - *A slow database* can't hold a push back: each count read gives up after 3 seconds, and the push goes without
+    the count (guardian, 22.12.2026).
+  - The count travels inside the encrypted push, to the owner's own devices. A failed count is logged by its error
+    code only ("no count" when it has none). No new table, column, function or grant.
 - **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
   reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
   the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the
   live list, the tidy and the dose functions are not granted to it.
 
 ## Checks
+
+`verify-app-badge` (22.12.2026) runs, in node on stand-ins: the page's badge (a count, 0, the 9999 bound, values that
+are no count, a browser without the API, a device that refuses); the real `useAppIconBadge` body (set on a count, again
+after each read, off at 0, a kept copy left alone, the push switch off or still being read) and that the bell calls it
+once with its own query; that every read, Read all, Undo and opening refreshes that query; the mark (made while
+notifications are on, deleted when they are off, never throwing); the real `clearAccountState` deleting the mark
+before it clears the badge, leaving no mark behind, and that no other code deletes it; `public/push-sw.js` (the
+notification first, the count, 0, no field, thirteen values that are no count, no Badging API, a refused badge; with
+no mark, or no Cache Storage, the notification shows and the badge is untouched); and the **real** `push-send` on a
+stand-in database: `unread` in the Now push, the
+morning push, the digest and the dose reminder, its query (the account, unread, the registry's kinds — the same as
+`fetchUnreadCount`), the re-opened dose notices (the key and the rule compared with the newest
+`notify_supplement_reopen`), the 9999 bound, both reads giving up after 3 seconds, a count that fails, throws, is
+not read in time or is no count (the push still goes, without the field), and nothing counted when there is no device. **Not checked anywhere:** a real badge on a real icon.
 
 `verify-notice-media-panel` (21.12.2026) runs `titleFacts` on TMDB's own documented examples (Fight Club's Norwegian
 providers and release dates) and on answers of the wrong shape — the basics, the groups (free and with ads as one, each

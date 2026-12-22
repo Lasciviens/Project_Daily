@@ -20,6 +20,20 @@ export type NoticeKind =
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
+/** Every kind once, as the values a database filter takes: push-send counts the unread notices of exactly these for the
+ *  app icon's badge, the rows the bell counts (NOTICE_KIND_SET; verify-app-badge compares the two). A kind missing
+ *  here, or one too many, does not compile. */
+const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
+  shop_bought_draft: true, follow_new_title: true, follow_trailer: true, sign_in_expiring: true, sign_in_failed: true,
+  claude_key_expiring: true, claude_key_rejected: true,
+  release_reminder: true, supplement_due: true, weekly_report_ready: true, weekly_report_failed: true, ai_rolled_back: true,
+  wish_period_start: true, morning_summary: true, weekly_digest: true,
+  season_announced: true, season_premiere: true, title_trailer: true, cinema_date: true, streaming_arrival: true,
+  icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
+  day_story_ready: true,
+}
+export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
+
 /** What a notice says and where it leads come only from these facts (a row's codes and its thing's name). */
 export interface NoticeFacts {
   kind: NoticeKind
