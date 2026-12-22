@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { SkeletonText } from '../../../shared/ui'
+import { KeepRoom, SkeletonText } from '../../../shared/ui'
 import { useMotion } from '../../../shared/hooks/useMotion'
-import { useHevyExerciseTemplate } from '../hooks/useHevyExerciseTemplates'
+import { useHevyExerciseTemplate, useHevyPinnedNotes } from '../hooks/useHevyExerciseTemplates'
 import { ExerciseHevyStill, ExerciseTopPicture } from '../exerciseMedia'
 import { chooseExercisePopupPictures } from '../exerciseGifResolver'
 import { useExerciseMedia } from '../hooks/useExerciseMedia'
 import { ExerciseHevyHistory } from '../components/ExerciseHevyHistory'
+import { ExercisePinnedNotes } from '../components/ExercisePinnedNotes'
 import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
 
 /**
@@ -15,14 +16,21 @@ import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
  * Routines, Next, the session popup, Muscles, Progress) or its name on the
  * Exercises tab. The animated demo on top with its source and instructions
  * (under Reduce Motion a still with "Play animation"), the type and muscle
- * chips, "History from Hevy" open (3 months), then Hevy's still, small
- * (owner, 25.10.2026: "Hevy picture below, and GIF above"). Loads the
- * template by id; one the library here doesn't have yet still opens with
- * the title it was opened with.
+ * chips, the cues pinned to the exercise in Hevy (migration 243; read-only,
+ * nothing when there are none), "History from Hevy" open (3 months), then
+ * Hevy's still, small (owner, 25.10.2026: "Hevy picture below, and GIF
+ * above"). Loads the template by id and, beside it, its pinned notes. The
+ * chips wait for the template only (they show at once from what the device
+ * kept, offline too); the notes draw when they arrive, in the room they
+ * took the last time this exercise was opened on this device (`KeepRoom`:
+ * none for an exercise without notes), so the popup does not jump. An
+ * exercise the library here doesn't have yet still opens with the title it
+ * was opened with.
  */
 export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exercise'>) {
   const { templateId } = request
   const template = useHevyExerciseTemplate(templateId)
+  const notes = useHevyPinnedNotes(templateId)
   const t = template.data ?? null
   const title = t?.title ?? request.title ?? 'Exercise'
   const media = useExerciseMedia(templateId, title)
@@ -54,6 +62,11 @@ export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exer
             {template.isError ? "Couldn't load this exercise's details." : 'Not in the exercise library here yet — it comes with the next Sync.'}
           </p>
         )}
+        <KeepRoom ids={`exNotes:${templateId}`} loading={notes.isPending} remember={!notes.isError} first="none" skeleton={<SkeletonText lines={2} />}>
+          {notes.isError
+            ? <p className="text-meta text-fg-muted">Couldn’t load the notes pinned in Hevy.</p>
+            : <ExercisePinnedNotes notes={notes.data ?? []} />}
+        </KeepRoom>
         <ExerciseHevyHistory templateId={templateId} exerciseType={t?.type} />
         {pictures.below && <ExerciseHevyStill url={pictures.below} title={title} onFail={fail} />}
       </div>

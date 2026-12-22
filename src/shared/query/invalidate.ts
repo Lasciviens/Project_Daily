@@ -24,7 +24,7 @@ const groups = {
    *  every Training view, the current program it scopes, and Health (body
    *  measurements feed the bodyweight series). */
   training: [
-    qk.hevy.all, qk.strava.all, qk.training.all, qk.health.all,
+    qk.hevy.all, qk.hevy.workoutPicturesAll, qk.strava.all, qk.training.all, qk.health.all,
     qk.training.currentProgram, qk.training.exerciseTargets, qk.training.ptAssessments,
   ],
   /** After an Ask-AI turn: every table the assistant can write. */

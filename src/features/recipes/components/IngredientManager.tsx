@@ -14,7 +14,9 @@ import { FoodCategorySelect } from './FoodCategorySelect'
 import { presetWord } from '../foodAmount'
 import { INGREDIENT_BOARD } from '../foodBoards'
 import { MacroWarningBadge } from './MacroWarningBadge'
+import { FoodScoreBadges } from './FoodScoreBadges'
 import { checkMacroConsistency } from '../macroSanity'
+import type { FoodScores } from '../foodScores'
 import type { IngredientLibraryItem } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -52,7 +54,8 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   const [f, setF] = useState({ ...EMPTY })
   const [scanOpen, setScanOpen] = useState(false)
   const [onlineOpen, setOnlineOpen] = useState(false)
-  const [meta, setMeta] = useState<{ source: string; source_ref: string; image_url: string | null } | null>(null)
+  // What a scanned / searched product brings beside the form's fields. `scores` is only shown while it is reviewed: Save never writes it.
+  const [meta, setMeta] = useState<{ source: string; source_ref: string; image_url: string | null; scores: FoodScores | null } | null>(null)
   // Mobile-only disclosure: expanded, the 11-field form eats ~400px and pushes
   // "Your foods" — the list you came for — off the bottom of a 852px screen.
   // Always expanded from sm: (see the `sm:flex` on the fields wrapper below).
@@ -70,7 +73,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
       kcal: s(p.calories), prot: s(p.protein_g), carb: s(p.carbs_g), fat: s(p.fat_g), fiber: s(p.fiber_g), sugar: s(p.sugar_g),
       servLabel: p.serving_grams != null ? '1 serving' : '', servGrams: s(p.serving_grams), group: '',
     })
-    setMeta({ source: p.source ?? 'openfoodfacts', source_ref: p.code, image_url: p.image_url })
+    setMeta({ source: p.source ?? 'openfoodfacts', source_ref: p.code, image_url: p.image_url, scores: p.scores ?? null })
     setOnlineOpen(false)
     setFormOpen(true)   // a prefilled form must be visible to be reviewed
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -184,6 +187,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
         )}
         <div className={cx(formOpen ? 'flex' : 'hidden', 'flex-col gap-2 sm:flex')}>
           <input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Name (e.g. chicken breast)" aria-label="Name" className="input" />
+          {!editingId && <FoodScoreBadges scores={meta?.scores} />}
           <div className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3">
             {macroField('kcal', 'Calories', 'kcal')}
             {macroField('prot', 'Protein', 'g')}

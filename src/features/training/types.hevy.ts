@@ -58,6 +58,8 @@ export interface HevyWorkout {
   end_time: string | null
   hevy_updated_at: string
   hevy_created_at: string
+  /** The kinds of the workout's pictures, in order (migration 243: 'image', or 'video' for a video's still); absent before 243, null until a sync reads them. Read only through `workoutPictureKinds` (hevyPictures.ts). The addresses are never on this row. */
+  media_kinds?: unknown
   created_at: string
   synced_at: string
   exercises?: HevyWorkoutExercise[]    // populated when fetching full detail
@@ -145,6 +147,15 @@ export interface HevyBodyMeasurement {
   right_calf_cm: number | null
   created_at: string
   updated_at: string
+}
+
+/** A note pinned to an exercise template in Hevy (migration 243, hevy_pinned_notes). Read-only here. */
+export interface HevyPinnedNote {
+  id: string
+  exercise_template_id: string
+  /** The owner's own words, as typed in Hevy. */
+  content: string
+  hevy_created_at: string | null
 }
 
 // Strava activity (matches strava_activities table from 025 migration)

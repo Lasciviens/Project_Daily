@@ -15,7 +15,9 @@ import type {
   HevyRoutineFolder,
   HevySyncState,
   HevyAccount,
+  HevyPinnedNote,
 } from '../types.hevy'
+import { workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
@@ -612,6 +614,32 @@ export async function fetchHevyExerciseThumbnails(): Promise<Record<string, stri
     if (isMissingColumn(e as PgError)) return {}
     throw e
   }
+}
+
+// ─── Pinned notes and workout pictures (migration 243) ───────────────────────
+
+/** The notes pinned to one exercise in Hevy, oldest first (the order Hevy lists them in). Read-only here. Before
+ *  migration 243 there is no table: no notes. The guard can go once 243 has run everywhere. */
+export async function fetchHevyPinnedNotes(templateId: string): Promise<HevyPinnedNote[]> {
+  const { data, error } = await supabase
+    .from('hevy_pinned_notes')
+    .select('id, exercise_template_id, content, hevy_created_at')
+    .eq('exercise_template_id', templateId)
+    .order('hevy_created_at', { ascending: true, nullsFirst: false })
+    .order('id')
+  if (error) {
+    if (isMissingTable(error)) return []
+    throw error
+  }
+  return (data ?? []) as HevyPinnedNote[]
+}
+
+/** One workout's picture addresses, in Hevy's order. They come through hevy-api with the owner's token: the table
+ *  that holds them is closed to the browser (and so to the assistant's read query). Every entry is checked again
+ *  here (`workoutPictures`): only pictures on Hevy's own picture host come back. */
+export async function fetchHevyWorkoutPictures(workoutId: string): Promise<WorkoutPicture[]> {
+  const res = await callHevyApi('workout_pictures', { workout_id: workoutId }) as { pictures?: unknown } | null
+  return workoutPictures(res?.pictures)
 }
 
 export interface HevyAccountStatus {

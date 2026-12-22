@@ -48,7 +48,8 @@ check('the four copies are identical', variants.size === 1, `${variants.size} va
 const shared = blocks['hevy-api']
 for (const fn of ['upsertWorkoutToDb', 'upsertRoutineToDb', 'cleanExerciseTemplate', 'upsertExerciseTemplatesToDb',
   'fetchExerciseTemplateById', 'ensureExerciseTemplates', 'cleanUserInfo', 'cleanWorkoutCount', 'refreshHevyAccount',
-  'hevyListAll', 'syncAllRoutineFolders', 'syncAllExerciseTemplates']) {
+  'hevyListAll', 'syncAllRoutineFolders', 'syncAllExerciseTemplates',
+  'cleanHevyPictureUrl', 'cleanWorkoutMedia', 'replaceWorkoutPictures', 'cleanPinnedNote', 'syncAllPinnedNotes']) {
   check(`shared block defines ${fn}`, new RegExp(`export (async )?function ${fn}\\(`).test(shared))
 }
 
@@ -401,7 +402,7 @@ const bench = {
     h = hook({ fetchImpl: async (_u, st) => (st.fetched.length === 1 ? status(500) : ok(WORKOUT)) })
     r = await h.call({ workoutId: ID })
     await h.done()
-    check('Hevy fails once, then answers: 200 at once, one pause of 20 s, the second try stores the workout; the failure is logged with a fixed path', r.status === 200 && h.fetched.length === 2 && h.pauses.join() === '20000' && h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.join('|') === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy API 500', [h.pauses, h.logs, h.writes])
+    check('Hevy fails once, then answers: 200 at once, one pause of 20 s, the second try stores the workout (then the pinned notes are asked for, 243); the failure is logged with a fixed path', r.status === 200 && h.fetched.length === 3 && h.fetched.at(-1).url === 'https://api.hevyapp.com/v1/pinned_notes?page=1&pageSize=100' && h.pauses.join() === '20000' && h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.join('|') === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy API 500', [h.pauses, h.logs, h.writes])
     h = hook({ fetchImpl: async () => status(500) })
     r = await h.call({ workoutId: ID })
     await h.done()
@@ -442,7 +443,7 @@ const bench = {
     r = await h.call({ workoutId: ID })
     check('a good delivery: 200 at once…', r.status === 200 && h.waited.length === 1)
     await h.done()
-    check('…and after it the workout is stored as before (row, old exercises out, exercises and sets in), in one try, with nothing logged and no pause', h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.length === 0 && h.pauses.length === 0 && h.fetched.length === 1, h.writes)
+    check('…and after it the workout is stored as before (row, old exercises out, exercises and sets in), in one try, with nothing logged and no pause; one more read follows, of the pinned notes (243: verify-hevy-notes-pictures)', h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.length === 0 && h.pauses.length === 0 && h.fetched.length === 2 && h.fetched[0].url === `https://api.hevyapp.com/v1/workouts/${ID}` && h.fetched.at(-1).url === 'https://api.hevyapp.com/v1/pinned_notes?page=1&pageSize=100', h.writes)
     h = hook({ fetchImpl: async () => ok({ workout: WORKOUT }) })
     await h.call({ workoutId: ID })
     await h.done()

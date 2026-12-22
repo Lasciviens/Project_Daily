@@ -58,8 +58,11 @@ export interface HevyWorkout {
   updated_at: string
   created_at: string
   exercises: HevyWorkoutExercise[]
+  /** Workout.media (the spec, 22.12.2026): images and videos, in display order. Checked by cleanWorkoutMedia. */
+  media?: unknown
 }
 
+/** Stores the workout, its exercises and sets, and (243) its pictures: their kinds on the row, their addresses in hevy_workout_pictures. Says how many picture addresses it refused. */
 export async function upsertWorkoutToDb(
   supabase: SupabaseClient,
   userId: string,
@@ -67,25 +70,46 @@ export async function upsertWorkoutToDb(
 ) {
   const now = new Date().toISOString()
 
-  // 1. Upsert workout row
-  const { error: workoutErr } = await supabase
+  // 1. Upsert workout row. Its pictures are written only when the answer carries a media list: an answer without
+  //    one leaves the stored pictures alone, an empty list clears them. The row itself holds only their kinds
+  //    (how many, which are video stills); the addresses go to hevy_workout_pictures, which the browser cannot read.
+  const media = cleanWorkoutMedia(workout.media)
+  const kinds = media.pictures?.map((p) => p.type)
+  const row = {
+    id: workout.id,
+    user_id: userId,
+    title: workout.title,
+    routine_id: workout.routine_id,
+    description: workout.description,
+    start_time: workout.start_time,
+    end_time: workout.end_time,
+    hevy_updated_at: workout.updated_at,
+    hevy_created_at: workout.created_at,
+    synced_at: now,
+  }
+  let { error: workoutErr } = await supabase
     .from('hevy_workouts')
-    .upsert(
-      {
-        id: workout.id,
-        user_id: userId,
-        title: workout.title,
-        routine_id: workout.routine_id,
-        description: workout.description,
-        start_time: workout.start_time,
-        end_time: workout.end_time,
-        hevy_updated_at: workout.updated_at,
-        hevy_created_at: workout.created_at,
-        synced_at: now,
-      },
-      { onConflict: 'id' },
-    )
+    .upsert(kinds ? { ...row, media_kinds: kinds } : row, { onConflict: 'id' })
+  // Before migration 243 there is no media_kinds column (and no pictures table): store the rest.
+  let picturesKnown = !!media.pictures
+  if (workoutErr && kinds && isMissingColumn(workoutErr, 'media_kinds')) {
+    picturesKnown = false
+    ;({ error: workoutErr } = await supabase.from('hevy_workouts').upsert(row, { onConflict: 'id' }))
+  }
   if (workoutErr) throw workoutErr
+  // The count only: never an address, never the workout's id.
+  if (media.refused > 0) console.warn(`hevy: ${media.refused} picture address(es) of a workout not stored (not a picture on Hevy's own picture host)`)
+  // The addresses. A failure here never fails the workout: the row then says "never read" (no frames are drawn
+  // for pictures that are not there) and the next read of the workout tries again. The log names the error's code
+  // only: a database error's detail can hold the row, and so the address.
+  if (picturesKnown && media.pictures) {
+    try {
+      await replaceWorkoutPictures(supabase, userId, workout.id, media.pictures)
+    } catch (err) {
+      console.warn(`hevy: a workout's pictures not stored (${(err as { code?: string } | null)?.code ?? 'error'})`)
+      await supabase.from('hevy_workouts').update({ media_kinds: null }).eq('id', workout.id).eq('user_id', userId)
+    }
+  }
 
   // 2. Delete existing exercises for this workout
   const { error: delErr } = await supabase
@@ -137,6 +161,7 @@ export async function upsertWorkoutToDb(
   // A planned session this workout fulfils is marked done and linked to it
   // by the database itself (migration 141, trigger on hevy_workouts) — for
   // every writer, never a future plan, and nothing is deleted.
+  return { pictures_refused: media.refused }
 }
 
 export interface HevyRoutineSet {
@@ -537,6 +562,150 @@ export async function syncAllExerciseTemplates(
   })
   return stored
 }
+// ── Pinned notes and workout pictures (migration 243) ──────────────────────
+// Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote,
+// WorkoutMedia); no live sample was read (docs/integrations/hevy.md). A
+// picture address comes from an outside service and ends up in an <img src>:
+// it is checked here where it enters, by the database's own check
+// (hevy_picture_url_ok), on its way out of hevy-api and again by the app
+// before it is drawn (hevyPictures.ts). A workout's picture addresses are
+// stored only in a table the service role alone reads: the browser's
+// database rights are also the assistant's (the lead's decision, 22.12.2026).
+// A body measurement's progress picture (BodyMeasurement.picture_url) is not
+// read at all: the owner's decision, 22.12.2026.
+
+/** The one host Hevy's spec shows its pictures on (every example of media.url and media.thumbnail_url). */
+const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
+/** Path and query: plain URL characters only (243's check says the same). */
+const HEVY_PICTURE_PATH = /^\/[A-Za-z0-9._~%/+=&?-]+$/
+const HEVY_PICTURE_URL_MAX = 2048
+
+/** A picture address that may be stored and shown: https on Hevy's own
+ *  picture host and nothing else. It is taken apart, each part is tested,
+ *  and the address is built again from the parts: only a text equal to the
+ *  one built here passes (never a prefix test on a URL). null otherwise. */
+export function cleanHevyPictureUrl(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > HEVY_PICTURE_URL_MAX) return null
+  let u: URL
+  try { u = new URL(v) } catch { return null }
+  if (u.protocol !== 'https:' || u.hostname !== HEVY_PICTURE_HOST || u.port !== '' || u.username !== '' || u.password !== '' || u.hash !== '') return null
+  const rest = `${u.pathname}${u.search}`
+  if (!HEVY_PICTURE_PATH.test(rest)) return null
+  const built = `https://${HEVY_PICTURE_HOST}${rest}`
+  return built === v ? built : null
+}
+
+export interface HevyWorkoutPicture { type: 'image' | 'video'; picture_url: string }
+/** The spec allows a workout 3 images and videos; 243's check allows 10. */
+const HEVY_MEDIA_MAX = 10
+
+/** Workout.media as it is kept: an image's address, a video's still (its
+ *  thumbnail_url; the video itself is not stored), in Hevy's order.
+ *  `pictures` is null when the answer carries no media list. `refused`
+ *  counts the entries left out (another type, no still, an address that is
+ *  not on Hevy's picture host, more than 10). */
+export function cleanWorkoutMedia(raw: unknown): { pictures: HevyWorkoutPicture[] | null; refused: number } {
+  if (!Array.isArray(raw)) return { pictures: null, refused: 0 }
+  const pictures: HevyWorkoutPicture[] = []
+  let refused = 0
+  for (const m of raw) {
+    const entry = isRecord(m) ? m : {}
+    const type = entry.type
+    if (type !== 'image' && type !== 'video') { refused++; continue }
+    const url = cleanHevyPictureUrl(type === 'image' ? entry.url : entry.thumbnail_url)
+    if (!url || pictures.length >= HEVY_MEDIA_MAX) { refused++; continue }
+    pictures.push({ type, picture_url: url })
+  }
+  return { pictures, refused }
+}
+
+/** One workout's picture addresses in hevy_workout_pictures (243; only the
+ *  service role reads it), replaced whole: the old rows out, the new ones in,
+ *  in Hevy's order. */
+export async function replaceWorkoutPictures(
+  supabase: SupabaseClient,
+  userId: string,
+  workoutId: string,
+  pictures: HevyWorkoutPicture[],
+) {
+  const { error: delErr } = await supabase.from('hevy_workout_pictures').delete().eq('user_id', userId).eq('workout_id', workoutId)
+  if (delErr) throw delErr
+  if (pictures.length === 0) return
+  const now = new Date().toISOString()
+  const { error } = await supabase.from('hevy_workout_pictures').insert(pictures.map((p, index) => ({
+    user_id: userId, workout_id: workoutId, index, type: p.type, picture_url: p.picture_url, synced_at: now,
+  })))
+  if (error) throw error
+}
+
+export interface HevyPinnedNoteRow {
+  id: string
+  exercise_template_id: string
+  content: string
+  hevy_created_at: string | null
+}
+/** PostPinnedNoteRequestBody.content's maxLength in the spec. */
+const HEVY_NOTE_MAX = 10000
+
+/** One PinnedNote, or null when it is not what the spec describes. The
+ *  words are the owner's own: kept as typed, never trimmed or cut. */
+export function cleanPinnedNote(raw: unknown): HevyPinnedNoteRow | null {
+  if (!isRecord(raw) || Array.isArray(raw)) return null
+  const id = typeof raw.id === 'string' && HEVY_TEMPLATE_ID.test(raw.id) ? raw.id : null
+  const templateId = hevyTemplateId(raw.exercise_template_id)
+  const content = typeof raw.content === 'string' && /\S/.test(raw.content) && !raw.content.includes('\u0000')
+    && [...raw.content].length <= HEVY_NOTE_MAX ? raw.content : null
+  if (!id || !templateId || content === null) return null
+  const at = typeof raw.created_at === 'string' ? Date.parse(raw.created_at) : NaN
+  return { id, exercise_template_id: templateId, content, hevy_created_at: Number.isNaN(at) ? null : new Date(at).toISOString() }
+}
+
+/** One column of every stored row of the account, 1,000 at a time (PostgREST's cap). */
+async function storedValues(
+  supabase: SupabaseClient,
+  table: string,
+  column: string,
+  userId: string,
+): Promise<string[]> {
+  const out: string[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select(column).eq('user_id', userId).order(column).range(from, from + 999)
+    if (error) throw error
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>
+    for (const r of rows) out.push(String(r[column]))
+    if (rows.length < 1000) return out
+  }
+}
+
+/** Every note pinned to an exercise template (GET /v1/pinned_notes, 100 a
+ *  page), stored. After a COMPLETE listing the stored notes Hevy no longer
+ *  lists are deleted: a note deleted in Hevy leaves here with the next sync.
+ *  An incomplete listing deletes nothing. */
+export async function syncAllPinnedNotes(
+  supabase: SupabaseClient,
+  userId: string,
+  hevyApiKey: string,
+): Promise<{ stored: number; complete: boolean }> {
+  const seen = new Set<string>()
+  const { complete } = await hevyListAll('/v1/pinned_notes', 'pinned_notes', 100, hevyApiKey, async (items) => {
+    const now = new Date().toISOString()
+    const byId = new Map<string, HevyPinnedNoteRow>()
+    for (const n of items.map(cleanPinnedNote)) if (n) byId.set(n.id, n)
+    if (byId.size === 0) return
+    const { error } = await supabase.from('hevy_pinned_notes')
+      .upsert([...byId.values()].map((n) => ({ ...n, user_id: userId, synced_at: now })), { onConflict: 'user_id,id' })
+    if (error) throw error
+    for (const id of byId.keys()) seen.add(id)
+  })
+  if (!complete) return { stored: seen.size, complete }
+  const gone = (await storedValues(supabase, 'hevy_pinned_notes', 'id', userId)).filter((id) => !seen.has(id))
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error } = await supabase.from('hevy_pinned_notes').delete().eq('user_id', userId).in('id', gone.slice(i, i + 100))
+    if (error) throw error
+  }
+  return { stored: seen.size, complete }
+}
+
 // ── End of the shared Hevy block (scripts/verify-hevy-api.cjs compares the four copies) ──
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
@@ -617,7 +786,7 @@ async function readAndStore(userId: string, workoutId: string): Promise<HevyWork
   return workout
 }
 
-/** The work of one delivery: the workout from Hevy, stored (three tries), and any exercise template it names that isn't stored yet. Never throws. */
+/** The work of one delivery: the workout from Hevy, stored with its pictures (three tries), any exercise template it names that isn't stored yet, and the pinned notes. Never throws. */
 async function syncWorkout(userId: string, workoutId: string): Promise<void> {
   const started = Date.now()
   const tries = RETRY_PAUSES_MS.length + 1
@@ -645,6 +814,16 @@ async function syncWorkout(userId: string, workoutId: string): Promise<void> {
     await ensureExerciseTemplates(supabase, userId, [workout], hevyApiKey)
   } catch (err) {
     console.warn(`hevy-sync: exercise templates not checked: ${failureText(err, workoutId)}`)
+  }
+
+  // The notes pinned to exercises (243): a cue is often written during the workout that was just saved, and nobody
+  // presses Sync after a workout. Best effort, and only while the worker's time allows: a failure here fails
+  // nothing (the next Sync reads them).
+  if (Date.now() - started + HEVY_FETCH_MS > WORK_BUDGET_MS) return
+  try {
+    await syncAllPinnedNotes(supabase, userId, hevyApiKey)
+  } catch (err) {
+    console.warn(`hevy-sync: pinned notes not read: ${failureText(err, workoutId)}`)
   }
 }
 

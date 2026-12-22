@@ -4,6 +4,7 @@ import { useCreateIngredientLibraryItem, useUpsertExternalFood } from '../hooks/
 import { checkMacroConsistency } from '../macroSanity'
 import { MacroWarningBadge } from './MacroWarningBadge'
 import { FoodThumb } from './foodLogKit'
+import { FoodScoreBadges } from './FoodScoreBadges'
 import { sanitizeDecimal } from './foodLogUtils'
 import { PortionWordSelect } from './PortionWordSelect'
 import { presetWord } from '../foodAmount'
@@ -60,6 +61,8 @@ export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to m
         {p?.image_url && <FoodThumb name={name} imageUrl={p.image_url} size={36} />}
         <p className="text-meta font-semibold text-accent-700">New ingredient · per 100g (one-time — reusable forever)</p>
       </div>
+      {/* Open Food Facts' scores for the product under review: shown here only, never saved with the food. */}
+      <FoodScoreBadges scores={p?.scores} />
       <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" className="input" />
       <div className="grid grid-cols-3 gap-1.5">
         {[

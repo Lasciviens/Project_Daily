@@ -25,6 +25,7 @@ import type { PlanTarget, TrainingPlanRef } from '../../api/trainingPlanApi'
 import { SessionActionBar, SessionMenu } from './TrainingPlanActions'
 import { useSessionActionItems, type SessionActionItem } from '../../hooks/useSessionActionItems'
 import { WorkoutSessionBody } from './WorkoutSessionBody'
+import { WorkoutPictures } from './WorkoutPictures'
 import { PlannedSessionBody } from './PlannedSessionBody'
 
 function StatusLine({ pill, children }: { pill: ReactNode; children?: ReactNode }) {
@@ -226,6 +227,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
             {note && <span className="min-w-0">{note}</span>}
           </StatusLine>
           {workout.description && <Truncate as="p" lines={2} className="whitespace-pre-line text-meta text-fg-muted">{workout.description}</Truncate>}
+          <WorkoutPictures workoutId={workout.id} kinds={workout.media_kinds} workoutTitle={workout.title} />
           <WorkoutSessionBody workout={workout} />
         </div>
       )
