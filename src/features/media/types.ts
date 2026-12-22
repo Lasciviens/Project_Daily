@@ -84,7 +84,8 @@ export interface UserMovieEntry {
 /** One watch of an episode or a movie (media_watches, migration 149). */
 export interface MediaWatch {
   id: string
-  /** NULL = a movie watched on an unknown date; an episode's unknown date is the epoch. */
+  /** A whole minute, as Trakt keeps a play (the database stores it so — migration 241; a row from before it may
+   *  still carry seconds). NULL = a movie watched on an unknown date; an episode's unknown date is the epoch. */
   watched_at: string | null
   trakt_history_id?: number | null
   source?: 'app' | 'trakt' | 'backfill'
