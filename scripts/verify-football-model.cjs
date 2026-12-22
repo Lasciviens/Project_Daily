@@ -153,17 +153,7 @@ eq(M.parseScheduleTeam(null), null, 'no answer, no club')
   eq(club(null, []).color, null, 'no colour given, none made up')
 }
 
-// ── Match popup ──
-{
-  const d = M.parseMatchDetail(fx('summary'))
-  eq([d.match.id, d.match.league?.slug, d.match.home.team.short, d.match.home.score, d.match.away.score, d.match.away.team.short],
-    ['401843461', 'nor.1', 'Sarpsborg FK', 0, 3, 'Rosenborg'], 'the summary\'s header is a match')
-  eq([d.match.venue, d.match.city], ['Sarpsborg Stadion', 'Sarpsborg'], 'venue from gameInfo')
-  eq(d.attendance, null, 'attendance 0 is unknown, not "0 people"')
-  eq(d.lineups.map(l => [l.side, l.formation]), [['home', '4-4-2'], ['away', '4-4-2']], 'both line-ups with their formation')
-  eq(d.lineups[0].starters[0], { name: 'Leander Oy', number: '87', position: 'G' }, 'a starter')
-  eq(M.parseMatchDetail({ header: null }), null, 'no header, no match')
-}
+// The match popup's summary (line-ups, statistics, goals and cards): scripts/verify-football-match.cjs.
 
 // ── "+ Follow" search ──
 {

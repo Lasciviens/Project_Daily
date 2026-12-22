@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
 import { useOpenPlan } from '../../items/usePlanThis'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
-import { CalendarCheck, CalendarPlus, ChevronDown, ExternalLink, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarCheck, CalendarPlus, ChevronDown, ExternalLink, Search } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useEntityModal } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
@@ -14,9 +14,8 @@ import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue'
 import { Button, MetaLine, SectionLabel, SkeletonText, TonePill, Truncate, cx, type Tone } from '../../../shared/ui'
 import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { isLeagueSlug, isTeamId } from '../api/espnApi'
-import {
-  osloParts, outcomeFor, squadGroups, type FbLineup, type FbMatch, type FbSearchHit, type FbSide,
-} from '../footballModel'
+import { osloParts, outcomeFor, squadGroups, type FbSearchHit, type FbSide } from '../footballModel'
+import type { FbLineup, FbLineupPlayer, FbMatchEvent } from '../footballMatchDetail'
 import { isFollowed, scoreText, SUGGESTIONS } from '../footballView'
 import {
   useFollow, useFollows, useFootballSearch, useMatchDetail, usePlanIt, usePlannedTasks, usePlans, useRoster,
@@ -25,6 +24,7 @@ import {
 import type { NewFollowInput } from '../types'
 import { TeamFixtures } from '../components/TeamFixtures'
 import { FavouriteToggle } from '../components/FavouriteToggle'
+import { MatchStats } from '../components/MatchStats'
 import { SubscribeToggle } from '../components/SubscribeToggle'
 import { TeamLogo } from '../components/TeamLogo'
 
@@ -241,7 +241,7 @@ export function FootballPlayerModal({ request, onClose }: EntityModalProps<'foot
 
 // ─── football-match ──────────────────────────────────────────────────────────
 
-/** A match: the score or kick-off, goals, the line-ups, the stadium — and Plan it. */
+/** A match: the score or kick-off, goals and red cards, the stadium, the team statistics, the line-ups — and Plan it. */
 export function FootballMatchModal({ request, onClose }: EntityModalProps<'football-match'>) {
   const q = useMatchDetail(request.league, request.eventId)
   const modal = useEntityModal()
@@ -256,6 +256,9 @@ export function FootballMatchModal({ request, onClose }: EntityModalProps<'footb
     return <EntityModalPending query={q} what="match" onClose={onClose} />
   }
   const m = d.match
+  // An answer kept on this device from before the statistics and events were read has neither list.
+  const stats = d.stats ?? []
+  const events = d.events ?? []
   const { date, time } = osloParts(m.kickoff)
   const footer = taskId ? (openPlan.data ? <PlannedChip kind="football" id={planId} /> : (
     <Button icon={<CalendarCheck />} onClick={() => modal.open({ kind: 'task', id: taskId })} tip="Planned — open it in your day">Planned</Button>
@@ -289,12 +292,14 @@ export function FootballMatchModal({ request, onClose }: EntityModalProps<'footb
             <TeamSide side={m.away} league={m.league?.slug} />
           </div>
 
-          {m.goals.length > 0 && <Goals match={m} />}
+          {events.length > 0 && <Events events={events} homeId={m.home.team.id} />}
 
           <MetaLine className="text-meta text-fg-muted" items={[
             m.venue && (m.city ? `${m.venue}, ${m.city}` : m.venue),
             d.attendance && `${d.attendance.toLocaleString('en-GB')} watching`,
           ]} />
+
+          {stats.length > 0 && <MatchStats stats={stats} home={m.home.team.name} away={m.away.team.name} />}
 
           {d.lineups.length > 0 ? (
             <div className="grid grid-cols-2 gap-3">
@@ -321,15 +326,24 @@ function TeamSide({ side, league }: { side: FbSide; league: string | undefined }
   )
 }
 
-function Goals({ match }: { match: FbMatch }) {
+/** A booking as the card itself: a small yellow or red rectangle, named for a screen reader. */
+function CardMark({ card }: { card: 'yellow' | 'red' }) {
+  return <span role="img" aria-label={card === 'red' ? 'Red card' : 'Yellow card'} className={cx('h-3 w-2 shrink-0 self-center rounded-[2px]', card === 'red' ? 'bg-danger' : 'bg-warn')} />
+}
+
+/** Goals and red cards by minute: the home side's from the left, the away side's from the right. */
+function Events({ events, homeId }: { events: readonly FbMatchEvent[]; homeId: string }) {
   return (
     <ul className="flex flex-col gap-1">
-      {match.goals.map((g, i) => {
-        const home = g.teamId === match.home.team.id
+      {events.map((e, i) => {
+        const red = e.kind === 'red card'
         return (
-          <li key={i} className={cx('flex items-baseline gap-2 text-body', home ? 'justify-start' : 'flex-row-reverse text-right')}>
-            <span className="w-9 shrink-0 tabular-nums text-fg-muted">{g.minute}</span>
-            <Truncate className="min-w-0 text-fg">{g.player || 'Goal'}{g.kind !== 'goal' ? ` (${g.kind === 'penalty' ? 'pen' : 'own goal'})` : ''}</Truncate>
+          <li key={i} className={cx('flex items-baseline gap-2 text-body', e.teamId === homeId ? 'justify-start' : 'flex-row-reverse text-right')}>
+            <span className="min-w-[3.25em] shrink-0 tabular-nums text-fg-muted">{e.minute}</span>
+            {red && <CardMark card="red" />}
+            <Truncate className="min-w-0 text-fg">
+              {e.player || (red ? 'Red card' : 'Goal')}{e.kind === 'penalty' ? ' (pen)' : e.kind === 'own goal' ? ' (own goal)' : ''}
+            </Truncate>
           </li>
         )
       })}
@@ -338,14 +352,28 @@ function Goals({ match }: { match: FbMatch }) {
 }
 
 function Lineup({ lineup }: { lineup: FbLineup }) {
-  const person = (p: FbLineup['starters'][number], i: number) => (
-    <li key={i} className="flex items-baseline gap-2 text-body">
-      <span className="w-6 shrink-0 text-right tabular-nums text-fg-muted">{p.number ?? ''}</span>
-      <Truncate className="min-w-0 text-fg">{p.name}</Truncate>
-    </li>
-  )
+  const person = (p: FbLineupPlayer, i: number) => {
+    // A starter's arrow points down (went off), a substitute's up (came on). Its minute shows where the column
+    // has the room: on the phone the name keeps it (the minute is in the arrow's name either way).
+    const minute = p.off ?? p.on
+    return (
+      <li key={i} className="flex items-baseline gap-2 text-body">
+        <span className="w-6 shrink-0 text-right tabular-nums text-fg-muted">{p.number ?? ''}</span>
+        <Truncate className="min-w-0 text-fg">{p.name}</Truncate>
+        {p.card && <CardMark card={p.card} />}
+        {minute != null && (
+          <span className="flex shrink-0 items-center self-center text-meta tabular-nums text-fg-muted">
+            {p.off != null
+              ? <ArrowDown role="img" aria-label={`Went off ${minute}`.trim()} className="h-3 w-3 text-danger" />
+              : <ArrowUp role="img" aria-label={`Came on ${minute}`.trim()} className="h-3 w-3 text-success" />}
+            <span aria-hidden className="hidden @[13rem]:inline">{minute}</span>
+          </span>
+        )}
+      </li>
+    )
+  }
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1 @container">
       <SectionLabel>{lineup.formation ?? 'Line-up'}</SectionLabel>
       <ul className="flex flex-col gap-0.5">{lineup.starters.map(person)}</ul>
       {lineup.bench.length > 0 && (
