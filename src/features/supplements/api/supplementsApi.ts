@@ -178,8 +178,8 @@ function toState(r: Record<string, unknown>): DoseState {
 
 const PAGE = 1000
 
-/** Taken doses (their eaten lines) and dose states from `from` to `to` — empty before 160. */
-export async function fetchDoseFacts(from: string, to: string): Promise<DoseFacts> {
+/** The taken doses' eaten lines from `from` to `to`, every page; null before 160 (the column is missing). */
+async function fetchTakenDoses(from: string, to: string): Promise<TakenDose[] | null> {
   const taken: TakenDose[] = []
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase.from('food_log_entries')
@@ -190,21 +190,37 @@ export async function fetchDoseFacts(from: string, to: string): Promise<DoseFact
       .order('created_at', { ascending: true }).order('id', { ascending: true })
       .range(offset, offset + PAGE - 1)
     if (error) {
-      if (notMigrated(error)) return { taken: [], states: [] }
+      if (notMigrated(error)) return null
       throw error
     }
     taken.push(...((data ?? []) as Record<string, unknown>[]).filter(r => r.dose_time != null).map(toTaken))
     if ((data?.length ?? 0) < PAGE) break
   }
+  return taken
+}
+
+/** The dose states from `from` to `to`; none before their table exists. */
+async function fetchDoseStates(from: string, to: string): Promise<DoseState[]> {
   const { data, error } = await supabase.from('supplement_dose_state')
     .select('schedule_id, dose_date, dose_time, skipped_at, snoozed_until, last_reminded_at, reminders_sent')
     .gte('dose_date', from).lte('dose_date', to)
     .range(0, PAGE - 1)
   if (error) {
-    if (isMissingTable(error)) return { taken, states: [] }
+    if (isMissingTable(error)) return []
     throw error
   }
-  return { taken, states: ((data ?? []) as Record<string, unknown>[]).map(toState) }
+  return ((data ?? []) as Record<string, unknown>[]).map(toState)
+}
+
+/** Taken doses (their eaten lines) and dose states from `from` to `to` — empty before 160. The two reads go out side
+ *  by side: neither needs the other's answer (one after the other was a round trip more on every day the Diary, Food
+ *  and the dose popup open). The answer is as before: the states count only with the taken lines they go with. */
+export async function fetchDoseFacts(from: string, to: string): Promise<DoseFacts> {
+  const states = fetchDoseStates(from, to)
+  // Its failure is this read's only once the taken lines are in (awaited below) — never an unhandled one.
+  states.catch(() => undefined)
+  const taken = await fetchTakenDoses(from, to)
+  return taken ? { taken, states: await states } : { taken: [], states: [] }
 }
 
 /** Doses of a schedule taken since its stock was counted (created at or after `since`). */

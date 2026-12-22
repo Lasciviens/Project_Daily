@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import {
@@ -49,9 +49,15 @@ export function useGameDetail(id: string | null, opts?: { refetchOnMount?: boole
   })
 }
 
-/** The game played last up to `day` (one row). */
+/** The game played last up to `day` (one row). Shared options: the Diary reads the day before ahead with them. */
+export const lastPlayedQuery = (day: string) => queryOptions({
+  queryKey: qk.games.lastPlayed(day),
+  queryFn: () => fetchLastPlayed(day),
+  staleTime: LIBRARY_STALE_MS,
+})
+
 export function useLastPlayed(day: string) {
-  return useQuery({ queryKey: qk.games.lastPlayed(day), queryFn: () => fetchLastPlayed(day), staleTime: LIBRARY_STALE_MS })
+  return useQuery(lastPlayedQuery(day))
 }
 
 export function usePlayQueue(enabled = true) {

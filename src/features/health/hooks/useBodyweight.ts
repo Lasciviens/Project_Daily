@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { fetchBodyweightSeries, fetchLatestBodyweight } from '../api/bodyweightApi'
 import { fetchHealthMetricsBatch } from '../api/healthApi'
@@ -28,11 +28,12 @@ export function useBodyweightSeries(from: string, to: string, opts: { enabled?: 
 }
 
 /** The newest merged weight on or before `onOrBefore` (default: ever), or null. */
+export const latestBodyweightQuery = (onOrBefore?: string) => queryOptions({
+  queryKey: qk.health.bodyweightLatest(onOrBefore),
+  queryFn:  () => fetchLatestBodyweight(onOrBefore),
+  staleTime: STALE.default,
+})
+
 export function useLatestBodyweight(onOrBefore?: string) {
-  return useQuery({
-    queryKey: qk.health.bodyweightLatest(onOrBefore),
-    queryFn:  () => fetchLatestBodyweight(onOrBefore),
-    staleTime: STALE.default,
-    placeholderData: keepPreviousData,
-  })
+  return useQuery({ ...latestBodyweightQuery(onOrBefore), placeholderData: keepPreviousData })
 }
