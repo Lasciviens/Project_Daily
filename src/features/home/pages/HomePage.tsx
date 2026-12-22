@@ -3,6 +3,7 @@ import { PageBoard, PageContainer, cx, useBoardStep } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { DailyBrief } from '../components/DailyBrief'
+import { WeatherAlertSlot } from '../components/WeatherAlertSlot'
 import { WeeklyReportCard } from '../components/WeeklyReportCard'
 import { HomeDayCard } from '../components/HomeDayCard'
 import { TransitCard } from '../components/TransitCard'
@@ -14,7 +15,7 @@ import { GamesHomeWidget, GamesTile } from '../components/GamesHomeWidget'
 import { BooksHomeWidget, BooksTile } from '../components/BooksHomeWidget'
 import { RecentMediaWidget, RecentMediaTile } from '../components/RecentMediaWidget'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
-import { GLANCE_GROUP_GRID, GLANCE_ROW_TEMPLATE, homeBoardFor, newsIsBand, newsRows, type HomeSection } from './homeBoard'
+import { GLANCE_GROUP_GRID, GLANCE_ROW_TEMPLATE, homeBoardFor, homeBoardWidthRem, newsIsBand, newsRows, type HomeSection } from './homeBoard'
 
 /**
  * The six glance tiles, with swipeable screens that open their detail: on a
@@ -116,6 +117,8 @@ export function HomePage() {
   return (
     <PageContainer>
       <div ref={ref}>
+        {/* A weather warning (only on a day that has one): one line above the board, as wide as the board. */}
+        <WeatherAlertSlot maxWidthRem={homeBoardWidthRem(width)} />
         <PageBoard sections={sections} layout={homeBoardFor(width)} stackClassName="max-w-[48rem] stagger-in" />
       </div>
     </PageContainer>

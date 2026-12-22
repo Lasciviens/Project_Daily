@@ -5,13 +5,30 @@
 // Fudi, Leske and FastCandy; REMA 1000, Kiwi and Coop come back with the last
 // price it recorded, often from 2024 (its FAQ, 10.11.2026), and those are left
 // out after 14 days: every price comes in through `byChain`, which keeps only
-// what `isCurrent` takes. Pure — scripts/verify-shop-owned.cjs runs it.
+// what `isCurrent` takes. Pure — scripts/verify-shop-owned.cjs runs it, and
+// scripts/verify-shop-quick.cjs the last 90 days (`priceStory`).
 import { addDaysToIso, wallClockIn } from '../calendar/calendarEventRules'
 import { osloDay } from './oslo'
 export { osloDay }
 
 export interface GroceryStorePrice { code: string; name: string; price: number; checked: string | null }
-export interface GroceryPrice { ean: string; name: string; stores: GroceryStorePrice[] }
+/**
+ * A product's last 90 days at Kassalapp, summed up by `food-search` (its `<grocery-history>` block): over the days
+ * that have a price, each day's cheapest chain. Days are yyyy-mm-dd on Oslo's calendar.
+ */
+export interface GroceryHistory {
+  /** The first day with a price in the window. */
+  from: string
+  /** How many days of the window have a price. */
+  days: number
+  /** The lowest price, the latest day it held and the chain (Kassalapp's code) that had it. */
+  low: { price: number; day: string; store: string }
+  /** The highest price. */
+  high: number
+  /** The usual price: the median. */
+  usual: number
+}
+export interface GroceryPrice { ean: string; name: string; stores: GroceryStorePrice[]; history?: GroceryHistory | null }
 export interface GroceryHit { ean: string; name: string; brand: string | null; image: string | null; price: number | null; store: string | null }
 
 /** kassal.app counts a price as out of date after 14 days without a check (its FAQ, 10.11.2026). */
@@ -151,6 +168,104 @@ export function chainPrices(p: GroceryPrice | undefined, today: string): { chain
   return [...byChain(p, today).values()]
     .map(s => ({ chain: chainName(s), price: s.price, checked: s.checked }))
     .sort((a, b) => a.price - b.price || a.chain.localeCompare(b.chain))
+}
+
+// ── The last 90 days (22.12.2026) ────────────────────────────────────────────
+// Kassalapp's free plan gives 90 days of price history in the bulk call the quick list already makes
+// (docs/integrations/kassalapp.md). A row says the least the data supports: whether the cheapest chain's price now is
+// the lowest of those days, or clearly under or over the usual one.
+
+/** The window asked for (`food-search`'s HISTORY_DAYS; `verify-shop-quick` compares the two). */
+export const HISTORY_DAYS = 90
+/** Fewer days with a price than this say nothing about "usual": Kassalapp may have known the product for a week. */
+export const HISTORY_MIN_DAYS = 14
+/** How far from the usual price counts as below or above it: 5 %. */
+export const TREND_SHARE = 0.05
+/** Two prices closer than half an øre are the same price. */
+const SAME = 0.005
+
+/** A real calendar day written yyyy-mm-dd (never 2026-02-31, which a date parser reads as 03.03). */
+function isDayText(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const t = Date.parse(`${v}T00:00:00Z`)
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v
+}
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < PRICE_MAX
+
+/**
+ * A history as `food-search` answers it, checked where it enters the app: real days in order, amounts above 0 and
+ * below `PRICE_MAX` with low ≤ usual ≤ high, a count of days that fits the window, a chain code — or null.
+ */
+export function groceryHistoryOf(raw: unknown): GroceryHistory | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const low = r.low && typeof r.low === 'object' ? r.low as Record<string, unknown> : null
+  if (!low || !isDayText(r.from) || !isDayText(low.day) || low.day < r.from) return null
+  if (!isAmount(low.price) || !isAmount(r.high) || !isAmount(r.usual) || low.price > r.usual + SAME || r.usual > r.high + SAME) return null
+  if (typeof r.days !== 'number' || !Number.isInteger(r.days) || r.days < 1 || r.days > HISTORY_DAYS + 1) return null
+  if (typeof low.store !== 'string' || !/^[A-Z0-9_]{1,40}$/.test(low.store)) return null
+  return { from: r.from, days: r.days, low: { price: low.price, day: low.day, store: low.store }, high: r.high, usual: r.usual }
+}
+
+const dayNumber = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000)
+
+/**
+ * lowest: the price now is at or under the window's lowest, and the price moved in it · below / above: 5 % or more
+ * under / over the usual price · steady: the same price all through · usual: none of these.
+ */
+export type PriceTrend = 'lowest' | 'below' | 'above' | 'steady' | 'usual'
+
+export interface PriceStory {
+  trend: PriceTrend
+  /** How many days the history looks back: from its first day to today, 90 at most. */
+  days: number
+  /** The cheapest chain's price now, and that chain. */
+  now: number
+  chain: string
+  /** The window's lowest price, the latest day it held, and the chain when one of the product's chains has that code. */
+  low: { price: number; day: string; chain: string | null }
+  high: number
+  usual: number
+}
+
+/**
+ * What the last 90 days say about a product's price now (the cheapest chain's current price, as the row shows it),
+ * or null when nothing honest can be said: no current price, no history, a history that is not this window's (an
+ * answer kept too long, a day after today), or one with fewer than `HISTORY_MIN_DAYS` days that have a price.
+ */
+export function priceStory(p: GroceryPrice | undefined, today: string): PriceStory | null {
+  const best = cheapestStore(p, today)
+  const h = p?.history
+  if (!p || !best || !h || !isDayText(today)) return null
+  if (h.from > today || h.low.day > today || h.from < addDaysToIso(today, -HISTORY_DAYS) || h.days < HISTORY_MIN_DAYS) return null
+  const now = best.price
+  const moved = h.high - h.low.price >= SAME || Math.abs(now - h.low.price) >= SAME
+  const trend: PriceTrend = !moved ? 'steady'
+    : now <= h.low.price + SAME ? 'lowest'
+    : now <= h.usual * (1 - TREND_SHARE) ? 'below'
+    : now >= h.usual * (1 + TREND_SHARE) ? 'above'
+    : 'usual'
+  const lowStore = p.stores.find(s => s.code === h.low.store)
+  return {
+    trend,
+    days: Math.min(HISTORY_DAYS, dayNumber(today) - dayNumber(h.from) + 1),
+    now,
+    chain: chainName(best),
+    low: { price: h.low.price, day: h.low.day, chain: lowStore ? chainName(lowStore) : null },
+    high: h.high,
+    usual: h.usual,
+  }
+}
+
+/**
+ * A row's one small mark: its words (two at most), what they mean in full (the tooltip and the accessible name) and
+ * a tone — or null when the price is the usual one or never moved.
+ */
+export function storyMark(s: PriceStory): { label: string; tip: string; tone: 'success' | 'warn' } | null {
+  if (s.trend === 'lowest') return { label: `${s.days}-day low`, tip: `The lowest price in ${s.days} days`, tone: 'success' }
+  if (s.trend === 'below') return { label: 'Below usual', tip: `Cheaper than usual over ${s.days} days`, tone: 'success' }
+  if (s.trend === 'above') return { label: 'Above usual', tip: `Dearer than usual over ${s.days} days`, tone: 'warn' }
+  return null
 }
 
 /** Digits only, leading zeros off: a 12-digit UPC-A scan meets its 13-digit EAN. */
