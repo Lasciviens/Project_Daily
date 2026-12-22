@@ -52,6 +52,7 @@ mock answers as the database does for the allowed owner.
    node scripts/audit-cls.mjs --harness scripts/harness --slow 800 --tabs     # layout shifts: CLS per page and tab switch
    node scripts/audit-cls.mjs --harness scripts/harness --slow 800 --tabs --data seed,light,empty --revisit
    node scripts/audit-home-weather.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots   # Home's rain line, weather warning and air quality: MET's four addresses answered by the script (`outside`)
+   node scripts/audit-food-scores.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots    # Food's Nutri-Score / NOVA / Green-Score marks on a scanned or searched product: Open Food Facts answered by the script (`outside`)
    ```
 
    `audit-cls.mjs` loads each page at 402, 874 (the phone sideways), 1469 and 2450, records every
