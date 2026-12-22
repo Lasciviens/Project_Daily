@@ -98,19 +98,6 @@ export interface FbTeamInfo {
   espnUrl:       string | null
 }
 
-export interface FbLineup {
-  side:      'home' | 'away'
-  formation: string | null
-  starters:  Array<{ name: string; number: string | null; position: string | null }>
-  bench:     Array<{ name: string; number: string | null; position: string | null }>
-}
-
-export interface FbMatchDetail {
-  match:      FbMatch
-  attendance: number | null
-  lineups:    FbLineup[]
-}
-
 export interface FbSearchHit {
   kind:     'team' | 'league'
   /** A team's ESPN id, or a league's slug. */
@@ -124,14 +111,19 @@ export interface FbSearchHit {
 
 // ── Reading ESPN's answers ──────────────────────────────────────────────────
 
-type Obj = Record<string, unknown>
-const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null)
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null)
-const num = (v: unknown): number | null => {
+// The readers every parser uses (footballMatchDetail.ts too): each answers "nothing" for a value of another kind.
+export type Obj = Record<string, unknown>
+export const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null)
+export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+export const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null)
+export const num = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
 }
+/** A text no longer than `max` characters: ESPN's texts are input, each drawn in a box of its own. */
+export const cut = (v: string | null, max: number): string | null => (v != null && v.length > max ? v.slice(0, max) : v)
+/** A stadium's or a city's name is at most this long. */
+export const MAX_PLACE = 80
 const https = (v: unknown): string | null => {
   const s = str(v)
   return s && /^https:\/\//i.test(s) ? s : null
@@ -214,8 +206,8 @@ export function matchOf(rawEvent: unknown, leagueHint: { slug: string; name: str
     clock: state === 'pre' ? '' : state === 'in' ? (str(obj(status?.type)?.shortDetail) === 'HT' ? 'HT' : str(status?.displayClock) ?? '') : str(obj(status?.type)?.shortDetail) ?? '',
     home,
     away,
-    venue: str(venue?.fullName),
-    city: str(obj(venue?.address)?.city),
+    venue: cut(str(venue?.fullName), MAX_PLACE),
+    city: cut(str(obj(venue?.address)?.city), MAX_PLACE),
     round: str(obj(e.seasonType)?.name),
     goals: goalsOf(c.details),
   }
@@ -357,37 +349,6 @@ function scheduleLeague(d: Obj): string | null {
     if (!/friendly/.test(slug)) count.set(slug, (count.get(slug) ?? 0) + 1)
   }
   return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-}
-
-export function parseMatchDetail(raw: unknown, leagueHint: { slug: string; name: string } | null = null): FbMatchDetail | null {
-  const d = obj(raw)
-  const header = obj(d?.header)
-  const match = matchOf(header ? { ...header, competitions: arr(header.competitions), league: header.league } : null, leagueHint)
-  if (!d || !match) return null
-  const info = obj(d.gameInfo)
-  const venue = obj(info?.venue)
-  if (!match.venue && venue) {
-    match.venue = str(venue.fullName)
-    match.city = str(obj(venue.address)?.city)
-  }
-  const lineups: FbLineup[] = []
-  for (const r of arr(d.rosters).map(obj)) {
-    const side = r?.homeAway === 'home' || r?.homeAway === 'away' ? r.homeAway : null
-    if (!r || !side) continue
-    const people = arr(r.roster).map(obj).filter((p): p is Obj => !!p && !!str(obj(p.athlete)?.displayName))
-    const person = (p: Obj) => ({
-      name: str(obj(p.athlete)?.displayName)!,
-      number: str(p.jersey),
-      position: str(obj(p.position)?.abbreviation),
-    })
-    lineups.push({
-      side,
-      formation: str(r.formation),
-      starters: people.filter(p => p.starter === true).map(person),
-      bench: people.filter(p => p.starter !== true).map(person),
-    })
-  }
-  return { match, attendance: num(info?.attendance) || null, lineups }
 }
 
 /** Search hits that are football teams or tournaments. */

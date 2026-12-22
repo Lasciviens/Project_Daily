@@ -241,6 +241,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 | `title_trailer` | 218: a trailer key the title never had. "New trailer: Dune: Part Three" | In app | its panel in the center |
 | `cinema_date` | 218: a film's Norwegian cinema date, announced or moved; its reminder follows it. "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now | its panel in the center |
 | `streaming_arrival` | 218: a streaming service in Norway the title was not on. "Dune: Part Two is now on Netflix" | In app | its panel in the center |
+| `digital_release` | 242: the daily check (`media_watch_apply`) — a bookmarked film, or a library film neither Completed nor Dropped, gets its Norwegian digital date (TMDB's release type 4) or the date moves, "The Quiet Harbour: digital in Norway 14.02.2027 · Digital release in Norway · 14.02.2027"; and once when the day has come, "The Quiet Harbour: out digitally in Norway · Out digitally in Norway · 14.02.2027". The day is its `due_on`; its moment (`ahead` / `out`, the event's own, as the extra) fixes its words, which never follow the reader's day. One unread notice per film: a new one archives the earlier ones, a moved date archives the ones it makes false. Never twice for one date, never a date more than 30 days old, nothing from the first comparison of a film followed before 242 (`docs/features/media-alerts.md`, "Digital release") | Now (the owner's answer, 22.12.2026: "Push to phone (Recommended)", an option the lead offered) | its panel in the center |
 | `icloud_series_new` | 221: a trigger on the import's `icloud_import_series` — a new repeating event in a picked iPhone calendar, waiting (`asked`, or `unsupported`: only Decline). One per series, "New repeating event: Gym · Every week on Mon" (the rule in words, built in SQL from the stored app rule, never the raw RRULE); on a calendar's first import one for the calendar instead, "8 repeating events on Home wait for your answer" (the count read live); at most 10 series notices per Oslo day, then one such calendar notice per calendar and day. An answer archives it as acted on; once none of a calendar's repeats waits, the calendar's is archived too | Now | the series sheet (`/settings?tab=calendar&series=<uuid>`); a calendar's: Settings → Calendar |
 | `icloud_held` | 221: `notify_icloud_held(user, calendar, count)` from the import — more than 20 deletes at once held back: removals on the iPhone ("Held back: 34 events deleted from Home on the iPhone", linked to the calendar) or the app's deletes to Apple Calendar ("Held back: 21 deletes to Apple Calendar", per account, more than 20 in an hour). One unread per way; the answer on the iPhone calendars card — Send or Keep for the app's deletes, Delete (with Undo) or Keep for the iPhone's removals — or the hold ending archives it (`notify_icloud_held_settle`) | Now | Settings → Calendar (the iPhone calendars card) |
 | `icloud_import_changed` | 221: `notify_icloud_import_changed(user, change, calendar, series)` from the import — it let something go, by a fixed reason code (`calendar_gone` \| `rule_unsupported` \| `app_deletes`, kept in the dedupe key with the Oslo day; the words are the registry's): "Home is gone from your iPhone · Its items stay in the app, hidden" (linked to the calendar), "Repeat changed on the iPhone: Gym · The app can’t follow it · kept as it was" (linked to the accepted series), or "The app deleted iPhone events today · Said once a day · Activity lists each one" (linked to nothing; asked after every delete the app sends, so steady deletes are never silent — guardian review, 07.12.2026). One per thing and day | In app | Settings → Calendar (the iPhone calendars card) |
@@ -254,8 +255,8 @@ known, and a link to each." · "In Norwegian cinemas or not, the cinema date, an
 changed: new season, premiere date, trailer (playable), next episode." · "Poster, year, rating, short summary, and a
 button to open the title or plan to watch."
 
-- **Which notices:** the eight film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
-  218's five, the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
+- **Which notices:** the nine film and TV kinds (`NOTICE_MEDIA_KINDS` in the registry, the Films & TV type group):
+  218's five, 242's digital release (22.12.2026), the follows' two and the release reminder. Before, a row opened the title's popup straight away, and a
   follow's or a reminder's push went to Media.
 - **Tapping its row** (every mode of the one `NotificationList`: the bell's drop-down and the page) opens a panel under
   it (`NoticeMediaPanel`; a chevron on the row says so), and tapping again closes it. **Its push** lands on
@@ -296,6 +297,11 @@ button to open the title or plan to watch."
     builder's decision**, a guess (TMDB says when a film opens, not when it stops showing), so the screen never claims
     "showing now" or "not showing". TMDB's answer without its release dates (an older copy kept on the device) shows no
     cinema part until it is read again.
+  - **Digital release in Norway** (films; 22.12.2026, `titleFacts.digitalRelease`): the earliest Norwegian release of
+    TMDB's type 4 (Digital), the day the `digital_release` notice names — "Comes out 14.02.2027" before it, "Out since
+    14.02.2027" from that day on. Shown only when TMDB lists a Norwegian digital date (most films have none: no "no
+    date" line), between the cinema and where to watch, in the panel and in the title popup alike. It states the date
+    only; how the film can be watched is where to watch, right under it.
   - **Where to watch:** Norway's services, grouped Subscription (TMDB's `flatrate`), Free (`free` and `ads` — **a
     builder's decision**: TMDB lists them beside the three ways named in the option), Rent and Buy, each by TMDB's
     display order, each service once, at most 12 a group, each a plain label (its logo and name). When TMDB lists nothing
@@ -332,7 +338,7 @@ saw the push, so it adds no daily badge, and every past one stays readable there
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 221);
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 242);
 `verify-db-notification-center`, `verify-db-media-alerts` and `verify-db-icloud-import-notices` compare them and the kind lists.
 
 **The iPhone calendar kinds (221)** read their names from the import's server-only tables (220: the browser has no right
@@ -582,11 +588,34 @@ have/should have the log so its fine").
   practice that is a manual run). With no device at all the record stays (the bell has it). A push the service refuses is logged with its **status code only** (`push-send: the push
   service refused a push (503)`), never the endpoint or the keys; a gone one (404/410) is removed, and that is logged
   the same way.
+- **The message's format: Declarative Web Push** (22.12.2026; the owner picked it from the integrations check's list —
+  the words are the lead's: "More reliable pushes — the new iOS 'Declarative Web Push' format: a notification shows
+  even when the app's background code can't start."). Every push leaves `push-send` through one send, which builds
+  one message for every device (`pushPayload`): the standard's `web_push: 8030` and `notification` (title, body,
+  `navigate` = the app's fixed address plus the push's route, tag, a dose reminder's renotify, and `data` with the
+  route and the count), `mutable: true`, and the fields it always carried at the top for a service worker from before
+  the format. From iOS 18.4 the iPhone shows the push's own notification when the worker can't run; the worker, when
+  it runs, shows none of its own there and only sets the badge. Android and an iPhone before iOS 18.4 hand the
+  message to the worker, which shows it as before. Nothing a notification says, when it comes or which page it leads
+  to changed. **One thing did change and is not proven harmless: on iOS 18.4 and later the tap is opened by iOS
+  itself** from `navigate`, no longer by the worker (next point). The format, its sources, the versions and what could
+  not be tested: `docs/iphone-web-integration.md` → Declarative Web Push.
 - **Tapping a push** (`public/push-sw.js`): the worker asks only for the windows it controls — this app's — never
   another project's on the shared `lasciviens.github.io` origin (guardian, 09.12.2026: focusing that one would spend
   the tap's permission and its `navigate()` would fail). It focuses the app's window first — while the tap still allows
   it — then navigates it to the push's address; if navigating fails, the window stays in front as it was (never a
-  second window). With no app window, a new one opens at the address.
+  second window). With no app window, a new one opens at the address. The address is always this app's page plus a
+  route of the app's own shape (`#/…`, the worker's `ROUTE`); anything else in a push opens Home.
+- **Open until the owner has tried it — a tap on iOS 18.4 and later** (22.12.2026): there the iPhone shows a
+  declarative push's notification and opens its `navigate` address itself; the worker's tap code above is not asked.
+  The address is the same page, and differs from the open app's only after the `#`, so iOS may simply move the open
+  app there — or it may load the address fresh, which starts the app again on the right page and drops whatever was
+  on screen and not saved. The sources don't say which (the standard lets the browser choose; the iPhone's app shell
+  is not open source). If it starts the app again, the format can't be kept with the old tap — `navigate` is required,
+  and `mutable` (already sent) doesn't change who opens the tap — so the choice is the owner's: go back to the old
+  shape (one line in `pushPayload`; every tap is the worker's again, and a push shows only when the worker can
+  start), or keep the more reliable push and accept the fresh start. The phone check is a row in
+  `docs/deploy-checklist.md`; the detail is in `docs/iphone-web-integration.md` → Open point.
 - iOS: a push reaches only the app installed on the home screen with notifications on; every push shows a visible
   notification; it can arrive minutes late; nothing runs while the app is closed, so the server does all the work
   (`docs/iphone-web-integration.md`). The app's icon carries the unread count (**Badge on the app icon**, below).
@@ -612,6 +641,13 @@ iPhone has its own Badges switch for the app (Settings → Notifications).
   service worker (`public/push-sw.js`) shows the notification first and then sets the badge; it takes only a whole
   number from 0 to 9999 — anything else, or a push without the field, leaves the badge as it is. A count that can't be
   read — or isn't read within 3 seconds — is left out, never guessed, and never stops a push.
+- **The declarative format never sets it** — a push could name the icon's number itself (`app_badge`), and iOS would
+  show it with none of the worker's code running, also on a signed-out phone. So no push carries that member (a
+  builder's decision, 22.12.2026, for the owner's rule "Security > Feature!", 30.10.2026): the count goes as `unread`
+  and `notification.data.unread`, which only the worker reads, and the worker sets it under the mark as before. On
+  iOS 18.4 on the worker gets the notification the iPhone is about to show: it sets the number without waiting for an
+  answer (Safari gives none there) and the iPhone shows the notification. When the worker can't run, the push still
+  shows and the number waits for the next push or the app.
 - **The mark** — the worker sets the badge only while the signed-in app has left its mark on the device: an empty
   cache named `lasci-app-badge` in Cache Storage, the one store the page and the worker both read
   (`shared/push/appBadge.ts`). The app makes it while notifications are on there, again at every start; turning them
@@ -673,6 +709,22 @@ it clears, has run nowhere real.
   TMDB's fixed host (`posterUrl`), never a URL from a row.
 - **push-send** lost its browser path (a signed-in browser could make the phone show any text with any link) and its
   free-text cron path; every caller is a timer or `claude` with `{ trigger }` only.
+- **The push's format (22.12.2026):**
+  - *The address a tap opens* (`navigate`): built in `push-send` from a fixed constant (the app's public address) plus
+    the push's own route, which is the registry's (a fixed route per kind) and must match the route pattern — never a
+    value from a row, a subscription or a request. The pattern takes only `#/…` in letters, digits, `/ ? & = . _ ~ + -`
+    and whole percent-escapes, with no `//`, no `..` and no colon (guardian, 22.12.2026). A push whose route has
+    another shape gets no `navigate` at all: it goes in the old shape, to Home — the failed value is never sent on.
+    The message is built from the push's named fields only, so nothing a payload carried besides them (`notification`,
+    `web_push`, `mutable`, `app_badge`) reaches the push service. The worker builds its own tap address from its scope plus a route of that pattern, and
+    reads a `navigate` only when it is exactly its own page (origin and path compared whole): a forged push can open
+    a page of this app, never another site or another project on the shared `github.io` origin.
+  - *The icon's number*: only the worker sets it, under the sign-in mark; the message never carries `app_badge`, in
+    any place a Safari release reads it (inside `notification` up to 18.6, at the top from 26.0), so a signed-out
+    device never shows a count. A number a forged message put there would be iOS's to show — sending a push needs the
+    server's VAPID key and the device's subscription keys, which the browser cannot read (223).
+  - *What the message says*: the same title, body, route, tag and count as before, plus the app's public address.
+    Nothing of a device (its endpoint, its keys) is in it.
 - **The iPhone calendar notices (221):** the browser can't write the import's tables, call `notify_icloud_held` or its
   settle, or reach the triggers, so it can't make, re-point or archive these notices; Accept and Decline go through the
   `icloud-calendar` function (a strict uuid and an allow-listed word). A row's address carries only the series' uuid,
@@ -739,6 +791,22 @@ it clears, has run nowhere real.
   live list, the tidy and the dose functions are not granted to it.
 
 ## Checks
+
+`verify-push-format` (22.12.2026) runs the **real** `push-send` on a stand-in database for every kind of push — a Now
+push of one notice and of several, Monday's digest, the morning push with its Now push, a dose reminder of one dose
+and of several, a push whose count can't be read — and reads each message with the standard's parser (W3C Push API)
+and with WebKit's as each Safari release has it (branches 621 to 624), both re-written from the sources: the marker,
+`mutable` in both places, the same title, body, tag and page as before, the count in both places, **no `app_badge`
+anywhere**, no member and no text that was not in the push before, nothing of a device, the size bound (a 60-dose
+reminder goes in the old shape, still sent), a route of another shape (the old shape, to Home: another site, a second
+leading slash, `..`, a colon, a broken percent-escape) or no title (the old shape), a payload that itself carried
+`notification`, `web_push`, `mutable` or `app_badge` (none of them sent, in the full message and in each fallback), and that every
+route the registry builds fits the pattern the worker shares. It runs the **real** `public/push-sw.js`: the same
+notification from the declarative part, the old fields and both; the notification Safari hands over (nothing shown by
+the worker, same-tag ones closed, the badge set under the mark without waiting for an answer that never comes; signed
+out: nothing); and the tap (its own route, a `navigate` only of exactly its own page, anything else Home).
+`verify-app-badge` runs the badge rule on the declarative shapes too. **Not checked anywhere:** a real push on a real
+iPhone.
 
 `verify-app-badge` (22.12.2026) runs, in node on stand-ins: the page's badge (a count, 0, the 9999 bound, values that
 are no count, a browser without the API, a device that refuses); the real `useAppIconBadge` body (set on a count, again

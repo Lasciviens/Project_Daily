@@ -229,8 +229,11 @@ check('push-send: the push names the day\'s earlier reminded doses still open (s
   [/supplementReminder\(doses, await earlierOpenDoses\(userId, doses\[0\]\.dose_date, stamp\)\)/.test(pushSend), /rpc\('supplement_doses', \{ p_user: userId, p_from: day, p_to: day, p_now: stamp \}\)/.test(pushSend),
     /d\.status !== 'taken' && d\.status !== 'skipped'/.test(pushSend), /Date\.parse\(d\.last_reminded_at\) < now/.test(pushSend), /Date\.parse\(d\.snoozed_until\) > now/.test(pushSend)],
   [true, true, true, true, true])
+// Read from either shape of the push (the declarative `notification`, or the fields at the top — verify-push-format
+// runs both through the worker).
 check('push-sw passes the payload\'s tag and renotify on (a newer reminder replaces the last and still alerts)',
-  [/const tag = d\.tag \|\| 'lascis'/.test(read('public/push-sw.js')) && /\n\s+tag,\n/.test(read('public/push-sw.js')), /renotify: d\.renotify === true/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
+  [/const tag = typeof p\.tag === 'string' && p\.tag \? p\.tag : 'lascis'/.test(read('public/push-sw.js')) && /\n\s+tag,\n/.test(read('public/push-sw.js')),
+    /renotify: d\.renotify === true/.test(read('public/push-sw.js')) && /renotify: n\.renotify === true/.test(read('public/push-sw.js')) && /\n\s+renotify: p\.renotify,\n/.test(read('public/push-sw.js')), r2.renotify], [true, true, true])
 
 console.log('phone-gateway and the popups')
 const gw = read('supabase/functions/phone-gateway/index.ts')

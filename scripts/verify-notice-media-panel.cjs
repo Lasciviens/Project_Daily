@@ -128,6 +128,37 @@ check('…in words that state only TMDB\'s dates (never "showing now" from the 9
   [T.cinemaWords({ state: 'upcoming', date: '2026-12-18' }), T.cinemaWords({ state: 'now', date: '2026-12-18' }), T.cinemaWords({ state: 'past', date: '1999-11-12' }),
     T.cinemaWords({ state: 'none', date: null }), T.cinemaWords({ state: 'unknown', date: null })],
   ['Opens in cinemas 18.12.2026', 'In cinemas since 18.12.2026', 'Opened in cinemas 12.11.1999', 'No Norwegian cinema date', ''])
+// 22.12.2026 — the digital release (242's notice names this day). TMDB's own example (…/reference/movie-release-dates,
+// Fight Club 550, read 22.12.2026): Norway's entry has no type 4 at all; France's has four, noted "VOD", "Prime Video",
+// "Netflix", "Disney+" — several of one type in one country, not in date order. FR_RELEASE is that entry shortened, with
+// the last digital one's `note` left out (10 of the example's 68 entries carry none).
+const FR_RELEASE = { iso_3166_1: 'FR', release_dates: [
+  { certification: '16', descriptors: [], iso_639_1: '', note: '', release_date: '1999-11-10T00:00:00.000Z', type: 3 },
+  { certification: '', descriptors: [], iso_639_1: '', note: 'Re-release', release_date: '2019-05-15T00:00:00.000Z', type: 3 },
+  { certification: '18', descriptors: [], iso_639_1: '', note: 'Prime Video', release_date: '2019-07-18T00:00:00.000Z', type: 4 },
+  { certification: '16', descriptors: [], iso_639_1: '', note: 'VOD', release_date: '2011-09-08T00:00:00.000Z', type: 4 },
+  { certification: '16', descriptors: [], iso_639_1: '', note: 'Netflix', release_date: '2021-10-01T00:00:00.000Z', type: 4 },
+  { certification: '', descriptors: [], iso_639_1: '', release_date: '2021-12-31T00:00:00.000Z', type: 4 },
+  { certification: '16', descriptors: [], iso_639_1: '', note: 'DVD', release_date: '2000-11-15T00:00:00.000Z', type: 5 },
+] }
+const dg = (raw, today, region) => T.digitalRelease(raw, today, region)
+check('the digital release: the earliest Norwegian type 4 (Digital) day — TMDB\'s example has none for Norway; several of the type in one country give the earliest',
+  [dg(fightClub, '2026-12-22'), dg({ release_dates: { results: [NO_RELEASE, FR_RELEASE] } }, '2026-12-22'), dg({ release_dates: { results: [FR_RELEASE] } }, '2026-12-22', 'FR')],
+  [{ state: 'none', date: null }, { state: 'none', date: null }, { state: 'out', date: '2011-09-08' }])
+check('…ahead until its day, out from that day on; a cinema, premiere, physical or TV date, another country\'s or a broken day never counts; no release_dates part is unknown',
+  [dg(rd(['2027-02-14', 4]), '2027-02-13'), dg(rd(['2027-02-14', 4]), '2027-02-14'), dg(rd(['2027-02-14', 4], ['2027-01-20', 4]), '2027-01-19'),
+    dg(rd(['2026-12-18', 3], ['2026-11-01', 1], ['2027-03-01', 5], ['2027-04-01', 6]), '2026-12-22'), dg(rd(['2027-02-30', 4]), '2026-12-22'),
+    dg({ release_dates: { results: [{ iso_3166_1: 'NO', release_dates: [{ release_date: '2027-02-14T00:00:00.000Z', type: '4' }] }] } }, '2026-12-22'),
+    dg({ release_dates: { results: 'x' } }, '2026-12-22'), dg({ id: 1 }, '2026-12-22'), dg(null, '2026-12-22')],
+  [{ state: 'upcoming', date: '2027-02-14' }, { state: 'out', date: '2027-02-14' }, { state: 'upcoming', date: '2027-01-20' },
+    { state: 'none', date: null }, { state: 'none', date: null }, { state: 'none', date: null },
+    { state: 'none', date: null }, { state: 'unknown', date: null }, { state: 'unknown', date: null }])
+check('…in words under its own heading, DD.MM.YYYY; nothing when there is no date',
+  [T.digitalWords({ state: 'upcoming', date: '2027-02-14' }), T.digitalWords({ state: 'out', date: '2026-12-22' }), T.digitalWords({ state: 'none', date: null }), T.digitalWords({ state: 'unknown', date: null })],
+  ['Comes out 14.02.2027', 'Out since 22.12.2026', '', ''])
+check('…and the cinema status reads the same days as before (one reader of the release dates for both)',
+  [cs(rd(['2026-12-18', 3], ['2027-02-01', 4]), '2027-02-01'), dg(rd(['2026-12-18', 3], ['2027-02-01', 4]), '2027-02-01')],
+  [{ state: 'past', date: '2026-12-18' }, { state: 'out', date: '2027-02-01' }])
 check('a TMDB day: only its day part, a real day', [T.tmdbDay('2012-08-28T00:00:00.000Z'), T.tmdbDay('2012-08-28'), T.tmdbDay('2012-02-30'), T.tmdbDay('2012-08-28x'), T.tmdbDay(20120828)],
   ['2012-08-28', '2012-08-28', null, null, null])
 
@@ -147,7 +178,7 @@ check('a show\'s next episode to air (TMDB\'s next_episode_to_air), in the popup
   [{ season: 3, episode: 1, airDate: '2027-03-14' }, 'S3E1 · 14.03.2027', 'S2E5', null, null, null])
 
 console.log('2. which notices open a panel (noticeMedia)')
-const mediaKinds = ['follow_new_title', 'follow_trailer', 'release_reminder', 'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+const mediaKinds = ['follow_new_title', 'follow_trailer', 'release_reminder', 'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival', 'digital_release']
 check('the film and TV kinds: every kind of the Films & TV group, the one list noticeRoute reads',
   [[...M.NOTICE_MEDIA_KINDS].sort(), K.NOTICE_KINDS.filter(k => k.group === 'media').map(k => k.kind).sort(), M.NOTICE_MEDIA_KINDS === K.NOTICE_MEDIA_KINDS,
     M.isMediaNotice('cinema_date'), M.isMediaNotice('supplement_due'), M.isMediaNotice(null)],
@@ -214,6 +245,13 @@ check('same job, one component: the cinema and where to watch are TitleWatchFact
   [/<TitleWatchFacts raw=\{raw\} type=\{type\} id=\{id\} today=\{today\}/.test(panel), /<TitleWatchFacts raw=\{detail\} type=\{isMovie \? 'movie' : 'tv'\} id=\{detail\.id\} today=\{todayStr\(\)\} \/>/.test(info),
     /flatrate|watch\/providers|ProviderLogo|providerCountry/.test(info + panel), /whereToWatch\(raw\)/.test(facts), /cinemaStatus\(raw, today, watch\.region === 'NO'\)/.test(facts)],
   [true, true, false, true, true])
+check('the digital release is one of the title\'s facts in that one component (so the panel and the popup both show it): a film only, its own heading, only when TMDB lists a Norwegian date, between the cinema and where to watch',
+  [/const digital = type === 'movie' \? digitalRelease\(raw, today\) : null/.test(facts), /const digitalShown = digital\?\.date \? digital : null/.test(facts),
+    /<SectionLabel>Digital release in Norway<\/SectionLabel>/.test(facts), /\{digitalWords\(digitalShown\)\}/.test(facts),
+    facts.indexOf('<SectionLabel>Cinema in Norway</SectionLabel>') < facts.indexOf('<SectionLabel>Digital release in Norway</SectionLabel>')
+      && facts.indexOf('<SectionLabel>Digital release in Norway</SectionLabel>') < facts.indexOf('{watch.answered && <WhereToWatchPart'),
+    /if \(!shown && !digitalShown && !watch\.answered\) return null/.test(facts)],
+  [true, true, true, true, true, true])
 check('…another country\'s services only after "Not streaming in Norway yet", under their own title; each service a plain label (TMDB gives no per-service link and no prices); one link, Offers (never a second "TMDB" beside the popup\'s), to TMDB\'s watch page built from the id',
   [/\{!norway && <p className="text-meta text-fg-2">Not streaming in Norway yet<\/p>\}/.test(facts), /\{!norway && watch\.region && <SectionLabel className="mt-1">Where to watch \(\{watch\.region\}\)<\/SectionLabel>\}/.test(facts),
     facts.indexOf('Not streaming in Norway yet') < facts.indexOf('Where to watch ({watch.region})'), (facts.match(/<a /g) || []).length, (facts.match(/href=\{/g) || []).length,

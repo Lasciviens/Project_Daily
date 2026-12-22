@@ -26,6 +26,8 @@
 // Every push also carries `unread`, the bell's unread count for the account as the push goes (the app icon's badge:
 // public/push-sw.js shows it); a count that can't be had — also one not read within 3 seconds — is left out, never
 // guessed, and never stops the push.
+// Every push goes in the Declarative Web Push format (pushPayload, below; docs/iphone-web-integration.md → Declarative
+// Web Push): the browser itself can show it when the service worker can't run. It never carries `app_badge`.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import webpush from 'npm:web-push@3.6.7'
 
@@ -429,7 +431,7 @@ export type NoticeKind =
   | 'claude_key_expiring' | 'claude_key_rejected'
   | 'release_reminder' | 'supplement_due' | 'weekly_report_ready' | 'weekly_report_failed' | 'ai_rolled_back'
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
-  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival'
+  | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival' | 'digital_release'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
   | 'day_story_ready'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
@@ -444,6 +446,7 @@ const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
   release_reminder: true, supplement_due: true, weekly_report_ready: true, weekly_report_failed: true, ai_rolled_back: true,
   wish_period_start: true, morning_summary: true, weekly_digest: true,
   season_announced: true, season_premiere: true, title_trailer: true, cinema_date: true, streaming_arrival: true,
+  digital_release: true,
   icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
   day_story_ready: true,
 }
@@ -453,8 +456,8 @@ export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
-  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release, a dose's day, a report's week, a wish's start,
-   *  the day a day story tells. */
+  /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release (in cinemas, or digitally), a dose's day, a
+   *  report's week, a wish's start, the day a day story tells. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -469,7 +472,8 @@ export interface NoticeFacts {
   id?: string | null
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
-   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes). */
+   *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes), a digital release's moment
+   *  (ahead: written before its day; out: written once it had come). */
   extra?: string | null
   /** A film's or show's TMDB id (the film and TV kinds: the center's panel reads the title by it, checked again there;
    *  never part of an address since 21.12.2026). */
@@ -488,10 +492,11 @@ const noticeDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${da
 const noticeAddDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const NOTICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTICE_DAY = /^\d{4}-\d{2}-\d{2}$/
-/** The kinds about one film or show (218's five, the follows' two, the release reminder): their notice opens on its own
- *  row in the center, with the title's details (21.12.2026: NoticeMediaPanel), and their push lands there. */
+/** The kinds about one film or show (218's five, 242's digital release, the follows' two, the release reminder): their
+ *  notice opens on its own row in the center, with the title's details (21.12.2026: NoticeMediaPanel), and their push
+ *  lands there. */
 export const NOTICE_MEDIA_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKind>(['season_announced', 'season_premiere', 'title_trailer',
-  'cinema_date', 'streaming_arrival', 'follow_new_title', 'follow_trailer', 'release_reminder'])
+  'cinema_date', 'streaming_arrival', 'digital_release', 'follow_new_title', 'follow_trailer', 'release_reminder'])
 /** A repeating iPhone event's extra when the app can't follow its repeat (221's icloud_import_notice_extra, word for
  *  word): only Decline is offered. */
 export const NOTICE_SERIES_UNSUPPORTED = 'The app can’t follow this repeat yet'
@@ -559,6 +564,13 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'title_trailer': return `New trailer: ${n.subject ?? 'a title in your library'}`
     case 'cinema_date': return `${n.subject ?? 'A film'} in Norwegian cinemas ${n.due_on ? noticeDate(n.due_on) : 'soon'}`
     case 'streaming_arrival': return `${n.subject ?? 'A title'} is now on ${n.extra ?? 'a streaming service'}`
+    // 242: written ahead of its day (the extra is the server's fixed code "ahead"), "The Quiet Harbour: digital in
+    // Norway 14.02.2027" (short: a phone's row keeps the day in sight); written once the day had come, "The Quiet
+    // Harbour: out digitally in Norway". Never the reader's day: a notice's words don't change after it was written.
+    case 'digital_release': {
+      const film = n.subject ?? 'A film'
+      return n.extra === 'ahead' ? `${film}: digital in Norway ${n.due_on ? noticeDate(n.due_on) : 'soon'}` : `${film}: out digitally in Norway`
+    }
     // 221: "New repeating event: Gym"; "8 repeating events on Home wait for your answer" (the count is live).
     case 'icloud_series_new': {
       if (n.link_kind === 'icloud_import_series') return `New repeating event: ${n.subject ?? 'an iPhone event'}`
@@ -609,6 +621,12 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'title_trailer': return 'Open the title to watch it'
     case 'cinema_date': return 'Norwegian release date on TMDB · tickets usually open before it'
     case 'streaming_arrival': return 'Streaming in Norway'
+    // 242: the second line carries the whole fact — what, where, the day — and fits a phone's row, so a long film name
+    // that cuts the title never hides it.
+    case 'digital_release': {
+      const what = n.extra === 'ahead' ? 'Digital release in Norway' : 'Out digitally in Norway'
+      return n.due_on ? `${what} · ${noticeDate(n.due_on)}` : what
+    }
     // 221: the repeat in words (or that the app can't follow it); the buttons are on the row. A calendar's grouped
     // notice lists each one with its buttons under the row (NotificationList), and Settings → Calendar lists them all.
     case 'icloud_series_new':
@@ -977,15 +995,64 @@ async function withUnread(userId: string, payload: AnyRecord, soon?: () => Promi
   } catch { return payload }
 }
 
+// ── The push as it goes: Declarative Web Push (docs/iphone-web-integration.md → Declarative Web Push, 22.12.2026) ──
+/** The app's own address. A declarative push names the page to open as an absolute URL (WebKit takes no relative one);
+ *  it is this fixed address plus the push's own route — never read from a row, a subscription or a request. */
+const APP_URL = 'https://lasciviens.github.io/Project_Daily/'
+/** The number that marks a push as declarative (`"web_push": 8030`, after RFC 8030). */
+const DECLARATIVE_PUSH = 8030
+/** An app route as a push carries it: `#/…` in the characters the app's own routes use — letters, digits,
+ *  `/ ? & = . _ ~ + -` and whole percent-escapes (a dose's time is `08%3A00`) — with no `//` and no `..` anywhere.
+ *  public/push-sw.js keeps the same pattern; verify-push-format compares the two and runs every route the app builds. */
+const PUSH_ROUTE = /^(?!.*\/\/)(?!.*\.\.)#\/(?:[A-Za-z0-9/?&=._~+-]|%[0-9A-Fa-f]{2})*$/
+/** Where a push with a route of another shape leads (the worker's own fallback). */
+const PUSH_HOME = '#/home'
+/** The most bytes a push in both shapes may be. Apple's push service takes 4 KB and RFC 8030 promises 4096 bytes,
+ *  encryption included; over this the push goes in the old shape alone, as it did before. */
+const PUSH_MAX_BYTES = 3800
+
+/** The push as the push service gets it, readable by every receiver in one message:
+ *  - `web_push: 8030` and `notification` (title, body, navigate, tag, renotify, data) are the declarative format: a
+ *    browser that knows it (Safari from iOS 18.4) shows this notification itself when the service worker can't, and a
+ *    tap opens `navigate`;
+ *  - `mutable: true` — outside (the standard's place, Safari from 26.2) and inside `notification` (where Safari 18.4
+ *    to 26.1 reads it) — still hands the push to the service worker when there is one, which sets the app icon's
+ *    badge under its sign-in mark;
+ *  - the same words once more at the top (`title`, `body`, `url`, `tag`, `renotify`, `unread`) are for a service
+ *    worker from before this format, which reads only those.
+ *  It never carries `app_badge`: that member lets the system set the icon's number with none of our code running, so
+ *  also on a signed-out device. The count goes as `unread` (and `notification.data.unread`), which only the service
+ *  worker reads. Nothing is added to what a push says: the same title, body, route, tag and count.
+ *  The message is built from these named fields of the push and nothing else: a payload that carried `notification`,
+ *  `web_push`, `mutable`, `app_badge` or any other key of its own never reaches the push service (guardian,
+ *  22.12.2026 — the guarantee is this function's, not its callers').
+ *  A push without a title, or with a route of another shape, or one too big in both shapes, goes in the old shape
+ *  alone; a route of another shape is sent as Home, never as it came. */
+function pushPayload(p: AnyRecord): AnyRecord {
+  const title = typeof p.title === 'string' ? p.title : ''
+  const route = typeof p.url === 'string' && PUSH_ROUTE.test(p.url) ? p.url : null
+  const tag = typeof p.tag === 'string' && p.tag ? { tag: p.tag } : {}
+  const renotify = p.renotify === true ? { renotify: true } : {}
+  const unread = isCount(p.unread) ? { unread: p.unread } : {}
+  const body = typeof p.body === 'string' ? p.body : ''
+  const old: AnyRecord = { title, body, url: route ?? PUSH_HOME, ...tag, ...renotify, ...unread }
+  if (!title || !route) return old
+  const notification: AnyRecord = { title, body, navigate: `${APP_URL}${route}`, ...tag, ...renotify, data: { url: route, ...unread }, mutable: true }
+  const both = { web_push: DECLARATIVE_PUSH, notification, mutable: true, ...old }
+  return new TextEncoder().encode(JSON.stringify(both)).length <= PUSH_MAX_BYTES ? both : old
+}
+
 /** `soon`: withUnread's. With no device to send to, nothing is counted. */
 async function sendToAll(userId: string, payload: AnyRecord, soon?: () => Promise<number | null>): Promise<Delivery> {
   const live = await liveSubscriptions(userId)
   return sendTo(live, live?.length ? await withUnread(userId, payload, soon) : payload)
 }
 
-/** Sends to the devices liveSubscriptions read (null: they could not be read, so none). */
+/** Sends to the devices liveSubscriptions read (null: they could not be read, so none). Every push leaves here, so
+ *  every one goes in the declarative format — one message for every kind of device (pushPayload). */
 async function sendTo(live: AnyRecord[] | null, payload: AnyRecord): Promise<Delivery> {
   if (!live) return { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
+  const message = JSON.stringify(pushPayload(payload))
   const subs = live.filter(s => {
     const ok = isPushService(String(s.endpoint ?? ''))
     if (!ok) console.error('push-send: skipped a subscription that is not a browser push service')
@@ -996,7 +1063,7 @@ async function sendTo(live: AnyRecord[] | null, payload: AnyRecord): Promise<Del
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify(payload),
+        message,
       )
       sent++
     } catch (e) {

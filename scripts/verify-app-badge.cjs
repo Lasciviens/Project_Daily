@@ -242,11 +242,14 @@ function onDevice(nav, fn, store) {
     if (o.caches !== false) self.caches = s.api
     new Function('self', sw)(self)
     let done
-    handlers.push({ data: { json: () => payload }, waitUntil: (p) => { done = p } })
+    // `handed`: Safari from iOS 18.4 hands a declarative push over as the notification it will show, with no data.
+    handlers.push({ ...(o.handed ? { data: null, notification: payload } : { data: { json: () => payload } }), waitUntil: (p) => { done = p } })
     await done.catch(() => { d.did.push(['failed']) })
     return d.did
   }
   const push = (unread) => ({ title: 'x', tag: 'notice:1', ...(unread === undefined ? {} : { unread }) })
+  /** The same push in the declarative format, as push-send sends it (verify-push-format checks the real one). */
+  const declared = (unread) => ({ web_push: 8030, mutable: true, notification: { title: 'x', body: '', navigate: `${SCOPE}#/home`, tag: 'notice:1', mutable: true, data: { url: '#/home', ...(unread === undefined ? {} : { unread }) } } })
   check('a push with a count: the notification is shown first (the iPhone needs every push to show one), then the icon says the count',
     [await arrive(push(3)), await arrive(push(1)), await arrive(push(9999))], [[['show', 'x'], ['set', 3]], [['show', 'x'], ['set', 1]], [['show', 'x'], ['set', 9999]]])
   check('a count of 0 takes the badge off (clearAppBadge; setAppBadge(0) where that is all there is)', [await arrive(push(0)), await arrive(push(0), { clear: false })], [[['show', 'x'], ['clear']], [['show', 'x'], ['set', 0]]])
@@ -265,6 +268,23 @@ function onDevice(nav, fn, store) {
   check('…the same when the mark can\'t be asked for: no Cache Storage in the worker, one that throws, one that refuses — the notification still shows',
     [await arrive(push(3), { caches: false }), await arrive(push(3), { cachesThrow: true }), await arrive(push(3), { cachesRefuse: true }), await arrive(push(0), { caches: false })], [[['show', 'x']], [['show', 'x']], [['show', 'x']], [['show', 'x']]])
   check('a push with no count, or one that is no count, never asks for the mark', [await arrive(push(), { asked: true }), await arrive(push('3'), { asked: true })], [[['show', 'x']], [['show', 'x']]])
+  // The declarative format (22.12.2026): the count is in `notification.data.unread`, and the rule is the same one.
+  check('a declarative push the browser hands over as a message: the notification first, then the count under the mark; 0 clears; no field or no count changes nothing',
+    [await arrive(declared(3), { asked: true }), await arrive(declared(0)), await arrive(declared()), await arrive(declared('3')), await arrive(declared(10000))],
+    [[['show', 'x'], ['has', MARK], ['set', 3]], [['show', 'x'], ['clear']], [['show', 'x']], [['show', 'x']], [['show', 'x']]])
+  check('…no mark (signed out), or no Cache Storage: the notification shows and the badge is untouched — no number, and no clear either',
+    [await arrive(declared(3), { mark: false, asked: true }), await arrive(declared(0), { mark: false }), await arrive(declared(3), { caches: false }), await arrive(declared(3), { cachesThrow: true })],
+    [[['show', 'x'], ['has', MARK]], [['show', 'x']], [['show', 'x']], [['show', 'x']]])
+  check('…a number the message names in another place is never taken: not `app_badge` (top or inside), not a count beside `data`',
+    [await arrive({ ...declared(), app_badge: 7 }), await arrive({ ...declared(), notification: { ...declared().notification, app_badge: '7', unread: 7 } })], [[['show', 'x']], [['show', 'x']]])
+  const handedOver = (unread) => declared(unread).notification
+  check('a declarative push Safari hands over as the notification it will show: the worker shows none of its own, and sets the count only under the mark',
+    [await arrive(handedOver(3), { handed: true, asked: true }), await arrive(handedOver(0), { handed: true }), await arrive(handedOver(), { handed: true }), await arrive(handedOver(-1), { handed: true })],
+    [[['has', MARK], ['set', 3]], [['clear']], [], []])
+  check('…no mark (signed out), no Cache Storage, or one that fails: nothing at all — the browser shows the push\'s own notification, which carries no number',
+    [await arrive(handedOver(3), { handed: true, mark: false, asked: true }), await arrive(handedOver(0), { handed: true, mark: false }), await arrive(handedOver(3), { handed: true, caches: false }),
+      await arrive(handedOver(3), { handed: true, cachesRefuse: true })], [[['has', MARK]], [], [], []])
+  check('…a badge the device refuses there (a rejected promise, a throw) fails nothing', [await arrive(handedOver(3), { handed: true, rejects: true }), await arrive(handedOver(3), { handed: true, throws: true })], [[['set', 3]], [['set', 3]]])
   check('the worker, the page and push-send keep one bound',
     [(sw.match(/const BADGE_MAX = (\d+);/) || [])[1], (read('supabase/functions/push-send/index.ts').match(/const BADGE_MAX = (\d+)\n/) || [])[1], String(B.APP_BADGE_MAX)], ['9999', '9999', '9999'])
 
@@ -389,7 +409,13 @@ async function pushSendRuns() {
   check('…the rows the bell counts (fetchUnreadCount): the same table, unread, the same kinds',
     [bellCount, bellOps[0], bellOps.find(x => x[0] === 'is'), sorted(bellOps.find(x => x[0] === 'in' && x[1] === 'kind')?.[2] ?? [])],
     [3, ['from', 'notifications'], ['is', 'read_at', null], sorted(counted?.find(x => x[0] === 'in' && x[1] === 'kind')?.[2] ?? [])])
-  check('the other fields of the push are as before', [Object.keys(r.sent[0] ?? {}).sort(), r.sent[0]?.tag], [['body', 'tag', 'title', 'unread', 'url'], `notice:${N1}`])
+  // Since 22.12.2026 the push also carries the declarative format beside them (verify-push-format): `web_push`,
+  // `notification`, `mutable`. The count is in `notification.data` too — and never as `app_badge`, at the top or inside,
+  // which the system would put on the icon with none of the worker's checks.
+  check('the other fields of the push are as before', [Object.keys(r.sent[0] ?? {}).filter(k => !['web_push', 'notification', 'mutable'].includes(k)).sort(), r.sent[0]?.tag], [['body', 'tag', 'title', 'unread', 'url'], `notice:${N1}`])
+  check('the declarative part carries the same count for the worker (`notification.data.unread`), and no `app_badge` anywhere: only the worker, under the mark, sets the number',
+    [r.sent[0]?.notification?.data?.unread, Object.keys(r.sent[0] ?? {}).sort(), Object.keys(r.sent[0]?.notification ?? {}).sort(), Object.keys(r.sent[0]?.notification?.data ?? {}).sort(), /app_?badge/i.test(JSON.stringify(r.sent[0]))],
+    [3, ['body', 'mutable', 'notification', 'tag', 'title', 'unread', 'url', 'web_push'], ['body', 'data', 'mutable', 'navigate', 'tag', 'title'], ['unread', 'url'], false])
 
   r = await run({ at: WED, body: now, claims: one, unread: 0 })
   check('nothing unread says 0 (the worker takes the badge off)', [r.sent[0]?.unread, 'unread' in (r.sent[0] ?? {})], [0, true])
@@ -448,6 +474,7 @@ async function pushSendRuns() {
   r = await run({ at: WED, body: now, claims: one, unread: 'error' })
   check('the count fails: the push goes as it always did, without the field (the badge stays as it is); logged by its code only',
     [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent, r.log.some(l => /the unread notices could not be counted \(57014\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, 1, true, false])
+  check('…and without it in the declarative part too', [r.sent[0]?.web_push, 'unread' in (r.sent[0]?.notification?.data ?? { unread: 1 }), /app_?badge/i.test(JSON.stringify(r.sent[0]))], [8030, false, false])
   r = await run({ at: WED, body: now, claims: one, unread: 'timeout' })
   check('…the count is not read within its 3 seconds: the push goes without the field; logged as "no count", never the error\'s text',
     [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent, r.status, r.log.some(l => /the unread notices could not be counted \(no count\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, 1, 200, true, false])
