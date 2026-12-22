@@ -7,6 +7,10 @@ format — these were built by hand from a real exported automation config, not
 from Health Auto Export's own "share automation" feature, so **double-check
 each one after importing** (see caveats below) rather than trusting it blindly.
 
+What the export sends and what the app reads of it — and what it doesn't (State
+of Mind, Medications, the new Recovery HRV) — is in
+`docs/integrations/health-auto-export.md`.
+
 ## Files
 
 | File | Purpose | Schedule |
