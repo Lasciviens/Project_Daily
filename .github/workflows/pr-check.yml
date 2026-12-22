@@ -626,11 +626,12 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
-      # Migration 242 (digital release notices) on 218's setup: 218's own scenarios pass again under 242's
-      # media_watch_apply (every notice it made is still made), then — a film's first snapshot is still a baseline (a
-      # digital date already passed is never announced), a date ahead is told when it appears or moves, a date that has
-      # come is told once (never the same date again, never one older than 30 days), only for a film not watched yet,
-      # bad input is refused, the browser's rights are unchanged. 242 runs twice.
+      # Migration 242 (digital release notices) on 218's setup and the real 221: 218's own scenarios pass again under
+      # 242's media_watch_apply (every notice it made is still made), then — a film's first snapshot is still a baseline,
+      # and so is the first comparison of a film followed before 242 (the first run tells nothing); a date ahead is told
+      # when it appears or moves, a date that has come is told once (never the same date again, never one older than 30
+      # days); one unread notice per film (the "ahead" one archived on the day, the old date's when it moves, nothing
+      # deleted); only for a film not watched yet; bad input is refused; the browser's rights are unchanged. 242 runs twice.
       - name: Digital release notices database scenarios
         run: node scripts/verify-db-digital-release.mjs
         env:

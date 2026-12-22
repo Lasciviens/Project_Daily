@@ -291,6 +291,8 @@ const RPCS = {
       // 218: a season's number, a streaming service's name.
       if (n.kind === 'season_announced' || n.kind === 'season_premiere') return (e => e && e.season != null ? `Season ${e.season}` : null)(find('media_title_events', n.link_id))
       if (n.kind === 'streaming_arrival') return find('media_title_events', n.link_id)?.provider ?? null
+      // 242: a digital release's moment, a fixed code.
+      if (n.kind === 'digital_release') return (e => (e ? (e.ahead ? 'ahead' : 'out') : null))(find('media_title_events', n.link_id))
       if (n.kind === 'morning_summary' || n.kind === 'weekly_digest') return store.rows('notification_deliveries').find(d => d.notice_id === n.id)?.lines?.[0] ?? null
       return null
     }

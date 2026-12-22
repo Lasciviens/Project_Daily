@@ -1,6 +1,7 @@
 // Runs migration 242's scenarios (digital release notices: a film's Norwegian digital date in the daily check's
 // snapshot, its notice ahead and once it has come) on a throwaway Postgres: verify-db-media-alerts' setup up to the real
-// 218 (twice), then the real 242 twice, then media-alerts/scenarios.sql AGAIN (every notice 218 made is still made
+// 218 (twice), the real 221 on icloud-import-notices/seed.sql (242 carries its notification_extra forward), then the
+// real 242 twice, then media-alerts/scenarios.sql AGAIN (every notice 218 made is still made
 // under 242's media_watch_apply), then digital-release/scenarios.sql.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-digital-release.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
@@ -28,13 +29,29 @@ const fail = msg => { console.error(`verify-db-digital-release: ${msg}`); proces
   if (/security definer/i.test(sql)) problems.push('a SECURITY DEFINER function (242 needs none: the service role writes, the browser reads)')
   if (/create table/i.test(sql)) problems.push('a new table (242 adds two columns to the snapshot; a table would need the owner lock)')
   if (/net\.http_post|cron\.schedule/.test(sql)) problems.push('an outside call or a timer (218\'s daily timer is the only one)')
-  if (/grant [^;]* to (authenticated|anon)\b/i.test(sql.replace(/grant execute on function public\.notification_default_channel\(text\) to authenticated, service_role;/, ''))) {
+  // The two readers the browser already had (226's default channel, 221's extra) keep their grant; nothing else gets one.
+  if (/grant [^;]* to (authenticated|anon)\b/i.test(sql.replace(/grant execute on function public\.notification_default_channel\(text\) to authenticated, service_role;/, '')
+    .replace(/grant execute on function public\.notification_extra\(uuid, text, uuid, text\) to authenticated, service_role;/, ''))) {
     problems.push('a new right for the browser')
   }
   const made = [...sql.matchAll(/create or replace function (public\.\w+)\(([^)]*)\)/g)]
-  if (made.map(f => f[1]).sort().join(',') !== 'public.media_title_events_notify,public.media_watch_apply,public.notification_default_channel') {
-    problems.push(`it should make exactly three functions again, not ${made.map(f => f[1]).join(', ')}`)
+  if (made.map(f => f[1]).sort().join(',') !== 'public.media_title_events_notify,public.media_watch_apply,public.notification_default_channel,public.notification_extra') {
+    problems.push(`it should make exactly four functions again, not ${made.map(f => f[1]).join(', ')}`)
   }
+  // 221's notification_extra is kept: every line of it is still in 242's.
+  {
+    const extraOf = s => { const i = s.indexOf('create or replace function public.notification_extra('); return s.slice(i, s.indexOf('$$;', i)).split('\n').map(l => l.trim()).filter(Boolean) }
+    const kept = new Set(extraOf(sql))
+    const gone = extraOf(readFileSync(mig('221_icloud_import_notices.sql'), 'utf8').replace(/--.*$/gm, '')).filter(l => !kept.has(l))
+    if (gone.length) problems.push(`242's notification_extra lost lines of 221's: ${JSON.stringify(gone)}`)
+    if (!/when 'digital_release' then \(\s*select case when e\.ahead then 'ahead' else 'out' end from public\.media_title_events e where e\.id = p_link_id and e\.user_id = p_user\)/.test(sql)) {
+      problems.push('a digital release\'s extra is not its event\'s moment')
+    }
+  }
+  // Never a hard delete: an older notice is archived (read_at), and only the film's own digital release notices.
+  if (/delete from/i.test(sql)) problems.push('a delete (an older notice is archived, never deleted)')
+  const archives = [...sql.matchAll(/update public\.notifications n set read_at = now\(\)\s+where n\.user_id = p_user and n\.kind = '(\w+)'/g)].map(m => m[1]).sort().join(',')
+  if (archives !== 'digital_release,digital_release,sign_in_failed') problems.push(`the notices it archives are ${archives}`)
   for (const f of made) {
     const body = sql.slice(f.index, sql.indexOf('$$;', f.index))
     const args = f[2].replace(/\bp_\w+\s+/g, '').replace(/\s+default\s+[^,]+/g, '').replace(/\s+/g, ' ').trim()
@@ -61,8 +78,14 @@ const fail = msg => { console.error(`verify-db-digital-release: ${msg}`); proces
   for (const k of ['season_premiere', 'season_announced', 'cinema_date', 'title_trailer', 'streaming_arrival', 'digital_release']) {
     if (!new RegExp(`values \\(p_user, (?:'tv'|'movie'|v_type), v_tmdb, '${k}'`).test(fnOf(sql))) problems.push(`media_watch_apply writes no ${k} event`)
   }
-  if (!/when 'digital_release'\s+then media_type = 'movie' and air_date is not null and season is null and provider is null and video_key is null/.test(sql)) {
-    problems.push('the event\'s shape is not a film with a day')
+  if (!/when 'digital_release'\s+then media_type = 'movie' and air_date is not null and ahead is not null and season is null and provider is null and video_key is null/.test(sql)) {
+    problems.push('the event\'s shape is not a film with a day and its moment')
+  }
+  // The registry's words follow the event's moment, never the reader's day (a notice's words don't change).
+  {
+    const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
+    const title = ts.slice(ts.indexOf("case 'digital_release': {"), ts.indexOf("// 221: \"New repeating event"))
+    if (!title.includes("n.extra === 'ahead'") || /today/.test(title.replace(/\/\/.*$/gm, ''))) problems.push('a digital release\'s title reads the reader\'s day')
   }
   if (!/when 'digital_release'\s+then link_kind = 'media_title_event' and service is null and due_on is not null/.test(sql)) {
     problems.push('the notice\'s shape is not a title event with a day')
@@ -125,6 +148,10 @@ try {
   step('media seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/media-alerts/seed.sql')]))
   step('218 first run', () => psql(a, ['-f', mig218]))
   step('218 second run', () => psql(a, ['-f', mig218]))
+  // 221 (the iPhone calendar notices) on its own stand-ins: 242 carries its notification_extra forward, which calls
+  // 221's readers.
+  step('import seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/icloud-import-notices/seed.sql')]))
+  step('221', () => psql(a, ['-f', mig('221_icloud_import_notices.sql')]))
   step('242 first run', () => psql(a, ['-f', mig242]))
   step('242 second run', () => psql(a, ['-f', mig242]))
   step('218\'s scenarios under 242', () => { before = scenarios(a, 'media-alerts/scenarios.sql') })

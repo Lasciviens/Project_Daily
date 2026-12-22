@@ -4,17 +4,26 @@
 -- when a film I'm waiting for becomes available to rent or buy digitally in Norway, not only when it reaches a
 -- streaming service." (docs/features/media-alerts.md, docs/integrations/tmdb.md → "Digital release notices").
 --
--- 1. media_title_state gets two days: no_digital_date (the earliest Norwegian digital release TMDB lists for the film —
---    release type 4 —, as the daily `media-watch` sends it) and no_digital_out (the digital date already counted as
---    out: told, or passed without a notice). Written only by media_watch_apply, as the rest of the snapshot.
--- 2. A sixth title event and notice kind, digital_release (a film, with its day): its notice has the day as due_on and
---    opens the same panel as the other film notices. The notice lists are 226's, carried forward, plus the kind.
+-- 1. media_title_state gets two days and a mark: no_digital_date (the earliest Norwegian digital release TMDB lists for
+--    the film — release type 4 —, as the daily `media-watch` sends it), no_digital_out (the digital date already counted
+--    as out: told, or passed without a notice) and no_digital_seen (the film's digital date has been compared once).
+--    Written only by media_watch_apply, as the rest of the snapshot.
+-- 2. A sixth title event and notice kind, digital_release (a film, with its day, and `ahead`: written before its day,
+--    or once it had come): its notice has the day as due_on and opens the same panel as the other film notices. The
+--    notice lists are 226's, carried forward, plus the kind; notification_extra (221's) says "ahead" or "out" from the
+--    event, so a notice's words never change after it was written.
 -- 3. media_watch_apply (218's, every rule of it kept) takes one more key, no_digital_date, and tells:
 --    · ahead — the date appears or moves, to a day after today (cinema_date's pattern: at most one per title and Oslo
 --      day, never a day that was news within 7 days);
 --    · when it has come — once: a date of today or before that is later than the one already counted as out, and that
---      came at most 30 days ago. The first snapshot of a title is still its baseline (a date already passed is counted
---      as out without a notice), so a film from years ago is never announced.
+--      came at most 30 days ago.
+--    One unread notice per film: a new digital release notice archives the film's earlier ones (the "ahead" one when
+--    its day comes, the old date's when the date moves), and a date that moves archives the notices it makes false
+--    even when no new one is made. Archived = read (217); nothing is deleted.
+--    Silent baselines: the first snapshot of a title (218's rule: a date already passed is counted as out without a
+--    notice, so a film from years ago is never announced), and — the lead's decision, 22.12.2026 — the first time a
+--    film already followed before this migration is compared (no_digital_seen false): its date is stored, a date
+--    already passed is counted as out, nothing is told. So the first run after the deploy tells nothing.
 --    Only for a film the owner has not watched yet: bookmarked, or in the library and neither Completed nor Dropped
 --    ("a film I'm waiting for"). No model is called anywhere: fixed logic on TMDB's dates.
 --
@@ -26,12 +35,17 @@
 -- function); no new table, no SECURITY DEFINER, no new link column.
 -- Audit: no new table (media_title_state and media_title_events stay server-written bookkeeping: no audit trigger).
 
--- ── 1. The snapshot's two days ───────────────────────────────────────────────
+-- ── 1. The snapshot's two days and its mark ──────────────────────────────────
 
 alter table public.media_title_state
   add column if not exists no_digital_date date check (no_digital_date between date '1900-01-01' and date '2100-12-31');
 alter table public.media_title_state
   add column if not exists no_digital_out date check (no_digital_out between date '1900-01-01' and date '2100-12-31');
+-- False on every row made before this migration, and on one a `media-watch` deployed before it writes afterwards (its
+-- items carry no no_digital_date key): the first item that does carry the key is that film's silent baseline.
+alter table public.media_title_state add column if not exists no_digital_seen boolean not null default false;
+comment on column public.media_title_state.no_digital_seen is
+  '242: the film''s Norwegian digital date has been compared at least once. False = followed before the digital date was read: its first comparison is a silent baseline (stored, a passed date counted as out, nothing told).';
 comment on column public.media_title_state.no_digital_date is
   '242: the earliest Norwegian digital release (TMDB release type 4) the daily check last saw for the film; null = none known.';
 comment on column public.media_title_state.no_digital_out is
@@ -39,6 +53,11 @@ comment on column public.media_title_state.no_digital_out is
 
 -- ── 2. The event and the notice kind ─────────────────────────────────────────
 
+-- A digital release event says which it is: written ahead of its day (true), or once the day had come (false). Fixed
+-- when the event is written, so its notice's words never change with the reader's day. Null for every other kind.
+alter table public.media_title_events add column if not exists ahead boolean;
+alter table public.media_title_events drop constraint if exists media_title_events_ahead_check;
+alter table public.media_title_events add constraint media_title_events_ahead_check check (ahead is null or kind = 'digital_release');
 alter table public.media_title_events drop constraint if exists media_title_events_kind_check;
 alter table public.media_title_events add constraint media_title_events_kind_check check (kind in (
   'season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival', 'digital_release'));
@@ -50,7 +69,7 @@ alter table public.media_title_events add constraint media_title_events_shape ch
   when 'title_trailer'     then video_key is not null and season is null and air_date is null and provider is null
   when 'cinema_date'       then media_type = 'movie' and air_date is not null and season is null and provider is null and video_key is null
   when 'streaming_arrival' then provider is not null and season is null and air_date is null and video_key is null
-  when 'digital_release'   then media_type = 'movie' and air_date is not null and season is null and provider is null and video_key is null
+  when 'digital_release'   then media_type = 'movie' and air_date is not null and ahead is not null and season is null and provider is null and video_key is null
   else false end, false));
 comment on table public.media_title_events is
   '218, 242: news about a library or bookmarked title (a season announced, a season''s start day, a trailer, a Norwegian cinema date, a streaming service in Norway, a film''s digital release in Norway) — the link rows of their notices. Written only by media_watch_apply (service role); the browser reads its own and sets seen_at.';
@@ -150,6 +169,53 @@ $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
 grant execute on function public.notification_default_channel(text) to authenticated, service_role;
 
+-- A notice's short extra (221's, every case kept), plus a digital release's moment as a fixed code — "ahead" (written
+-- before its day) or "out" (written once it had come) — from the event the server wrote: the registry builds the words
+-- from it, never from the reader's day.
+create or replace function public.notification_extra(p_user uuid, p_kind text, p_link_id uuid, p_dedupe text)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case p_kind
+    when 'supplement_due' then (
+      select nullif(concat_ws(' · ',
+               case when split_part(p_dedupe, ':', 4) ~ '^([01][0-9]|2[0-3])[0-5][0-9]$'
+                    then substr(split_part(p_dedupe, ':', 4), 1, 2) || ':' || substr(split_part(p_dedupe, ':', 4), 3, 2) end,
+               (select trim(to_char(s.dose_amount, 'FM999990.##')) || ' ' || s.dose_unit
+                  from public.supplement_schedules s where s.id = p_link_id and s.user_id = p_user)), ''))
+    when 'wish_period_start' then (
+      select case when count(*) = 0 then null
+                  else count(*) || case when count(*) = 1 then ' thing' else ' things' end || ' on your list' end
+        from public.wish_items w, public.wish_items f
+       where f.id = p_link_id and f.user_id = p_user and w.user_id = p_user and w.period_start = f.period_start
+         and w.status in ('idea', 'planned')
+         and public.wish_period_key(w.period_label, w.period_start, w.period_end) = public.wish_period_key(f.period_label, f.period_start, f.period_end))
+    when 'morning_summary' then (
+      select d.lines[1] from public.notification_deliveries d join public.notifications n on n.id = d.notice_id
+       where n.user_id = p_user and d.user_id = p_user and n.dedupe_key = p_dedupe)
+    when 'weekly_digest' then (
+      select d.lines[1] from public.notification_deliveries d join public.notifications n on n.id = d.notice_id
+       where n.user_id = p_user and d.user_id = p_user and n.dedupe_key = p_dedupe)
+    when 'season_announced' then (
+      select 'Season ' || e.season from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
+    when 'season_premiere' then (
+      select 'Season ' || e.season from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
+    when 'streaming_arrival' then (
+      select e.provider from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
+    when 'digital_release' then (
+      select case when e.ahead then 'ahead' else 'out' end from public.media_title_events e where e.id = p_link_id and e.user_id = p_user)
+    when 'icloud_series_new' then public.icloud_import_notice_extra(p_user, p_link_id, p_dedupe)
+    when 'icloud_import_changed' then (
+      select case when split_part(p_dedupe, ':', 2) in ('calendar_gone', 'rule_unsupported', 'app_deletes') then split_part(p_dedupe, ':', 2) end)
+    when 'icloud_held' then (
+      select case when split_part(p_dedupe, ':', 2) ~ '^(in|out)-[1-9][0-9]{0,4}$' then split_part(split_part(p_dedupe, ':', 2), '-', 2) end)
+  end
+$$;
+revoke all on function public.notification_extra(uuid, text, uuid, text) from public, anon;
+grant execute on function public.notification_extra(uuid, text, uuid, text) to authenticated, service_role;
+
 -- An event becomes a notice (218's trigger, unchanged but for the day): a digital release's day is the notice's due_on,
 -- as a season's and a cinema date's are. Only an event the server wrote becomes a notice (212's allow-list of roles).
 create or replace function public.media_title_events_notify()
@@ -177,8 +243,10 @@ revoke all on function public.media_title_events_notify() from public, anon, aut
 --                     ahead — the date appears or moves, to a day after today (at most one per title and Oslo day, none
 --                     for a day that was news within 7 days); and once it has come — a date of today or before, later
 --                     than the one already counted as out (no_digital_out) and at most 30 days old. A date that has
---                     come is counted as out whether or not it was told, so it is never told later; the first snapshot
---                     counts a date already passed as out without a notice.
+--                     come is counted as out whether or not it was told, so it is never told later. A new notice
+--                     archives the film's earlier ones, and a moved date archives the ones it makes false.
+--                     Silent: the first snapshot of a title (a date already passed is counted as out), and the first
+--                     comparison of a film followed before 242 (no_digital_seen; the lead's decision, 22.12.2026).
 -- No reminder follows a digital date (122's reminder is one per title and follows the cinema date).
 create or replace function public.media_watch_apply(p_user uuid, p_items jsonb)
 returns jsonb
@@ -216,6 +284,8 @@ declare
   v_digital  date;
   v_out      date;
   v_waits    boolean;
+  v_has_dig  boolean;
+  v_dig_news boolean;
 begin
   if p_user is null or not exists (select 1 from public.app_allowed_users a where a.user_id = p_user) then
     raise exception 'media_watch_apply: not an app account' using errcode = '22023';
@@ -263,6 +333,9 @@ begin
     v_nday    := public.media_watch_day(v_item, 'next_air_date');
     v_cinema  := public.media_watch_day(v_item, 'no_cinema_date');
     v_digital := public.media_watch_day(v_item, 'no_digital_date');
+    -- The item carries the key at all (a `media-watch` deployed before 242 sends none): only then is the film's
+    -- digital date compared, and its first comparison marked.
+    v_has_dig := v_type = 'movie' and v_item ? 'no_digital_date';
     v_keys    := public.media_watch_list(v_item, 'trailer_keys', 'key');
     v_provs   := public.media_watch_list(v_item, 'providers', 'provider');
     -- A film has no seasons; a show has no cinema date.
@@ -310,10 +383,10 @@ begin
     -- ── The first snapshot is the baseline ──
     insert into public.media_title_state as s (user_id, media_type, tmdb_id, title, poster_path, tv_status, season_count,
                                                next_season, next_episode, next_air_date, no_cinema_date, no_digital_date,
-                                               no_digital_out, trailer_keys, providers)
+                                               no_digital_out, no_digital_seen, trailer_keys, providers)
     -- A digital date that has already come is counted as out here: the baseline tells nothing.
     values (p_user, v_type, v_tmdb, v_title, v_poster, v_status, v_count, v_nseason, v_nep, v_nday, v_cinema, v_digital,
-            case when v_digital <= v_today then v_digital end, v_keys, v_provs)
+            case when v_digital <= v_today then v_digital end, v_has_dig, v_keys, v_provs)
     on conflict (user_id, media_type, tmdb_id) do nothing
     returning true into v_new;
 
@@ -331,7 +404,8 @@ begin
       update public.media_title_state s set
         title = v_title, poster_path = v_poster, tv_status = v_status, season_count = v_count, next_season = v_nseason,
         next_episode = v_nep, next_air_date = v_nday, no_cinema_date = v_cinema, no_digital_date = v_digital,
-        no_digital_out = case when v_digital <= v_today then v_digital end, trailer_keys = v_keys, providers = v_provs,
+        no_digital_out = case when v_digital <= v_today then v_digital end, no_digital_seen = v_has_dig,
+        trailer_keys = v_keys, providers = v_provs,
         checked_at = now(), gone_at = null, updated_at = now()
        where s.user_id = p_user and s.media_type = v_type and s.tmdb_id = v_tmdb;
       v_new := true;
@@ -372,33 +446,53 @@ begin
         v_cin_news := true;
       end if;
 
-      -- A film's digital release in Norway (242), for a film the owner has not watched yet: bookmarked, or in the
-      -- library and neither Completed nor Dropped.
-      -- · Ahead: the date appears or moves, to a day after today — cinema_date's pattern (once per title and Oslo day,
-      --   never a day that was news within 7 days).
-      -- · It has come (today or before): told once — only a date later than the one already counted as out
+      -- A film's digital release in Norway (242).
+      -- · A film followed before its digital date was read (no_digital_seen false): this comparison is its silent
+      --   baseline (the lead's decision, 22.12.2026) — the date is stored, one already passed is counted as out,
+      --   nothing is told. A date still ahead is told when its day comes.
+      -- · Otherwise, for a film the owner has not watched yet (bookmarked, or in the library and neither Completed nor
+      --   Dropped):
+      --   ahead — the date appears or moves, to a day after today: cinema_date's pattern (once per title and Oslo day,
+      --   never a day that was news within 7 days);
+      --   it has come (today or before) — told once: only a date later than the one already counted as out
       --   (no_digital_out), and only when it came at most 30 days ago. The date is counted as out whether or not it
-      --   was told (an older date, a watched film), so the same date is never told later and a date that flips back
-      --   is not told again.
-      if v_type = 'movie' and v_digital is not null then
+      --   was told (an older date, a watched film), so the same date is never told later and a date that flips back is
+      --   not told again.
+      -- · One unread notice per film (archived = read, 217; nothing is deleted): a new one archives the film's earlier
+      --   ones — the "ahead" one when its day comes, the old date's when the date moves —, and a date that moves
+      --   archives the notices it makes false even when no new one is made: an "ahead" one of another day, and an
+      --   "out" one when the new date is still to come.
+      if v_has_dig and not v_old.no_digital_seen then
+        if v_digital <= v_today then v_out := v_digital; end if;
+      elsif v_type = 'movie' and v_digital is not null then
+        if v_digital is distinct from v_old.no_digital_date then
+          update public.notifications n set read_at = now()
+           where n.user_id = p_user and n.kind = 'digital_release' and n.link_kind = 'media_title_event' and n.read_at is null
+             and exists (select 1 from public.media_title_events e
+                          where e.id = n.link_id and e.user_id = p_user and e.media_type = 'movie' and e.tmdb_id = v_tmdb
+                            and e.kind = 'digital_release' and e.air_date <> v_digital and (e.ahead or v_digital > v_today));
+        end if;
         v_waits := exists (select 1 from public.media_bookmarks b where b.user_id = p_user and b.tmdb_id = v_tmdb)
                 or exists (select 1 from public.user_movie_entries e join public.movies m on m.id = e.movie_id
                             where e.user_id = p_user and m.tmdb_id = v_tmdb and e.status not in ('completed', 'dropped'));
+        v_dig_news := false;
         if v_digital > v_today then
-          if v_waits and v_digital is distinct from v_old.no_digital_date
+          v_dig_news := v_waits and v_digital is distinct from v_old.no_digital_date
              and not public.media_watch_news_today(p_user, 'movie', v_tmdb, 'digital_release')
-             and not public.media_watch_known_day(p_user, 'movie', v_tmdb, 'digital_release', v_digital, null) then
-            insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, air_date)
-            values (p_user, 'movie', v_tmdb, 'digital_release', v_title, v_poster, v_digital);
-            v_events := v_events + 1;
-          end if;
+             and not public.media_watch_known_day(p_user, 'movie', v_tmdb, 'digital_release', v_digital, null);
         elsif v_old.no_digital_out is null or v_digital > v_old.no_digital_out then
-          if v_waits and v_digital >= v_today - 30 then
-            insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, air_date)
-            values (p_user, 'movie', v_tmdb, 'digital_release', v_title, v_poster, v_digital);
-            v_events := v_events + 1;
-          end if;
+          v_dig_news := v_waits and v_digital >= v_today - 30;
           v_out := v_digital;
+        end if;
+        if v_dig_news then
+          update public.notifications n set read_at = now()
+           where n.user_id = p_user and n.kind = 'digital_release' and n.link_kind = 'media_title_event' and n.read_at is null
+             and exists (select 1 from public.media_title_events e
+                          where e.id = n.link_id and e.user_id = p_user and e.media_type = 'movie' and e.tmdb_id = v_tmdb
+                            and e.kind = 'digital_release');
+          insert into public.media_title_events (user_id, media_type, tmdb_id, kind, title, poster_path, air_date, ahead)
+          values (p_user, 'movie', v_tmdb, 'digital_release', v_title, v_poster, v_digital, v_digital > v_today);
+          v_events := v_events + 1;
         end if;
       end if;
 
@@ -433,6 +527,7 @@ begin
         next_season = coalesce(v_nseason, s.next_season), next_episode = coalesce(v_nep, s.next_episode),
         next_air_date = coalesce(v_nday, s.next_air_date), no_cinema_date = coalesce(v_cinema, s.no_cinema_date),
         no_digital_date = coalesce(v_digital, s.no_digital_date), no_digital_out = coalesce(v_out, s.no_digital_out),
+        no_digital_seen = s.no_digital_seen or v_has_dig,
         trailer_keys = case when v_keys is null then s.trailer_keys else coalesce((
           select array_agg(k order by grp, o) from (
             select k, grp, o, row_number() over (order by grp, o) as n from (
@@ -498,6 +593,12 @@ begin
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'media_title_state'
                      and column_name = 'no_digital_out') then
     raise exception 'Migration 242 assertion failed: media_title_state lacks the digital days';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'media_title_state'
+                  and column_name = 'no_digital_seen' and is_nullable = 'NO')
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'media_title_events'
+                     and column_name = 'ahead') then
+    raise exception 'Migration 242 assertion failed: the baseline mark or the event''s moment is missing';
   end if;
   if not exists (select 1 from pg_constraint where conname = 'notifications_shape'
                   and pg_get_constraintdef(oid) like '%digital_release%')
