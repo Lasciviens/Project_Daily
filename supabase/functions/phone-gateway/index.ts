@@ -137,6 +137,11 @@ interface BriefWeather {
   /** The next ~12 hourly points from the current hour, across midnight (the temperature outlook). */
   ahead?: BriefWeatherHour[]
   tomorrow?: { label: string; minC: number; maxC: number; precipMm: number } | null
+  /**
+   * The radar's line for the next two hours, ready to read ("Rain from 14:20", "Snow stops 14:40" — api/rainSoon.ts);
+   * none when it is dry or the radar says nothing. It stands where the sky is named.
+   */
+  rainSoon?: string | null
 }
 
 interface BriefNextEpisode {
@@ -313,7 +318,9 @@ function daySection(i: BriefInput): BriefSection | null {
   const w = i.weather
   if (!w) return null
   const lines: BriefLine[] = []
-  const parts = [`${deg(w.tempC)} now, ${w.label.toLowerCase()}`]
+  // The radar knows the next two hours better than the hourly forecast: its line takes the sky's place ("5° now,
+  // rain from 14:20"), and nothing below it then claims a dry afternoon.
+  const parts = [`${deg(w.tempC)} now, ${(w.rainSoon || w.label).toLowerCase()}`]
   const fl = feelsLike(w.tempC, w.windMs)
   if (fl != null && round(w.tempC) - round(fl) >= 2) parts.push(`feels like ${deg(fl)}`)
   if (w.windMs >= 4) parts.push(`wind ${round(w.windMs)} m/s${w.windDir && w.windDir !== '—' ? ` ${w.windDir}` : ''}`)
@@ -321,12 +328,12 @@ function daySection(i: BriefInput): BriefSection | null {
   const rain = rainOutlook(w)
   const wet = rain && rain.tone === 'info' ? rain : null
   const outlook = temperatureOutlook(w)
-  if (outlook) lines.push({ text: wet ? outlook : `${outlook.slice(0, -1)}, and it stays dry.` })
+  if (outlook) lines.push({ text: wet || w.rainSoon ? outlook : `${outlook.slice(0, -1)}, and it stays dry.` })
   else if (w.highC != null && w.lowC != null && round(w.highC) !== round(w.lowC) && i.hour < 20) {
     lines.push({ text: `Rest of today ${deg(w.lowC)} to ${deg(w.highC)}.` })
   }
   if (wet) lines.push(wet)
-  else if (!outlook && rain) lines.push(rain)
+  else if (!outlook && rain && !w.rainSoon) lines.push(rain)
   if (w.tempC <= 0) lines.push({ text: 'Below freezing — watch for ice.', tone: 'warn' })
   if (w.windMs >= 10) lines.push({ text: `Strong wind, ${round(w.windMs)} m/s.`, tone: 'warn' })
   if (i.hour >= 18 && w.tomorrow) {

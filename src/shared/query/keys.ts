@@ -434,6 +434,8 @@ export const qk = {
   },
   external: {
     weather: (lat: number, lon: number) => ['weather', lat.toFixed(2), lon.toFixed(2)] as const,
+    /** MET's rain radar, warnings and air quality for a position. The `weather` root: never kept on the device. */
+    weatherExtras: (lat: number, lon: number) => ['weather', 'extras', lat, lon] as const,
     currency: () => ['currency'] as const,
     news: (source: string) => ['news', source] as const,
     newsArticle: (url: string) => ['news-article', url] as const,

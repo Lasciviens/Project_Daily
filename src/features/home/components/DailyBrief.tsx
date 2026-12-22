@@ -82,7 +82,7 @@ function expected(id: BriefSectionId, always: ReadonlySet<BriefSectionId>): bool
  * behind the top of this card, the page's first, placed beside the greeting.
  */
 export function DailyBrief() {
-  const { brief, hour, headlineLoading, pending, failed, unsure } = useDailyBrief()
+  const { brief, hour, headlineLoading, pending, failed, unsure, late } = useDailyBrief()
   const isPhone = useBreakpoint() === 'phone'
   const [expanded, setExpanded] = useState(false)
   const byId = new Map(brief.sections.map(s => [s.id, s]))
@@ -133,10 +133,14 @@ export function DailyBrief() {
               {visible.map(id => {
                 const section = byId.get(id)
                 const failure = failed.get(id)
+                // A section whose text may still grow (`late`: the weather line while the radar's rain line is on its
+                // way) is shown at once, in the room it took last time — once it has one: until then its height is
+                // learned as soon as its own reads land, as for every section.
+                const holds = late.has(id) && typeof rememberedLayout(`brief:${id}`) === 'number'
                 return (
                   <KeepRoom
-                    key={id} ids={`brief:${id}`} loading={pending.has(id)} remember={!failure && !unsure.has(id)} className={SECTION_GRID}
-                    skeleton={<SectionSkeleton />}
+                    key={id} ids={`brief:${id}`} loading={pending.has(id) || holds} remember={!failure && !unsure.has(id)} className={SECTION_GRID}
+                    skeleton={pending.has(id) ? <SectionSkeleton /> : undefined}
                   >
                     {(section || failure) && (
                       <>

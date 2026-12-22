@@ -540,16 +540,22 @@ export const API_REGISTRY: readonly ApiEntry[] = [
 
   // ── Home ───────────────────────────────────────────────────────────────
   {
-    id: 'met-norway', name: 'MET Norway Locationforecast', provider: 'Norwegian Meteorological Institute', category: 'Home', official: true,
+    id: 'met-norway', name: 'MET Norway Weather API', provider: 'Norwegian Meteorological Institute', category: 'Home', official: true,
     docsUrl: 'https://api.met.no/weatherapi/locationforecast/2.0/documentation',
-    purpose: 'Current weather, a 12-hour strip and a 5-day forecast for where you are.',
+    moreDocs: [
+      { label: 'Nowcast', url: 'https://api.met.no/weatherapi/nowcast/2.0/documentation' },
+      { label: 'MetAlerts', url: 'https://api.met.no/weatherapi/metalerts/2.0/documentation' },
+      { label: 'Airqualityforecast', url: 'https://api.met.no/weatherapi/airqualityforecast/0.1/documentation' },
+      { label: 'Terms of service', url: 'https://api.met.no/doc/TermsOfService' },
+    ],
+    purpose: 'Current weather, a 12-hour strip and a 5-day forecast for where you are — and, in Norway, rain in the next two hours (radar), weather warnings and the air quality index.',
     transports: ['browser'],
-    connection: 'Browser direct (compact product), keyed by your location or Oslo.',
-    endpoints: ['api.met.no/weatherapi/locationforecast/2.0/compact'],
-    auth: 'none', direction: 'read', cadence: 'On open (cached)',
+    connection: 'Browser direct, keyed by your location or Oslo: the forecast (compact product) on open; the radar nowcast, the warnings and the air quality forecast after Home has drawn.',
+    endpoints: ['api.met.no/weatherapi/locationforecast/2.0/compact', 'api.met.no/weatherapi/nowcast/2.0/complete', 'api.met.no/weatherapi/metalerts/2.0/current.json', 'api.met.no/weatherapi/airqualityforecast/0.1/'],
+    auth: 'none', authNote: 'A browser identifies itself to MET by its Origin; no key.', direction: 'read', cadence: 'On open (cached); the nowcast every 5 minutes while Home is open',
     usedIn: [{ label: 'Home — weather', path: '/home' }, { label: 'Daily brief', path: '/home' }],
-    cost: 'free', limits: 'The same position at most every 30 minutes in the Nordic region, every 3 hours elsewhere (MET\'s terms, 05.11.2026).',
-    caveats: ['MET\'s terms ask for an identifying User-Agent and caching.', 'CC BY 4.0: the forecast credits MET Norway.'],
+    cost: 'free', limits: 'The same position: the forecast at most every 30 minutes in the Nordic region, every 3 hours elsewhere (MET\'s terms, 05.11.2026); the nowcast at most every 5 minutes, the warnings every 10, the air quality forecast once an hour — and never before an answer\'s Expires.',
+    caveats: ['MET\'s terms ask for an identifying User-Agent (a browser sends its Origin instead) and caching.', 'CC BY 4.0: the forecast credits MET Norway.', 'The radar nowcast covers the Nordic area where a radar reaches; the warnings and the air quality forecast cover Norway. MetAlerts\' JSON output is marked beta and the air quality product is version 0.1 — docs/integrations/met.md.'],
     since: '05.06.2026', sinceFrom: 'src/features/home/api/weatherApi.ts',
   },
   {
