@@ -32,7 +32,9 @@
 //     back, often from 2024 (Kassalapp's FAQ, 10.11.2026): passed on as they
 //     are, and the app leaves out a price not checked in 14 days. `history`
 //     (22.12.2026) sums up 90 days of `price_history` from the same call
-//     (the <grocery-history> block), or is null.
+//     (the <grocery-history> block), or is null. Every chain row is checked
+//     where it enters (`bulkStore`); when the 90-day answer is too big to
+//     read, the call is made once more with one day and no history.
 //   { mode: 'grocery_ean', ean } (10.11.2026) → { mode, products: [≤1 hit] } —
 //     GET /products/ean/{ean} for a scanned barcode (the search matches names
 //     only). The EAN must be 8–14 digits as sent, else 400 `bad_ean`; an
@@ -227,7 +229,7 @@ async function textUpTo(r: Response, max: number): Promise<string> {
     size += value.byteLength
     if (size > max) {
       await reader.cancel().catch(() => { /* already closed */ })
-      throw new Error('kassalapp too_large')
+      throw Object.assign(new Error('kassalapp too_large'), { tooLarge: true })
     }
     chunks.push(value)
   }
@@ -456,6 +458,57 @@ function historySummary(rows: unknown, today: string) {
   const usual = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
   return { from: days[0], days: days.length, low: { price: cents(low.price), day: low.day, store: low.store }, high: cents(high), usual: cents(usual) }
 }
+
+/** Chain rows read per product: far more chains than Kassalapp follows. The rest is not read. */
+const STORES_MAX = 60
+/** A check time as Kassalapp writes one ("2026-10-23T07:00:40.000000Z"): an ISO time of up to 40 characters that reads as a time, else null. */
+function checkedAt(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 40 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?$/.test(v)) return null
+  return Number.isFinite(Date.parse(v)) ? v : null
+}
+
+/**
+ * One chain's row of a product (`stores[]`), checked where it enters: the chain's code (capitals, digits and _), its
+ * display name as short text (the code when it has none), its price as an amount, its check time only in the shape of
+ * one. A row that is no object, or has no code or no price, is no row.
+ */
+function bulkStore(v: unknown) {
+  const s = asObject(v)
+  if (!s) return null
+  const code = typeof s.store === 'string' && HISTORY_STORE_RE.test(s.store) ? s.store : null
+  const price = amount(s.current_price)
+  if (!code || price == null) return null
+  return { code, name: shortText(s.name, 100) ?? code, price, checked: checkedAt(s.last_checked) }
+}
+
+/**
+ * The bulk answer's `data` as the app gets it: at most 100 products, each with an EAN of 8–14 digits (others are left
+ * out), a name as short text, at most 60 checked chain rows, and the history's summary — none when `today` is null.
+ */
+function bulkPrices(data: unknown, today: string | null) {
+  return (Array.isArray(data) ? data : []).slice(0, HISTORY_PRODUCTS_MAX).flatMap(raw => {
+    const r = asObject(raw)
+    const ean = r && typeof r.ean === 'string' && EAN_RE.test(r.ean) ? r.ean : null
+    if (!r || !ean) return []
+    const stores = (Array.isArray(r.stores) ? r.stores.slice(0, STORES_MAX) : []).map(bulkStore).filter((x): x is NonNullable<typeof x> => x != null)
+    return [{ ean, name: shortText(r.name) ?? '', stores, history: today == null ? null : historySummary(r.price_history, today) }]
+  })
+}
+
+/**
+ * The quick list's prices from `ask(days)` — the one bulk call. Ninety days first; only when that answer was too big
+ * to read (`tooLarge`, the 8 MB cap) the call is made once more with one day, and the prices come without a history:
+ * a list too big for its history still shows its prices, as before 22.12.2026. Any other failure is passed on as it is
+ * (the month's quota too), and the second call's failure is final.
+ */
+async function bulkWithFallback(ask: (days: number) => Promise<Record<string, unknown>>, today: string) {
+  try {
+    return bulkPrices((await ask(HISTORY_DAYS)).data, today)
+  } catch (e) {
+    if (!(e as { tooLarge?: boolean } | null)?.tooLarge) throw e
+    return bulkPrices((await ask(1)).data, null)
+  }
+}
 // </grocery-history>
 
 Deno.serve(async (req: Request) => {
@@ -507,18 +560,10 @@ Deno.serve(async (req: Request) => {
     const eans = [...new Set((Array.isArray(body.eans) ? body.eans : []).map(e => String(e).replace(/\D/g, '')).filter(e => e.length >= 8))].slice(0, 100)
     if (!eans.length) return json({ prices: [] })
     try {
-      // One call, as before: today's price per chain, and 90 days of history with it (it was `days: 1`).
-      const j = await kassal('/products/prices-bulk', key, { method: 'POST', body: JSON.stringify({ eans, days: HISTORY_DAYS, aggregation: 'min' }) }, BULK_BYTES_MAX)
-      const rows = (Array.isArray(j.data) ? j.data : []).map(asObject).filter((r): r is Record<string, unknown> => r != null).slice(0, HISTORY_PRODUCTS_MAX)
-      const today = osloToday(Date.now())
-      const prices = rows.map(r => ({
-        ean: String(r.ean ?? ''),
-        name: String(r.name ?? '').trim(),
-        stores: (Array.isArray(r.stores) ? r.stores as Record<string, unknown>[] : [])
-          .map(s => ({ code: String(s.store ?? ''), name: String(s.name ?? s.store ?? ''), price: num(s.current_price), checked: (s.last_checked as string) ?? null }))
-          .filter(s => s.code && s.price != null),
-        history: historySummary(r.price_history, today),
-      }))
+      // One call, as before: today's price per chain, and 90 days of history with it (it was `days: 1`). Each ask goes
+      // through kassal(), so the month's quota stop holds for the one-day ask of an answer too big to read as well.
+      const ask = (days: number) => kassal('/products/prices-bulk', key, { method: 'POST', body: JSON.stringify({ eans, days, aggregation: 'min' }) }, BULK_BYTES_MAX)
+      const prices = await bulkWithFallback(ask, osloToday(Date.now()))
       return json({ prices })
     } catch (e) {
       return json({ prices: [], error: String((e as Error).message ?? e) })

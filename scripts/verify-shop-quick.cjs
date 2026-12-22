@@ -314,7 +314,7 @@ console.log('\n6c · food-search: 90 days of price history — Kassalapp\'s own 
   const ha = fnSrc.indexOf('// <grocery-history>'), hz = fnSrc.indexOf('// </grocery-history>')
   const hBlock = ha >= 0 && hz > ha ? fnSrc.slice(ha, hz) : ''
   // The history block uses the EAN block's `asObject` and `amount`: both run together, as in the function.
-  const H = block && hBlock ? new Function(`${transform(block + hBlock, { transforms: ['typescript'] }).code}\nreturn { historySummary, osloToday, historyDay, HISTORY_DAYS, HISTORY_ROWS_MAX, HISTORY_PRODUCTS_MAX, BULK_BYTES_MAX }`)() : null
+  const H = block && hBlock ? new Function(`${transform(block + hBlock, { transforms: ['typescript'] }).code}\nreturn { historySummary, osloToday, historyDay, bulkStore, bulkPrices, bulkWithFallback, checkedAt, HISTORY_DAYS, HISTORY_ROWS_MAX, HISTORY_PRODUCTS_MAX, BULK_BYTES_MAX, STORES_MAX }`)() : null
   check('the function has its <grocery-history> block', !!H)
   if (H) {
     const bulk = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp/prices-bulk-example.json'), 'utf8'))
@@ -368,17 +368,58 @@ console.log('\n6c · food-search: 90 days of price history — Kassalapp\'s own 
     check('at most 4 000 rows a product are read: a lower price past them is not seen', H.HISTORY_ROWS_MAX === 4000 && one(many).low.price === 50)
     check('today is Oslo\'s day, whatever zone the function runs in (23:30 UTC on 31.12 is already 01.01 there)',
       H.osloToday(Date.parse('2026-12-31T23:30:00Z')) === '2027-01-01' && H.osloToday(Date.parse('2026-12-22T10:00:00Z')) === '2026-12-22' && H.osloToday(NaN) === '')
+
+    // The chain rows (`stores[]`) are checked where they enter too (the review of 22.12.2026: they went to the browser as given).
+    const whole = H.bulkPrices(bulk.data, DAY)
+    check('the example\'s chain rows come through as they did before the check: code, display name, price (text "89.90" → 89.9) and check time, with each product\'s history',
+      eq(whole, [
+        { ean: '7039010019828', name: 'Grandiosa Pizza Pepperoni 500g', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 89.9, checked: '2026-10-23T07:00:40.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 79.9, checked: '2026-10-23T07:01:21.000000Z' }], history: sum },
+        { ean: '7044610874685', name: 'Pepsi Max 1,5l flaske', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 41.9, checked: '2026-10-23T07:00:20.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 43.9, checked: '2026-10-23T07:00:58.000000Z' }], history: sum2 },
+      ]), JSON.stringify(whole))
+    {
+      // …and they are exactly what the function answered before: the old mapping, kept here to compare with.
+      const numOld = v => { const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN; return Number.isFinite(n) ? n : null }
+      const before = bulk.data.map(r => ({ ean: String(r.ean ?? ''), name: String(r.name ?? '').trim(),
+        stores: r.stores.map(st => ({ code: String(st.store ?? ''), name: String(st.name ?? st.store ?? ''), price: numOld(st.current_price), checked: st.last_checked ?? null })).filter(st => st.code && st.price != null) }))
+      check('…for a well-formed answer the app gets what it got before (the old mapping, run on the same example)', eq(whole.map(({ history: _h, ...rest }) => rest), before))
+    }
+    const st = (p = {}) => ({ store: 'MENY_NO', name: 'Meny', current_price: 24.9, last_checked: '2026-10-23T07:00:40.000000Z', ...p })
+    check('a chain row needs a code (capitals, digits and _) and a price; a row that is no object is skipped, never an error',
+      eq(H.bulkStore(st()), { code: 'MENY_NO', name: 'Meny', price: 24.9, checked: '2026-10-23T07:00:40.000000Z' })
+      && [null, undefined, 'MENY_NO', 5, [st()], st({ store: 'meny' }), st({ store: '<img src=x>' }), st({ store: 42 }), st({ store: '' }), st({ store: 'A'.repeat(41) }),
+        st({ current_price: null }), st({ current_price: -1 }), st({ current_price: '1e309' }), st({ current_price: 1e7 }), st({ current_price: { price: 5 } })].every(v => H.bulkStore(v) === null))
+    check('…its name is short text (100 characters at most), the code when it has none or it is no text',
+      H.bulkStore(st({ name: 'x'.repeat(500) })).name.length === 100 && H.bulkStore(st({ name: '  Spar  ' })).name === 'Spar'
+      && [null, undefined, '', '   ', 7, { html: '<b>' }, ['Meny']].every(n => H.bulkStore(st({ name: n })).name === 'MENY_NO'))
+    check('…its check time only in the shape of a time: anything else is none (and the app then leaves the price out — no date, no trust)',
+      ['2026-10-23T07:00:40.000000Z', '2026-10-23T07:00:40Z', '2026-10-23T09:00:40+02:00', '2026-10-23T07:00'].every(t => H.checkedAt(t) === t)
+      && [null, undefined, '', 'yesterday', '23.10.2026', '2026-10-23', '2026-10-23 07:00:40', '2026-13-45T07:00:40Z', '2026-10-23T07:00:40Z<script>', `2026-10-23T07:00:40.${'0'.repeat(40)}Z`, 1761203000, { date: 'x' }, ['2026-10-23T07:00:40Z']].every(t => H.checkedAt(t) === null)
+      && H.bulkStore(st({ last_checked: '<b>now</b>' })).checked === null && G.isCurrent({ checked: H.bulkStore(st({ last_checked: 'now' })).checked }, DAY) === false)
+    const product = (p = {}) => ({ ean: '7039010019828', name: 'Pizza', stores: [st()], price_history: [], ...p })
+    check('at most 60 chain rows a product and 100 products are read; a product needs an EAN of 8–14 digits as text, its name is short text',
+      H.STORES_MAX === 60 && H.bulkPrices([product({ stores: Array.from({ length: 200 }, () => st()) })], DAY)[0].stores.length === 60
+      && H.bulkPrices(Array.from({ length: 150 }, () => product()), DAY).length === 100
+      && [product({ ean: 7039010019828 }), product({ ean: '123' }), product({ ean: '7039010019828<' }), product({ ean: null }), null, 'x', 5, [product()]].every(v => H.bulkPrices([v], DAY).length === 0)
+      && H.bulkPrices([product({ name: 'n'.repeat(900) })], DAY)[0].name.length === 300 && H.bulkPrices([product({ name: { a: 1 } })], DAY)[0].name === '')
+    check('…hostile rows among good ones cost only themselves; stores or data that are no lists are none',
+      eq(H.bulkPrices([product({ stores: [null, 'x', st({ store: 'bad code' }), st({ name: 9 }), [st()], st({ store: 'ODA_NO', name: 'Oda', last_checked: 7 })] })], DAY)[0].stores,
+        [{ code: 'MENY_NO', name: 'MENY_NO', price: 24.9, checked: '2026-10-23T07:00:40.000000Z' }, { code: 'ODA_NO', name: 'Oda', price: 24.9, checked: null }])
+      && eq(H.bulkPrices([product({ stores: { 0: st() } })], DAY)[0].stores, []) && [null, undefined, 'x', {}, 5].every(d => eq(H.bulkPrices(d, DAY), [])))
   }
 
   const serve = fnSrc.slice(fnSrc.indexOf('Deno.serve('))
   const m = serve.slice(serve.indexOf("body.mode === 'grocery_prices'"), serve.indexOf("if (!key) return json({ products: [], note:"))
   const calls = src => (src.match(/await kassal\(/g) || []).length
-  check('grocery_prices still asks Kassalapp ONCE: the same bulk call, now with 90 days — never a call per product or per day',
-    calls(m) === 1 && /kassal\('\/products\/prices-bulk', key, \{ method: 'POST', body: JSON\.stringify\(\{ eans, days: HISTORY_DAYS, aggregation: 'min' \}\) \}, BULK_BYTES_MAX\)/.test(m) && !/days: 1,/.test(fnSrc))
-  check('…and the function as a whole makes the five calls it made before (search, scan, bulk, Food\'s EAN, Food\'s search): no /physical-stores, no call for the history',
-    calls(serve) === 5 && calls(fnSrc) === 5 && !/physical-stores/.test(fnSrc) && (fnSrc.match(/\$\{KASSAL\}/g) || []).length === 1)
-  check('…at most 100 EANs go in, at most 100 products are read, and the phone gets the summary, never the rows',
-    /\.slice\(0, 100\)\s*\n\s*if \(!eans\.length\)/.test(m) && /\.slice\(0, HISTORY_PRODUCTS_MAX\)/.test(m) && /history: historySummary\(r\.price_history, today\)/.test(m) && !/price_history: /.test(m))
+  // Calls in code only: a comment may name kassal() too.
+  const codeOf = src => src.replace(/\/\/.*$/gm, '')
+  const kassalCalls = src => (codeOf(src).match(/\bkassal\(/g) || []).length
+  check('grocery_prices has ONE Kassalapp call in it — the bulk call, its days decided by bulkWithFallback (90, and 1 only for an answer too big to read): never a call per product or per day',
+    kassalCalls(m) === 1 && /const ask = \(days: number\) => kassal\('\/products\/prices-bulk', key, \{ method: 'POST', body: JSON\.stringify\(\{ eans, days, aggregation: 'min' \}\) \}, BULK_BYTES_MAX\)/.test(m)
+    && /const prices = await bulkWithFallback\(ask, osloToday\(Date\.now\(\)\)\)/.test(m) && (codeOf(m).match(/\bask\b/g) || []).length === 2 && !/days: 1,/.test(fnSrc))
+  check('…and the function as a whole has the five calls it had before (search, scan, bulk, Food\'s EAN, Food\'s search): no /physical-stores, no call for the history',
+    kassalCalls(serve) === 5 && calls(serve) === 4 && kassalCalls(fnSrc) === 6 /* + its own definition */ && !/physical-stores/.test(codeOf(fnSrc)) && (fnSrc.match(/\$\{KASSAL\}/g) || []).length === 1)
+  check('…at most 100 EANs go in, and the phone gets the checked rows and the summary, never the answer\'s own rows',
+    /\.slice\(0, 100\)\s*\n\s*if \(!eans\.length\)/.test(m) && !/price_history|r\.stores|s\.store|last_checked/.test(m) && /return json\(\{ prices \}\)/.test(m))
   check('the caller is still checked before the mode, and Food\'s own search and { ean } lookup are as they were',
     serve.indexOf('isAppUser(user.id)') > 0 && serve.indexOf('isAppUser(user.id)') < serve.indexOf("body.mode === 'grocery_prices'")
     && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(body\.search \?\? ''\)\}&size=20`, key\)/.test(serve)
@@ -494,7 +535,40 @@ async function main() {
       const big = answerOf([new Uint8Array(600), new Uint8Array(600), new Uint8Array(600)])
       const said = await textUpTo(big, 1000).then(() => null, e => e.message)
       check('past the size it stops reading, cancels the rest and says so in our own words', said === 'kassalapp too_large' && big.cancelled() === true, said)
+      const marked = await textUpTo(answerOf([new Uint8Array(600), new Uint8Array(600)]), 1000).then(() => null, e => e)
+      check('…as an error marked tooLarge: the one failure the bulk prices answer with a one-day call', marked instanceof Error && marked.tooLarge === true)
       check('exactly the size is still read; an answer with no body is empty', (await textUpTo(answerOf([new Uint8Array(1000)]), 1000)).length === 1000 && (await textUpTo({ body: null }, 1000)) === '')
+    }
+  }
+
+  console.log('\n9b · food-search: a 90-day answer too big to read still gives the prices (one more call, in that case only)')
+  {
+    const fa = fnSrc.indexOf('// <grocery-history>'), fz = fnSrc.indexOf('// </grocery-history>')
+    const B = block && fa >= 0 ? new Function(`${transform(block + fnSrc.slice(fa, fz), { transforms: ['typescript'] }).code}\nreturn { bulkWithFallback }`)() : null
+    check('the function has bulkWithFallback', !!B)
+    if (B) {
+      const DAY = '2026-10-23'
+      const bulk = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp/prices-bulk-example.json'), 'utf8'))
+      const tooLarge = () => Object.assign(new Error('kassalapp too_large'), { tooLarge: true })
+      const quota = () => Object.assign(new Error('monthly_quota_exceeded'), { status: 429, quota: true })
+      const run = async (answers) => { const asked = []; const out = await B.bulkWithFallback(async days => { asked.push(days); const a = answers[asked.length - 1]; if (a !== bulk) throw a; return a }, DAY).then(v => ({ prices: v }), e => ({ error: e.message })); return { asked, ...out } }
+      const ok = await run([bulk])
+      check('an answer that can be read: ONE call, with 90 days, prices and their history', eq(ok.asked, [90]) && ok.prices.length === 2 && ok.prices.every(p => p.history && p.stores.length === 2))
+      const big = await run([tooLarge(), bulk])
+      check('an answer too big to read: one more call with one day, and the same prices without a history — the row shows its price and no mark',
+        eq(big.asked, [90, 1]) && big.prices.length === 2 && big.prices.every(p => p.history === null) && eq(big.prices.map(p => p.stores), ok.prices.map(p => p.stores)))
+      check('…the app takes those prices as before the history: a current price, no story', (() => { const p = { ...big.prices[0], history: G.groceryHistoryOf(big.prices[0].history) }; return G.cheapestStore(p, DAY).price === 79.9 && G.priceStory(p, DAY) === null })())
+      for (const [label, err] of [['the month\'s quota', quota()], ['a busy minute (429)', Object.assign(new Error('kassalapp 429'), { status: 429 })], ['a server error', Object.assign(new Error('kassalapp 500'), { status: 500 })], ['an answer that is no JSON', new Error('kassalapp bad_answer')], ['a thrown text', 'x']]) {
+        const r = await run([err, bulk]).catch(e => ({ asked: [90], error: String(e) }))
+        check(`any other failure (${label}) is passed on as it is — never a second call`, r.asked.length === 1 && r.prices === undefined)
+      }
+      const twice = await run([tooLarge(), tooLarge(), bulk])
+      check('the one-day call\'s own failure is final: too big again, or the quota used up by then — two calls at most, and the quota\'s own word comes through',
+        eq(twice.asked, [90, 1]) && twice.error === 'kassalapp too_large' && eq(await run([tooLarge(), quota()]), { asked: [90, 1], error: 'monthly_quota_exceeded' }))
+      const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
+      check('both asks go through kassal(), which refuses before any fetch while the quota stop holds — so the one-day call is never made in a stopped month',
+        /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
+        && /const ask = \(days: number\) => kassal\(/.test(fnSrc) && !/fetch\(/.test(fnSrc.slice(fa, fz)))
     }
   }
 
