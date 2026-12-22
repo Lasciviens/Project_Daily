@@ -7,9 +7,16 @@ import { isUnknownWatchedAt } from './traktDates'
 // (scripts/verify-trakt-watch-plan.cjs), shared into the trakt-api edge
 // function by scripts/sync-trakt-shared.mjs.
 //
+// A watch's time is a whole minute, as Trakt keeps it: since 01.03.2026 Trakt
+// sets the seconds of every watched_at to zero, stored and newly sent
+// (docs/integrations/trakt.md), and migration 241 stores a watch here the same
+// way. So two times in the same minute are the same time everywhere below; a
+// watch written before 241 may still carry seconds, and is matched by its
+// minute like any other.
+//
 // Trakt → app: an item Trakt's watched summary lists is matched play by play
 // — a watch linked to a Trakt play (trakt_history_id) keeps it; the rest pair
-// up by the same time (to the second), then in date order (Trakt's date
+// up by the same time (to the minute), then in date order (Trakt's date
 // wins); extra plays are added, extra watches removed. Placeholders (source
 // 'backfill': the one kept date, copied once per play) are simply replaced
 // and become 'trakt'; a watch added in the app stays 'app' (a rewatch round
@@ -17,11 +24,11 @@ import { isUnknownWatchedAt } from './traktDates'
 // and items Trakt's summary no longer lists (the summary plan removes those,
 // with its held-back guard), are left alone — except an item whose only
 // waiting change is a single-play remove waiting for the ids: its watches are
-// linked by id and same second (no date moved, nothing added or removed), so
+// linked by id and same minute (no date moved, nothing added or removed), so
 // that remove can be told. An item whose history came back empty is left alone.
 //
 // App → Trakt: a removed watch removes ONE play, and never a guessed one
-// (playToRemove): by its Trakt id, or a play at that exact second when Trakt
+// (playToRemove): by its Trakt id, or a play in that same minute when Trakt
 // has more plays there than the watches left here account for. None there at
 // all: it is gone already. Otherwise the remove waits until a pull has linked
 // the title's watches to their plays.
@@ -49,18 +56,20 @@ export const watchKey = {
 }
 
 const UNKNOWN = -1
-/** A time to the second; every unknown date (NULL, the epoch) is the same. */
-function secondOf(iso: string | null | undefined): number {
+const MINUTE_MS = 60_000
+/** A time as its whole minute (Trakt's precision); every unknown date (NULL, the epoch) is the same. */
+function minuteOf(iso: string | null | undefined): number {
   if (!iso || isUnknownWatchedAt(iso)) return UNKNOWN
   const t = Date.parse(iso)
-  return Number.isFinite(t) ? Math.floor(t / 1000) : UNKNOWN
+  return Number.isFinite(t) ? Math.floor(t / MINUTE_MS) : UNKNOWN
 }
-export const sameSecond = (a: string | null | undefined, b: string | null | undefined) => secondOf(a) === secondOf(b)
+/** Two times in the same minute are the same time: Trakt keeps no seconds, so seconds never tell two plays apart. */
+export const sameMinute = (a: string | null | undefined, b: string | null | undefined) => minuteOf(a) === minuteOf(b)
 
-/** How a Trakt play's date is stored here: a movie's unknown date is NULL, an episode's the epoch. */
+/** How a Trakt play's date is stored here: at its whole minute; a movie's unknown date is NULL, an episode's the epoch. */
 export function storedWatchedAt(kind: 'movie' | 'episode', iso: string): string | null {
   if (isUnknownWatchedAt(iso)) return kind === 'movie' ? null : '1970-01-01T00:00:00.000Z'
-  return new Date(Math.floor(Date.parse(iso) / 1000) * 1000).toISOString()
+  return new Date(Math.floor(Date.parse(iso) / MINUTE_MS) * MINUTE_MS).toISOString()
 }
 
 const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -108,12 +117,13 @@ export function playsByKey(plays: KeyedPlay[]): Map<string, TraktPlay[]> {
   return out
 }
 
-const byTime = (a: { watchedAt: string | null }, b: { watchedAt: string | null }) => secondOf(a.watchedAt) - secondOf(b.watchedAt)
+/** Date order, to the minute (the sort is stable: watches or plays in one minute keep the order they came in). */
+const byMinute = (a: { watchedAt: string | null }, b: { watchedAt: string | null }) => minuteOf(a.watchedAt) - minuteOf(b.watchedAt)
 const SOURCE_RANK: Record<WatchSource, number> = { app: 0, backfill: 1, trakt: 2 }
 
 /**
  * One item: the watches here made to match Trakt's plays of it. `linkOnly`:
- * only link watches to plays by id and same second — no date moves, nothing
+ * only link watches to plays by id and same minute — no date moves, nothing
  * added or removed (an item whose single-play remove waits for the ids).
  */
 export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays: TraktPlay[], opts: { linkOnly?: boolean } = {}): ItemMatch {
@@ -128,7 +138,7 @@ export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays:
     const at = opts.linkOnly ? w.watchedAt : storedWatchedAt(kind, p.watchedAt)
     // A placeholder becomes Trakt's play; a watch added here stays the app's.
     const source: WatchSource = w.source === 'backfill' ? 'trakt' : w.source
-    if (w.historyId !== p.historyId || source !== w.source || !sameSecond(w.watchedAt, at) || (w.watchedAt === null) !== (at === null)) {
+    if (w.historyId !== p.historyId || source !== w.source || !sameMinute(w.watchedAt, at) || (w.watchedAt === null) !== (at === null)) {
       updates.push({ id: w.id, watchedAt: at, historyId: p.historyId, source })
     }
   }
@@ -139,17 +149,17 @@ export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays:
     if (p && !used.has(p.historyId)) link(w, p)
     else pool.push(w)
   }
-  let rest = plays.filter(p => !used.has(p.historyId)).sort(byTime)
-  // 2. Same time: added here and sent, or a placeholder that happens to match.
-  pool.sort((a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || byTime(a, b))
+  let rest = plays.filter(p => !used.has(p.historyId)).sort(byMinute)
+  // 2. Same minute: added here and sent (Trakt kept it at its minute), or a placeholder that happens to match.
+  pool.sort((a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || byMinute(a, b))
   const left: LocalWatch[] = []
   for (const w of pool) {
-    const p = rest.find(x => sameSecond(x.watchedAt, w.watchedAt))
+    const p = rest.find(x => sameMinute(x.watchedAt, w.watchedAt))
     if (p) { link(w, p); rest = rest.filter(x => x !== p) } else left.push(w)
   }
   if (opts.linkOnly) return { updates, inserts, removes }
   // 3. The rest in date order: Trakt's date wins.
-  left.sort(byTime)
+  left.sort(byMinute)
   const n = Math.min(left.length, rest.length)
   for (let i = 0; i < n; i++) link(left[i], rest[i])
   for (const p of rest.slice(n)) inserts.push({ watchedAt: storedWatchedAt(kind, p.watchedAt), historyId: p.historyId })
@@ -209,7 +219,7 @@ export interface LocalPlays { count: number; latest: string | null; unlinked: bo
 export function localPlays(watches: Map<string, LocalWatch[]>): Map<string, LocalPlays> {
   const out = new Map<string, LocalPlays>()
   for (const [key, ws] of watches) {
-    const latest = ws.reduce<string | null>((x, w) => (secondOf(w.watchedAt) > secondOf(x) ? w.watchedAt : x), null)
+    const latest = ws.reduce<string | null>((x, w) => (minuteOf(w.watchedAt) > minuteOf(x) ? w.watchedAt : x), null)
     out.set(key, { count: ws.length, latest, unlinked: ws.some(w => w.historyId == null) })
   }
   return out
@@ -228,7 +238,7 @@ export function historyTargets(snap: TraktSnapshot, local: Map<string, LocalPlay
     if (pending.has(key) && !linkOnly.has(key)) return false
     const mine = local.get(key)
     if (!mine || mine.count !== plays || mine.unlinked) return true
-    return !!at && !sameSecond(mine.latest, at)
+    return !!at && !sameMinute(mine.latest, at)
   }
   const want = (map: Map<number, number>, tmdb: number, trakt: number) => {
     if (trakt > 0) map.set(tmdb, trakt)
@@ -296,21 +306,23 @@ export function summaryKeys(snap: TraktSnapshot): Set<string> {
 export type PlayRemoval = { kind: 'remove'; historyId: number } | { kind: 'gone' } | { kind: 'wait' }
 
 /**
- * The Trakt play a removed watch was — never a guess. By its own Trakt id
- * (gone when Trakt no longer has it); without one, only a play at that exact
- * second when Trakt has more plays there than the watches left here account
- * for (their linked plays, and one each for the unlinked ones at that
- * second). No play there that a watch left here doesn't hold: gone already
- * (never added, or removed with the whole item). Anything else waits until a
- * pull has linked the title's watches.
+ * The Trakt play a removed watch was — never a guess, and at most one. By its
+ * own Trakt id (gone when Trakt no longer has it); without one, only a play in
+ * that same minute (Trakt keeps a play at its whole minute, so a watch added
+ * here at 20:15:37 is its play at 20:15) when Trakt has more plays there than
+ * the watches left here account for (their linked plays — never touched — and
+ * one each for the unlinked ones in that minute). No play there that a watch
+ * left here doesn't hold: gone already (never added, or removed with the
+ * whole item). Anything else waits until a pull has linked the title's
+ * watches.
  */
 export function playToRemove(removed: { historyId: number | null; watchedAt: string | null }, plays: TraktPlay[], keep: { historyId: number | null; watchedAt: string | null }[]): PlayRemoval {
   if (removed.historyId != null) return plays.some(p => p.historyId === removed.historyId) ? { kind: 'remove', historyId: removed.historyId } : { kind: 'gone' }
-  const t = secondOf(removed.watchedAt)
+  const minute = minuteOf(removed.watchedAt)
   const keptIds = new Set(keep.filter(k => k.historyId != null).map(k => k.historyId!))
-  const open = plays.filter(p => secondOf(p.watchedAt) === t && !keptIds.has(p.historyId)).sort((a, b) => b.historyId - a.historyId)
+  const open = plays.filter(p => minuteOf(p.watchedAt) === minute && !keptIds.has(p.historyId)).sort((a, b) => b.historyId - a.historyId)
   if (!open.length) return { kind: 'gone' }
-  const claimed = keep.filter(k => k.historyId == null && secondOf(k.watchedAt) === t).length
+  const claimed = keep.filter(k => k.historyId == null && minuteOf(k.watchedAt) === minute).length
   return open.length > claimed ? { kind: 'remove', historyId: open[0].historyId } : { kind: 'wait' }
 }
 
@@ -343,7 +355,7 @@ export function tickPlayOnTrakt(tick: { watchedAt: string | null }, plays: Trakt
  * whatever its next_retry_at, in send order (seq):
  *   · an add not sent yet (or failed and waiting), then a remove of that watch
  *     (removed, or re-dated): both go, Trakt never gets that play;
- *   · a remove, then an add of the same watch at the same second (deleted,
+ *   · a remove, then an add of the same watch in the same minute (deleted,
  *     then Undo before the drain): both go, Trakt keeps the play it has.
  * Never across a whole-item remove (history_remove) of that item between the
  * two: it removes every play of the item, so what came before it and what
@@ -365,7 +377,7 @@ export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: s
     const at = typeof r.payload?.watched_at === 'string' ? r.payload.watched_at : null
     if (r.op === 'history_add') {
       const rem = removes.get(watch)
-      if (rem && sameSecond(rem.at, at)) { out.push(rem.id, r.id); removes.delete(watch); continue }
+      if (rem && sameMinute(rem.at, at)) { out.push(rem.id, r.id); removes.delete(watch); continue }
       adds.set(watch, { id: r.id, key })
     } else if (r.op === 'history_remove_play') {
       const add = adds.get(watch)

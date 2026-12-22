@@ -259,6 +259,7 @@ and of the documented `release_dates` example:
 ## Log
 
 ### 22.12.2026 — re-checked against the provider
+- **Owner's decision on the terms' AI and 6-month clauses (22.12.2026):** of the options the lead offered (refresh every 6 months; leave as is; keep films out of the AI), the owner picked "Leave as is". Nothing changes.
 
 No live call (no token in a development session). One finding was acted on the same day (TMDB's logo and notice on
 its Settings card); the rest is a check with no code change. Read on 22.12.2026: TMDB's guides and reference
