@@ -369,7 +369,10 @@ as a shorter one.
   failure): a failed read is never "nothing there". Its keys are the app's own and short (at most 100
   characters, never a raw URL value); the least recently used go first.
 - Each part shows as its own reads land, with room kept for the parts still coming; nothing waits for
-  another part's reads (the brief's sections, Training Next's lines). A part waits for all of its own
+  another part's reads (the brief's sections, Training Next's lines). Lines that come with a later read
+  keep their own room the same way: the Diary's rows show on the day's reads, and each "than usual" line
+  and highlight that needs the weeks before lands in the line the device remembers that day took
+  (`diary/usualRoom.ts`: one number per day; none on a first visit). A part waits for all of its own
   reads when they make one order or one card: the day's list (tasks, slots and repeats in time order —
   the open wishes and this week's undated tasks are bands of their own, each with its remembered room), a
   project card, Games' shelves (three libraries), Health's ranked insights. Data from an outside service

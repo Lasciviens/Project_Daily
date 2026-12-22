@@ -372,7 +372,7 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
   eq([/whitespace-pre-line/.test(h), /aria-label="Your note"/.test(h), /r\.compare/.test(h), /aria-label="Highlights"/.test(h)], [true, true, true, true],
     '…the owner\'s note as typed (its own lines kept), the comparison under the title, and the highlights first')
   const view = list('src/features/diary/components/DiaryView.tsx')
-  eq(/<HappenedList highlights=\{highlights\} rows=/.test(view) && /part: r\.part, span: r\.span, compare: r\.compare, note: r\.note/.test(view), true, 'the Diary passes its highlights, parts, blocks, comparisons and notes')
+  eq(/<HappenedList highlights=\{highlightLines\(highlights, room\.highlights\)\} rows=/.test(view) && /part: r\.part, span: r\.span, compare: r\.compare, note: r\.note/.test(view), true, 'the Diary passes its highlights (with the lines kept for the ones still on their way), parts, blocks, comparisons and notes')
   const month = list('src/features/daily/components/MonthDayHappened.tsx')
   eq(/part: r\.part, span: r\.span/.test(month) && !/highlights=/.test(month), true, 'the Month\'s picked day gets the same parts and blocks (same job, one component), and no highlights of its own (it reads nothing of its own)')
 }

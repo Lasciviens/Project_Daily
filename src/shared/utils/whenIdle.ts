@@ -21,13 +21,12 @@ const QUIET_MS = 500
 
 /**
  * Runs `run` once the open page has its data — no query loading for a moment —
- * at the browser's next quiet moment after that (whenIdle); at the latest
- * after `maxWaitMs`, for a page that keeps reading. Background work (other
- * pages' code) started earlier competed with the page's own first render.
- * Returns the cancel.
+ * or at the latest after `maxWaitMs`, for a page that keeps reading. For work
+ * that only asks the backend (the Diary's read-ahead of the day before):
+ * nothing of it runs on the page's thread until its answers come. Returns the
+ * cancel.
  */
-export function whenSettled(qc: QueryClient, run: () => void, maxWaitMs = 10_000): () => void {
-  let cancelIdle: (() => void) | null = null
+export function whenQuiet(qc: QueryClient, run: () => void, maxWaitMs = 10_000): () => void {
   let quiet: ReturnType<typeof setTimeout> | null = null
   let started = false
   const stopWatching = () => {
@@ -39,7 +38,7 @@ export function whenSettled(qc: QueryClient, run: () => void, maxWaitMs = 10_000
     if (started) return
     started = true
     stopWatching()
-    cancelIdle = whenIdle(run)
+    run()
   }
   const check = () => {
     if (qc.isFetching() > 0) {
@@ -54,6 +53,20 @@ export function whenSettled(qc: QueryClient, run: () => void, maxWaitMs = 10_000
   return () => {
     started = true
     stopWatching()
+  }
+}
+
+/**
+ * Runs `run` once the open page has its data (whenQuiet), at the browser's
+ * next quiet moment after that (whenIdle). Background work (other pages' code)
+ * started earlier competed with the page's own first render. Returns the
+ * cancel.
+ */
+export function whenSettled(qc: QueryClient, run: () => void, maxWaitMs = 10_000): () => void {
+  let cancelIdle: (() => void) | null = null
+  const cancelQuiet = whenQuiet(qc, () => { cancelIdle = whenIdle(run) }, maxWaitMs)
+  return () => {
+    cancelQuiet()
     cancelIdle?.()
   }
 }
