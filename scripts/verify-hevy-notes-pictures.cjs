@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * Verification — Hevy's pinned notes and pictures (migration 242, docs/integrations/hevy.md), against the REAL
+ * Verification — Hevy's pinned notes and pictures (migration 243, docs/integrations/hevy.md), against the REAL
  * function and app text (no unit-test runner by this repo's convention):
  *   1. a picture address: the functions' check, the app's check and the database's check say the same thing —
  *      one host, https, plain URL characters — and each refuses the same list of forgeries;
  *   2. a workout's pictures: what is stored of Workout.media, when the stored list is left alone, the store
- *      before migration 242, and that no log line ever holds an address;
+ *      before migration 243, and that no log line ever holds an address;
  *   3. pinned notes: kept as typed, every page read, a note Hevy no longer lists deleted only after a complete
  *      listing; the key only in the `api-key` header, no redirect followed;
  *   4. progress pictures: written to the service-role-only table and nowhere else, the day's mark, pruned only
@@ -28,7 +28,7 @@ const FUNCTIONS = ['hevy-sync', 'hevy-initial-sync', 'hevy-incremental-sync', 'h
 const src = Object.fromEntries(FUNCTIONS.map(f => [f, read(`supabase/functions/${f}/index.ts`)]))
 const END = '// ── End of the shared Hevy block'
 const shared = src['hevy-api'].slice(0, src['hevy-api'].indexOf(END))
-const migration = read('supabase/migrations/242_hevy_notes_pictures.sql')
+const migration = read('supabase/migrations/243_hevy_notes_pictures.sql')
 const app = require('../src/features/training/hevyPictures.ts')
 const model = require('../src/features/training/hevyAccountModel.ts')
 
@@ -169,7 +169,7 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('an empty list is an empty list (pictures removed in Hevy)', JSON.stringify(m.cleanWorkoutMedia([])) === '{"pictures":[],"refused":0}')
     check('an answer without a media list says nothing about the pictures', [undefined, null, 'x', {}, 3].every(v => m.cleanWorkoutMedia(v).pictures === null && m.cleanWorkoutMedia(v).refused === 0))
     const many = m.cleanWorkoutMedia(Array.from({ length: 12 }, (_, i) => ({ type: 'image', url: PIC(i) })))
-    check('at most 10 are kept (242\'s check allows 10), the rest counted', many.pictures.length === 10 && many.refused === 2)
+    check('at most 10 are kept (243\'s check allows 10), the rest counted', many.pictures.length === 10 && many.refused === 2)
     check('what is kept passes the app\'s own reading unchanged', JSON.stringify(app.workoutPictures(r.pictures)) === JSON.stringify([{ url: PIC(1), video: false }, { url: STILL(2), video: true }]))
   }
   {
@@ -189,11 +189,11 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('an empty media list clears them', JSON.stringify(db.tables.hevy_workouts[0].media) === '[]')
   }
   {
-    // Before migration 242: no media column — the rest is stored.
+    // Before migration 243: no media column — the rest is stored.
     const db = fakeDb({ missing: { hevy_workouts: ['media'] } })
     const { m } = load({})
     await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }]))
-    check('without the 242 column the workout is still stored (no media)', db.tables.hevy_workouts.length === 1 && !('media' in db.tables.hevy_workouts[0])
+    check('without the 243 column the workout is still stored (no media)', db.tables.hevy_workouts.length === 1 && !('media' in db.tables.hevy_workouts[0])
       && db.log.filter(l => l.table === 'hevy_workouts').length === 2)
     check('the app draws nothing for a workout with no stored list, a forged list or a list of other things',
       [undefined, null, 'x', {}, [1, 'a', null], [{ type: 'image', picture_url: 'https://evil.example/a.jpg' }], [{ type: 'gif', picture_url: PIC(1) }], [{ type: 'image', url: PIC(1) }]].every(v => app.workoutPictures(v).length === 0))
@@ -321,7 +321,7 @@ const U = '00000000-0000-0000-0000-000000000001'
       && db.tables.hevy_body_measurements.every(x => x.has_picture === true))
   }
   {
-    // Before migration 242 (no table): the caller catches it; the message is the database's, with no address in it.
+    // Before migration 243 (no table): the caller catches it; the message is the database's, with no address in it.
     const db = fakeDb({ fail: { hevy_progress_pictures: q => q.op === 'upsert' } })
     const { m } = load({})
     let err = null
@@ -347,7 +347,7 @@ const U = '00000000-0000-0000-0000-000000000001'
   }
   check('the toast names what a Sync could not read, and how many addresses were left out', model.hevySyncNotes({ pinned_notes: null, progress_pictures: null, pictures_refused: 2 }) === " · pinned notes not read · progress pictures not read · 2 pictures not stored (not on Hevy's picture host)"
     && model.hevySyncNotes({ pictures_refused: 1 }) === " · 1 picture not stored (not on Hevy's picture host)")
-  check('…and nothing when all was read, or when the function predates 242', model.hevySyncNotes({ pinned_notes: 3, progress_pictures: 0, pictures_refused: 0 }) === '' && model.hevySyncNotes({}) === '')
+  check('…and nothing when all was read, or when the function predates 243', model.hevySyncNotes({ pinned_notes: 3, progress_pictures: 0, pictures_refused: 0 }) === '' && model.hevySyncNotes({}) === '')
 
   {
     // The webhook: the real handler, as verify-hevy-api runs it.
@@ -476,7 +476,7 @@ const U = '00000000-0000-0000-0000-000000000001'
     const callers = appFiles.filter(f => /'progress_picture'/.test(read(f)))
     check('one place in the app asks for a picture: hevyApi.fetchHevyProgressPicture, which checks the answer again', callers.join() === 'src/features/training/api/hevyApi.ts'
       && /callHevyApi\('progress_picture', \{ date \}\)[\s\S]{0,120}return hevyPictureUrl\(res\?\.picture_url\)/.test(read('src/features/training/api/hevyApi.ts')), callers)
-    const later = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f) && parseInt(f, 10) >= 242)
+    const later = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f) && parseInt(f, 10) >= 243)
     const opened = later.filter(f => /grant[^;]*on (table )?(public\.)?hevy_progress_pictures to[^;]*(authenticated|anon)|create policy[^;]*on (public\.)?hevy_progress_pictures(?![^;]*app_owner_lock)/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, '')))
     check('no migration opens hevy_progress_pictures to the browser (a grant or a policy would hand it to the assistant\'s read query)', opened.length === 0, opened)
     check('…and none puts an audit trigger on it (the activity log would keep the address)', later.every(f => !/create trigger[^;]*on (public\.)?hevy_progress_pictures/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, ''))))

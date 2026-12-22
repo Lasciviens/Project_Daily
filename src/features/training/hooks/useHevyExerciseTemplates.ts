@@ -25,7 +25,7 @@ export function useHevyExerciseTemplate(id: string) {
   })
 }
 
-/** The notes pinned to one exercise in Hevy (migration 242), for its popup: read from the database, beside the
+/** The notes pinned to one exercise in Hevy (migration 243), for its popup: read from the database, beside the
  *  template's own read (never after it). */
 export function useHevyPinnedNotes(templateId: string) {
   return useQuery({

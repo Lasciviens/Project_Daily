@@ -58,7 +58,7 @@ export interface HevyWorkout {
   end_time: string | null
   hevy_updated_at: string
   hevy_created_at: string
-  /** The workout's pictures (migration 242); absent before 242, null until a sync reads them. Drawn only through `workoutPictures` (hevyPictures.ts). */
+  /** The workout's pictures (migration 243); absent before 243, null until a sync reads them. Drawn only through `workoutPictures` (hevyPictures.ts). */
   media?: unknown
   created_at: string
   synced_at: string
@@ -145,13 +145,13 @@ export interface HevyBodyMeasurement {
   right_thigh_cm: number | null
   left_calf_cm: number | null
   right_calf_cm: number | null
-  /** Whether Hevy holds a progress picture for this day (migration 242; absent before it). The picture's address is never in this table. */
+  /** Whether Hevy holds a progress picture for this day (migration 243; absent before it). The picture's address is never in this table. */
   has_picture?: boolean
   created_at: string
   updated_at: string
 }
 
-/** A note pinned to an exercise template in Hevy (migration 242, hevy_pinned_notes). Read-only here. */
+/** A note pinned to an exercise template in Hevy (migration 243, hevy_pinned_notes). Read-only here. */
 export interface HevyPinnedNote {
   id: string
   exercise_template_id: string

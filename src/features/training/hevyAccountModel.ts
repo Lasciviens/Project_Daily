@@ -114,11 +114,11 @@ export interface HevySyncParts {
   templates_added?: number | null
   account_checked?: boolean
   account_error?: string | null
-  /** 242: null = the notes pinned to exercises weren't (fully) read this time. */
+  /** 243: null = the notes pinned to exercises weren't (fully) read this time. */
   pinned_notes?: number | null
-  /** 242: null = the measurements' progress pictures weren't stored this time. */
+  /** 243: null = the measurements' progress pictures weren't stored this time. */
   progress_pictures?: number | null
-  /** 242: picture addresses Hevy sent that are not on its own picture host (never stored, never shown). */
+  /** 243: picture addresses Hevy sent that are not on its own picture host (never stored, never shown). */
   pictures_refused?: number
 }
 

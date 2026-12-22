@@ -1,4 +1,4 @@
--- Migration 242's scenarios (Hevy's pinned notes and pictures), after 242 ran twice on the real 024, 026, 154 and
+-- Migration 243's scenarios (Hevy's pinned notes and pictures), after 243 ran twice on the real 024, 026, 154 and
 -- 182, with the real 185 and 189 (the assistant's read query) after it (scripts/verify-db-hevy-notes-pictures.mjs).
 -- Setup and the catalogue checks run as the superuser; the Hevy syncs write as service_role; the app — and the
 -- assistant's read query — as `authenticated` under row level security and the owner lock. Each `ok` raises on a

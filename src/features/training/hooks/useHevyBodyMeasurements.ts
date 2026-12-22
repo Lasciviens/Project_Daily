@@ -23,7 +23,7 @@ export function useHevyBodyMeasurementForDate(date: string, { enabled = true }: 
   })
 }
 
-/** One day's progress picture address (migration 242), read through hevy-api only while its popup is open. The
+/** One day's progress picture address (migration 243), read through hevy-api only while its popup is open. The
  *  address opens the picture for anyone who holds it, so it is asked fresh each time and dropped as soon as the popup
  *  closes (`gcTime: 0`), and its key is never kept on the device (persistRules NEVER_KEPT). */
 export function useHevyProgressPicture(date: string) {

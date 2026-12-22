@@ -370,7 +370,7 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
-      # Migration 242: Hevy's pinned notes (read-only for the app, written by
+      # Migration 243: Hevy's pinned notes (read-only for the app, written by
       # the syncs, as typed), a workout's pictures (only addresses on Hevy's
       # own picture host, for every writer — the browser's workout insert
       # too) and the progress pictures (a table only the service role reads:

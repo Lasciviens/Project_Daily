@@ -5,7 +5,7 @@ import { workoutPictures, type WorkoutPicture } from '../../hevyPictures'
 import { HevyPicture } from '../HevyPicture'
 
 /**
- * A logged workout's pictures from Hevy (migration 242), in the session popup: small squares of a fixed size, each
+ * A logged workout's pictures from Hevy (migration 243), in the session popup: small squares of a fixed size, each
  * opening the picture large. A video shows its still with a play mark — it plays in the Hevy app. Every address is
  * checked before it is drawn (`workoutPictures`); a picture that fails to load leaves the row. Nothing is drawn for
  * a workout without pictures.

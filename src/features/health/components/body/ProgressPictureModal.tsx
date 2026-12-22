@@ -5,7 +5,7 @@ import { fmtMeasDate } from '../../../training/bodyMeasurementFields'
 import { HevyPicture } from '../../../training/components/HevyPicture'
 
 /**
- * The progress picture of one Hevy body measurement (migration 242), opened from its camera button on Health →
+ * The progress picture of one Hevy body measurement (migration 243), opened from its camera button on Health →
  * Body. The picture is only asked for while this popup is open: its address comes through hevy-api (the database
  * never hands it to the browser), is checked before it is drawn (HevyPicture) and is forgotten when the popup
  * closes. Read-only: a picture is added, replaced and removed in the Hevy app and follows with the next Sync.

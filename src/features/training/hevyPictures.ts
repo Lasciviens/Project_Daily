@@ -1,4 +1,4 @@
-// Hevy's pictures (migration 242): a workout's images and video stills, and a body measurement's progress picture.
+// Hevy's pictures (migration 243): a workout's images and video stills, and a body measurement's progress picture.
 // Pure, no imports (scripts/verify-hevy-notes-pictures.cjs runs it and compares its rule with the Hevy functions'
 // and the database's).
 //
@@ -34,7 +34,7 @@ export interface WorkoutPicture {
 /** The most pictures drawn for one workout (the stored list holds at most 10; Hevy allows 3). */
 export const WORKOUT_PICTURES_MAX = 10
 
-/** `hevy_workouts.media` as the session popup draws it: the entries that are what 242 stores, in order. Anything
+/** `hevy_workouts.media` as the session popup draws it: the entries that are what 243 stores, in order. Anything
  *  else — another shape, an address that is not on Hevy's picture host — is left out. */
 export function workoutPictures(media: unknown): WorkoutPicture[] {
   if (!Array.isArray(media)) return []

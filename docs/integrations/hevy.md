@@ -6,7 +6,7 @@ https://api.hevyapp.com/docs/ now redirects; version "0.0.1", 28 operations) and
 Authentication, Rate limits, "API key & webhooks" and Developer terms pages. The code was last brought in line
 with the spec on 14.10.2026 (22 operations then). Of what the 22.12.2026 check found, three things are built
 since that day: the webhook's delivery rule (`hevy-sync` answers 200 first), the **pinned notes** of an exercise
-and the **pictures** of a workout and of a body measurement (migration 242 — "Pinned notes and pictures" below);
+and the **pictures** of a workout and of a body measurement (migration 243 — "Pinned notes and pictures" below);
 the rest is in the Log and is not built. **No live sample was read for the fields added on 14.10.2026 or on
 22.12.2026**: a development session has no Hevy key, so `thumbnail_url`, user info, the workout count,
 exercise history, the custom-exercise and folder writes, the pinned notes, `media` and `picture_url` are coded to
@@ -120,9 +120,9 @@ New in the spec on 22.12.2026 and not called:
 | ExerciseHistoryEntry `workout_id`, `workout_title`, `workout_start_time`, `workout_end_time`, `exercise_template_id`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `rpe`, `custom_metric`, `set_type` | numbers nullable; `set_type` string | shown only (never stored): grouped by workout, date `DD.MM.YYYY`, each set with its type |
 | BodyMeasurement `date`, `weight_kg`, `lean_mass_kg`, `fat_percent`, `neck_cm`, `shoulder_cm`, `chest_cm`, `left/right_bicep_cm`, `left/right_forearm_cm` | numbers \| null | `hevy_body_measurements` |
 | BodyMeasurement `abdomen`, `waist`, `hips`, `left_thigh`, `right_thigh`, `left_calf`, `right_calf` (no `_cm` in the spec) | numbers \| null | read as `m.waist ?? m.waist_cm` (either name) into `abdomen_cm` … `right_calf_cm`; written to Hevy under the spec's names |
-| PinnedNote `id`, `exercise_template_id`, `content`, `created_at` (list answer `{ page, page_count, pinned_notes }`) | `id` string (uuid), `exercise_template_id` string ("79D0BB3A"), `content` string (the write side caps it at 10,000), `created_at` ISO 8601 | `hevy_pinned_notes` (242; `created_at` → `hevy_created_at`). `content` is the owner's own words, stored as typed — never trimmed, cut or translated; a note without an id, an exercise id or words is skipped |
-| Workout **`media[]`**: `type`, `url`, `thumbnail_url` | `type` `image` \| `video` (required), `url` string (required), `thumbnail_url` string ("Only present for videos"); "in display order" | `hevy_workouts.media` (242), a JSON list of `{ type, picture_url }`: an image's `url`, a video's `thumbnail_url` (its still). Only an https address on Hevy's picture host (below), at most 10 |
-| BodyMeasurement **`picture_url`** | string \| null, read-only ("URL of the progress picture. Upload one with PUT /v1/body_measurements/{date}/image.") | `hevy_progress_pictures.picture_url` (242, **service role only**) and `hevy_body_measurements.has_picture`; the same host rule |
+| PinnedNote `id`, `exercise_template_id`, `content`, `created_at` (list answer `{ page, page_count, pinned_notes }`) | `id` string (uuid), `exercise_template_id` string ("79D0BB3A"), `content` string (the write side caps it at 10,000), `created_at` ISO 8601 | `hevy_pinned_notes` (243; `created_at` → `hevy_created_at`). `content` is the owner's own words, stored as typed — never trimmed, cut or translated; a note without an id, an exercise id or words is skipped |
+| Workout **`media[]`**: `type`, `url`, `thumbnail_url` | `type` `image` \| `video` (required), `url` string (required), `thumbnail_url` string ("Only present for videos"); "in display order" | `hevy_workouts.media` (243), a JSON list of `{ type, picture_url }`: an image's `url`, a video's `thumbnail_url` (its still). Only an https address on Hevy's picture host (below), at most 10 |
+| BodyMeasurement **`picture_url`** | string \| null, read-only ("URL of the progress picture. Upload one with PUT /v1/body_measurements/{date}/image.") | `hevy_progress_pictures.picture_url` (243, **service role only**) and `hevy_body_measurements.has_picture`; the same host rule |
 | Paging `page_count` | integer | when to stop |
 
 ## Fields we deliberately don't use
@@ -144,7 +144,7 @@ New in the spec on 22.12.2026 and not called:
   exercise still stores the deprecated joined `notes` (Traps: "Exercise `notes` is deprecated").
 - PinnedNote: nothing left out.
 
-## Pinned notes and pictures (migration 242, 22.12.2026)
+## Pinned notes and pictures (migration 243, 22.12.2026)
 
 The owner's words (22.12.2026): "Also do a check for api and integrations if there some sort of updates or New
 features we can use add them and update the files". From the list that check gave, the owner picked "Hevy notes +
@@ -176,7 +176,7 @@ that reads as a choice is the builder's, not an owner rule.
   answer when the popup closes). It does sit in the browser's own picture cache once shown, like any picture.
 - **One rule for a picture address**, in three places that must say the same (`verify-hevy-notes-pictures`
   compares them): `cleanHevyPictureUrl` (the shared block, where it enters and again on its way out of `hevy-api`),
-  `hevy_picture_url_ok()` (242's check, for every writer — the browser may insert a workout, 182) and
+  `hevy_picture_url_ok()` (243's check, for every writer — the browser may insert a workout, 182) and
   `hevyPictureUrl` (`hevyPictures.ts`, right before an `<img>` is drawn). Only **https** on
   **`d2l9nsnmtah87f.cloudfront.net`**, plain URL characters, at most 2,048; the address is taken apart, rebuilt and
   compared whole — never a prefix test. Pictures are drawn with a plain `<img referrerPolicy="no-referrer"
@@ -191,7 +191,7 @@ that reads as a choice is the builder's, not an owner rule.
   stored (not on Hevy's picture host)" and the functions log the count (never an address). The fix is then a new
   migration for `hevy_picture_url_ok()` plus the two constants, after reading a real address.
 - **Older workouts get their pictures with Import all.** Sync reads only the workouts changed since the last
-  sync (the events feed) and the webhook only the saved one, so a workout stored before 242 has `media` NULL
+  sync (the events feed) and the webhook only the saved one, so a workout stored before 243 has `media` NULL
   until it changes in Hevy or **Import all** reads every workout again. Progress pictures and pinned notes come
   with any Sync (their lists are read whole).
 - **Saving a measurement here may remove its progress picture in Hevy — not stated, not tested.** `PUT
@@ -334,7 +334,7 @@ that reads as a choice is the builder's, not an owner rule.
 
 ## Log
 
-### 22.12.2026 — pinned notes and pictures (migration 242)
+### 22.12.2026 — pinned notes and pictures (migration 243)
 
 - `GET /v1/pinned_notes` is called (21 of 28 operations): `hevy_pinned_notes`, read-only, shown in the exercise
   popup ("Pinned in Hevy"); a note deleted in Hevy is deleted here after a complete listing.

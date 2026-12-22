@@ -3,7 +3,7 @@ import { Truncate } from '../../../shared/ui'
 import type { HevyPinnedNote } from '../types.hevy'
 
 /**
- * The cues pinned to an exercise in Hevy (migration 242), in the exercise popup: the owner's own words as typed,
+ * The cues pinned to an exercise in Hevy (migration 243), in the exercise popup: the owner's own words as typed,
  * oldest first like Hevy. Read-only — they are written, changed and deleted in the Hevy app and follow with the
  * next sync. Nothing is drawn for an exercise with no notes.
  */

@@ -18,7 +18,7 @@ import { ProgressPictureModal } from './ProgressPictureModal'
 // by DATE (moved here from Training → Log → Body). Like the scale charts, it
 // follows the page's day: "Latest" is the newest entry on or before the viewed
 // day, and anything logged after it is counted, not shown. An entry Hevy
-// holds a progress picture for (`has_picture`, migration 242) gets a camera
+// holds a progress picture for (`has_picture`, migration 243) gets a camera
 // button; the picture is only asked for when its popup opens.
 
 const SHOW = 5

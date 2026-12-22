@@ -1,4 +1,4 @@
--- 242 · Hevy's pinned notes and pictures (docs/integrations/hevy.md, Log 22.12.2026).
+-- 243 · Hevy's pinned notes and pictures (docs/integrations/hevy.md, Log 22.12.2026).
 --
 -- The owner's words this answers (22.12.2026): "Also do a check for api and integrations if there some sort of updates
 -- or New features we can use add them and update the files". From the list that check gave, the owner picked "Hevy
@@ -14,7 +14,7 @@
 --
 -- 2. hevy_workouts.media — the pictures of a workout (Workout.media): a JSON list of at most 10
 --    { "type": "image" | "video", "picture_url": "https://…" }. An image's own address; for a video only its still
---    (WorkoutMedia.thumbnail_url) — the video itself is not stored. NULL = never read (a workout synced before 242).
+--    (WorkoutMedia.thumbnail_url) — the video itself is not stored. NULL = never read (a workout synced before 243).
 --
 -- 3. hevy_progress_pictures — the progress picture of a body measurement (BodyMeasurement.picture_url), one row per
 --    day. A picture of the owner's body: its address sits in a table ONLY the service role can read. The browser's own
@@ -48,7 +48,7 @@ $$;
 comment on function public.hevy_picture_url_ok(text) is
   'Whether a text is a picture address the app may store and show: https on Hevy''s own picture host (the one its '
   'OpenAPI shows), plain URL characters, at most 2,048. Used by the checks of hevy_workouts.media and '
-  'hevy_progress_pictures (242).';
+  'hevy_progress_pictures (243).';
 
 revoke all on function public.hevy_picture_url_ok(text) from public, anon;
 grant execute on function public.hevy_picture_url_ok(text) to authenticated, service_role;
@@ -81,7 +81,7 @@ $$;
 
 comment on function public.hevy_workout_media_ok(jsonb) is
   'Whether a value may be stored in hevy_workouts.media: NULL, or a list of at most 10 '
-  '{ type: image | video, picture_url } whose addresses pass hevy_picture_url_ok (242).';
+  '{ type: image | video, picture_url } whose addresses pass hevy_picture_url_ok (243).';
 
 revoke all on function public.hevy_workout_media_ok(jsonb) from public, anon;
 grant execute on function public.hevy_workout_media_ok(jsonb) to authenticated, service_role;
@@ -122,7 +122,7 @@ grant select, insert, update, delete on public.hevy_pinned_notes to service_role
 
 comment on table public.hevy_pinned_notes is
   'The notes pinned to an exercise template in Hevy (GET /v1/pinned_notes), refreshed by the Hevy syncs; a note Hevy '
-  'no longer lists is deleted after a complete listing. Read-only for the browser (242).';
+  'no longer lists is deleted after a complete listing. Read-only for the browser (243).';
 
 select public.owner_lock_apply('public.hevy_pinned_notes');
 
@@ -142,7 +142,7 @@ end $$;
 
 comment on column public.hevy_workouts.media is
   'The workout''s pictures (Workout.media): a list of { type: image | video, picture_url } — an image''s address, a '
-  'video''s still. NULL = never read. Written by the Hevy syncs; every address passes hevy_picture_url_ok (242).';
+  'video''s still. NULL = never read. Written by the Hevy syncs; every address passes hevy_picture_url_ok (243).';
 
 -- ── 3. Progress pictures ────────────────────────────────────────────────────
 create table if not exists public.hevy_progress_pictures (
@@ -164,7 +164,7 @@ grant select, insert, update, delete on public.hevy_progress_pictures to service
 comment on table public.hevy_progress_pictures is
   'The progress picture of a Hevy body measurement, one address per day (BodyMeasurement.picture_url). Service role '
   'only: the app gets one day''s address from hevy-api (progress_picture), never from the database, and no assistant '
-  'tool may read it (242).';
+  'tool may read it (243).';
 
 select public.owner_lock_apply('public.hevy_progress_pictures');
 
@@ -174,4 +174,4 @@ alter table public.hevy_body_measurements
 
 comment on column public.hevy_body_measurements.has_picture is
   'Whether Hevy holds a progress picture for this day. The address itself is in hevy_progress_pictures, which only '
-  'the service role reads (242).';
+  'the service role reads (243).';

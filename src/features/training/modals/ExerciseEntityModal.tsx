@@ -16,7 +16,7 @@ import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
  * Routines, Next, the session popup, Muscles, Progress) or its name on the
  * Exercises tab. The animated demo on top with its source and instructions
  * (under Reduce Motion a still with "Play animation"), the type and muscle
- * chips, the cues pinned to the exercise in Hevy (migration 242; read-only,
+ * chips, the cues pinned to the exercise in Hevy (migration 243; read-only,
  * nothing when there are none), "History from Hevy" open (3 months), then
  * Hevy's still, small (owner, 25.10.2026: "Hevy picture below, and GIF
  * above"). Loads the template by id and, beside it, its pinned notes — one

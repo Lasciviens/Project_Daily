@@ -62,7 +62,7 @@ export interface HevyWorkout {
   media?: unknown
 }
 
-/** Stores the workout, its exercises and sets, and (242) its pictures. Says how many picture addresses it refused. */
+/** Stores the workout, its exercises and sets, and (243) its pictures. Says how many picture addresses it refused. */
 export async function upsertWorkoutToDb(
   supabase: SupabaseClient,
   userId: string,
@@ -88,7 +88,7 @@ export async function upsertWorkoutToDb(
   let { error: workoutErr } = await supabase
     .from('hevy_workouts')
     .upsert(media.pictures ? { ...row, media: media.pictures } : row, { onConflict: 'id' })
-  // Before migration 242 there is no media column: store the rest.
+  // Before migration 243 there is no media column: store the rest.
   if (workoutErr && media.pictures && isMissingColumn(workoutErr, 'media')) {
     ;({ error: workoutErr } = await supabase.from('hevy_workouts').upsert(row, { onConflict: 'id' }))
   }
@@ -547,7 +547,7 @@ export async function syncAllExerciseTemplates(
   })
   return stored
 }
-// ── Pinned notes and pictures (migration 242) ──────────────────────────────
+// ── Pinned notes and pictures (migration 243) ──────────────────────────────
 // Shapes are Hevy's published OpenAPI as read on 22.12.2026 (PinnedNote,
 // WorkoutMedia, BodyMeasurement.picture_url); no live sample was read
 // (docs/integrations/hevy.md). A picture address comes from an outside
@@ -557,7 +557,7 @@ export async function syncAllExerciseTemplates(
 
 /** The one host Hevy's spec shows its pictures on (every example of media.url, media.thumbnail_url and picture_url). */
 const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
-/** Path and query: plain URL characters only (242's check says the same). */
+/** Path and query: plain URL characters only (243's check says the same). */
 const HEVY_PICTURE_PATH = /^\/[A-Za-z0-9._~%/+=&?-]+$/
 const HEVY_PICTURE_URL_MAX = 2048
 /** A day as Hevy writes it (BodyMeasurement.date). */
@@ -579,7 +579,7 @@ export function cleanHevyPictureUrl(v: unknown): string | null {
 }
 
 export interface HevyWorkoutPicture { type: 'image' | 'video'; picture_url: string }
-/** The spec allows a workout 3 images and videos; 242's check allows 10. */
+/** The spec allows a workout 3 images and videos; 243's check allows 10. */
 const HEVY_MEDIA_MAX = 10
 
 /** Workout.media as it is stored: an image's address, a video's still (its
@@ -675,7 +675,7 @@ export async function syncAllPinnedNotes(
 
 /** The progress pictures of the body measurements a sync just read
  *  (BodyMeasurement.picture_url) → hevy_progress_pictures, which only the
- *  service role reads (242): the browser's database rights are also the
+ *  service role reads (243): the browser's database rights are also the
  *  assistant's, so the address of a picture of the owner's body is never in
  *  a table the browser can select. hevy_body_measurements only says that a
  *  day has one (has_picture). After a COMPLETE listing, a day Hevy no longer
@@ -1010,7 +1010,7 @@ Deno.serve(async (req) => {
     // Step 4: Process updates (skip workouts that were also deleted).
     // The workout payload is already embedded in the event — no re-fetch needed.
     let updatedCount = 0
-    // Picture addresses left out because they are not on Hevy's own picture host (242): the toast says how many.
+    // Picture addresses left out because they are not on Hevy's own picture host (243): the toast says how many.
     let picturesRefused = 0
 
     for (const [workoutId, workout] of toUpdate) {
@@ -1045,7 +1045,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    // Step 4b-2: The measurements' progress pictures (242), on their own: they never fail the Sync —
+    // Step 4b-2: The measurements' progress pictures (243), on their own: they never fail the Sync —
     // `progress_pictures: null` tells the app they weren't stored this time. The log names the error's code only:
     // a database error's detail can hold the row, and so the address.
     let progressPictures: number | null = null
@@ -1057,7 +1057,7 @@ Deno.serve(async (req) => {
       console.warn(`hevy-incremental-sync: progress pictures not stored (${(err as { code?: string } | null)?.code ?? 'error'})`)
     }
 
-    // Step 4b-3: The notes pinned to exercises (242), on their own too. `pinned_notes: null` = not read, or the list
+    // Step 4b-3: The notes pinned to exercises (243), on their own too. `pinned_notes: null` = not read, or the list
     // stopped early (then nothing was pruned).
     let pinnedNotes: number | null = null
     try {

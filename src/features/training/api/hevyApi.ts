@@ -616,10 +616,10 @@ export async function fetchHevyExerciseThumbnails(): Promise<Record<string, stri
   }
 }
 
-// ─── Pinned notes and progress pictures (migration 242) ──────────────────────
+// ─── Pinned notes and progress pictures (migration 243) ──────────────────────
 
 /** The notes pinned to one exercise in Hevy, oldest first (the order Hevy lists them in). Read-only here. Before
- *  migration 242 there is no table: no notes. The guard can go once 242 has run everywhere. */
+ *  migration 243 there is no table: no notes. The guard can go once 243 has run everywhere. */
 export async function fetchHevyPinnedNotes(templateId: string): Promise<HevyPinnedNote[]> {
   const { data, error } = await supabase
     .from('hevy_pinned_notes')
