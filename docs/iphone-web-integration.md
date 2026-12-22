@@ -180,8 +180,14 @@ mobile but not its iOS version, and the sources say one message works for all �
 - **The worker doesn't wait for the badge there** (trap 2); everywhere else it waits as before.
 - **`navigate`** is the app's fixed address (`APP_URL` in `push-send`: `https://lasciviens.github.io/Project_Daily/`)
   plus the push's own route — never a row's, a subscription's or a request's value. `data.url` keeps the bare route
-  for the worker. A route must be `#/…` in the characters the app's routes use (`PUSH_ROUTE`; the worker has the same
-  pattern): a push with another shape of route, or with no title, goes in the old shape only.
+  for the worker. A route must be `#/…` in the characters the app's routes use — letters, digits, `/ ? & = . _ ~ + -`
+  and whole percent-escapes (a dose's time is `08%3A00`), with no `//`, no `..` and no colon (`PUSH_ROUTE`; the
+  worker has the same pattern; guardian, 22.12.2026). A push with a route of another shape goes in the old shape only,
+  **to Home** — the value that failed is never sent on; a push with no title goes in the old shape too.
+- **The message is made of the push's named fields only** (title, body, route, tag, renotify, count; guardian,
+  22.12.2026): `pushPayload` copies nothing else from what it is given, so a payload that itself carried
+  `notification`, `web_push`, `mutable` or `app_badge` could not replace the checked ones or slip a badge through. No
+  caller does today; the guarantee is the function's, not its callers'.
 - **Size:** Apple takes 4 KB. A push bigger than 3800 bytes in both shapes goes in the old shape alone, as it did
   before (in practice only a dose reminder that lists dozens of doses).
 - **Nothing is added to what a push says**: the same title, body, route, tag and count, plus the app's public address.

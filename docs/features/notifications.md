@@ -712,8 +712,11 @@ it clears, has run nowhere real.
 - **The push's format (22.12.2026):**
   - *The address a tap opens* (`navigate`): built in `push-send` from a fixed constant (the app's public address) plus
     the push's own route, which is the registry's (a fixed route per kind) and must match the route pattern — never a
-    value from a row, a subscription or a request. A push whose route has another shape gets no `navigate` at all (it
-    goes in the old shape). The worker builds its own tap address from its scope plus a route of that pattern, and
+    value from a row, a subscription or a request. The pattern takes only `#/…` in letters, digits, `/ ? & = . _ ~ + -`
+    and whole percent-escapes, with no `//`, no `..` and no colon (guardian, 22.12.2026). A push whose route has
+    another shape gets no `navigate` at all: it goes in the old shape, to Home — the failed value is never sent on.
+    The message is built from the push's named fields only, so nothing a payload carried besides them (`notification`,
+    `web_push`, `mutable`, `app_badge`) reaches the push service. The worker builds its own tap address from its scope plus a route of that pattern, and
     reads a `navigate` only when it is exactly its own page (origin and path compared whole): a forged push can open
     a page of this app, never another site or another project on the shared `github.io` origin.
   - *The icon's number*: only the worker sets it, under the sign-in mark; the message never carries `app_badge`, in
@@ -795,7 +798,9 @@ and of several, a push whose count can't be read — and reads each message with
 and with WebKit's as each Safari release has it (branches 621 to 624), both re-written from the sources: the marker,
 `mutable` in both places, the same title, body, tag and page as before, the count in both places, **no `app_badge`
 anywhere**, no member and no text that was not in the push before, nothing of a device, the size bound (a 60-dose
-reminder goes in the old shape, still sent), a route of another shape or no title (the old shape), and that every
+reminder goes in the old shape, still sent), a route of another shape (the old shape, to Home: another site, a second
+leading slash, `..`, a colon, a broken percent-escape) or no title (the old shape), a payload that itself carried
+`notification`, `web_push`, `mutable` or `app_badge` (none of them sent, in the full message and in each fallback), and that every
 route the registry builds fits the pattern the worker shares. It runs the **real** `public/push-sw.js`: the same
 notification from the declarative part, the old fields and both; the notification Safari hands over (nothing shown by
 the worker, same-tag ones closed, the badge set under the mark without waiting for an answer that never comes; signed

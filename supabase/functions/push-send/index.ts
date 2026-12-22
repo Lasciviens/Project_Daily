@@ -995,9 +995,12 @@ async function withUnread(userId: string, payload: AnyRecord, soon?: () => Promi
 const APP_URL = 'https://lasciviens.github.io/Project_Daily/'
 /** The number that marks a push as declarative (`"web_push": 8030`, after RFC 8030). */
 const DECLARATIVE_PUSH = 8030
-/** An app route as a push carries it: `#/…` in the characters the app's own routes use (public/push-sw.js keeps the
- *  same pattern; verify-app-badge compares the two). */
-const PUSH_ROUTE = /^#\/[A-Za-z0-9/?&=%._~:+-]*$/
+/** An app route as a push carries it: `#/…` in the characters the app's own routes use — letters, digits,
+ *  `/ ? & = . _ ~ + -` and whole percent-escapes (a dose's time is `08%3A00`) — with no `//` and no `..` anywhere.
+ *  public/push-sw.js keeps the same pattern; verify-push-format compares the two and runs every route the app builds. */
+const PUSH_ROUTE = /^(?!.*\/\/)(?!.*\.\.)#\/(?:[A-Za-z0-9/?&=._~+-]|%[0-9A-Fa-f]{2})*$/
+/** Where a push with a route of another shape leads (the worker's own fallback). */
+const PUSH_HOME = '#/home'
 /** The most bytes a push in both shapes may be. Apple's push service takes 4 KB and RFC 8030 promises 4096 bytes,
  *  encryption included; over this the push goes in the old shape alone, as it did before. */
 const PUSH_MAX_BYTES = 3800
@@ -1014,22 +1017,23 @@ const PUSH_MAX_BYTES = 3800
  *  It never carries `app_badge`: that member lets the system set the icon's number with none of our code running, so
  *  also on a signed-out device. The count goes as `unread` (and `notification.data.unread`), which only the service
  *  worker reads. Nothing is added to what a push says: the same title, body, route, tag and count.
- *  A push without a title or with a route of another shape, or one too big in both shapes, goes in the old shape. */
+ *  The message is built from these named fields of the push and nothing else: a payload that carried `notification`,
+ *  `web_push`, `mutable`, `app_badge` or any other key of its own never reaches the push service (guardian,
+ *  22.12.2026 — the guarantee is this function's, not its callers').
+ *  A push without a title, or with a route of another shape, or one too big in both shapes, goes in the old shape
+ *  alone; a route of another shape is sent as Home, never as it came. */
 function pushPayload(p: AnyRecord): AnyRecord {
   const title = typeof p.title === 'string' ? p.title : ''
-  const url = typeof p.url === 'string' && PUSH_ROUTE.test(p.url) ? p.url : null
-  if (!title || !url) return p
-  const notification: AnyRecord = {
-    title,
-    body: typeof p.body === 'string' ? p.body : '',
-    navigate: `${APP_URL}${url}`,
-    ...(typeof p.tag === 'string' && p.tag ? { tag: p.tag } : {}),
-    ...(p.renotify === true ? { renotify: true } : {}),
-    data: { url, ...(isCount(p.unread) ? { unread: p.unread } : {}) },
-    mutable: true,
-  }
-  const both = { web_push: DECLARATIVE_PUSH, notification, mutable: true, ...p }
-  return new TextEncoder().encode(JSON.stringify(both)).length <= PUSH_MAX_BYTES ? both : p
+  const route = typeof p.url === 'string' && PUSH_ROUTE.test(p.url) ? p.url : null
+  const tag = typeof p.tag === 'string' && p.tag ? { tag: p.tag } : {}
+  const renotify = p.renotify === true ? { renotify: true } : {}
+  const unread = isCount(p.unread) ? { unread: p.unread } : {}
+  const body = typeof p.body === 'string' ? p.body : ''
+  const old: AnyRecord = { title, body, url: route ?? PUSH_HOME, ...tag, ...renotify, ...unread }
+  if (!title || !route) return old
+  const notification: AnyRecord = { title, body, navigate: `${APP_URL}${route}`, ...tag, ...renotify, data: { url: route, ...unread }, mutable: true }
+  const both = { web_push: DECLARATIVE_PUSH, notification, mutable: true, ...old }
+  return new TextEncoder().encode(JSON.stringify(both)).length <= PUSH_MAX_BYTES ? both : old
 }
 
 /** `soon`: withUnread's. With no device to send to, nothing is counted. */

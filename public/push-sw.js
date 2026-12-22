@@ -31,10 +31,11 @@ async function showBadge(v, wait) {
   } catch (_e) { /* no badge here */ }
 }
 
-// Where a push leads: an app route, `#/…`, in the characters the app's own routes use (push-send's PUSH_ROUTE is the
-// same pattern). The field is input: anything else opens Home, so the address a tap opens is always this app's own
-// page (the scope) plus a route.
-const ROUTE = /^#\/[A-Za-z0-9/?&=%._~:+-]*$/;
+// Where a push leads: an app route, `#/…`, in the characters the app's own routes use — letters, digits,
+// `/ ? & = . _ ~ + -` and whole percent-escapes, with no `//` and no `..` anywhere (push-send's PUSH_ROUTE is the same
+// pattern). The field is input: anything else opens Home, so the address a tap opens is always this app's own page
+// (the scope) plus a route.
+const ROUTE = /^(?!.*\/\/)(?!.*\.\.)#\/(?:[A-Za-z0-9/?&=._~+-]|%[0-9A-Fa-f]{2})*$/;
 const HOME = '#/home';
 function route(v) {
   return typeof v === 'string' && ROUTE.test(v) ? v : null;

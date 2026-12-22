@@ -227,27 +227,43 @@ async function tap(notification) {
       'appBadge' in webkitParse('{"web_push":8030,"unread":7,"notification":{"title":"x","navigate":"https://a.example/","data":{"unread":7}}}', 624)], ['7', 7, false, false])
 
   console.log('the message is built in one place, from the push\'s own fields')
-  const consts = ['APP_URL', 'DECLARATIVE_PUSH', 'PUSH_ROUTE', 'PUSH_MAX_BYTES', 'BADGE_MAX'].map(n => (pushSend.match(new RegExp(`^const ${n} = .*$`, 'm')) || [''])[0]).join('\n')
+  const consts = ['APP_URL', 'DECLARATIVE_PUSH', 'PUSH_ROUTE', 'PUSH_HOME', 'PUSH_MAX_BYTES', 'BADGE_MAX'].map(n => (pushSend.match(new RegExp(`^const ${n} = .*$`, 'm')) || [''])[0]).join('\n')
   const fn = (pushSend.match(/^function pushPayload\([\s\S]*?\n\}\n/m) || [''])[0]
   const isCount = (pushSend.match(/^const isCount = .*$/m) || [''])[0]
   const built = new Function(`${sucrase.transform(`${consts}\n${isCount}\n${fn}`, { transforms: ['typescript'] }).code}\nreturn { pushPayload, APP_URL, PUSH_ROUTE, PUSH_MAX_BYTES }`)()
   const plain = { title: '🔔 x', body: 'y', url: '#/home', tag: 'notice:1' }
   check('the app\'s address is fixed in the function (never a row\'s, a subscription\'s or a request\'s), and it is the worker\'s scope',
-    [built.APP_URL, /const APP_URL = 'https:\/\/lasciviens\.github\.io\/Project_Daily\/'\n/.test(pushSend), /navigate: `\$\{APP_URL\}\$\{url\}`/.test(fn)], [APP, true, true])
+    [built.APP_URL, /const APP_URL = 'https:\/\/lasciviens\.github\.io\/Project_Daily\/'\n/.test(pushSend), /navigate: `\$\{APP_URL\}\$\{route\}`/.test(fn)], [APP, true, true])
   check('every push leaves through the one send, which builds the message once; nothing else signs a push',
     [/const message = JSON\.stringify\(pushPayload\(payload\)\)/.test(pushSend), (pushSend.match(/webpush\.sendNotification\(/g) || []).length, (pushSend.match(/pushPayload\(/g) || []).length], [true, 1, 2])
   check('a plain push in both shapes', built.pushPayload(plain),
     { web_push: 8030, notification: { title: '🔔 x', body: 'y', navigate: `${APP}#/home`, tag: 'notice:1', data: { url: '#/home' }, mutable: true }, mutable: true, ...plain })
-  const odd = ['https://evil.example/', '//evil.example/#/home', '../another-project/', '#/a b', '#/a"b', '#/a<b', 'javascript:alert(1)', '#home', '', null, 5, '#/a\nb']
-  check('a route of another shape is never made into an address: that push goes as it came (the old shape)',
-    odd.map(url => { const p = { ...plain, url }; return built.pushPayload(p) === p }), odd.map(() => true))
-  check('…and so does a push with no title (a declarative push must have one)', [built.pushPayload({ ...plain, title: '' }).web_push, built.pushPayload({ body: 'y', url: '#/home' }).web_push], [undefined, undefined])
+  // The message is made of the push's named fields only (guardian, 22.12.2026): whatever else a payload carried —
+  // the format's own members, a badge for the system, a key of its own — never reaches the push service.
+  const forged = { ...plain, unread: 2, web_push: 1, mutable: false, app_badge: 7, extra: 'PRIVATE', icon: 'https://evil.example/i.png',
+    notification: { title: 'forged', navigate: 'https://evil.example/', app_badge: '7', mutable: false, data: { url: 'https://evil.example/', unread: 9999 } } }
+  check('a payload that itself carried `notification`, `web_push`, `mutable`, `app_badge` or a key of its own: none of them is sent — the message is exactly the one built from its title, body, route, tag and count',
+    [built.pushPayload(forged), /app_?badge|forged|evil|PRIVATE/i.test(JSON.stringify(built.pushPayload(forged)))],
+    [{ web_push: 8030, notification: { title: '🔔 x', body: 'y', navigate: `${APP}#/home`, tag: 'notice:1', data: { url: '#/home', unread: 2 }, mutable: true }, mutable: true, ...plain, unread: 2 }, false])
+  const OLD = ['body', 'renotify', 'tag', 'title', 'unread', 'url']
+  const fallbacks = { 'no title': { ...forged, title: '' }, 'a route of another shape': { ...forged, url: 'https://evil.example/' }, 'too big': { ...forged, body: 'å'.repeat(3000) } }
+  check('…the same in each fallback to the old shape (no title, a route of another shape, too big): only the named fields, never the caller\'s `notification`, `web_push`, `mutable` or `app_badge`',
+    Object.entries(fallbacks).map(([why, p]) => { const out = built.pushPayload(p); return [why, Object.keys(out).every(k => OLD.includes(k)), /app_?badge|forged|evil|PRIVATE|web_push|"notification"|"mutable"/i.test(JSON.stringify(out))] }),
+    [['no title', true, false], ['a route of another shape', true, false], ['too big', true, false]])
+  check('…no spread of the payload in the function: its fields are read by name', [/\.\.\.p\b/.test(fn), /return p\b/.test(fn)], [false, false])
+  const odd = ['https://evil.example/', '//evil.example/#/home', '../another-project/', '#/a b', '#/a"b', '#/a<b', 'javascript:alert(1)', '#home', '', null, 5, '#/a\nb',
+    '#//evil.example/', '#//', '#/a//b', '#/../../another-project/', '#/..', '#/a/../b', '#/a..b', '#/a:b', '#/javascript:alert', '#/%', '#/%2', '#/%zz', '#/a%2Gb', '#/a#b', '#/a\\b', '#/a@b']
+  check('a route of another shape — another site, a second leading slash, `..`, a colon, a broken percent-escape — is never made into an address and never sent on: that push goes in the old shape, to Home',
+    odd.map(url => { const out = built.pushPayload({ ...plain, url }); return [out.web_push, out.url, 'notification' in out] }).filter(x => JSON.stringify(x) !== JSON.stringify([undefined, '#/home', false])), [])
+  check('…its other fields as they were', built.pushPayload({ ...plain, url: '#//evil.example/', unread: 4, renotify: true }), { title: '🔔 x', body: 'y', url: '#/home', tag: 'notice:1', renotify: true, unread: 4 })
+  check('…and so does a push with no title (a declarative push must have one): the old shape, its own route kept', [built.pushPayload({ ...plain, title: '' }), built.pushPayload({ body: 'y', url: '#/shop' })],
+    [{ title: '', body: 'y', url: '#/home', tag: 'notice:1' }, { title: '', body: 'y', url: '#/shop' }])
   check('a count that is no count is not copied into `notification.data`', [-1, 2.5, '3', null, true].map(unread => 'unread' in built.pushPayload({ ...plain, unread }).notification.data), [false, false, false, false, false])
   const big = { ...plain, body: 'å'.repeat(1000) }
   const fits = { ...plain, body: 'a'.repeat(1700) }
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
   check('too big in both shapes (Apple takes 4 KB): it goes in the old shape alone, as before — counted in bytes, not characters',
-    [built.PUSH_MAX_BYTES, built.pushPayload(big) === big, built.pushPayload(fits).web_push, bytes(built.pushPayload(fits)) <= built.PUSH_MAX_BYTES, every(({ text }) => new TextEncoder().encode(text).length <= built.PUSH_MAX_BYTES)],
+    [built.PUSH_MAX_BYTES, JSON.stringify(built.pushPayload(big)) === JSON.stringify(big), built.pushPayload(fits).web_push, bytes(built.pushPayload(fits)) <= built.PUSH_MAX_BYTES, every(({ text }) => new TextEncoder().encode(text).length <= built.PUSH_MAX_BYTES)],
     [3800, true, 8030, true, []])
   const many = await run({ at: WED, body: { trigger: 'supplements' }, doses: Array.from({ length: 60 }, (_x, i) => dose(S1, '2026-12-09', `${String(8 + (i % 12)).padStart(2, '0')}:${String(i).padStart(2, '0')}:00`, `Supplement with a long name ${i}`)), unread: 1 })
   check('…a dose reminder that long (60 doses) is still sent, in the old shape, with its count and its page',
@@ -262,8 +278,10 @@ async function tap(notification) {
     ]).flatMap(r => [`#${r}`, `#${K.withNoticeId(r, N1)}`]),
     S.doseLink('2026-12-09', S1, '08:00'), S.doseLink('2026-12-09'), '#/home', '#/notifications',
   ]
-  check('every address the app builds for a push — each kind\'s route, with and without its notice, a dose\'s, Home, the center — fits the route pattern',
-    [routes.length > 90, routes.filter(r => !built.PUSH_ROUTE.test(r))], [true, []])
+  check('every address the app builds for a push — each kind\'s route, with and without its notice, a dose\'s (its time as `08%3A00`), Home, the center — fits the route pattern',
+    [routes.length > 90, routes.filter(r => !built.PUSH_ROUTE.test(r)), routes.includes(`#/recipes?dose=${S1}&day=2026-12-09&at=08%3A00`), routes.includes(`#/daily?date=2026-12-09&view=diary&notice=${N1}`)], [true, [], true, true])
+  check('…and so does every address the real pushes above carried', all.map(x => x.p.url).filter(r => !built.PUSH_ROUTE.test(r)), [])
+  check('…no route the app builds uses a colon, `//` or `..`, which the pattern refuses', routes.filter(r => /:|\/\/|\.\./.test(r)), [])
   const swRoute = (sw.match(/^const ROUTE = (.*);$/m) || [])[1]
   check('the worker and push-send keep one route pattern', [swRoute, swRoute === String(built.PUSH_ROUTE)], [String(built.PUSH_ROUTE), true])
 
