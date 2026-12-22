@@ -24,7 +24,8 @@
 // Expired/gone subscriptions (404/410) are pruned automatically. Only devices still signed in get a push; when that
 // list can't be read, none does (fails closed). A failed push is logged with its status code only.
 // Every push also carries `unread`, the bell's unread count for the account as the push goes (the app icon's badge:
-// public/push-sw.js shows it); a count that can't be had is left out, never guessed, and never stops the push.
+// public/push-sw.js shows it); a count that can't be had — also one not read within 3 seconds — is left out, never
+// guessed, and never stops the push.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import webpush from 'npm:web-push@3.6.7'
 
@@ -369,8 +370,9 @@ async function dosesReopened(userId: string, doses: readonly ReminderDose[], sta
     if (!keys.length) return 0
     const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
       .eq('user_id', userId).eq('kind', 'supplement_due').not('read_at', 'is', null).in('dedupe_key', keys)
+      .abortSignal(AbortSignal.timeout(COUNT_WAIT_MS))
     if (error || !isCount(count)) {
-      console.error(`push-send: the dose notices a push re-opens could not be counted (${error?.code ?? 'no count'})`)
+      console.error(`push-send: the dose notices a push re-opens could not be counted (${error?.code || 'no count'})`)
       return null
     }
     return count
@@ -944,6 +946,9 @@ const noDeviceTook = (r: Delivery) => r.sent === 0 && (r.devices > 0 || r.device
 // ── The app icon's badge (the owner's choice of 22.12.2026; docs/features/notifications.md → Badge on the app icon) ──
 /** The most a push's count says (public/push-sw.js takes a whole number from 0 to this, nothing else). */
 const BADGE_MAX = 9999
+/** A count read gives up after this long, so it never holds a push back (a read given up answers an error with an
+ *  empty code: logged as "no count"). */
+const COUNT_WAIT_MS = 3000
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
 
 /** How many notices the bell counts for this account now: its unread ones of the kinds the app shows — the rows the
@@ -952,8 +957,9 @@ const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isI
 async function unreadCount(userId: string): Promise<number | null> {
   const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
     .eq('user_id', userId).is('read_at', null).in('kind', NOTICE_KIND_NAMES)
+    .abortSignal(AbortSignal.timeout(COUNT_WAIT_MS))
   if (error || !isCount(count)) {
-    console.error(`push-send: the unread notices could not be counted (${error?.code ?? 'no count'})`)
+    console.error(`push-send: the unread notices could not be counted (${error?.code || 'no count'})`)
     return null
   }
   return count

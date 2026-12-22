@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useThisDeviceSubscribed } from '../../../shared/hooks/usePushNotifications'
-import { setAppIconBadge } from '../../../shared/push/appBadge'
+import { allowPushBadge, forbidPushBadge, setAppIconBadge } from '../../../shared/push/appBadge'
 
 // The app icon's badge while the app is open (the owner's choice of 22.12.2026, docs/features/notifications.md → Badge
 // on the app icon): it says what the bell says. While the app is closed, a push sets it (public/push-sw.js).
@@ -27,6 +27,12 @@ export function appIconBadgeFor(unread: number | undefined, readAt: number, push
  *  when notifications are turned on or off here. Called once, by the bell. */
 export function useAppIconBadge(unread: number | undefined, readAt: number) {
   const pushOn = useThisDeviceSubscribed()
+  // The mark that lets a push set the badge while the app is closed (appBadge.ts): made while notifications are on
+  // here — at every start, should the browser have dropped it —, deleted when they are off. Signing out deletes it too.
+  useEffect(() => {
+    if (pushOn === true) void allowPushBadge()
+    else if (pushOn === false) void forbidPushBadge()
+  }, [pushOn])
   useEffect(() => {
     const badge = appIconBadgeFor(unread, readAt, pushOn)
     if (badge !== null) setAppIconBadge(badge)

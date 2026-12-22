@@ -3,7 +3,8 @@
  * choice of 22.12.2026). In the open app it follows the bell's unread count (useAppIconBadge → shared/push/appBadge.ts,
  * the bell's own query, the push switch's own state). With the app closed a push sets it: push-send adds `unread` —
  * the rows the bell counts, for that account — and public/push-sw.js takes only a whole number from 0 to 9999.
- * Signing out takes it off. Everything runs in node on stand-ins: no browser, and no iPhone, shows a real badge here.
+ * — and only while the signed-in app's mark is in Cache Storage. Signing out deletes that mark, then takes the badge
+ * off. Everything runs in node on stand-ins: no browser, and no iPhone, shows a real badge here.
  * Run: node scripts/verify-app-badge.cjs */
 require('sucrase/register')
 const fs = require('fs')
@@ -43,11 +44,25 @@ function badge(o = {}) {
   if (o.clear !== false) nav.clearAppBadge = () => { did.push(['clear']); return end() }
   return { nav, did }
 }
-/** Runs `fn` with the page's `navigator` stood in (undefined: no navigator at all). */
-function onDevice(nav, fn) {
-  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
-  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true })
-  try { return fn() } finally { if (before) Object.defineProperty(globalThis, 'navigator', before); else delete globalThis.navigator }
+/** A stand-in for Cache Storage: the caches it holds and what was asked of it (`log`: a list shared with a badge's). */
+function cacheStore(names = [], o = {}) {
+  const held = new Set(names), did = o.log ?? []
+  const end = (v) => (o.throws ? (() => { throw new Error('SecurityError') })() : o.rejects ? Promise.reject(new Error('QuotaExceededError')) : Promise.resolve(v))
+  const api = {
+    open: (n) => { did.push(['open', n]); if (!o.throws && !o.rejects) held.add(n); return end({}) },
+    delete: (n) => { did.push(['delete', n]); return end(o.throws || o.rejects ? false : held.delete(n)) },
+    has: (n) => { did.push(['has', n]); return end(held.has(n)) },
+  }
+  return { api, did, names: () => [...held].sort() }
+}
+/** Runs `fn` with the page's `navigator` — and, when given, its `caches` — stood in (undefined: there is none). */
+function onDevice(nav, fn, store) {
+  const names = store === undefined ? ['navigator'] : ['navigator', 'caches']
+  const before = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
+  const put = (n, value) => Object.defineProperty(globalThis, n, { value, configurable: true, writable: true })
+  put('navigator', nav)
+  if (store !== undefined) put('caches', store === null ? undefined : store)
+  try { return fn() } finally { names.forEach((n, i) => { if (before[i]) Object.defineProperty(globalThis, n, before[i]); else delete globalThis[n] }) }
 }
 
 ;(async () => {
@@ -69,6 +84,17 @@ function onDevice(nav, fn) {
   check('a badge the device refuses (a rejected promise, a throw) is let go: nothing thrown, nothing left unhandled',
     [refused, unhandled], [[[['set', 2], ['clear']], [['set', 2], ['clear']]], []])
 
+  const MARK = 'lasci-app-badge'
+  const marked = async (names, o, fn) => { const s = cacheStore(names, o); await onDevice({}, fn, s.api); return [s.did, s.names()] }
+  check('the mark that lets a push set the badge: an empty cache in Cache Storage, made and deleted by name',
+    [B.APP_BADGE_MARK, await marked([], {}, () => B.allowPushBadge()), await marked([MARK, 'fonts'], {}, () => B.forbidPushBadge())],
+    [MARK, [[['open', MARK]], [MARK]], [[['delete', MARK]], ['fonts']]])
+  const quiet = [await onDevice({}, () => Promise.all([B.allowPushBadge(), B.forbidPushBadge()]), null),
+    (await marked([MARK], { throws: true }, () => Promise.all([B.allowPushBadge(), B.forbidPushBadge()])))[0].map(x => x[0]),
+    (await marked([MARK], { rejects: true }, () => Promise.all([B.allowPushBadge(), B.forbidPushBadge()])))[0].map(x => x[0])]
+  await tick()
+  check('…and neither ever throws: no Cache Storage, one that throws, one that refuses', [quiet, unhandled], [[[undefined, undefined], ['open', 'delete'], ['open', 'delete']], []])
+
   // ── 2. The hook (src/features/notifications/hooks/useAppIconBadge.ts), its real body on a stand-in useEffect ──
   console.log('the open app: the icon follows the bell\'s count')
   const hookSrc = read('src/features/notifications/hooks/useAppIconBadge.ts')
@@ -76,12 +102,18 @@ function onDevice(nav, fn) {
   /** The hook as the bell renders it: each call is one render; an effect runs when one of its values changed. */
   function bell(o = {}) {
     const d = badge(o)
-    let deps = null
+    // Each effect of a render in its own slot, in the order the hook declares them.
+    const slots = []
+    let at = 0
     const state = { pushOn: 'pushOn' in o ? o.pushOn : true }
-    const useEffect = (fn, next) => { if (!deps || next.some((v, i) => !Object.is(v, deps[i]))) { deps = next; fn() } }
-    const made = new Function('useEffect', 'useThisDeviceSubscribed', 'setAppIconBadge', `${hookCode}\nreturn { useAppIconBadge, appIconBadgeFor, PAGE_OPENED_AT }`)(
-      useEffect, () => state.pushOn, (n) => onDevice(d.nav, () => B.setAppIconBadge(n)))
-    return { did: d.did, state, render: (count, readAt) => { made.useAppIconBadge(count, readAt); return d.did.splice(0) }, ...made }
+    const useEffect = (fn, next) => { const i = at++; if (!slots[i] || next.some((v, j) => !Object.is(v, slots[i][j]))) { slots[i] = next; fn() } }
+    // The mark's two calls land in the same list as the badge's, so their order shows; `marks` keeps them apart.
+    const marks = []
+    const mark = (word) => async () => { d.did.push([word]); marks.push(word) }
+    const made = new Function('useEffect', 'useThisDeviceSubscribed', 'setAppIconBadge', 'allowPushBadge', 'forbidPushBadge', `${hookCode}\nreturn { useAppIconBadge, appIconBadgeFor, PAGE_OPENED_AT }`)(
+      useEffect, () => state.pushOn, (n) => onDevice(d.nav, () => B.setAppIconBadge(n)), mark('allow'), mark('forbid'))
+    const draw = (count, readAt) => { at = 0; made.useAppIconBadge(count, readAt); return d.did.splice(0) }
+    return { state, marks, draw, render: (count, readAt) => draw(count, readAt).filter(x => x[0] !== 'allow' && x[0] !== 'forbid'), ...made }
   }
   const NOW = Date.now()
   let b = bell()
@@ -105,6 +137,15 @@ function onDevice(nav, fn) {
   const turnedOn = b.render(4, NOW)
   b.state.pushOn = false
   check('the switch answers on: the waiting count shows at once; turned off: the badge goes at once', [turnedOn, b.render(4, NOW)], [[['set', 4]], [['clear']]])
+  b = bell()
+  const on = [b.draw(2, NOW), b.draw(3, NOW + 1000), b.draw(0, NOW + 2000)]
+  b.state.pushOn = false
+  check('notifications on here: the mark is made once (at this start), not at every read; turned off: the mark is deleted, then the badge cleared',
+    [on, b.draw(0, NOW + 2000), b.marks], [[[['allow'], ['set', 2]], [['set', 3]], [['clear']]], [['forbid'], ['clear']], ['allow', 'forbid']])
+  b = bell({ pushOn: undefined })
+  const waiting = b.draw(4, NOW)
+  b.state.pushOn = true
+  check('while the switch\'s state is still being read the mark is left as it is; once it answers on, it is made', [waiting, b.draw(4, NOW)], [[], [['allow'], ['set', 4]]])
   check('the rule by itself (a number, 0 = off, null = leave it)',
     [b.appIconBadgeFor(3, 10, true, 5), b.appIconBadgeFor(0, 10, true, 5), b.appIconBadgeFor(3, 4, true, 5), b.appIconBadgeFor(undefined, 10, true, 5),
       b.appIconBadgeFor(3, 10, false, 5), b.appIconBadgeFor(3, 4, false, 5), b.appIconBadgeFor(3, 10, undefined, 5), b.appIconBadgeFor(0, 10, undefined, 5)],
@@ -145,33 +186,60 @@ function onDevice(nav, fn) {
   console.log('signing out')
   const accountSrc = read('src/security/accountState.ts')
   const accountCode = sucrase.transform(accountSrc.replace(/^import [\s\S]*?from '[^']+'\n/gm, '').replace(/^export /gm, ''), { transforms: ['typescript'] }).code
-  const signOut = async (o) => {
+  const RUNTIME = ['weather-api', 'transit-api', 'tmdb-images', 'supabase-api']
+  /** The real clearAccountState on a device: its badge, and its Cache Storage (null: none) holding the mark, the
+   *  account's runtime caches and one that is nobody's (fonts). One list of what was asked, in order. */
+  const signOut = async (o = {}) => {
     const d = badge(o)
+    const s = o.noCaches ? null : cacheStore([MARK, 'fonts', ...RUNTIME], { log: d.did, throws: o.cachesThrow, rejects: o.cachesRefuse })
     const api = {
       toast: { info: () => {} }, useCalendarStore: { getState: () => ({ setAccessToken: () => {} }) }, forgetCalendarPrefs: () => {}, forgetLayouts: () => {}, forgetKeptAnswers: async () => {},
       fetchThisDeviceKind: async () => 'mobile', readThisSubscription: async () => null, savePushSubscription: async () => 'saved', forgetPushSubscription: async () => {},
       clearAppIconBadge: () => onDevice(d.nav, () => B.clearAppIconBadge()),
+      forbidPushBadge: () => onDevice(d.nav, () => B.forbidPushBadge(), s ? s.api : null),
+      caches: s ? s.api : undefined,
     }
     await new Function(...Object.keys(api), `${accountCode}\nreturn clearAccountState`)(...Object.values(api))()
-    return d.did
+    return { did: d.did, left: s ? s.names() : null }
   }
-  check('sign-out takes the badge off (it counted that account\'s notifications) — also where only setAppBadge exists, and quietly where there is no badge',
-    [await signOut({}), await signOut({ clear: false }), await signOut({ set: false, clear: false }), await signOut({ throws: true })], [[['clear']], [['set', 0]], [], [['clear']]])
-  check('…from the one place every sign-out passes (the menu\'s and the More sheet\'s signOut, and a session that ended: SIGNED_OUT)',
-    [/import \{ clearAppIconBadge \} from '..\/shared\/push\/appBadge'/.test(accountSrc), /try \{ clearAppIconBadge\(\) \} catch/.test((accountSrc.match(/export async function clearAccountState\(\)[\s\S]*?\n\}\n/) || [''])[0]),
-      /await clearAccountState\(\)/.test(read('src/security/supabaseClient.ts')), /if \(event === 'SIGNED_OUT'\) void clearAccountState\(\)/.test(read('src/shared/hooks/useAuth.ts'))],
+  let out = await signOut()
+  check('sign-out deletes the mark first, then takes the badge off (it counted that account\'s notifications): a push that arrives afterwards finds no mark',
+    [out.did.slice(0, 2), out.did.findIndex(x => x[0] === 'delete' && x[1] === MARK) < out.did.findIndex(x => x[0] === 'clear')], [[['delete', MARK], ['clear']], true])
+  check('…its own cache clean-up leaves no mark behind — the mark and the account\'s runtime caches are gone, a cache that is nobody\'s stays',
+    [out.left, out.did.filter(x => x[0] === 'delete').map(x => x[1]).sort()], [['fonts'], [MARK, ...RUNTIME].sort()])
+  check('…where only setAppBadge exists it clears with 0; with no badge at all only the mark goes',
+    [(await signOut({ clear: false })).did.slice(0, 2), (await signOut({ set: false, clear: false })).did.slice(0, 1)], [[['delete', MARK], ['set', 0]], [['delete', MARK]]])
+  check('…a device that fails never stops it: no Cache Storage, one that throws or refuses, a badge that throws — the badge is still asked to clear',
+    [(await signOut({ noCaches: true })).did, (await signOut({ cachesThrow: true })).did.slice(0, 2), (await signOut({ cachesRefuse: true })).did.slice(0, 2), (await signOut({ throws: true })).did.slice(0, 2)],
+    [[['clear']], [['delete', MARK], ['clear']], [['delete', MARK], ['clear']], [['delete', MARK], ['clear']]])
+  const accountFn = (accountSrc.match(/export async function clearAccountState\(\)[\s\S]*?\n\}\n/) || [''])[0]
+  check('…from the one place every sign-out passes (the menu\'s and the More sheet\'s signOut, and a session that ended: SIGNED_OUT), awaited before the page reloads',
+    [/import \{ clearAppIconBadge, forbidPushBadge \} from '..\/shared\/push\/appBadge'/.test(accountSrc), /await forbidPushBadge\(\)\n\s+try \{ clearAppIconBadge\(\) \} catch/.test(accountFn),
+      /await clearAccountState\(\)[\s\S]*window\.location\.reload\(\)/.test(read('src/security/supabaseClient.ts')), /if \(event === 'SIGNED_OUT'\) void clearAccountState\(\)/.test(read('src/shared/hooks/useAuth.ts'))],
     [true, true, true, true])
+  // Nothing else deletes the mark by accident: no sweep of Cache Storage anywhere, and every other delete names its cache.
+  const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const appCode = [...srcFiles('src'), 'public/push-sw.js', 'vite.config.ts'].map(f => [f, code(f)])
+  const deletes = appCode.flatMap(([f, c]) => [...c.matchAll(/caches\.delete\(([^)]*)\)/g)].map(m => `${f}: ${m[1]}`))
+  check('nothing else deletes the mark: no code lists Cache Storage to sweep it, every other delete names its own cache, and no runtime cache of the worker has the mark\'s name',
+    [appCode.filter(([, c]) => /caches\.keys\(/.test(c)).map(([f]) => f), deletes,
+      [...code('vite.config.ts').matchAll(/cacheName: '([^']+)'/g)].map(m => m[1]).includes(MARK), /precache/.test(MARK), accountFn.includes("['weather-api', 'transit-api', 'tmdb-images', 'supabase-api'].map(name => caches.delete(name))")],
+    [[], ["src/app/serviceWorkerUpdate.ts: 'supabase-api'", 'src/security/accountState.ts: name', 'src/shared/push/appBadge.ts: APP_BADGE_MARK'], false, false, true])
 
   // ── 5. The service worker (public/push-sw.js), run in node on a stand-in worker ───────────────────────────────
   console.log('the app closed: a push sets the badge (public/push-sw.js)')
   const sw = read('public/push-sw.js')
   const SCOPE = 'https://lasciviens.github.io/Project_Daily/'
+  /** A push arriving at the worker. The device holds the signed-in app's mark unless `mark: false`; `caches: false`:
+   *  no Cache Storage; `asked`: what the worker asked of it goes in the list too. */
   const arrive = async (payload, o = {}) => {
     const d = badge(o)
     const handlers = {}
+    const s = cacheStore(o.mark === false ? ['fonts'] : [MARK, 'fonts'], { log: o.asked ? d.did : [], throws: o.cachesThrow, rejects: o.cachesRefuse })
     const self = { addEventListener: (type, fn) => { handlers[type] = fn }, clients: {},
       registration: { scope: SCOPE, showNotification: async (title) => { d.did.push(['show', title]); if (o.showFails) throw new Error('no permission') } } }
     if (o.navigator !== false) self.navigator = d.nav
+    if (o.caches !== false) self.caches = s.api
     new Function('self', sw)(self)
     let done
     handlers.push({ data: { json: () => payload }, waitUntil: (p) => { done = p } })
@@ -190,6 +258,13 @@ function onDevice(nav, fn) {
     [await arrive(push(3), { set: false, clear: false }), await arrive(push(3), { navigator: false }), await arrive(push(0), { navigator: false })], [[['show', 'x']], [['show', 'x']], [['show', 'x']]])
   check('a badge the device refuses never fails the push: the notification is up and the handler ends well',
     [await arrive(push(3), { rejects: true }), await arrive(push(3), { throws: true }), await arrive(push(0), { rejects: true })], [[['show', 'x'], ['set', 3]], [['show', 'x'], ['set', 3]], [['show', 'x'], ['clear']]])
+  check('the mark: the notification shows first, then the worker asks Cache Storage for the app\'s mark by name, and only then sets the badge',
+    [await arrive(push(3), { asked: true }), (sw.match(/const BADGE_MARK = '([^']+)';/) || [])[1], B.APP_BADGE_MARK], [[['show', 'x'], ['has', MARK], ['set', 3]], MARK, MARK])
+  check('no mark (signed out: the browser keeps its subscription, so a push may still arrive): the notification shows and the badge is untouched — no number, and no clear either',
+    [await arrive(push(3), { mark: false, asked: true }), await arrive(push(0), { mark: false }), await arrive(push(9999), { mark: false })], [[['show', 'x'], ['has', MARK]], [['show', 'x']], [['show', 'x']]])
+  check('…the same when the mark can\'t be asked for: no Cache Storage in the worker, one that throws, one that refuses — the notification still shows',
+    [await arrive(push(3), { caches: false }), await arrive(push(3), { cachesThrow: true }), await arrive(push(3), { cachesRefuse: true }), await arrive(push(0), { caches: false })], [[['show', 'x']], [['show', 'x']], [['show', 'x']], [['show', 'x']]])
+  check('a push with no count, or one that is no count, never asks for the mark', [await arrive(push(), { asked: true }), await arrive(push('3'), { asked: true })], [[['show', 'x']], [['show', 'x']]])
   check('the worker, the page and push-send keep one bound',
     [(sw.match(/const BADGE_MAX = (\d+);/) || [])[1], (read('supabase/functions/push-send/index.ts').match(/const BADGE_MAX = (\d+)\n/) || [])[1], String(B.APP_BADGE_MAX)], ['9999', '9999', '9999'])
 
@@ -226,7 +301,7 @@ async function pushSendRuns() {
   async function run(o) {
     const T = Date.parse(o.at)
     const FakeDate = class extends Date { constructor(...a) { if (a.length) super(...a); else super(T) } static now() { return T } }
-    const log = [], events = [], sent = [], counts = []
+    const log = [], events = [], sent = [], counts = [], waits = []
     const chain = (table) => {
       const ops = []
       const answer = () => {
@@ -236,6 +311,8 @@ async function pushSendRuns() {
         events.push(reopen ? 'count-reopened' : 'count')
         const a = reopen ? o.reopened : o.unread
         if (a === 'throws') throw new Error('PRIVATE network detail')
+        // A read given up after its wait, as the pinned client answers it: an error with an empty code.
+        if (a === 'timeout') return { count: null, data: null, error: { code: '', message: 'AbortError: PRIVATE detail', details: '', hint: '' } }
         if (a === 'error') return { count: null, data: null, error: { code: '57014', message: 'PRIVATE detail' } }
         return { count: a === undefined ? 0 : a, data: null, error: null }
       }
@@ -262,9 +339,11 @@ async function pushSendRuns() {
     const env = { SUPABASE_URL: 'u', SUPABASE_SERVICE_ROLE_KEY: 'k', VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', PUSH_CRON_SECRET: SECRET, HEVY_USER_ID: OWNER }
     let handler
     const con = { error: (...a) => log.push(a.map(String).join(' ')), log: () => {}, warn: (...a) => log.push(a.map(String).join(' ')) }
-    new Function('Deno', 'createClient', 'webpush', 'Date', 'console', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush, FakeDate, con)
+    // AbortSignal.timeout as the function asks for it: the wait it names, and a real signal back.
+    const Signals = { timeout: (ms) => { waits.push(ms); return AbortSignal.timeout(ms) } }
+    new Function('Deno', 'createClient', 'webpush', 'Date', 'console', 'AbortSignal', code)({ env: { get: k => env[k] }, serve: f => { handler = f } }, () => db, webpush, FakeDate, con, Signals)
     const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': SECRET }, body: JSON.stringify(o.body) }))
-    return { status: res.status, body: await res.json(), sent, log, events, counts }
+    return { status: res.status, body: await res.json(), sent, log, events, counts, waits }
   }
   const WED = '2026-12-09T07:05:00Z', MON = '2026-12-07T07:00:30Z'
   const now = { trigger: 'notifications' }
@@ -274,8 +353,10 @@ async function pushSendRuns() {
   check('a Now push carries `unread`: the count, read after the notices were claimed and before the push goes', [r.sent.length, r.sent[0]?.unread, r.events.indexOf('notifications_claim') < r.events.indexOf('count'), r.events.indexOf('count') < r.events.indexOf('send')], [1, 3, true, true])
   const counted = r.counts[0]?.ops
   check('the count is this account\'s unread notices of the kinds the app shows — one exact count, no rows read; the service role names the account',
-    [counted?.[0], counted?.filter(x => x[0] !== 'select' && x[0] !== 'in'), sorted(counted?.find(x => x[0] === 'in' && x[1] === 'kind')?.[2] ?? []), r.counts.length],
+    [counted?.[0], counted?.filter(x => !['select', 'in', 'abortSignal'].includes(x[0])), sorted(counted?.find(x => x[0] === 'in' && x[1] === 'kind')?.[2] ?? []), r.counts.length],
     [['select', 'id', { count: 'exact', head: true }], [['eq', 'user_id', OWNER], ['is', 'read_at', null]], sorted(K.NOTICE_KIND_NAMES), 1])
+  check('the count never holds the push: the read carries a signal that gives up after 3 seconds',
+    [counted?.at(-1)?.[0], counted?.at(-1)?.[1] instanceof AbortSignal, r.waits], ['abortSignal', true, [3000]])
   // The bell's own read, on the stand-in client: the same rows (its account comes from the browser's own rights).
   const bellOps = []
   fakeSupabase.from = (table) => { bellOps.push(['from', table]); const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res({ count: 3, error: null }) : (...a) => { bellOps.push([k, ...a]); return q }) }); return q }
@@ -308,9 +389,10 @@ async function pushSendRuns() {
   check('a repeat reminder re-opens its archived notice after the push went: the count already includes it',
     [r.sent[0]?.unread, r.events.filter(e => e === 'notify_supplement_reopen').length], [3, 3])
   check('…found as the database will: this account\'s read supplement_due notices with these doses\' keys, of the reminder\'s own Oslo day only (yesterday\'s late dose is not re-opened)',
-    [reopen?.[0], reopen?.slice(1)],
+    [reopen?.[0], reopen?.slice(1, -1)],
     [['select', 'id', { count: 'exact', head: true }], [['eq', 'user_id', OWNER], ['eq', 'kind', 'supplement_due'], ['not', 'read_at', 'is', null],
       ['in', 'dedupe_key', [`supplement_due:${S1}:2026-12-09:0800`, `supplement_due:${S2}:2026-12-09:0730`]]]])
+  check('…both reads give up after 3 seconds', [reopen?.at(-1)?.[0], reopen?.at(-1)?.[1] instanceof AbortSignal, r.waits], ['abortSignal', true, [3000, 3000]])
   const migs = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
   const newest = (name) => migs.filter(f => new RegExp(`create or replace function public\\.${name}\\(`).test(read(`supabase/migrations/${f}`))).pop()
   const fnSql = (name) => (read(`supabase/migrations/${newest(name)}`).match(new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`)) || [''])[0]
@@ -332,12 +414,18 @@ async function pushSendRuns() {
   r = await run({ at: WED, body: sup, doses: [dose(S1, '2026-12-09', '08:00:00')], unread: 2, reopened: 'error' })
   check('the re-opened notices can\'t be counted: no count in the push — never a guess; logged by its code only',
     [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.log.some(l => /the dose notices a push re-opens could not be counted \(57014\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, true, false])
+  r = await run({ at: WED, body: sup, doses: [dose(S1, '2026-12-09', '08:00:00')], unread: 2, reopened: 'timeout' })
+  check('…or is not read in time: the same, logged as "no count" (the client\'s error has an empty code)',
+    [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent, r.log.some(l => /the dose notices a push re-opens could not be counted \(no count\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, 1, true, false])
   r = await run({ at: WED, body: sup, doses: [dose(S1, '2026-12-09', '08:00:00')], unread: 2, reopened: 'throws' })
   check('…or that read throws: the same, and the reminder still goes', [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent], [1, false, 1])
 
   r = await run({ at: WED, body: now, claims: one, unread: 'error' })
   check('the count fails: the push goes as it always did, without the field (the badge stays as it is); logged by its code only',
     [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent, r.log.some(l => /the unread notices could not be counted \(57014\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, 1, true, false])
+  r = await run({ at: WED, body: now, claims: one, unread: 'timeout' })
+  check('…the count is not read within its 3 seconds: the push goes without the field; logged as "no count", never the error\'s text',
+    [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.body.sent, r.status, r.log.some(l => /the unread notices could not be counted \(no count\)/.test(l)), r.log.join('\n').includes('PRIVATE')], [1, false, 1, 200, true, false])
   r = await run({ at: WED, body: now, claims: one, unread: 'throws' })
   check('…the count throws: the same — a count never stops a push', [r.sent.length, 'unread' in (r.sent[0] ?? {}), r.status, r.log.join('\n').includes('PRIVATE')], [1, false, 200, false])
   for (const odd of ['3', -1, 2.5, null]) {
@@ -355,6 +443,10 @@ async function pushSendRuns() {
     [/return sendTo\(live, live\?\.length \? await withUnread\(userId, payload, soon\) : payload\)/.test(sendToAll), /res = await sendTo\(devices, devices\.length \? await withUnread\(userId, push\) : push\)/.test(morningFn),
       (pushSend.match(/await sendToAll\(|await sendTo\(devices,/g) || []).length, (pushSend.match(/webpush\.sendNotification\(/g) || []).length, (pushSend.match(/\bsendTo\(/g) || []).length],
     [true, true, 3, 1, 3])
+  check('both count reads — and there are no others — carry the wait, and an error without a code is logged as "no count"',
+    [(pushSend.match(/count: 'exact', head: true/g) || []).length, (pushSend.match(/\.abortSignal\(AbortSignal\.timeout\(COUNT_WAIT_MS\)\)/g) || []).length, /const COUNT_WAIT_MS = 3000\n/.test(pushSend),
+      (pushSend.match(/could not be counted \(\$\{error\?\.code \|\| 'no count'\}\)/g) || []).length, /could not be counted \(\$\{error\?\.code \?\? /.test(pushSend)],
+    [2, 2, true, 2, false])
   check('the count comes from rows only: nothing of a request reaches it (the account is the cron\'s own, the kinds are the registry\'s)',
     [/\.eq\('user_id', userId\)\.is\('read_at', null\)\.in\('kind', NOTICE_KIND_NAMES\)/.test(pushSend), /body\.unread|req\.[a-z]+\([^)]*\)[^\n]*unread/.test(pushSend),
       /const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null/.test(pushSend)], [true, false, true])

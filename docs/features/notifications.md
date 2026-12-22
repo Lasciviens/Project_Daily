@@ -605,14 +605,19 @@ iPhone has its own Badges switch for the app (Settings → Notifications).
 - **The app open** — `useAppIconBadge`, called once by the bell with the bell's own query, so nothing is read twice.
   After every read of the count the icon says that number, and 0 takes the badge off. The count is read again every
   5 minutes and when the app comes back to the front (a new notice), and after each write: a notice read, Read all,
-  their Undo, a notice opened by its row or by its push.
+  their Undo, a notice opened by its row or by its push (checked by script, not on a device).
 - **The app closed** — every push `push-send` sends carries `unread`, counted for the account as the push goes: the
   same rows (unread, the kinds in `NOTICE_KIND_NAMES`, which the registry's block carries into `push-send`). The
   service worker (`public/push-sw.js`) shows the notification first and then sets the badge; it takes only a whole
   number from 0 to 9999 — anything else, or a push without the field, leaves the badge as it is. A count that can't be
-  read is left out, never guessed, and never stops a push.
-- **Signing out** takes the badge off (`clearAccountState`: the menu's and the More sheet's sign-out, and a session
-  that ended).
+  read — or isn't read within 3 seconds — is left out, never guessed, and never stops a push.
+- **The mark** — the worker sets the badge only while the signed-in app has left its mark on the device: an empty
+  cache named `lasci-app-badge` in Cache Storage, the one store the page and the worker both read
+  (`shared/push/appBadge.ts`). The app makes it while notifications are on there, again at every start; turning them
+  off deletes it. Without the mark a push shows its notification and leaves the icon alone.
+- **Signing out** deletes the mark, then takes the badge off (`clearAccountState`: the menu's and the More sheet's
+  sign-out, and a session that ended). Sign-out keeps the browser's push subscription on purpose, so a push may still
+  arrive afterwards: it finds no mark and sets no number (guardian, 22.12.2026). Signing in makes the mark again.
 
 Decisions of the builder (22.12.2026), not the owner's — say so if one should change:
 
@@ -715,8 +720,16 @@ it clears, has run nowhere real.
     back — no rows. The keys of the dose notices a reminder re-opens are built from the claim's own rows, each part
     checked first (a uuid, a day, a time); a dose of another shape builds no key and the push goes without a count.
   - *A stolen browser session* changes the number only as it changes the bell: by reading the account's own notices.
+  - *A push after sign-out* (guardian, 22.12.2026): sign-out forgets this install's rows on the server but keeps the
+    browser's subscription, so a push already on its way — or one sent with a stolen copy of the keys — still reaches
+    the worker. It sets no badge: the worker asks Cache Storage for the app's mark (`lasci-app-badge`), which sign-out
+    deletes **before** it clears the badge. The mark is a name only (an empty cache), nothing of the account; no other
+    code deletes it or sweeps Cache Storage, and the worker's own caches have other names. Left open: a push the
+    worker is handling in the very moment of the sign-out.
+  - *A slow database* can't hold a push back: each count read gives up after 3 seconds, and the push goes without
+    the count (guardian, 22.12.2026).
   - The count travels inside the encrypted push, to the owner's own devices. A failed count is logged by its error
-    code only. No new table, column, function or grant.
+    code only ("no count" when it has none). No new table, column, function or grant.
 - **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
   reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
   the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the
@@ -727,13 +740,16 @@ it clears, has run nowhere real.
 `verify-app-badge` (22.12.2026) runs, in node on stand-ins: the page's badge (a count, 0, the 9999 bound, values that
 are no count, a browser without the API, a device that refuses); the real `useAppIconBadge` body (set on a count, again
 after each read, off at 0, a kept copy left alone, the push switch off or still being read) and that the bell calls it
-once with its own query; that every read, Read all, Undo and opening refreshes that query; `clearAccountState` taking
-the badge off; `public/push-sw.js` (the notification first, the count, 0, no field, thirteen values that are no count,
-no Badging API, a refused badge); and the **real** `push-send` on a stand-in database: `unread` in the Now push, the
+once with its own query; that every read, Read all, Undo and opening refreshes that query; the mark (made while
+notifications are on, deleted when they are off, never throwing); the real `clearAccountState` deleting the mark
+before it clears the badge, leaving no mark behind, and that no other code deletes it; `public/push-sw.js` (the
+notification first, the count, 0, no field, thirteen values that are no count, no Badging API, a refused badge; with
+no mark, or no Cache Storage, the notification shows and the badge is untouched); and the **real** `push-send` on a
+stand-in database: `unread` in the Now push, the
 morning push, the digest and the dose reminder, its query (the account, unread, the registry's kinds — the same as
 `fetchUnreadCount`), the re-opened dose notices (the key and the rule compared with the newest
-`notify_supplement_reopen`), the 9999 bound, a count that fails, throws or is no count (the push still goes, without
-the field), and nothing counted when there is no device. **Not checked anywhere:** a real badge on a real icon.
+`notify_supplement_reopen`), the 9999 bound, both reads giving up after 3 seconds, a count that fails, throws, is
+not read in time or is no count (the push still goes, without the field), and nothing counted when there is no device. **Not checked anywhere:** a real badge on a real icon.
 
 `verify-notice-media-panel` (21.12.2026) runs `titleFacts` on TMDB's own documented examples (Fight Club's Norwegian
 providers and release dates) and on answers of the wrong shape — the basics, the groups (free and with ads as one, each
