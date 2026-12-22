@@ -35,7 +35,10 @@ export const runKey = (run: { id: string; date: string }): string => `${run.id}|
 /** At most this many runs in one question: the departures on screen, soonest first. */
 export const MAX_RUNS = 12
 
-/** The question for the calls on screen: each run once, the first MAX_RUNS, in a stable order (the query key). */
+/**
+ * The question for the calls on screen: each run once, the first MAX_RUNS, in the order given (soonest first);
+ * `key` names the same set whatever its order (the query key).
+ */
 export function runsAsked(calls: readonly (RawCall | null | undefined)[]): { key: string; runs: { id: string; date: string }[] } {
   const seen = new Map<string, { id: string; date: string }>()
   for (const call of calls) {
@@ -44,8 +47,7 @@ export function runsAsked(calls: readonly (RawCall | null | undefined)[]): { key
     if (seen.size >= MAX_RUNS) break
     seen.set(runKey(run), { id: run.id, date: run.date })
   }
-  const keys = [...seen.keys()].sort()
-  return { key: keys.join(','), runs: keys.map(k => seen.get(k)!) }
+  return { key: [...seen.keys()].sort().join(','), runs: [...seen.values()] }
 }
 
 /** A vehicle silent for longer than this is not asked for (`maxDataAge`), and not shown. */
@@ -159,10 +161,92 @@ function placeWords(left: number | null): string | undefined {
   return `${left} stop${left === 1 ? '' : 's'} away`
 }
 
+// ─── The second source: a run's recorded stops (owner, 22.12.2026: "A and B") ─────────────────────────────────
+// Ruter sends Entur no vehicle positions, but the same service keeps each run's timetable as it is driven: a stop
+// the vehicle has left is a call of `callType: "RECORDED"` with the time it left. That is a record, not a position —
+// so the line says when ("2 stops away at 17:26"), is read only for runs with no live vehicle, and is shown only
+// while the run is still reporting (RECORD_MAX_AGE_MS).
+
+/** At most this many runs' records in one question: an answer is about 3.3 kB a run, and not compressed. */
+export const MAX_RECORD_RUNS = 6
+
+/**
+ * A run's records are shown only if the run reported (`lastUpdated`) at most this long before the answer was read.
+ * From 21 Ruter runs seen live on 22.12.2026: the 16 that had reported within a minute all fitted their departure;
+ * of the 5 that hadn't, 4 (metro runs, silent for 70 s to 5 min) were at least a stop behind where they must have been.
+ */
+export const RECORD_MAX_AGE_MS = 60_000
+
+/** The second question (a constant; the runs are variables): only what the rule reads. */
+export const RECORDS_QUERY = `query($runs: [ServiceJourneyIdAndDate]) {
+  timetables(serviceJourneyIdAndDates: $runs) {
+    serviceJourney { id date }
+    lastUpdated
+    cancellation
+    calls { order callType stopPoint { id } actualDepartureTime }
+  }
+}`
+
+/** The runs to ask records for: those with no live vehicle, soonest first, MAX_RECORD_RUNS at most. */
+export function recordRunsAsked<T extends { id: string; date: string }>(runs: readonly T[], vehicles: Readonly<Record<string, Vehicle>>): T[] {
+  return runs.filter(run => !Object.hasOwn(vehicles, runKey(run))).slice(0, MAX_RECORD_RUNS)
+}
+
+/** One run's timetable as driven: when the run last reported, and its stops in order. */
+export interface StopRecord {
+  at:    number   // lastUpdated (ms)
+  calls: { order: number; quayId: string | null; leftAt: number | null }[]   // leftAt: when the vehicle was recorded leaving
+}
+
+/** The answer's records by run; a cancelled run, and anything in another form, is left out. */
+export function parseRecords(json: unknown): Record<string, StopRecord> {
+  const list = (json as { data?: { timetables?: unknown } } | null)?.data?.timetables
+  const out: Record<string, StopRecord> = {}
+  if (!Array.isArray(list)) return out
+  for (const raw of list) {
+    const t = raw as { serviceJourney?: { id?: unknown; date?: unknown } | null; lastUpdated?: unknown; cancellation?: unknown; calls?: unknown } | null
+    const run = runAt(t?.serviceJourney)
+    if (!t || !run || t.cancellation === true || !Array.isArray(t.calls)) continue
+    const at = typeof t.lastUpdated === 'string' ? Date.parse(t.lastUpdated) : NaN
+    if (!Number.isFinite(at)) continue
+    const calls: StopRecord['calls'] = []
+    for (const c of t.calls as ({ order?: unknown; callType?: unknown; stopPoint?: { id?: unknown } | null; actualDepartureTime?: unknown } | null)[]) {
+      const order = c?.order
+      if (!c || typeof order !== 'number' || !Number.isInteger(order) || order < 1 || order >= 1000) continue
+      const left = c.callType === 'RECORDED' && typeof c.actualDepartureTime === 'string' ? Date.parse(c.actualDepartureTime) : NaN
+      const quay = c.stopPoint?.id
+      calls.push({ order, quayId: typeof quay === 'string' && QUAY.test(quay) ? quay : null, leftAt: Number.isFinite(left) ? left : null })
+    }
+    if (out[runKey(run)] && out[runKey(run)].at >= at) continue
+    out[runKey(run)] = { at, calls }
+  }
+  return out
+}
+
+/**
+ * What the record says about the owner's stop: how many stops were left, counting that stop, when the vehicle was
+ * last recorded leaving one (`left` below 1: it had left the owner's stop), and when that was. Null when the run has
+ * no recorded stop yet, or when the record's stop numbers don't fit the Journey Planner's (the quay at the owner's
+ * number must be the owner's quay: seen live on 23 of 23 Ruter runs).
+ */
+export function recordAt(run: RunAt, record: StopRecord): { left: number; at: number } | null {
+  const sameQuay = record.calls.filter(c => !!run.quayId && c.quayId === run.quayId)
+  const own = run.order != null ? record.calls.find(c => c.order === run.order) : sameQuay.length === 1 ? sameQuay[0] : undefined
+  if (!own) return null
+  if (run.order != null && run.quayId && own.quayId && own.quayId !== run.quayId) return null
+  let last: StopRecord['calls'][number] | null = null
+  for (const c of record.calls) if (c.leftAt != null && (!last || c.order > last.order)) last = c
+  if (!last || last.leftAt == null) return null
+  const left = own.order - last.order
+  return left >= 1 ? { left, at: last.leftAt } : { left: 0, at: own.leftAt ?? last.leftAt }
+}
+
 /** An answer read longer ago than this is no longer shown: the reads stopped (no network, a 429's wait). */
 export const READ_MAX_AGE_MS = 90_000
 
 const two = (n: number): string => String(n).padStart(2, '0')
+/** A moment as HH:MM on the device's clock. */
+const clock = (ms: number): string => { const at = new Date(ms); return `${two(at.getHours())}:${two(at.getMinutes())}` }
 
 /**
  * The line under a departure: where its vehicle is, its delay from a minute up, how full it is — each only when
@@ -178,6 +262,20 @@ export function vehicleWords(run: RunAt, v: Vehicle | undefined, now: number, re
   const said = left != null && left < 0 ? [place] : [place, delay, seatsWords(v.occupancy)]
   const parts = said.filter((p): p is string => !!p)
   if (parts.length === 0) return null
-  const at = new Date(v.at)
-  return { parts, text: parts.join(' · '), reported: `${two(at.getHours())}:${two(at.getMinutes())}` }
+  return { parts, text: parts.join(' · '), reported: clock(v.at) }
+}
+
+/**
+ * The line for a run with no live vehicle, from its recorded stops: "2 stops away at 17:26" — where it was when it
+ * was last recorded, with that time, never a claim about now — or "Left the stop at 17:26". Null without a record,
+ * before the run's first recorded stop, when the run had been silent for more than RECORD_MAX_AGE_MS as the answer
+ * was read (an old record can be stops behind), or when the answer itself is too old.
+ */
+export function recordWords(run: RunAt, record: StopRecord | undefined, now: number, readAt: number): { parts: string[]; text: string; reported: string } | null {
+  if (!record || now - readAt > READ_MAX_AGE_MS || readAt - record.at > RECORD_MAX_AGE_MS) return null
+  const seen = recordAt(run, record)
+  // A record from the future, or an hour old on a run that still reports, is not a record to repeat.
+  if (!seen || seen.left > 200 || seen.at - readAt > 60_000 || readAt - seen.at > 3600_000) return null
+  const text = seen.left < 1 ? `Left the stop at ${clock(seen.at)}` : `${seen.left} stop${seen.left === 1 ? '' : 's'} away at ${clock(seen.at)}`
+  return { parts: [text], text, reported: clock(record.at) }
 }

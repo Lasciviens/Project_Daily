@@ -1,0 +1,294 @@
+{
+ "note": "POST /realtime/v2/vehicles/graphql, the timetables question (vehicleRules.RECORDS_QUERY) for twelve departures at Jernbanetorget — live 22.12.2026, read at 2026-12-22T17:22:07Z. Four runs kept, each with the Journey Planner's departure it belongs to; calls trimmed to the stops around the departure's own. The whole answer was 38.7 kB for 12 runs (19.9 kB for 6), not compressed.",
+ "readAt": "2026-12-22T17:22:07Z",
+ "runs": [
+  {
+   "about": "line 37 (bus, reporting)",
+   "departure": {
+    "date": "2026-12-22",
+    "stopPositionInPattern": 19,
+    "quay": {
+     "id": "NSR:Quay:7202"
+    },
+    "expectedDepartureTime": "2026-12-22T18:23:20+01:00",
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:d8e5c860221f1ddebc80fdfad858bfa4"
+    }
+   },
+   "timetable": {
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:d8e5c860221f1ddebc80fdfad858bfa4",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T17:22:05.935Z",
+    "cancellation": null,
+    "calls": [
+     {
+      "order": 16,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:109244"
+      },
+      "actualDepartureTime": "2026-12-22T17:14:03Z"
+     },
+     {
+      "order": 17,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:7349"
+      },
+      "actualDepartureTime": "2026-12-22T17:16:49Z"
+     },
+     {
+      "order": 18,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:7311"
+      },
+      "actualDepartureTime": "2026-12-22T17:19:37Z"
+     },
+     {
+      "order": 19,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:7230"
+      },
+      "actualDepartureTime": "2026-12-22T17:20:57Z"
+     },
+     {
+      "order": 20,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7202"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 21,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:104029"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 22,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:11939"
+      },
+      "actualDepartureTime": null
+     }
+    ]
+   }
+  },
+  {
+   "about": "line 54 (bus, reporting, its last record 172 s old)",
+   "departure": {
+    "date": "2026-12-22",
+    "stopPositionInPattern": 4,
+    "quay": {
+     "id": "NSR:Quay:7202"
+    },
+    "expectedDepartureTime": "2026-12-22T18:23:08+01:00",
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:415ae2cdd90575e480cee4a13025a332"
+    }
+   },
+   "timetable": {
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:415ae2cdd90575e480cee4a13025a332",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T17:22:04.868Z",
+    "cancellation": null,
+    "calls": [
+     {
+      "order": 1,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:105467"
+      },
+      "actualDepartureTime": "2026-12-22T17:14:43Z"
+     },
+     {
+      "order": 2,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:12094"
+      },
+      "actualDepartureTime": "2026-12-22T17:16:31Z"
+     },
+     {
+      "order": 3,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:104409"
+      },
+      "actualDepartureTime": "2026-12-22T17:18:06Z"
+     },
+     {
+      "order": 4,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:7170"
+      },
+      "actualDepartureTime": "2026-12-22T17:19:15Z"
+     },
+     {
+      "order": 5,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7202"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 6,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:105306"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 7,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:11830"
+      },
+      "actualDepartureTime": null
+     }
+    ]
+   }
+  },
+  {
+   "about": "line 1 (metro, silent for 135 s)",
+   "departure": {
+    "date": "2026-12-22",
+    "stopPositionInPattern": 13,
+    "quay": {
+     "id": "NSR:Quay:7184"
+    },
+    "expectedDepartureTime": "2026-12-22T18:22:32+01:00",
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:491d1f9d4b11e693757072ce7dbf02f5"
+    }
+   },
+   "timetable": {
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:491d1f9d4b11e693757072ce7dbf02f5",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T17:19:52.319Z",
+    "cancellation": null,
+    "calls": [
+     {
+      "order": 10,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:11135"
+      },
+      "actualDepartureTime": "2026-12-22T17:15:00Z"
+     },
+     {
+      "order": 11,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:11107"
+      },
+      "actualDepartureTime": "2026-12-22T17:17:00Z"
+     },
+     {
+      "order": 12,
+      "callType": "RECORDED",
+      "stopPoint": {
+       "id": "NSR:Quay:11895"
+      },
+      "actualDepartureTime": "2026-12-22T17:19:45Z"
+     },
+     {
+      "order": 13,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:11929"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 14,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7184"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 15,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7255"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 16,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7334"
+      },
+      "actualDepartureTime": null
+     }
+    ]
+   }
+  },
+  {
+   "about": "line 74 (not started)",
+   "departure": {
+    "date": "2026-12-22",
+    "stopPositionInPattern": 0,
+    "quay": {
+     "id": "NSR:Quay:122003"
+    },
+    "expectedDepartureTime": "2026-12-22T18:23:00+01:00",
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:6afe892c52bac1be27d535165f834108"
+    }
+   },
+   "timetable": {
+    "serviceJourney": {
+     "id": "RUT:ServiceJourney:6afe892c52bac1be27d535165f834108",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:53:00.394428Z",
+    "cancellation": null,
+    "calls": [
+     {
+      "order": 1,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:122003"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 2,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:7202"
+      },
+      "actualDepartureTime": null
+     },
+     {
+      "order": 3,
+      "callType": "ESTIMATED",
+      "stopPoint": {
+       "id": "NSR:Quay:104029"
+      },
+      "actualDepartureTime": null
+     }
+    ]
+   }
+  }
+ ]
+}

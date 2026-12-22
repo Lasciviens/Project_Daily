@@ -10,6 +10,8 @@
  *    journey-run-calls.json), and where the two disagree nothing is said.
  * 4. The words: delay from a minute up, how full only when the data says so, nothing for an unknown vehicle
  *    or an answer that is too old.
+ * 6. The second source (owner, 22.12.2026: "A and B"): a run with no live vehicle may show its recorded stops —
+ *    with the time, only while the run still reports (60 s), only the soonest six, never for a run with a vehicle.
  * 5. The wiring: the code loads with the popup only, one reader per list, only while the popup is open,
  *    twice a minute, never kept on the device, no WebSocket, and the service worker never answers it.
  *
@@ -58,7 +60,8 @@ console.log('1 · the question')
   const asked = R.runsAsked([undefined, many[0], many[0], { id: 'x' }, ...many])
   check(`at most ${R.MAX_RUNS} runs, the first given`, asked.runs.length === 12 && R.MAX_RUNS === 12 && asked.runs.every(r => Number(r.id.slice(-2)) >= 9), asked.runs.map(r => r.id.slice(-2)))
   check('each run once; a call that is no run is skipped', new Set(asked.runs.map(r => r.id)).size === 12)
-  check('the order asked is stable (the query key): the same runs in another order give the same key', R.runsAsked([...many.slice(0, 12)].reverse()).key === asked.key && asked.key.split(',').length === 12)
+  check('the key is stable: the same runs in another order give the same key', R.runsAsked([...many.slice(0, 12)].reverse()).key === asked.key && asked.key.split(',').length === 12)
+  check('the runs keep the order given (soonest first)', asked.runs.map(r => r.id.slice(-2)).join() === many.slice(0, 12).map(r => r.id.slice(-2)).join())
   check('only id and date travel (never the quay or the stop number)', asked.runs.every(r => Object.keys(r).join() === 'id,date'))
   check('nothing on screen: nothing to ask', R.runsAsked([]).runs.length === 0 && R.runsAsked([null, {}]).key === '')
 }
@@ -154,6 +157,67 @@ console.log('\n4 · the words')
   check('when the vehicle reported, as HH:MM', w?.reported === '07:05', w)
 }
 
+console.log('\n6 · the second source: recorded stops (live, 22.12.2026)')
+{
+  const tt = fixture('timetables-v2.json')
+  const readAt = Date.parse(tt.readAt)
+  const records = R.parseRecords({ data: { timetables: tt.runs.map(r => r.timetable) } })
+  const of = (about) => {
+    const r = tt.runs.find(x => x.about.startsWith(about))
+    const run = R.runAt({ id: r.departure.serviceJourney.id, date: r.departure.date, position: r.departure.stopPositionInPattern, quayId: r.departure.quay.id })
+    return { run, record: records[R.runKey(run)] }
+  }
+  const q = R.RECORDS_QUERY
+  check('one constant question, the runs as a variable, only the fields the rule reads', /^query\(\$runs: \[ServiceJourneyIdAndDate\]\)/.test(q) && /timetables\(serviceJourneyIdAndDates: \$runs\)/.test(q) && /calls \{ order callType stopPoint \{ id \} actualDepartureTime \}/.test(q) && !q.includes('${') && !/name|location|aimed|expected/.test(q))
+  check('four live runs read', Object.keys(records).length === 4, Object.keys(records))
+  const bus = of('line 37')
+  check('live: every run\'s quay at the departure\'s stop number is the departure\'s quay', tt.runs.every(r => r.timetable.calls.find(c => c.order === r.departure.stopPositionInPattern + 1)?.stopPoint.id === r.departure.quay.id))
+  check('fresh (a bus that reported 1 s before): its last recorded stop is the one before → "1 stop away at HH:MM"', /^1 stop away at \d\d:\d\d$/.test(R.recordWords(bus.run, bus.record, readAt, readAt)?.text ?? ''), R.recordWords(bus.run, bus.record, readAt, readAt))
+  const seen = R.recordAt(bus.run, bus.record)
+  check('the time said is when it left that stop, not now', seen.left === 1 && seen.at === Date.parse(tt.runs.find(r => r.about.startsWith('line 37')).timetable.calls.filter(c => c.callType === 'RECORDED').at(-1).actualDepartureTime) && seen.at < readAt - 60_000, seen)
+  const older = of('line 54')
+  check('fresh, though its last record is 172 s old (the run still reports): shown, with its time', /^1 stop away at \d\d:\d\d$/.test(R.recordWords(older.run, older.record, readAt, readAt)?.text ?? ''))
+  const metro = of('line 1')
+  check('stale (a metro run silent for 135 s, two stops back 24 s before its departure): nothing', R.recordAt(metro.run, metro.record)?.left === 2 && R.recordWords(metro.run, metro.record, readAt, readAt) === null)
+  const waiting = of('line 74')
+  check('missing (a run with no recorded stop yet): nothing', R.recordAt(waiting.run, waiting.record) === null && R.recordWords(waiting.run, waiting.record, readAt, readAt) === null)
+  check('no record for the run: nothing', R.recordWords(bus.run, undefined, readAt, readAt) === null)
+
+  const run = { id: RUN, date: DAY, order: 20, quayId: 'NSR:Quay:7202' }
+  const now = Date.parse('2026-12-22T16:30:30Z')
+  const rec = (lastOrder, over = {}) => ({ at: now - 10_000, calls: Array.from({ length: 30 }, (_, i) => ({ order: i + 1, quayId: i + 1 === 20 ? 'NSR:Quay:7202' : `NSR:Quay:${i + 1}`, leftAt: i + 1 <= lastOrder ? now - (lastOrder - i) * 90_000 : null })), ...over })
+  const words = (record, n = now, readAt2 = now) => R.recordWords(run, record, n, readAt2)?.text
+  const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+  check('"3 stops away at HH:MM", the minute it left that stop', words(rec(17)) === `3 stops away at ${hhmm(now - 90_000)}`, words(rec(17)))
+  check('recorded leaving the owner\'s stop, or one after: "Left the stop at HH:MM" (when it left the owner\'s)', words(rec(20)) === `Left the stop at ${hhmm(now - 90_000)}` && words(rec(22)) === `Left the stop at ${hhmm(now - 3 * 90_000)}`, [words(rec(20)), words(rec(22))])
+  check(`the age limit: the run reported at most ${R.RECORD_MAX_AGE_MS / 1000} s before the answer was read`, R.RECORD_MAX_AGE_MS === 60_000 && words(rec(17, { at: now - 60_000 })) !== undefined && words(rec(17, { at: now - 60_001 })) === undefined)
+  check('the limit is by age alone: the rule never reads a transport mode', !/mode|metro|tram|bus\b/i.test(src('src/features/home/api/vehicleRules.ts').split('export function recordWords')[1].split('\n}')[0]) && !/mode/.test(q))
+  check('an answer read too long ago is not shown (the reads stopped)', words(rec(17), now + R.READ_MAX_AGE_MS + 1, now) === undefined && words(rec(17), now + R.READ_MAX_AGE_MS - 1, now) !== undefined)
+  check('the quay at the owner\'s stop number is another quay: nothing is said', words({ ...rec(17), calls: rec(17).calls.map(c => c.order === 20 ? { ...c, quayId: 'NSR:Quay:9999' } : c) }) === undefined)
+  check('the owner\'s stop number unknown: its quay finds it, if it is on the run once', R.recordWords({ ...run, order: null }, rec(17), now, now)?.text === words(rec(17)) && R.recordWords({ ...run, order: null }, { ...rec(17), calls: [...rec(17).calls, { order: 31, quayId: 'NSR:Quay:7202', leftAt: null }] }, now, now) === null)
+  check('a record from the future, or an hour old, is not repeated', words({ ...rec(17), calls: rec(17).calls.map(c => c.order === 17 ? { ...c, leftAt: now + 5 * 60_000 } : c) }) === undefined && words({ ...rec(17), calls: rec(17).calls.map(c => c.leftAt ? { ...c, leftAt: c.leftAt - 2 * 3600_000 } : c) }) === undefined)
+
+  const P = R.parseRecords
+  check('null, text, no list: no records, nothing thrown', [null, 'x', {}, { data: { timetables: 'x' } }, { data: { timetables: [null, 5] } }].every(a => Object.keys(P(a)).length === 0))
+  const t = (over) => P({ data: { timetables: [{ serviceJourney: { id: RUN, date: DAY }, lastUpdated: '2026-12-22T16:30:00Z', cancellation: null, calls: [{ order: 1, callType: 'RECORDED', stopPoint: { id: 'NSR:Quay:1' }, actualDepartureTime: '2026-12-22T16:29:00Z' }], ...over }] } })[`${RUN}|${DAY}`]
+  check('a cancelled run, a run without a time it reported, or without calls: left out', !t({ cancellation: true }) && !t({ lastUpdated: null }) && !t({ calls: null }) && !!t({}))
+  const odd = t({ calls: [null, { order: 'x' }, { order: 2, callType: 'ESTIMATED', stopPoint: { id: 'NSR:Quay:2' }, actualDepartureTime: '2026-12-22T16:29:00Z' }, { order: 3, callType: 'RECORDED', stopPoint: { id: '<b>' }, actualDepartureTime: 'soon' }] })
+  check('a call in another form is skipped; only a RECORDED call with a real time counts as left', odd.calls.length === 2 && odd.calls.every(c => c.leftAt === null) && odd.calls[1].quayId === null, odd)
+
+  const veh = { [`${RUN}|${DAY}`]: { at: now, status: null, delaySec: null, occupancy: null, call: null } }
+  const runs = [{ id: RUN, date: DAY }, ...Array.from({ length: 9 }, (_, i) => ({ id: `RUT:ServiceJourney:r${i}`, date: DAY }))]
+  const askedFor = R.recordRunsAsked(runs, veh)
+  check(`records are asked only for runs with no live vehicle, the first ${R.MAX_RECORD_RUNS} given`, R.MAX_RECORD_RUNS === 6 && askedFor.length === 6 && askedFor.every(r => r.id !== RUN) && askedFor[0].id === 'RUT:ServiceJourney:r0', askedFor.map(r => r.id))
+  check('every run has a vehicle: no second question', R.recordRunsAsked([{ id: RUN, date: DAY }], veh).length === 0)
+
+  const api = src('src/features/home/api/vehicleApi.ts')
+  const note = src('src/features/home/components/ruter/VehicleNote.tsx')
+  check('the second question goes out only when a run lacks a vehicle, after the first, in the same refresh', /const without = recordRunsAsked\(runs, byRun\)/.test(api) && /if \(without\.length > 0\)/.test(api) && /ask\(RECORDS_QUERY, without, signal\)/.test(api))
+  check('if it fails the vehicles still count; a 429 stops the refresh', /catch \(error\) \{ if \(error instanceof EnturBusy\) throw error \}/.test(api))
+  check('a run with a live vehicle never shows a record', /const words = run && data && !vehicle \? recordWords\(run, data\.records\[runKey\(run\)\], now, data\.readAt\) : live/.test(note))
+  check('the line says what it is: its own icon and "not a live position" in its tooltip', /not a live position/.test(note) && /const Icon = live \? LocateFixed : History/.test(note))
+}
+
 console.log('\n5 · the wiring')
 {
   const slot = src('src/features/home/components/ruter/VehicleSlot.tsx')
@@ -182,7 +246,7 @@ console.log('\n5 · the wiring')
   check('a line never asks by itself: only the reader (no `call`, `active`) drives the reads', /useVehicles\(asked, \{ drive: !call && active \}\)/.test(note) && /enabled:\s+drive && asked\.runs\.length > 0/.test(hook) && /refetchInterval: drive \? enturPace\(VEHICLES_INTERVAL_MS\) : false/.test(hook))
   check('twice a minute, never in the background, never retried', /VEHICLES_INTERVAL_MS = 30_000/.test(hook) && !/refetchIntervalInBackground/.test(hook) && /retry:\s+false/.test(hook))
   check('its key comes from qk and is never kept on the device', /qk\.external\.vehicles\(asked\.key\)/.test(hook) && /vehicles: \(runs: string\) => \['vehicles', runs\]/.test(src('src/shared/query/keys.ts')) && require('../src/shared/query/persistRules.ts').NEVER_KEPT.has('vehicles'))
-  check('the request: a POST to Entur\'s vehicle service with the app\'s client name, and the constant question', /'https:\/\/api\.entur\.io\/realtime\/v2\/vehicles\/graphql'/.test(api) && /'ET-Client-Name': ENTUR_CLIENT/.test(api) && /method:\s+'POST'/.test(api) && /query: VEHICLES_QUERY, variables: \{ runs \}/.test(api))
+  check('the request: a POST to Entur\'s vehicle service with the app\'s client name, and the constant question', /'https:\/\/api\.entur\.io\/realtime\/v2\/vehicles\/graphql'/.test(api) && /'ET-Client-Name': ENTUR_CLIENT/.test(api) && /method:\s+'POST'/.test(api) && /JSON\.stringify\(\{ query, variables: \{ runs \} \}\)/.test(api) && /ask\(VEHICLES_QUERY, runs, signal\)/.test(api))
   check('it carries nothing of the account and no position', !/supabase|session|geolocation|lat\b|lon\b|Authorization|credentials/i.test(api.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')))
   check('a 429 is the shared "rate limited" error; Entur\'s own error text is never passed on', /if \(res\.status === 429\) throw new EnturBusy\(\)/.test(api) && !/errors\[0\]|\.message/.test(api))
   check('no WebSocket anywhere in Home\'s code (the subscription needs a header a browser can\'t send)', walk(path.join(ROOT, 'src/features/home')).every(f => !/WebSocket|wss:/.test(fs.readFileSync(f, 'utf8'))))

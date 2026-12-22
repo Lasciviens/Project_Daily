@@ -534,7 +534,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     direction: 'read', cadence: 'On open and on each search; vehicles every 30 s while the transit popup shows departures',
     usedIn: [{ label: 'Home — transit', path: '/home' }, { label: 'Places', path: '/settings?tab=places' }, { label: 'Add sheet — Place', path: '/daily' }],
     tables: ['user_transit_stops', 'transit_recent_searches', 'time_blocks', 'schedule_blocks'], migrations: ['049', '186'],
-    cost: 'free', caveats: ['New GraphQL fields are verified live by introspection before use.', 'Norway only.', 'Place search uses geocoder v3 since 26.10.2026 (v1/v2 deprecated 12.06.2026) — docs/integrations/entur.md.', 'Open data under NLOD: the transit popup credits Entur.', 'Ruter sends Entur no vehicle positions: its buses, trams and metro get no vehicle line.', 'A 429 is never retried; with the phone\'s own position a search ranks nearby places first (the position cut to about a kilometre).'],
+    cost: 'free', caveats: ['New GraphQL fields are verified live by introspection before use.', 'Norway only.', 'Place search uses geocoder v3 since 26.10.2026 (v1/v2 deprecated 12.06.2026) — docs/integrations/entur.md.', 'Open data under NLOD: the transit popup credits Entur.', 'Ruter sends Entur no vehicle positions: its departures show the last recorded stop with its time instead, only while the run still reports.', 'A 429 is never retried; with the phone\'s own position a search ranks nearby places first (the position cut to about a kilometre).'],
     since: '05.06.2026', sinceFrom: 'src/features/home/api/ruterApi.ts',
   },
 
