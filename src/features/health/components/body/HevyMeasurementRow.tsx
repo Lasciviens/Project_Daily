@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil } from 'lucide-react'
+import { Camera, ChevronDown, Pencil } from 'lucide-react'
 import { IconButton, cx } from '../../../../shared/ui'
 import { DETAIL_FIELDS, HERO_FIELDS, fmtMeasDate } from '../../../training/bodyMeasurementFields'
 import type { MeasurementRow } from '../../hevyMeasurements'
 
 const fmt = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })
 
-/** One older Hevy entry: its main values, the tape measurements on expand, and edit. */
-export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdit: () => void }) {
+/** One older Hevy entry: its main values, the tape measurements on expand, its progress picture (when Hevy has one) and edit. */
+export function HevyMeasurementRow({ row, onEdit, onPicture }: { row: MeasurementRow; onEdit: () => void; onPicture?: () => void }) {
   const [open, setOpen] = useState(false)
   const main = HERO_FIELDS.filter(f => row[f.key] != null)
   const tape = DETAIL_FIELDS.filter(f => row[f.key] != null)
@@ -26,6 +26,7 @@ export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdi
           </span>
           {tape.length > 0 && <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', open && 'rotate-180')} />}
         </button>
+        {onPicture && <IconButton label={`Progress picture of ${fmtMeasDate(row.date)}`} onClick={onPicture} className="shrink-0"><Camera /></IconButton>}
         <IconButton label={`Edit the entry of ${fmtMeasDate(row.date)}`} onClick={onEdit} className="shrink-0"><Pencil /></IconButton>
       </div>
       {open && (

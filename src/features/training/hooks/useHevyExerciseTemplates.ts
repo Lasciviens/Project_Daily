@@ -3,7 +3,7 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { qk, STALE } from '../../../shared/query'
 import {
   createHevyExerciseTemplate, fetchHevyExerciseHistory, fetchHevyExerciseTemplate, fetchHevyExerciseTemplates,
-  fetchHevyExerciseThumbnails,
+  fetchHevyExerciseThumbnails, fetchHevyPinnedNotes,
 } from '../api/hevyApi'
 import { historyStartDate, type HistoryRange } from '../exerciseHistory'
 import type { CustomExercisePayload } from '../hevyEnums'
@@ -21,6 +21,16 @@ export function useHevyExerciseTemplate(id: string) {
   return useQuery({
     queryKey: qk.hevy.template(id),
     queryFn:  () => fetchHevyExerciseTemplate(id),
+    staleTime: STALE.long,
+  })
+}
+
+/** The notes pinned to one exercise in Hevy (migration 242), for its popup: read from the database, beside the
+ *  template's own read (never after it). */
+export function useHevyPinnedNotes(templateId: string) {
+  return useQuery({
+    queryKey: qk.hevy.pinnedNotes(templateId),
+    queryFn:  () => fetchHevyPinnedNotes(templateId),
     staleTime: STALE.long,
   })
 }

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { fetchBodyMeasurements, fetchBodyMeasurementForDate, callHevyApi } from '../api/hevyApi'
+import { fetchBodyMeasurements, fetchBodyMeasurementForDate, fetchHevyProgressPicture, callHevyApi } from '../api/hevyApi'
 
 export function useHevyBodyMeasurements(limit?: number) {
   return useQuery({
@@ -20,6 +20,19 @@ export function useHevyBodyMeasurementForDate(date: string, { enabled = true }: 
     staleTime: STALE.live,
     enabled:  enabled && !!date,
     placeholderData: keepPreviousData,
+  })
+}
+
+/** One day's progress picture address (migration 242), read through hevy-api only while its popup is open. The
+ *  address opens the picture for anyone who holds it, so it is asked fresh each time and dropped as soon as the popup
+ *  closes (`gcTime: 0`), and its key is never kept on the device (persistRules NEVER_KEPT). */
+export function useHevyProgressPicture(date: string) {
+  return useQuery({
+    queryKey: qk.hevy.progressPicture(date),
+    queryFn:  () => fetchHevyProgressPicture(date),
+    staleTime: 0,
+    gcTime:    0,
+    enabled:   !!date,
   })
 }
 
