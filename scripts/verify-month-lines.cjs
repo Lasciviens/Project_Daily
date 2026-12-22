@@ -401,7 +401,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
       'the picked day lists What happened after its Day plan, loaded apart from Daily\'s first download')
     ok(/useMonthLines\(from, to, hidden\)/.test(side) && !/useQuery|use[A-Z]\w*Range\(|useWatchesBetween|useShopSpentBetween/.test(side),
       '…from the month\'s own reads (the same keys: no read of its own, never one per day)')
-    ok(/<HappenedList rows=/.test(side) && /<HappenedList highlights=\{highlights\} rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
+    ok(/<HappenedList rows=/.test(side) && /<HappenedList highlights=\{highlightLines\(highlights, room\.highlights\)\} rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
     ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
     ok(/<KeepRoom ids="dailyMonthDay"/.test(side), '…and it keeps the room the part took last time while the reads come, under one key (never one per picked day)')

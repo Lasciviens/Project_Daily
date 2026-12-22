@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -18,12 +18,14 @@ import {
 
 const EMPTY_FACTS: DoseFacts = { taken: [], states: [] }
 
+export const supplementSchedulesQuery = () => queryOptions({
+  queryKey: qk.supplements.schedules(),
+  queryFn: fetchSupplementSchedules,
+  staleTime: STALE.default,
+})
+
 export function useSupplementSchedules() {
-  return useQuery({
-    queryKey: qk.supplements.schedules(),
-    queryFn: fetchSupplementSchedules,
-    staleTime: STALE.default,
-  })
+  return useQuery(supplementSchedulesQuery())
 }
 
 /** One schedule by id (the popup loads its own row, never a list's copy). */
@@ -36,14 +38,15 @@ export function useSupplementSchedule(id: string | null | undefined) {
   })
 }
 
-/** Taken doses and dose states from `from` to `to`. */
+/** Taken doses and dose states from `from` to `to` (shared options: the Diary reads the day before ahead with them). */
+export const doseFactsQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.supplements.facts(from, to),
+  queryFn: () => fetchDoseFacts(from, to),
+  staleTime: STALE.live,
+})
+
 export function useDoseFacts(from: string, to: string, enabled = true) {
-  return useQuery({
-    queryKey: qk.supplements.facts(from, to),
-    queryFn: () => fetchDoseFacts(from, to),
-    enabled,
-    staleTime: STALE.live,
-  })
+  return useQuery({ ...doseFactsQuery(from, to), enabled })
 }
 
 /** The home clock, read again every minute while `live` ("due 2 h ago" moves on). */
@@ -51,7 +54,10 @@ export function useLocalNow(live = true): LocalNow {
   return localNow(useNow(live, 60_000))
 }
 
-/** One day's doses with their states (supplementDoses.dosesOn), and the schedules. */
+/** One day's doses with their states (supplementDoses.dosesOn), and the schedules. The day's facts are read only
+ *  for an account that has schedules (one with none never asks for them), and as soon as that is known: with the
+ *  schedules in memory — also the device's kept copy, while it is read again — they go out beside the schedules'
+ *  own read, never after it. Only a device that knows nothing yet waits one answer. */
 export function useSupplementDoses(date: string) {
   const schedules = useSupplementSchedules()
   const facts = useDoseFacts(date, date, (schedules.data?.length ?? 0) > 0)

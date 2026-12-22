@@ -73,6 +73,10 @@ const resolve = (from, spec) => {
   return [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find(exists) ?? null
 }
 const isReadsFile = f => /\/startReads\.ts$/.test(f) || /Reads\.ts$/.test(f)
+// One read group has a caller that is no reads module: the Diary's reads of a day, started for the day before the shown
+// one by its read-ahead hook once that day has landed (its own rules: verify-diary-speed). The group itself is held
+// to every rule below.
+const READ_AHEAD = { 'src/features/diary/diaryDayReads.ts': 'src/features/diary/hooks/useDiaryReadAhead.ts' }
 // The reads modules and the read groups they share (…Reads.ts in a feature folder).
 const readsFiles = files.filter(f => f.startsWith('src/features/') && isReadsFile(f))
 check('the reads modules are the five pages\' and their shared groups', PAGES.every(p => readsFiles.includes(`src/features/${p}/startReads.ts`)) && readsFiles.length >= PAGES.length, readsFiles.join(', '))
@@ -83,7 +87,7 @@ for (const file of files) {
     if (/\/startReads\.ts$/.test(target)) {
       check(`a page's reads module is imported by pages.ts alone, on demand (${file})`, file === 'src/app/pages.ts' && dynamic)
     } else {
-      check(`a shared read group is imported by reads modules alone (${file} → ${target})`, readsFiles.includes(file) && !dynamic)
+      check(`a shared read group is imported by reads modules alone (${file} → ${target})`, (readsFiles.includes(file) || READ_AHEAD[target] === file) && !dynamic)
     }
   }
 }

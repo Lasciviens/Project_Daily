@@ -1,11 +1,18 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { fetchDiaryEntry, saveDiaryEntry } from '../api/diaryApi'
 import { clearDiaryDraftIf } from '../diaryDrafts'
 
+/** The day's own words (shared options: the Diary reads the day before ahead with them). */
+export const diaryEntryQuery = (day: string) => queryOptions({
+  queryKey: qk.diary.day(day),
+  queryFn: () => fetchDiaryEntry(day),
+  staleTime: STALE.default,
+})
+
 export function useDiaryEntry(day: string) {
-  return useQuery({ queryKey: qk.diary.day(day), queryFn: () => fetchDiaryEntry(day), staleTime: STALE.default })
+  return useQuery(diaryEntryQuery(day))
 }
 
 /** Saves while the owner types (the card's "Saved HH:MM" line is the result; an error toasts).

@@ -2,26 +2,24 @@ import { useCallback, useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { STALE } from '../../../shared/query'
 import { useNow } from '../../home/hooks/useNow'
-import { addDaysIso } from '../../daily/recurrence'
 import { useScheduleBlocks } from '../../daily/hooks/useSchedule'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { repeatDayTaskQuery } from '../../items/useWorkLog'
 import { useSleepData } from '../../health/hooks/useHealthExport'
 import { useSleepConfirmations } from '../../health/hooks/useSleepConfirmations'
 import { manualNightKeys } from '../../health/healthAggregate'
-import { findIncompleteNights, INCOMPLETE_NIGHT_RULE } from '../../health/sleepCompleteness'
+import { findIncompleteNights } from '../../health/sleepCompleteness'
 import { useTrainingPlansByDate } from '../../training/hooks/useTrainingPlans'
 import { useHevyWorkoutsRange } from '../../training/hooks/useHevyWorkouts'
 import { useStravaActivities } from '../../training/hooks/useStravaActivities'
 import { usePlanContext } from '../../training/hooks/usePlanContext'
-import { localDayBoundsIso } from '../../training/workoutDates'
 import { dayDataFor, type CalendarPlanItem } from '../../training/components/calendar/calendarModel'
 import { planStartHHMM } from '../../training/components/calendar/calendarSessions'
-import { EARLY_WINDOW_DAYS, LATE_WINDOW_DAYS } from '../../training/plan/sessionState'
 import { planRefOf } from '../../training/sessionRef'
 import type { PlanTarget } from '../../training/api/trainingPlanApi'
 import { useSupplementDoses } from '../../supplements/hooks/useSupplements'
 import { useDiaryChecks } from './useDiaryChecks'
+import { dayCheckRanges } from '../diaryRanges'
 import { jobToMark, workRepeatsOn, type DayCheckFacts, type WorkRepeat, type SleepFacts, type TrainingOpen, type WorkFacts } from '../dayChecks'
 import type { Dose } from '../../supplements/supplementDoses'
 
@@ -45,9 +43,10 @@ export function useDayCheckFacts(day: string, today: string): {
   const nowMin = now.getHours() * 60 + now.getMinutes()
 
   const answers = useDiaryChecks(day, day)
+  const r = useMemo(() => dayCheckRanges(day, today), [day, today])
 
   // Sleep: the night of this wake day and Health's incomplete-night baseline (its own 28 days).
-  const sleepQ = useSleepData(addDaysIso(day, -INCOMPLETE_NIGHT_RULE.referenceDays), day)
+  const sleepQ = useSleepData(r.sleepFrom, day)
   const confirmQ = useSleepConfirmations()
   const sleepData = sleepQ.isPlaceholderData ? undefined : sleepQ.data
   const confirmed = confirmQ.data
@@ -73,10 +72,8 @@ export function useDayCheckFacts(day: string, today: string): {
 
   // Training: a past day's sessions as Training's own calendar reads them (dayDataFor's open plans and their state).
   const plansQ = useTrainingPlansByDate(day, day, { enabled: past })
-  const lateEnd = addDaysIso(day, LATE_WINDOW_DAYS)
-  const workoutsQ = useHevyWorkoutsRange(addDaysIso(day, -EARLY_WINDOW_DAYS), lateEnd < today ? lateEnd : today, { enabled: past })
-  const bounds = useMemo(() => localDayBoundsIso(day, day), [day])
-  const activitiesQ = useStravaActivities({ from: bounds.fromISO, to: bounds.toISO, limit: 20 }, { enabled: past })
+  const workoutsQ = useHevyWorkoutsRange(r.workoutsFrom, r.workoutsTo, { enabled: past })
+  const activitiesQ = useStravaActivities(r.activities, { enabled: past })
   const { skips, routineOf } = usePlanContext({ enabled: past })
   const routineOfPlan = useCallback((p: CalendarPlanItem, date: string) => routineOf({ title: p.title, date, startHHMM: planStartHHMM(p) }), [routineOf])
   const workouts = workoutsQ.isPlaceholderData ? undefined : workoutsQ.data

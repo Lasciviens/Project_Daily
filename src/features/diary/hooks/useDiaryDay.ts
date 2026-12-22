@@ -12,17 +12,14 @@ import { planStartHHMM } from '../../training/components/calendar/calendarSessio
 import { useTrainingPlansByDate } from '../../training/hooks/useTrainingPlans'
 import { useStravaActivities } from '../../training/hooks/useStravaActivities'
 import { usePlanContext } from '../../training/hooks/usePlanContext'
-import { localDayBoundsIso } from '../../training/workoutDates'
 import { shownActivities } from '../../daily/monthHappened'
 import { useWatchingGlance } from '../../media/hooks/useYearReview'
 import { useLibrary, useReadingEvents } from '../../books/hooks/useLibrary'
 import { useLastPlayed } from '../../games/hooks/useGames'
-import { makeWindow } from '../../health/healthWindowStats'
 import { useEnergyWindow, useMetricWindow, useSleepWindow } from '../../health/hooks/useHealthWindow'
 import { useLatestBodyweight } from '../../health/hooks/useBodyweight'
 import { useHealthDaily, useHealthWorkoutSummaries, useSleepData } from '../../health/hooks/useHealthExport'
-import { addDaysIso, daysBetweenIso } from '../../health/healthWindowStats'
-import { mondayOfIso } from '../../health/healthTrendStats'
+import { addDaysIso } from '../../health/healthWindowStats'
 import { BODYWEIGHT_SOURCE_LABEL } from '../../health/bodyweight'
 import { energyKcal } from '../../health/workoutRaw'
 import { dayMacroTargets } from '../../health/goal/cutDecision'
@@ -30,14 +27,19 @@ import { useSupplementDoses } from '../../supplements/hooks/useSupplements'
 import { useShopSpentBetween } from '../../shop/hooks/useShopMoney'
 import { moneyCtx } from '../../shop/ownModel'
 import { moneyEvents } from '../../shop/statsModel'
-import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useHiddenImport, useImportMarks } from '../../calendar/imports/useImportMarks'
 import { buildDiary, diaryHighlights, diaryNight, diarySummary, type DiaryInput, type DiaryRow } from '../diaryTimeline'
-import { COMPARE, type DayHighlight, type DiaryHistory } from '../dayCompare'
+import type { DayHighlight, DiaryHistory } from '../dayCompare'
+import type { UsualRead } from '../usualRoom'
+import { diaryDayRanges } from '../diaryRanges'
 import { useDiaryChecks } from './useDiaryChecks'
 import { useDayStory } from './useDayStory'
-import { useMealNames } from '../../recipes/hooks/useMealNames'
+import { mealNamesQuery } from '../../recipes/hooks/useMealNames'
+import type { MealNameIndex } from '../../recipes/mealNames'
 import { placementsByRow } from '../dayStoryRules'
 import { withDayAi } from '../diaryAi'
+
+const NO_NAMES: MealNameIndex = new Map()
 
 /** One source of the day's list: its name (said when it fails), whether it is still loading, whether it failed. */
 export interface DiarySource { name: string; loading: boolean; failed: boolean }
@@ -45,12 +47,16 @@ export interface DiarySource { name: string; loading: boolean; failed: boolean }
 /**
  * Everything Personal → Diary's "What happened" reads for one day — each through its feature's own hook (the same
  * cache as the feature's own screens, so the numbers can't disagree) — and the rows and the header line built from
- * them (diaryTimeline). Nothing is stored or worked out here. `sources` names each read, so none pops in later and
- * one that fails is named instead of read as "nothing" (Sleep, Health and Weight are "Health"; Money is "Shop";
- * Work goes under "Tasks").
+ * them (diaryTimeline). Nothing is stored or worked out here. `sources` names each of the day's own reads: the list
+ * shows once they have all answered for this day, so no row pops in later, and one that fails is named instead of
+ * read as "nothing" (Sleep, Health and Weight are "Health"; Money is "Shop"; Work goes under "Tasks"). `waiting`
+ * names the comparisons' reads still on their way: the rows don't wait for those (owner, 22.12.2026: "Diary still
+ * takes long time to load."; the owner picked the lead's fix "A + B + C" — A: "Rows show as soon as the day's own data
+ * is in (the 'than usual' lines fill in a moment later, in space kept for them)"); a failed one is named too.
  */
-export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHighlight[]; summary: string[]; sources: DiarySource[] } {
+export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHighlight[]; summary: string[]; sources: DiarySource[]; waiting: UsualRead[] } {
   const today = todayStr()
+  const r = useMemo(() => diaryDayRanges(day, today), [day, today])
   const daysAgo = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${day}T12:00:00`)) / 86_400_000)
   const nut = useDayNutrition(day)
   const workouts = useHevyWorkoutsRange(day, day)
@@ -63,11 +69,12 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
   const blocks = useTimeBlocks(day)
   const spans = useSpanBlocks(day)
   const hidden = useHiddenImport()
+  const importMarks = useImportMarks()
   const lastPlayed = useLastPlayed(day)
   const repeats = useScheduleBlocks()
 
   // Health: the Day view's window hooks, as Daily's Health card reads them (HealthCard.tsx).
-  const win = useMemo(() => makeWindow(day, day, today), [day, today])
+  const win = r.win
   const sleep = useSleepWindow(win)
   const steps = useMetricWindow('step_count', win)
   const energy = useEnergyWindow(win)
@@ -78,10 +85,10 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
 
   // Strava: the day's activities as the Month's picked day lists them (Training's own day: an activity a plan stands
   // for is the plan's) — the reads Check your day shares.
-  const bounds = useMemo(() => localDayBoundsIso(day, day), [day])
-  const activitiesQ = useStravaActivities({ from: bounds.fromISO, to: bounds.toISO, limit: 20 })
+  const activitiesQ = useStravaActivities(r.activities)
   const plansQ = useTrainingPlansByDate(day, day)
-  const { skips, routineOf } = usePlanContext()
+  const planContext = usePlanContext()
+  const { skips, routineOf } = planContext
   const routineOfPlan = useCallback((p: CalendarPlanItem, date: string) => routineOf({ title: p.title, date, startHHMM: planStartHHMM(p) }), [routineOf])
   const activities = useMemo(() => {
     if (!activitiesQ.data || activitiesQ.isPlaceholderData) return []
@@ -98,12 +105,12 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
 
   // What "compared to usual" and the highlights read (dayCompare), each through its feature's own hook: Health's
   // nights and daily steps over the day's month and the weeks before it, Hevy's workouts of the 8 weeks before, the
-  // tasks of the 6 weeks before (the job's logged days). Never past today.
-  const h = useMemo(() => historyRange(day, today), [day, today])
-  const nightsQ = useSleepData(h.sleepFrom, h.to)
-  const stepsQ = useHealthDaily('step_count', h.stepsFrom, h.to)
-  const pastWorkouts = useHevyWorkoutsRange(addDaysIso(day, -COMPARE.workoutDays), day)
-  const pastTasks = useQuery(tasksByMonthQuery(addDaysIso(day, -COMPARE.workDays), addDaysIso(day, -1)))
+  // tasks of the 6 weeks before (the job's logged days). Never past today. A read that has not answered for this day
+  // (the day before's still held by its hook) says nothing: its lines come when it lands.
+  const nightsQ = useSleepData(r.sleepFrom, r.usualTo)
+  const stepsQ = useHealthDaily('step_count', r.stepsFrom, r.usualTo)
+  const pastWorkouts = useHevyWorkoutsRange(r.workoutsFrom, day)
+  const pastTasks = useQuery(tasksByMonthQuery(r.workFrom, r.workTo))
   const history: DiaryHistory = useMemo(() => ({
     nights: nightsQ.data && !nightsQ.isPlaceholderData ? nightsQ.data.nights : null,
     steps: stepsQ.data && !stepsQ.isPlaceholderData ? stepsQ.data : null,
@@ -148,48 +155,51 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
     blocks.data, spans.data, hidden, lastPlayed.data, repeats.data, sleep.points, sleep.nights, steps.summary.value, energy.activeSummary.value,
     rhr.daily, hrv.daily, weight.data, appleWorkouts.data, activities, doses.isLoading, doses.isError, doses.doses, money.data, water.data, targetsLoaded, targets])
 
-  // The night's AI (Diary v2): the meals' names (or the owner's own) and the owner's words placed on their rows. The
-  // rows never wait for them: a name or a note that lands later only changes its own row's words.
-  const mealNames = useMealNames(day, day)
+  // The night's AI (Diary v2): the meals' names (or the owner's own) and the owner's words placed on their rows. Two
+  // small reads of the day: the list waits for their answers (a name's foods line and a placed note are lines of their
+  // own — landing later they would move the rows under them), never for their success: a failed one leaves the rows
+  // as they are without it.
+  const namesQ = useQuery(mealNamesQuery(day, day))
+  const mealNames = namesQ.data ?? NO_NAMES
   const story = useDayStory(day, day < today)
   const placed = useMemo(() => placementsByRow(story.data?.story), [story.data])
   const rows = useMemo(() => withDayAi(buildDiary(input), day, mealNames, placed), [input, day, mealNames, placed])
   const highlights = useMemo(() => diaryHighlights(input), [input])
   const summary = useMemo(() => diarySummary(input), [input])
 
+  // The day's own reads. A hook that keeps the last range's answer on screen while the next one loads (Health's
+  // windows, the weight, Hevy's and Strava's day) has not answered for THIS day until that is gone: a row never shows
+  // the day before's number, and none pops in after the list.
+  const held = (q: { isLoading: boolean; isPlaceholderData: boolean }) => q.isLoading || q.isPlaceholderData
   const sources: DiarySource[] = [
     { name: 'Food', loading: nut.isLoading || water.isLoading, failed: nut.isError || water.isError },
-    // The comparisons' reads wait with the rows (a previous day's still on screen too): the highlights and "than usual"
-    // lines never arrive after the list and move it.
-    { name: 'Health', loading: sleep.isLoading || steps.isLoading || energy.isLoading || rhr.isLoading || hrv.isLoading || weight.isLoading || appleWorkouts.isLoading
-        || nightsQ.isLoading || nightsQ.isPlaceholderData || stepsQ.isLoading || stepsQ.isPlaceholderData,
+    { name: 'Health', loading: held(sleep) || held(steps) || held(energy) || held(rhr) || held(hrv) || held(weight) || held(appleWorkouts),
       failed: sleep.isError || steps.isError || rhr.isError || hrv.isError || weight.isError || appleWorkouts.isError || nightsQ.isError || stepsQ.isError },
     { name: 'Supplements', loading: doses.isLoading, failed: doses.isError },
-    { name: 'Training', loading: workouts.isLoading || activitiesQ.isLoading || plansQ.isLoading || pastWorkouts.isLoading || pastWorkouts.isPlaceholderData,
-      failed: workouts.isError || activitiesQ.isError || plansQ.isError || pastWorkouts.isError },
+    // …with what gives a planned session its status and its routine (the skips, the routines, the current program):
+    // they don't change with the day, so only the first day waits for them.
+    { name: 'Training', loading: held(workouts) || held(activitiesQ) || plansQ.isLoading || planContext.isLoading,
+      failed: workouts.isError || activitiesQ.isError || plansQ.isError || planContext.isError || pastWorkouts.isError },
     { name: 'Watching', loading: watching.loading, failed: watching.failed },
     { name: 'Reading', loading: reading.isLoading || library.isLoading, failed: reading.isError || library.isError },
-    { name: 'Tasks', loading: tasks.isLoading || repeats.isLoading || pastTasks.isLoading, failed: tasks.isError || repeats.isError || pastTasks.isError },
+    { name: 'Tasks', loading: tasks.isLoading || repeats.isLoading, failed: tasks.isError || repeats.isError || pastTasks.isError },
     { name: 'Check your day', loading: checks.isLoading, failed: checks.isError },
-    { name: 'Plans', loading: blocks.isLoading || spans.isLoading, failed: blocks.isError || spans.isError },
+    // …with the iPhone calendars' marks: a row of an unticked calendar is never drawn and then taken away.
+    { name: 'Plans', loading: blocks.isLoading || spans.isLoading || importMarks.isLoading, failed: blocks.isError || spans.isError || importMarks.isError },
     { name: 'Games', loading: lastPlayed.isLoading, failed: lastPlayed.isError },
     { name: 'Shop', loading: money.isLoading, failed: money.isError },
+    // Waited for, never named: without the names and the placed notes the rows are whole (the foods, no note).
+    { name: 'Names and notes', loading: namesQ.isLoading || story.isLoading, failed: false },
   ]
-  return { rows, highlights, summary, sources }
-}
-
-/** The days the comparisons read: sleep from 28 nights before `day` (or its month's first, if earlier), steps from its
- *  week's Monday (or its month's first), both up to its month's (or week's) end — never past today. */
-function historyRange(day: string, today: string) {
-  const first = `${day.slice(0, 7)}-01`
-  const nextFirst = addDaysIso(first, 32).slice(0, 7) + '-01'
-  const monday = mondayOfIso(day)
-  const min = (a: string, b: string) => (a < b ? a : b)
-  const max = (a: string, b: string) => (a > b ? a : b)
-  const end = max(addDaysIso(nextFirst, -1), addDaysIso(monday, 6))
-  return {
-    sleepFrom: min(addDaysIso(day, -COMPARE.sleepDays), first),
-    stepsFrom: min(monday, first),
-    to: daysBetweenIso(end, today) < 0 ? today : end,
-  }
+  // The comparisons' reads still on their way (usualRoom keeps their lines' room meanwhile).
+  const nightsWait = held(nightsQ), stepsWait = held(stepsQ), workoutsWait = held(pastWorkouts), workWait = pastTasks.isLoading
+  const waiting = useMemo(() => {
+    const out: UsualRead[] = []
+    if (nightsWait) out.push('nights')
+    if (stepsWait) out.push('steps')
+    if (workoutsWait) out.push('workouts')
+    if (workWait) out.push('workDays')
+    return out
+  }, [nightsWait, stepsWait, workoutsWait, workWait])
+  return { rows, highlights, summary, sources, waiting }
 }

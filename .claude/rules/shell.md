@@ -23,6 +23,7 @@ Background: `docs/platform-shell.md`.
 - The opened tab page's first reads start when the app may read, not when the page has mounted (`src/features/<page>/startReads.ts`, run by `app/openedPageReads.ts`; `verify-start-reads`; `docs/platform-shell.md` → "The opened page's first reads").
   - A reads module only calls `qc.prefetchQuery` with a hook's exported `…Query()` options — never a key, query function or stale time of its own: an early read no hook takes up is one request more.
   - They run only behind the hooks' own gate and `mayStartReads` (a live stored session of the same account) — never before it, never signed out: the gate is a security decision, don't loosen it.
+  - The Diary reads the day before the shown one ahead with one such module, started by its page (`diary/diaryDayReads.ts`, `useDiaryReadAhead`): only once the shown day has landed and the page is quiet, only what the device does not hold, never signed out — and one day only (the builder's decision, 22.12.2026), so a background read never starts the next (`docs/features/daily.md` → How it loads, `verify-diary-speed`).
 - A new page goes in `src/app/pages.ts` (and `PRELOAD_ORDER`) and `src/app/navigation.ts`.
 - A page's default tab is in its own code; another tab, window or heavy sheet is a `lazyPart` in its own `Suspense`, preloaded with `useIdlePreload` — never a static import that puts its charts in the first download. A panel the shell opens on demand goes in `shell/shellParts.ts`.
 - A sheet rendered closed (per row) keeps its queries inside the open sheet.

@@ -149,6 +149,25 @@ export async function fetchHealthMetricsBatch(
   return out
 }
 
+/** The newest rows of several metrics on or before `onOrBefore` (default: ever), at most `limit`: the newest DAY
+ *  first, inside a day the newest instant first (`id` makes the order total). So when the answer holds a row older
+ *  than some day — or fewer rows than `limit` — it holds every row of that day (the newest bodyweight reads its
+ *  day this way, without knowing the day beforehand). */
+export async function fetchNewestHealthMetricRows(metricNames: readonly string[], onOrBefore: string | undefined, limit: number): Promise<HealthMetric[]> {
+  let q = supabase
+    .from('health_metrics')
+    .select(METRIC_COLUMNS)
+    .in('metric_name', [...metricNames])
+  if (onOrBefore) q = q.lte('date', onOrBefore)
+  const { data, error } = await q
+    .order('date', { ascending: false })
+    .order('recorded_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return (data ?? []) as HealthMetric[]
+}
+
 export interface LatestHealthValue { value: number; date: string; recordedAt: string; unit: string | null }
 
 const KJ_PER_KCAL = 4.184

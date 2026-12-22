@@ -122,8 +122,8 @@ console.log('The Diary\'s rows: the meal names and the owner\'s words placed (Di
   check('a name that only repeats the row\'s foods leaves the row as it was (no ✨, no second line)', same.title === rows.find(r => r.key === 'food:lunch:12:00').title && !same.sub && !same.aiNamed)
   check('with no names and no placements the rows are as before, but a meal row opens "Name the meal"', plain.every((r, i) => r.title === rows[i].title && !r.sub && !r.note) && plain.filter(r => r.kind === 'food').every(r => r.open?.kind === 'meal-name' && r.open.name === null))
   const list = code('src/features/diary/components/HappenedList.tsx'), dd = code('src/features/diary/hooks/useDiaryDay.ts'), view = code('src/features/diary/components/DiaryView.tsx')
-  check('the Diary wires it: useMealNames(day, day) and the day\'s placements into withDayAi; the list draws ✨, the foods line, and opens the one rename popup (MealNameSheet)',
-    /const mealNames = useMealNames\(day, day\)/.test(dd) && /placementsByRow\(story\.data\?\.story\)/.test(dd) && /withDayAi\(buildDiary\(input\), day, mealNames, placed\)/.test(dd)
+  check('the Diary wires it: the day\'s names (the names\' own read, mealNamesQuery(day, day) — the list waits for its answer) and the day\'s placements into withDayAi; the list draws ✨, the foods line, and opens the one rename popup (MealNameSheet)',
+    /const namesQ = useQuery\(mealNamesQuery\(day, day\)\)\s+const mealNames = namesQ\.data \?\? NO_NAMES/.test(dd) && /placementsByRow\(story\.data\?\.story\)/.test(dd) && /withDayAi\(buildDiary\(input\), day, mealNames, placed\)/.test(dd)
       && /r\.aiNamed && <Sparkles aria-label="Named by AI"/.test(list) && /r\.sub && <Truncate lines=\{2\}/.test(list) && /case 'meal-name': return setNaming\(o\)/.test(list) && /<MealNameSheet day=\{naming\.day\}/.test(list)
       && /sub: r\.sub, aiNamed: r\.aiNamed/.test(view))
 }
