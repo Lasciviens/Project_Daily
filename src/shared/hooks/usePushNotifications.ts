@@ -26,19 +26,30 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
   return arr
 }
 
-export function usePushNotifications() {
-  const supported = typeof window !== 'undefined'
-    && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
-  const qc = useQueryClient()
-  const kind = useThisDeviceKind()
-  const subscribed = useQuery({
+const pushSupported = () => typeof window !== 'undefined'
+  && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+
+/** Whether this browser holds a push subscription — the push switch's own state; undefined while it is read, or where
+ *  push isn't supported. One query for every switch and for the app icon's badge (useAppIconBadge), which follows it. */
+export function useThisDeviceSubscribed(): boolean | undefined {
+  return useQuery({
     queryKey: qk.pushDevices.subscription(),
     queryFn: async () => !!(await readThisSubscription()),
-    enabled: supported,
+    enabled: pushSupported(),
     staleTime: STALE.never,
     // Not kept on the device: the browser's own answer is the truth at every start.
     gcTime: 0,
-  })
+    // The bell reads this on every page (the badge), so the answer stays in memory: a switch that comes on screen still
+    // asks the browser again, as it did when each one started its own read.
+    refetchOnMount: 'always',
+  }).data
+}
+
+export function usePushNotifications() {
+  const supported = pushSupported()
+  const qc = useQueryClient()
+  const kind = useThisDeviceKind()
+  const subscribed = useThisDeviceSubscribed()
   const setSubscribed = (on: boolean) => qc.setQueryData(qk.pushDevices.subscription(), on)
 
   const turnOn = useMutationWithFeedback<void, void>({
@@ -84,7 +95,7 @@ export function usePushNotifications() {
     supported,
     /** false: a computer — pushes go to mobile devices only. Undefined until known. */
     mobile: kind === undefined ? undefined : kind === 'mobile',
-    enabled: subscribed.data === true,
+    enabled: subscribed === true,
     busy: turnOn.isPending || turnOff.isPending,
     // Each reports its own result (toast); the promise never rejects for the caller.
     enable: () => turnOn.mutateAsync().catch(() => undefined),
