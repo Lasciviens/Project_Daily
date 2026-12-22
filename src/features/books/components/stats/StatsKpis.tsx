@@ -8,9 +8,13 @@ import type { Book, ReadingEvent, ReadingSettings } from '../../types'
 import { tileDuration } from './statsFormat'
 
 /** The headline tiles: today against the goal, the streak, time per calendar period, books and pages. */
-export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen, settings }: {
+export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen, settings, streakReady, booksReady }: {
   events: readonly ReadingEvent[]; perDay: Map<string, number>; books: readonly Book[]; today: string
   lastSeenDay: string | null; lastSeen: string | null; settings: ReadingSettings
+  /** The Kobo's last sync and the saved goal are read: until then the streak is a guess. */
+  streakReady: boolean
+  /** The library is read: until then no book counts as finished. */
+  booksReady: boolean
 }) {
   const firstDay = events.length ? localDay(new Date(events[0].started_at)) : null
   const streak = computeStreak(perDay, today, lastSeenDay, settings.streak_min_minutes, firstDay)
@@ -30,13 +34,13 @@ export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen,
         <StatTile label="Today" icon={<Sun />} value={todayMin} unit={`/ ${goal} min`}
           tone={todayMin >= goal ? 'success' : undefined}
           hint={todayMin >= goal ? 'Goal reached' : `${goal - todayMin} min to the goal`} />
-        <StatTile label="Streak" icon={<Flame />} value={streak.current} unit={streak.current === 1 ? 'day' : 'days'}
+        <StatTile label="Streak" icon={<Flame />} value={streak.current} ready={streakReady} unit={streak.current === 1 ? 'day' : 'days'}
           tone={streak.current > 0 ? 'success' : undefined}
           hint={streak.atRisk ? `Read today to keep it · longest ${streak.longest}` : `Longest ${streak.longest}`} />
         <StatTile label="This week" icon={<Clock />} value={week.value} unit={week.unit} hint={`Since Mon ${formatDate(wk)}`} />
         <StatTile label="This month" icon={<CalendarDays />} value={monthT.value} unit={monthT.unit} hint={`Since ${formatDate(month)}`} />
         <StatTile label="This year" icon={<CalendarRange />} value={yearT.value} unit={yearT.unit} hint={`Since ${formatDate(yearStart)}`} />
-        <StatTile label="Finished" icon={<BookCheck />} value={finished} unit={finished === 1 ? 'book' : 'books'} hint={`In ${today.slice(0, 4)}`} />
+        <StatTile label="Finished" icon={<BookCheck />} value={finished} ready={booksReady} unit={finished === 1 ? 'book' : 'books'} hint={`In ${today.slice(0, 4)}`} />
         <StatTile label="Pages" icon={<FileText />} value={pagesMonth} unit="pages" hint="This month, each page once" />
       </div>
       <p className="text-meta text-fg-muted">

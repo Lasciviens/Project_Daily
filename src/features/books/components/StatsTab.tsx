@@ -30,7 +30,7 @@ export function StatsTab() {
   const settings = useReadingSettings()
   const sync = useKoboFeedState()
   // News issues stay in: their minutes are reading too, shown as one news row.
-  const { data: books = [] } = useLibrary(true, { includeNews: true })
+  const { data: books = [], isLoading: booksLoading } = useLibrary(true, { includeNews: true })
   const s = settings.data ?? { daily_minutes_goal: 20, streak_min_minutes: 1 }
 
   const lastSeenDay = sync.data?.last_seen_at ? localDay(new Date(sync.data.last_seen_at)) : null
@@ -48,7 +48,8 @@ export function StatsTab() {
   return (
     <PageBoard layout={STATS_BOARD} stackGap="gap-4" sections={{
       kpis: <StatsKpis events={all} perDay={perDay} books={books} today={today} lastSeenDay={lastSeenDay}
-        lastSeen={sync.data?.last_seen_at ?? null} settings={s} />,
+        lastSeen={sync.data?.last_seen_at ?? null} settings={s}
+        streakReady={!sync.isLoading && !settings.isPlaceholderData} booksReady={!booksLoading} />,
       current: <CurrentlyReadingCard books={books} events={all} today={today} lastSeenDay={lastSeenDay} />,
       chart: <MinutesChartCard win={win} onWin={setWin} perDay={perDay} today={today} lastSeenDay={lastSeenDay}
         settings={s} empty={empty} />,

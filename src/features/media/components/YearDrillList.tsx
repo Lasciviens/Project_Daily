@@ -10,7 +10,7 @@ export interface DrillRow { key: string; tmdbId: number; type: MediaType; title:
 function DrillPoster({ row }: { row: DrillRow }) {
   const { data } = useTmdbBasic(row.type, row.tmdbId, !row.poster)
   const path = row.poster ?? data?.poster_path ?? null
-  return <img src={posterUrl(path, 'w92')} alt="" loading="lazy" className="h-12 w-8 shrink-0 rounded-md bg-surface-2 object-cover" />
+  return <img data-popup-origin="" src={posterUrl(path, 'w92')} alt="" loading="lazy" className="h-12 w-8 shrink-0 rounded-md bg-surface-2 object-cover" />
 }
 
 /** The titles and episodes behind one Year-in-review number; a row opens the title. */

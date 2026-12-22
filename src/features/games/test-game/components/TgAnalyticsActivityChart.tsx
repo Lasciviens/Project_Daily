@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { axisTicks, type TgaActivity } from './tgAnalyticsSeries'
-import { useReducedMotion } from './tgAnalyticsClock'
+import { useChartDrawIn } from '../../../../shared/components/charts/useChartDrawIn'
 import { fmtInt } from './tgAnalyticsFormat'
 import { TGA_LIB_LABEL, activityRows, libFill, markerFits, type TgaActivityRow } from './tgAnalyticsActivityModel'
 import { TgActivityAxisTick, TgActivityMarker, TgActivityTip } from './TgAnalyticsActivityParts'
@@ -18,7 +18,8 @@ const Y_AXIS = 32
  * screen-reader table carry every value.
  */
 export function TgAnalyticsActivityChart({ series, height, caption }: { series: TgaActivity; height: number; caption: string }) {
-  const reduce = useReducedMotion()
+  // The columns draw in once; after that they still ease to a new range's heights.
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ morph: true })
   const [width, setWidth] = useState(0)
   const rows = useMemo(() => activityRows(series), [series])
   const ticks = useMemo(() => axisTicks(series.columns, width - Y_AXIS - 8, false), [series.columns, width])
@@ -28,7 +29,7 @@ export function TgAnalyticsActivityChart({ series, height, caption }: { series: 
 
   return (
     <>
-      <div style={{ height }} className="-ml-2 -mr-1">
+      <div key={drawKey} ref={drawRef} style={{ height }} className="-ml-2 -mr-1">
         <ResponsiveContainer width="100%" height="100%" onResize={w => setWidth(w)}>
           <BarChart data={rows} margin={{ top: 24, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%" accessibilityLayer>
             <CartesianGrid vertical={false} stroke="var(--tg-border)" />
@@ -46,7 +47,7 @@ export function TgAnalyticsActivityChart({ series, height, caption }: { series: 
             {libraries.map(lib => (
               <Bar
                 key={lib} dataKey={lib} name={TGA_LIB_LABEL[lib]} stackId="games" fill={libFill(lib)} maxBarSize={24}
-                isAnimationActive={!reduce} animationDuration={420}
+                {...draw}
                 shape={(p: BarShapeProps) => (
                   <Rectangle {...p} radius={(p.payload as TgaActivityRow | undefined)?.top === lib ? [4, 4, 0, 0] : 0} stroke="var(--tg-panel)" strokeWidth={1} />
                 )}

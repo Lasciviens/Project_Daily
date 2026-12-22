@@ -219,7 +219,7 @@ function NoticeDays({ rows, tab, mode, onDone, focusId = null }: {
   const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
   if (mode === 'shop') {
     return (
-      <ul className="-mx-2 flex flex-col">
+      <ul className="scroll-rise -mx-2 flex flex-col">
         {lines.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
       </ul>
     )
@@ -229,7 +229,7 @@ function NoticeDays({ rows, tab, mode, onDone, focusId = null }: {
       {groupNoticesByDay(lines, l => localDayOf(l.n.created_at) ?? today, today).map(g => (
         <section key={g.day} aria-label={g.label}>
           <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', mode === 'page' ? 'px-2' : 'px-2.5')}>{g.label}</h3>
-          <ul className="flex flex-col">
+          <ul className="scroll-rise flex flex-col">
             {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone}
               focused={!!focusId && !l.doses && l.n.id === focusId} />)}
           </ul>

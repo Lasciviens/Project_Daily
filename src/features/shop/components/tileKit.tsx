@@ -45,7 +45,7 @@ export function PictureBlocks({ id, subs, card, layout }: {
     return (
       <div key={sub.key} data-block className={cx('flex min-w-0 shrink-0 flex-col gap-1', plan == null && 'w-full')} style={box}>
         {labelled && <Truncate as="p" className="section-label px-1">{sub.title ?? 'Other'}</Truncate>}
-        <ul className={plan == null ? TILE_GRID : 'grid items-start gap-2.5'} style={grid}>
+        <ul className={cx('scroll-rise', plan == null ? TILE_GRID : 'grid items-start gap-2.5')} style={grid}>
           {sub.items.map(item => <li key={item.id} data-tile className="flex min-w-0 flex-col [&>*]:flex-1">{card(item)}</li>)}
         </ul>
       </div>
@@ -118,7 +118,7 @@ export function PictureWell({ srcs, icon: Icon, initials, tint, belt, corner }: 
       className={cx('min-h-0 min-w-0 object-contain mix-blend-multiply', className)} />
   )
   return (
-    <span data-tint={shown.length ? undefined : tint}
+    <span data-popup-origin="" data-tint={shown.length ? undefined : tint}
       className={cx('@container relative block aspect-[4/3] w-full overflow-hidden rounded-row', shown.length ? 'bg-well' : Icon ? 'tint-well' : 'tint-fill')}>
       {shown.length === 0 ? (
         Icon

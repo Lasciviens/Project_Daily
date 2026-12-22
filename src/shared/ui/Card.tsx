@@ -10,13 +10,14 @@ type CardProps<T extends ElementType> = {
   children?: ReactNode
 } & Omit<ComponentPropsWithoutRef<T>, 'as' | 'className' | 'children'>
 
-/** The one panel surface: 18px radius, hairline border, soft shadow. */
+/** The one panel surface: 18px radius, hairline border, soft shadow. A popup opened by pressing an
+ *  `interactive` card grows out of it (popupGrow.ts). */
 export function Card<T extends ElementType = 'section'>({
   as, interactive = false, padded = true, className, children, ...rest
 }: CardProps<T>) {
   const Tag = (as ?? 'section') as ElementType
   return (
-    <Tag className={cx(interactive ? 'card-interactive text-left' : 'card', padded && 'p-4 sm:p-5', className)} {...rest}>
+    <Tag data-popup-origin={interactive ? '' : undefined} className={cx(interactive ? 'card-interactive text-left' : 'card', padded && 'p-4 sm:p-5', className)} {...rest}>
       {children}
     </Tag>
   )

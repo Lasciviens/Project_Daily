@@ -48,7 +48,7 @@ export function FollowingPanel() {
           {shown.map(e => (
             <li key={e.id} className={`flex items-center gap-2 rounded-row px-1 py-1 ${e.seen_at ? 'opacity-70' : 'bg-accent-50'}`}>
               <button type="button" onClick={() => modal.open({ kind: 'media', tmdbId: e.tmdb_id, mediaType: 'movie' })} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left">
-                <img src={posterUrl(e.poster_path, 'w92')} alt="" loading="lazy" className="h-10 w-7 shrink-0 rounded bg-surface-2 object-cover" />
+                <img data-popup-origin="" src={posterUrl(e.poster_path, 'w92')} alt="" loading="lazy" className="h-10 w-7 shrink-0 rounded bg-surface-2 object-cover" />
                 <span className="min-w-0">
                   <Truncate className="text-meta font-medium text-fg">{e.title}</Truncate>
                   <span className="flex items-center gap-1 text-micro text-fg-muted">

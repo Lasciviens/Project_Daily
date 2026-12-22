@@ -39,7 +39,7 @@ export function LibraryCard({ title, imageUrl, group, macros, meta, usage, onOpe
 }) {
   const facts = [...meta, ...(usage ? [`${usage.count}×`, `last ${formatDate(usage.lastDate)}`] : ['not eaten lately'])]
   return (
-    <Card as="article" padded={false} className="relative overflow-hidden">
+    <Card as="article" padded={false} className="relative overflow-hidden" data-popup-origin="">
       <button type="button" onClick={onOpen} className="press-feedback flex w-full items-start gap-2.5 p-2.5 pb-3 text-left">
         <FoodThumb name={title} group={group} imageUrl={imageUrl} size={44} />
         <span className="min-w-0 flex-1">

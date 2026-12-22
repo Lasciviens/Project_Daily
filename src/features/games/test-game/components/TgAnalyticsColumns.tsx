@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { axisTicks, type TgaColumn } from './tgAnalyticsSeries'
-import { useReducedMotion } from './tgAnalyticsClock'
+import { useChartDrawIn } from '../../../../shared/components/charts/useChartDrawIn'
 import { fmtInt } from './tgAnalyticsFormat'
 
 interface Noun { one: string; many: string }
@@ -48,7 +48,8 @@ export function TgAnalyticsColumns({ columns, height, noun, caption, allTicks = 
   /** Show every tick (used when blank ticks already thin the axis). */
   allTicks?: boolean
 }) {
-  const reduce = useReducedMotion()
+  // The columns draw in once; after that they still ease to a new range's heights.
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ morph: true })
   const [plotWidth, setPlotWidth] = useState(0)
   const ticks = useMemo(() => axisTicks(columns, plotWidth - 40, allTicks), [columns, plotWidth, allTicks])
   const twoLines = columns.some(c => c.group)
@@ -61,7 +62,7 @@ export function TgAnalyticsColumns({ columns, height, noun, caption, allTicks = 
 
   return (
     <>
-      <div style={{ height }} className="-ml-2 -mr-1">
+      <div key={drawKey} ref={drawRef} style={{ height }} className="-ml-2 -mr-1">
         <ResponsiveContainer width="100%" height="100%" onResize={w => setPlotWidth(w)}>
           <BarChart data={data} margin={{ top: 20, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%" accessibilityLayer>
             <CartesianGrid vertical={false} stroke="var(--tg-border)" />
@@ -79,7 +80,7 @@ export function TgAnalyticsColumns({ columns, height, noun, caption, allTicks = 
             <Bar
               dataKey="count" fill="var(--tg-accent)" radius={[4, 4, 0, 0]} maxBarSize={24}
               activeBar={{ fill: 'var(--tg-accent-hover)' }}
-              isAnimationActive={!reduce} animationDuration={420}
+              {...draw}
             >
               <LabelList
                 dataKey="peak" position="top" offset={7} fontSize={11} fontWeight={600} fill="var(--tg-text-2)"

@@ -8,6 +8,7 @@ import { buildTemplateMuscleMap, labelForSlug, contribution, MAJOR_MUSCLES } fro
 import { VOLUME_HIGH_MAX, VOLUME_TARGET, volumeBandOf } from '../plan/volumeBands'
 import { Card, CardHeader, Skeleton, TonePill, Truncate, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Weekly Sets per Muscle — the sports-scientist review's top-priority "what
@@ -45,6 +46,7 @@ function MuscleSparkline({ card }: { card: MuscleCardData }) {
   const chartData = weekly.map(w => ({ ...w }))
   const c = useChartColors()
   const tip = useTooltipStyle()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
 
   return (
     <div className="flex flex-col gap-1.5 rounded-row border border-line bg-surface p-2.5">
@@ -60,7 +62,7 @@ function MuscleSparkline({ card }: { card: MuscleCardData }) {
       {chartData.every(w => w.sets === 0) ? (
         <p className="py-4 text-center text-micro font-normal text-fg-muted">No sets logged</p>
       ) : (
-        <div style={{ height: 56 }}>
+        <div key={drawKey} ref={drawRef} style={{ height: 56 }}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 2, right: 2, left: 2, bottom: 0 }}>
               {/* Hidden but present — with no XAxis at all, recharts had no
@@ -82,7 +84,7 @@ function MuscleSparkline({ card }: { card: MuscleCardData }) {
               />
               <ReferenceArea y1={VOLUME_TARGET.min} y2={VOLUME_TARGET.max} fill={c.success} fillOpacity={0.14} strokeWidth={0} />
               <ReferenceLine y={VOLUME_HIGH_MAX} stroke={c.axis} strokeDasharray="2 2" strokeOpacity={0.6} />
-              <Line dataKey="sets" stroke={c.series[0]} strokeWidth={1.75} dot={false} activeDot={{ r: 3 }} isAnimationActive={false} />
+              <Line dataKey="sets" stroke={c.series[0]} strokeWidth={1.75} dot={false} activeDot={{ r: 3 }} {...draw} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

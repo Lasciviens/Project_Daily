@@ -28,7 +28,7 @@ function Tile({ item, posters, inLibrary, onOpen, onRemove }: {
   return (
     <div className="relative w-24 shrink-0 self-start">
     <button type="button" onClick={onOpen} className="group flex w-full flex-col text-left">
-      <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-surface-2">
+      <span data-popup-origin="" className="relative block aspect-[2/3] overflow-hidden rounded-md bg-surface-2">
         <img src={posterUrl(poster, 'w185')} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover group-hover:brightness-90" />
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-scrim/50">
           <span className="block h-full bg-accent-500" style={{ width: `${Math.min(100, item.progress)}%` }} />

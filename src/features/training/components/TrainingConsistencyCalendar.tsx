@@ -9,6 +9,7 @@ import { Skeleton, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // Sessions-per-week — a sports-scientist review's #2-priority chart, and
 // deliberately the cheapest/least speculative one: it's a direct count of a
@@ -37,6 +38,7 @@ export function TrainingConsistencyCalendar() {
   const { data: profile } = useAthleteProfile()
   const c = useChartColors()
   const tip = useTooltipStyle()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
 
   // Dense up to THIS week, so a break since the last session shows as zero
   // bars and ends the streak (a three-month break used to leave the streak
@@ -71,7 +73,7 @@ export function TrainingConsistencyCalendar() {
         <span><strong className="tabular-nums text-fg">{weeksWith2Plus}</strong>/{last12.length} complete weeks ≥2 sessions</span>
       </div>
 
-      <div style={{ height: 110 }}>
+      <div key={drawKey} ref={drawRef} style={{ height: 110 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{ top: 4, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -92,7 +94,7 @@ export function TrainingConsistencyCalendar() {
             {target != null && (
               <ReferenceLine y={target} stroke={c.axis} strokeDasharray="4 3" label={{ value: `Your target: ${target}/wk`, position: 'insideTopRight', fontSize: 9, fill: c.axis }} />
             )}
-            <Bar dataKey="sessions" fill={c.series[2]} fillOpacity={0.75} radius={[3, 3, 0, 0]} maxBarSize={22} />
+            <Bar dataKey="sessions" fill={c.series[2]} fillOpacity={0.75} radius={[3, 3, 0, 0]} maxBarSize={22} {...draw} />
           </BarChart>
         </ResponsiveContainer>
       </div>
