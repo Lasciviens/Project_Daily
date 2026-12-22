@@ -29,8 +29,12 @@ export function weatherWaitMs(lat: number, lon: number): number {
   return inNordicBox(lat, lon) ? WEATHER_WAIT_MS.nordic : WEATHER_WAIT_MS.elsewhere
 }
 
-/** The credit MET's licence asks for (api.met.no/doc/License: credit to "MET Norway", CC BY 4.0, a link to the licence). */
-export const MET_CREDIT = { what: 'Weather data', source: 'MET Norway', licence: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' } as const
+/**
+ * The credit MET's licence asks for (api.met.no/doc/License: credit to "MET Norway", CC BY 4.0, a link to the licence).
+ * One line for everything of MET's a weather screen shows: the forecast, the radar's rain line, the warnings and the
+ * air quality forecast.
+ */
+export const MET_CREDIT = { what: 'Weather and air quality data', source: 'MET Norway', licence: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' } as const
 
 export interface WeatherCurrent {
   temp:          number

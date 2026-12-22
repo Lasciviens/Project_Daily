@@ -113,6 +113,13 @@ export default defineConfig({
             },
           },
           {
+            // MET's radar nowcast, warnings and air quality (Home, features/home/api/metExtras.ts): straight from the
+            // network, never kept. A copy half an hour old is no use for the next minutes' rain, and their answers
+            // name the neighbourhood the phone is in. Listed before the forecast's rule below, which would catch them.
+            urlPattern: /^https:\/\/api\.met\.no\/weatherapi\/(?:nowcast|metalerts|airqualityforecast)\//i,
+            handler: 'NetworkOnly',
+          },
+          {
             // Yr.no weather API
             urlPattern: /^https:\/\/api\.met\.no\/.*/i,
             handler: 'NetworkFirst',

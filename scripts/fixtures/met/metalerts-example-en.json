@@ -1,0 +1,398 @@
+{
+ "features": [
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       10.579112,
+       65.471135
+      ],
+      [
+       10.089296,
+       64.992728
+      ],
+      [
+       9.996867,
+       64.869857
+      ],
+      [
+       8.94058,
+       64.357667
+      ],
+      [
+       10.579112,
+       65.471135
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "altitude_above_sea_level": 0,
+    "area": "Trøndelag",
+    "awarenessResponse": "Be aware",
+    "awarenessSeriousness": "Challenging situation",
+    "awareness_level": "2; yellow; Moderate",
+    "awareness_type": "8; forest-fire",
+    "ceiling_above_sea_level": 2743,
+    "certainty": "Possible",
+    "consequences": "TEST TEST TEST Vegetation is very easily ignited and very large areas may be affected. ",
+    "contact": "https://www.met.no/en/contact-us",
+    "county": [
+     "50"
+    ],
+    "description": "TEST TEST TEST TEST TEST",
+    "event": "forestFire",
+    "eventAwarenessName": "TEST TEST TEST Risk of high forest fires",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20240319110603.082",
+    "instruction": "TEST TEST TEST Be very careful with open fire. Follow the instructions from the local authorities. Emergency services should assess a necessary level of alertness. ",
+    "municipality": [
+     "5001",
+     "5006",
+     "5007"
+    ],
+    "resources": [
+     {
+      "description": "CAP file",
+      "mimeType": "application/xml",
+      "uri": "https://api.met.no/weatherapi/metalerts/2.0/example?cap=2.49.0.1.578.0.20240319110603.082"
+     }
+    ],
+    "riskMatrixColor": "Yellow",
+    "severity": "Severe",
+    "status": "Test",
+    "title": "TEST TEST TEST Risk of high forest fires, yellow level, Trøndelag, 2024-03-19T14:06:00+00:00, 2024-03-19T20:06:00+00:00",
+    "type": "Alert",
+    "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/varsel-om-skogbrannfare"
+   },
+   "type": "Feature",
+   "when": {
+    "interval": [
+     "2024-03-19T14:06:00+00:00",
+     "2034-03-19T20:06:00+00:00"
+    ]
+   }
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       6.149734,
+       58.027905
+      ],
+      [
+       6.37278,
+       58.276508
+      ],
+      [
+       6.543247,
+       58.319417
+      ],
+      [
+       6.608556,
+       58.372135
+      ],
+      [
+       6.149734,
+       58.027905
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "altitude_above_sea_level": 0,
+    "area": "Rogaland",
+    "awarenessResponse": "Be aware",
+    "awarenessSeriousness": "Challenging situation",
+    "awareness_level": "2; yellow; Moderate",
+    "awareness_type": "2; snow-ice",
+    "ceiling_above_sea_level": 2743,
+    "certainty": "Likely",
+    "consequences": "TEST TEST TEST Reduced visibility. Local driving conditions may become difficult due to snow accumulating on the road. Expect convoys and/or closed roads on short notice. ",
+    "contact": "https://www.met.no/en/contact-us",
+    "county": [
+     "11"
+    ],
+    "description": "TEST TEST TEST TEST TEST",
+    "event": "blowingSnow",
+    "eventAwarenessName": "TEST TEST TEST Blowing snow",
+    "eventEndingTime": "2034-03-19T14:05:00+00:00",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20240319110441.085",
+    "instruction": "TEST TEST TEST Allow extra time for transportation and driving. Follow advice and check status from transport operators. Check road reports (175.no). Use tires fit for winter conditions and use caution while driving. Avoid unnecessary journeys to exposed places. ",
+    "municipality": [
+     "1101",
+     "1103",
+     "1106"
+    ],
+    "resources": [
+     {
+      "description": "CAP file",
+      "mimeType": "application/xml",
+      "uri": "https://api.met.no/weatherapi/metalerts/2.0/example?cap=2.49.0.1.578.0.20240319110441.085"
+     }
+    ],
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Test",
+    "title": "TEST TEST TEST Blowing snow, yellow level, Rogaland, 2024-03-19T11:05:00+00:00, 2024-03-19T14:05:00+00:00",
+    "type": "Alert",
+    "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/snofokk"
+   },
+   "type": "Feature",
+   "when": {
+    "interval": [
+     "2024-03-19T11:05:00+00:00",
+     "2034-03-19T14:05:00+00:00"
+    ]
+   }
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       4.60363,
+       59.558207
+      ],
+      [
+       4.976942,
+       59.496227
+      ],
+      [
+       5.187259,
+       59.51557
+      ],
+      [
+       5.313448,
+       59.475658
+      ],
+      [
+       4.60363,
+       59.558207
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "altitude_above_sea_level": 0,
+    "area": "Vestland",
+    "awarenessResponse": "Be aware",
+    "awarenessSeriousness": "Challenging situation",
+    "awareness_level": "2; yellow; Moderate",
+    "awareness_type": "13; rain-flood",
+    "ceiling_above_sea_level": 2743,
+    "certainty": "Observed",
+    "consequences": "TEST TEST TEST Risk of storm water in urban areas, local flooding, stream bank erosion, changing waterways, shallow landslides at locations impacted by showers. Locally difficult driving conditions, especially at waterways. Roads may be closed. Road conditions affected with road spray and hydroplaning in some places. ",
+    "contact": "https://www.met.no/en/contact-us",
+    "county": [
+     "46"
+    ],
+    "description": "TEST TEST TEST Heavy rain showers with 25 mm/h are observed in W-Norway.  Showers moves towards east. There will be local variations in intensity and duration, and the weather conditions can change rapidly.",
+    "event": "rainFlood",
+    "eventAwarenessName": "TEST TEST TEST Heavy rainshowers",
+    "eventEndingTime": "2034-03-13T15:15:00+00:00",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20240313092545.058",
+    "instruction": "TEST TEST TEST Keep yourself informed of the latest weather developments and forecasts. Follow the weather situation on the rain radar. Check road reports (175.no). Stay away from exposed places if possible. Do not drive in water deeper than 30 cm. ",
+    "municipality": [
+     "4601",
+     "4602",
+     "4611"
+    ],
+    "resources": [
+     {
+      "description": "CAP file",
+      "mimeType": "application/xml",
+      "uri": "https://api.met.no/weatherapi/metalerts/2.0/example?cap=2.49.0.1.578.0.20240313092545.058"
+     },
+     {
+      "description": "Map over TEST TEST TEST Heavy rainshowers, yellow level, Vestland, 2024-03-13T13:15:00+00:00, 2024-03-13T15:15:00+00:00",
+      "mimeType": "image/png",
+      "uri": "https://slaps.met.no/cap-images/eab7d673-d8c3-4c73-bc5c-a4960e729ed6.png"
+     }
+    ],
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Test",
+    "title": "TEST TEST TEST Heavy rainshowers, yellow level, Vestland, 2024-03-13T13:15:00+00:00, 2024-03-13T15:15:00+00:00",
+    "triggerLevel": "25mm/h",
+    "type": "Alert",
+    "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/styrtregn"
+   },
+   "type": "Feature",
+   "when": {
+    "interval": [
+     "2024-03-13T13:15:00+00:00",
+     "2034-03-13T15:15:00+00:00"
+    ]
+   }
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       9.70972,
+       62.7865
+      ],
+      [
+       10.7406,
+       62.6761
+      ],
+      [
+       11.789,
+       62.9266
+      ],
+      [
+       11.8845,
+       63.217
+      ],
+      [
+       9.70972,
+       62.7865
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "altitude_above_sea_level": 0,
+    "area": "Inner parts of Troendelag",
+    "awarenessResponse": "Be aware",
+    "awarenessSeriousness": "Challenging situation",
+    "awareness_level": "2; yellow; Moderate",
+    "awareness_type": "3; Thunderstorm",
+    "ceiling_above_sea_level": 2743,
+    "certainty": "Observed",
+    "consequences": "TEST TEST TEST Danger of damage to object(s) as a result of lightning strikes. The power supply and TV / internet may be affected. Lightning strikes can cause fires in buildings or forests/vegetation. ",
+    "contact": "https://www.met.no/en/contact-us",
+    "county": [
+     "50"
+    ],
+    "description": "TEST TEST TEST Widespread thunderstorms have been observed with frequent lightning over inner parts of Troendelag. The thunderstorm is expected to continue until tonight. There are local differences in intensity. Some places will not experience any thunderstorms.",
+    "event": "lightning",
+    "eventAwarenessName": "TEST TEST TEST Frequent lightning ongoing",
+    "eventEndingTime": "2034-03-14T04:30:00+00:00",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20240313091818.069",
+    "instruction": "TEST TEST TEST Stay up to date on the development of the weather and the weather forecast. Monitor the weather radar or lyn.met.no. Assess the need for preventive measures. Disconnect electrical appliances. Adjust driving speed according to the road/weather conditions. Seek shelter. Avoid open plains and large trees. Do not swim or bathe. ",
+    "municipality": [
+     "5001",
+     "5022",
+     "5026"
+    ],
+    "resources": [
+     {
+      "description": "CAP file",
+      "mimeType": "application/xml",
+      "uri": "https://api.met.no/weatherapi/metalerts/2.0/example?cap=2.49.0.1.578.0.20240313091818.069"
+     }
+    ],
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Test",
+    "title": "TEST TEST TEST Frequent lightning ongoing, yellow level, Inner parts of Troendelag, 2024-03-14T02:30:00+00:00, 2024-03-14T04:30:00+00:00",
+    "type": "Alert",
+    "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/lyn"
+   },
+   "type": "Feature",
+   "when": {
+    "interval": [
+     "2024-03-14T02:30:00+00:00",
+     "2034-03-14T04:30:00+00:00"
+    ]
+   }
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       4.60363,
+       59.558207
+      ],
+      [
+       4.976942,
+       59.496227
+      ],
+      [
+       5.187259,
+       59.51557
+      ],
+      [
+       5.313448,
+       59.475658
+      ],
+      [
+       4.60363,
+       59.558207
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "altitude_above_sea_level": 0,
+    "area": "Vestland",
+    "awarenessResponse": "Be prepared",
+    "awarenessSeriousness": "Severe situation",
+    "awareness_level": "3; orange; Severe",
+    "awareness_type": "13; rain-flood",
+    "ceiling_above_sea_level": 2743,
+    "certainty": "Observed",
+    "consequences": "TEST TEST TEST Risk of storm water in urban areas, local flooding, stream bank erosion, changing waterways, shallow landslides at locations impacted by showers. Locally difficult driving conditions, especially at waterways. Roads may be closed. Road conditions affected with road spray and hydroplaning in some places. Some places may temporarily lose the road connection, often several days. Heavy rainshowers can cause flooding in cellars. ",
+    "contact": "https://www.met.no/en/contact-us",
+    "county": [
+     "46"
+    ],
+    "description": "TEST TEST TEST Very heavy  showers with 25 mm/h are observed in Vestland county and the showers moves east The showery weather can last 2 to 3 hours. There will be local variations in intensity and duration and the weather conditions can change rapidly.",
+    "event": "rainFlood",
+    "eventAwarenessName": "TEST TEST TEST Very heavy rainshowers ongoing",
+    "eventEndingTime": "2034-03-14T04:00:00+00:00",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20240313090115.099",
+    "instruction": "TEST TEST TEST Keep yourself informed of the latest weather developments and forecasts. Follow the weather situation on the rain radar. Follow the advice of emergency authorities, both local and government. Check road reports (175.no). Stay away from exposed places. ",
+    "municipality": [
+     "4601",
+     "4602",
+     "4611"
+    ],
+    "resources": [
+     {
+      "description": "CAP file",
+      "mimeType": "application/xml",
+      "uri": "https://api.met.no/weatherapi/metalerts/2.0/example?cap=2.49.0.1.578.0.20240313090115.099"
+     },
+     {
+      "description": "Map over TEST TEST TEST Very heavy rainshowers ongoing, orange level, Vestland, 2024-03-14T01:00:00+00:00, 2024-03-14T04:00:00+00:00",
+      "mimeType": "image/png",
+      "uri": "https://slaps.met.no/cap-images/1eb2a720-6f07-4504-a1ce-16172f5681f3.png"
+     }
+    ],
+    "riskMatrixColor": "Orange",
+    "severity": "Severe",
+    "status": "Test",
+    "title": "TEST TEST TEST Very heavy rainshowers ongoing, orange level, Vestland, 2024-03-14T01:00:00+00:00, 2024-03-14T04:00:00+00:00",
+    "triggerLevel": "25mm/h",
+    "type": "Alert",
+    "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/styrtregn"
+   },
+   "type": "Feature",
+   "when": {
+    "interval": [
+     "2024-03-14T01:00:00+00:00",
+     "2034-03-14T04:00:00+00:00"
+    ]
+   }
+  }
+ ],
+ "lang": "en",
+ "lastChange": "2026-12-22T16:21:17+00:00",
+ "type": "FeatureCollection"
+}

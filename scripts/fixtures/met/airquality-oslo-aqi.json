@@ -1,0 +1,808 @@
+{
+ "meta": {
+  "reftime": "2026-12-22T06:00:00Z",
+  "location": {
+   "name": "Sentrum 2  - Rode 11",
+   "areaclass": "grunnkrets",
+   "longitude": "10.75200",
+   "latitude": "59.91400",
+   "path": "Oslo/Oslo/Sentrum 2/Sentrum 2  - Rode 11",
+   "areacode": "03010211",
+   "superareacode": "03010200"
+  },
+  "superlocation": {
+   "name": "Sentrum 2",
+   "areaclass": "delomrade",
+   "longitude": "10.75128",
+   "latitude": "59.91662",
+   "path": "Oslo/Oslo/Sentrum 2",
+   "areacode": "03010200",
+   "superareacode": "0301"
+  },
+  "sublocations": []
+ },
+ "data": {
+  "time": [
+   {
+    "from": "2026-12-22T12:00:00Z",
+    "to": "2026-12-22T12:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3630696535110474,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T13:00:00Z",
+    "to": "2026-12-22T13:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3747003078460693,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T14:00:00Z",
+    "to": "2026-12-22T14:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4008935689926147,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T15:00:00Z",
+    "to": "2026-12-22T15:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4050872325897217,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T16:00:00Z",
+    "to": "2026-12-22T16:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.319725513458252,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T17:00:00Z",
+    "to": "2026-12-22T17:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.327152132987976,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T18:00:00Z",
+    "to": "2026-12-22T18:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2811752557754517,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T19:00:00Z",
+    "to": "2026-12-22T19:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3212075233459473,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T20:00:00Z",
+    "to": "2026-12-22T20:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3081547021865845,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T21:00:00Z",
+    "to": "2026-12-22T21:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3205972909927368,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T22:00:00Z",
+    "to": "2026-12-22T22:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2881433963775635,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T23:00:00Z",
+    "to": "2026-12-22T23:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3357720375061035,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T00:00:00Z",
+    "to": "2026-12-23T00:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3936786651611328,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T01:00:00Z",
+    "to": "2026-12-23T01:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4320582151412964,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T02:00:00Z",
+    "to": "2026-12-23T02:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4674240350723267,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T03:00:00Z",
+    "to": "2026-12-23T03:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4695191383361816,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T04:00:00Z",
+    "to": "2026-12-23T04:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4725793600082397,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T05:00:00Z",
+    "to": "2026-12-23T05:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4545018672943115,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T06:00:00Z",
+    "to": "2026-12-23T06:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4023280143737793,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T07:00:00Z",
+    "to": "2026-12-23T07:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3918424844741821,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T08:00:00Z",
+    "to": "2026-12-23T08:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4587583541870117,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T09:00:00Z",
+    "to": "2026-12-23T09:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4446829557418823,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T10:00:00Z",
+    "to": "2026-12-23T10:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4405947923660278,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T11:00:00Z",
+    "to": "2026-12-23T11:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4675641059875488,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T12:00:00Z",
+    "to": "2026-12-23T12:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4675161838531494,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T13:00:00Z",
+    "to": "2026-12-23T13:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4294822216033936,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T14:00:00Z",
+    "to": "2026-12-23T14:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4565199613571167,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T15:00:00Z",
+    "to": "2026-12-23T15:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4260863065719604,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T16:00:00Z",
+    "to": "2026-12-23T16:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.394903540611267,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T17:00:00Z",
+    "to": "2026-12-23T17:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3676241636276245,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T18:00:00Z",
+    "to": "2026-12-23T18:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3476868867874146,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T19:00:00Z",
+    "to": "2026-12-23T19:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3426700830459595,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T20:00:00Z",
+    "to": "2026-12-23T20:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3424575328826904,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T21:00:00Z",
+    "to": "2026-12-23T21:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3435468673706055,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T22:00:00Z",
+    "to": "2026-12-23T22:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3596185445785522,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-23T23:00:00Z",
+    "to": "2026-12-23T23:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.387818455696106,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T00:00:00Z",
+    "to": "2026-12-24T00:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3861339092254639,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T01:00:00Z",
+    "to": "2026-12-24T01:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3737661838531494,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T02:00:00Z",
+    "to": "2026-12-24T02:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.371860146522522,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T03:00:00Z",
+    "to": "2026-12-24T03:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3686871528625488,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T04:00:00Z",
+    "to": "2026-12-24T04:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3657749891281128,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T05:00:00Z",
+    "to": "2026-12-24T05:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.354972004890442,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T06:00:00Z",
+    "to": "2026-12-24T06:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2962135076522827,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T07:00:00Z",
+    "to": "2026-12-24T07:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2383865118026733,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T08:00:00Z",
+    "to": "2026-12-24T08:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2308562994003296,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T09:00:00Z",
+    "to": "2026-12-24T09:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.236570119857788,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T10:00:00Z",
+    "to": "2026-12-24T10:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2291080951690674,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T11:00:00Z",
+    "to": "2026-12-24T11:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.229496717453003,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T12:00:00Z",
+    "to": "2026-12-24T12:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2262916564941406,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T13:00:00Z",
+    "to": "2026-12-24T13:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2286152839660645,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T14:00:00Z",
+    "to": "2026-12-24T14:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.2824983596801758,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T15:00:00Z",
+    "to": "2026-12-24T15:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.3370364904403687,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T16:00:00Z",
+    "to": "2026-12-24T16:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4232630729675293,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T17:00:00Z",
+    "to": "2026-12-24T17:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.7975575923919678,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-24T18:00:00Z",
+    "to": "2026-12-24T18:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.9624719619750977,
+      "units": "1"
+     }
+    },
+    "reason": {
+     "variables": [],
+     "sources": []
+    }
+   },
+   {
+    "from": "2026-12-22T23:00:00Z",
+    "to": "2026-12-23T22:00:00Z",
+    "variables": {
+     "AQI": {
+      "value": 1.4725793600082397,
+      "units": "1"
+     }
+    }
+   }
+  ]
+ }
+}

@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { CloudRain, CloudSun, Droplets, Wind } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, Skeleton, Truncate } from '../../../shared/ui'
+import { Button, Skeleton, ToneDot, Truncate } from '../../../shared/ui'
 import { hoursFromNow, weatherIcon, weatherLabel, type WeatherData, type WeatherHour } from '../api/weatherApi'
+import type { AirQuality } from '../api/airQuality'
 import { feelsLike } from '../briefRules'
 import { useWeather } from '../hooks/useWeather'
+import { useWeatherExtras } from '../hooks/useWeatherExtras'
 import { useWidgetState } from '../hooks/useWidgetState'
 import { WidgetShell } from './WidgetShell'
 import { GlanceCarousel, type GlanceScreen } from './GlanceCarousel'
 import { WeatherGlanceArt } from './glanceMotifs'
-import { WeatherDetails } from './WeatherDetails'
+import { AirWords, WeatherDetails } from './WeatherDetails'
+import { WeatherAlerts } from './WeatherAlerts'
 
 function WeatherSkeleton() {
   return (
@@ -45,8 +48,17 @@ export function WeatherWidget() {
   )
 }
 
-/** The tile's screens: now · the next hours · the next days · wind and rain. */
-function weatherScreens(data: WeatherData): GlanceScreen[] {
+/** What the tiles add from MET's smaller products (useWeatherExtras), when there is something to say. */
+interface TileExtras {
+  /** "Rain from 14:20": stands where the tile names the sky ("Cloudy") while rain is near. */
+  rain: string | null
+  air: AirQuality | null
+  /** The air line has its place: it is here, or it showed the last time (useWeatherExtras). */
+  airPlace: boolean
+}
+
+/** The tile's screens: now · the next hours · the next days · wind and rain · air quality (in Norway). */
+function weatherScreens(data: WeatherData, extras: TileExtras): GlanceScreen[] {
   const ahead = hoursFromNow(data)
   const strip = [1, 3, 5, 7].map(i => ahead[i]).filter((h): h is WeatherHour => !!h)
   const rain12 = ahead.slice(0, 12).reduce((sum, h) => sum + h.precip, 0)
@@ -55,7 +67,7 @@ function weatherScreens(data: WeatherData): GlanceScreen[] {
     key: 'now',
     name: 'Now',
     value: <span className="flex items-center gap-1.5"><span aria-hidden>{weatherIcon(c.symbol)}</span>{c.temp}°</span>,
-    hint: `${weatherLabel(c.symbol)}${data.today ? ` · today ${data.today.min}–${data.today.max}°` : ''}`,
+    hint: extras.rain ?? `${weatherLabel(c.symbol)}${data.today ? ` · today ${data.today.min}–${data.today.max}°` : ''}`,
   }]
   if (strip.length >= 3) {
     screens.push({
@@ -97,6 +109,15 @@ function weatherScreens(data: WeatherData): GlanceScreen[] {
     value: <span className="flex items-baseline gap-1">{c.windSpeed}<span className="text-meta font-medium text-fg-muted">m/s {c.windDirection !== '—' ? c.windDirection : ''}</span></span>,
     hint: rain12 >= 0.1 ? `${rain12.toFixed(1)} mm rain in the next 12 h · humidity ${c.humidity}%` : `Dry for the next 12 h · humidity ${c.humidity}%`,
   })
+  if (extras.airPlace) {
+    const air = extras.air
+    screens.push({
+      key: 'air',
+      name: 'Air quality',
+      value: air ? <span className="flex items-center gap-1.5"><ToneDot tone={air.tone} />{air.text}</span> : <Skeleton className="h-5 w-14" />,
+      hint: air ? `${air.risk}${air.main ? ` · ${air.main}` : ''}` : <Skeleton className="h-3 w-24" />,
+    })
+  }
   return screens
 }
 
@@ -117,7 +138,7 @@ function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: s
  * day rows share whatever height the tile has to spare (up to a cap), so no
  * gaps open between the blocks.
  */
-function weatherOverview(data: WeatherData): GlanceScreen {
+function weatherOverview(data: WeatherData, extras: TileExtras): GlanceScreen {
   const c = data.current
   const ahead = hoursFromNow(data)
   const hours = ahead.slice(1, 9)
@@ -134,7 +155,7 @@ function weatherOverview(data: WeatherData): GlanceScreen {
           <span aria-hidden className="text-5xl leading-none">{weatherIcon(c.symbol)}</span>
           <div className="min-w-0 flex-1">
             <p className="text-kpi font-bold leading-none tabular-nums text-fg">{c.temp}°</p>
-            <Truncate className="mt-1 text-meta text-fg-muted">{weatherLabel(c.symbol)}{feels != null ? ` · feels like ${feels}°` : ''}</Truncate>
+            <Truncate className="mt-1 text-meta text-fg-muted">{extras.rain ?? weatherLabel(c.symbol)}{feels != null ? ` · feels like ${feels}°` : ''}</Truncate>
           </div>
           {data.today && (
             <div className="shrink-0 text-right">
@@ -148,6 +169,12 @@ function weatherOverview(data: WeatherData): GlanceScreen {
           <Fact icon={<CloudRain />} label="Next 12 h" value={rain12 >= 0.1 ? `${rain12.toFixed(1)} mm` : 'Dry'} />
           <Fact icon={<Droplets />} label="Humidity" value={`${c.humidity}%`} />
         </div>
+        {extras.airPlace && (
+          <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-muted">
+            <span className="shrink-0">Air quality</span>
+            <AirWords air={extras.air} />
+          </p>
+        )}
         {hours.length > 0 && (
           <div className="min-w-0">
             <p className="mb-1 text-micro font-medium text-fg-muted">Next hours</p>
@@ -191,16 +218,25 @@ function weatherOverview(data: WeatherData): GlanceScreen {
  */
 export function WeatherTile({ large = false }: { large?: boolean }) {
   const [open, setOpen] = useState(false)
-  const { data, isLoading, error, refetch, geo } = useWeather()
-  const screens = data ? (large ? [weatherOverview(data)] : weatherScreens(data)) : [{ key: 'none', name: 'Now', value: '—', hint: error ? 'Unavailable' : undefined }]
+  const { data, isLoading, error } = useWeather()
+  const extras: TileExtras = useWeatherExtras()
+  const screens = data ? (large ? [weatherOverview(data, extras)] : weatherScreens(data, extras)) : [{ key: 'none', name: 'Now', value: '—', hint: error ? 'Unavailable' : undefined }]
   return (
     <>
       <GlanceCarousel id="weather" label="Weather" icon={<CloudSun />} art={<WeatherGlanceArt />} loading={isLoading} screens={screens} onClick={() => setOpen(true)} />
-      <ModalShell open={open} onClose={() => setOpen(false)} title="Weather" size="sm">
-        {isLoading && <WeatherSkeleton />}
-        {error && !data && <WeatherError message={(error as Error).message} onRetry={() => refetch()} />}
-        {data && <WeatherDetails data={data} fallbackLocation={geo?.source === 'default'} />}
-      </ModalShell>
+      <WeatherPopup open={open} onClose={() => setOpen(false)} />
     </>
+  )
+}
+
+/** The weather popup: the tile opens it, and so does Home's warning banner — one popup, the same content. */
+export function WeatherPopup({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data, isLoading, error, refetch, geo } = useWeather()
+  return (
+    <ModalShell open={open} onClose={onClose} title="Weather" size="sm">
+      {isLoading && <WeatherSkeleton />}
+      {error && !data && <><WeatherAlerts list /><WeatherError message={(error as Error).message} onRetry={() => refetch()} /></>}
+      {data && <WeatherDetails data={data} fallbackLocation={geo?.source === 'default'} />}
+    </ModalShell>
   )
 }
