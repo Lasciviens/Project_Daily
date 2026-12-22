@@ -90,19 +90,20 @@ reach Trakt and come back here through the normal history sync.
   `scripts/db-tests/media-watches/`, API facts `docs/integrations/trakt.md`:
   - **App → Trakt, one play at a time, never a guessed one:** a new watch → `history_add` at its
     own date; a removed watch → `history_remove_play` (`POST /sync/history/remove {ids: [history
-    id]}`). Without a history id, only a play at that exact second when Trakt has more plays there
+    id]}`). Without a history id, only a play in that same minute (a watch's time is a whole minute,
+    as Trakt keeps a play — migration 241) when Trakt has more plays there
     than the watches left here account for; otherwise the remove waits ("waiting for Trakt's play
     ids") until a pull has linked the title, and is dropped after 7 days with a message. Nothing
     unlinked is sent before the first link (`history_synced_at`). A new date on one watch = remove
     that play + add the new one; removing an item's last watch is that one play too. The
     item-wide `history_remove` only for an explicit unmark ("Not watched", Wishlist, removed).
-    Waiting add/remove pairs of one watch cancel out (also a remove + add at the same second:
+    Waiting add/remove pairs of one watch cancel out (also a remove + add in the same minute:
     delete, then Undo).
   - **Trakt → app, play by play:** the titles whose plays differ from the watched summary are
     read one by one (`/sync/history/{shows|movies}/{trakt id}`); a whole-history read (first run
     after 149, a reconnect, Sync now, a reset, more than 25 differing titles) goes title by title
     and resumes through `trakt_sync_state.history_cursor`. Linked plays stay; the rest pair by
-    the same second, then in date order (Trakt's date wins); placeholders (`source =
+    the same minute, then in date order (Trakt's date wins); placeholders (`source =
     'backfill'`, the one date the app had) are replaced. Pending items and items the summary
     dropped are left alone; an empty history is left alone; more than max(10, 10 %) removals
     wait for a confirm. A sync write never removes or re-dates a watch through the cache columns.

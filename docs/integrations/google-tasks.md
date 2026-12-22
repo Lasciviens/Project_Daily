@@ -97,6 +97,7 @@ The outbox is drained by the browser right after a save (`googleTasksOutbox.ts`)
 ## Log
 
 ### 22.12.2026 — re-checked against the provider
+- **Owner's decision on the Workspace AI Tools Addendum (22.12.2026): "Leave Google as is. Nothing for us to do."** Nothing changes: Ask AI keeps reading the tasks table, and tasks that came from Google stay after Disconnect.
 
 - **Confirmed, no change:** the endpoints and limits in the table above — `tasks.list` "The default is 20 (max allowed: 100)", `tasklists.list` "The default is 1000 (max allowed: 1000)", "up to 2000 lists", "up to 20,000 non-hidden tasks per list and up to 100,000 tasks in total", "up to 2,000 subtasks per task"; `parent` / `position` output only; `showAssigned` default False; the two scopes (`tasks`, `tasks.readonly`); "a courtesy limit of 50,000 queries per day"; revoke answers 200, or 400 on an error. Sources: developers.google.com/workspace/tasks/reference/rest/v1/tasks, …/tasks/list, …/tasks/insert, …/tasks/move, …/tasklists, developers.google.com/workspace/tasks/limits, developers.google.com/workspace/tasks/auth, developers.google.com/identity/protocols/oauth2/web-server.
 - **Still no push from Google Tasks:** the Workspace Events API covers Chat, Drive and Meet, not Tasks, so polling (cron + app open) stays the only way. Source: developers.google.com/workspace/events.
