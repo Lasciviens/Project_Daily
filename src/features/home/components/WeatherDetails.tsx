@@ -104,14 +104,17 @@ export function FallbackLocationNote() {
 /**
  * Everything the forecast has: used by the widget body and the phone popup. MET's smaller products join it where they
  * have something to say (useWeatherExtras): a weather warning first, the radar's rain line under the temperature, the
- * air quality line under pressure and cloud cover.
+ * air quality line under pressure and cloud cover. One component, two modes: `widget` hides the warnings' list — on a
+ * monitor it stood a second time under Home's banner and pushed the forecast far down; the banner opens the popup,
+ * which lists every warning in full.
  */
-export function WeatherDetails({ data, fallbackLocation }: { data: WeatherData; fallbackLocation?: boolean }) {
+export function WeatherDetails({ data, fallbackLocation, mode = 'popup' }: { data: WeatherData; fallbackLocation?: boolean; mode?: 'popup' | 'widget' }) {
   const { rain, air, airPlace } = useWeatherExtras()
   return (
     <div className="space-y-4">
       {fallbackLocation && <FallbackLocationNote />}
-      <WeatherAlerts list />
+      {/* The widget (always on screen, on a monitor) leaves the warnings to Home's banner, which opens the popup. */}
+      {mode === 'popup' && <WeatherAlerts list />}
       <WeatherNow data={data} rain={rain} />
       <WeatherExtras data={data} air={air} airPlace={airPlace} />
       <WeatherHours data={data} />

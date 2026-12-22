@@ -10,6 +10,14 @@ No key, no account. MET asks every client to identify itself (Terms of Service �
 
 It also must not add one. Terms of Service → Direct client-to-API connections: "Non-simple javascript requests (i.e. using authentication or other custom headers) and CORS preflights (whitelisting of your domain in the `Access-Control-Allow-Origin` header) is explicitly not supported." A custom header would turn the request into one with a preflight, which MET does not answer. The same section allows the direct calls: "Low-volume websites and mobile apps may use simple cross-origin Javascript requests and direct image links, provided the sites identifies itself as described above." This app has one user. (If it ever had many, MET wants a caching proxy in between — and recommends one for privacy: see Traps → Position.)
 
+### The terms are an agreement a person accepts — the owner's step
+
+Terms of Service → "Use of AI agents" (marked "New" on the page; read 22.12.2026, the page says "The last revision was on 2026-11-05."):
+
+> "The Terms of Service constitute a legally binding agreement which must be read, understood and accepted by a human in authority before using our service. When using AI tools for code generation it is your responsibility to ensure that the code follows the TOS."
+
+This app's MET code was written by AI tools, and since 22.12.2026 it calls three more products. An AI cannot accept an agreement for the owner: reading https://api.met.no/doc/TermsOfService and accepting it is a row in `docs/deploy-checklist.md`. The same section asks not to send MET AI-written mail about the terms, and says MET does not "confirm" a design — so nothing was asked of MET; this page's reading of the terms is the builder's.
+
 ## Endpoints we call
 
 All `GET`, all from the browser, all with `lat` and `lon` rounded to 3 decimals (`weatherCoord`; MET allows at most 4, and "For new products, requests with 5+ decimals will return a 403 Forbidden").
@@ -45,7 +53,9 @@ The app waits longer than that on purpose (`MET_WAIT_MS` in `metExtras.ts`; the 
 
 A product that answers nothing usable (a failure, another shape) waits the same time before it is asked again, so a broken endpoint is not asked on every tick. MET's refusals wait longer: "not covered" (400, 404, 422) a day, "refused or throttled" (403, 429) an hour — "Always check response Status headers and limit traffic immediately if this should happen."
 
-The answers live in the tab's memory only, by position (at most 20 positions a product), and sign-out empties them with the forecast's (`onForgetWeather`). The service worker never keeps the three (`vite.config.ts`: a `NetworkOnly` rule before the forecast's `NetworkFirst` one); a reload inside an answer's `Expires` is answered by the browser's own cache.
+What the app itself keeps: the answers live in the tab's memory only, by position (at most 20 positions a product), and sign-out empties them with the forecast's (`onForgetWeather`); nothing goes to the device copy of the app's answers, and the service worker never keeps the three (`vite.config.ts`: a `NetworkOnly` rule before the forecast's `NetworkFirst` one).
+
+What the browser keeps, outside the app's reach: its own HTTP cache holds each MET answer under its address — which carries the position, to 3 decimals — until the answer's `Expires` (minutes for the three new products, half an hour for the forecast), and a reload inside that time is answered from it. Sign-out cannot clear that cache (a page has no way to), so for those minutes the last position asked for stays on the device. The forecast's call has had the same exposure since it was built. The lead's decision (22.12.2026): say so, and do not send `cache: 'no-store'` — a reload inside `Expires` would then ask MET again, against "Never repeat requests until the time indicated in the Expires response header".
 
 ## Fields we read and write
 
@@ -125,7 +135,7 @@ The pollutants an answer may name are MET's `filter_vars` list: `pm10_concentrat
 
 ## Traps
 
-- **Position.** MET keeps what it is sent (Terms of Service → Personal data: "the user's IP address will be stored in our logs, along with any possible geocoordinates used in requests"). So the position is rounded to 3 decimals (about 100 m), goes only to MET in the query MET requires, is never logged by the app, never goes to the device, and the three new products are not asked at all outside the Nordic box.
+- **Position.** MET keeps what it is sent (Terms of Service → Personal data: "the user's IP address will be stored in our logs, along with any possible geocoordinates used in requests"). So the position is rounded to 3 decimals (about 100 m), goes only to MET in the query MET requires, is never logged by the app, is never stored by the app on the device (the browser's own HTTP cache keeps each answer's address until its `Expires`: "How often MET may be asked", above), and the three new products are not asked at all outside the Nordic box.
 - **Nowcast outside the Nordic area cannot be read from a browser.** It answers `422 Unprocessable Entity` as `text/plain` ("Nowcast is only available for the Nordic area", header `X-ErrorClass: Outsidegeographicarea`) **without** `Access-Control-Allow-Origin`, so a page sees a network error, not a status. That is why the app decides by its own box before asking. The air forecast's refusal does carry the CORS headers.
 - **The documentation calls the field `RadarCoverage`;** the answer's field is `properties.meta.radar_coverage`. Version 0.9 answered 422 outside radar range; 2.0 answers 200 with temperatures and the flag.
 - **Only the first Nowcast point has the weather;** the other 22 have `precipitation_rate` alone.
@@ -144,4 +154,4 @@ The pollutants an answer may name are MET's `filter_vars` list: `pm10_concentrat
 ## Log
 
 ### 22.12.2026 — Nowcast, MetAlerts and Airqualityforecast added; this page written
-The owner's integrations check ("Also do a check for api and integrations if there some sort of updates or New features we can use add them and update the files") and the three additions the owner picked for Home: the rain line, the weather warning banner and the air quality line (`docs/features/home.md` → Weather). Each field above was confirmed on a live answer or MET's own example before code read it; the fixtures are in `scripts/fixtures/met/`. New since the forecast was first built, and noted here: the Terms of Service revision of 05.11.2026 (waiting times, `Expires`, mobile apps, AI-written code: "it is your responsibility to ensure that the code follows the TOS"), Nowcast's `apparent_air_temperature` (07.09.2026, not used). Not seen live: a real warning (`status: "Actual"`), a named pollutant, rain on the radar, a 203.
+The owner's integrations check ("Also do a check for api and integrations if there some sort of updates or New features we can use add them and update the files") and the three additions the owner picked for Home: the rain line, the weather warning banner and the air quality line (`docs/features/home.md` → Weather). Each field above was confirmed on a live answer or MET's own example before code read it; the fixtures are in `scripts/fixtures/met/`. New since the forecast was first built, and noted here: the Terms of Service revision of 05.11.2026 (waiting times, `Expires`, mobile apps, and "Use of AI agents": the terms are an agreement "which must be read, understood and accepted by a human in authority" — a deploy-checklist row for the owner), Nowcast's `apparent_air_temperature` (07.09.2026, not used). Not seen live: a real warning (`status: "Actual"`), a named pollutant, rain on the radar, a 203.

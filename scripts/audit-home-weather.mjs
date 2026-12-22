@@ -4,7 +4,8 @@
 // The four MET addresses are answered here, in MET's own shapes (scripts/fixtures/met/), around the browser's clock.
 //
 // It plays Home at a phone (402×874), the phone sideways (874×402), a laptop (1469×680) and a monitor (2450×1130)
-// and checks, for each: the banner is one line and opens the weather popup with the warning in full; the rain line
+// and checks, for each: the banner names the warning whole (one line; on a phone the time under the name) and opens
+// the weather popup with the warning in full; the rain line
 // stands on the weather tile (or widget) and in the brief's weather line; the air quality line has its place; nothing
 // is cut by the page or overlaps. Then the cases without a screen of their own: a dry day with no warning, a
 // position outside MET's area (nothing is asked), Stockholm (no air forecast), a broken answer, and the order of
@@ -161,6 +162,20 @@ async function settle(page, asked, want = 3) {
   await page.waitForTimeout(900)
 }
 const banner = page => page.getByRole('button', { name: /weather warning:/ })
+/** The banner's name is drawn whole (never cut), its time under it (`stacked`) or beside it, and no part overlaps another. */
+const whole = (b, stacked) => b.evaluate((el, stacked) => {
+  const name = el.querySelector('[data-alert-name]')
+  if (!name) return false
+  const cs = getComputedStyle(name)
+  const cut = name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1 || cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none'
+  const time = [...name.parentElement.children].find(c => c !== name && c.getBoundingClientRect().width > 0)
+  const n = name.getBoundingClientRect(), t = time?.getBoundingClientRect()
+  const placed = !!t && (stacked ? t.top >= n.bottom - 1 && Math.abs(t.left - n.left) < 1 : t.left >= n.right - 1 && Math.abs((t.top + t.bottom) / 2 - (n.top + n.bottom) / 2) <= 3)
+  const boxes = [...el.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 0)
+  const apart = boxes.every((r, i) => i === 0 || r.left >= boxes[i - 1].right - 0.5)
+  const inside = boxes.every(r => r.left >= el.getBoundingClientRect().left - 0.5 && r.right <= el.getBoundingClientRect().right + 0.5)
+  return !cut && placed && apart && inside
+}, stacked)
 /** Brings a card's top just under the shell's header (the page scrolls inside <main>). */
 const toTop = async (page, locator) => {
   await locator.evaluate(el => {
@@ -187,12 +202,13 @@ async function sizeRun(browser, size) {
   const b = banner(page)
   note(await b.count() === 1, 'the banner shows on a day with a warning')
   const box = await b.boundingBox()
-  note(!!box && box.height <= 48 && box.height >= 44, `the banner is one line (${box ? Math.round(box.height) : '?'}px tall)`)
+  // Under 36rem of its own width (the phone upright) the time sits under the name; wider, everything is one line.
+  const stacked = !!box && box.width < 576
+  note(!!box && box.height >= 44 && box.height <= (stacked ? 60 : 48), `the banner is ${stacked ? 'two lines' : 'one line'} (${box ? Math.round(box.height) : '?'}px tall)`)
   const text = (await b.innerText()).replace(/\s+/g, ' ')
   note(/Yellow/.test(text) && /Blowing snow/.test(text) && /until \d{2}\.\d{2}\.\d{4} 06:00|\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} – \d{2}\.\d{2}\.\d{4} 06:00/.test(text), `it names the level, the warning and when: "${text}"`)
   note(await b.getAttribute('data-tone') === 'star', 'a yellow warning wears the gold tone')
-  const lines = await b.evaluate(el => [...el.children].map(c => { const r = c.getBoundingClientRect(); return { top: Math.round(r.top + r.height / 2), right: r.right, shown: r.width > 0 } }).filter(c => c.shown))
-  note(lines.every(c => Math.abs(c.top - lines[0].top) <= 2) && lines.every((c, i) => i === 0 || c.right >= lines[i - 1].right - 0.5), 'its parts sit on one line, in order, none over another')
+  note(await whole(b, stacked), `the warning's name is whole, ${stacked ? 'the time under it' : 'the time beside it'}, nothing over anything else`)
   note(!(await overflow(page)), 'the page does not scroll sideways')
   const briefLine = await page.locator('dl').first().innerText()
   note(/now, rain from \d{2}:\d{2}/.test(briefLine), 'the brief\'s weather line says "… now, rain from HH:MM"')
@@ -206,6 +222,20 @@ async function sizeRun(browser, size) {
   await toTop(page, weather)
   const weatherText = (await weather.innerText()).replace(/\s+/g, ' ')
   note(/Rain from \d{2}:\d{2}/.test(weatherText), `the weather ${hasTile ? 'tile' : 'widget'} says "Rain from HH:MM" where it names the sky`)
+  if (hasTile && phone) {
+    // The phone tile's first screen keeps today's range while the rain line has its one line of words: beside the
+    // temperature, on that line, and neither is cut.
+    const fits = await tile.evaluate(el => {
+      const range = el.querySelector('[data-today-range]')
+      const line = range?.closest('.truncate, [class*="truncate"]') ?? range?.parentElement?.parentElement
+      const hint = [...el.querySelectorAll('span, p, div')].find(n => /^Rain from \d{2}:\d{2}$/.test(n.textContent.trim()) && n.children.length === 0)
+      if (!range || !line || !hint) return null
+      const r = range.getBoundingClientRect(), l = line.getBoundingClientRect(), h = hint.getBoundingClientRect()
+      return { text: range.textContent, ok: /^today -?\d+–-?\d+°$/.test(range.textContent) && r.right <= l.right + 0.5 && line.scrollWidth <= line.clientWidth + 1 && hint.scrollWidth <= hint.clientWidth + 1 && h.top >= r.bottom - 2 }
+    })
+    note(!!fits && fits.ok, `…and today's range stays, beside the temperature, nothing cut ("${fits ? fits.text : 'not found'}")`)
+  }
+  if (!hasTile) note(!/Yellow warning/.test(weatherText), '…and the widget does not list the warnings a second time (the banner above the board opens them)')
   // A phone's tile names a screen only while it shows; the air screen's own words are always there.
   note(/Low/.test(weatherText) && /Little health risk/.test(weatherText), '…and has the air quality line ("Low", "Little health risk")')
   await shot(page, `${name}-2-weather-${hasTile ? 'tile' : 'widget'}`)
@@ -239,9 +269,10 @@ async function sizeRun(browser, size) {
   await settle(page, asked)
   const b2 = banner(page)
   const text2 = (await b2.innerText()).replace(/\s+/g, ' ')
-  note(/^Orange Very heavy/.test(text2) && /\+1/.test(text2) && await b2.getAttribute('data-tone') === 'warn', `the most severe warning leads, in its tone, and the other is counted: "${text2}"`)
+  note(/^Orange Very heavy rainshowers ongoing/.test(text2) && /\+1/.test(text2) && await b2.getAttribute('data-tone') === 'warn', `the most severe warning leads, in its tone, and the other is counted: "${text2}"`)
   const box2 = await b2.boundingBox()
-  note(!!box2 && box2.height <= 48, 'a long name is cut, the banner stays one line')
+  const stacked2 = !!box2 && box2.width < 576
+  note(await whole(b2, stacked2) && !!box2 && box2.height <= (stacked2 ? 78 : 48), `a long name beside a count is whole too (${box2 ? Math.round(box2.height) : '?'}px tall)`)
   await shot(page, `${name}-4-two-warnings`)
   // The next visit: the tile opens on the screen it was left on — the air screen, which now has its place from the start.
   await page.reload()
