@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -11,12 +11,14 @@ import {
 } from '../api/tvApi'
 import type { UserTVEntry, TMDBTVSeries } from '../types'
 
+export const userTvQuery = () => queryOptions({
+  queryKey: qk.media.userTv(),
+  queryFn:  fetchUserTVEntries,
+  staleTime: STALE.default,
+})
+
 export function useTVSeries() {
-  return useQuery({
-    queryKey: qk.media.userTv(),
-    queryFn:  fetchUserTVEntries,
-    staleTime: STALE.default,
-  })
+  return useQuery(userTvQuery())
 }
 
 /** The user's library entry for one TMDB series (a projection of the list). */

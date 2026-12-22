@@ -1,15 +1,16 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { fetchHevyRoutines, fetchHevyRoutineFolders, callHevyApi, createHevyRoutineFolder } from '../api/hevyApi'
 
+export const hevyRoutinesQuery = () => queryOptions({
+  queryKey: qk.hevy.routines(),
+  queryFn:  fetchHevyRoutines,
+  staleTime: STALE.default,
+})
+
 export function useHevyRoutines({ enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: qk.hevy.routines(),
-    queryFn:  fetchHevyRoutines,
-    staleTime: STALE.default,
-    enabled,
-  })
+  return useQuery({ ...hevyRoutinesQuery(), enabled })
 }
 
 export function useHevyRoutineFolders() {

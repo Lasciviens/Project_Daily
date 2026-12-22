@@ -1,10 +1,9 @@
 import { useMemo } from 'react'
-import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { useTrainingBlocks, useScheduleBlocks, useTrainingDayTasks } from '../../daily/hooks/useSchedule'
 import { pickNextTrainingSession, type NextTrainingSession } from '../trainingPlanModel'
 import { planStartHHMM } from '../components/calendar/calendarSessions'
-import { NEXT_SESSION_LOOKAHEAD_DAYS } from './useTrainingSessions'
+import { NEXT_SESSION_LOOKAHEAD_DAYS, nextSessionRange } from './useTrainingSessions'
 import { useTrainingWeek } from './useTrainingWeek'
 import type { TrainingWeek } from '../plan/sessionState'
 import type { CalendarPlanItem } from '../components/calendar/calendarModel'
@@ -23,10 +22,10 @@ import type { CalendarPlanItem } from '../components/calendar/calendarModel'
  */
 export function useNextTrainingSession(): { data: NextTrainingSession | null; isLoading: boolean } {
   const today = useTodayStr()
-  const to = shiftDateStr(today, NEXT_SESSION_LOOKAHEAD_DAYS)
-  const blocksQ = useTrainingBlocks(today, to)
+  const { from, to } = nextSessionRange(today)
+  const blocksQ = useTrainingBlocks(from, to)
   const templatesQ = useScheduleBlocks()
-  const dayTasksQ = useTrainingDayTasks(today, to)
+  const dayTasksQ = useTrainingDayTasks(from, to)
   const { week, planOf, isLoading: weekLoading } = useTrainingWeek()
   const soonest = useMemo(() => pickNextTrainingSession({
     blocks:        blocksQ.data ?? [],

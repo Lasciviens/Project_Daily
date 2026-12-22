@@ -1,4 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { lazyPage } from '../shared/utils/lazyPage'
+import { readsPageOf, type ReadsPage } from './startReadsRules'
 
 // Every signed-in page loads on demand, so the first download holds only the
 // shell and the page you opened (it was one 2.7 MB file with every page in
@@ -43,6 +45,29 @@ const BY_PATH: Record<string, { preload: () => Promise<void> }> = {
 export function preloadOpenedPage(hash: string): void {
   const first = hash.replace(/^#\/?/, '').split(/[/?]/)[0] ?? ''
   void BY_PATH[first]?.preload()
+}
+
+/** A page's first reads: `startReads` asks for them with the page's own query options (features/<page>/startReads.ts). */
+export type StartReads = (qc: QueryClient) => void
+
+// Each tab page's first reads are a small module of their own, loaded on demand like the page: the shell holds
+// none of them. A page without an entry reads when it mounts, as every page did. (The list stays in the shell: loaded
+// on demand itself, the reads' code was asked for after the page's and arrived after it — measured, 22.12.2026.)
+const READS: Record<ReadsPage, () => Promise<{ startReads: StartReads }>> = {
+  home:     () => import('../features/home/startReads'),
+  daily:    () => import('../features/daily/startReads'),
+  recipes:  () => import('../features/recipes/startReads'),
+  media:    () => import('../features/media/startReads'),
+  training: () => import('../features/training/startReads'),
+}
+
+/**
+ * Starts loading the first reads of the page in the address, beside its code (preloadOpenedPage). null when the
+ * address has none (startReadsRules.readsPageOf). Loading reads nothing: openedPageReads.ts runs them at the gate.
+ */
+export function loadOpenedPageReads(hash: string): Promise<StartReads> | null {
+  const page = readsPageOf(hash)
+  return page ? READS[page]().then(m => m.startReads) : null
 }
 
 /** Loads every page's code, one after another, without competing with what is on screen. */

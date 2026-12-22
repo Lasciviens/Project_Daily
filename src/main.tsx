@@ -7,6 +7,7 @@ import { installIosViewportFix } from './app/iosViewportFix'
 import { installServiceWorker } from './app/serviceWorkerUpdate'
 import { captureTraktCallback } from './features/media/trakt/traktCallback'
 import { preloadOpenedPage } from './app/pages'
+import { startOpenedPageReads } from './app/openedPageReads'
 import { storedSessionUserId } from './security/storedSession'
 import { keptAnswersRenderError } from './shared/query/persist'
 
@@ -16,8 +17,13 @@ installServiceWorker()
 installIosViewportFix()
 // Before the router reads the address: Trakt returns to the root with ?code=.
 captureTraktCallback()
-// The opened page's code loads beside the shell's, not after the shell has drawn (signed in only).
-if (storedSessionUserId()) preloadOpenedPage(window.location.hash)
+// The opened page's code loads beside the shell's, not after the shell has drawn, and its first reads start
+// when the app may read, not when the page has mounted (openedPageReads.ts). The reads' code is asked for first:
+// it is a small part of what the page loads anyway, and what is asked for first arrives first. Signed in only.
+if (storedSessionUserId()) {
+  startOpenedPageReads(window.location.hash)
+  preloadOpenedPage(window.location.hash)
+}
 
 // A short button's description on a long press (touch has no hover): one listener, loaded in idle time — the first
 // download carries none of it.

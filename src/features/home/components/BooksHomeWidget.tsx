@@ -3,7 +3,7 @@ import { BookOpen, Flame } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { EmptyState, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { useKoboFeedState } from '../../books/hooks/useBooks'
-import { useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../books/hooks/useLibrary'
+import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../books/hooks/useLibrary'
 import { currentlyReading, localDay, secondsByDay, sortForLibrary, upNext } from '../../books/readingAggregate'
 import { BookCover } from '../../books/components/BookCover'
 import type { Book } from '../../books/types'
@@ -23,7 +23,7 @@ import { formatDateTime } from '../../../shared/utils/dateFormat'
  * is later) and what is up next.
  */
 function useReadingGlance(enabled: boolean) {
-  const events = useReadingEvents(120, enabled)
+  const events = useReadingEvents(RECENT_READING_DAYS, enabled)
   const { data: settings } = useReadingSettings()
   const { data: sync } = useKoboFeedState(enabled)
   const library = useLibrary(enabled)

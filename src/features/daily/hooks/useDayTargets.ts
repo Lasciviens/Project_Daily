@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { fetchDayTargets, upsertDayTargets, fetchDayTargetProfiles, DAY_TARGETS_PLACEHOLDER } from '../api/dayTargetsApi'
@@ -21,14 +21,11 @@ export type { DayTargets, NutritionGoal, DayTargetProfiles }
 const QK = qk.dayTargets.all
 const PROFILES_QK = qk.dayTargets.profiles
 
+export const dayTargetsQuery = () => queryOptions({ queryKey: QK, queryFn: fetchDayTargets, staleTime: STALE.default })
+
 export function useDayTargets() {
   const qc = useQueryClient()
-  const { data, isPlaceholderData } = useQuery({
-    queryKey: QK,
-    queryFn:  fetchDayTargets,
-    staleTime: STALE.default,
-    placeholderData: DAY_TARGETS_PLACEHOLDER,
-  })
+  const { data, isPlaceholderData } = useQuery({ ...dayTargetsQuery(), placeholderData: DAY_TARGETS_PLACEHOLDER })
   const state = data ?? DAY_TARGETS_PLACEHOLDER
   const targets = state.targets
 

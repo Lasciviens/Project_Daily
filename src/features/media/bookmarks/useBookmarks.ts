@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -12,8 +12,10 @@ import { useTitleStates } from '../hooks/useTitleStates'
 import { addBookmark, fetchBookmarks, type MediaBookmark } from './bookmarksApi'
 
 /** Every bookmarked film, newest first — one read shared by every toggle and the Bookmarked list. */
+export const bookmarksQuery = () => queryOptions({ queryKey: qk.mediaBookmarks.list(), queryFn: fetchBookmarks, staleTime: STALE.default })
+
 export function useBookmarks() {
-  return useQuery({ queryKey: qk.mediaBookmarks.list(), queryFn: fetchBookmarks, staleTime: STALE.default })
+  return useQuery(bookmarksQuery())
 }
 
 /** Whether the Media page shows the Bookmarked card: while something is bookmarked or the read failed; while it loads, as last time. */

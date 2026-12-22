@@ -1,16 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { fetchWaterMl, addWaterMl, undoLastWaterMl } from '../api/waterApi'
 
 // Water intake for a day (ml). Every mutation refreshes the whole water root,
 // so the Daily card, Food · Today and any future range view stay in sync.
+export const waterDayQuery = (date: string) => queryOptions({
+  queryKey:  qk.water.day(date),
+  queryFn:   () => fetchWaterMl(date),
+  staleTime: STALE.live,
+})
+
 export function useWaterDay(date: string) {
-  return useQuery({
-    queryKey:  qk.water.day(date),
-    queryFn:   () => fetchWaterMl(date),
-    staleTime: STALE.live,
-  })
+  return useQuery(waterDayQuery(date))
 }
 
 export function useAddWater(date: string) {

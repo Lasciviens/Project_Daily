@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../../shared/query'
 import { fetchLatestReadyReport, fetchReport, fetchReportCosts, fetchReports } from '../reportApi'
 
@@ -9,8 +9,10 @@ export function useReports() {
 }
 
 /** The newest finished report: Home's card. A failed read leaves no card (the card is only ever an addition). */
+export const latestReportQuery = () => queryOptions({ queryKey: qk.aiReports.latest(), queryFn: fetchLatestReadyReport, staleTime: STALE.default })
+
 export function useLatestReport() {
-  return useQuery({ queryKey: qk.aiReports.latest(), queryFn: fetchLatestReadyReport, staleTime: STALE.default })
+  return useQuery(latestReportQuery())
 }
 
 export function useReport(id: string | null) {

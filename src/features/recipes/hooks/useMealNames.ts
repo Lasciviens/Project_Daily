@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { toast } from '../../../app/store'
@@ -11,13 +11,19 @@ import { undoNameOf, type MealNameIndex } from '../mealNames'
 
 const EMPTY: MealNameIndex = new Map()
 
+export const mealNamesQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.mealNames.range(from, to),
+  queryFn: () => fetchMealNames(from, to),
+  staleTime: STALE.short,
+})
+
 /**
  * The names of the days `from`…`to` (yyyy-MM-dd, both included), by `mealNameKey(day, sitting)` (mealNames.ts). The
  * sitting is the Diary's row key (`food:<slot>:<HH:MM>`, daily/mealSittings.ts). Empty while loading, on a failed read
  * and before migration 229: the screens then show the foods as before.
  */
 export function useMealNames(from: string, to: string, enabled = true): MealNameIndex {
-  const q = useQuery({ queryKey: qk.mealNames.range(from, to), queryFn: () => fetchMealNames(from, to), staleTime: STALE.short, enabled: enabled && !!from && !!to })
+  const q = useQuery({ ...mealNamesQuery(from, to), enabled: enabled && !!from && !!to })
   return q.data ?? EMPTY
 }
 
