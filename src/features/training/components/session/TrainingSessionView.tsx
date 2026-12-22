@@ -227,7 +227,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
             {note && <span className="min-w-0">{note}</span>}
           </StatusLine>
           {workout.description && <Truncate as="p" lines={2} className="whitespace-pre-line text-meta text-fg-muted">{workout.description}</Truncate>}
-          <WorkoutPictures media={workout.media} workoutTitle={workout.title} />
+          <WorkoutPictures workoutId={workout.id} kinds={workout.media_kinds} workoutTitle={workout.title} />
           <WorkoutSessionBody workout={workout} />
         </div>
       )

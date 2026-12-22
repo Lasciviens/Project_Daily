@@ -12,23 +12,33 @@
 --    words are the owner's own, saved as typed (at most Hevy's own 10,000 characters). No foreign key to
 --    hevy_exercise_templates: a note can name an exercise the library here doesn't have yet.
 --
--- 2. hevy_workouts.media — the pictures of a workout (Workout.media): a JSON list of at most 10
---    { "type": "image" | "video", "picture_url": "https://…" }. An image's own address; for a video only its still
---    (WorkoutMedia.thumbnail_url) — the video itself is not stored. NULL = never read (a workout synced before 243).
+-- 2. hevy_workout_pictures — the pictures of a workout (Workout.media), one row per picture in Hevy's order: an
+--    image's own address; for a video only its still (WorkoutMedia.thumbnail_url) — the video itself is not stored.
+--    hevy_workouts.media_kinds says how many there are and which are video stills ({image,video}; NULL = never
+--    read, a workout synced before 243) — enough for the app to draw the frames, and no address.
 --
 -- 3. hevy_progress_pictures — the progress picture of a body measurement (BodyMeasurement.picture_url), one row per
---    day. A picture of the owner's body: its address sits in a table ONLY the service role can read. The browser's own
---    database rights are also the assistant's (its read query, ai_run_read_query, runs with the caller's rights), so
---    a column the browser could select is one the assistant could read and the AI call log would keep. The app gets
---    one day's address from the hevy-api function (its `progress_picture` action, the owner's token), never from the
---    database. hevy_body_measurements.has_picture only says that a day has one.
+--    day. hevy_body_measurements.has_picture only says that a day has one.
+--
+-- Both picture tables are readable by the service role ONLY (the lead's decision for workout pictures, 22.12.2026,
+-- by the owner's rule "Security > Feature": a workout photo can show the owner's body, and its address opens the
+-- picture for anyone who holds it). The browser's own database rights are also the assistant's (its read query,
+-- ai_run_read_query, runs with the caller's rights), so a column the browser could select is one the assistant
+-- could read, the AI call log would keep and the device copy of answers would hold. The app gets a workout's or one
+-- day's addresses from the hevy-api function (`workout_pictures`, `progress_picture`; the owner's token), never
+-- from the database. No address sits in a column the browser can write either: the workout row it may insert
+-- (182, "Check workouts with Hevy" and its Undo) carries only the kinds.
 --
 -- A picture address is input from an outside service and ends up in an <img src>: hevy_picture_url_ok() accepts only
--- https on the one host Hevy's spec shows its pictures on, plain URL characters, at most 2,048 — for every writer (the
--- browser may insert a workout: 182 kept that for "Check workouts with Hevy" and its Undo).
+-- https on the one host Hevy's spec shows its pictures on, plain URL characters, at most 2,048 — for every writer.
 --
--- No trg_audit on either new table: bulk-synced Hevy data (like every hevy_* table), neither user-authored nor
--- undoable from Developer → Activity — and a progress picture's address must not enter the activity log.
+-- A workout's pictures go with their workout (ON DELETE CASCADE). "Check workouts with Hevy" deletes as the caller,
+-- who has no right on the pictures: they are deleted with the workout and its Undo says they are not brought back
+-- (app_delete_rows names the table in `hidden`). Such a workout is one Hevy no longer has, so no sync brings them
+-- back either.
+--
+-- No trg_audit on the new tables: bulk-synced Hevy data (like every hevy_* table), neither user-authored nor
+-- undoable from Developer → Activity — and a picture's address must not enter the activity log.
 -- Re-runnable: IF NOT EXISTS, CREATE OR REPLACE, the pg_constraint / pg_policies guards. No BEGIN/COMMIT: the deploy
 -- runs it as one transaction.
 
@@ -47,44 +57,12 @@ $$;
 
 comment on function public.hevy_picture_url_ok(text) is
   'Whether a text is a picture address the app may store and show: https on Hevy''s own picture host (the one its '
-  'OpenAPI shows), plain URL characters, at most 2,048. Used by the checks of hevy_workouts.media and '
+  'OpenAPI shows), plain URL characters, at most 2,048. Used by the checks of hevy_workout_pictures and '
   'hevy_progress_pictures (243).';
 
-revoke all on function public.hevy_picture_url_ok(text) from public, anon;
-grant execute on function public.hevy_picture_url_ok(text) to authenticated, service_role;
-
--- A workout's stored pictures: a list of at most 10 objects with exactly `type` and `picture_url`. CASE keeps the
--- order of the tests (a list is only unpacked once it is known to be one).
-create or replace function public.hevy_workout_media_ok(p_media jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
-  select case
-    when p_media is null then true
-    when jsonb_typeof(p_media) <> 'array' then false
-    when jsonb_array_length(p_media) > 10 then false
-    else not exists (
-      select 1
-        from jsonb_array_elements(p_media) as e(v)
-       where case
-               when jsonb_typeof(e.v) <> 'object' then true
-               when (e.v - 'type' - 'picture_url') <> '{}'::jsonb then true
-               when jsonb_typeof(e.v -> 'type') is distinct from 'string' then true
-               when (e.v ->> 'type') not in ('image', 'video') then true
-               when jsonb_typeof(e.v -> 'picture_url') is distinct from 'string' then true
-               else not public.hevy_picture_url_ok(e.v ->> 'picture_url')
-             end)
-  end
-$$;
-
-comment on function public.hevy_workout_media_ok(jsonb) is
-  'Whether a value may be stored in hevy_workouts.media: NULL, or a list of at most 10 '
-  '{ type: image | video, picture_url } whose addresses pass hevy_picture_url_ok (243).';
-
-revoke all on function public.hevy_workout_media_ok(jsonb) from public, anon;
-grant execute on function public.hevy_workout_media_ok(jsonb) to authenticated, service_role;
+-- Only the service role writes a row that this checks; nobody else needs to call it.
+revoke all on function public.hevy_picture_url_ok(text) from public, anon, authenticated;
+grant execute on function public.hevy_picture_url_ok(text) to service_role;
 
 -- ── 1. Pinned notes ─────────────────────────────────────────────────────────
 create table if not exists public.hevy_pinned_notes (
@@ -127,22 +105,56 @@ comment on table public.hevy_pinned_notes is
 select public.owner_lock_apply('public.hevy_pinned_notes');
 
 -- ── 2. A workout's pictures ─────────────────────────────────────────────────
+-- What the browser may know: how many pictures, and which are video stills. Never an address.
 alter table public.hevy_workouts
-  add column if not exists media jsonb null;
+  add column if not exists media_kinds text[] null;
 
 do $$ begin
   if not exists (
     select 1 from pg_constraint
-     where conrelid = 'public.hevy_workouts'::regclass and conname = 'hevy_workouts_media_check'
+     where conrelid = 'public.hevy_workouts'::regclass and conname = 'hevy_workouts_media_kinds_check'
   ) then
     alter table public.hevy_workouts
-      add constraint hevy_workouts_media_check check (public.hevy_workout_media_ok(media));
+      add constraint hevy_workouts_media_kinds_check
+      check (media_kinds is null or (media_kinds <@ array['image', 'video']
+                                     and coalesce(array_ndims(media_kinds), 1) = 1
+                                     and cardinality(media_kinds) <= 10));
   end if;
 end $$;
 
-comment on column public.hevy_workouts.media is
-  'The workout''s pictures (Workout.media): a list of { type: image | video, picture_url } — an image''s address, a '
-  'video''s still. NULL = never read. Written by the Hevy syncs; every address passes hevy_picture_url_ok (243).';
+comment on column public.hevy_workouts.media_kinds is
+  'The kinds of the workout''s pictures in Hevy''s order (image, or video for a video''s still); NULL = never read. '
+  'The addresses are in hevy_workout_pictures, which only the service role reads (243).';
+
+create table if not exists public.hevy_workout_pictures (
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  workout_id  text not null references public.hevy_workouts(id) on delete cascade,
+  -- The picture's place in Workout.media ("in display order").
+  index       smallint not null check (index between 0 and 9),
+  type        text not null check (type in ('image', 'video')),
+  -- An image's own address; a video's still.
+  picture_url text not null check (public.hevy_picture_url_ok(picture_url)),
+  synced_at   timestamptz not null default now(),
+  created_at  timestamptz not null default now(),
+  primary key (user_id, workout_id, index)
+);
+alter table public.hevy_workout_pictures enable row level security;
+
+-- The cascade from hevy_workouts looks its rows up by workout_id.
+create index if not exists hevy_workout_pictures_workout_idx
+  on public.hevy_workout_pictures (workout_id);
+
+-- Service role only, like a token table: no browser policy and no browser grant, so neither the app's own reads nor
+-- the assistant's read query (which runs with the browser's rights) can reach an address.
+revoke all on public.hevy_workout_pictures from anon, authenticated;
+grant select, insert, update, delete on public.hevy_workout_pictures to service_role;
+
+comment on table public.hevy_workout_pictures is
+  'The pictures of a Hevy workout, one address per picture (Workout.media: an image, or a video''s still). Service '
+  'role only: the app gets one workout''s addresses from hevy-api (workout_pictures), never from the database, and no '
+  'assistant tool may read it (243).';
+
+select public.owner_lock_apply('public.hevy_workout_pictures');
 
 -- ── 3. Progress pictures ────────────────────────────────────────────────────
 create table if not exists public.hevy_progress_pictures (
@@ -156,8 +168,7 @@ create table if not exists public.hevy_progress_pictures (
 );
 alter table public.hevy_progress_pictures enable row level security;
 
--- Service role only, like a token table: no browser policy and no browser grant, so neither the app's own reads nor
--- the assistant's read query (which runs with the browser's rights) can reach an address.
+-- Service role only, for the same reason.
 revoke all on public.hevy_progress_pictures from anon, authenticated;
 grant select, insert, update, delete on public.hevy_progress_pictures to service_role;
 

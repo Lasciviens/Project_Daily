@@ -16,11 +16,11 @@ export const KEEP_MS = 7 * 24 * 60 * 60_000
  * - the Diary's day stories (`ai-day-stories`): the owner's own day, written out;
  * - the suggestions (`ai-suggestions`): ideas a model wrote from the owner's use of the assistant;
  * - what the AI learned (`ai-learn`): the owner's corrections, saved answers and notes;
- * - a progress picture's address (`hevy-progress-picture`): a picture of the owner's body, open to anyone who holds the address;
+ * - a workout's or a progress picture's address (`hevy-workout-pictures`, `hevy-progress-picture`): a picture that can show the owner's body, open to anyone who holds the address;
  * - live or one-off outside answers (departures, trips, a stop search, a stop's position, where a vehicle is, one news article).
  */
 export const NEVER_KEPT: ReadonlySet<string> = new Set([
-  'geolocation', 'nearby-stops', 'weather', 'signed-urls', 'icloud', 'audit-logs', 'error-logs', 'ai-calls', 'ai-chat', 'ai-reports', 'ai-day-stories', 'ai-suggestions', 'ai-learn', 'hevy-progress-picture',
+  'geolocation', 'nearby-stops', 'weather', 'signed-urls', 'icloud', 'audit-logs', 'error-logs', 'ai-calls', 'ai-chat', 'ai-reports', 'ai-day-stories', 'ai-suggestions', 'ai-learn', 'hevy-workout-pictures', 'hevy-progress-picture',
   'departures', 'trip', 'trip-via', 'stopSearch', 'stop-directions', 'stop-position', 'vehicles', 'news-article',
 ])
 

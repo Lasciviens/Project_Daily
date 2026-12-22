@@ -39,87 +39,171 @@ select t_ok(not public.hevy_picture_url_ok(u), 'U1 refused: ' || what)
     ('https://d2l9nsnmtah87f.cloudfront.net/' || repeat('a', 2100), 'over 2,048 characters')
   ) as t(u, what);
 select t_ok(not public.hevy_picture_url_ok(null), 'U1 refused: no address');
-select t_ok((select provolatile = 'i' and proconfig @> array['search_path=""'] from pg_proc where proname = 'hevy_picture_url_ok')
-        and (select provolatile = 'i' and proconfig @> array['search_path=""'] from pg_proc where proname = 'hevy_workout_media_ok'),
-            'U1 both checks are immutable with an empty search_path');
+select t_ok((select provolatile = 'i' and proconfig @> array['search_path=""'] and not prosecdef from pg_proc where proname = 'hevy_picture_url_ok'),
+            'U1 the check is immutable with an empty search_path, and not SECURITY DEFINER');
 select t_ok(not has_function_privilege('anon', 'public.hevy_picture_url_ok(text)', 'EXECUTE')
-        and not has_function_privilege('anon', 'public.hevy_workout_media_ok(jsonb)', 'EXECUTE')
-        and has_function_privilege('authenticated', 'public.hevy_workout_media_ok(jsonb)', 'EXECUTE')
+        and not has_function_privilege('authenticated', 'public.hevy_picture_url_ok(text)', 'EXECUTE')
         and has_function_privilege('service_role', 'public.hevy_picture_url_ok(text)', 'EXECUTE'),
-            'U1 a visitor may not call them; the app and the syncs may (their writes run the checks)');
+            'U1 only the service role may call it (only its writes run the check)');
+select t_ok(not exists (select 1 from pg_proc where proname = 'hevy_workout_media_ok'), 'U1 no check for a browser-writable picture list exists: there is no such list');
 
 -- ── 2. A workout's pictures ────────────────────────────────────────────────
-select t_ok(exists (select 1 from information_schema.columns where table_name = 'hevy_workouts' and column_name = 'media'
-                     and data_type = 'jsonb' and is_nullable = 'YES'), 'M2 hevy_workouts.media is a nullable jsonb column');
-select t_ok((select count(*) from pg_constraint where conrelid = 'public.hevy_workouts'::regclass and conname = 'hevy_workouts_media_check') = 1,
+-- What the browser reads: the kinds only.
+select t_ok(exists (select 1 from information_schema.columns where table_name = 'hevy_workouts' and column_name = 'media_kinds'
+                     and data_type = 'ARRAY' and udt_name = '_text' and is_nullable = 'YES'), 'M2 hevy_workouts.media_kinds is a nullable text[] column');
+select t_ok((select count(*) from pg_constraint where conrelid = 'public.hevy_workouts'::regclass and conname = 'hevy_workouts_media_kinds_check') = 1,
             'M2 one check after two runs');
+select t_ok(not exists (select 1 from information_schema.columns where table_name = 'hevy_workouts'
+                         and (column_name ilike '%url%' or column_name = 'media' or data_type in ('json', 'jsonb'))),
+            'M2 no address column — and no free-form column — on the workout row the browser reads and may insert');
 select t_ok((select count(*) from public.hevy_workouts) = 2
         and not exists (select 1 from public.hevy_workouts t join public.t_before_workouts b on b.k = t.id
-                         where to_jsonb(t) - 'media' is distinct from b.v or t.media is not null),
+                         where to_jsonb(t) - 'media_kinds' is distinct from b.v or t.media_kinds is not null),
             'M2 the synced workouts are untouched (no pictures until a sync reads them)');
-select t_ok(public.hevy_workout_media_ok(m), 'M2 accepted: ' || what)
-  from (values
-    (null::jsonb, 'never read (NULL)'),
-    ('[]'::jsonb, 'no pictures'),
-    ('[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/profile-images/a.jpg"},{"type":"video","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/workout-videos/b.jpg"}]'::jsonb, 'an image and a video''s still')
-  ) as t(m, what);
-select t_ok(not public.hevy_workout_media_ok(m), 'M2 refused: ' || what)
-  from (values
-    ('{}'::jsonb, 'an object, not a list'),
-    ('"https://d2l9nsnmtah87f.cloudfront.net/a.jpg"'::jsonb, 'a bare text'),
-    ('[1]'::jsonb, 'a list of numbers'),
-    ('["https://d2l9nsnmtah87f.cloudfront.net/a.jpg"]'::jsonb, 'a list of bare addresses'),
-    ('[{"type":"image"}]'::jsonb, 'an entry without an address'),
-    ('[{"picture_url":"https://d2l9nsnmtah87f.cloudfront.net/a.jpg"}]'::jsonb, 'an entry without a type'),
-    ('[{"type":"gif","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/a.jpg"}]'::jsonb, 'another type'),
-    ('[{"type":"image","picture_url":"https://evil.example/a.jpg"}]'::jsonb, 'an address on another host'),
-    ('[{"type":"image","picture_url":"javascript:alert(1)"}]'::jsonb, 'a script as the address'),
-    ('[{"type":"image","picture_url":12}]'::jsonb, 'a number as the address'),
-    ('[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/a.jpg","url":"https://evil.example/v.mp4"}]'::jsonb, 'an extra key (a video''s own address is not stored)'),
-    ('[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/a.jpg"},{"type":"image","picture_url":"https://evil.example/b.jpg"}]'::jsonb, 'one good entry and one bad')
-  ) as t(m, what);
-select t_ok(not public.hevy_workout_media_ok(
-  (select jsonb_agg(jsonb_build_object('type', 'image', 'picture_url', 'https://d2l9nsnmtah87f.cloudfront.net/p' || n || '.jpg')) from generate_series(1, 11) n)),
-  'M2 refused: more than 10 pictures');
+
+-- The table of addresses: service role only.
+select t_ok((select relrowsecurity from pg_class where oid = 'public.hevy_workout_pictures'::regclass), 'M2 hevy_workout_pictures: row level security is on');
+select t_ok((select count(*) from pg_policies where tablename = 'hevy_workout_pictures') = 1
+        and exists (select 1 from pg_policies where tablename = 'hevy_workout_pictures' and policyname = 'app_owner_lock' and permissive = 'RESTRICTIVE'),
+            'M2 its only policy is the owner lock: no policy lets the browser in');
+select t_ok(not has_table_privilege('authenticated', 'public.hevy_workout_pictures', 'SELECT')
+        and not has_table_privilege('authenticated', 'public.hevy_workout_pictures', 'INSERT')
+        and not has_table_privilege('authenticated', 'public.hevy_workout_pictures', 'UPDATE')
+        and not has_table_privilege('authenticated', 'public.hevy_workout_pictures', 'DELETE')
+        and not has_any_column_privilege('authenticated', 'public.hevy_workout_pictures', 'SELECT'),
+            'M2 the browser has no right at all on it, not on one column (Supabase''s default grant taken back)');
+select t_ok(not has_table_privilege('anon', 'public.hevy_workout_pictures', 'SELECT')
+        and not has_any_column_privilege('anon', 'public.hevy_workout_pictures', 'SELECT'), 'M2 nor has a visitor');
+select t_ok(has_table_privilege('service_role', 'public.hevy_workout_pictures', 'SELECT') and has_table_privilege('service_role', 'public.hevy_workout_pictures', 'INSERT')
+        and has_table_privilege('service_role', 'public.hevy_workout_pictures', 'UPDATE') and has_table_privilege('service_role', 'public.hevy_workout_pictures', 'DELETE'),
+            'M2 the service role (the Hevy syncs and hevy-api) reads and writes');
+select t_ok((select count(*) from pg_trigger where tgrelid = 'public.hevy_workout_pictures'::regclass and not tgisinternal) = 0,
+            'M2 no trigger: nothing copies an address into the activity log');
+select t_ok(exists (select 1 from pg_constraint where conrelid = 'public.hevy_workout_pictures'::regclass and contype = 'f'
+                     and confrelid = 'public.hevy_workouts'::regclass and confdeltype = 'c'),
+            'M2 a picture belongs to its workout (ON DELETE CASCADE)');
 
 set role service_role;
 do $$
 begin
-  update public.hevy_workouts set media = '[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/profile-images/a.jpg"}]' where id = 'w-1';
-  perform t_ok((select jsonb_array_length(media) = 1 from public.hevy_workouts where id = 'w-1'), 'M2 a sync stores a workout''s picture');
+  -- A sync: the kinds on the row, the addresses in the table.
+  update public.hevy_workouts set media_kinds = '{image,video}' where id = 'w-1';
+  insert into public.hevy_workout_pictures (user_id, workout_id, index, type, picture_url) values
+    ('00000000-0000-0000-0000-000000000001', 'w-1', 0, 'image', 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/olanordmann-a.jpg'),
+    ('00000000-0000-0000-0000-000000000001', 'w-1', 1, 'video', 'https://d2l9nsnmtah87f.cloudfront.net/workout-videos/olanordmann-b.jpg'),
+    ('00000000-0000-0000-0000-000000000002', 'w-2', 0, 'image', 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/karinordmann-a.jpg');
+  update public.hevy_workouts set media_kinds = '{image}' where id = 'w-2';
+  perform t_ok((select count(*) from public.hevy_workout_pictures where workout_id = 'w-1') = 2, 'M2 a sync stores a workout''s pictures, in order');
   begin
-    update public.hevy_workouts set media = '[{"type":"image","picture_url":"https://evil.example/a.jpg"}]' where id = 'w-1';
+    insert into public.hevy_workout_pictures (user_id, workout_id, index, type, picture_url)
+    values ('00000000-0000-0000-0000-000000000001', 'w-1', 2, 'image', 'https://evil.example/a.jpg');
     perform t_ok(false, 'M2 the table refuses a picture on another host, from the service role too');
   exception when check_violation then perform t_ok(true, 'M2 the table refuses a picture on another host, from the service role too'); end;
-  update public.hevy_workouts set media = '[]' where id = 'w-1';
-  perform t_ok((select media = '[]'::jsonb from public.hevy_workouts where id = 'w-1'), 'M2 an empty list clears them (pictures removed in Hevy)');
-  update public.hevy_workouts set media = '[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/profile-images/a.jpg"}]' where id = 'w-1';
+  begin
+    insert into public.hevy_workout_pictures (user_id, workout_id, index, type, picture_url)
+    values ('00000000-0000-0000-0000-000000000001', 'w-1', 2, 'gif', 'https://d2l9nsnmtah87f.cloudfront.net/a.jpg');
+    perform t_ok(false, 'M2 …another type');
+  exception when check_violation then perform t_ok(true, 'M2 …another type'); end;
+  begin
+    insert into public.hevy_workout_pictures (user_id, workout_id, index, type, picture_url)
+    values ('00000000-0000-0000-0000-000000000001', 'w-1', 10, 'image', 'https://d2l9nsnmtah87f.cloudfront.net/a.jpg');
+    perform t_ok(false, 'M2 …an eleventh picture');
+  exception when check_violation then perform t_ok(true, 'M2 …an eleventh picture'); end;
+  begin
+    insert into public.hevy_workout_pictures (user_id, workout_id, index, type, picture_url)
+    values ('00000000-0000-0000-0000-000000000001', 'w-none', 0, 'image', 'https://d2l9nsnmtah87f.cloudfront.net/a.jpg');
+    perform t_ok(false, 'M2 …a picture of a workout that is not stored');
+  exception when foreign_key_violation then perform t_ok(true, 'M2 …a picture of a workout that is not stored'); end;
+  -- The kinds' own check.
+  begin
+    update public.hevy_workouts set media_kinds = '{image,gif}' where id = 'w-1';
+    perform t_ok(false, 'M2 media_kinds refuses another kind');
+  exception when check_violation then perform t_ok(true, 'M2 media_kinds refuses another kind'); end;
+  begin
+    update public.hevy_workouts set media_kinds = array['https://evil.example/a.jpg'] where id = 'w-1';
+    perform t_ok(false, 'M2 …an address in place of a kind');
+  exception when check_violation then perform t_ok(true, 'M2 …an address in place of a kind'); end;
+  begin
+    update public.hevy_workouts set media_kinds = array[null::text] where id = 'w-1';
+    perform t_ok(false, 'M2 …an empty entry');
+  exception when check_violation then perform t_ok(true, 'M2 …an empty entry'); end;
+  begin
+    update public.hevy_workouts set media_kinds = array_fill('image'::text, array[11]) where id = 'w-1';
+    perform t_ok(false, 'M2 …more than 10');
+  exception when check_violation then perform t_ok(true, 'M2 …more than 10'); end;
+  begin
+    update public.hevy_workouts set media_kinds = array[['image', 'video']] where id = 'w-1';
+    perform t_ok(false, 'M2 …a list of lists');
+  exception when check_violation then perform t_ok(true, 'M2 …a list of lists'); end;
+  update public.hevy_workouts set media_kinds = '{}' where id = 'w-1';
+  perform t_ok((select media_kinds = '{}'::text[] from public.hevy_workouts where id = 'w-1'), 'M2 an empty list is kept (pictures removed in Hevy)');
+  update public.hevy_workouts set media_kinds = '{image,video}' where id = 'w-1';
 end $$;
 reset role;
 
--- The browser: reads its own workout's pictures; may still insert a workout (182, Check workouts with Hevy's Undo) —
--- and that insert cannot carry a picture from anywhere else; it still cannot update.
+-- The browser, as the owner: it reads the kinds, and every door to an address is shut. It may still insert a
+-- workout (182, Check workouts with Hevy's Undo) — a row that cannot carry an address — and still cannot update one.
 set role authenticated;
 do $$
+declare
+  v jsonb;
 begin
-  perform t_ok((select media -> 0 ->> 'picture_url' from public.hevy_workouts where id = 'w-1') = 'https://d2l9nsnmtah87f.cloudfront.net/profile-images/a.jpg',
-               'M2 the app reads its own workout''s pictures');
+  perform t_ok((select media_kinds from public.hevy_workouts where id = 'w-1') = '{image,video}'::text[],
+               'M2 the app reads how many pictures its own workout has, and which are video stills');
   perform t_ok(not exists (select 1 from public.hevy_workouts where id = 'w-2'), 'M2 …and never another account''s workout');
   begin
-    insert into public.hevy_workouts (id, user_id, title, hevy_updated_at, hevy_created_at, media)
-    values ('w-forged', '00000000-0000-0000-0000-000000000001', 'Forged', now(), now(), '[{"type":"image","picture_url":"https://evil.example/track.gif"}]');
-    perform t_ok(false, 'M2 a workout inserted from the browser cannot carry a picture on another host');
-  exception when check_violation then perform t_ok(true, 'M2 a workout inserted from the browser cannot carry a picture on another host'); end;
-  insert into public.hevy_workouts (id, user_id, title, hevy_updated_at, hevy_created_at, media)
-  values ('w-back', '00000000-0000-0000-0000-000000000001', 'Put back', now(), now(), '[{"type":"image","picture_url":"https://d2l9nsnmtah87f.cloudfront.net/profile-images/c.jpg"}]');
-  perform t_ok(exists (select 1 from public.hevy_workouts where id = 'w-back' and jsonb_array_length(media) = 1),
-               'M2 a workout put back by Undo keeps its pictures');
+    perform 1 from public.hevy_workout_pictures;
+    perform t_ok(false, 'M2 the browser cannot read the pictures table');
+  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_workout_pictures%', 'M2 the browser cannot read the pictures table'); end;
   begin
-    update public.hevy_workouts set media = '[]' where id = 'w-1';
+    insert into public.hevy_workout_pictures (workout_id, index, type, picture_url) values ('w-1', 5, 'image', 'https://d2l9nsnmtah87f.cloudfront.net/a.jpg');
+    perform t_ok(false, 'M2 …or write it');
+  exception when insufficient_privilege then perform t_ok(true, 'M2 …or write it'); end;
+  begin
+    delete from public.hevy_workout_pictures;
+    perform t_ok(false, 'M2 …or delete from it');
+  exception when insufficient_privilege then perform t_ok(true, 'M2 …or delete from it'); end;
+  begin
+    insert into public.hevy_workouts (id, user_id, title, hevy_updated_at, hevy_created_at, media_kinds)
+    values ('w-forged', '00000000-0000-0000-0000-000000000001', 'Forged', now(), now(), array['https://evil.example/track.gif']);
+    perform t_ok(false, 'M2 a workout inserted from the browser cannot carry an address');
+  exception when check_violation then perform t_ok(true, 'M2 a workout inserted from the browser cannot carry an address'); end;
+  insert into public.hevy_workouts (id, user_id, title, hevy_updated_at, hevy_created_at, media_kinds)
+  values ('w-back', '00000000-0000-0000-0000-000000000001', 'Put back', now(), now(), '{image}');
+  perform t_ok(exists (select 1 from public.hevy_workouts where id = 'w-back' and media_kinds = '{image}'::text[]),
+               'M2 a workout put back by Undo keeps its kinds (its pictures are not brought back: the popup then shows none)');
+  begin
+    update public.hevy_workouts set media_kinds = '{}' where id = 'w-1';
     perform t_ok(false, 'M2 the browser still cannot update a workout (182)');
   exception when insufficient_privilege then perform t_ok(true, 'M2 the browser still cannot update a workout (182)'); end;
+
+  -- The assistant's read query (ask_database → ai_run_read_query, 185/189) runs with these same rights.
+  begin
+    v := public.ai_run_read_query('select * from hevy_workout_pictures');
+    perform t_ok(false, 'M2 the assistant''s read query cannot read the pictures table');
+  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_workout_pictures%', 'M2 the assistant''s read query cannot read the pictures table'); end;
+  begin
+    v := public.ai_run_read_query('select w.title, p.picture_url from hevy_workouts w join hevy_workout_pictures p on p.workout_id = w.id');
+    perform t_ok(false, 'M2 …nor through a join');
+  exception when insufficient_privilege then perform t_ok(sqlerrm ilike '%permission denied for table hevy_workout_pictures%', 'M2 …nor through a join'); end;
+  begin
+    v := public.ai_run_read_query('select hevy_picture_url_ok(''https://d2l9nsnmtah87f.cloudfront.net/a.jpg'')');
+    perform t_ok(false, 'M2 …nor call the address check');
+  exception when insufficient_privilege then perform t_ok(true, 'M2 …nor call the address check'); end;
+  v := public.ai_run_read_query('select * from hevy_workouts order by id');
+  perform t_ok(jsonb_array_length(v) = 2 and v::text not ilike '%cloudfront%' and v::text not ilike '%http%' and (v -> 0 -> 'media_kinds') = '["image", "video"]'::jsonb,
+               'M2 what the assistant can read of a workout holds no address — only the kinds of its pictures');
 end $$;
 reset role;
+
+-- A workout deleted from the browser (Check workouts with Hevy): its pictures go with it, though the browser has no
+-- right on them.
+set role authenticated;
+delete from public.hevy_workouts where id = 'w-1';
+reset role;
+select t_ok(not exists (select 1 from public.hevy_workout_pictures where workout_id = 'w-1')
+        and exists (select 1 from public.hevy_workout_pictures where workout_id = 'w-2'),
+            'M2 a workout the browser deletes takes its pictures with it (no address is left behind), and no other workout''s');
 
 -- ── 3. Pinned notes ────────────────────────────────────────────────────────
 select t_ok((select relrowsecurity from pg_class where oid = 'public.hevy_pinned_notes'::regclass), 'N3 row level security is on');
@@ -324,5 +408,6 @@ select t_ok(not exists (select 1 from public.hevy_progress_pictures where user_i
 -- Deleting an account takes its notes and pictures with it.
 delete from auth.users where id = '00000000-0000-0000-0000-000000000002';
 select t_ok(not exists (select 1 from public.hevy_progress_pictures where user_id = '00000000-0000-0000-0000-000000000002')
+        and not exists (select 1 from public.hevy_workout_pictures where user_id = '00000000-0000-0000-0000-000000000002')
         and not exists (select 1 from public.hevy_pinned_notes where user_id = '00000000-0000-0000-0000-000000000002'),
             'D5 deleting an account deletes its notes and its pictures');

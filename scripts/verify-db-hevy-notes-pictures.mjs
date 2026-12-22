@@ -21,14 +21,19 @@ const fail = msg => { console.error(`verify-db-hevy-notes-pictures: ${msg}`); pr
   const sql = readFileSync(mig243, 'utf8').replace(/--.*$/gm, '')
   if (/^\s*(begin|commit|rollback)\s*;/im.test(sql)) fail('243 has a top-level BEGIN/COMMIT')
   if (/security\s+definer/i.test(sql)) fail('243 needs no SECURITY DEFINER function')
-  if ((sql.match(/set search_path = ''/g) || []).length !== 2) fail('both of 243\'s functions set an empty search_path')
-  if (!/revoke all on public\.hevy_progress_pictures from anon, authenticated;/i.test(sql)) fail('243 must take every right on hevy_progress_pictures from anon and authenticated')
-  if (/grant[^;]*on public\.hevy_progress_pictures to[^;]*(authenticated|anon)/i.test(sql)) fail('243 must grant hevy_progress_pictures to the service role only')
-  if (/create policy[^;]*on public\.hevy_progress_pictures/i.test(sql)) fail('hevy_progress_pictures gets no policy of its own (service role only)')
+  if ((sql.match(/create or replace function/gi) || []).length !== 1 || !/set search_path = ''/.test(sql)) fail('243 has one function (the address check), with an empty search_path')
+  for (const t of ['hevy_workout_pictures', 'hevy_progress_pictures']) {
+    if (!new RegExp(`revoke all on public\\.${t} from anon, authenticated;`, 'i').test(sql)) fail(`243 must take every right on ${t} from anon and authenticated`)
+    if (new RegExp(`grant[^;]*on public\\.${t} to[^;]*(authenticated|anon)`, 'i').test(sql)) fail(`243 must grant ${t} to the service role only`)
+    if (new RegExp(`create policy[^;]*on public\\.${t}\\b`, 'i').test(sql)) fail(`${t} gets no policy of its own (service role only)`)
+  }
+  // No address where the browser reads or writes: the workout row gets the kinds only.
+  if (/add column if not exists (?!media_kinds text\[\]|has_picture boolean)/i.test(sql)) fail('243 adds only media_kinds (text[]) and has_picture (boolean) to tables the browser reads')
+  if (/jsonb/i.test(sql)) fail('243 stores no free-form JSON')
   if (!/grant select on public\.hevy_pinned_notes to authenticated;/i.test(sql) || /grant[^;]*(insert|update|delete)[^;]*on public\.hevy_pinned_notes to authenticated/i.test(sql)) {
     fail('the browser reads hevy_pinned_notes and nothing else')
   }
-  for (const t of ['hevy_pinned_notes', 'hevy_progress_pictures']) {
+  for (const t of ['hevy_pinned_notes', 'hevy_workout_pictures', 'hevy_progress_pictures']) {
     if (!new RegExp(`select public\\.owner_lock_apply\\('public\\.${t}'\\)`).test(sql)) fail(`243 must apply the owner lock to ${t}`)
   }
   if (/trg_audit|log_audit/i.test(sql)) fail('243 puts no audit trigger on the synced Hevy tables (an address must not enter the activity log)')

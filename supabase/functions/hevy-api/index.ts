@@ -62,7 +62,7 @@ export interface HevyWorkout {
   media?: unknown
 }
 
-/** Stores the workout, its exercises and sets, and (243) its pictures. Says how many picture addresses it refused. */
+/** Stores the workout, its exercises and sets, and (243) its pictures: their kinds on the row, their addresses in hevy_workout_pictures. Says how many picture addresses it refused. */
 export async function upsertWorkoutToDb(
   supabase: SupabaseClient,
   userId: string,
@@ -70,9 +70,11 @@ export async function upsertWorkoutToDb(
 ) {
   const now = new Date().toISOString()
 
-  // 1. Upsert workout row. Its pictures go with it only when the answer carries a media list: an answer without one
-  //    leaves the stored pictures alone, an empty list clears them.
+  // 1. Upsert workout row. Its pictures are written only when the answer carries a media list: an answer without
+  //    one leaves the stored pictures alone, an empty list clears them. The row itself holds only their kinds
+  //    (how many, which are video stills); the addresses go to hevy_workout_pictures, which the browser cannot read.
   const media = cleanWorkoutMedia(workout.media)
+  const kinds = media.pictures?.map((p) => p.type)
   const row = {
     id: workout.id,
     user_id: userId,
@@ -87,14 +89,27 @@ export async function upsertWorkoutToDb(
   }
   let { error: workoutErr } = await supabase
     .from('hevy_workouts')
-    .upsert(media.pictures ? { ...row, media: media.pictures } : row, { onConflict: 'id' })
-  // Before migration 243 there is no media column: store the rest.
-  if (workoutErr && media.pictures && isMissingColumn(workoutErr, 'media')) {
+    .upsert(kinds ? { ...row, media_kinds: kinds } : row, { onConflict: 'id' })
+  // Before migration 243 there is no media_kinds column (and no pictures table): store the rest.
+  let picturesKnown = !!media.pictures
+  if (workoutErr && kinds && isMissingColumn(workoutErr, 'media_kinds')) {
+    picturesKnown = false
     ;({ error: workoutErr } = await supabase.from('hevy_workouts').upsert(row, { onConflict: 'id' }))
   }
   if (workoutErr) throw workoutErr
   // The count only: never an address, never the workout's id.
   if (media.refused > 0) console.warn(`hevy: ${media.refused} picture address(es) of a workout not stored (not a picture on Hevy's own picture host)`)
+  // The addresses. A failure here never fails the workout: the row then says "never read" (no frames are drawn
+  // for pictures that are not there) and the next read of the workout tries again. The log names the error's code
+  // only: a database error's detail can hold the row, and so the address.
+  if (picturesKnown && media.pictures) {
+    try {
+      await replaceWorkoutPictures(supabase, userId, workout.id, media.pictures)
+    } catch (err) {
+      console.warn(`hevy: a workout's pictures not stored (${(err as { code?: string } | null)?.code ?? 'error'})`)
+      await supabase.from('hevy_workouts').update({ media_kinds: null }).eq('id', workout.id).eq('user_id', userId)
+    }
+  }
 
   // 2. Delete existing exercises for this workout
   const { error: delErr } = await supabase
@@ -554,6 +569,9 @@ export async function syncAllExerciseTemplates(
 // service and ends up in an <img src>: it is checked here where it enters,
 // by the database's own check (hevy_picture_url_ok), on its way out of
 // hevy-api and again by the app before it is drawn (hevyPictures.ts).
+// Every address — a workout's and a measurement's — is stored only in a
+// table the service role alone reads: the browser's database rights are also
+// the assistant's (the lead's decision for workout pictures, 22.12.2026).
 
 /** The one host Hevy's spec shows its pictures on (every example of media.url, media.thumbnail_url and picture_url). */
 const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
@@ -582,7 +600,7 @@ export interface HevyWorkoutPicture { type: 'image' | 'video'; picture_url: stri
 /** The spec allows a workout 3 images and videos; 243's check allows 10. */
 const HEVY_MEDIA_MAX = 10
 
-/** Workout.media as it is stored: an image's address, a video's still (its
+/** Workout.media as it is kept: an image's address, a video's still (its
  *  thumbnail_url; the video itself is not stored), in Hevy's order.
  *  `pictures` is null when the answer carries no media list. `refused`
  *  counts the entries left out (another type, no still, an address that is
@@ -600,6 +618,25 @@ export function cleanWorkoutMedia(raw: unknown): { pictures: HevyWorkoutPicture[
     pictures.push({ type, picture_url: url })
   }
   return { pictures, refused }
+}
+
+/** One workout's picture addresses in hevy_workout_pictures (243; only the
+ *  service role reads it), replaced whole: the old rows out, the new ones in,
+ *  in Hevy's order. */
+export async function replaceWorkoutPictures(
+  supabase: SupabaseClient,
+  userId: string,
+  workoutId: string,
+  pictures: HevyWorkoutPicture[],
+) {
+  const { error: delErr } = await supabase.from('hevy_workout_pictures').delete().eq('user_id', userId).eq('workout_id', workoutId)
+  if (delErr) throw delErr
+  if (pictures.length === 0) return
+  const now = new Date().toISOString()
+  const { error } = await supabase.from('hevy_workout_pictures').insert(pictures.map((p, index) => ({
+    user_id: userId, workout_id: workoutId, index, type: p.type, picture_url: p.picture_url, synced_at: now,
+  })))
+  if (error) throw error
 }
 
 export interface HevyPinnedNoteRow {
@@ -1009,13 +1046,39 @@ async function handleUpsertBodyMeasurement(
 }
 
 // ---------------------------------------------------------------------------
-// One day's progress picture — read from the database, never from Hevy
+// Pictures — read from the database, never from Hevy
 // ---------------------------------------------------------------------------
-// hevy_progress_pictures (243) is readable by the service role only, so this
-// action is the app's one way to an address: the owner's token, one day at a
-// time. The stored address is checked again on its way out (the last-line
-// guard): only a picture on Hevy's own picture host ever leaves, whatever the
-// table holds. Nothing here is logged, and an error never repeats a value.
+// hevy_workout_pictures and hevy_progress_pictures (243) are readable by the
+// service role only, so these two actions are the app's one way to an
+// address: the owner's token, one workout or one day at a time. Each stored
+// address is checked again on its way out (the last-line guard): only a
+// picture on Hevy's own picture host ever leaves, whatever the table holds.
+// Nothing here is logged, and an error never repeats a value.
+const PICTURE_ACTIONS = ['workout_pictures', 'progress_picture']
+
+async function handleWorkoutPictures(
+  supabase: SupabaseClient,
+  userId: string,
+  payload: Record<string, unknown>,
+): Promise<{ pictures: HevyWorkoutPicture[] }> {
+  const workoutId = payload.workout_id
+  if (typeof workoutId !== 'string' || !HEVY_TEMPLATE_ID.test(workoutId)) throw new Error('payload.workout_id must be a workout id')
+  const { data, error } = await supabase
+    .from('hevy_workout_pictures')
+    .select('index, type, picture_url')
+    .eq('user_id', userId)
+    .eq('workout_id', workoutId)
+    .order('index')
+    .limit(HEVY_MEDIA_MAX)
+  if (error) throw new Error(`Couldn't read the workout's pictures (${error.code ?? 'error'})`)
+  const pictures: HevyWorkoutPicture[] = []
+  for (const r of (data ?? []) as Array<{ type?: unknown; picture_url?: unknown }>) {
+    const url = cleanHevyPictureUrl(r.picture_url)
+    if (url && (r.type === 'image' || r.type === 'video')) pictures.push({ type: r.type, picture_url: url })
+  }
+  return { pictures }
+}
+
 async function handleProgressPicture(
   supabase: SupabaseClient,
   userId: string,
@@ -1351,6 +1414,9 @@ Deno.serve(async (req) => {
         case 'sync_missing_workouts':
           result = await handleSyncMissingWorkouts(supabase, user.id, hevyApiKey)
           break
+        case 'workout_pictures':
+          result = await handleWorkoutPictures(supabase, user.id, payload)
+          break
         case 'progress_picture':
           result = await handleProgressPicture(supabase, user.id, payload)
           break
@@ -1375,9 +1441,11 @@ Deno.serve(async (req) => {
       )
     }
 
+    // An answer that holds a picture's address is never kept by a cache on its way (security review, 22.12.2026).
+    const noStore = PICTURE_ACTIONS.includes(action) ? { 'Cache-Control': 'no-store' } : {}
     return new Response(JSON.stringify(result), {
       status: 200,
-      headers: { ...headers, 'Content-Type': 'application/json' },
+      headers: { ...headers, ...noStore, 'Content-Type': 'application/json' },
     })
   } catch (err) {
     console.error('hevy-api error:', err)

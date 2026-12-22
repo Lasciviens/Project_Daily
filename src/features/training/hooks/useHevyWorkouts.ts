@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { fetchHevyWorkouts, fetchHevyWorkoutsInRange, fetchHevyWorkoutDetail, callHevyApi } from '../api/hevyApi'
+import { fetchHevyWorkouts, fetchHevyWorkoutsInRange, fetchHevyWorkoutDetail, fetchHevyWorkoutPictures, callHevyApi } from '../api/hevyApi'
 
 interface WorkoutsPage {
   limit?: number
@@ -49,6 +49,20 @@ export function useHevyWorkoutDetail(id: string | null) {
     queryFn:  () => fetchHevyWorkoutDetail(id!),
     enabled:  !!id,
     staleTime: STALE.long,
+  })
+}
+
+/** One workout's picture addresses (migration 243), read through hevy-api — only while the session popup shows a
+ *  workout whose row says it has pictures (`enabled`). An address opens the picture for anyone who holds it, so it
+ *  is asked fresh each time and dropped as soon as the popup closes (`gcTime: 0`), and its key is never kept on the
+ *  device (persistRules NEVER_KEPT). */
+export function useHevyWorkoutPictures(workoutId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.hevy.workoutPictures(workoutId),
+    queryFn:  () => fetchHevyWorkoutPictures(workoutId),
+    staleTime: 0,
+    gcTime:    0,
+    enabled:   enabled && !!workoutId,
   })
 }
 

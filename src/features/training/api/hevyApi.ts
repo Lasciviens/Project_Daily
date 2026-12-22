@@ -17,7 +17,7 @@ import type {
   HevyAccount,
   HevyPinnedNote,
 } from '../types.hevy'
-import { hevyPictureUrl } from '../hevyPictures'
+import { hevyPictureUrl, workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
@@ -632,6 +632,14 @@ export async function fetchHevyPinnedNotes(templateId: string): Promise<HevyPinn
     throw error
   }
   return (data ?? []) as HevyPinnedNote[]
+}
+
+/** One workout's picture addresses, in Hevy's order. They come through hevy-api with the owner's token: the table
+ *  that holds them is closed to the browser (and so to the assistant's read query). Every entry is checked again
+ *  here (`workoutPictures`): only pictures on Hevy's own picture host come back. */
+export async function fetchHevyWorkoutPictures(workoutId: string): Promise<WorkoutPicture[]> {
+  const res = await callHevyApi('workout_pictures', { workout_id: workoutId }) as { pictures?: unknown } | null
+  return workoutPictures(res?.pictures)
 }
 
 /** One day's progress picture address. It comes through hevy-api with the owner's token: the table that holds it is
