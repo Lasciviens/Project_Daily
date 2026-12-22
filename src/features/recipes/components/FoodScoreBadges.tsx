@@ -19,8 +19,9 @@ export function FoodScoreBadges({ scores, className }: { scores: FoodScores | nu
           key={m.key}
           label={m.label}
           panelClassName="w-auto"
-          // The tap area reaches above and below the 20px pill, never sideways into its neighbour.
-          className="relative inline-flex shrink-0 rounded-full after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/50"
+          // The tap area reaches 6px above and below the 20px pill (32px in all): inside the 8px gap both forms
+          // leave around the row, so it never covers the field above or below, and never sideways into its neighbour.
+          className="relative inline-flex shrink-0 rounded-full after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/50"
           trigger={(
             <TonePill tone={m.tone} className="tabular-nums">
               <span className="font-medium">{m.short}</span>

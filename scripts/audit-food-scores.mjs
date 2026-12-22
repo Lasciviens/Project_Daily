@@ -113,6 +113,30 @@ const laidOut = page => group(page).first().evaluate(row => {
   }
 })
 
+/**
+ * What a press lands on around the row: the pill itself a few px above and below it (its enlarged tap area), and the
+ * neighbours — `above` and `below`, CSS selectors inside the row's form — at their own edge facing the row.
+ */
+const tapAreas = (page, above, below) => group(page).first().evaluate((row, [above, below]) => {
+  const form = row.parentElement
+  const pill = row.querySelector('button')
+  const p = pill.getBoundingClientRect()
+  const x = p.left + p.width / 2
+  const at = y => document.elementFromPoint(x, y)
+  const edge = (sel, side) => {
+    if (!sel) return true
+    const el = form.querySelector(sel)
+    const r = el.getBoundingClientRect()
+    const hit = at(side === 'top' ? r.top + 1 : r.bottom - 1)
+    return el === hit || el.contains(hit)
+  }
+  return {
+    pillAbove: pill.contains(at(p.top - 4)), pillBelow: pill.contains(at(p.bottom + 4)),
+    tapHeight: Math.round(parseFloat(getComputedStyle(pill, '::after').height)),
+    aboveOwn: edge(above, 'bottom'), belowOwn: edge(below, 'top'),
+  }
+}, [above, below])
+
 async function sizeRun(browser, size) {
   const { w, h, phone, name } = size
   console.log(`\n${name} ${w}×${h}`)
@@ -131,6 +155,19 @@ async function sizeRun(browser, size) {
   note(layout.oneLine && layout.inside && !layout.sideways, `the row is one line inside the form, nothing scrolls sideways (${JSON.stringify(layout)})`)
   note((await group(page).first().innerText()).replace(/\s+/g, ' ').trim() === 'Nutri E NOVA 4 Green C', 'the row writes each letter or number and no explanation')
   await shot(page, `${name}-logger-three`)
+  // The pills' enlarged tap area stays inside the gap around the row: the Name field under it keeps its own top edge.
+  const areas = await tapAreas(page, null, 'input[aria-label="Name"]')
+  note(areas.pillAbove && areas.pillBelow && areas.belowOwn && areas.tapHeight >= 28, `logger: a press 4px off a pill is the pill, the Name field's top edge is the field (${JSON.stringify(areas)})`)
+  {
+    const nameBox = await page.getByLabel('Name', { exact: true }).boundingBox()
+    const pillBox = await group(page).first().getByRole('button').first().boundingBox()
+    const x = pillBox.x + pillBox.width / 2, y = nameBox.y + 1.5
+    if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y)
+    await page.waitForTimeout(250)
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    note(focused === 'Name' && (await page.getByText('From Open Food Facts').count()) === 0, `logger: a ${phone ? 'tap' : 'click'} just inside the Name field's top, under a pill, focuses the field and opens no label (focus: ${focused})`)
+    await page.getByLabel('Name', { exact: true }).blur()
+  }
 
   // The label: a peek on tap (phone) or hover (mouse); Escape closes it.
   const nova = group(page).first().getByRole('button', { name: 'NOVA 4 — ultra-processed' })
@@ -201,6 +238,27 @@ async function sizeRun(browser, size) {
   note(same(await marks(page), ['Nutri-Score E', 'NOVA 4 — ultra-processed', 'Green-Score C']), `Ingredients, three scores: ${JSON.stringify(await marks(page))}`)
   const ing = await laidOut(page)
   note(ing.oneLine && ing.inside && !ing.sideways, `Ingredients: one line inside the form (${JSON.stringify(ing)})`)
+  // Here the Name field is above the row and the first macro box's name ("Calories (kcal)", which focuses its box) below.
+  const ingAreas = await tapAreas(page, 'input[aria-label="Name"]', 'label')
+  note(ingAreas.pillAbove && ingAreas.pillBelow && ingAreas.aboveOwn && ingAreas.belowOwn, `Ingredients: a press 4px off a pill is the pill; the Name field's bottom edge and the label under the row are their own (${JSON.stringify(ingAreas)})`)
+  {
+    const nameBox = await page.getByLabel('Name', { exact: true }).boundingBox()
+    const pillBox = await group(page).first().getByRole('button').first().boundingBox()
+    const x = pillBox.x + pillBox.width / 2, y = nameBox.y + nameBox.height - 1.5
+    if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y)
+    await page.waitForTimeout(250)
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    note(focused === 'Name' && (await page.getByText('From Open Food Facts').count()) === 0, `Ingredients: a ${phone ? 'tap' : 'click'} just inside the Name field's bottom, over a pill, focuses the field (focus: ${focused})`)
+    await page.getByLabel('Name', { exact: true }).blur()
+    const pill = group(page).first().getByRole('button', { name: 'Nutri-Score E' })
+    await press(page, pill, phone)
+    const peek = page.getByText('From Open Food Facts')
+    await peek.waitFor({ timeout: 3000 }).catch(() => {})
+    note((await peek.count()) === 1, `Ingredients: a ${phone ? 'tap' : 'click'} on a pill opens its label`)
+    await page.keyboard.press('Escape')
+    if (!phone) await page.mouse.move(2, 2)
+    await page.waitForTimeout(300)
+  }
   await page.waitForTimeout(600)
   await shot(page, `${name}-ingredients-three`)
   await scan(page, phone, 'Scan a barcode', '7000000000035')
