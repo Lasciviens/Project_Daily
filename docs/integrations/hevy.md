@@ -147,16 +147,39 @@ New in the spec on 22.12.2026 and not called — nothing is decided about them y
   only after it had fetched the workout, stored it and checked the exercise templates, with a 502 when the fetch
   failed and a 500 when the store failed, so it could lose its webhook during an outage or a slow fetch.
   **Since 22.12.2026 it answers 200 first:** as soon as the secret has matched (constant time, `sameSecret`) and
-  the body holds a `workoutId`, it answers `{ ok: true, workoutId }` with 200 and does the work after the answer
-  (`syncWorkout`, handed to `EdgeRuntime.waitUntil`, Supabase's background tasks; without that runtime, a local
-  run, the work is awaited). A fetch or store that fails is no longer in the answer: it is logged in the
-  function's log (`hevy-sync: Hevy fetch failed: …` / `hevy-sync: upsert workout: …`) and nothing is retried —
-  Sync's events feed reads whatever a failed delivery missed. The answers that are not 200 are the ones from
-  before the work: 401 (no or wrong secret), 400 (no `workoutId`), 500 (`HEVY_USER_ID` not configured), 405.
-  When workouts stop arriving by themselves, look at the webhook on that page first, then at the function's log.
-  Checked by `verify-hevy-api` (the handler run with a Hevy that never answers, that fails, and a database that
-  fails). **Not tried live:** a real delivery, and how long the runtime keeps the work alive after the answer
-  (Supabase's limits apply to it as to any request).
+  the body holds a `workoutId` of an id's shape, it answers `{ ok: true, workoutId }` with 200 and does the work
+  after the answer (`syncWorkout`, handed to `EdgeRuntime.waitUntil`, Supabase's background tasks; without that
+  runtime, a local run, the work is awaited). The answers that are not 200 are the ones from before the work:
+  401 (no or wrong secret), 400 (no `workoutId`, or one that is not an id), 500 (`HEVY_USER_ID` not configured),
+  405. A failed read or store is never a 5xx to Hevy: failed deliveries are what removes the webhook.
+  - **A failed sync retries by itself (the lead's decision, 22.12.2026 — not an owner rule).** Hevy no longer
+    retries a delivery, because it always gets its 200. So inside the background work a failed read of the workout
+    or a failed store is tried two more times, after 20 s and then 60 s (`RETRY_PAUSES_MS`). One read may take 10 s
+    (`HEVY_FETCH_MS`), so three tries end about 110 s after the answer, inside the 150 s a function's worker lives
+    on Supabase's free plan (https://supabase.com/docs/guides/functions/limits, read 22.12.2026); a try that could
+    not end within 120 s of the start is not started (`WORK_BUDGET_MS`). Every failure is logged
+    (`hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy API 500`), and after the last one the log says
+    `hevy-sync: gave up after 3 tries: the workout is NOT stored. Training → Sync reads it.` **The recovery step
+    is Training → Sync:** it reads every workout changed since the last sync through the events feed, the missed
+    one included. Nothing tells the owner in the app that a delivery was given up; the function's log does.
+  - **The id is checked where it comes in (security review, 22.12.2026).** The `workoutId` becomes part of an
+    address asked with the owner's API key, so only a text of an id's shape goes on — letters, digits, `-` and
+    `_`, at most 64 (`HEVY_TEMPLATE_ID`, the file's own id pattern; a UUID fits). Anything else — a path such as
+    `../exercise_templates/…`, an object, a longer text — is the 400, with nothing fetched or queued, and the
+    answer does not repeat the value. The id is `encodeURIComponent`-ed where it joins the path, and the log names
+    the fixed path `GET /v1/workouts/{id}`: a failure's own text is written with `{id}` in the id's place, since a
+    network error can hold the address it asked. That a real workout id always has this shape is taken from
+    Hevy's examples (UUIDs), not from a live delivery.
+  - Checked by `verify-hevy-api` (the real handler run with a Hevy that never answers, fails once, fails three
+    times, answers slowly, and a database that fails; 13 ids that are refused). **Not tried live:** a real
+    delivery, and how long the runtime keeps the work alive after the answer (the worker's wall clock is shared
+    with whatever else it served).
+- **No Hevy request follows a redirect (security review, 22.12.2026).** Every `fetch` to `api.hevyapp.com` in the
+  four functions sets `redirect: 'error'` (the shared block's `hevyGetJson` and each function's own helper;
+  `verify-hevy-api` reads every call). The key travels in a custom `api-key` header, which a followed redirect
+  would carry to whatever host it points at. Hevy's API paths did not redirect when this was written (its docs
+  page does: `api.hevyapp.com/docs/` → `developers.hevy.com/docs`); if one ever does, the call fails with a
+  network error instead of following it, and the address in the code is the thing to change.
 
 - **Page sizes.** `pageSize` is at most 10 everywhere except `exercise_templates` (100); more is a 400
   ("Invalid page size"). Every list is read page by page until `page_count` (`hevyListAll` in the shared block
@@ -263,7 +286,7 @@ rate limits.
   routine PUT and for `rep_range: null`. The code still omits both; test with the key before relying on either.
 - **New — rate limits** (https://developers.hevy.com/rate-limits) and **webhook delivery rules**
   (https://developers.hevy.com/api-key): Traps. The delivery rules were met in code the same day (`hevy-sync`
-  answers 200 before it works).
+  answers 200 before it works, and retries a failed sync itself).
 - **New, unused — 6 operations (28 in all):** a workout picture upload, a body-measurement progress picture, and
   the pinned notes of an exercise template (list, create, update, delete). **New, unused — fields:** Workout
   `media[]`, exercise `pinned_notes[]`, BodyMeasurement `picture_url`. Whether `PUT /v1/body_measurements/{date}`

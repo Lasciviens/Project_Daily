@@ -344,7 +344,8 @@ export async function upsertExerciseTemplatesToDb(
 
 /** A GET with the key in its header. `data` is null on an empty or non-JSON body. */
 export async function hevyGetJson(path: string, hevyApiKey: string): Promise<{ status: number; data: unknown }> {
-  const res = await fetch(`https://api.hevyapp.com${path}`, { headers: { 'api-key': hevyApiKey } })
+  // `redirect: 'error'`: the key rides in a custom header, which a followed redirect would carry to another host.
+  const res = await fetch(`https://api.hevyapp.com${path}`, { headers: { 'api-key': hevyApiKey }, redirect: 'error' })
   const text = await res.text().catch(() => '')
   let data: unknown
   try { data = text ? JSON.parse(text) : null } catch { data = null }
@@ -547,11 +548,17 @@ const supabase = createClient(
 
 const hevyApiKey = Deno.env.get('HEVY_API_KEY')!
 
+/** How long one read of a workout may take: three tries and their pauses must end well inside the function's wall clock. */
+const HEVY_FETCH_MS = 10_000
+
+// The error names the status only, never the path: the path holds the workout's id, and this text is logged.
 async function hevyGet(path: string) {
   const res = await fetch(`https://api.hevyapp.com${path}`, {
     headers: { 'api-key': hevyApiKey },
+    redirect: 'error', // the key never follows a redirect to another host
+    signal: AbortSignal.timeout(HEVY_FETCH_MS),
   })
-  if (!res.ok) throw new Error(`Hevy API ${res.status}: ${path}`)
+  if (!res.ok) throw new Error(`Hevy API ${res.status}`)
   return res.json()
 }
 
@@ -571,31 +578,64 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
 // then the webhook is removed. Fetching the workout from Hevy and storing it can take longer than that, or fail while
 // Hevy or the database is down. So the function answers 200 as soon as the caller and the body are checked, and does
 // the work after the answer: EdgeRuntime.waitUntil keeps this copy of the function alive until the promise settles
-// (Supabase's background tasks). A failure can no longer be in the answer, so it is logged here; Sync's events feed
-// reads whatever a failed delivery missed.
+// (Supabase's background tasks). A failure can no longer be in the answer, and Hevy no longer retries (it got its
+// 200), so the work retries by itself and every failure is logged here; when all tries fail, Training → Sync reads
+// the workout through the events feed.
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined
 
-/** The work of one delivery: the workout from Hevy, stored, and any exercise template it names that isn't stored yet. Never throws. */
-async function syncWorkout(userId: string, workoutId: string): Promise<void> {
-  // Fetch full workout from Hevy
+// A failed read or store is tried twice more, after 20 s and then 60 s (the lead's decision, 22.12.2026). With 10 s
+// a read the three tries end about 110 s after the answer, inside the 150 s a function's worker lives; a try that
+// could not end inside WORK_BUDGET_MS is not started.
+const RETRY_PAUSES_MS = [20_000, 60_000]
+const WORK_BUDGET_MS = 120_000
+const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms) })
+
+/** A failure's text for the log, without the workout's id: a network error's own text can hold the address it asked. */
+function failureText(err: unknown, workoutId: string): string {
+  return String((err as { message?: unknown } | null)?.message ?? err).split(workoutId).join('{id}').slice(0, 300)
+}
+
+/** One try: the workout read from Hevy and stored. Throws with the step it failed at. */
+async function readAndStore(userId: string, workoutId: string): Promise<HevyWorkout> {
   let workout: HevyWorkout
   try {
-    const data = await hevyGet(`/v1/workouts/${workoutId}`)
+    // The id was checked where it came in (letters, digits, - and _ only); encoded all the same, so it stays one path part.
+    const data = await hevyGet(`/v1/workouts/${encodeURIComponent(workoutId)}`)
     // GET /v1/workouts/{id} returns the workout directly; tolerate wrapped/array shapes too
     const raw = data?.workout ?? data
     workout = Array.isArray(raw) ? raw[0] : raw
     if (!workout?.id) throw new Error('no workout in Hevy response')
   } catch (err) {
-    console.error(`hevy-sync: Hevy fetch failed: ${(err as Error).message}`)
-    return
+    // `cause` keeps the first error for a debugger; only this message, which has no id in it, is ever logged.
+    throw new Error(`GET /v1/workouts/{id}: ${failureText(err, workoutId)}`, { cause: err })
   }
-
   try {
     await upsertWorkoutToDb(supabase, userId, workout)
   } catch (err) {
-    console.error(`hevy-sync: upsert workout: ${(err as Error).message}`)
-    return
+    throw new Error(`storing the workout: ${failureText(err, workoutId)}`, { cause: err })
   }
+  return workout
+}
+
+/** The work of one delivery: the workout from Hevy, stored (three tries), and any exercise template it names that isn't stored yet. Never throws. */
+async function syncWorkout(userId: string, workoutId: string): Promise<void> {
+  const started = Date.now()
+  const tries = RETRY_PAUSES_MS.length + 1
+  let workout: HevyWorkout | null = null
+  for (let n = 1; n <= tries && !workout; n++) {
+    try {
+      workout = await readAndStore(userId, workoutId)
+    } catch (err) {
+      console.error(`hevy-sync: try ${n} of ${tries} failed: ${(err as Error).message}`)
+      const wait = RETRY_PAUSES_MS[n - 1]
+      if (wait === undefined || Date.now() - started + wait + HEVY_FETCH_MS > WORK_BUDGET_MS) {
+        console.error(`hevy-sync: gave up after ${n} ${n === 1 ? 'try' : 'tries'}: the workout is NOT stored. Training → Sync reads it.`)
+        return
+      }
+      await pause(wait)
+    }
+  }
+  if (!workout) return
 
   // An exercise the library here doesn't have yet (a custom one made in the
   // Hevy app) is fetched by id, so the workout shows its name, muscles and
@@ -604,7 +644,7 @@ async function syncWorkout(userId: string, workoutId: string): Promise<void> {
   try {
     await ensureExerciseTemplates(supabase, userId, [workout], hevyApiKey)
   } catch (err) {
-    console.warn(`hevy-sync: exercise templates not checked: ${(err as Error).message}`)
+    console.warn(`hevy-sync: exercise templates not checked: ${failureText(err, workoutId)}`)
   }
 }
 
@@ -635,12 +675,16 @@ Deno.serve(async (req) => {
     )
   }
 
-  // Parse request body
+  // Parse request body. The id becomes part of an address asked with the owner's API key, so only a text of Hevy's own
+  // id shape goes on (letters, digits, - and _, at most 64: a UUID fits); anything else is refused here, with nothing
+  // fetched or queued. The refusal never repeats the value.
   let workoutId: string
   try {
     const body = await req.json()
-    workoutId = body?.workoutId
-    if (!workoutId) throw new Error('missing workoutId')
+    const id: unknown = body?.workoutId
+    if (!id) throw new Error('missing workoutId')
+    if (typeof id !== 'string' || !HEVY_TEMPLATE_ID.test(id)) throw new Error('workoutId is not an id')
+    workoutId = id
   } catch (err) {
     return new Response(
       JSON.stringify({ error: `Bad request: ${(err as Error).message}` }),

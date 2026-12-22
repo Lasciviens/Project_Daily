@@ -258,30 +258,49 @@ console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq
 {
   const qa = fnSrc.indexOf('// <kassal-quota>'), qz = fnSrc.indexOf('// </kassal-quota>')
   const qBlock = qa >= 0 && qz > qa ? fnSrc.slice(qa, qz) : ''
-  const K = qBlock ? new Function(`${transform(qBlock, { transforms: ['typescript'] }).code}\nreturn { saysQuota, quotaResetAt, quotaAskAgainAt, QUOTA_CODE }`)() : null
+  const K = qBlock ? new Function(`${transform(qBlock, { transforms: ['typescript'] }).code}\nreturn { saysQuota, quotaAsked, quotaResetAt, quotaAskAgainAt, QUOTA_CODE, QUOTA_RECHECK_MS }`)() : null
   check('the function has its <kassal-quota> block', !!K)
   if (K) {
-    check('the code is Kassalapp\'s: monthly_quota_exceeded, the same word the app waits for', K.QUOTA_CODE === 'monthly_quota_exceeded' && Q.KASSAL_QUOTA_ERROR === K.QUOTA_CODE)
-    check('a 429 body that names the code is the quota, wherever the code sits (the shape is not documented)',
-      [JSON.stringify({ error: 'monthly_quota_exceeded' }), JSON.stringify({ code: 'monthly_quota_exceeded', message: 'x' }), JSON.stringify({ error: { code: 'monthly_quota_exceeded' } }), '<html>monthly_quota_exceeded</html>'].every(b => K.saysQuota(b) === true))
-    check('…a body without it, an empty one, one that is not text, or the code only past the first 4 000 characters is not: "busy", as before',
-      ['', JSON.stringify({ message: 'Too Many Attempts.' }), 'monthly quota exceeded', 'MONTHLY_QUOTA_EXCEEDED', `${'x'.repeat(4000)}monthly_quota_exceeded`].every(b => K.saysQuota(b) === false) && [null, undefined, 5, { error: 'monthly_quota_exceeded' }, ['monthly_quota_exceeded']].every(b => K.saysQuota(b) === false))
+    const CODE = 'monthly_quota_exceeded'
+    const asked = K.quotaAsked('/products?search=melk&size=12', undefined)
+    check('the code is Kassalapp\'s: monthly_quota_exceeded, the same word the app waits for', K.QUOTA_CODE === CODE && Q.KASSAL_QUOTA_ERROR === K.QUOTA_CODE)
+    check('a 429 whose JSON has the code as a text VALUE is the quota, wherever that value sits (the shape is not documented)',
+      [{ error: CODE }, { code: CODE, message: 'Monthly quota exceeded' }, { error: { code: CODE } }, { errors: [{ code: CODE }] }, { message: 'x', data: { error: { type: CODE } } }, [CODE]].every(b => K.saysQuota(JSON.stringify(b), asked) === true))
+    // The guardian's finding (22.12.2026): the stop must not be settable by the request's own text coming back in the answer.
+    check('…the code merely somewhere in the text is NOT: inside a longer value (a repeated search), as a key, in another case, or in a body that is not JSON',
+      [{ message: `No results for "${CODE}"` }, { query: `melk ${CODE}` }, { error: `${CODE}.` }, { error: ` ${CODE}` }, { [CODE]: true }, { error: CODE.toUpperCase() }, { error: 'monthly quota exceeded' }]
+        .every(b => K.saysQuota(JSON.stringify(b), asked) === false)
+      && [`<html>429 ${CODE}</html>`, `{"error":"${CODE}"`, CODE, `"${CODE}" trailing`, ''].every(b => K.saysQuota(b, asked) === false))
+    check('…nor a value nested deeper than four levels, a body over 4 000 characters, or a body that is not text',
+      K.saysQuota(JSON.stringify({ a: { b: { c: { d: { e: CODE } } } } }), asked) === false && K.saysQuota(JSON.stringify({ a: { b: { c: { d: CODE } } } }), asked) === true
+      && K.saysQuota(JSON.stringify({ error: CODE, pad: 'x'.repeat(4000) }), asked) === false && [null, undefined, 5, { error: CODE }, [CODE]].every(b => K.saysQuota(b, asked) === false))
+    const exact = JSON.stringify({ error: CODE })
+    check('a request whose own text holds the code never sets the stop, even when the answer has the code as a value: the search words as typed, in another case, with spaces or hyphens for the underscores, URL-encoded, or in a POST body',
+      ['/products?search=monthly_quota_exceeded&size=12', '/products?search=MONTHLY_QUOTA_EXCEEDED', '/products?search=monthly%20quota%20exceeded', '/products?search=Monthly-Quota-Exceeded&size=20',
+        '/products?search=melk%20monthly_quota_exceeded%20ost', '/products?search=monthly%5Fquota%5Fexceeded', '/products/ean/monthly_quota_exceeded'].every(path => K.saysQuota(exact, K.quotaAsked(path, undefined)) === false)
+      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['monthly_quota_exceeded'], days: 1 }))) === false
+      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['7039010019828'], days: 1, aggregation: 'min' }))) === true
+      && K.saysQuota(exact, K.quotaAsked('/products/ean/7039010019828', undefined)) === true)
+    check('…and what was asked must be known: without it nothing is concluded; a path that cannot be decoded is read as it is', [undefined, null, 5, {}].every(a => K.saysQuota(exact, a) === false)
+      && K.quotaAsked('/products?search=%E0%A4%A', undefined) === '/products?search=%E0%A4%A ' && K.quotaAsked(5, {}) === ' ')
     const at = iso => Date.parse(iso)
     check('the quota starts again at midnight on the 1st of the next month on Oslo\'s clock: winter (UTC+1), summer (UTC+2), across a year, and late on the last evening',
       K.quotaResetAt(at('2026-12-22T10:00:00Z')) === at('2026-12-31T23:00:00Z') && K.quotaResetAt(at('2027-06-15T10:00:00Z')) === at('2027-06-30T22:00:00Z')
       && K.quotaResetAt(at('2026-12-31T22:59:00Z')) === at('2026-12-31T23:00:00Z') && K.quotaResetAt(at('2026-12-31T23:30:00Z')) === at('2027-01-31T23:00:00Z')
       && K.quotaResetAt(at('2027-03-10T10:00:00Z')) === at('2027-03-31T22:00:00Z') && K.quotaResetAt(at('2027-10-10T10:00:00Z')) === at('2027-10-31T23:00:00Z'),
       [new Date(K.quotaResetAt(at('2026-12-22T10:00:00Z'))).toISOString(), new Date(K.quotaResetAt(at('2027-06-15T10:00:00Z'))).toISOString()].join(' '))
-    const now = at('2026-12-22T10:00:00Z'), reset = at('2026-12-31T23:00:00Z')
-    check('asking again waits for Retry-After when it is a readable time before the reset (seconds, or an HTTP date)', K.quotaAskAgainAt('3600', now) === now + 3_600_000 && K.quotaAskAgainAt(' 60 ', now) === now + 60_000 && K.quotaAskAgainAt('Wed, 23 Dec 2026 08:00:00 GMT', now) === at('2026-12-23T08:00:00Z'))
-    check('…and for the reset itself when Retry-After is missing, unreadable, in the past, or past the reset — never later than the reset',
-      [null, undefined, '', 'soon', '-5', '0', '1e3', '12.5', '99999999', 5, {}, 'Mon, 21 Dec 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 12:00:00 GMT'].every(v => K.quotaAskAgainAt(v, now) === reset))
+    const now = at('2026-12-22T10:00:00Z'), SIX_H = 6 * 3_600_000
+    check('a stop never lasts longer than six hours: Kassalapp is asked again then, so a wrong stop cannot hold until the month\'s end', K.QUOTA_RECHECK_MS === SIX_H
+      && [null, undefined, '', 'soon', '-5', '0', '1e3', '12.5', '99999999', '21601', 5, {}, 'Mon, 21 Dec 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 12:00:00 GMT', 'Wed, 23 Dec 2026 08:00:00 GMT'].every(v => K.quotaAskAgainAt(v, now) === now + SIX_H))
+    check('…sooner when Retry-After names a readable time inside those six hours (seconds, or an HTTP date)', K.quotaAskAgainAt('3600', now) === now + 3_600_000 && K.quotaAskAgainAt(' 60 ', now) === now + 60_000 && K.quotaAskAgainAt('21600', now) === now + SIX_H && K.quotaAskAgainAt('Tue, 22 Dec 2026 12:00:00 GMT', now) === at('2026-12-22T12:00:00Z'))
+    const lastEvening = at('2026-12-31T20:00:00Z')
+    check('…and never past the reset: at 21:00 Oslo time on the last day it is midnight, three hours on', K.quotaAskAgainAt(null, lastEvening) === at('2026-12-31T23:00:00Z') && K.quotaAskAgainAt('18000', lastEvening) === at('2026-12-31T23:00:00Z'))
   }
   const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
-  check('kassal() asks nothing while the quota is known to be used up, reads the code only from a 429, and answers with the code as its error',
+  check('kassal() asks nothing while a stop holds, concludes the quota only from a 429 through saysQuota with the request\'s own text, and answers with the code as its error',
     /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
-    && /r\.status === 429 && saysQuota\(await r\.text\(\)\.catch\(\(\) => ''\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
-    && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: String\(\(e as Error\)\.message \?\? e\)/g) || []).length === 4)
+    && /r\.status === 429 && saysQuota\(await r\.text\(\)\.catch\(\(\) => ''\), quotaAsked\(path, init\?\.body\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
+    && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: String\(\(e as Error\)\.message \?\? e\)/g) || []).length === 4 && !/\.includes\(QUOTA_CODE\)/.test(fnSrc))
   check('…any other failure keeps its words (kassalapp <status>)', /if \(!r\.ok\) throw Object\.assign\(new Error\(`kassalapp \$\{r\.status\}`\), \{ status: r\.status \}\)/.test(kassalFn))
 }
 
@@ -312,18 +331,38 @@ async function main() {
   check('today is Oslo\'s day, whatever zone the phone is in (23:30 UTC on the 31st is already the 1st there)', Q.quotaToday(new Date('2026-12-31T23:30:00Z')) === '2027-01-01' && Q.quotaToday(new Date('2026-12-22T10:00:00Z')) === '2026-12-22')
   check('the sentence says plainly what happened and the day it starts again, as DD.MM.YYYY', Q.quotaMessage('2027-01-01') === 'Kassalapp’s quota for this month is used up. It starts again on 01.01.2027.')
   const KEPT = 'Kassalapp did not answer — try again in a moment.'
+  const QUOTA = { products: [], prices: [], error: 'monthly_quota_exceeded' }
   const said = p => p.then(() => null, e => e.message)
-  for (const [label, data] of [['kassalapp 429 (a busy minute)', { products: [], error: 'kassalapp 429' }], ['kassalapp 500', { products: [], error: 'kassalapp 500' }], ['the code in another case', { products: [], error: 'MONTHLY_QUOTA_EXCEEDED' }], ['the code inside an object', { products: [], error: { code: 'monthly_quota_exceeded' } }]]) {
+  const SIX_H = 6 * 3_600_000
+  const later = ms => new Date(Date.now() + ms)
+  const forget = () => Q.quotaStoppedUntil(later(SIX_H + 1000)) // past the six hours: the memory clears itself
+  for (const [label, data] of [['kassalapp 429 (a busy minute)', { products: [], error: 'kassalapp 429' }], ['kassalapp 500', { products: [], error: 'kassalapp 500' }], ['the code in another case', { products: [], error: 'MONTHLY_QUOTA_EXCEEDED' }], ['the code inside an object', { products: [], error: { code: 'monthly_quota_exceeded' } }], ['the code inside a longer text', { products: [], error: 'kassalapp 429 monthly_quota_exceeded' }], ['the code in another field', { products: [], error: 'kassalapp 429', note: 'monthly_quota_exceeded' }]]) {
     answer = () => ({ data, error: null })
     invoked.length = 0
     const first = await said(API.searchGroceries('melk')), second = await said(API.searchGroceries('brød'))
     check(`an error that is not the quota (${label}) keeps today's words, and the next search asks again`, first === KEPT && second === KEPT && invoked.length === 2, first)
   }
   check('nothing is remembered before a quota answer', Q.quotaStoppedUntil() === null)
-  const today = Q.quotaToday(), reset = Q.quotaResetDay(today)
+
+  // The request's own text can never set the stop (guardian, 22.12.2026).
+  answer = () => ({ data: QUOTA, error: null })
+  for (const words of ['monthly_quota_exceeded', 'Monthly Quota Exceeded', 'melk monthly-quota-exceeded ost']) {
+    invoked.length = 0
+    const own = await said(API.searchGroceries(words)), next = await said(API.searchGroceries('melk'))
+    check(`a search for the code's own words ("${words}") never sets the stop, whatever comes back: today's words, and the next search asks`, own === KEPT && invoked.length === 2 && invoked[1].body.search === 'melk' && /quota for this month/.test(next ?? ''), own)
+    forget()
+  }
+  {
+    const Food0 = require('../src/features/recipes/api/kassalappApi')
+    invoked.length = 0
+    const own = await Food0.searchBrandedFoods('monthly quota exceeded').then(r => r.length, e => e.message)
+    check('…in Food\'s search too: the search comes back empty and nothing is remembered', own === 0 && Q.quotaStoppedUntil() === null && invoked.length === 1, own)
+  }
+  check('…and what was asked must be known: without it nothing is remembered', [undefined, null, 5, {}].every(a => Q.noteQuotaAnswer(QUOTA, a) === null) && Q.quotaStoppedUntil() === null)
+
+  const reset = Q.quotaResetDay(Q.quotaToday())
   const [ry, rm, rd] = reset.split('-')
   const QUOTA_SAID = `Kassalapp’s quota for this month is used up. It starts again on ${rd}.${rm}.${ry}.`
-  answer = () => ({ data: { products: [], error: 'monthly_quota_exceeded' }, error: null })
   invoked.length = 0
   const q1 = await said(API.searchGroceries('melk'))
   check('the quota answer: the search says the quota is used up and the day it starts again', q1 === QUOTA_SAID && rd === '01' && invoked.length === 1, q1)
@@ -332,20 +371,26 @@ async function main() {
     && ['src/features/shop/components/quick/FindPriceSheet.tsx', 'src/features/shop/components/quick/QuickBasketCard.tsx'].every(f => /\{!\((search\.)?error instanceof KassalQuotaError\) && <Button size="sm" onClick=\{[^}]*\}(\})?>Try again<\/Button>\}/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))))
   answer = () => ({ data: { mode: 'grocery_ean', products: [example7], prices: [] }, error: null })
   const q2 = await said(API.searchGroceries('brød')), q3 = await said(API.lookUpGroceryEan('7039010019828')), q4 = await said(API.fetchGroceryPrices(['7039010019828']))
-  check('…and nothing more is asked in this session: the next search, a scan and the bulk prices say the same without a call', q2 === QUOTA_SAID && q3 === QUOTA_SAID && q4 === QUOTA_SAID && invoked.length === 1, [q2, q3, q4, invoked.length].join(' | '))
+  check('…and nothing more is asked while the stop holds: the next search, a scan and the bulk prices say the same without a call', q2 === QUOTA_SAID && q3 === QUOTA_SAID && q4 === QUOTA_SAID && invoked.length === 1, [q2, q3, q4, invoked.length].join(' | '))
   const Food = require('../src/features/recipes/api/kassalappApi')
   const f1 = await said(Food.searchBrandedFoods('melk'))
   check('…Food\'s online search shares the memory: it throws the same sentence without a call (its caller goes on with Open Food Facts)', f1 === QUOTA_SAID && invoked.length === 1, f1)
-  check('the memory holds until the reset day and is gone from that day on', Q.quotaStoppedUntil(today) === reset && Q.quotaStoppedUntil(reset) === null && Q.quotaStoppedUntil(today) === null)
+  check('the stop holds for six hours, never to the month\'s end: 5 h 59 min later it still holds, six hours later it is gone', Q.QUOTA_RECHECK_MS === SIX_H && Q.quotaStoppedUntil(later(SIX_H - 60_000)) === reset && Q.quotaStoppedUntil(later(SIX_H)) === null && Q.quotaStoppedUntil() === null)
   invoked.length = 0
   const after = await API.searchGroceries('grandiosa')
-  check('from the reset day the app asks again', invoked.length === 1 && after.length === 1)
-  answer = () => ({ data: { products: [], error: 'monthly_quota_exceeded' }, error: null })
+  check('…after it the app asks again by itself', invoked.length === 1 && after.length === 1)
+  {
+    // The reset day ends a stop too: set at 21:00 Oslo time on the last day of a month, it is gone at midnight (three hours on).
+    const lastEvening = new Date('2026-12-31T20:00:00Z')
+    check('a stop set on a month\'s last evening names the 1st and ends at midnight in Oslo, before its six hours', Q.noteQuotaAnswer(QUOTA, 'melk', lastEvening) === '2027-01-01' && Q.quotaStoppedUntil(new Date('2026-12-31T22:59:00Z')) === '2027-01-01' && Q.quotaStoppedUntil(new Date('2026-12-31T23:00:00Z')) === null)
+  }
+  answer = () => ({ data: QUOTA, error: null })
   invoked.length = 0
   const f2 = await said(Food.searchBrandedFoods('melk')), f3 = await said(Food.searchBrandedFoods('ost'))
   check('Food\'s own search learns the quota from its answer too (one call), then stops asking', f2 === QUOTA_SAID && f3 === QUOTA_SAID && invoked.length === 1 && eq(invoked[0].body, { search: 'melk' }), f2)
-  check('a quota answer on a day that cannot be read remembers nothing and falls back (null)', (Q.quotaStoppedUntil(reset), Q.noteQuotaAnswer({ error: 'monthly_quota_exceeded' }, 'not a day')) === null && Q.quotaStoppedUntil(today) === null)
-  check('an answer that is not an object, or has no error, is not the quota', [null, undefined, 'monthly_quota_exceeded', 5, [], { products: [] }, { error: null }].every(d => Q.noteQuotaAnswer(d, today) === null) && Q.quotaStoppedUntil(today) === null)
+  forget()
+  check('a quota answer at a time that cannot be read remembers nothing and falls back (null)', Q.noteQuotaAnswer(QUOTA, 'melk', new Date(NaN)) === null && Q.quotaStoppedUntil() === null)
+  check('an answer that is not an object, or has no error, is not the quota', [null, undefined, 'monthly_quota_exceeded', 5, [], { products: [] }, { error: null }].every(d => Q.noteQuotaAnswer(d, 'melk') === null) && Q.quotaStoppedUntil() === null)
 }
 
 main().then(() => {

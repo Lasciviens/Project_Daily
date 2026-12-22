@@ -26,7 +26,7 @@ export async function searchBrandedFoods(query: string): Promise<BarcodeProduct[
   if (stopped) throw new KassalQuotaError(stopped)
   const { data, error } = await supabase.functions.invoke('food-search', { body: { search: q } })
   if (error) throw error
-  const reset = noteQuotaAnswer(data)
+  const reset = noteQuotaAnswer(data, q)
   if (reset) throw new KassalQuotaError(reset)
   return (data?.products ?? []) as BarcodeProduct[]
 }

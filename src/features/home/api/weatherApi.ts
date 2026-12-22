@@ -185,33 +185,53 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherDat
 /** How many positions' last answers are remembered (a phone on the move asks for a new one about every 100 m). */
 const REMEMBERED_POSITIONS = 20
 
+/** `weatherReader`'s read, with what a screen and sign-out need of its memory. */
+export interface WeatherReader {
+  (lat: number, lon: number): Promise<WeatherData>
+  /** The position's last answer while its wait still runs — a read now would ask nothing — else null. */
+  kept(lat: number, lon: number): WeatherData | null
+  /** Sign-out: drops every stored answer and every read under way (an answer that lands afterwards is not stored). */
+  forget(): void
+}
+
 /**
  * A weather read that never repeats a position's request sooner than MET allows (`weatherWaitMs`, counted from when
  * the request was sent): inside the wait it gives the last answer back and asks nothing, whoever asked — the timer, the
  * app coming to the front, Refresh, a second screen. The answers are kept in memory only: where the phone is never
- * goes to the device (`shared/query/persistRules.ts`). A request that failed is not remembered, so it may be tried
- * again as before. `ask` and `now` are arguments so scripts/verify-weather-wait.cjs can run it.
+ * goes to the device (`shared/query/persistRules.ts`), and `forget` empties the memory when the account signs out. A
+ * request that failed is not remembered, so it may be tried again as before. `ask` and `now` are arguments so
+ * scripts/verify-weather-wait.cjs can run it.
  */
-export function weatherReader(ask: (lat: number, lon: number) => Promise<WeatherData> = fetchWeather, now: () => number = Date.now) {
+export function weatherReader(ask: (lat: number, lon: number) => Promise<WeatherData> = fetchWeather, now: () => number = Date.now): WeatherReader {
   const last = new Map<string, { askedAt: number; answer: WeatherData }>()
   const underway = new Map<string, Promise<WeatherData>>()
-  return (lat: number, lon: number): Promise<WeatherData> => {
-    const key = `${lat},${lon}`
-    const kept = last.get(key)
-    const askedAt = now()
-    if (kept && askedAt - kept.askedAt < weatherWaitMs(lat, lon)) return Promise.resolve(kept.answer)
+  // Counts the forgets: a read that began before one does not store its answer after it.
+  let forgets = 0
+  const keyOf = (lat: number, lon: number) => `${lat},${lon}`
+  const kept = (lat: number, lon: number): WeatherData | null => {
+    const held = last.get(keyOf(lat, lon))
+    return held && now() - held.askedAt < weatherWaitMs(lat, lon) ? held.answer : null
+  }
+  const read = (lat: number, lon: number): Promise<WeatherData> => {
+    const key = keyOf(lat, lon)
+    const held = kept(lat, lon)
+    if (held) return Promise.resolve(held)
     // Two reads at the same moment share the one request.
     const running = underway.get(key)
     if (running) return running
-    const request = ask(lat, lon).then(answer => {
+    const askedAt = now()
+    const began = forgets
+    const request: Promise<WeatherData> = ask(lat, lon).then(answer => {
+      if (began !== forgets) return answer
       last.delete(key)
       last.set(key, { askedAt, answer })
       if (last.size > REMEMBERED_POSITIONS) last.delete(last.keys().next().value as string)
       return answer
-    }).finally(() => { underway.delete(key) })
+    }).finally(() => { if (underway.get(key) === request) underway.delete(key) })
     underway.set(key, request)
     return request
   }
+  return Object.assign(read, { kept, forget: () => { forgets++; last.clear(); underway.clear() } })
 }
 
 /** The hourly points from the current hour on: the list was made when the

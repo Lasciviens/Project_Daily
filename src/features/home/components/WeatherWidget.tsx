@@ -35,9 +35,9 @@ function WeatherError({ message, onRetry }: { message: string; onRetry: () => vo
 /** Desktop side-column card. Collapsing it stops its forecast query. */
 export function WeatherWidget() {
   const ws = useWidgetState('weather')
-  const { data, isLoading, error, refetch, isFetching, geo } = useWeather({ enabled: !ws.collapsed })
+  const { data, isLoading, error, refetch, refresh, isFetching, geo } = useWeather({ enabled: !ws.collapsed })
   return (
-    <WidgetShell title="Weather" icon={<CloudSun />} ws={ws} onRefresh={() => refetch()} refreshing={isFetching}>
+    <WidgetShell title="Weather" icon={<CloudSun />} ws={ws} onRefresh={refresh} refreshing={isFetching}>
       {isLoading && <WeatherSkeleton />}
       {error && !data && <WeatherError message={(error as Error).message} onRetry={() => refetch()} />}
       {data && <WeatherDetails data={data} fallbackLocation={geo?.source === 'default'} />}

@@ -238,7 +238,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     tables: ['hevy_workouts', 'hevy_routines', 'hevy_routine_folders', 'hevy_sets', 'hevy_exercise_templates', 'hevy_body_measurements', 'hevy_account'],
     migrations: ['024', '154'],
     cost: 'paid', limits: 'Needs Hevy Pro for API access. Lists page at 10 (exercises at 100).',
-    caveats: ['Strict payloads: no null fields, no folder_id on update.', 'The upsert logic is copied into all four functions — change them together.', 'Its API can\'t delete a routine, a folder or a custom exercise: delete those in the Hevy app.', 'Hevy removes a webhook that fails to answer 200 within 5 seconds: hevy-sync answers first and stores the workout after.'],
+    caveats: ['Strict payloads: no null fields, no folder_id on update.', 'The upsert logic is copied into all four functions — change them together.', 'Its API can\'t delete a routine, a folder or a custom exercise: delete those in the Hevy app.', 'Hevy removes a webhook that fails to answer 200 within 5 seconds: hevy-sync answers first, then stores the workout (three tries; after that, Sync reads it).'],
     since: '28.06.2026', sinceFrom: 'supabase/functions/hevy-sync/index.ts', hasIntegrationCard: true,
   },
   {
@@ -299,7 +299,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     limits: '60 calls a minute and 10 000 a calendar month on the free plan; the quick list prices every matched item in one bulk call (≤ 100 EANs).',
     caveats: [
       'REMA 1000 and Coop have no current prices, Kiwi only for about 170 products: old ones still come back, often from 2024, and the quick list leaves out a price not checked in 14 days (the basket names them).',
-      'From 01.01.2027 a used-up month is refused until the 1st of the next: the app says so and stops asking until then.',
+      'From 01.01.2027 a used-up month is refused until the 1st of the next: the app says so and asks again only every six hours.',
     ],
     since: '19.07.2026', sinceFrom: 'supabase/functions/food-search/index.ts',
   },

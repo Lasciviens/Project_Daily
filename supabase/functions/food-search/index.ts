@@ -140,14 +140,43 @@ type Body = { search?: string; ean?: string; mode?: string; eans?: unknown }
 // plan has 10 000 calls a calendar month, and from 01.01.2027 a call over it gets HTTP 429 with the error code
 // `monthly_quota_exceeded` and a Retry-After header, until the quota starts again at midnight on the 1st, Norwegian
 // time. A busy minute is a 429 too (60 calls a minute), so the code tells the two apart. Kassalapp documents the code,
-// not where it sits in the answer, and no sample was read (no key in a development session): the code is looked for
-// anywhere in the start of the body, and an answer without it is "busy", as before.
+// not where it sits in the answer, and no sample was read (no key in a development session). So the answer counts as
+// "quota used up" only when it is JSON and one of its text VALUES is exactly the code — never when the code is merely
+// somewhere in the text, where an answer that repeats the search words could put it — and never when what was asked
+// itself holds the code. Anything else is "busy", as before. A stop also ends by itself after QUOTA_RECHECK_MS, so a
+// wrong conclusion can never hold the lookups until the month's end.
 const QUOTA_CODE = 'monthly_quota_exceeded'
 const QUOTA_BODY_MAX = 4000
+/** A stop lasts at most this long (6 hours), then Kassalapp is asked once more: one refused call in a truly used-up month. */
+const QUOTA_RECHECK_MS = 6 * 3_600_000
 
-/** Whether a 429's body names the monthly quota. Anything that is not text, or does not hold the code, is no. */
-function saysQuota(body: unknown): boolean {
-  return typeof body === 'string' && body.slice(0, QUOTA_BODY_MAX).includes(QUOTA_CODE)
+/** Lower-case letters only: the code is looked for in what was asked whatever was done to its case, spaces or underscores. */
+const quotaLetters = (text: string): string => text.toLowerCase().replace(/[^a-z]/g, '')
+
+/** What one request holds of the caller's own text: its path, decoded, and its body. */
+function quotaAsked(path: unknown, body: unknown): string {
+  let decoded = typeof path === 'string' ? path : ''
+  try { decoded = decodeURIComponent(decoded) } catch { /* not decodable: as it is */ }
+  return `${decoded} ${typeof body === 'string' ? body : ''}`
+}
+
+/** Whether a parsed JSON answer has a text value that is exactly the code: a value, never a key, never part of a longer text. */
+function holdsQuotaCode(value: unknown, depth = 0): boolean {
+  if (typeof value === 'string') return value === QUOTA_CODE
+  if (depth >= 4 || value === null || typeof value !== 'object') return false
+  return Object.values(value as Record<string, unknown>).slice(0, 50).some(v => holdsQuotaCode(v, depth + 1))
+}
+
+/**
+ * Whether a 429 says the month's quota is used up. `asked` is the request's own text (`quotaAsked`): a search for the
+ * code's own words is never taken as the quota, whatever comes back.
+ */
+function saysQuota(body: unknown, asked: unknown): boolean {
+  if (typeof body !== 'string' || body.length > QUOTA_BODY_MAX) return false
+  if (typeof asked !== 'string' || quotaLetters(asked).includes(quotaLetters(QUOTA_CODE))) return false
+  let parsed: unknown
+  try { parsed = JSON.parse(body) } catch { return false }
+  return holdsQuotaCode(parsed)
 }
 
 /** The hour on Oslo's clock at an instant (0–23), or -1 when it cannot be read. */
@@ -168,19 +197,19 @@ function quotaResetAt(now: number): number {
 }
 
 /**
- * When Kassalapp may be asked again after a quota answer: its Retry-After (seconds, or an HTTP date) when that is a
- * readable time after `now` and no later than the reset; else the reset itself. Never later than the reset.
+ * When Kassalapp may be asked again after a quota answer: the earliest of its Retry-After (seconds, or an HTTP date,
+ * when that is a readable time after `now`), the reset, and QUOTA_RECHECK_MS from now. Never later than any of them.
  */
 function quotaAskAgainAt(retryAfter: unknown, now: number): number {
-  const reset = quotaResetAt(now)
+  const latest = Math.min(quotaResetAt(now), now + QUOTA_RECHECK_MS)
   const text = typeof retryAfter === 'string' ? retryAfter.trim().slice(0, 40) : ''
   const at = /^\d{1,8}$/.test(text) ? now + Number(text) * 1000 : text ? Date.parse(text) : NaN
-  return Number.isFinite(at) && at > now && at <= reset ? at : reset
+  return Number.isFinite(at) && at > now && at <= latest ? at : latest
 }
 // </kassal-quota>
 
-// The quota answer is remembered while this copy of the function lives, so a used-up month is not asked again on every
-// search; a new copy asks once and learns it again. Nothing is stored.
+// The quota answer is remembered while this copy of the function lives (six hours at most), so a used-up month is not
+// asked again on every search; a new copy asks once and learns it again. Nothing is stored.
 let quotaStopUntil = 0
 const quotaError = () => Object.assign(new Error(QUOTA_CODE), { status: 429, quota: true })
 
@@ -190,7 +219,7 @@ async function kassal(path: string, key: string, init?: RequestInit): Promise<Re
     ...init,
     headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
   })
-  if (r.status === 429 && saysQuota(await r.text().catch(() => ''))) {
+  if (r.status === 429 && saysQuota(await r.text().catch(() => ''), quotaAsked(path, init?.body))) {
     quotaStopUntil = quotaAskAgainAt(r.headers.get('retry-after'), Date.now())
     throw quotaError()
   }

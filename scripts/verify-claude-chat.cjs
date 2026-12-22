@@ -52,7 +52,7 @@ const SDK_NAMES = ['Anthropic', 'APIConnectionError', 'APIConnectionTimeoutError
   'ContentTooLargeError', 'InternalServerError', 'NotFoundError', 'OverloadedError', 'PermissionDeniedError', 'RateLimitError', 'UnprocessableEntityError']
 const builtSource = fs.readFileSync(path.join(REPO, 'supabase/functions/claude/index.ts'), 'utf8')
 const builtCode = sucrase.transform(builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''), { transforms: ['typescript'] }).code
-const EXPOSED = ['kassalQuotaResetDay', 'kassalAskAgainAt', 'WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'sentQueriesOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
+const EXPOSED = ['kassalSaysQuota', 'KASSAL_QUOTA_RECHECK_MS', 'kassalQuotaResetDay', 'kassalAskAgainAt', 'WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'sentQueriesOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
 const FIXED_NOW = new Date('2026-11-22T13:30:00Z') // Sunday 22.11.2026, 14:30 in Oslo
 class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(FixedDate.at) } }
 FixedDate.at = FIXED_NOW.getTime()
@@ -1801,13 +1801,14 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     })
     out = await tool(fw(), hostile, 'find_food', { query: 'cottage cheese' })
     check('F2: a busy or failing outside source is one sentence of ours; nothing the service or the network said is passed on; the owner\'s own food still comes back', out.ok && /Kassalapp busy right now\./.test(out.text) && /Open Food Facts could not be read\./.test(out.text) && !out.text.includes('html') && !out.text.includes(KEY) && out.text.includes(`food:${OWN_FOOD}`), out.ok ? out.text : out)
-    // The month's quota (kassal.app/api/faq, read 22.12.2026; enforced from 01.01.2027): a 429 that names the code
-    // `monthly_quota_exceeded` is not a busy minute. Where the code sits in the body is not documented, so every shape counts.
+    // The month's quota (kassal.app/api/faq, read 22.12.2026; enforced from 01.01.2027): a 429 whose JSON has the code
+    // `monthly_quota_exceeded` as a text value is not a busy minute. Where the value sits is not documented, so every place counts.
+    const QCODE = 'monthly_quota_exceeded'
     for (const [label, body, headers] of [
-      ['as { error: code }', { error: 'monthly_quota_exceeded', message: 'Monthly quota exceeded' }, { 'retry-after': '777600' }],
-      ['as { code }', { code: 'monthly_quota_exceeded' }, {}],
-      ['nested in { error: { code } }', { error: { code: 'monthly_quota_exceeded', message: `x ${KEY}` } }, { 'retry-after': 'Tue, 01 Dec 2026 00:00:00 GMT' }],
-      ['in a body that is not JSON', `<html>429 monthly_quota_exceeded ${KEY}</html>`, { 'retry-after': 'soon' }],
+      ['as { error: code }', { error: QCODE, message: 'Monthly quota exceeded' }, { 'retry-after': '777600' }],
+      ['as { code }', { code: QCODE }, {}],
+      ['nested in { error: { code } }', { error: { code: QCODE, message: `x ${KEY}` } }, { 'retry-after': 'Tue, 01 Dec 2026 00:00:00 GMT' }],
+      ['in a list of errors', { errors: [{ code: QCODE }] }, { 'retry-after': 'soon' }],
     ]) {
       const qNet = foodNet({ 'https://kassal.app/api/v1/products': () => respond(429, body, headers), 'https://kassal.app/api/v1/products/ean/7038010009457': () => respond(429, body, headers) })
       const qw = fw()
@@ -1819,12 +1820,23 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
       out = await run('find_food', { query: 'cottage cheese light' })
       const byRef = await run('propose_log_food', { title: 'Cottage', meal: 'lunch', date: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, food_ref: 'kassal:7038010009457', grams: 150, replaces: '' })
       check(`Q1: …and Kassalapp is not asked again in that copy of the function (${label}): the next search and a lookup by ref say the same without a request, and the ref's sentence does not say "try again"`, asked === 1 && qNet.calls.filter(c => c.url.includes('kassal.app')).length === 1 && out.ok && out.text.includes('it starts again on 01.12.2026.') && byRef.ok === false && /quota for this month is used up; it starts again on 01\.12\.2026\. Use another ref, or estimate\./.test(byRef.message) && !/Try again/.test(byRef.message), byRef)
+      // Six hours on, the stop has ended by itself: Kassalapp is asked once more (a wrong stop can never hold to the month's end).
+      FixedDate.at = FIXED_NOW.getTime() + 6 * 3_600_000
+      try { await run('find_food', { query: 'cottage cheese' }) } finally { FixedDate.at = FIXED_NOW.getTime() }
+      check(`Q1: …but six hours later it is asked again (${label})`, qNet.calls.filter(c => c.url.includes('kassal.app')).length === 2)
     }
     {
-      const refNet = foodNet({ 'https://kassal.app/api/v1/products/ean/7038010009457': () => respond(429, { error: 'monthly_quota_exceeded' }) })
+      const refNet = foodNet({ 'https://kassal.app/api/v1/products/ean/7038010009457': () => respond(429, { error: QCODE }) })
       out = await tool(fw(), refNet, 'propose_log_food', { title: 'Cottage', meal: 'lunch', date: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, food_ref: 'kassal:7038010009457', grams: 150, replaces: '' })
       check('Q1: a lookup by ref that meets the quota first says so too, and nothing is proposed', out.ok === false && /quota for this month is used up; it starts again on 01\.12\.2026\./.test(out.message) && !out.proposal)
-      for (const [label, answer] of [['a 429 without the code (a busy minute)', () => respond(429, { message: 'Too Many Attempts.' }, { 'retry-after': '30' })], ['a 429 with an empty body', () => respond(429, '')], ['a 429 whose body cannot be read', () => ({ ...respond(429, ''), text: async () => { throw new Error('reset') } })], ['a 503 that happens to hold the code', () => respond(503, { error: 'monthly_quota_exceeded' })]]) {
+      // Not the quota: no code, or the code merely somewhere in the text — where an answer that repeats the search words could put it (guardian, 22.12.2026).
+      for (const [label, answer] of [
+        ['a 429 without the code (a busy minute)', () => respond(429, { message: 'Too Many Attempts.' }, { 'retry-after': '30' })], ['a 429 with an empty body', () => respond(429, '')],
+        ['a 429 whose body cannot be read', () => ({ ...respond(429, ''), text: async () => { throw new Error('reset') } })], ['a 503 that happens to hold the code', () => respond(503, { error: QCODE })],
+        ['a 429 that is not JSON, with the code in it', () => respond(429, `<html>429 ${QCODE}</html>`)], ['a 429 with the code inside a longer value (the search repeated)', () => respond(429, { message: `No results for "cottage ${QCODE}"`, query: `cottage cheese ${QCODE}` })],
+        ['a 429 with the code as a key', () => respond(429, { [QCODE]: true })], ['a 429 with the code in another case', () => respond(429, { error: QCODE.toUpperCase() })],
+        ['a 429 with the code in a body over 4 000 characters', () => respond(429, { error: QCODE, pad: 'x'.repeat(4000) })],
+      ]) {
         const bNet = foodNet({ 'https://kassal.app/api/v1/products': answer })
         const bw = fw()
         const p = load(bw, bNet.fetch)
@@ -1832,12 +1844,25 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
         const again = await p.runChatTool('find_food', { query: 'cottage cheese' }, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(bw))
         check(`Q2: ${label} is "busy right now", as before, and Kassalapp is asked again the next time`, out.ok && /Kassalapp busy right now\./.test(out.text) && !/quota/.test(out.text) && again.ok && bNet.calls.filter(c => c.url.startsWith('https://kassal.app/api/v1/products?')).length === 2, out.ok ? out.text : out)
       }
+      // The search words are the model's: a search for the code's own words never sets the stop, even when the answer holds the code as a value.
+      for (const words of ['monthly_quota_exceeded', 'Monthly Quota Exceeded cheese', 'cottage monthly-quota-exceeded']) {
+        const oNet = foodNet({ 'https://kassal.app/api/v1/products': () => respond(429, { error: QCODE }) })
+        const ow = fw()
+        const p = load(ow, oNet.fetch)
+        out = await p.runChatTool('find_food', { query: words }, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(ow))
+        const next = await p.runChatTool('find_food', { query: 'cottage cheese' }, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(ow))
+        check(`Q2: a search for the code's own words ("${words}") never sets the stop: "busy", and the next search asks Kassalapp`, out.ok && /Kassalapp busy right now\./.test(out.text) && !/quota for this month/.test(out.text) && oNet.calls.filter(c => c.url.startsWith('https://kassal.app/api/v1/products?')).length === 2 && next.ok && /quota for this month/.test(next.text), out.ok ? out.text : out)
+      }
       const p = load(fw(), foodNet().fetch)
       const at = (iso) => new Date(iso)
-      const DEC1 = Date.parse('2026-11-30T23:00:00Z') // 01.12.2026 00:00 in Oslo (winter time)
+      check('Q3: kassalSaysQuota is the rule itself: a JSON text value that is exactly the code, never when what was asked holds the code or is not known', p.kassalSaysQuota(JSON.stringify({ error: QCODE }), 'cottage cheese') === true && p.kassalSaysQuota(JSON.stringify({ error: QCODE }), '7038010009457') === true
+        && p.kassalSaysQuota(JSON.stringify({ error: QCODE }), 'monthly quota exceeded') === false && p.kassalSaysQuota(JSON.stringify({ error: QCODE }), undefined) === false && p.kassalSaysQuota({ error: QCODE }, 'x') === false
+        && p.kassalSaysQuota(JSON.stringify({ a: { b: { c: { d: { e: QCODE } } } } }), 'x') === false && p.kassalSaysQuota(JSON.stringify({ a: { b: { c: { d: QCODE } } } }), 'x') === true)
       check('Q3: the quota starts again on the 1st of the next month on Oslo\'s calendar, also across a year and late on the last evening', p.kassalQuotaResetDay(at('2026-11-22T13:30:00Z')) === '2026-12-01' && p.kassalQuotaResetDay(at('2026-12-31T22:59:00Z')) === '2027-01-01' && p.kassalQuotaResetDay(at('2026-12-31T23:30:00Z')) === '2027-02-01' && p.kassalQuotaResetDay(at('2027-06-30T21:59:00Z')) === '2027-07-01' && p.kassalQuotaResetDay(at('2027-06-30T22:01:00Z')) === '2027-08-01')
-      const now = at('2026-11-22T13:30:00Z')
-      check('Q3: asking again waits for Kassalapp\'s Retry-After when that is a readable time before the reset (seconds or a date), else for the reset: midnight on the 1st in Oslo; never later', p.kassalAskAgainAt('3600', now) === now.getTime() + 3_600_000 && p.kassalAskAgainAt('Mon, 23 Nov 2026 08:00:00 GMT', now) === Date.parse('2026-11-23T08:00:00Z') && [null, '', 'soon', '-5', '0', '99999999', 'Sat, 21 Nov 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 00:00:00 GMT', '1e3', '12.5'].every(v => p.kassalAskAgainAt(v, now) === DEC1) && p.kassalAskAgainAt(null, at('2027-06-15T10:00:00Z')) === Date.parse('2027-06-30T22:00:00Z'), [p.kassalAskAgainAt('3600', now), p.kassalAskAgainAt(null, now), DEC1])
+      const now = at('2026-11-22T13:30:00Z'), SIX_H = 6 * 3_600_000
+      check('Q3: a stop lasts six hours at most; sooner when Retry-After names a readable time inside them (seconds or a date)', p.KASSAL_QUOTA_RECHECK_MS === SIX_H && p.kassalAskAgainAt('3600', now) === now.getTime() + 3_600_000 && p.kassalAskAgainAt('Sun, 22 Nov 2026 15:00:00 GMT', now) === Date.parse('2026-11-22T15:00:00Z')
+        && [null, '', 'soon', '-5', '0', '99999999', '777600', '21601', 'Sat, 21 Nov 2026 08:00:00 GMT', 'Mon, 23 Nov 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 00:00:00 GMT', '1e3', '12.5'].every(v => p.kassalAskAgainAt(v, now) === now.getTime() + SIX_H), [p.kassalAskAgainAt('3600', now), p.kassalAskAgainAt(null, now)])
+      check('Q3: …and never past the reset: at 21:00 Oslo time on a month\'s last day it is midnight, three hours on', p.kassalAskAgainAt(null, at('2026-11-30T20:00:00Z')) === Date.parse('2026-11-30T23:00:00Z') && p.kassalAskAgainAt('18000', at('2026-11-30T20:00:00Z')) === Date.parse('2026-11-30T23:00:00Z') && p.kassalAskAgainAt(null, at('2027-06-30T19:00:00Z')) === Date.parse('2027-06-30T22:00:00Z'))
     }
     {
       // Kassalapp's lighter name answer: products with no nutrition at all. The top two are asked again by EAN; never estimated.

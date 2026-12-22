@@ -17,7 +17,7 @@ function Field({ label, error, hint, className, children }: { label: ReactNode; 
       <span className="field-label">{label}</span>
       {children}
       {error && <span role="alert" data-tone="danger" className="tone-text mt-1 text-meta">{error}</span>}
-      {hint && <span className="mt-1 text-meta text-fg-muted">{hint}</span>}
+      {hint && <span role="status" className="mt-1 text-meta text-fg-muted">{hint}</span>}
     </div>
   )
 }
@@ -30,6 +30,8 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
   const [thinking, setThinking] = useState<string>(stored.thinking ?? '')
   const [longest, setLongest] = useState(stored.max_output_tokens == null ? '' : String(stored.max_output_tokens))
   const [budget, setBudget] = useState(stored.monthly_budget_usd == null ? '' : stored.monthly_budget_usd.toFixed(2))
+  // Picking a model that always thinks while Thinking is Off puts Thinking back to its default: this says why, there and then.
+  const [resetNote, setResetNote] = useState<string | null>(null)
 
   const { maxOutputTokens, monthlyBudgetMaxUsd } = about.limits
   const longestValue = readIntInput(longest, maxOutputTokens.min, maxOutputTokens.max)
@@ -50,11 +52,19 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
 
   function pickModel(id: string) {
     setModel(id)
-    if (thinking === 'off' && !thinkingOffOn(about.models, usedModel(id)).can) setThinking('')
+    setResetNote(null)
+    if (thinking === 'off' && !thinkingOffOn(about.models, usedModel(id)).can) {
+      setThinking('')
+      setResetNote(`Reset to Default: ${modelNameOf(about.models, usedModel(id))} always thinks`)
+    }
+  }
+  function pickThinking(value: string) {
+    setThinking(value)
+    setResetNote(null)
   }
 
   function backToDefaults() {
-    setModel(''); setEffort(''); setThinking(''); setLongest(''); setBudget('')
+    setModel(''); setEffort(''); setThinking(''); setLongest(''); setBudget(''); setResetNote(null)
   }
 
   return (
@@ -84,8 +94,8 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
             {effort !== '' && !about.efforts.includes(effort) && <option value={effort}>{effort} (not offered — the default is used)</option>}
           </select>
         </Field>
-        <Field className="min-w-[13rem] flex-[2]" label={<Term term="Thinking">Thinking</Term>} hint={thinking === 'off' ? off.note : null}>
-          <select value={thinking} onChange={e => setThinking(e.target.value)} aria-label={`${job.title}: thinking`} className="select">
+        <Field className="min-w-[13rem] flex-[2]" label={<Term term="Thinking">Thinking</Term>} hint={resetNote ?? (thinking === 'off' ? off.note : null)}>
+          <select value={thinking} onChange={e => pickThinking(e.target.value)} aria-label={`${job.title}: thinking`} className="select">
             <option value="">Default (adaptive)</option>
             <option value="adaptive">Adaptive</option>
             <option value="off" disabled={!off.can}>{off.can ? 'Off (cheaper, faster)' : `Off (not with ${modelNameOf(about.models, usedModel(model))})`}</option>

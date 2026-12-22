@@ -99,6 +99,53 @@ async function main() {
   await w.read(60, 10)
   check('only the last 20 positions are remembered (a phone on the move): the newest is still held, the oldest is asked again', before === 25 && w.asked.length === 26 && w.asked[25].lat === 60)
 
+  console.log('\n2b · What a screen asks of the memory, and sign-out')
+  w = world()
+  check('before any answer there is nothing kept', w.read.kept(59.913, 10.752) === null)
+  const held = await w.read(59.913, 10.752)
+  check('inside the wait the position\'s answer is kept (a Refresh would ask nothing); another position has none', w.read.kept(59.913, 10.752) === held && w.read.kept(59.914, 10.752) === null && w.asked.length === 1)
+  w.now = w.asked[0].at + 30 * MIN
+  check('once the wait is over nothing is kept (a Refresh reads again)', w.read.kept(59.913, 10.752) === null)
+  w = world()
+  await w.read(59.913, 10.752)
+  await w.read(41.008, 28.978)
+  w.read.forget()
+  check('forget (sign-out) drops every stored answer: nothing is kept for any position', w.read.kept(59.913, 10.752) === null && w.read.kept(41.008, 28.978) === null)
+  await w.read(59.913, 10.752)
+  check('…and the next read asks again, although the wait had not run out', w.asked.length === 3)
+  {
+    // A read still under way when the account signs out: its answer goes to whoever waited, but is never stored.
+    let land
+    const asked = []
+    const read = W.weatherReader((lat, lon) => { asked.push([lat, lon]); return new Promise(resolve => { land = resolve }) }, () => 1_000_000)
+    const waiting = read(59.913, 10.752)
+    read.forget()
+    land({ fetchedAt: '2026-12-22T10:00:00.000Z', n: 1 })
+    const got = await waiting
+    check('a read under way at sign-out is not stored when it lands: nothing kept, and the next read asks again instead of joining it', got.n === 1 && read.kept(59.913, 10.752) === null && (read(59.913, 10.752), asked.length === 2), asked.length)
+    land({ fetchedAt: '2026-12-22T10:00:01.000Z', n: 2 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    check('…the read made after it is stored as usual', read.kept(59.913, 10.752)?.n === 2)
+  }
+  {
+    const M = require('../src/features/home/api/weatherMemory')
+    let calls = 0
+    M.onForgetWeather(() => { calls++ })
+    M.onForgetWeather(() => { calls += 10 })
+    M.forgetWeather()
+    check('weatherMemory: forgetWeather runs every registered forget', calls === 11)
+    const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+    const account = read('src/security/accountState.ts')
+    const clear = account.slice(account.indexOf('export async function clearAccountState'))
+    check('sign-out forgets the weather beside the kept answers (clearAccountState), without loading the weather\'s code into the shell', /import \{ forgetWeather \} from '\.\.\/features\/home\/api\/weatherMemory'/.test(account) && clear.indexOf('forgetKeptAnswers()') > 0 && clear.indexOf('forgetWeather()') > clear.indexOf('forgetKeptAnswers()') && clear.indexOf('forgetWeather()') < clear.indexOf('useCalendarStore') && !/weatherApi|useWeather/.test(account) && !/^import /m.test(read('src/features/home/api/weatherMemory.ts')))
+    const hookText = read('src/features/home/hooks/useWeather.ts')
+    check('the one reader registers its forget', /^const readWeather = weatherReader\(\)\nonForgetWeather\(readWeather\.forget\)$/m.test(hookText))
+    check('Refresh inside the wait says its result instead of spinning: "Forecast is current · checked HH:MM" (the app\'s toast and time format); after the wait it reads again', /const current = readWeather\.kept\(lat, lon\)\s+if \(current\) toast\.info\(`Forecast is current · checked \$\{formatTime\(current\.fetchedAt\)\}`\)\s+else void refetch\(\)/.test(hookText) && /import \{ formatTime \} from '\.\.\/\.\.\/\.\.\/shared\/utils\/dateFormat'/.test(hookText) && /import \{ toast \} from '\.\.\/\.\.\/\.\.\/app\/store'/.test(hookText))
+    check('the widget\'s Refresh button is that refresh (Retry after an error still reads)', /onRefresh=\{refresh\}/.test(read('src/features/home/components/WeatherWidget.tsx')) && !/onRefresh=\{\(\) => refetch\(\)\}/.test(read('src/features/home/components/WeatherWidget.tsx')))
+    const { formatTime } = require('../src/shared/utils/dateFormat')
+    check('the time is HH:MM, 24 h', /^\d{2}:\d{2}$/.test(formatTime('2026-12-22T15:07:00')) && formatTime('2026-12-22T15:07:00') === '15:07')
+  }
+
   console.log('\n3 · The hook uses it for every read')
   const hook = fs.readFileSync(path.join(__dirname, '..', 'src/features/home/hooks/useWeather.ts'), 'utf8')
   check('one reader for the whole app, and the query reads only through it (never fetchWeather directly)', /^const readWeather = weatherReader\(\)$/m.test(hook) && /queryFn:\s+\(\) => readWeather\(lat, lon\)/.test(hook) && !/fetchWeather/.test(hook))

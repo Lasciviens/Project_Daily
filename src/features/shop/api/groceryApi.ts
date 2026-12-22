@@ -22,7 +22,7 @@ async function askFoodSearch(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke('food-search', { body })
   if (error) throw error
   if (data?.error === 'not_configured') throw new Error(NOT_CONFIGURED)
-  const reset = noteQuotaAnswer(data)
+  const reset = noteQuotaAnswer(data, JSON.stringify(body))
   if (reset) throw new KassalQuotaError(reset)
   if (data?.error) throw new Error(NO_ANSWER)
   return data
