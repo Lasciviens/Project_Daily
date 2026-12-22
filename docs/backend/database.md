@@ -418,6 +418,25 @@ which door the write came through.
   runs before `trg_trakt_outbox_watch` (name order), so the last watch of an
   episode removed queues only the episode-wide remove. A rewatch round
   (`rewatch_round`) is finished by the cache trigger too, for every door.
+- **A watch's time is a whole minute (migration 241).** Trakt keeps a play at
+  its whole minute, so `media_watch_before` (149's before trigger, extended —
+  never a second one beside it) stores every writer's `watched_at` as
+  `date_trunc('minute', …, 'UTC')`; on an update a date inside the same minute
+  is no new date (the row, its Trakt link and source stay; nothing is queued),
+  another minute is a re-date as before, and the sync's own write always holds
+  the minute. Anything that compares a watch's time with another clock does it
+  by the minute on both sides: 216's untick ("the watch the tick wrote, still
+  at its date" — ledger rows from before 241 hold seconds) and the two
+  plan-closing rules ("not from before the plan was made": 211's
+  `close_linked_plans` for a movie only — a book's reading and a game's play
+  keep their exact times — and 216's `media_watch_closes_show_plans`). 241
+  changed no row: re-dating a watch drops its Trakt link. The function keeps
+  `search_path = public`, unlike the rule for new SECURITY DEFINER functions:
+  it inserts an episode's first `user_tv_episodes` row, and 050's
+  `sync_tv_entry_progress()` — no `search_path` of its own, unqualified table
+  names — runs under it (pin 050's function first if this one is ever moved
+  to `''`). `verify-db-watch-minute` shows the trap on 216 alone, runs 241
+  twice, and re-runs 149's, 161's, 211's, 216's and 219's scenarios after it.
 - **When adding a new "plannable" entity** (something else that can get a
   `time_blocks` row via `UnifiedPlanModal`'s `source` prop): decide whether it
   needs a cleanup-on-source-change trigger the same way `user_tv_episodes`/

@@ -12,7 +12,8 @@ https://github.com/trakt/trakt-api (`projects/api/src/contracts/sync/index.ts` �
 `sync/schema/response/historyResponseSchema.ts`, `historyRemoveResponseSchema.ts`,
 `_internal/request/pageQuerySchema.ts`). **No live sample was read**: there is no Trakt token in a development
 session, so every field below is as the provider's example and contract show it, and the code checks each
-field's shape where it enters (`parseHistory`, `parseTraktNotes`).
+field's shape where it enters (`parseHistory`, `parseTraktNotes`). One fact was confirmed on the live database on
+22.12.2026 — a play's `watched_at` is a whole minute (Traps): from the copies the sync stored, not from a raw answer.
 
 This page covers the per-play history added with migration 149 (every watch with its own date) and lists the
 older endpoints for completeness. How the feature works: `docs/features/media.md`; the owner's rules and the
@@ -59,10 +60,10 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 | Field | Shape (Trakt's example / contract) | Where it goes |
 |---|---|---|
 | history row `id` | 64-bit integer, one play ("can be used to remove individual events") | `media_watches.trakt_history_id` (unique per user; only the sync writes it) |
-| history row `watched_at` | ISO datetime with `.000Z`; **whole minutes since 01.03.2026** — Trakt zeroes the seconds and milliseconds of stored and of newly sent plays (announcement #694; not seen live); the epoch = "unknown date" | `media_watches.watched_at` (an unknown movie date = NULL, an unknown episode date = the epoch) |
+| history row `watched_at` | ISO datetime with `.000Z`; **whole minutes since 01.03.2026** — Trakt zeroes the seconds and milliseconds of stored and of newly sent plays (announcement #694; confirmed 22.12.2026 on the live database: every one of the 2,905 linked watches with a time is on a whole minute); the epoch = "unknown date" | `media_watches.watched_at`, a whole minute here too (241; an unknown movie date = NULL, an unknown episode date = the epoch) |
 | history row `type` | `movie` \| `episode` | which item the play belongs to |
 | history row `movie.ids.tmdb` / `show.ids.tmdb` + `episode.season` + `episode.number` | integers | the item key (`movie:<tmdb>`, `ep:<show tmdb>:<season>:<episode>`); a row without a TMDB id, a valid id or date is counted and skipped, never guessed |
-| `POST /sync/history` item `watched_at` | UTC datetime, `unknown` or the epoch for no date | each watch's own date (truncated to the second here; Trakt keeps it at the whole minute, #694) |
+| `POST /sync/history` item `watched_at` | UTC datetime, `unknown` or the epoch for no date | each watch's own date — a whole minute, as the database stores it (241) and as Trakt keeps it (#694) |
 | `POST /sync/history/remove` `ids` | array of 64-bit integers | the removed watches' plays |
 | remove/add answer `deleted` / `added` / `not_found` (incl. `not_found.ids`) | counts and arrays | counted in the sync result (`notFound`) |
 | `/search/tmdb` row `{type, movie \| show: {ids: {trakt}}}` | | `movies.trakt_id` / `tv_series.trakt_id` (kept for next time) |
@@ -85,22 +86,51 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 
 ## Traps
 
-- **Trakt keeps whole minutes; this code matches by the second (found 22.12.2026, not fixed, not seen live).** Trakt
-  announced on 29.01.2026 (#694, complete by 01.03.2026) that every `watched_at` — stored and newly sent — has its seconds
-  and milliseconds set to zero: a play sent as `09:28:53` is kept as `09:28:00`. The rules below were written on
-  14.10.2026 from the blueprint and the contract, without a live sample. As the code reads today (`traktWatchPlan.ts`):
-  `matchItem`'s "same second" step can only match a watch whose seconds are `:00`; any other watch added here is linked
-  by the pull's last step (date order) and its date becomes Trakt's whole minute, and in `linkOnly` mode (a title whose
-  single-play remove waits for its ids) it is not linked at all. `playToRemove` looks for a play "at that exact second":
-  for a watch added here with seconds and removed before a pull linked it, it finds none, answers "gone already" and
-  sends nothing — the play stays on Trakt and the next pull brings it back. Every rule below that says "same second"
-  or "that exact second" (the 216 ones too) is affected the same way. Needs one live history row to confirm, then
-  comparing by the minute.
+- **Trakt keeps whole minutes, and so does the app (found and fixed 22.12.2026; migration 241).** Trakt announced on
+  29.01.2026 (#694, complete by 01.03.2026) that every `watched_at` — stored and newly sent — has its seconds and
+  milliseconds set to zero: a play sent as `09:28:53` is kept as `09:28:00`. The rules here were written on 14.10.2026
+  from the blueprint and the contract, without a live sample, and matched a watch to its play **by the second**.
+  - **Confirmed on the live database (22.12.2026).** Asked how to confirm it, the owner answered "Check your self. I
+    can log in to supabase on your client if you need", then ran a read-only count and sent its result: 2,976 watches
+    are linked to a Trakt play; the 2,905 of them with a time are all on a whole minute (0 carry seconds); the other
+    71 have no time; 0 watches are unlinked. So Trakt returns whole minutes, and nothing was stuck (as the code
+    read, a watch added here was linked by the pull's last step, date order, which also moved it to Trakt's minute).
+  - **What went wrong, as the code read** (each shown by a check: `verify-trakt-watch-plan`'s "Trakt keeps whole
+    minutes" block, and `scripts/db-tests/watch-minute/before.sql` on migration 216 alone). (1) *Matching:* a watch
+    added here with seconds could not match "the same second"; it was linked only in date order — and with two
+    unlinked watches of one item and one play, the play went to the older watch and the one just sent was removed.
+    (2) *`linkOnly`* (a title whose single-play remove waits for its ids): such a watch was not linked at all.
+    (3) *Removing:* `playToRemove` found no play "at that exact second" for a watch added here and removed before a
+    pull linked it, answered "gone already" and sent nothing — the play stayed on Trakt and the next pull brought it
+    back. (4) *A done plan's untick (216):* the pull moved the tick's watch to Trakt's minute, so the untick no longer
+    found "the watch the tick wrote, still at its date" — the watch and its Trakt play stayed after the plan was
+    reopened.
+  - **What changed: one rule — a watch's time is a whole minute.** `traktWatchPlan.ts` (generated into `trakt-api`)
+    compares by the minute everywhere a watch here meets a Trakt play: `matchItem` (also `linkOnly`), the date order,
+    the latest-date comparison that picks the titles to read, `playToRemove`, the outbox's remove + add pair, and the
+    drain's "the tick's own watch". Migration 241: `media_watches`' before trigger stores every writer's watch at its
+    whole minute (UTC), and a new date inside the same minute is no new date (nothing queued for Trakt); 216's tick
+    dates its watch at the minute and its untick compares by the minute — also for a ledger row from before 241,
+    which holds seconds; a watch closing its plan reads "not from before the plan was made" by the minute (a film
+    marked watched seconds after its plan was made is stored at the start of that minute). No existing row was
+    changed: re-dating a watch would drop its Trakt link, and the count says none needs it. A watch written before
+    241 that still carries seconds is matched by its minute, and the pull's link moves it to the minute.
+  - **`playToRemove` is as safe as it was:** it names at most one play per removed watch; never a play a watch left
+    here is linked to; an unlinked watch left here in that minute keeps one play there; when it cannot tell, it waits
+    and removes nothing. A forged watch time reaches no play it could not reach before: Trakt keeps every play at
+    `:00`, so "that exact second" and "that minute" name the same plays.
+  - **Deploy order:** migrations run before functions; the `trakt-api` from before this change matches by the second,
+    which a watch stored at `:00` satisfies.
+  - **Not seen live:** a raw history row from Trakt's API (no Trakt token in a development session) — the count
+    above reads the copies the sync stored. No call to Trakt was made for this change.
 - **Does Trakt check duplicates now? Not settled.** Trakt's reference still says (22.12.2026, `POST /sync/history`):
   "We don't verify the `item` + `watched_at` to ensure it's unique". In #694 the maintainer wrote (06.02.2026) that the
   point of the whole-minute change is "to be able to naturally deduplicate `item` + `watched_at`", and another developer
   reported that a second add of the same item at the same minute was refused. Two watches of one item inside the same
-  minute may therefore arrive as one play. Not seen live.
+  minute may therefore arrive as one play. Not seen live. As the code reads, if Trakt keeps them as one play: the
+  next pull links one of the two watches to it and removes the other here (a pull's removal, under the mass-removal
+  guard), and a remove of one of them waits for that link and then finds its play gone already — Trakt keeps the
+  play for the watch that stays.
 - **Ratings and playback are paged for everyone after 01.02.2027** (#1116, 14.12.2026): `GET /sync/ratings/{type}`,
   `/users/{id}/ratings/{type}` and `/sync/playback/{type}` answer only the first page (100 items) when no `page` /
   `limit` is sent; `limit` is clamped to 250. Today (22.12.2026) paging is optional there and an unpaged call returns
@@ -114,11 +144,11 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   failed page is an error, never a part of the list). `scripts/verify-trakt-paging.cjs` runs the function's own `get`
   and `getAll` against a stand-in Trakt, paged and unpaged. Not seen live: a paged playback answer.
 - **An add returns no play ids.** A watch added here is linked to its Trakt play by the next pull (same item,
-  same second). Until then its removal can only be matched by that exact second.
-- **Never guess a play to remove.** A remove without a play id removes a play at that exact second only when
+  same minute). Until then its removal can only be matched by that minute.
+- **Never guess a play to remove.** A remove without a play id removes a play in that same minute only when
   Trakt has more plays there than the watches left here account for; with no play there at all it is gone
   already (nothing sent). Otherwise it waits ("waiting for Trakt's play ids", retried every 30 minutes): the
-  next pull still reads that title and links its watches by id and same second (no date moved, nothing added
+  next pull still reads that title and links its watches by id and same minute (no date moved, nothing added
   or removed), so the remove can then name its play; one that still can't is dropped after 7 days with a
   message on the Trakt card. Before the first whole-history read has finished (`history_synced_at` NULL), no
   unlinked remove is sent at all. The backfilled placeholders (one kept date per play) are locked in the
@@ -138,18 +168,28 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   other watch here accounts for (`tickPlayOnTrakt`: their linked play ids, one each for the unlinked ones that day),
   the add is not sent (counted as `alreadyOnTrakt`, said on the Trakt card's sync result). The next pull then links
   the tick's watch to that play (same item; Trakt's date wins), so an untick keeps it — it is the owner's Trakt watch.
-  The echo of a play we pushed is linked by the same second. An untick removes the play by the id only the sync
-  writes (`trakt_history_id`), else the exact second — never a value the browser can write. Ticked first and marked
+  The echo of a play we pushed is linked by the same minute. An untick finds the tick's watch by its id and its minute
+  (241 — so the pull's move to Trakt's minute, or a ledger row from before 241, no longer hides it) and removes the
+  play by the id only the sync writes (`trakt_history_id`), else the play in that minute — never a value the browser
+  can write. Ticked first and marked
   on Trakt afterwards is the owner's own second play; nothing here removes it.
   The drain reads each title's history once per run, counts those reads in its call budget, checks nothing after the
   run's deadline (those adds wait in the outbox for the next run), and sends an add as before when its title's read
   fails (only a dead sign-in stops the run).
-- **Two same-second edges of a held-back add (216).** (1) The owner's own Trakt play is at the very second of the tick:
+- **Two same-minute edges of a held-back add (216).** (1) The owner's own Trakt play is in the very minute of the tick:
   the pull links the tick's watch to it without moving its date, so the ledger still sees "the tick's watch" and an
   untick removes it — and with it the owner's Trakt play (by its id). (2) Unticked before any pull: the held-back add
-  was never sent, so the untick's single-play remove has no id; the drain removes a play only at that exact second when
-  no watch here accounts for it — the owner's play at another second is "gone already" and stays, one at the same second
-  would go. Both need the owner's mark and the tick in the same second; the rest of the time Trakt keeps the owner's play.
+  was never sent, so the untick's single-play remove has no id; the drain removes a play only in that same minute when
+  no watch here accounts for it — the owner's play in another minute is "gone already" and stays, one in the same
+  minute would go. Both need the owner's mark on Trakt and the tick in the same clock minute. Until 241 the tick also
+  had to fall on second `:00` for either, so the window is wider than it was — the whole minute, which is all Trakt
+  keeps of a play; the rest of the time Trakt keeps the owner's play.
+- **A Trakt play in the minute a rewatch round starts (known limit; not new with 241, not changed by it).** A round
+  starts to the second (149, 161) and counts a watch that is dated since then — or, for a watch added in the app,
+  added since then. Trakt keeps a play at the start of its minute, so a play scrobbled seconds after a round began is
+  dated before the round's start second and is not of the round; the app's own watch stored at that minute still is
+  (it counts by when it was added). Found by 149's scenario "a play scrobbled on Trakt finishes a movie's round",
+  which wrote the play with seconds; `verify-db-watch-minute` runs it with the round started on a whole minute.
 - **Page counts.** `getAll` reads `X-Pagination-Page-Count`; a limit above the endpoint's maximum is clamped,
   not refused. More than 200 pages throws (a mirror reading half a list would remove the other half).
 - **Unknown dates** come back as the epoch; movies store NULL, episodes keep the epoch (NULL there means not
@@ -165,8 +205,8 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 
 ### 22.12.2026 — re-checked against the provider
 
-No live call (no Trakt token in a development session). One finding was fixed in code the same day (the playback and
-lists reads page now); the rest is a check with no code change. Read: the developer portal's OpenAPI spec and
+No live call (no Trakt token in a development session). Two findings were fixed in code the same day (the playback
+and lists reads page now; a watch's time is a whole minute); the rest is a check with no code change. Read: the developer portal's OpenAPI spec and
 guides, and the announcements, all on 22.12.2026.
 
 - **Confirmed — headers:** `trakt-api-version: 2`, `trakt-api-key`, `Content-Type` and a `User-Agent` naming the app and
@@ -193,10 +233,12 @@ guides, and the announcements, all on 22.12.2026.
 - **Changed, done the same day — ratings and playback paged after 01.02.2027**
   (https://github.com/trakt/trakt-api/discussions/1116, 14.12.2026): see Traps; the three `/sync/playback` reads and
   `/users/me/lists` were single unpaged calls and now read every page (`getAll`).
-- **Changed, was missed on 14.10.2026 — whole-minute `watched_at` since 01.03.2026**
-  (https://github.com/trakt/trakt-api/discussions/694): see Traps and the fields table; the same-second matching needs a
-  look with a live history row. Trakt's Dates guide still shows seconds (https://developer.trakt.tv/docs/dates, last
-  updated 22.05.2025), so the announcement is the only source.
+- **Changed, was missed on 14.10.2026, fixed the same day — whole-minute `watched_at` since 01.03.2026**
+  (https://github.com/trakt/trakt-api/discussions/694): confirmed by the owner's read-only count on the live database
+  (2,905 of 2,905 linked watches with a time are on a whole minute), and the app now keeps and compares a watch's time
+  by the minute (migration 241, `traktWatchPlan.ts`) — see Traps and the fields table. Trakt's Dates guide still shows
+  seconds (https://developer.trakt.tv/docs/dates, last updated 22.05.2025), so the announcement and that count are
+  the sources.
 - **New, read only:** Trakt deletes an API app after 30 days in a row without use; "a personal tool in regular use
   counts as an active app, even if it serves only one person" — the cron calls it twice an hour
   (https://developer.trakt.tv/docs/api-use-policy, updated 20.10.2026). Apps are now Development (the owner and up to

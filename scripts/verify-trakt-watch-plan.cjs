@@ -7,12 +7,14 @@
  * order, extras added/removed), pending and unsummarised items are left
  * alone, the titles to read are the ones that differ, a removed watch
  * removes exactly one play, and an add + remove still waiting cancel out.
+ * A time is a whole minute, as Trakt keeps it since 01.03.2026 (migration 241,
+ * docs/integrations/trakt.md): the "Trakt keeps whole minutes" block below.
  */
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
   parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove,
-  cancelledOutboxRows, linkOnlyKeys, storedWatchedAt, sameSecond, watchKey, HISTORY_TARGET_MAX,
+  cancelledOutboxRows, linkOnlyKeys, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
   localPlays, summaryTitles, titlesAfter, titleItemKeys, watchRemovalsNeedConfirm, tickPlayOnTrakt, osloWatchDay,
 } = require('../src/features/media/trakt/traktWatchPlan')
 
@@ -46,9 +48,13 @@ const play = (historyId, at) => ({ historyId, watchedAt: at })
 // ── Dates ────────────────────────────────────────────────────────────────────
 ok(storedWatchedAt('movie', EPOCH), null, 'a movie play on an unknown date is stored as NULL')
 ok(storedWatchedAt('episode', '1970-01-01T00:00:00Z'), EPOCH, 'an episode play on an unknown date stays the epoch')
-ok(storedWatchedAt('episode', '2018-10-12T20:00:00.456Z'), '2018-10-12T20:00:00.000Z', 'dates are kept to the second (Trakt\'s precision)')
-ok(sameSecond(null, EPOCH), true, 'every unknown date is the same')
-ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'the same second is the same time')
+ok(storedWatchedAt('episode', '2018-10-12T20:00:37.456Z'), '2018-10-12T20:00:00.000Z', 'dates are kept to the whole minute (Trakt\'s precision)')
+ok(storedWatchedAt('movie', '2018-10-12T20:00:00.000Z'), '2018-10-12T20:00:00.000Z', 'a whole minute stays as it is')
+ok(sameMinute(null, EPOCH), true, 'every unknown date is the same')
+ok(sameMinute('2026-01-01T12:00:53.900Z', '2026-01-01T12:00:00.000Z'), true, 'the same minute is the same time')
+ok(sameMinute('2026-01-01T12:00:59.999Z', '2026-01-01T12:01:00.000Z'), false, 'the next minute is another time')
+ok(sameMinute('2026-01-01T13:00:00+01:00', '2026-01-01T12:00:30Z'), true, 'whatever time zone the text is written in')
+ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is never a known one')
 
 // ── One item: the GoT repair (three placeholders → the three real plays) ────
 {
@@ -77,7 +83,7 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
 {
   const local = [w('a', D('2018-10-12'), 11, 'trakt'), w('n', '2026-04-04T12:00:00.000Z')]
   const m = matchItem('episode', local, [play(11, D('2018-10-12')), play(16, '2026-04-04T12:00:00.000Z')])
-  ok(m.updates, [{ id: 'n', watchedAt: '2026-04-04T12:00:00.000Z', historyId: 16, source: 'app' }], 'the new watch is linked to its play (same second), its date untouched — and stays the app\'s')
+  ok(m.updates, [{ id: 'n', watchedAt: '2026-04-04T12:00:00.000Z', historyId: 16, source: 'app' }], 'the new watch is linked to its play (same minute), its date untouched — and stays the app\'s')
   // Re-review 1: a rewatch logged in a round on an unknown date, then linked: still the app's (the round counts it by when it was added).
   const r = matchItem('episode', [w('r', EPOCH)], [play(17, EPOCH)])
   ok(r.updates, [{ id: 'r', watchedAt: EPOCH, historyId: 17, source: 'app' }], 'a round watch on an unknown date is linked and stays the app\'s')
@@ -165,13 +171,13 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
   const keep = [{ historyId: 11, watchedAt: D('2018-10-12') }, { historyId: 13, watchedAt: D('2026-01-08') }]
   ok(playToRemove({ historyId: 12, watchedAt: D('2024-12-01') }, plays, keep), R(12), 'by its Trakt id')
   ok(playToRemove({ historyId: 99, watchedAt: D('2024-12-01') }, plays, keep), { kind: 'gone' }, 'a play Trakt no longer has: nothing to do')
-  ok(playToRemove({ historyId: null, watchedAt: D('2024-12-01') }, plays, keep), R(12), 'not linked yet: the play at that exact second, no other watch there')
-  ok(playToRemove({ historyId: null, watchedAt: D('2024-11-30') }, plays, keep), { kind: 'gone' }, 'no play at that second: nothing to remove — never the nearest one')
+  ok(playToRemove({ historyId: null, watchedAt: D('2024-12-01') }, plays, keep), R(12), 'not linked yet: the play in that same minute, no other watch there')
+  ok(playToRemove({ historyId: null, watchedAt: D('2024-11-30') }, plays, keep), { kind: 'gone' }, 'no play in that minute: nothing to remove — never the nearest one')
   const twins = [play(1, D('2026-01-08')), play(2, D('2026-01-08'))]
   ok(playToRemove({ historyId: null, watchedAt: D('2026-01-08') }, twins, [{ historyId: null, watchedAt: D('2026-01-08') }]), R(2),
-    'two plays at one second, one watch left there: one play goes, one stays for it')
+    'two plays in one minute, one watch left there: one play goes, one stays for it')
   ok(playToRemove({ historyId: null, watchedAt: D('2026-01-08') }, [play(1, D('2026-01-08'))], [{ historyId: null, watchedAt: D('2026-01-08') }]), { kind: 'wait' },
-    'the only play at that second belongs to the watch that stays: wait')
+    'the only play in that minute belongs to the watch that stays: wait')
   ok(playToRemove({ historyId: null, watchedAt: null }, [play(5, EPOCH), play(6, D('2020-01-01'))], []), R(5), 'an unknown date matches Trakt\'s unknown date exactly')
 
   // Reviewer case 1: Trakt has 2018, 2020 and 2026; the app had three
@@ -180,6 +186,92 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
   const placeholdersLeft = [{ historyId: null, watchedAt: D('2026-01-01') }, { historyId: null, watchedAt: D('2026-01-01') }, { historyId: null, watchedAt: D('2026-05-05') }]
   ok(playToRemove({ historyId: null, watchedAt: D('2026-01-01') }, real, placeholdersLeft), { kind: 'wait' },
     'a moved placeholder removes nothing (no 2020 removal): it waits until the title is linked')
+}
+
+// ── Trakt keeps whole minutes (announcement #694, complete 01.03.2026; migration 241) ──
+// A play sent as 20:15:37 is kept as 20:15:00. A watch written before 241 may still carry seconds; from 241 the
+// database stores the minute. Either way the watch and its play are the same time.
+{
+  const R = id => ({ kind: 'remove', historyId: id })
+  const SENT = '2026-12-01T20:15:37.000Z' // a watch added here before 241, as it was sent
+  const KEPT = '2026-12-01T20:15:00.000Z' // the same play as Trakt keeps it
+  const NEXT = '2026-12-01T20:16:00.000Z'
+
+  // Matching. Two watches of one film not linked yet, one play on Trakt: the watch in the play's minute is the play —
+  // by the second it found no match, and date order gave the play to the older watch and removed the real one.
+  const two = [w('older', '2026-11-20T19:00:05.000Z'), w('sent', SENT)]
+  const m = matchItem('movie', two, [play(41, KEPT)])
+  ok(m.updates, [{ id: 'sent', watchedAt: KEPT, historyId: 41, source: 'app' }], 'a watch added here with seconds is linked to its play (same minute), and holds Trakt\'s minute')
+  ok(m.removes, ['older'], 'the watch Trakt has no play for is the one that goes — not the one just sent')
+  ok(matchItem('movie', [w('sent', SENT, 41)], [play(41, KEPT)]), { updates: [], inserts: [], removes: [] },
+    'linked and in the same minute: nothing to write (no update on every pull)')
+  ok(matchItem('movie', [w('min', KEPT)], [play(41, KEPT)]).updates, [{ id: 'min', watchedAt: KEPT, historyId: 41, source: 'app' }],
+    'a watch stored at the minute (241) is linked to its play')
+  ok(matchItem('movie', [w('a', SENT)], [play(42, NEXT)]).updates, [{ id: 'a', watchedAt: NEXT, historyId: 42, source: 'app' }],
+    'a play in another minute is still paired in date order, and Trakt\'s date wins (unchanged)')
+  // Date order is by the minute: two plays in one minute keep the order Trakt gave them.
+  const order = matchItem('episode', [w('p1', D('2020-01-01'), null, 'backfill'), w('p2', D('2020-01-01'), null, 'backfill')],
+    [play(52, '2019-05-05T10:00:00.000Z'), play(51, '2019-05-05T10:00:00.000Z')])
+  ok(order.updates.map(u => [u.id, u.historyId]), [['p1', 52], ['p2', 51]], 'plays in one minute pair up in the order they came (a stable sort)')
+
+  // linkOnly (a title whose single-play remove waits for the ids): by the second such a watch was not linked at all.
+  const only = matchItem('movie', two, [play(41, KEPT)], { linkOnly: true })
+  ok(only, { updates: [{ id: 'sent', watchedAt: SENT, historyId: 41, source: 'app' }], inserts: [], removes: [] },
+    'linkOnly: the watch is linked by its minute — no date moved, nothing added or removed')
+
+  // Removing a watch added here before a pull linked it: its play is the one in its minute (it answered "gone already").
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT)], []), R(41), 'a watch added here with seconds, removed before a pull linked it: its play in that minute goes')
+  ok(playToRemove({ historyId: null, watchedAt: KEPT }, [play(41, KEPT)], []), R(41), 'the same for a watch stored at the minute (241)')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(42, NEXT)], []), { kind: 'gone' }, 'a play in the next minute is another play: nothing is removed, never the nearest')
+  ok(playToRemove({ historyId: null, watchedAt: '2026-12-01T20:15:59.999Z' }, [play(42, NEXT)], []), { kind: 'gone' }, 'not even one a millisecond away')
+  // As safe as before: never a play another watch here still claims, at most one, nothing when it cannot tell.
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT)], [{ historyId: 41, watchedAt: KEPT }]), { kind: 'gone' },
+    'the only play in that minute is linked to a watch that stays: never that one')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT)], [{ historyId: null, watchedAt: '2026-12-01T20:15:05.000Z' }]), { kind: 'wait' },
+    'the only play in that minute may be an unlinked watch\'s that stays (same minute): it cannot tell, so it waits')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT), play(43, KEPT)], [{ historyId: 43, watchedAt: KEPT }]), R(41),
+    'two plays in that minute, one linked to a watch that stays: the other one')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT), play(43, KEPT), play(44, KEPT)], []), R(44),
+    'several open plays in that minute: one remove names one play')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT), play(43, KEPT)],
+    [{ historyId: null, watchedAt: KEPT }, { historyId: null, watchedAt: '2026-12-01T20:15:45.000Z' }]), { kind: 'wait' },
+    'as many unlinked watches left in that minute as plays there: wait')
+  ok(playToRemove({ historyId: 41, watchedAt: '2020-01-01T00:00:00.000Z' }, [play(41, KEPT)], []), R(41), 'a linked watch is still removed by its id, whatever its date')
+  // Two watches added in one minute that Trakt kept as one play (it may deduplicate item + minute): the first remove
+  // waits; once the pull has linked the watch that stays, the removed one's play is gone already.
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT)], [{ historyId: null, watchedAt: '2026-12-01T20:15:50.000Z' }]), { kind: 'wait' },
+    'two watches in one minute, one play on Trakt: the remove waits for the link')
+  ok(playToRemove({ historyId: null, watchedAt: SENT }, [play(41, KEPT)], [{ historyId: 41, watchedAt: KEPT }]), { kind: 'gone' },
+    'then the play belongs to the watch that stays: nothing is removed')
+
+  // The outbox: deleted, then Undo before the drain — the watch comes back at its minute (241 stores it so).
+  ok(cancelledOutboxRows([
+    { id: 'x', op: 'history_remove_play', payload: { watch_id: 'W7', history_id: 77, watched_at: SENT } },
+    { id: 'y', op: 'history_add', payload: { watch_id: 'W7', watched_at: KEPT } },
+  ]), ['x', 'y'], 'a remove, then an add of the same watch in the same minute: both go, Trakt keeps the play it has')
+  ok(cancelledOutboxRows([
+    { id: 'x', op: 'history_remove_play', payload: { watch_id: 'W7', history_id: 77, watched_at: SENT } },
+    { id: 'y', op: 'history_add', payload: { watch_id: 'W7', watched_at: NEXT } },
+  ]), [], 'an add in another minute is a real re-date: both are sent')
+
+  // Which titles to read: the latest date is compared by the minute, so a watch written before 241 asks for no read.
+  const ids = (tmdb, trakt = tmdb + 1000) => ({ trakt, slug: null, tmdb, imdb: null, tvdb: null })
+  const snap = { watchedMovies: [{ item: { type: 'movie', ids: ids(9) }, plays: 2, lastWatchedAt: KEPT }], watchedShows: [] }
+  const mine = localPlays(new Map([['movie:9', [w('a', D('2020-01-01'), 1, 'trakt'), w('b', SENT, 2)]]]))
+  ok(mine.get('movie:9'), { count: 2, latest: SENT, unlinked: false }, 'the latest watch of an item (by the minute)')
+  ok(historyTargets(snap, mine, new Set()).movies.size, 0, 'the same count and the same latest minute: nothing to read')
+  ok(historyTargets({ ...snap, watchedMovies: [{ ...snap.watchedMovies[0], lastWatchedAt: NEXT }] }, mine, new Set()).movies.size, 1,
+    'another latest minute on Trakt: the title is read')
+
+  // Nothing matches by the second any more — in the module, or in the copy the edge function runs.
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const src = fs.readFileSync(path.join(__dirname, '../src/features/media/trakt/traktWatchPlan.ts'), 'utf8')
+  const fn = fs.readFileSync(path.join(__dirname, '../supabase/functions/trakt-api/index.ts'), 'utf8')
+  ok([src, fn].map(t => /sameSecond|secondOf|\/ 1000\) \* 1000/.test(t)), [false, false], 'no by-the-second helper is left in traktWatchPlan.ts or in trakt-api')
+  const helper = fn.slice(fn.indexOf('async function tickAddsOnTrakt'), fn.indexOf('async function drainOutbox'))
+  ok(/const own = all\.findIndex\(w => w\.historyId == null && sameMinute\(w\.watchedAt, \(p\.watched_at as string\) \?\? null\)\)/.test(helper), true,
+    'the drain knows a tick\'s own watch by its minute')
 }
 
 // ── A remove waiting for the ids never keeps its title unlinked (re-review 2) ─
@@ -193,7 +285,7 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
   const linkOnly = linkOnlyKeys(outbox)
   ok([...linkOnly], [key], 'an item whose only waiting row is a single-play remove is linked, not left alone')
   const p = buildWatchPlan({ watched: new Set([key]), local, plays: new Map([[key, plays]]), read: new Set([key]), pending: new Set([key]), linkOnly })
-  ok(p.updates.map(u => [u.id, u.historyId, u.watchedAt]), [['k', 31, T], ['o', 33, D('2018-05-01')]], 'its watches are linked by the same second, no date moved')
+  ok(p.updates.map(u => [u.id, u.historyId, u.watchedAt]), [['k', 31, T], ['o', 33, D('2018-05-01')]], 'its watches are linked by the same minute, no date moved')
   ok([p.inserts.length, p.removes.length], [0, 0], 'nothing added or removed while the remove waits')
   ok(playToRemove({ historyId: null, watchedAt: T }, plays, [{ historyId: 31, watchedAt: T }, { historyId: 33, watchedAt: D('2018-05-01') }]), { kind: 'remove', historyId: 32 },
     'once linked, the waiting remove names its play')
@@ -226,7 +318,7 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
     { id: 'a2', op: 'history_add', item_key: 'ep:1399:1:3', payload: { watch_id: 'W2', watched_at: D('2025-01-01') } },
     { id: 'a1', op: 'history_add', item_key: 'ep:1399:1:3', payload: { watch_id: 'W', watched_at: D('2026-01-10') } },
   ]), [], 'a whole-item remove between a remove and an add of one watch: none of them cancel')
-  // Reviewer case 3: deleted, then Undo before the drain (the same watch at the same second).
+  // Reviewer case 3: deleted, then Undo before the drain (the same watch in the same minute).
   ok(cancelledOutboxRows([
     { id: 'x', op: 'history_remove_play', payload: { watch_id: 'W7', history_id: 77, watched_at: D('2025-05-05') } },
     { id: 'y', op: 'history_add', payload: { watch_id: 'W7', watched_at: '2025-05-05T20:00:00+00:00' } },
@@ -258,7 +350,7 @@ ok(sameSecond('2026-01-01T12:00:00.900Z', '2026-01-01T12:00:00.000Z'), true, 'th
   const tick = '2026-11-28T20:30:00.000Z'
   const echo = matchItem('movie', [w('old', D('2024-05-05'), 5001), w('t', tick)], [play(5001, D('2024-05-05')), play(7001, tick)])
   ok(echo, { updates: [{ id: 't', watchedAt: tick, historyId: 7001, source: 'app' }], inserts: [], removes: [] },
-    'the echo of the tick\'s own play links that watch (same second): no second watch, its date kept, still the app\'s')
+    'the echo of the tick\'s own play links that watch (same minute): no second watch, its date kept, still the app\'s')
   // The owner marked the film on Trakt at 18:00 Oslo the same day, then ticked the plan before a pull.
   const owners = play(6001, '2026-11-28T17:00:00.000Z')
   ok(osloWatchDay('2026-11-28T23:30:00.000Z'), '2026-11-29', 'the day is Oslo\'s (00:30 on the 29th there)')

@@ -705,6 +705,16 @@ jobs:
         run: node scripts/verify-db-notif-review.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 241 (a watch's time is a whole minute, as Trakt keeps it): before 241 the trap shows on 216 alone (a
+      # ticked plan's watch moved to Trakt's minute by the pull is no longer found by the untick); after it every
+      # writer's watch is stored on the minute, a date inside the same minute is no new date, the untick finds the
+      # tick's watch again (also for ledger rows from before 241) and queues the single-play remove, a watch the owner
+      # re-dated is left alone, and a watch still closes its plan. 241 runs twice and changes no row; 149's, 161's,
+      # 211's, 216's and 219's own scenarios still pass after it.
+      - name: Whole-minute watches database scenarios
+        run: node scripts/verify-db-watch-minute.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
