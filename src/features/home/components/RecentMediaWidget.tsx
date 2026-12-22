@@ -55,7 +55,7 @@ function RecentMediaGrid({ enabled }: { enabled: boolean }) {
               disabled={item.tmdbId == null}
               className="group flex min-w-0 flex-col text-left press-feedback"
             >
-              <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-surface-2">
+              <span data-popup-origin="" className="relative block aspect-[2/3] overflow-hidden rounded-md bg-surface-2">
                 <img src={posterUrl(item.poster, 'w154')} alt="" loading="lazy" className="h-full w-full object-cover transition-[filter] duration-150 group-hover:brightness-90" />
                 <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded bg-scrim/60 text-white">
                   {item.type === 'movie' ? <Film aria-label="Film" className="h-3 w-3" /> : <Tv aria-label="Series" className="h-3 w-3" />}

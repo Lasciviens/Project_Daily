@@ -6,6 +6,7 @@ import { compactAxisTick } from '../../../../shared/components/charts/axisFormat
 import { add, type Amount } from '../../ownModel'
 import type { MonthRow } from '../../statsModel'
 import { MONTHS, monthIndex, monthName, notCounted, num } from './statsFormat'
+import { useChartDrawIn } from '../../../../shared/components/charts/useChartDrawIn'
 
 const Y_AXIS = 36
 
@@ -53,6 +54,7 @@ function axisTicks(rows: MonthRow[], withYear: boolean, plotPx: number): { ticks
  */
 export function MoneyChart({ rows, withYear, onMonth }: { rows: MonthRow[]; withYear: boolean; onMonth: (month: string) => void }) {
   const c = useChartColors()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
   const [width, setWidth] = useState(0)
   const data = useMemo<Point[]>(() => rows.map(r => ({ month: r.month, out: -r.spent.nok, back: r.got.nok, row: r })), [rows])
   const { ticks, label } = axisTicks(rows, withYear, Math.max(0, width - Y_AXIS - 8))
@@ -68,7 +70,7 @@ export function MoneyChart({ rows, withYear, onMonth }: { rows: MonthRow[]; with
   if (empty) return <p className="text-body text-fg-muted">Nothing was bought or sold in these months.</p>
   return (
     <div className="flex flex-col gap-2">
-      <div className="h-52 w-full max-w-4xl">
+      <div key={drawKey} ref={drawRef} className="h-52 w-full max-w-4xl">
         <ResponsiveContainer width="100%" height="100%" onResize={w => setWidth(w)}>
           <BarChart
             data={data} stackOffset="sign" margin={{ top: 6, right: 4, bottom: 0, left: 0 }} barCategoryGap="22%"
@@ -81,8 +83,8 @@ export function MoneyChart({ rows, withYear, onMonth }: { rows: MonthRow[]; with
             <ReferenceLine y={0} stroke={c.axis} strokeOpacity={0.6} />
             <Tooltip cursor={{ fill: c.grid, fillOpacity: 0.45 }} isAnimationActive={false}
               content={p => <MoneyTip row={p.active ? (p.payload?.[0]?.payload as Point | undefined)?.row : undefined} withYear={withYear} colors={[c.series[0], c.series[1]]} />} />
-            <Bar dataKey="out" name="Spent" stackId="money" fill={c.series[0]} maxBarSize={24} radius={[4, 4, 0, 0]} className="cursor-pointer" onClick={openBar} />
-            <Bar dataKey="back" name="Got back" stackId="money" fill={c.series[1]} maxBarSize={24} radius={[4, 4, 0, 0]} className="cursor-pointer" onClick={openBar} />
+            <Bar dataKey="out" name="Spent" stackId="money" fill={c.series[0]} maxBarSize={24} radius={[4, 4, 0, 0]} className="cursor-pointer" onClick={openBar} {...draw} />
+            <Bar dataKey="back" name="Got back" stackId="money" fill={c.series[1]} maxBarSize={24} radius={[4, 4, 0, 0]} className="cursor-pointer" onClick={openBar} {...draw} />
           </BarChart>
         </ResponsiveContainer>
       </div>

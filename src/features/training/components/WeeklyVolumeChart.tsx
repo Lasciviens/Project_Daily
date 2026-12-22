@@ -9,6 +9,7 @@ import { Skeleton, useChartColors } from '../../../shared/ui'
 import { TOOLTIP_BOX } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // Weekly total tonnage (Σ weight×reps, warm-ups excluded, weight-based
 // exercise types only) with a 4-week rolling average — a strength-coach +
@@ -45,6 +46,7 @@ function VolumeTooltip({ active, payload }: any) {
 export function WeeklyVolumeChart() {
   const { data, isLoading } = useTrainingHistory()
   const c = useChartColors()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
 
   const chartData = useMemo(() => {
     if (!data) return []
@@ -68,15 +70,15 @@ export function WeeklyVolumeChart() {
 
   return (
     <ChartCard title="Weekly training volume">
-      <div style={{ height: 140 }}>
+      <div key={drawKey} ref={drawRef} style={{ height: 140 }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 4, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
             <XAxis dataKey="label" tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} interval={Math.ceil(chartData.length / 8)} />
             <YAxis tick={{ fontSize: 9, fill: c.axis }} axisLine={false} tickLine={false} width={38} tickFormatter={compactAxisTick} />
             <Tooltip cursor={false} content={VolumeTooltip} />
-            <Bar dataKey="tonnage" name="Weekly volume" fill={c.series[1]} fillOpacity={0.3} radius={[3, 3, 0, 0]} barSize={12} />
-            <Line dataKey="avg4wk" name="4-week avg" stroke={c.series[1]} strokeWidth={2} dot={false} connectNulls />
+            <Bar dataKey="tonnage" name="Weekly volume" fill={c.series[1]} fillOpacity={0.3} radius={[3, 3, 0, 0]} barSize={12} {...draw} />
+            <Line dataKey="avg4wk" name="4-week avg" stroke={c.series[1]} strokeWidth={2} dot={false} connectNulls {...draw} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

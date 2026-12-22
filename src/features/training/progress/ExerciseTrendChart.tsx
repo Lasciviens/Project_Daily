@@ -8,6 +8,7 @@ import { buildExerciseChartRows, type ExerciseChartRow } from '../progress-engin
 import { fmtDuration } from '../progress-engine/format'
 import { isWeightBasedMetric } from '../progress-engine/metricStrategy'
 import type { CanonicalExerciseSession, ProgressMetricKind } from '../progress-engine/types'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // One exercise's session-by-session trend, drawn from the progress engine's
 // own points (the same numbers the decision table judges). A real, dated,
@@ -69,6 +70,7 @@ function makeTooltip(view: View, metricKind: ProgressMetricKind) {
 export function ExerciseTrendChart({ sessions, metricKind, height = 180 }: { sessions: readonly CanonicalExerciseSession[]; metricKind: ProgressMetricKind; height?: number }) {
   const [view, setView] = useState<View>('primary')
   const c = useChartColors()
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
   const rows = useMemo(() => buildExerciseChartRows(sessions, metricKind), [sessions, metricKind])
   const meta = unitOf(metricKind)
   const weightBased = isWeightBasedMetric(metricKind)
@@ -94,7 +96,7 @@ export function ExerciseTrendChart({ sessions, metricKind, height = 180 }: { ses
       {shown.length < 2 ? (
         <p className="py-3 text-meta text-fg-muted">Not enough sessions yet for a chart.</p>
       ) : (
-        <div style={{ height }}>
+        <div key={drawKey} ref={drawRef} style={{ height }}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={shown} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -111,10 +113,10 @@ export function ExerciseTrendChart({ sessions, metricKind, height = 180 }: { ses
               <Line
                 dataKey={key} name={view === 'primary' ? meta.primaryLabel : view === 'total' ? meta.totalLabel : 'Volume'}
                 type={view === 'primary' && weightBased ? 'stepAfter' : 'linear'} stroke={c.series[0]} strokeWidth={2}
-                dot={(props: DotProps) => renderDot(props, view === 'primary', c.series[0], c.tooltipBg)} activeDot={{ r: 6 }} isAnimationActive={false}
+                dot={(props: DotProps) => renderDot(props, view === 'primary', c.series[0], c.tooltipBg)} activeDot={{ r: 6 }} {...draw}
               />
               {showE1rm && (
-                <Line dataKey="e1rm" name="Est. 1RM" type="linear" stroke={c.series[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={{ r: 4 }} connectNulls isAnimationActive={false} />
+                <Line dataKey="e1rm" name="Est. 1RM" type="linear" stroke={c.series[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={{ r: 4 }} connectNulls {...draw} />
               )}
             </ComposedChart>
           </ResponsiveContainer>

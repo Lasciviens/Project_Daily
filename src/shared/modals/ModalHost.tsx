@@ -3,6 +3,8 @@ import { useModalStore } from './modalStore'
 import { MODAL_REGISTRY } from './registry'
 import { ModalDepthContext } from './ModalLayer'
 import { EntityRequestContext } from './popupTrail'
+import { POPUP_GROW_PARTS } from './popupGrow'
+import { useIdlePreload } from '../hooks/useIdlePreload'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { logError } from '../utils/logError'
 import type { EntityModalProps, ModalKind } from './types'
@@ -15,6 +17,8 @@ import type { EntityModalProps, ModalKind } from './types'
 export function ModalHost() {
   const stack = useModalStore(s => s.stack)
   const close = useModalStore(s => s.close)
+  // What makes a popup grow out of its card (popupGrow.ts) is no part of the first download.
+  useIdlePreload(POPUP_GROW_PARTS)
   return (
     <>
       {stack.map(({ key, request }, depth) => {

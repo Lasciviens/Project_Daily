@@ -2,6 +2,7 @@ import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { Clock, Flag } from 'lucide-react'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
+import { AnimatedNumber } from '../../../../shared/ui'
 import { labelForSlug, movementPatternLabel } from '../../muscleMap'
 import { VOLUME_BANDS, VOLUME_TARGET } from '../../plan/volumeBands'
 import { useBandColors } from '../muscleBandColors'
@@ -29,7 +30,7 @@ export function MuscleDetailCard({ read, windowDays, priorHasData }: {
           </span>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-kpi font-bold leading-none tabular-nums text-fg">{Math.round(weekly)}</p>
+          <p className="text-kpi font-bold leading-none tabular-nums text-fg"><AnimatedNumber value={Math.round(weekly)} /></p>
           <p className="mt-0.5 text-micro font-normal text-fg-muted">sets / week</p>
         </div>
       </div>

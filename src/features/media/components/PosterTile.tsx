@@ -16,8 +16,9 @@ const RT_ROTTEN = '#0AC855'
 // Short enough to fit the belt on the smallest cover.
 const RIBBON: Record<LibraryBucket, string> = { completed: 'Completed', watching: 'Watching', paused: 'Paused', coming: 'Soon', wishlist: 'Wishlist', dropped: 'Dropped' }
 
-/** Every poster grid's column rule: three covers across a phone, bigger covers (9rem+) from a 40rem grid; columns share the row. */
-export const POSTER_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-2.5 gap-y-3 @[40rem]:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] @[40rem]:gap-3'
+/** Every poster grid's column rule: three covers across a phone, bigger covers (9rem+) from a 40rem grid; columns share the row.
+ *  `scroll-rise`: covers fade and rise in as they scroll onto the screen (THEME §7). */
+export const POSTER_GRID = 'scroll-rise grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-2.5 gap-y-3 @[40rem]:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] @[40rem]:gap-3'
 /** Discover, which spans the whole page: bigger posters once the grid is wide (fewer, larger tiles). */
 export const DISCOVER_GRID = `${POSTER_GRID} @[70rem]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] @[70rem]:gap-4`
 
@@ -54,7 +55,7 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
   return (
     <div className="relative min-w-0">
       <button type="button" onClick={onOpen} className="press-feedback group flex w-full min-w-0 flex-col gap-1 rounded-md text-left focus-visible:outline-accent-500">
-        <span className="@container relative block aspect-[2/3] w-full overflow-hidden rounded-md bg-surface-2">
+        <span data-popup-origin="" className="@container relative block aspect-[2/3] w-full overflow-hidden rounded-md bg-surface-2">
           <img
             src={posterUrl(posterPath, compact ? 'w185' : 'w342')}
             alt=""

@@ -8,6 +8,7 @@ import { compactAxisTick } from '../../../shared/components/charts/axisFormat'
 import { ChartPin, type PinAction } from './ChartPin'
 import { useChartDrilldown } from './useChartDrilldown'
 import { fmtDayLong } from './healthFormat'
+import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 
 // The Health chart: bars and/or lines over daily or hourly points, where a
 // null value is a GAP (a Watch-off day, a future hour) — never a zero bar or a
@@ -91,6 +92,8 @@ export function HealthTrendChart({
   data, series, unit, ariaLabel, height = 160, yDomain, band, refLines, formatValue, onViewDay, extraActions, describe,
 }: Props) {
   const c = useChartColors()
+  // Several sections mount it on an empty axis while their read is out: the one draw waits for the first value.
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.some(p => series.some(s => typeof p[s.key] === 'number')) })
   const fmt = formatValue ?? ((v: number) => Math.round(v).toLocaleString('en-GB'))
   const drillable = !!(onViewDay || extraActions)
   const { pin, close, wrapRef, onChartClick } = useChartDrilldown(drillable)
@@ -116,7 +119,7 @@ export function HealthTrendChart({
 
   return (
     <div ref={wrapRef} className={`relative ${drillable ? 'cursor-pointer' : ''}`} role="img" aria-label={ariaLabel}>
-      <div style={{ height }}>
+      <div key={drawKey} ref={drawRef} style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 6, right: 6, left: -4, bottom: 0 }} onClick={onChartClick}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
@@ -145,7 +148,7 @@ export function HealthTrendChart({
             {series.map(s => s.kind === 'bar' ? (
               <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} stackId={s.stackId}
                 fillOpacity={series.some(x => x.kind === 'line' && x.key === s.key) ? 0.3 : 1}
-                radius={s.stackId ? 0 : [3, 3, 0, 0]} maxBarSize={28} activeBar={false} />
+                radius={s.stackId ? 0 : [3, 3, 0, 0]} maxBarSize={28} activeBar={false} {...draw} />
             ) : (
               <Line key={s.key} dataKey={s.key} name={s.label} stroke={s.dotsOnly ? 'none' : s.color} connectNulls={!!s.connectNulls}
                 strokeWidth={s.dashed ? 1.5 : 2} strokeDasharray={s.dashed ? '5 4' : undefined}
@@ -156,7 +159,7 @@ export function HealthTrendChart({
                     )
                   // A dots-only series has no stroke, so its dots need a fill of their own.
                   : s.dotsOnly ? { r: 2.5, fill: s.color, stroke: 'none' } : { r: 2.5 }}
-                activeDot={s.dashed ? false : { r: 5, fill: s.color }} isAnimationActive={false} />
+                activeDot={s.dashed ? false : { r: 5, fill: s.color }} {...draw} />
             ))}
           </ComposedChart>
         </ResponsiveContainer>

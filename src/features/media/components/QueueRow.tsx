@@ -47,7 +47,7 @@ export function QueueRow({ item: i, lib, onOpen, onPlan, onRemove }: Props) {
         // No press effect on the row being dragged: it is held, not tapped.
         className={cx('flex min-w-0 flex-1 items-center gap-3 text-left', !dragging && 'press-feedback')}
       >
-        <span className="h-[54px] w-9 shrink-0 overflow-hidden rounded bg-surface-2">
+        <span data-popup-origin="" className="h-[54px] w-9 shrink-0 overflow-hidden rounded bg-surface-2">
           {poster && <img src={posterUrl(poster, 'w92')} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />}
         </span>
         <span className="min-w-0">

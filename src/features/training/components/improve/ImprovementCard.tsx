@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { TrendingUp } from 'lucide-react'
-import { Card, CardHeader, SegmentedControl, Skeleton, type Tone } from '../../../../shared/ui'
+import { AnimatedNumber, Card, CardHeader, SegmentedControl, Skeleton, type Tone } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useTrainingHistory, useBodyweightHistory } from '../../hooks/useTrainingProgress'
 import { useTodayStr } from '../../hooks/useTrainingSessions'
@@ -60,7 +60,7 @@ export function ImprovementCard() {
         {(['improved', 'flat', 'declined'] as const).map(k => (
           <div key={k} className="min-w-0">
             <p className="section-label">{k === 'improved' ? 'Improved' : k === 'flat' ? 'Flat' : 'Declined'}</p>
-            <p data-tone={STATUS_TONE[k]} className="tone-text text-kpi font-bold tabular-nums">{summary[k]}</p>
+            <p data-tone={STATUS_TONE[k]} className="tone-text text-kpi font-bold tabular-nums"><AnimatedNumber value={summary[k]} /></p>
           </div>
         ))}
       </div>

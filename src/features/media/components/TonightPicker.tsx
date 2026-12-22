@@ -57,7 +57,7 @@ function PickRow({ type, pick, shaking, onRoll, onOpenDetail }: {
           aria-label={`Open ${pick.title}`}
           className={`press-feedback shrink-0 rounded-md ${shaking ? 'animate-[wiggle_0.3s_ease-in-out]' : ''}`}
         >
-          <img src={posterUrl(pick.poster_path, 'w92')} alt="" className="h-[54px] w-9 rounded-md bg-surface-2 object-cover" />
+          <img data-popup-origin="" src={posterUrl(pick.poster_path, 'w92')} alt="" className="h-[54px] w-9 rounded-md bg-surface-2 object-cover" />
         </button>
         <div className="min-w-0 flex-1">
           <Truncate as="p" className="text-body font-semibold text-fg">{pick.title}</Truncate>
