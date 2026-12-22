@@ -1,7 +1,7 @@
 // EnTur JourneyPlanner v3 GraphQL + the geocoder v3 (enturGeocoder.ts)
 // Docs: docs/integrations/entur.md
 // ET-Client-Name is required — anonymous clients get aggressive rate limits.
-import { ENTUR_CLIENT, EnturBusy } from './enturClient'
+import { ENTUR_CLIENT, enturBusy, enturGate } from './enturClient'
 import { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces, type GeoFocus } from './enturGeocoder'
 
 const JOURNEY  = 'https://api.entur.io/journey-planner/v3/graphql'
@@ -127,13 +127,14 @@ export const TRANSPORT_ICON: Record<string, string> = {
 // ─── GraphQL helper ───────────────────────────────────────────────────────────
 
 async function gql(query: string): Promise<unknown> {
+  enturGate('journey')
   const res = await fetch(JOURNEY, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json', 'ET-Client-Name': ENTUR_CLIENT },
     body:    JSON.stringify({ query }),
   })
 
-  if (res.status === 429) throw new EnturBusy()
+  if (res.status === 429) throw enturBusy('journey')
   if (!res.ok) throw new Error(`EnTur ${res.status}`)
 
   const json = await res.json() as { data?: unknown; errors?: { message: string }[] }
@@ -152,9 +153,10 @@ async function gql(query: string): Promise<unknown> {
 // Stops and places in Norway; a place that isn't a stop is kept only with
 // coordinates (a trip can start or end there).
 export async function searchStops(query: string, focus?: GeoFocus): Promise<StopResult[]> {
+  enturGate('geocoder')
   const res = await fetch(`${GEOCODER_V3}?${geocoderQuery(query, 15, focus)}`, { headers: { 'ET-Client-Name': ENTUR_CLIENT } })
 
-  if (res.status === 429) throw new EnturBusy()
+  if (res.status === 429) throw enturBusy('geocoder')
   if (!res.ok) throw new Error(`Geocoder ${res.status}`)
 
   return parseGeocoderPlaces(await res.json())

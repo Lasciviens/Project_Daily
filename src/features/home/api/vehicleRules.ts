@@ -85,7 +85,7 @@ export function parseVehicles(json: unknown): Record<string, Vehicle> {
   const list = (json as { data?: { vehicles?: unknown } } | null)?.data?.vehicles
   const out: Record<string, Vehicle> = {}
   if (!Array.isArray(list)) return out
-  for (const raw of list) {
+  for (const raw of list.slice(0, MAX_VEHICLES_READ)) {
     const v = raw as {
       serviceJourney?: { id?: unknown; date?: unknown } | null; lastUpdated?: unknown; vehicleStatus?: unknown
       delay?: unknown; occupancyStatus?: unknown; monitoredCall?: { stopPointRef?: unknown; order?: unknown; vehicleAtStop?: unknown } | null
@@ -177,6 +177,13 @@ export const MAX_RECORD_RUNS = 6
  */
 export const RECORD_MAX_AGE_MS = 60_000
 
+// Entur's answer is input: however long its lists are, only this much of them is read. A question names at most
+// MAX_RUNS runs and two vehicles were seen for one run, so 50 entries hold every vehicle the screen can use; the
+// longest run seen had 46 stops, so 300 calls cover any run.
+export const MAX_VEHICLES_READ = 50
+export const MAX_RECORDS_READ = MAX_RECORD_RUNS * 2
+export const MAX_CALLS_READ = 300
+
 /** The second question (a constant; the runs are variables): only what the rule reads. */
 export const RECORDS_QUERY = `query($runs: [ServiceJourneyIdAndDate]) {
   timetables(serviceJourneyIdAndDates: $runs) {
@@ -203,14 +210,14 @@ export function parseRecords(json: unknown): Record<string, StopRecord> {
   const list = (json as { data?: { timetables?: unknown } } | null)?.data?.timetables
   const out: Record<string, StopRecord> = {}
   if (!Array.isArray(list)) return out
-  for (const raw of list) {
+  for (const raw of list.slice(0, MAX_RECORDS_READ)) {
     const t = raw as { serviceJourney?: { id?: unknown; date?: unknown } | null; lastUpdated?: unknown; cancellation?: unknown; calls?: unknown } | null
     const run = runAt(t?.serviceJourney)
     if (!t || !run || t.cancellation === true || !Array.isArray(t.calls)) continue
     const at = typeof t.lastUpdated === 'string' ? Date.parse(t.lastUpdated) : NaN
     if (!Number.isFinite(at)) continue
     const calls: StopRecord['calls'] = []
-    for (const c of t.calls as ({ order?: unknown; callType?: unknown; stopPoint?: { id?: unknown } | null; actualDepartureTime?: unknown } | null)[]) {
+    for (const c of t.calls.slice(0, MAX_CALLS_READ) as ({ order?: unknown; callType?: unknown; stopPoint?: { id?: unknown } | null; actualDepartureTime?: unknown } | null)[]) {
       const order = c?.order
       if (!c || typeof order !== 'number' || !Number.isInteger(order) || order < 1 || order >= 1000) continue
       const left = c.callType === 'RECORDED' && typeof c.actualDepartureTime === 'string' ? Date.parse(c.actualDepartureTime) : NaN

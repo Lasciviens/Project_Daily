@@ -1,6 +1,6 @@
 // Entur's Vehicle Positions (GraphQL, open, no key): where the vehicles of a few runs are now.
 // Docs: docs/integrations/entur.md → Vehicle Positions. Loaded with the transit popup, never with Home.
-import { ENTUR_CLIENT, EnturBusy } from './enturClient'
+import { ENTUR_CLIENT, EnturBusy, enturBusy, enturGate } from './enturClient'
 import { parseRecords, parseVehicles, recordRunsAsked, RECORDS_QUERY, VEHICLES_QUERY, type StopRecord, type Vehicle } from './vehicleRules'
 
 const VEHICLES = 'https://api.entur.io/realtime/v2/vehicles/graphql'
@@ -17,13 +17,14 @@ type Run = { id: string; date: string }
 
 /** One question to the service. It carries the runs' public ids and the app's client name — nothing of the account, no position. */
 async function ask(query: string, runs: readonly Run[], signal?: AbortSignal): Promise<unknown> {
+  enturGate('vehicles')
   const res = await fetch(VEHICLES, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json', 'ET-Client-Name': ENTUR_CLIENT },
     body:    JSON.stringify({ query, variables: { runs } }),
     signal,
   })
-  if (res.status === 429) throw new EnturBusy()
+  if (res.status === 429) throw enturBusy('vehicles')
   if (!res.ok) throw new Error(`EnTur vehicles ${res.status}`)
   const json = await res.json() as { errors?: unknown } | null
   // Entur's own error texts are never passed on.

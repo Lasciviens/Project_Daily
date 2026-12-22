@@ -26,8 +26,9 @@ interface GeoPlace {
 interface GeoFocus { lat: string; lon: string }
 
 /**
- * The phone's position as a ranking hint, cut to two decimals (about 1 km): the search needs no more, and the
- * address it is sent in is kept two minutes by the service worker. Anything that isn't a real position is no hint.
+ * The phone's position as a ranking hint, cut to two decimals (about 1 km): the search needs no more. The address it
+ * is sent in is kept nowhere on the device — the service worker passes the place search straight to the network
+ * (vite.config.ts, NetworkOnly). Anything that isn't a real position is no hint.
  */
 function searchFocus(here: { lat?: unknown; lon?: unknown } | null | undefined): GeoFocus | undefined {
   const lat = here?.lat

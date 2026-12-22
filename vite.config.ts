@@ -130,6 +130,13 @@ export default defineConfig({
             },
           },
           {
+            // EnTur's place search (features/home/api/enturGeocoder.ts): straight from the network, never kept. With
+            // the phone's position known, its address carries that position as a ranking hint (two decimals).
+            // Listed before the Entur rule below, which would catch it.
+            urlPattern: /^https:\/\/api\.entur\.io\/geocoder\//i,
+            handler: 'NetworkOnly',
+          },
+          {
             // EnTur transit API
             urlPattern: /^https:\/\/api\.entur\.io\/.*/i,
             handler: 'NetworkFirst',
