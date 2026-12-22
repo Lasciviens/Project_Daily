@@ -8,7 +8,7 @@ import type { Tone } from '../../../shared/ui/Tone'
 export type AlertLevel = 'yellow' | 'orange' | 'red'
 
 export interface WeatherAlert {
-  /** A key for the list: MET's own id when it looks like one, else the alert's place in the answer. */
+  /** A key for the list, one of a kind: MET's own id when it looks like one and was not used yet, else the alert's place in the answer. */
   id: string
   level: AlertLevel
   /** The warning's own short name ("Blowing snow"). */
@@ -37,12 +37,16 @@ const MAX_ALERTS = 10
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Outside text as one clean line or paragraph: a string only, control characters out, spaces folded, cut at `max`. */
+/**
+ * Outside text as one clean line or paragraph: a string only, control characters out, spaces folded, cut at `max` —
+ * never through the middle of an emoji (a cut that ends on the first half of a surrogate pair drops that half).
+ */
 export function cleanText(v: unknown, max: number): string {
   if (typeof v !== 'string') return ''
   // eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
   const text = v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+  if (text.length <= max) return text
+  return `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '').trimEnd()}…`
 }
 
 function levelOf(p: Record<string, unknown>): AlertLevel | null {
@@ -63,6 +67,8 @@ function levelOf(p: Record<string, unknown>): AlertLevel | null {
 export function parseAlerts(json: unknown): WeatherAlert[] {
   const features = isRecord(json) && Array.isArray(json.features) ? json.features : []
   const out: WeatherAlert[] = []
+  // The id is the list's key, so it must be one of a kind: an id MET (or anyone) sent twice gets its place instead.
+  const used = new Set<string>()
   features.slice(0, 50).forEach((feature, i) => {
     if (out.length >= MAX_ALERTS || !isRecord(feature) || !isRecord(feature.properties)) return
     const p = feature.properties
@@ -74,9 +80,11 @@ export function parseAlerts(json: unknown): WeatherAlert[] {
     if (!level || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return
     // `title` is the long headline ("Blowing snow, yellow level, Rogaland, 2026-…"): only its first part stands in.
     const title = cleanText(p.eventAwarenessName, 80) || cleanText(typeof p.title === 'string' ? p.title.split(',')[0] : '', 80) || 'Weather warning'
+    const own = typeof p.id === 'string' && /^[\w.:-]{1,120}$/.test(p.id) && !used.has(p.id) ? p.id : `alert-${i}`
+    const id = used.has(own) ? `alert-${i}-${out.length}` : own
+    used.add(id)
     out.push({
-      id: typeof p.id === 'string' && /^[\w.:-]{1,120}$/.test(p.id) ? p.id : `alert-${i}`,
-      level, title, start, end,
+      id, level, title, start, end,
       area: cleanText(p.area, 80),
       description: cleanText(p.description, 600),
       consequences: cleanText(p.consequences, 600),

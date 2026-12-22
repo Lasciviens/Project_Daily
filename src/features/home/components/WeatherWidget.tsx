@@ -43,7 +43,7 @@ export function WeatherWidget() {
     <WidgetShell title="Weather" icon={<CloudSun />} ws={ws} onRefresh={refresh} refreshing={isFetching}>
       {isLoading && <WeatherSkeleton />}
       {error && !data && <WeatherError message={(error as Error).message} onRetry={() => refetch()} />}
-      {data && <WeatherDetails data={data} fallbackLocation={geo?.source === 'default'} />}
+      {data && <WeatherDetails mode="widget" data={data} fallbackLocation={geo?.source === 'default'} />}
     </WidgetShell>
   )
 }
@@ -66,7 +66,15 @@ function weatherScreens(data: WeatherData, extras: TileExtras): GlanceScreen[] {
   const screens: GlanceScreen[] = [{
     key: 'now',
     name: 'Now',
-    value: <span className="flex items-center gap-1.5"><span aria-hidden>{weatherIcon(c.symbol)}</span>{c.temp}°</span>,
+    // While rain is near, the radar's line takes the tile's one line of words; today's range then moves up beside the
+    // temperature. Both on that line do not fit a phone's tile (402 px: 149 px of text): "Rain for the next 2 hours ·
+    // 0–4°" needs 176 px, and a frost's range ("-8–-3°") overflows behind the shorter lines too.
+    value: (
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden>{weatherIcon(c.symbol)}</span>{c.temp}°
+        {extras.rain && data.today && <span data-today-range className="text-meta font-medium text-fg-muted"><span className="sr-only">today </span>{data.today.min}–{data.today.max}°</span>}
+      </span>
+    ),
     hint: extras.rain ?? `${weatherLabel(c.symbol)}${data.today ? ` · today ${data.today.min}–${data.today.max}°` : ''}`,
   }]
   if (strip.length >= 3) {
