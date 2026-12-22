@@ -2,7 +2,8 @@ import { ExternalLink } from 'lucide-react'
 import { SectionLabel, Truncate, cx } from '../../../shared/ui'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
-  WATCH_WAYS, cinemaStatus, cinemaWords, isTmdbId, pricesNote, tmdbWatchUrl, whereToWatch, type TitleType, type WhereToWatch,
+  WATCH_WAYS, cinemaStatus, cinemaWords, digitalRelease, digitalWords, isTmdbId, pricesNote, tmdbWatchUrl, whereToWatch,
+  type TitleType, type WhereToWatch,
 } from '../titleFacts'
 
 /**
@@ -10,6 +11,8 @@ import {
  * (MediaDetailInfo) and the notification center's film and TV panel (NoticeMediaPanel) both render it, so one title gives
  * one answer everywhere.
  *   · Cinema in Norway (films): titleFacts.cinemaStatus, in words that state only TMDB's dates.
+ *   · Digital release in Norway (films, 22.12.2026): titleFacts.digitalRelease — TMDB's Norwegian digital date, the one
+ *     the `digital_release` notice names; shown only when TMDB lists one.
  *   · Where to watch: Norway's services by way (subscription, free, rent, buy). When TMDB lists nothing for Norway it says
  *     "Not streaming in Norway yet" first and then, under its own title ("Where to watch (US)"), the first of Turkey
  *     and the US it lists — never as a Norwegian answer.
@@ -31,7 +34,9 @@ export function TitleWatchFacts({ raw, type, id, today, className }: {
   const watch = whereToWatch(raw)
   const cinema = type === 'movie' ? cinemaStatus(raw, today, watch.region === 'NO') : null
   const shown = cinema && cinema.state !== 'unknown' ? cinema : null
-  if (!shown && !watch.answered) return null
+  const digital = type === 'movie' ? digitalRelease(raw, today) : null
+  const digitalShown = digital?.date ? digital : null
+  if (!shown && !digitalShown && !watch.answered) return null
   return (
     <div className={cx('flex min-w-0 flex-col gap-3', className)} data-testid="title-watch-facts">
       {shown && (
@@ -39,6 +44,14 @@ export function TitleWatchFacts({ raw, type, id, today, className }: {
           <SectionLabel>Cinema in Norway</SectionLabel>
           <p data-state={shown.state} className={cx('text-meta', shown.state === 'now' || shown.state === 'upcoming' ? 'font-medium text-fg' : 'text-fg-2')}>
             {cinemaWords(shown)}
+          </p>
+        </section>
+      )}
+      {digitalShown && (
+        <section className="flex flex-col gap-1" data-testid="title-digital-release">
+          <SectionLabel>Digital release in Norway</SectionLabel>
+          <p data-state={digitalShown.state} className={cx('text-meta', digitalShown.state === 'upcoming' ? 'font-medium text-fg' : 'text-fg-2')}>
+            {digitalWords(digitalShown)}
           </p>
         </section>
       )}

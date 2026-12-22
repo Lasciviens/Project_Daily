@@ -56,7 +56,7 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
     ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
     ['release_reminder', '/notifications'], ['follow_new_title', '/notifications'], ['follow_trailer', '/notifications'],
     ['season_announced', '/notifications'], ['season_premiere', '/notifications'], ['cinema_date', '/notifications'], ['title_trailer', '/notifications'],
-    ['streaming_arrival', '/notifications'], ['morning_summary', '/home'],
+    ['streaming_arrival', '/notifications'], ['digital_release', '/notifications'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
 check('noticeRoute reads only the kind, a day, the report\'s uuid and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page (21.12.2026: no TMDB id or type any more)',
   [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
@@ -309,9 +309,9 @@ check('…without a name or an extra they still read as English; a passed start 
     K.noticeTitle(f('season_premiere', { subject: 'Severance', extra: 'Season 3', due_on: '2026-11-20' }), today),
     K.noticeDetail(f('season_announced', { due_on: '2027-03-14' })), K.noticeDetail(f('season_announced'))],
   ['A show: New season announced', 'Heat is now on a streaming service', 'Severance Season 3 started 20.11.2026', 'Starts 14.03.2027', 'Start date not announced yet'])
-const titleKinds = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']
+const titleKinds = ['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival', 'digital_release']
 // 21.12.2026 (owner: "those should show more info when clicked (takes me to notification center) and in notification
-// center it self"): every film or TV notice — 218's five, the follows' two, the release reminder — lands in the center on
+// center it self"): every film or TV notice — 218's five, 242's digital release, the follows' two, the release reminder — lands in the center on
 // its own row; the address carries no TMDB id or type, whatever the row says.
 const mediaKinds = [...titleKinds, 'follow_new_title', 'follow_trailer', 'release_reminder']
 check('a film or TV notice leads to the center (/notifications), never to an address built from its TMDB id or type',
@@ -328,6 +328,50 @@ check('a push about a streaming service credits JustWatch (the in-app detail doe
   [sp.title, sp.body, sp2.body.endsWith(' · Streaming data: JustWatch'), K.noticeDetail(f('streaming_arrival', { extra: 'Netflix' })),
     K.noticePush([f('cinema_date', { subject: 'Dune', due_on: '2026-12-18' })], 'now', today).body.includes('JustWatch')],
   ['🔔 Dune: Part Two is now on Netflix', 'Streaming in Norway · Streaming data: JustWatch', true, 'Streaming in Norway', false])
+// 242 (the option the owner picked, 22.12.2026 — its description, written by the lead: "tell me when a film I'm waiting
+// for becomes available to rent or buy digitally in Norway, not only when it reaches a streaming service"): one kind,
+// digital_release, whose day is its due_on and whose moment is the server's extra — "out" (written once the day had
+// come) or "ahead" (written before it). The words follow the moment, never the reader's day: a notice written ahead
+// still names its day after that day, so it never reads like the "out" notice (the owner's review, 22.12.2026).
+const dig = (over) => f('digital_release', { subject: 'The Quiet Harbour', due_on: '2026-11-26', extra: 'out', subject_tmdb: 990012, subject_media: 'movie', link_kind: 'media_title_event', ...over })
+const ahead = (over) => dig({ extra: 'ahead', due_on: '2027-02-14', ...over })
+check('a digital release written once its day had come: "out digitally in Norway"; the second line carries the whole fact (what, where, the day)',
+  [K.noticeTitle(dig(), today), K.noticeTitle(dig({ due_on: '2026-11-20' }), today), K.noticeDetail(dig()), K.noticeDetail(dig({ due_on: '2026-11-20' }))],
+  ['The Quiet Harbour: out digitally in Norway', 'The Quiet Harbour: out digitally in Norway',
+    'Out digitally in Norway · 26.11.2026', 'Out digitally in Norway · 20.11.2026'])
+check('…one written ahead names its day, and its second line says it is a release to come',
+  [K.noticeTitle(ahead(), today), K.noticeDetail(ahead()), K.noticeTitle(ahead({ subject: null }), today)],
+  ['The Quiet Harbour: digital in Norway 14.02.2027', 'Digital release in Norway · 14.02.2027', 'A film: digital in Norway 14.02.2027'])
+check('…a notice\'s words never change after it was written: the same on every reader\'s day — before the day, on it, years after',
+  [['2026-11-01', '2027-02-14', '2027-02-15', '2031-01-01'].map(day => K.noticeTitle(ahead(), day) + ' | ' + K.noticeDetail(ahead())).filter((x, i, a) => a.indexOf(x) === i),
+    ['2026-11-01', '2026-11-26', '2031-01-01'].map(day => K.noticeTitle(dig(), day) + ' | ' + K.noticeDetail(dig())).filter((x, i, a) => a.indexOf(x) === i),
+    K.noticeTitle(ahead(), '2027-03-01') === K.noticeTitle(dig({ due_on: '2027-02-14' }), '2027-03-01')],
+  [['The Quiet Harbour: digital in Norway 14.02.2027 | Digital release in Norway · 14.02.2027'], ['The Quiet Harbour: out digitally in Norway | Out digitally in Norway · 26.11.2026'], false])
+check('…a long film name can cut the title at two lines; the second line still says the fact and stays short (it fits a 402 px row: at most 40 characters)',
+  [K.noticeDetail(dig({ subject: 'The Unbelievably Long Winter Voyage of the Last Lighthouse Keeper' })), K.noticeDetail(ahead({ subject: 'x'.repeat(300) })),
+    Math.max(K.noticeDetail(dig({ due_on: '2028-08-08' })).length, K.noticeDetail(ahead({ due_on: '2028-08-08' })).length) <= 40],
+  ['Out digitally in Norway · 26.11.2026', 'Digital release in Norway · 14.02.2027', true])
+check('…without a name, a day or a moment it still reads as English (an unknown moment reads as "out", never as a date to come)',
+  [K.noticeTitle(f('digital_release'), today), K.noticeDetail(f('digital_release')), K.noticeTitle(f('digital_release', { extra: 'ahead' }), today), K.noticeDetail(f('digital_release', { extra: 'ahead' })),
+    K.noticeTitle(dig({ extra: 'AHEAD' }), today), K.noticeTitle(dig({ extra: null, due_on: '2030-01-01' }), today)],
+  ['A film: out digitally in Norway', 'Out digitally in Norway', 'A film: digital in Norway soon', 'Digital release in Norway',
+    'The Quiet Harbour: out digitally in Norway', 'The Quiet Harbour: out digitally in Norway'])
+const dp = K.noticePush([dig({ id: REPORT })], 'now', today)
+const dp2 = K.noticePush([dig(), f('sign_in_failed', { service: 'trakt' })], 'now', today)
+const dpa = K.noticePush([ahead({ id: REPORT })], 'now', today)
+check('…its push (when the owner sets the kind to Now): its own words, to the center on its row; no JustWatch credit (the date is TMDB\'s, not a service list)',
+  [dp.title, dp.body, dp.url, dp.tag, dp2.body, K.noticeLine(dig(), today), K.noticeMorningLine([dig()], today), dpa.title, dpa.body],
+  ['🔔 The Quiet Harbour: out digitally in Norway', 'Out digitally in Norway · 26.11.2026', `#/notifications?notice=${REPORT}`, `notice:${REPORT}`,
+    'The Quiet Harbour: out digitally in Norway · Trakt needs you to sign in again', 'The Quiet Harbour: out digitally in Norway', ' · 🔔 The Quiet Harbour: out digitally in Norway',
+    '🔔 The Quiet Harbour: digital in Norway 14.02.2027', 'Digital release in Norway · 14.02.2027'])
+const digInfo = K.NOTICE_KINDS.find(k => k.kind === 'digital_release')
+check('…its Settings words say which films: bookmarked, or in the library and not Completed or Dropped (never "not watched yet": a Dropped film is skipped too)',
+  [/bookmarked/i.test(digInfo.hint), /not Completed or Dropped/.test(digInfo.hint), /not watched/i.test(digInfo.hint), digInfo.hint.length <= 140], [true, true, false, true])
+check('…switched where the other film notices are: its own line in Films & TV, Now (a push) by default — the owner\'s answer, 22.12.2026 — after Now streaming; it opens the film panel and never waits',
+  [digInfo.group, digInfo.defaultChannel, digInfo.label, K.NOTICE_KINDS.findIndex(k => k.kind === 'digital_release') - K.NOTICE_KINDS.findIndex(k => k.kind === 'streaming_arrival'),
+    K.NOTICE_MEDIA_KINDS.has('digital_release'), K.NOTICE_WAITS.has('digital_release'), !!digInfo.fixed, K.NOTICE_KIND_NAMES.includes('digital_release'),
+    A.noticeFromRow({ ...row, kind: 'digital_release', link_kind: 'media_title_event', due_on: '2026-11-26', subject_media: 'movie', subject_tmdb: 990012 })?.kind],
+  ['media', 'push_now', 'Digital release', 1, true, false, false, true, 'digital_release'])
 check('TMDB refusing the server\'s key (218): its own words, where the token is set, and Settings → Subscriptions',
   [K.noticeTitle(f('sign_in_failed', { service: 'tmdb' }), today), K.noticeDetail(f('sign_in_failed', { service: 'tmdb' })), K.noticeRoute({ kind: 'sign_in_failed' }),
     A.noticeFromRow({ ...row, kind: 'sign_in_failed', link_kind: null, link_id: null, service: 'tmdb' })?.service],
@@ -338,7 +382,7 @@ check('the address a push opens is input: only a positive whole number and movie
     L.noticeTitleFromSearch(new URLSearchParams('tmdb=12abc&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('tmdb=12&type=person')),
     L.noticeTitleFromSearch(new URLSearchParams('tmdb=99999999999&type=tv')), L.noticeTitleFromSearch(new URLSearchParams('type=tv'))],
   [{ tmdbId: 693134, mediaType: 'movie' }, null, null, null, null, null])
-check('the five kinds: Films & TV in Settings and the type filter, each with its icon; a row of the new link kind shows',
+check('218\'s five kinds and 242\'s digital release: Films & TV in Settings and the type filter, each with its icon; a row of the new link kind shows',
   [titleKinds.every(k => K.NOTICE_KINDS.find(x => x.kind === k)?.group === 'media'), K.NOTICE_GROUPS.find(g => g.group === 'media').label,
     A.noticeFromRow({ ...row, kind: 'cinema_date', link_kind: 'media_title_event', due_on: '2026-12-18', subject_media: 'movie' })?.link_kind,
     /const media = NOTICE_MEDIA_KINDS\.has\(n\.kind\)/.test(list) && /import \{ NOTICE_MEDIA_KINDS, withFocused \} from '\.\.\/noticeMedia'/.test(list)],

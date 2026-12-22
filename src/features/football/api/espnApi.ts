@@ -4,9 +4,10 @@
 // through footballModel's parsers, which turn anything odd into "nothing".
 // The only file that calls ESPN (verify-football-model checks it).
 import {
-  parseLeagueStandings, parseMatchDetail, parseMatches, parseRoster, parseScheduleTeam, parseSearch,
-  type FbMatch, type FbMatchDetail, type FbPlayer, type FbSearchHit, type FbStandings, type FbTeamInfo,
+  parseLeagueStandings, parseMatches, parseRoster, parseScheduleTeam, parseSearch,
+  type FbMatch, type FbPlayer, type FbSearchHit, type FbStandings, type FbTeamInfo,
 } from '../footballModel'
+import type { FbMatchDetail } from '../footballMatchDetail'
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer'
 const STANDINGS = 'https://site.api.espn.com/apis/v2/sports/soccer'
@@ -82,8 +83,12 @@ export async function fetchRoster(league: string, teamId: string): Promise<FbPla
   return parseRoster(await getJson(`${SITE}/${checked(league, SLUG, 'tournament')}/teams/${checked(teamId, TEAM_ID, 'team id')}/roster`))
 }
 
+/** A match's summary: the match, its line-ups, statistics, goals and cards — one request, read by the match popup. */
 export async function fetchMatch(league: string, eventId: string): Promise<FbMatchDetail | null> {
-  return parseMatchDetail(await getJson(`${SITE}/${checked(league, SLUG, 'tournament')}/summary?event=${checked(eventId, EVENT_ID, 'match id')}`))
+  const url = `${SITE}/${checked(league, SLUG, 'tournament')}/summary?event=${checked(eventId, EVENT_ID, 'match id')}`
+  // The summary's parser is fetched beside the answer, the first time a match is read: the page's first download doesn't carry it.
+  const [raw, { parseMatchDetail }] = await Promise.all([getJson(url), import('../footballMatchDetail')])
+  return parseMatchDetail(raw)
 }
 
 /** Teams and tournaments for "+ Follow" (football only). */

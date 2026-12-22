@@ -1,8 +1,8 @@
 // What one title's TMDB answer says for Norway (the notification center's film and TV panel, 21.12.2026; owner: "Also
 // notifications like xxx is not streaming in norway it says; where? is it on cinema? anyhting new on cinema? those
-// should show more info when clicked"): its basics, where to watch it, its cinema status, its newest trailer and a show's
-// next episode. Pure (only the date format is imported, itself import-free), so scripts/verify-notice-media-panel.cjs
-// runs it as it is.
+// should show more info when clicked"): its basics, where to watch it, its cinema status, its digital release
+// (22.12.2026, the date the `digital_release` notice names), its newest trailer and a show's next episode. Pure (only
+// the date format is imported, itself import-free), so scripts/verify-notice-media-panel.cjs runs it as it is.
 //
 // TMDB's answer is input (AGENTS.md: check data where it enters): every field is read as `unknown` and kept only in
 // the shape it must have — text without control characters and of a bounded length, whole numbers in range, a day
@@ -182,7 +182,21 @@ export function tmdbWatchUrl(type: unknown, id: unknown, region: unknown = TITLE
   return (type === 'movie' || type === 'tv') && isTmdbId(id) && okRegion ? `https://www.themoviedb.org/${type}/${id}/watch?locale=${region}` : null
 }
 
-// ── Cinema status ───────────────────────────────────────────────────────────
+// ── Release dates: the cinema status and the digital release ────────────────
+
+/** TMDB's release types (its reference's table: 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5
+ *  Physical, 6 TV) — the three read here. */
+const RELEASE_LIMITED = 2, RELEASE_THEATRICAL = 3, RELEASE_DIGITAL = 4
+
+/** One country's release days by type, earliest first (a country can list several of one type: a re-release, a second
+ *  service); null when TMDB's answer has no `release_dates` part. A country without an entry has none of any type. */
+function releaseDays(raw: unknown, region: string): ((type: number) => string[]) | null {
+  const part = obj(obj(raw)?.release_dates)
+  if (!part) return null
+  const entry = arr(part.results).map(obj).find(e => e?.iso_3166_1 === region)
+  return type => arr(entry?.release_dates).map(obj)
+    .filter(d => d?.type === type).map(d => tmdbDay(d?.release_date)).filter((d): d is string => d !== null).sort()
+}
 
 /**
  * How long after its Norwegian cinema date a film still counts as in cinemas when nothing says it left (a builder's
@@ -205,15 +219,12 @@ export interface CinemaStatus { state: CinemaState; date: string | null }
  * (`onServices`: subscription, free, rent or buy) or CINEMA_RUN_DAYS have passed; "past" after that; "upcoming" before.
  */
 export function cinemaStatus(raw: unknown, today: string, onServices: boolean, region = TITLE_REGION): CinemaStatus {
-  const part = obj(obj(raw)?.release_dates)
-  if (!part) return { state: 'unknown', date: null }
-  const entry = arr(part.results).map(obj).find(e => e?.iso_3166_1 === region)
-  const days = (type: number) => arr(entry?.release_dates).map(obj)
-    .filter(d => d?.type === type).map(d => tmdbDay(d?.release_date)).filter((d): d is string => d !== null).sort()
-  const date = days(3)[0] ?? days(2)[0] ?? null
+  const days = releaseDays(raw, region)
+  if (!days) return { state: 'unknown', date: null }
+  const date = days(RELEASE_THEATRICAL)[0] ?? days(RELEASE_LIMITED)[0] ?? null
   if (!date) return { state: 'none', date: null }
   if (date > today) return { state: 'upcoming', date }
-  const digital = days(4)[0] ?? null
+  const digital = days(RELEASE_DIGITAL)[0] ?? null
   const ended = onServices || (digital !== null && digital <= today) || daysBetween(date, today) >= CINEMA_RUN_DAYS
   return { state: ended ? 'past' : 'now', date }
 }
@@ -229,6 +240,34 @@ export function cinemaWords(s: CinemaStatus): string {
     case 'none': return 'No Norwegian cinema date'
     default: return ''
   }
+}
+
+// ── Digital release ─────────────────────────────────────────────────────────
+
+/** unknown: TMDB's answer has no `release_dates` part (never "no date"); none: no Norwegian digital date; upcoming: it
+ *  comes later; out: its day has come. */
+export type DigitalState = 'unknown' | 'none' | 'upcoming' | 'out'
+export interface DigitalRelease { state: DigitalState; date: string | null }
+
+/**
+ * A film's digital release in Norway (22.12.2026; the option the owner picked — its description, written by the lead:
+ * "tell me when a film I'm waiting for becomes available to rent or buy digitally in Norway, not only when it reaches a
+ * streaming service"): the earliest Norwegian release of TMDB's type 4 (Digital) — the day the `digital_release` notice
+ * names (242's rule, media-watch's `norwayDigitalDayOf`). TMDB's "Digital" is any digital release (its own example
+ * notes them "VOD", "Netflix", "Prime Video"): how it can be watched is where-to-watch's answer, not this date's.
+ */
+export function digitalRelease(raw: unknown, today: string, region = TITLE_REGION): DigitalRelease {
+  const days = releaseDays(raw, region)
+  if (!days) return { state: 'unknown', date: null }
+  const date = days(RELEASE_DIGITAL)[0] ?? null
+  if (!date) return { state: 'none', date: null }
+  return { state: date > today ? 'upcoming' : 'out', date }
+}
+
+/** The digital release in words (DD.MM.YYYY), under its own heading; '' when there is no date to state. */
+export function digitalWords(s: DigitalRelease): string {
+  if (!s.date) return ''
+  return s.state === 'upcoming' ? `Comes out ${formatDate(s.date)}` : s.state === 'out' ? `Out since ${formatDate(s.date)}` : ''
 }
 
 // ── What's new: the trailer and a show's next episode ───────────────────────

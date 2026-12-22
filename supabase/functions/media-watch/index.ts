@@ -16,6 +16,8 @@
 //      • films: every one, every day, the never-read and longest-unread first (a run cut short goes on there tomorrow).
 //   3. `/tv/{id}?append_to_response=videos,watch/providers`, `/movie/{id}?append_to_response=release_dates,videos,watch/providers` —
 //      only to TMDB's fixed host, the read token in the Authorization header, paths built from checked integers only.
+//      A film's `release_dates` gives both its Norwegian cinema date (type 3) and its Norwegian digital date (type 4,
+//      242's digital release notice): one call, no extra one.
 //   4. Each answer is cut down to the few checked fields of `media_watch_apply`'s items (<media-watch-parse>), and the
 //      items go to `media_watch_apply(user, items)` 25 at a time as they are ready — a run stopped by its deadline, its
 //      call budget or TMDB keeps every batch already written. A title TMDB answers 404 for goes as `{media_type, tmdb_id,
@@ -23,9 +25,9 @@
 // Nothing fails silently: TMDB refusing the token (401), or a token missing or of the wrong shape, tells the owner through
 // notify_service_problem(user, 'tmdb') (212's sign-in notice, a service code only); a batch the database refuses is logged
 // by its error code.
-// The database compares, writes the events and their notices (218); `lascis-notifications-push` (212) delivers the Now
-// ones within 15 minutes, so this function never calls push-send.
-// TMDB facts this relies on: docs/integrations/tmdb.md → "Media alerts (media-watch)".
+// The database compares, writes the events and their notices (218; 242: a film's digital release in Norway);
+// `lascis-notifications-push` (212) delivers the Now ones within 15 minutes, so this function never calls push-send.
+// TMDB facts this relies on: docs/integrations/tmdb.md → "Media alerts (media-watch)" and "Digital release notices".
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 
 // <supabase-keys>
@@ -54,7 +56,7 @@ const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 // <media-watch-parse>
-// Pure: TMDB's answer → one checked item of media_watch_apply (218). No Deno, no fetch, no clock (`verify-media-watch`
+// Pure: TMDB's answer → one checked item of media_watch_apply (218, 242). No Deno, no fetch, no clock (`verify-media-watch`
 // runs this text against TMDB's own example shapes). A field TMDB did not answer is null — the database never counts a
 // null as a change; an empty list means TMDB answered and there is nothing.
 type AnyRec = Record<string, unknown>
@@ -67,6 +69,7 @@ interface WatchItem {
   next_episode: number | null
   next_air_date: string | null
   no_cinema_date: string | null
+  no_digital_date: string | null
   trailer_keys: string[] | null
   providers: string[] | null
 }
@@ -103,7 +106,7 @@ const TV_STATUSES = ['Returning Series', 'Planned', 'In Production', 'Ended', 'C
 const VIDEO_KEY = /^[A-Za-z0-9_-]{6,20}$/
 const MAX_TRAILERS = 30
 const MAX_PROVIDERS = 20
-// 218's ranges (media_watch_apply refuses a whole batch over one value outside them).
+// media_watch_apply's ranges (218; it refuses a whole batch over one value outside them).
 const MAX_SEASON = 500
 const MAX_EPISODE = 10000
 
@@ -144,15 +147,26 @@ function norwayProvidersOf(watchProviders: unknown): string[] | null {
   return [...new Set(names)].slice(0, MAX_PROVIDERS)
 }
 
-/** The Norwegian cinema day: the earliest type 3 (Theatrical) release in TMDB's 'NO' entry. Null when none is listed. */
-function norwayCinemaDayOf(releaseDates: unknown): string | null {
+/** TMDB's release types (its reference's table): 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV. */
+const RELEASE_THEATRICAL = 3
+const RELEASE_DIGITAL = 4
+
+/** The earliest day of one release type in TMDB's 'NO' entry (a country can list several of a type: a re-release, a
+ *  second service). Null when `release_dates` was not answered, Norway has no entry or none of that type has a real day. */
+function norwayReleaseDayOf(releaseDates: unknown, type: number): string | null {
   const countries = list(rec(releaseDates)?.results)
   if (!countries) return null
   const no = countries.map(rec).find(c => c?.iso_3166_1 === 'NO')
   const days = (list(no?.release_dates) ?? []).map(rec)
-    .filter((r): r is AnyRec => !!r && r.type === 3).map(r => dayOf(r.release_date)).filter((d): d is string => !!d)
+    .filter((r): r is AnyRec => !!r && r.type === type).map(r => dayOf(r.release_date)).filter((d): d is string => !!d)
   return days.length ? days.sort()[0] : null
 }
+
+/** The Norwegian cinema day: the earliest type 3 (Theatrical) release in TMDB's 'NO' entry. Null when none is listed. */
+const norwayCinemaDayOf = (releaseDates: unknown): string | null => norwayReleaseDayOf(releaseDates, RELEASE_THEATRICAL)
+
+/** The Norwegian digital day (242): the earliest type 4 (Digital) release in TMDB's 'NO' entry. Null when none is listed. */
+const norwayDigitalDayOf = (releaseDates: unknown): string | null => norwayReleaseDayOf(releaseDates, RELEASE_DIGITAL)
 
 /** A show's answer (`/tv/{id}?append_to_response=videos,watch/providers`) → its item. */
 function tvItemOf(tmdbId: number, body: unknown): WatchItem {
@@ -172,6 +186,7 @@ function tvItemOf(tmdbId: number, body: unknown): WatchItem {
     next_episode: nextSeason !== null && nextEpisode !== null ? nextEpisode : null,
     next_air_date: next ? dayOf(next.air_date) : null,
     no_cinema_date: null,
+    no_digital_date: null,
     trailer_keys: trailerKeysOf(b.videos),
     providers: norwayProvidersOf(b['watch/providers']),
   }
@@ -184,6 +199,7 @@ function movieItemOf(tmdbId: number, body: unknown): WatchItem {
     media_type: 'movie', tmdb_id: tmdbId,
     tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null,
     no_cinema_date: norwayCinemaDayOf(b.release_dates),
+    no_digital_date: norwayDigitalDayOf(b.release_dates),
     trailer_keys: trailerKeysOf(b.videos),
     providers: norwayProvidersOf(b['watch/providers']),
   }

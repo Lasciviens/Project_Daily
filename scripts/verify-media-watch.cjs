@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Verification — media-watch (media alerts, migration 218; owner 03.12.2026).
+ * Verification — media-watch (media alerts, migration 218; owner 03.12.2026 — and 242's digital date, 22.12.2026).
  *
  * Loads the REAL supabase/functions/media-watch/index.ts (TypeScript stripped by sucrase) with a pretend Deno,
  * database and network, and checks:
@@ -32,7 +32,7 @@ process.on('exit', () => {
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/media-watch/index.ts'), 'utf8')
 const JS = transform(SRC.replace(/^import .*createClient.*$/m, ''), { transforms: ['typescript'] }).code
-const PURE = ['TV_STATUSES', 'MAX_SEASON', 'MAX_EPISODE', 'MAX_TRAILERS', 'MAX_PROVIDERS', 'BATCH', 'tmdbIdOf', 'dayOf', 'trailerKeysOf', 'providerNameOf', 'norwayProvidersOf', 'norwayCinemaDayOf', 'tvItemOf', 'movieItemOf', 'changedIdsOf', 'changesWindowOf', 'retryAfterMsOf']
+const PURE = ['TV_STATUSES', 'MAX_SEASON', 'MAX_EPISODE', 'MAX_TRAILERS', 'MAX_PROVIDERS', 'BATCH', 'tmdbIdOf', 'dayOf', 'trailerKeysOf', 'providerNameOf', 'norwayProvidersOf', 'norwayCinemaDayOf', 'norwayDigitalDayOf', 'tvItemOf', 'movieItemOf', 'changedIdsOf', 'changesWindowOf', 'retryAfterMsOf']
 
 function load({ env, db, fetchImpl }) {
   let handler
@@ -82,13 +82,13 @@ check('days: real calendar days 1900–2100, TMDB\'s date and the day part of it
 
 check('TV, Game of Thrones (ended): status, 8 seasons (Specials not counted), no next episode, videos not asked = null',
   P.tvItemOf(1399, GOT),
-  { media_type: 'tv', tmdb_id: 1399, tv_status: 'Ended', season_count: 8, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: null, trailer_keys: null, providers: null })
+  { media_type: 'tv', tmdb_id: 1399, tv_status: 'Ended', season_count: 8, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: null, no_digital_date: null, trailer_keys: null, providers: null })
 check('TV, a running show: the next episode gives the next season, episode and day; an announced season counts',
   P.tvItemOf(95396, { ...RUNNING, videos: { results: [video({ key: 'abcDEF12345', type: 'Teaser' })] } }),
-  { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, trailer_keys: ['abcDEF12345'], providers: null })
+  { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, no_digital_date: null, trailer_keys: ['abcDEF12345'], providers: null })
 check('TV: an unknown status, a next episode without a day or with bad numbers, no seasons list (number_of_seasons is used)',
   P.tvItemOf(7, { status: 'Rumoured<b>', number_of_seasons: 4, next_episode_to_air: { season_number: 5, episode_number: 1, air_date: '' } }),
-  { media_type: 'tv', tmdb_id: 7, tv_status: null, season_count: 4, next_season: 5, next_episode: 1, next_air_date: null, no_cinema_date: null, trailer_keys: null, providers: null })
+  { media_type: 'tv', tmdb_id: 7, tv_status: null, season_count: 4, next_season: 5, next_episode: 1, next_air_date: null, no_cinema_date: null, no_digital_date: null, trailer_keys: null, providers: null })
 check('TV: a next episode with a non-numeric season gives neither number',
   [P.tvItemOf(7, { next_episode_to_air: { season_number: '3', episode_number: 1, air_date: '2027-01-01' } }).next_season, P.tvItemOf(7, {}).season_count, P.tvItemOf(7, null).tv_status],
   [null, null, null])
@@ -120,6 +120,32 @@ check('release dates: no Norwegian theatrical date, a bad date, no answer = null
     P.norwayCinemaDayOf({ results: [{ iso_3166_1: 'SE', release_dates: [rd(3, '2026-12-18T00:00:00.000Z')] }] }), P.norwayCinemaDayOf(undefined)],
   [null, null, null])
 
+// 242: the Norwegian digital day. TMDB's own example (…/reference/movie-release-dates, Fight Club 550, read 22.12.2026)
+// has no type 4 in Norway's entry; France's has four (notes "VOD", "Prime Video", "Netflix", "Disney+"), in no date
+// order, and 10 of the example's 68 entries carry no `note` at all.
+const TMDB_EXAMPLE_NO = { iso_3166_1: 'NO', release_dates: [{ certification: '18', descriptors: [], iso_639_1: '', note: '', release_date: '1999-11-12T00:00:00.000Z', type: 3 }] }
+const TMDB_EXAMPLE_FR = { iso_3166_1: 'FR', release_dates: [rd(3, '1999-11-10T00:00:00.000Z'), rd(3, '2019-05-15T00:00:00.000Z', 'Re-release'),
+  rd(4, '2011-09-08T00:00:00.000Z', 'VOD'), rd(4, '2019-07-18T00:00:00.000Z', 'Prime Video'), rd(4, '2021-10-01T00:00:00.000Z', 'Netflix'), rd(4, '2021-12-31T00:00:00.000Z', 'Disney+'),
+  rd(5, '2000-11-15T00:00:00.000Z', 'DVD'), rd(5, '2009-11-25T00:00:00.000Z', 'Blu-Ray')] }
+const noOnly = (...dates) => ({ results: [{ iso_3166_1: 'NO', release_dates: dates }] })
+const noNote = (type, release_date) => ({ certification: '', descriptors: [], iso_639_1: '', release_date, type })
+check('digital date: Norway\'s earliest type 4 (Digital) only — not Theatrical (3), Premiere (1), Physical (5) or TV (6), never another country\'s',
+  [P.norwayDigitalDayOf(FIGHT_CLUB_RELEASES), P.norwayDigitalDayOf({ id: 550, results: [TMDB_EXAMPLE_NO, TMDB_EXAMPLE_FR] }),
+    P.norwayDigitalDayOf(noOnly(rd(3, '2026-12-18T00:00:00.000Z'), rd(1, '2026-11-01T00:00:00.000Z'), rd(5, '2027-03-01T00:00:00.000Z'), rd(6, '2027-04-01T00:00:00.000Z')))],
+  ['2000-06-01', null, null])
+check('digital date: several type 4 entries in one country (TMDB\'s France: VOD, then three services) give the earliest; an entry without a note counts; the day part only',
+  [P.norwayDigitalDayOf(noOnly(...TMDB_EXAMPLE_FR.release_dates)), P.norwayDigitalDayOf(noOnly(rd(4, '2027-03-01T00:00:00.000Z', 'Viaplay'), noNote(4, '2027-02-14T00:00:00.000Z'))),
+    P.norwayDigitalDayOf(noOnly(rd(4, '2027-02-14')))],
+  ['2011-09-08', '2027-02-14', '2027-02-14'])
+check('digital date: a bad day, a type that is not the number 4, a hostile value, no Norway entry, no answer = null',
+  [P.norwayDigitalDayOf(noOnly(rd(4, '2027-02-30T00:00:00.000Z'))), P.norwayDigitalDayOf(noOnly(rd('4', '2027-02-14T00:00:00.000Z'))), P.norwayDigitalDayOf(noOnly(rd(4.5, '2027-02-14T00:00:00.000Z'))),
+    P.norwayDigitalDayOf(noOnly(rd(4, '2027-02-14<script>'))), P.norwayDigitalDayOf(noOnly(rd(4, 20270214))), P.norwayDigitalDayOf(noOnly(rd(4, '2101-01-01T00:00:00.000Z'))),
+    P.norwayDigitalDayOf({ results: [TMDB_EXAMPLE_FR] }), P.norwayDigitalDayOf({ results: 'x' }), P.norwayDigitalDayOf(undefined), P.norwayDigitalDayOf(noOnly('x', null, 4))],
+  [null, null, null, null, null, null, null, null, null, null])
+check('the cinema day is read as before (one reader for both types)',
+  [P.norwayCinemaDayOf(FIGHT_CLUB_RELEASES), P.norwayCinemaDayOf(noOnly(rd(4, '2027-02-14T00:00:00.000Z'))), P.tvItemOf(1399, { ...GOT, release_dates: FIGHT_CLUB_RELEASES }).no_digital_date],
+  ['1999-11-26', null, null])
+
 const FIGHT_CLUB_PROVIDERS = { id: 550, results: {
   AE: { link: 'https://www.themoviedb.org/movie/550-fight-club/watch?locale=AE', flatrate: [prov('Amazon Prime Video', 12, 119)] },
   NO: { link: 'https://www.themoviedb.org/movie/550-fight-club/watch?locale=NO',
@@ -140,8 +166,13 @@ check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! o
   ['NRK TV Barn \u00e6\u00f8\u00e5', 'TV 2 Play', 'Kanopy)', 'Disney+', 'Viaplay', 'TV', null])
 {
   // 218's own checks, read from the migration itself so the two can't drift: a refused value refuses the whole batch.
-  const SQL = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/218_media_alerts.sql'), 'utf8')
-  const apply = SQL.slice(SQL.indexOf('create or replace function public.media_watch_apply('))
+  // media_watch_apply is read from the newest migration that defines it (242 since the digital date: one more key).
+  const MIG = path.join(__dirname, '..', 'supabase/migrations')
+  const SQL = fs.readFileSync(path.join(MIG, '218_media_alerts.sql'), 'utf8')
+  const applyFile = fs.readdirSync(MIG).filter(f => /^\d+_.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+    .filter(f => fs.readFileSync(path.join(MIG, f), 'utf8').includes('create or replace function public.media_watch_apply(')).pop()
+  const APPLY_SQL = fs.readFileSync(path.join(MIG, applyFile), 'utf8')
+  const apply = APPLY_SQL.slice(APPLY_SQL.indexOf('create or replace function public.media_watch_apply('))
   const listOk = SQL.slice(SQL.indexOf('create or replace function public.media_watch_list_ok('))
   const sqlText = (m) => (m ? m[1].replace(/''/g, "'") : null)
   const keyPat = sqlText(/when 'key' then x !~ '((?:[^']|'')*)'/.exec(listOk))
@@ -161,7 +192,11 @@ check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! o
   check('a batch and each list stay inside 218\'s sizes', [P.BATCH <= maxItems, P.MAX_TRAILERS <= maxList, P.MAX_PROVIDERS <= maxList], [true, true, true])
   const movieKeys = Object.keys(P.movieItemOf(550, {}))
   const tvKeys = Object.keys(P.tvItemOf(1399, {}))
-  check('every key we send is in 218\'s allow-list (gone included)', [...movieKeys, ...tvKeys, 'gone'].every(k => (itemKeys ?? []).includes(k)), true)
+  check('every key we send is in media_watch_apply\'s allow-list (gone included), and it has no key we never send',
+    [[...movieKeys, ...tvKeys, 'gone'].every(k => (itemKeys ?? []).includes(k)), (itemKeys ?? []).filter(k => k !== 'gone' && !movieKeys.includes(k))], [true, []])
+  check('the digital date goes through the same day check as the cinema date (a real day 1900–2100, else the batch is refused), and a show never carries one',
+    [/v_digital := public\.media_watch_day\(v_item, 'no_digital_date'\);/.test(apply), /if v_type = 'tv' and v_digital is not null then\s+raise exception/.test(apply), applyFile],
+    [true, true, '242_digital_release.sql'])
   const ALPHABET = 'aZ09 æøåÅÿ÷×+&.:!()-\'"<>/\\_’—\u0000\n\t日́😀'
   let seed = 42
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
@@ -181,12 +216,12 @@ check('provider names: æ, ø and å stay; the ends are a letter, a digit, + ! o
 check('TV: Norway\'s subscription services from the show\'s own watch/providers, like a film\'s (TV series and movies)',
   [P.tvItemOf(95396, { ...RUNNING, 'watch/providers': FIGHT_CLUB_PROVIDERS }).providers, P.tvItemOf(95396, { ...RUNNING, 'watch/providers': { id: 1, results: {} } }).providers, P.tvItemOf(95396, RUNNING).providers],
   [['Netflix', 'Viaplay', 'Apple TV+'], [], null])
-check('a film\'s item: the cinema day, trailers and providers from the three appended answers; the TV fields null',
+check('a film\'s item: the cinema day, the digital day, trailers and providers from the three appended answers; the TV fields null',
   P.movieItemOf(550, { id: 550, title: 'Fight Club', release_dates: FIGHT_CLUB_RELEASES, videos: { results: [video({ key: 'O-b2VfmmbyA' })] }, 'watch/providers': FIGHT_CLUB_PROVIDERS }),
-  { media_type: 'movie', tmdb_id: 550, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] })
+  { media_type: 'movie', tmdb_id: 550, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', no_digital_date: '2000-06-01', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] })
 check('a film whose answer lacks the appended parts: every field null (never counts as a change)',
   P.movieItemOf(550, { id: 550 }),
-  { media_type: 'movie', tmdb_id: 550, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: null, trailer_keys: null, providers: null })
+  { media_type: 'movie', tmdb_id: 550, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: null, no_digital_date: null, trailer_keys: null, providers: null })
 
 check('/tv/changes: ids from TMDB\'s example ({id, adult}), adult null or not; junk dropped',
   P.changedIdsOf({ results: [{ id: 225591, adult: false }, { id: 220819, adult: null }, { id: 'x' }, null, { id: -1 }], page: 1, total_pages: 18, total_results: 1763 }), [225591, 220819])
@@ -308,11 +343,11 @@ const leaks = (text) => [TOKEN, CRON, ENV.SUPABASE_SERVICE_ROLE_KEY, 'api.themov
       ['videos,watch/providers', 'release_dates,videos,watch/providers'])
     const items = applies.flatMap(a => a.args.p_items)
     check('a sent item has exactly the contract\'s fields',
-      Object.keys(items.find(i => i.media_type === 'movie')).sort(), ['media_type', 'next_air_date', 'next_episode', 'next_season', 'no_cinema_date', 'providers', 'season_count', 'tmdb_id', 'trailer_keys', 'tv_status'])
+      Object.keys(items.find(i => i.media_type === 'movie')).sort(), ['media_type', 'next_air_date', 'next_episode', 'next_season', 'no_cinema_date', 'no_digital_date', 'providers', 'season_count', 'tmdb_id', 'trailer_keys', 'tv_status'])
     check('a film\'s item and a show\'s item as parsed',
       [items.find(i => i.tmdb_id === 1000), items.find(i => i.tmdb_id === 95396)],
-      [{ media_type: 'movie', tmdb_id: 1000, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] },
-        { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, trailer_keys: ['tvTrailer01'], providers: ['NRK TV'] }])
+      [{ media_type: 'movie', tmdb_id: 1000, tv_status: null, season_count: null, next_season: null, next_episode: null, next_air_date: null, no_cinema_date: '1999-11-26', no_digital_date: '2000-06-01', trailer_keys: ['O-b2VfmmbyA'], providers: ['Netflix', 'Viaplay', 'Apple TV+'] },
+        { media_type: 'tv', tmdb_id: 95396, tv_status: 'Returning Series', season_count: 3, next_season: 3, next_episode: 1, next_air_date: '2027-03-14', no_cinema_date: null, no_digital_date: null, trailer_keys: ['tvTrailer01'], providers: ['NRK TV'] }])
     check('no key or URL in the answer', leaks(r.text), [])
   }
 
