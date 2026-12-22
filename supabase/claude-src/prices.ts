@@ -24,7 +24,7 @@ export interface ModelPrice {
 }
 
 /** The day these numbers were read from Anthropic's pricing page. */
-export const PRICES_CHECKED_ON = '2026-11-20'
+export const PRICES_CHECKED_ON = '2026-12-22'
 export const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing'
 
 /**

@@ -4,6 +4,12 @@
 import { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces } from './enturGeocoder'
 
 const JOURNEY  = 'https://api.entur.io/journey-planner/v3/graphql'
+
+/**
+ * The credit Entur's terms ask for (developer.entur.no/terms-of-service, read 22.12.2026): the data is open under NLOD,
+ * and its use states that it comes from Entur, with a link to the licence.
+ */
+export const ENTUR_CREDIT = { what: 'Transit data', source: 'Entur', licence: 'NLOD', href: 'https://data.norge.no/nlod/en/2.0' } as const
 const CLIENT   = 'lasciviens-project-daily'
 
 // ─── Types ────────────────────────────────────────────────────────────────────

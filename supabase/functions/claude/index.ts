@@ -682,7 +682,7 @@ interface ModelPrice {
 }
 
 /** The day these numbers were read from Anthropic's pricing page. */
-const PRICES_CHECKED_ON = '2026-11-20'
+const PRICES_CHECKED_ON = '2026-12-22'
 const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing'
 
 /**
@@ -776,14 +776,40 @@ function costOf(usage: TokenUsage, model: string, mode: CallMode, webSearches = 
 //  No part of this file talks to the network or the database: it decides.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What switching thinking off does on a model (docs/integrations/anthropic.md, trap 32):
+ *  · `all`: the model does not reason at any point;
+ *  · `upfront`: it does not reason before it answers, but between tool calls it may still write short progress notes,
+ *    which are billed as thinking;
+ *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent.
+ * The provider part holds what each one is sent as; `verify-claude-function` compares the two, model by model.
+ */
+type ThinkingOff = 'all' | 'upfront' | 'never'
+
 /** The models a job may run on, the default first. A stored model that is not here is ignored. */
-const MODELS: readonly { id: string; name: string; note: string }[] = [
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.' },
+const MODELS: readonly { id: string; name: string; note: string; thinkingOff: ThinkingOff }[] = [
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
 ]
 
+// Thinking can be off only at `high` effort or lower on the models that allow it: every effort here is. An effort
+// above `high` added to this list must also stop Off for it (`thinkingFor`), or the provider refuses the request.
 const EFFORTS: readonly Effort[] = ['low', 'medium', 'high']
+
+/** What Off does on `model`. A model that is not on the list never has it. */
+function thinkingOffOf(model: string): ThinkingOff {
+  return MODELS.find(m => m.id === model)?.thinkingOff ?? 'never'
+}
+
+/**
+ * The thinking setting a request to `model` may carry: `off` only where the model can answer without reasoning first,
+ * `adaptive` everywhere else. Every request's setting goes through here (a stored setting, a chat's frozen one, the
+ * phone's fixed `off`), so a combination the provider refuses is never sent.
+ */
+function thinkingFor(model: string, wanted: 'adaptive' | 'off'): 'adaptive' | 'off' {
+  return wanted === 'off' && thinkingOffOf(model) !== 'never' ? 'off' : 'adaptive'
+}
 
 /** The hard limits. The owner's settings move inside them; nothing moves them but a code change. */
 const LIMITS = {
@@ -925,18 +951,20 @@ function settingsFor(job: JobDefinition, accountRow: unknown, jobRow: unknown): 
   const logText = ownValue(accountRow, 'log_text')
   const aiEnabled = ownValue(accountRow, 'ai_enabled')
   const thinking = ownValue(jobRow, 'thinking')
+  const usedModel = MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model
   return {
     // A stored value that is neither true nor false switches the job off and the text log off: the careful side.
     // A value that is missing altogether (no row yet, or a schema from before migration 195) is the default: on.
     aiEnabled: aiEnabled === undefined ? true : aiEnabled === true,
     enabled: enabled === undefined ? true : enabled === true,
-    model: MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model,
+    model: usedModel,
     effort: EFFORTS.includes(effort as Effort) ? (effort as Effort) : job.defaults.effort,
     maxOutputTokens: maxTokens === null
       ? job.defaults.maxOutputTokens
       : clamp(Math.round(maxTokens), LIMITS.maxOutputTokens.min, LIMITS.maxOutputTokens.max),
-    // Only the word "off" turns reasoning off; anything else (null, an unknown word) is the default.
-    thinking: thinking === 'off' ? 'off' : 'adaptive',
+    // Only the word "off" turns reasoning off; anything else (null, an unknown word) is the default. A stored "off"
+    // beside a model that always reasons is the default too: the two are saved independently, so the pair is input.
+    thinking: thinkingFor(usedModel, thinking === 'off' ? 'off' : 'adaptive'),
     monthlyBudgetUsd: budget === null ? DEFAULTS.monthlyBudgetUsd : clamp(budget, 0, LIMITS.monthlyBudgetMaxUsd),
     jobBudgetUsd: jobBudget === null ? null : clamp(jobBudget, 0, LIMITS.monthlyBudgetMaxUsd),
     logText: logText === undefined ? DEFAULTS.logText : logText === true,
@@ -953,6 +981,21 @@ function checkedChoice(choice: RunChoice): RunChoice | null {
   if (choice.effort !== undefined && !EFFORTS.includes(choice.effort)) return null
   if (choice.thinking !== undefined && choice.thinking !== 'adaptive' && choice.thinking !== 'off') return null
   return choice
+}
+
+/**
+ * Whether the model reasons in one run, once a request's own pick of model and effort is in `settings`. A picked `off`
+ * on a model that always reasons is refused (null: the Test bench says why, `thinkingOffProblem`); with no pick the
+ * owner's stored setting decides, and a stored `off` the picked model cannot do is `adaptive`.
+ */
+function runThinking(settings: RunSettings, choice: RunChoice): 'adaptive' | 'off' | null {
+  if (choice.thinking === 'off' && thinkingOffOf(settings.model) === 'never') return null
+  return thinkingFor(settings.model, choice.thinking ?? settings.thinking)
+}
+
+/** The sentence for a pick of `off` on a model that always reasons. */
+function thinkingOffProblem(model: string): string {
+  return `${MODELS.find(m => m.id === model)?.name ?? 'That model'} always thinks: pick Adaptive, or a model that can answer without thinking.`
 }
 
 /** What the ledger says about the account right now (the database's `ai_gate`). */
@@ -3199,7 +3242,10 @@ function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fetch']): 
       const timeout = anthropicTimeout(timeoutMs)
       try {
         const deleted = await client.messages.batches.delete(batchId, {}, { timeout })
-        return deleted?.id === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
+        // The answer names the batch in `message_batch_id`; `id` is deprecated ("always has the same value") and read
+        // only when the new field is not there. SDK 1.5.0 types `id` alone, so the new field is read as unknown.
+        const named = (deleted as { message_batch_id?: unknown } | null)?.message_batch_id
+        return (typeof named === 'string' ? named : deleted?.id) === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
       } catch (error) {
         return { ...anthropicFailure(error, apiKey, timeout), sent: null }
       }
@@ -3300,6 +3346,23 @@ function anthropicTimeout(timeoutMs: number | undefined): number {
     : ANTHROPIC_TIMEOUT_MS
 }
 
+/**
+ * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table and "Turn off thinking" page,
+ * read 22.12.2026; docs/integrations/anthropic.md, trap 32):
+ *  · Haiku 5.5 takes `disabled`: no reasoning at any point;
+ *  · Sonnet 5.5 answers 400 to `disabled` and takes `between_tools`: no reasoning up front, while progress updates
+ *    between tool calls still come back as thinking blocks;
+ *  · Opus 5.5 answers 400 to both, so it has no value here.
+ * Both values are accepted only at `high` effort or lower, which is every effort this app has, and neither takes
+ * another field. For a model without a value the answer is null and the request goes out adaptive: the guard has
+ * already turned such a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
+ */
+function anthropicThinkingOff(model: string): { type: 'disabled' } | { type: 'between_tools' } | null {
+  if (model === 'claude-haiku-5-5') return { type: 'disabled' }
+  if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
+  return null
+}
+
 /** Our request in Anthropic's shape. No temperature, top_p or top_k: this API version refuses them. */
 function anthropicRequest(request: ModelRequest): Anthropic.MessageCreateParamsNonStreaming {
   return {
@@ -3311,9 +3374,9 @@ function anthropicRequest(request: ModelRequest): Anthropic.MessageCreateParamsN
     system: [{ type: 'text', text: request.instructions, cache_control: { type: 'ephemeral' } }],
     // Everything that changes from call to call comes after the cached block.
     messages: [{ role: 'user', content: anthropicContent(request) }],
-    // The model decides how much to reason. `summarized` returns a readable summary for the ledger. `disabled` asks
-    // for no reasoning at all (the SDK's ThinkingConfigDisabled): it takes no `display`, and no summary comes back.
-    thinking: request.thinking === 'off' ? { type: 'disabled' } : { type: 'adaptive', display: 'summarized' },
+    // The model decides how much to reason. `summarized` returns a readable summary for the ledger. Off is the value
+    // this model takes for it (`anthropicThinkingOff`): it takes no `display`, and no summary comes back.
+    thinking: (request.thinking === 'off' ? anthropicThinkingOff(request.model) : null) ?? { type: 'adaptive', display: 'summarized' },
     // The one server-side tool: Anthropic's web search, run by Anthropic (no result passes through this code), at most
     // `max_uses` searches in the call. No other tool is ever sent.
     ...(request.webSearch ? { tools: [{ type: 'web_search_20250305' as const, name: 'web_search' as const, max_uses: request.webSearch.maxUses }] } : {}),
@@ -3520,9 +3583,9 @@ function anthropicChatBody(request: ChatRequest): Anthropic.Beta.Messages.Messag
     })) } : {}),
     ...(request.noTools && request.tools.length ? { tool_choice: { type: 'none' as const } } : {}),
     messages: request.messages as unknown as Anthropic.Beta.Messages.BetaMessageParam[],
-    thinking: request.thinking === 'off'
-      ? { type: 'disabled' }
-      : { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } },
+    // Off takes no other field: no `display`, and no `block_binding` (Anthropic answers 400 to it with thinking off).
+    thinking: (request.thinking === 'off' ? anthropicThinkingOff(request.model) : null)
+      ?? { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } },
     output_config: { effort: request.effort },
     context_management: {
       edits: [{
@@ -10134,10 +10197,34 @@ function foodHasEveryWord(text: string, query: string): boolean {
 
 // ── Asking an outside database ──────────────────────────────────────────────
 
-type FoodAnswer = { ok: true; json: unknown; status: number } | { ok: false; why: 'late' | 'failed' | 'busy' | 'missing' }
+type FoodAnswer = { ok: true; json: unknown; status: number } | { ok: false; why: 'late' | 'failed' | 'busy' | 'missing' } | { ok: false; why: 'quota'; retryAfter: string | null }
 
-/** One GET to one of the four fixed addresses: no redirect, a time limit, the size held while it is read. */
-async function foodRequest(url: string, headers: Record<string, string>, io: FoodIo): Promise<FoodAnswer> {
+/** The start of an answer's body as text, at most `max` characters; '' when it cannot be read. */
+async function foodBodyStart(res: Response, max: number): Promise<string> {
+  try {
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let text = ''
+      while (text.length < max) {
+        const { done, value } = await reader.read()
+        if (done) break
+        text += decoder.decode(value, { stream: true })
+      }
+      await reader.cancel().catch(() => {})
+      return text.slice(0, max)
+    }
+    return (await res.text()).slice(0, max)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * One GET to one of the four fixed addresses: no redirect, a time limit, the size held while it is read. `quotaCode`
+ * (Kassalapp only): a 429 whose body names that code is `quota`, not `busy`.
+ */
+async function foodRequest(url: string, headers: Record<string, string>, io: FoodIo, quotaCode?: string): Promise<FoodAnswer> {
   if (io.signal?.aborted) return { ok: false, why: 'late' }
   const controller = new AbortController()
   const onCallerAbort = () => controller.abort()
@@ -10146,6 +10233,10 @@ async function foodRequest(url: string, headers: Record<string, string>, io: Foo
   try {
     const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json', ...headers }, redirect: 'error', signal: controller.signal })
     if (res.status === 404) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'missing' } }
+    if (res.status === 429 && quotaCode && (await foodBodyStart(res, KASSAL_QUOTA_BODY_MAX)).includes(quotaCode)) {
+      const retryAfter = res.headers?.get?.('retry-after')
+      return { ok: false, why: 'quota', retryAfter: typeof retryAfter === 'string' ? retryAfter : null }
+    }
     if (res.status === 429 || res.status === 503) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'busy' } }
     if (!res.ok) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'failed' } }
     const stated = Number(res.headers?.get?.('content-length'))
@@ -10174,6 +10265,47 @@ async function foodRequest(url: string, headers: Record<string, string>, io: Foo
     clearTimeout(timer)
     io.signal?.removeEventListener('abort', onCallerAbort)
   }
+}
+
+// ── Kassalapp's monthly quota ───────────────────────────────────────────────
+// kassal.app/api/faq, read 22.12.2026 (docs/integrations/kassalapp.md → Monthly quota): the free plan has 10 000 calls a
+// calendar month, and from 01.01.2027 a call over it gets HTTP 429 with the error code `monthly_quota_exceeded` and a
+// Retry-After header, until the quota starts again at midnight on the 1st, Norwegian time. A busy minute is a 429 too.
+// Kassalapp documents the code, not where it sits in the answer, and no sample was read (no key): the code is looked
+// for anywhere in the start of the body, and a 429 without it is "busy", as before. The same rules are in food-search.
+const KASSAL_QUOTA_CODE = 'monthly_quota_exceeded'
+const KASSAL_QUOTA_BODY_MAX = 4000
+
+/** The Oslo day the quota starts again (the 1st of the month after `now`'s), or null when the day cannot be read. */
+function kassalQuotaResetDay(now: Date): string | null {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(osloDay(now))
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null
+  return Number(m[2]) === 12 ? `${Number(m[1]) + 1}-01-01` : `${m[1]}-${String(Number(m[2]) + 1).padStart(2, '0')}-01`
+}
+
+/**
+ * When Kassalapp may be asked again after a quota answer: its Retry-After (seconds, or an HTTP date) when that is a
+ * readable time after `now` and no later than the reset; else the reset itself (an unreadable day: a day from now).
+ */
+function kassalAskAgainAt(retryAfter: string | null, now: Date): number {
+  const day = kassalQuotaResetDay(now)
+  const reset = day ? osloMidnight(day).getTime() : now.getTime() + 86_400_000
+  const text = (retryAfter ?? '').trim().slice(0, 40)
+  const at = /^\d{1,8}$/.test(text) ? now.getTime() + Number(text) * 1000 : text ? Date.parse(text) : NaN
+  return Number.isFinite(at) && at > now.getTime() && at <= reset ? at : reset
+}
+
+// The quota answer is remembered while this copy of the function lives, so a used-up month is not asked again in every
+// lookup; a new copy asks once and learns it again. Nothing is stored.
+let kassalQuotaStopUntil = 0
+
+/** One GET to Kassalapp (the key as a Bearer header), unless its quota for the month is known to be used up. */
+async function kassalRequest(url: string, io: FoodIo): Promise<FoodAnswer> {
+  const now = new Date()
+  if (now.getTime() < kassalQuotaStopUntil) return { ok: false, why: 'quota', retryAfter: null }
+  const answer = await foodRequest(url, { Authorization: `Bearer ${io.kassalKey}` }, io, KASSAL_QUOTA_CODE)
+  if (!answer.ok && answer.why === 'quota') kassalQuotaStopUntil = kassalAskAgainAt(answer.retryAfter, now)
+  return answer
 }
 
 // Kassalapp's nutrition rows (food-search's `normalize`, the codes from Kassalapp's own API page): { code, amount, unit }
@@ -10248,7 +10380,7 @@ async function ownFoods(query: string, io: FoodIo): Promise<FoodHit[] | null> {
 }
 
 async function kassalSearch(query: string, io: FoodIo): Promise<FoodHit[] | FoodAnswer> {
-  const answer = await foodRequest(`${KASSAL_SEARCH}?${new URLSearchParams({ search: query, size: '10' })}`, { Authorization: `Bearer ${io.kassalKey}` }, io)
+  const answer = await kassalRequest(`${KASSAL_SEARCH}?${new URLSearchParams({ search: query, size: '10' })}`, io)
   if (!answer.ok) return answer
   const rows = ffObj(answer.json)?.data
   const out: FoodHit[] = []
@@ -10287,6 +10419,12 @@ async function offSearch(query: string, io: FoodIo): Promise<FoodHit[] | FoodAns
 
 const NOT_ASKED = (why: FoodAnswer & { ok: false }) => (why.why === 'busy' ? 'busy right now' : why.why === 'late' ? 'did not answer in time' : 'could not be read')
 
+/** The sentence for a used-up month, with the day it starts again (DD.MM.YYYY); without a readable day, the busy words. */
+function kassalQuotaSentence(now: Date): string {
+  const day = kassalQuotaResetDay(now)
+  return day ? `Kassalapp's quota for this month is used up; it starts again on ${dmy(day)}.` : 'Kassalapp busy right now.'
+}
+
 /**
  * The search: the owner's foods first, then Kassalapp and Open Food Facts side by side (Kassalapp only with a key, and
  * only for three letters or more: its minimum). `notes` says which source could not be asked, in our own words.
@@ -10304,7 +10442,7 @@ async function findFood(query: string, io: FoodIo): Promise<{ ok: true; hits: Fo
   const outside: FoodHit[] = []
   for (const [name, result] of [['Kassalapp', kassal], ['Open Food Facts', off]] as const) {
     if (Array.isArray(result)) outside.push(...result)
-    else if (!result.ok) notes.push(`${name} ${NOT_ASKED(result)}.`)
+    else if (!result.ok) notes.push(result.why === 'quota' ? kassalQuotaSentence(new Date()) : `${name} ${NOT_ASKED(result)}.`)
   }
   if (!io.kassalKey) notes.push('Kassalapp is not set up on the server.')
   return { ok: true, hits: [...(own ?? []), ...outside].slice(0, FOOD_LIMITS.results), notes }
@@ -10327,7 +10465,9 @@ async function foodByRef(ref: unknown, io: FoodIo): Promise<{ ok: true; hit: Foo
   }
   if (r.kind === 'kassal') {
     if (!io.kassalKey) return { ok: false, message: 'Kassalapp is not set up on the server. Use another ref, or estimate.' }
-    const answer = await foodRequest(`${KASSAL_EAN}${r.id}`, { Authorization: `Bearer ${io.kassalKey}` }, io)
+    const answer = await kassalRequest(`${KASSAL_EAN}${r.id}`, io)
+    // A used-up month is not worth a second try: the next call would be refused too.
+    if (!answer.ok && answer.why === 'quota') return { ok: false, message: `${kassalQuotaSentence(new Date())} Use another ref, or estimate.` }
     if (!answer.ok) return answer.why === 'missing' ? notFound : { ok: false, message: `Kassalapp ${NOT_ASKED(answer)}. Try again once, or estimate.` }
     // The EAN answer: { data: { ean, products: [one row per chain], nutrition } } (Kassalapp's API page example).
     const d = ffObj(ffObj(answer.json)?.data)
@@ -13516,6 +13656,9 @@ async function runJob(ctx: RunContext, jobName: unknown, input: unknown, opts: R
   if (choice.effort) settings.effort = choice.effort
   row.model = settings.model
   row.effort = settings.effort
+  // Thinking is decided once the model is known: off only where that model can answer without it (guard.ts).
+  const thinking = runThinking(settings, choice)
+  if (!thinking) return stop('bad_input', thinkingOffProblem(settings.model))
 
   // 4 · The master switch, the job's switch and the API key.
   if (!settings.aiEnabled) return stop('off', 'All AI is switched off in Developer → AI → Settings.')
@@ -13570,7 +13713,7 @@ async function runJob(ctx: RunContext, jobName: unknown, input: unknown, opts: R
   //      web search (the count endpoint takes no server tool), which the reservation adds on its own.
   let documentTokens = 0
   if (prepared.documents?.length && job.acceptsDocument) {
-    const counted = await countPrompt(ctx, ctx.provider, buildRequest(job, settings, userText, choice.thinking ?? settings.thinking, COUNT_TIMEOUT_MS, { images: prepared.images, documents: prepared.documents }))
+    const counted = await countPrompt(ctx, ctx.provider, buildRequest(job, settings, userText, thinking, COUNT_TIMEOUT_MS, { images: prepared.images, documents: prepared.documents }))
     if (!counted.ok) return stop(counted.outcome, counted.message)
     if (counted.tokens > PDF_PROMPT_TOKENS_MAX) {
       return stop('bad_input', `That PDF is too long for a receipt. Use a photo of the receipt or a shorter PDF.`)
@@ -13582,7 +13725,7 @@ async function runJob(ctx: RunContext, jobName: unknown, input: unknown, opts: R
   //     learned (past cases, approved lessons) goes after the cache mark as data (`search_result` blocks).
   const knowledge = learn?.knowledge ?? []
   if (knowledge.length) row.instructions_version = `${job.version}${LEARN_VERSION_SUFFIX}`
-  const request = buildRequest(job, settings, userText, choice.thinking ?? settings.thinking, ctx.timeoutMs, { images: prepared.images, documents: prepared.documents, webSearchMax: prepared.webSearchMax, knowledge })
+  const request = buildRequest(job, settings, userText, thinking, ctx.timeoutMs, { images: prepared.images, documents: prepared.documents, webSearchMax: prepared.webSearchMax, knowledge })
   if (opts.signal) request.signal = opts.signal
 
   // 6–8 · Reserve, send, read, ledger (one attempt).
@@ -13793,10 +13936,11 @@ async function countJob(ctx: RunContext, jobName: unknown, input: unknown): Prom
   const settings = settingsFor(job, stored.account, stored.job)
   if (choice.model) settings.model = choice.model
   if (choice.effort) settings.effort = choice.effort
+  const thinking = runThinking(settings, choice)
+  if (!thinking) return { ok: false, reason: 'bad_input', message: thinkingOffProblem(settings.model) }
   if (!settings.aiEnabled) return { ok: false, reason: 'off', message: 'All AI is switched off in Developer → AI → Settings.' }
   if (!settings.enabled) return { ok: false, reason: 'off', message: `"${job.title}" is switched off in Developer → AI → Settings.` }
   if (!ctx.provider) return { ok: false, reason: 'not_configured', message: 'AI is not set up yet: the server has no API key for it.' }
-  const thinking = choice.thinking ?? settings.thinking
   // The count costs nothing, but it is a request to Anthropic: a few a minute, counted from the ledger (security
   // review G3). Each count leaves a zero-cost row (stop reason 'count_tokens') that this check reads and that the
   // account's own caps count like any call. Two counts at the same instant may both pass: the cap is small and the
@@ -16658,7 +16802,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   }
   const model = conversation ? conversation.model : settings.model
   const effort = conversation ? conversation.effort : settings.effort
-  const thinking = conversation ? conversation.thinking : settings.thinking
+  // A chat keeps the setting it started with, as far as its model can: a chat frozen with thinking off on a model that
+  // always thinks is asked adaptively (the provider refuses the other), and one on a model that takes Off keeps it.
+  const thinking = thinkingFor(model, conversation ? conversation.thinking : settings.thinking)
   const maxOutputTokens = Math.max(CHAT_LIMITS.minOutputTokens, settings.maxOutputTokens)
   if (newImages.length && imageBlocksOf(history) + newImages.length > CHAT_LIMITS.imagesPerChat) {
     return errorEvent('bad_input', `A chat holds at most ${CHAT_LIMITS.imagesPerChat} photos (each stays in the chat). Start a new chat to send more.`, conversation?.id)
@@ -17200,7 +17346,8 @@ async function setChatDeleted(ctx: RunContext, input: unknown, deleted: boolean)
 //      which tools exist at all; the settings can only take some away. The device path may not name another tool;
 //    · at most two requests: the first may call tools, the second may not (an answer always ends in words), and at most
 //      four tool calls run, side by side, each with a short time limit;
-//    · low effort, thinking off, not streamed to the phone, and under 19 seconds in all (the gateway gives up at 22);
+//    · low effort, thinking off (on a model that can answer without it: guard.ts `thinkingFor`), not streamed to the
+//      phone, and under 19 seconds in all (the gateway gives up at 22);
 //    · every round is reserved against the budget and ledgered under the same run_id, the device's 100 calls a day and
 //      the master switch and the job's switch apply like any call. Nothing is stored (no conversation).
 //
@@ -17273,7 +17420,8 @@ async function runPhoneAsk(ctx: RunContext, input: unknown): Promise<RunReply> {
     if (remaining < 3000) return { ok: false, reason: 'error', message: 'That took too long for the phone. Try again in a moment.', call: summaryOf(lastRow) }
     const noTools = round === CHAT_LIMITS.phoneRounds || tools.length === 0
     const request: ChatRequest = {
-      model: settings.model, maxOutputTokens: settings.maxOutputTokens, effort: settings.effort, thinking: 'off',
+      // Thinking off, where the owner's model for this job can answer without it (guard.ts); a model that always thinks is asked as it is.
+      model: settings.model, maxOutputTokens: settings.maxOutputTokens, effort: settings.effort, thinking: thinkingFor(settings.model, 'off'),
       system: job.instructions, ownerInstructions, tools, noTools, messages, previousMessageId: null,
       contextEditing: { ...CHAT_LIMITS.contextEditing }, timeoutMs: remaining,
       firstEventTimeoutMs: Math.min(CHAT_LIMITS.firstEventMs, remaining), idleTimeoutMs: Math.min(CHAT_LIMITS.idleMs, remaining),
@@ -17713,12 +17861,12 @@ const DESCRIBE_STEPS: Describe['steps'] = [
   { title: 'What is asked', part: 'main', text: `The request must be a small piece of JSON (at most ${LIMITS.requestMaxBytes / 1024} KB; a request to a job that reads a photo may be up to ${LIMITS.imageRequestMaxBytes / 1024 / 1024} MB, the photo checked by the photos part) that names an action: "describe" answers with what this page shows, "run" runs a job, "count" gives the Test bench's token count for free, "diagnose" runs the four checks of the Diagnose button.` },
   { title: 'Rate limits', part: 'guard', text: `The function asks the ledger how many calls you made in the last minute and today. At ${LIMITS.callsPerMinute} in a minute or ${LIMITS.callsPerDay} in a day it answers "busy" and writes nothing.` },
   { title: 'Which job', part: 'jobs', text: 'The job is looked up by its name in a fixed list in the code, and the job checks what you sent. A request cannot add a job or change one.' },
-  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, and a number is held inside the limits." },
+  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits." },
   { title: 'Switch and key', part: 'run', text: "The master switch (all AI off), a job that is switched off, and a server with no API key each stop the request here, the devices' requests too. Each is written to the ledger with zero tokens." },
   { title: 'Reserving the cost', part: 'ledger', text: "Before anything is sent, the most this call could cost (a generous guess of its prompt, plus its whole answer limit) is held against your monthly budget and the job's budget, in one step in the database under a lock. Calls that arrive at the same moment each hold their own share, so none can slip past the wall. If what is left cannot cover it, nothing is sent." },
   { title: 'Code before the model', part: 'run', text: 'AI last: a job may have work that code does better, and it is done before anything is reserved or sent. Reading a recipe link is one: the page is fetched by code and, when it carries its recipe as structured data, code alone answers. That is not an AI call: nothing is reserved and no model is asked, but a finished zero-cost ledger row (\'Read by code, no AI\') is written so the rate caps count it; the reply says it came from the page.' },
   { title: 'Building the request', part: 'run', text: "The request has two parts. First the job's fixed instructions: always the same bytes, so the provider can cache them. Then the part that changes, such as today's date and your text, which travels as data inside a tag." },
-  { title: 'Calling the model', part: 'provider', text: "The provider part turns the request into Anthropic's shape and sends it with Anthropic's official SDK: the key in a header and a time limit. There is no automatic retry: one request is one generation, so one reservation covers one possible bill. It turns the answer back into text, a summary of the model's thinking, how it ended and the token counts." },
+  { title: 'Calling the model', part: 'provider', text: "The provider part turns the request into Anthropic's shape and sends it with Anthropic's official SDK: the key in a header and a time limit. Thinking off is sent as the value that model takes for it, never one Anthropic refuses. There is no automatic retry: one request is one generation, so one reservation covers one possible bill. It turns the answer back into text, a summary of the model's thinking, how it ended and the token counts." },
   { title: 'Checking the answer', part: 'run', text: "An answer the model declined, or one cut off at its length limit, is not used. Otherwise the job checks it value by value with its own code. A value that fails is dropped, never repaired." },
   { title: 'Writing the ledger', part: 'ledger', text: 'The reserved row gets its real numbers: the tokens, the cost (worked out from the price table in this code), the time it took and how it ended. A call whose bill is unknown, such as a timeout, stays charged at the reserved worst case. While you keep the text log on, the request, the answer and the thinking summary are kept too.' },
   { title: 'Batch jobs (the weekly report)', part: 'batch', text: 'A job that can wait is queued at half price (the Message Batches API): on Monday at 05:00 a timer asks this function, with a value derived from a secret it shares with the timer, to work out the week with code, reserve the worst case at the batch price, and queue one request. Another timer asks every 15 minutes while a report is queued; when the batch has ended, this function reads the one result line (found by its id), checks the text, saves the report, corrects the ledger row to the real cost; the push is held until 07:00 and sent once. A batch that failed, expired or was cancelled keeps its worst case in the ledger and the report says why. Nothing is retried in a loop.' },

@@ -264,7 +264,8 @@ trakt/trakt-api's contract (`projects/api/src/contracts/sync/index.ts`, `history
   MDBList is the only source. The sync refreshes library titles whose scores are older than
   a week (≤ 200 per type); an opened title is fetched on demand (`ratings`).
 - Trakt: `/sync/favorites/{movies|shows}` (paginated, `rank`, `id`), `POST /sync/favorites[/remove]`
-  `{movies:[{ids}],shows:[{ids}]}`; `/sync/playback` (not paginated, `progress` 0–100, last 6 months);
+  `{movies:[{ids}],shows:[{ids}]}`; `/sync/playback` (`progress` 0–100, last 6 months; paging was optional, and is always on
+  after 01.02.2027 — 100 without a `limit`, 250 at most — so `trakt-api` reads it page by page since 22.12.2026);
   `/calendars/my/shows/{date}/{days}` (≤ 33 days, UTC); `/users/me/lists` (+ `/items`, paginated;
   `/items/remove`); `last_activities.favorites.updated_at` drives the favorites mirror.
 - `POST /users/me/lists/{id}/items/reorder` with every list item id in the new order (API

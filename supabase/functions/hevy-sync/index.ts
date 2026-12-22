@@ -566,6 +566,48 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0
 }
 
+// Hevy removes a webhook that fails its deliveries (https://developers.hevy.com/api-key, read 22.12.2026): "Respond
+// with 200 OK within 5 seconds"; anything else, other 2xx codes included, is retried after 1, 5 and 15 minutes, and
+// then the webhook is removed. Fetching the workout from Hevy and storing it can take longer than that, or fail while
+// Hevy or the database is down. So the function answers 200 as soon as the caller and the body are checked, and does
+// the work after the answer: EdgeRuntime.waitUntil keeps this copy of the function alive until the promise settles
+// (Supabase's background tasks). A failure can no longer be in the answer, so it is logged here; Sync's events feed
+// reads whatever a failed delivery missed.
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined
+
+/** The work of one delivery: the workout from Hevy, stored, and any exercise template it names that isn't stored yet. Never throws. */
+async function syncWorkout(userId: string, workoutId: string): Promise<void> {
+  // Fetch full workout from Hevy
+  let workout: HevyWorkout
+  try {
+    const data = await hevyGet(`/v1/workouts/${workoutId}`)
+    // GET /v1/workouts/{id} returns the workout directly; tolerate wrapped/array shapes too
+    const raw = data?.workout ?? data
+    workout = Array.isArray(raw) ? raw[0] : raw
+    if (!workout?.id) throw new Error('no workout in Hevy response')
+  } catch (err) {
+    console.error(`hevy-sync: Hevy fetch failed: ${(err as Error).message}`)
+    return
+  }
+
+  try {
+    await upsertWorkoutToDb(supabase, userId, workout)
+  } catch (err) {
+    console.error(`hevy-sync: upsert workout: ${(err as Error).message}`)
+    return
+  }
+
+  // An exercise the library here doesn't have yet (a custom one made in the
+  // Hevy app) is fetched by id, so the workout shows its name, muscles and
+  // picture. The workout is already stored: a failure here doesn't fail it
+  // (the next Sync reads the whole library again).
+  try {
+    await ensureExerciseTemplates(supabase, userId, [workout], hevyApiKey)
+  } catch (err) {
+    console.warn(`hevy-sync: exercise templates not checked: ${(err as Error).message}`)
+  }
+}
+
 Deno.serve(async (req) => {
   // Handle preflight — Hevy servers won't send this but be safe
   if (req.method === 'OPTIONS') {
@@ -606,43 +648,14 @@ Deno.serve(async (req) => {
     )
   }
 
-  // Fetch full workout from Hevy
-  let workout: HevyWorkout
-  try {
-    const data = await hevyGet(`/v1/workouts/${workoutId}`)
-    // GET /v1/workouts/{id} returns the workout directly; tolerate wrapped/array shapes too
-    const raw = data?.workout ?? data
-    workout = Array.isArray(raw) ? raw[0] : raw
-    if (!workout?.id) throw new Error('no workout in Hevy response')
-  } catch (err) {
-    return new Response(
-      JSON.stringify({ error: `Hevy fetch failed: ${(err as Error).message}` }),
-      { status: 502, headers: jsonHeaders }
-    )
-  }
-
-  try {
-    await upsertWorkoutToDb(supabase, userId, workout)
-  } catch (err) {
-    return new Response(
-      JSON.stringify({ error: `upsert workout: ${(err as Error).message}` }),
-      { status: 500, headers: jsonHeaders }
-    )
-  }
-
-  // An exercise the library here doesn't have yet (a custom one made in the
-  // Hevy app) is fetched by id, so the workout shows its name, muscles and
-  // picture. The workout is already stored: a failure here doesn't fail it
-  // (the next Sync reads the whole library again).
-  let templatesAdded = 0
-  try {
-    templatesAdded = await ensureExerciseTemplates(supabase, userId, [workout], hevyApiKey)
-  } catch (err) {
-    console.warn(`hevy-sync: exercise templates not checked: ${(err as Error).message}`)
-  }
+  // The answer first (Hevy waits 5 seconds), the work after it. Without the runtime's waitUntil (a local run) the work
+  // is awaited instead, so it is never dropped.
+  const work = syncWorkout(userId, workoutId)
+  if (typeof EdgeRuntime !== 'undefined' && typeof EdgeRuntime?.waitUntil === 'function') EdgeRuntime.waitUntil(work)
+  else await work
 
   return new Response(
-    JSON.stringify({ ok: true, workoutId, templates_added: templatesAdded }),
+    JSON.stringify({ ok: true, workoutId }),
     { status: 200, headers: jsonHeaders }
   )
 })

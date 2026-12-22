@@ -30,7 +30,7 @@
 | Fact | Value |
 |---|---|
 | Model | Kobo Clara BW (2024), **P365** (product id 395, codename `spaBWTPV`) — device report, 04.10.2026. The last three characters of `.kobo/version` tell the revision: **`391` = N365** (`spaBW`), **`395` = P365** (made by TPV, larger battery). KOReader reads it the same way (`frontend/device/kobo/device.lua`). |
-| Firmware | **4.45.23792** (build `0af4c82936`, 30.07.2026) at the 30.09.2026 check — the 4.x line. Kobo's update server offers 4.45 devices **4.46.23836** (24.08.2026), still 4.x (§1.1). |
+| Firmware | **4.45.23792** (build `0af4c82936`, 30.07.2026) at the 30.09.2026 check — the 4.x line. Kobo's update server offers 4.45 and 4.46.23836 devices **4.46.23852** (its file path says October 2026; asked 22.12.2026), still 4.x (§1.1); on 29.09.2026 it offered 4.46.23836 (24.08.2026). |
 | KOReader | **v2026.07.1** (`koreader-kobo`, not `kobov5`), started from NickelMenu v0.6.0 — installed 04.10.2026 (§10.4). |
 | Library | Almost entirely sideloaded EPUB, no store purchases. Rare Deichman library loans are read in Nickel and **deliberately not tracked** (§2.3). |
 | Mac access | SSH key `~/.ssh/kobo_ed25519`, `Host kobo` in `~/.ssh/config` (user root, port 2222); repo clone `~/Project_Daily-fresh`; backups under `~/KoboBackups/`. |
@@ -67,7 +67,8 @@ because Nickel is not running while KOReader is.
 The evidence behind the rule (fourth pass, 29.09.2026; sources in §13):
 
 **Two firmware lines exist side by side.**
-- **4.x** continues: 4.45.23697 (26.05.2026), then **4.46.23836** (24.08.2026).
+- **4.x** continues: 4.45.23697 (26.05.2026), then 4.46.23836 (24.08.2026), then **4.46.23852**
+  (the update server's file path says October 2026; seen 22.12.2026).
 - **5.x/6.x** is Kobo's Qt6 line, built with Yocto, with a Chromium-based EPUB renderer.
   Updates arrive as `update.tar` rootfs images, not `KoboRoot.tgz`. The newest is
   **6.0.274403** (September 2026), "just a newer 5.x version that got a major version bump".
@@ -83,6 +84,10 @@ The evidence behind the rule (fourth pass, 29.09.2026; sources in §13):
 - **Kobo's own update server, queried directly on 29.09.2026:** a Clara BW on 4.45.23697 is
   offered **4.46.23836** — for both N365 (product ID 391) and P365 (395). Only a device
   already on 5.15/5.18 is offered 6.0.
+- **Asked again on 22.12.2026** (the same endpoint, placeholder ids, §13): a device on
+  4.45.23697, 4.45.23792 or 4.46.23836 is offered **4.46.23852** (`kobo-update-4.46.23852.zip`),
+  for both 391 and 395 — still the 4.x line, so the rule above stands. Its release notes were
+  not read, and whether KOReader v2026.07.1 and NickelMenu v0.6.0 run on it was not tried.
 - Some new units now ship with 5.x from the factory. This owner's device is on 4.x, so that
   does not apply.
 

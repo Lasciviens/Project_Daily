@@ -1,8 +1,11 @@
 # TMDB (The Movie Database)
 
-Checked: 23.11.2026 against TMDB's own documentation (https://developer.themoviedb.org/docs/authentication-application and
-https://developer.themoviedb.org/reference/intro/authentication: an application can send the **API Read Access Token** as
-`Authorization: Bearer <token>` on every v3 endpoint, or the v3 **API Key** as the `api_key` query parameter). **No live call was made
+Checked: 22.12.2026 against TMDB's own documentation (https://developer.themoviedb.org/docs/authentication-application, the
+same text as on 23.11.2026, when https://developer.themoviedb.org/reference/intro/authentication was read with it: an
+application can send the **API Read Access Token** as
+`Authorization: Bearer <token>` on every v3 endpoint, or the v3 **API Key** as the `api_key` query parameter); the rate-limit
+guide, the reference pages this file names, the FAQ and the API terms of use were read the same day — the Log's 22.12.2026
+entry says what was confirmed and what was found. **No live call was made
 from a development session** (no token there): the Bearer header is as TMDB documents it, and the browser path was exercised against the
 harness's made-up TMDB answers only — the first real deploy is the live check (`docs/deploy-checklist.md`, "TMDB read token").
 
@@ -49,7 +52,8 @@ integer) when a pick is saved.
 
 ## Watch providers: JustWatch attribution required
 
-Checked 03.12.2026 on TMDB's own reference page for `/movie/{id}/watch/providers` (section "JustWatch Attribution Required"):
+Checked 22.12.2026 (first 03.12.2026) on TMDB's own reference pages for `/movie/{id}/watch/providers` and
+`/tv/{id}/watch/providers` (section "JustWatch Attribution Required", the same words on both):
 "In order to use this data you must attribute the source of the data as **JustWatch**. If we find any usage not complying with these
 terms we will revoke access to the API." No link is asked for. Every place that shows watch-provider data (the `watch/providers` append,
 `/watch/providers/{type}`, discover's `with_watch_providers`, the `streaming_arrival` notice, the notification center's
@@ -61,6 +65,38 @@ film and TV panel) shows `JUSTWATCH_CREDIT`
 - TMDB's search is by title and returns many titles of the same name: the picker lists the year Trakt gave first and shows the overview.
 - A TMDB id of the wrong kind (a show's id for a movie) is a different title, not an error: a saved pick shows the title TMDB reports for it.
 - A 401 means the token itself is refused: the run stops with that message instead of trying every title.
+- **TMDB's own credit and terms (read 22.12.2026; nothing in the app or this file covered them before; the logo and
+  the notice were added the same day, the other points are not acted on).** The JustWatch credit above is not the only
+  one. TMDB's API terms of use
+  (https://www.themoviedb.org/api-terms-of-use, "last updated on: October 20, 2023") and its FAQ
+  (https://developer.themoviedb.org/docs/faq) ask for:
+  - **TMDB's logo and a notice:** "You must use the TMDB logo to identify Your use of TMDB, the TMDB APIs, or TMDB
+    Content", less prominent than the app's own name, plus the notice "This [website, program, service, application,
+    product] uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." The FAQ adds
+    that it "must be within your application's 'About' or 'Credits' type section" and that only TMDB's approved logos
+    are used. Until 22.12.2026 the app showed neither: Settings' API list only said "Attribution to TMDB is required
+    by its terms." (`apiRegistry.ts`). **Since that day** TMDB's card on Settings → APIs (the app's credits list) shows,
+    on the card itself and not behind Details, TMDB's logo and the sentence "This application uses TMDB and the TMDB
+    APIs but is not endorsed, certified, or otherwise approved by TMDB." — the terms' own words with "application", one
+    of the five words its brackets offer (`ApiEntry.notice` / `noticeLogo`, drawn by `ApiCard`). The logo is TMDB's
+    "Primary short (blue)" file from https://www.themoviedb.org/about/logos-attribution ("some logos you can use within
+    your application"), kept unchanged as `src/assets/marks/tmdb.svg` (its SHA-256 is the one in TMDB's own file name,
+    `blue_short-8e7b30f7….svg`; `verify-api-registry` compares it; imported with `?no-inline`, so it is its own 2 kB
+    file and not part of the Settings page's first download — offline it shows as the word "TMDB"), drawn 10 px tall: smaller than the text beside it
+    and than the app's own name, never recoloured or reshaped ("Our logo should not be modified in color, aspect
+    ratio, flipped or rotated", the FAQ). Media's own screens show no TMDB logo: the terms ask for the notice in an
+    About or Credits place, and that is this list.
+  - **No copy older than 6 months:** "Cache, for longer than 6 months, any information obtained through or from TMDB
+    or the TMDB APIs" is on the list of what one must not do. The catalogue rows (`movies`, `tv_series`: title, poster
+    path, dates) are kept as long as the title is in the library; whether every row is read again within 6 months was
+    not checked.
+  - **No AI use:** also on that list — "Use the TMDB APIs or TMDB Content in connection with, including for training,
+    a machine learning (ML) or artificial intelligence (AI) based Application." The `claude` function reads film and
+    show titles and release dates that came from TMDB (`movies.title` and `release_date` for the bookmarked-films
+    report; the watched titles of a day for the diary's timeline). Whether that counts is the owner's call; it is
+    written here so the decision is made knowingly. When the clause was added is not known (the page gives only the
+    2023 date).
+  - **Non-commercial only**, which this app is (a private, single-owner page with no revenue).
 
 ## Media alerts (`media-watch`, migration 218)
 
@@ -220,3 +256,43 @@ and of the documented `release_dates` example:
 - **Attribution:** `TitleWatchFacts` shows `JUSTWATCH_CREDIT` under its services (one credit on screen: a
   `streaming_arrival` row's own gives way while its panel is open).
 
+## Log
+
+### 22.12.2026 — re-checked against the provider
+
+No live call (no token in a development session). One finding was acted on the same day (TMDB's logo and notice on
+its Settings card); the rest is a check with no code change. Read on 22.12.2026: TMDB's guides and reference
+pages (their markdown copies, each with its own `updatedAt`), the FAQ and the API terms of use.
+
+- **Confirmed — sign-in:** the API Read Access Token as `Authorization: Bearer` on v3; "Both authentication methods
+  provide the same level of access" (https://developer.themoviedb.org/docs/authentication-application, page last
+  updated 27.10.2025).
+- **Confirmed — rate limits:** "somewhere in the 40 requests per second range", "respect the `429`"; still no
+  `Retry-After` documented (https://developer.themoviedb.org/docs/rate-limiting, last updated 20.10.2025). The error
+  list has the 429 as code 25, "Your request count (#) is over the allowed limit of (40)"
+  (https://developer.themoviedb.org/docs/errors).
+- **Confirmed — `append_to_response`:** "20 items max" on the movie and the TV details reference
+  (https://developer.themoviedb.org/reference/movie-details, …/tv-series-details); the guide itself gives no number.
+- **Confirmed — change lists:** "up to 14 days at a time", the past 24 hours by default, and "100 items are returned per
+  page" (https://developer.themoviedb.org/reference/changes-tv-list, …/changes-movie-list).
+- **Confirmed — release types** 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV
+  (https://developer.themoviedb.org/reference/movie-release-dates), and the JustWatch credit's words (above).
+- **Nothing changed in the reference:** every reference page read is stamped `updatedAt` 01.10.2025, before this
+  file's checks of 23.11, 03.12 and 21.12.2026.
+- **No changelog to follow:** https://developer.themoviedb.org/changelog answers 404; the FAQ says changes are posted
+  "to the official documentation" and on a Trello board (https://developer.themoviedb.org/docs/faq,
+  https://developer.themoviedb.org/docs/roadmap). No deprecation, new key or new limit is announced on the pages read.
+- **Found — TMDB's own credit and terms** (the logo and notice, the 6-month limit on copies, the AI clause): Traps,
+  "TMDB's own credit and terms". The logo and the notice were added the same day (Settings → APIs, TMDB's card); the
+  6-month limit and the AI clause are not acted on.
+- **New to us, unused:**
+  - `GET /3/movie/changes` — the film change list, the same shape as `/tv/changes`. `media-watch` reads every film
+    every day instead, which also catches a new streaming service (a change list doesn't flag one).
+  - `GET /3/movie/now_playing?region=NO` — "movies that are currently in theatres", by country
+    (https://developer.themoviedb.org/reference/movie-now-playing-list). Discover already asks `/discover/movie` with
+    `region=NO`, `with_release_type` and a date window (`discoverModel.ts`), which says the same more exactly.
+  - `GET /3/tv/{id}/season/{n}/watch/providers` — where one season streams
+    (https://developer.themoviedb.org/reference/tv-season-watch-providers).
+  - **Norway's digital release date (type 4)** is already inside the answer `media-watch` reads every day, but only
+    type 3 is kept: a "digital release date announced or moved" notice would need no new call (the panel already shows
+    the date once a title is opened).

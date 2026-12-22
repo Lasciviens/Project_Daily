@@ -315,6 +315,99 @@ const bench = {
   check('the missing pass returns the stored workouts Hevy no longer lists (complete listing only)',
     /not_in_hevy_workouts: notInHevy/.test(src['hevy-api']) && /if \(complete\) \{\s*\n\s*notInHevy = \[\]/.test(src['hevy-api']))
 
+  // ─── The webhook answers first ────────────────────────────────────────────
+  // Hevy removes a webhook that does not answer 200 within 5 seconds (retries after 1, 5 and 15 minutes first;
+  // developers.hevy.com/api-key, read 22.12.2026). The whole function runs here: its real handler, a stub Hevy, a stub
+  // database, and a stand-in for the runtime's EdgeRuntime.waitUntil.
+  console.log('\n== The webhook: 200 first, the work after (hevy-sync, run) ==')
+  {
+    const SECRET = 'hook-secret-0123456789', API_KEY = 'hevy-key-abcdef'
+    const WORKOUT = { id: 'w-1', title: 'Push', routine_id: null, description: null, start_time: '2026-12-22T08:00:00Z', end_time: '2026-12-22T09:00:00Z', updated_at: '2026-12-22T09:00:00Z', created_at: '2026-12-22T09:00:00Z', exercises: [{ index: 0, title: 'Bench', notes: null, exercise_template_id: '79D0BB3A', sets: [{ index: 0, type: 'normal', weight_kg: 60, reps: 8, distance_meters: null, duration_seconds: null, rpe: null, custom_metric: null }] }] }
+    const hookJs = transform(src['hevy-sync'].replace(/^import .*$/m, ''), { transforms: ['typescript'] }).code.replace(/^export /gm, '')
+    function hook({ env = {}, fetchImpl, dbError = null, runtime = true } = {}) {
+      const state = { waited: [], fetched: [], writes: [], logs: [], handler: null }
+      const answer = (table, op) => ({ data: op === 'select' ? [{ id: '79D0BB3A' }] : { id: 'row-1' }, error: dbError && dbError.table === table ? { message: dbError.message } : null })
+      const from = (table) => {
+        let op = 'select'
+        const q = {
+          upsert: () => { op = 'upsert'; state.writes.push(`${table}.upsert`); return q }, insert: () => { op = 'insert'; state.writes.push(`${table}.insert`); return q },
+          delete: () => { op = 'delete'; state.writes.push(`${table}.delete`); return q }, select: () => q, single: () => q, eq: () => q, in: () => q,
+          then: (res, rej) => Promise.resolve(answer(table, op)).then(res, rej),
+        }
+        return q
+      }
+      const fetch = async (url, init) => { state.fetched.push({ url: String(url), headers: init?.headers ?? {} }); return fetchImpl(String(url)) }
+      const fakeConsole = { error: (...a) => state.logs.push(`error ${a.join(' ')}`), warn: (...a) => state.logs.push(`warn ${a.join(' ')}`), log: () => {} }
+      const all = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', HEVY_API_KEY: API_KEY, HEVY_WEBHOOK_SECRET: SECRET, HEVY_USER_ID: '00000000-0000-0000-0000-000000000001', ...env }
+      new Function('Deno', 'createClient', 'fetch', 'console', 'EdgeRuntime', hookJs)(
+        { env: { get: n => all[n] }, serve: fn => { state.handler = fn } }, () => ({ from }), fetch, fakeConsole, runtime ? { waitUntil: p => { state.waited.push(p) } } : undefined)
+      state.call = async (body, { auth = `Bearer ${SECRET}`, method = 'POST' } = {}) => {
+        const res = await state.handler(new Request('https://test.invalid/functions/v1/hevy-sync', { method, headers: auth === null ? {} : { authorization: auth }, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined }))
+        return { status: res.status, json: await res.json().catch(() => null) }
+      }
+      return state
+    }
+    const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) })
+    const never = () => new Promise(() => {})
+
+    // The door: nothing is answered 200, fetched or queued before the secret matches.
+    for (const [label, opts, env] of [['a wrong secret', { auth: 'Bearer wrong' }, {}], ['no Authorization header', { auth: null }, {}], ['the secret without "Bearer "', { auth: SECRET }, {}], ['no secret configured (fail closed)', {}, { HEVY_WEBHOOK_SECRET: undefined }], ['an empty secret configured, an empty Bearer sent', { auth: 'Bearer ' }, { HEVY_WEBHOOK_SECRET: '' }]]) {
+      const h = hook({ env, fetchImpl: never })
+      const r = await h.call({ workoutId: 'w-1' }, opts)
+      check(`${label}: 401, nothing fetched, nothing queued`, r.status === 401 && h.fetched.length === 0 && h.waited.length === 0 && h.writes.length === 0)
+    }
+    for (const [label, body] of [['a body that is not JSON', '{nope'], ['a body with no workoutId', { id: 'w-1' }], ['an empty workoutId', { workoutId: '' }]]) {
+      const h = hook({ fetchImpl: never })
+      const r = await h.call(body)
+      check(`${label}: 400 after the secret check, nothing fetched, nothing queued`, r.status === 400 && h.fetched.length === 0 && h.waited.length === 0)
+    }
+
+    // 200 before the work: Hevy that never answers does not hold the answer back.
+    let h = hook({ fetchImpl: never })
+    let r = await Promise.race([h.call({ workoutId: 'w-1' }), new Promise(res => setTimeout(() => res({ status: 'no answer' }), 500))])
+    check('a delivery is answered 200 while Hevy\'s own API has not answered yet: the work is handed to EdgeRuntime.waitUntil, not awaited', r.status === 200 && r.json?.ok === true && r.json.workoutId === 'w-1' && h.waited.length === 1 && h.fetched.length === 1 && h.writes.length === 0, r)
+    check('…the workout is asked for by its id, the key only in the api-key header', h.fetched[0].url === 'https://api.hevyapp.com/v1/workouts/w-1' && h.fetched[0].headers['api-key'] === API_KEY && !h.fetched[0].url.includes(API_KEY))
+
+    // Failures: still 200 (Hevy must not remove the webhook), and logged.
+    h = hook({ fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}), text: async () => '' }) })
+    r = await h.call({ workoutId: 'w-1' })
+    await Promise.all(h.waited)
+    check('Hevy\'s API failing (500): the delivery is still answered 200, the failure is logged, nothing is written', r.status === 200 && h.logs.length === 1 && /^error hevy-sync: Hevy fetch failed: Hevy API 500: \/v1\/workouts\/w-1$/.test(h.logs[0]) && h.writes.length === 0, h.logs)
+    h = hook({ fetchImpl: async () => { throw new Error('connection reset') } })
+    r = await h.call({ workoutId: 'w-1' })
+    await Promise.all(h.waited)
+    check('the network failing: still 200, logged', r.status === 200 && h.logs.length === 1 && /^error hevy-sync: Hevy fetch failed: connection reset$/.test(h.logs[0]), h.logs)
+    h = hook({ fetchImpl: async () => ok({ nothing: true }) })
+    r = await h.call({ workoutId: 'w-1' })
+    await Promise.all(h.waited)
+    check('an answer with no workout in it: still 200, logged, nothing written', r.status === 200 && /^error hevy-sync: Hevy fetch failed: no workout in Hevy response$/.test(h.logs[0] ?? '') && h.writes.length === 0, h.logs)
+    h = hook({ fetchImpl: async () => ok(WORKOUT), dbError: { table: 'hevy_workouts', message: 'database is down' } })
+    r = await h.call({ workoutId: 'w-1' })
+    await Promise.all(h.waited)
+    check('the database failing: still 200, logged', r.status === 200 && h.logs.length === 1 && /^error hevy-sync: upsert workout: database is down$/.test(h.logs[0]), h.logs)
+    check('no log line ever holds the webhook secret or the API key', ![h.logs.join(' ')].some(t => t.includes(SECRET) || t.includes(API_KEY)))
+
+    // The work itself is what it was: the workout stored, then its exercise templates checked.
+    h = hook({ fetchImpl: async () => ok(WORKOUT) })
+    r = await h.call({ workoutId: 'w-1' })
+    check('a good delivery: 200 at once…', r.status === 200 && h.waited.length === 1)
+    await Promise.all(h.waited)
+    check('…and after it the workout is stored as before (row, old exercises out, exercises and sets in), with nothing logged', h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.length === 0, h.writes)
+    h = hook({ fetchImpl: async () => ok({ workout: WORKOUT }) })
+    await h.call({ workoutId: 'w-1' })
+    await Promise.all(h.waited)
+    check('…the wrapped shape { workout } is still read', h.writes[0] === 'hevy_workouts.upsert')
+    h = hook({ fetchImpl: async () => ok(WORKOUT), runtime: false })
+    r = await h.call({ workoutId: 'w-1' })
+    check('without the runtime\'s waitUntil (a local run) the work is awaited, never dropped: 200 after it is stored', r.status === 200 && h.writes.includes('hevy_sets.insert'))
+    h = hook({ fetchImpl: never })
+    check('GET is 405 and OPTIONS 204, as before', (await h.call(null, { method: 'GET' })).status === 405 && (await h.handler(new Request('https://test.invalid/x', { method: 'OPTIONS' }))).status === 204)
+
+    const serve = src['hevy-sync'].slice(src['hevy-sync'].indexOf('Deno.serve('))
+    check('in the handler the secret is compared with sameSecret (constant time) before the body is read, and 200 comes only after both', serve.indexOf('sameSecret(authHeader') > 0 && serve.indexOf('sameSecret(authHeader') < serve.indexOf('req.json()') && serve.indexOf('req.json()') < serve.indexOf('EdgeRuntime.waitUntil(work)') && serve.indexOf('EdgeRuntime.waitUntil(work)') < serve.indexOf('status: 200') && !/authHeader\s*(===|!==)/.test(serve))
+    check('the handler answers only 204, 405, 401, 500 (no user id configured), 400 and 200: a failed fetch or store is never a 5xx to Hevy', (serve.match(/status: \d{3}/g) || []).join() === 'status: 204,status: 405,status: 401,status: 500,status: 400,status: 200')
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 })().catch(e => { console.error(e); process.exit(1) })

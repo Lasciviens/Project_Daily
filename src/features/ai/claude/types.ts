@@ -40,7 +40,12 @@ export interface DiagnoseStep {
   detail: string
 }
 
-export interface DescribeModel { id: string; name: string; note: string }
+/**
+ * A model the function offers. `thinkingOff` is what Thinking → Off does on it: `all` — no thinking at any point;
+ * `upfront` — none before the answer, though it may still think between tool calls; `never` — the model always
+ * thinks, so Off cannot be picked with it.
+ */
+export interface DescribeModel { id: string; name: string; note: string; thinkingOff: 'all' | 'upfront' | 'never' }
 
 export interface DescribeLimits {
   monthlyBudgetMaxUsd: number

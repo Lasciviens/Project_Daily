@@ -6,7 +6,7 @@ import { formatDateRange } from '../../../../shared/utils/dateFormat'
 import { useAiJobSettings, useAiSettings, useAiUsageMonth, useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import {
   avgCostUsd, avgDurationMs, budgetProgress, cacheEffect, cacheHitPercent, daysBetween, formatCount, formatDuration, formatTokens, formatUsd,
-  jobSettingsOf, jobTitleOf, modelNameOf, num, totalsByDay, totalsByJob, totalsByModel, usageTotals,
+  jobSettingsOf, jobTitleOf, modelNameOf, num, thinkingOffOn, totalsByDay, totalsByJob, totalsByModel, usageTotals, usedModelOf,
 } from '../../../ai/claude/ledgerRules'
 import { AI_OVERVIEW_BOARD, type AiOverviewSection, type AiView } from '../../developerBoards'
 import { AiCostChart } from './AiCostChart'
@@ -59,7 +59,9 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
     return [...used, ...listed].map(r => {
       const own = jobSettingsOf(jobSettings.data ?? [], r.job)
       return {
-        ...r, title: jobTitleOf(about.data?.jobs, r.job), off: !own.enabled, budget: own.monthly_budget_usd, thinkingOff: own.thinking === 'off',
+        ...r, title: jobTitleOf(about.data?.jobs, r.job), off: !own.enabled, budget: own.monthly_budget_usd,
+        // "Thinking off" only where the job's model can answer without it (on any other the function uses adaptive).
+        thinkingOff: own.thinking === 'off' && thinkingOffOn(about.data?.models, usedModelOf(about.data, r.job, own.model)).can,
         models: totalsByModel(rows ?? [], r.job),
       }
     })

@@ -1,4 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
+import { KassalQuotaError, noteQuotaAnswer, quotaStoppedUntil } from '../../shop/kassalQuota'
 import type { BarcodeProduct } from './openFoodFactsApi'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -16,10 +17,16 @@ export function isKassalappEnabled(): boolean {
   return true
 }
 
+// While Kassalapp's quota for the month is known to be used up (`shop/kassalQuota.ts`, shared with Shop's quick list)
+// nothing is sent: the search throws the sentence that says so, and its caller goes on with Open Food Facts.
 export async function searchBrandedFoods(query: string): Promise<BarcodeProduct[]> {
   const q = query.trim()
   if (!q) return []
+  const stopped = quotaStoppedUntil()
+  if (stopped) throw new KassalQuotaError(stopped)
   const { data, error } = await supabase.functions.invoke('food-search', { body: { search: q } })
   if (error) throw error
+  const reset = noteQuotaAnswer(data)
+  if (reset) throw new KassalQuotaError(reset)
   return (data?.products ?? []) as BarcodeProduct[]
 }

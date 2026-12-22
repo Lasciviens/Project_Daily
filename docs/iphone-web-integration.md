@@ -77,7 +77,14 @@ deploys) that bypasses per-user RLS.
 
 Primary Apple / WebKit / Supabase / OpenAI / Anthropic docs 403'd the fetchers during discovery, so post-cutoff
 specifics (the exact Supabase max JWT expiry, iOS 26 Siri, OAuth 2.1 GA) were never verified — confirm on-device or
-in-dashboard before any of them drives a decision.
+in-dashboard before any of them drives a decision. **Web Push is no longer one of them (22.12.2026):** Apple's own
+page was readable that day
+(https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
+and confirms the three facts this app relies on. On the iPhone, web push is for the installed app only, from iOS
+16.4: "Add web push to Home Screen web apps in iOS 16.4 or later and Webpages in Safari 16 for macOS 13 or later."
+And every push must show a notification: "Safari doesn't support invisible push notifications. Present push
+notifications to the user immediately after your service worker receives them. If you don't, Safari revokes the
+push notification permission for your site."
 
 ## Decision log
 

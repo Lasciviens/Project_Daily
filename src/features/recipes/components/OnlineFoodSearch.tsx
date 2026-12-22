@@ -4,6 +4,7 @@ import { Button, Truncate } from '../../../shared/ui'
 import { toast } from '../../../app/store'
 import { searchFoodsByName, type BarcodeProduct } from '../api/openFoodFactsApi'
 import { searchBrandedFoods, isKassalappEnabled } from '../api/kassalappApi'
+import { quotaMessage, quotaStoppedUntil } from '../../shop/kassalQuota'
 import { MacroWarningBadge } from './MacroWarningBadge'
 import { checkMacroConsistency } from '../macroSanity'
 
@@ -23,6 +24,8 @@ export function OnlineFoodSearch({ initialQuery = '', onPick }: {
   const [results, setResults] = useState<BarcodeProduct[]>([])
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
+  // Kassalapp's month used up (learned from a search's answer, here or in Shop): the footer says so instead of naming it as a source.
+  const [quotaDay, setQuotaDay] = useState(() => quotaStoppedUntil())
 
   async function run() {
     const q = query.trim()
@@ -46,7 +49,7 @@ export function OnlineFoodSearch({ initialQuery = '', onPick }: {
       }).slice(0, 20)
       setResults(merged)
       if (merged.length === 0 && lastErr) toast.error((lastErr as Error).message ?? 'Search failed')
-    } finally { setLoading(false) }
+    } finally { setLoading(false); setQuotaDay(quotaStoppedUntil()) }
   }
 
   return (
@@ -89,7 +92,11 @@ export function OnlineFoodSearch({ initialQuery = '', onPick }: {
           })}
         </div>
       )}
-      <p className="text-meta text-fg-muted">Open Food Facts{isKassalappEnabled() ? ' + Kassalapp (Norwegian stores)' : ''} — a food with no macros is skipped. Review before saving.</p>
+      <p className="text-meta text-fg-muted">
+        {quotaDay
+          ? `Open Food Facts only — ${quotaMessage(quotaDay)} A food with no macros is skipped. Review before saving.`
+          : `Open Food Facts${isKassalappEnabled() ? ' + Kassalapp (Norwegian stores)' : ''} — a food with no macros is skipped. Review before saving.`}
+      </p>
     </div>
   )
 }

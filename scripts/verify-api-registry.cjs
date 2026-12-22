@@ -48,6 +48,25 @@ check('secrets are names, never values', !bad(e => (e.secrets ?? []).some(s => !
 check('migration numbers are three digits', !bad(e => (e.migrations ?? []).some(m => !/^\d{3}$/.test(m))))
 check('history-start entries carry the history-start date', !bad(e => e.sinceIsHistoryStart && e.since !== '04.06.2026'))
 
+console.log('\nnotices the providers\' terms ask for')
+{
+  const tmdb = list.find(e => e.id === 'tmdb')
+  // TMDB's API terms of use, "3. Attribution" (read 22.12.2026): the sentence as written, with one word from its own list.
+  const words = ['website', 'program', 'service', 'application', 'product']
+  check('TMDB\'s card carries the terms\' notice word for word, with one of the terms\' own words for the app',
+    words.some(w => tmdb?.notice === `This ${w} uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.`), tmdb?.notice)
+  check('…and asks for TMDB\'s logo beside it', tmdb?.noticeLogo === 'tmdb')
+  const card = fs.readFileSync(path.join(__dirname, '..', 'src/features/settings/components/ApiCard.tsx'), 'utf8')
+  const details = card.indexOf('function ApiDetails')
+  check('the card shows a notice on the card itself, never only behind Details', card.indexOf('{api.notice && (') > 0 && card.indexOf('{api.notice && (') < details && !card.slice(details).includes('api.notice'))
+  check('the logo is drawn from TMDB\'s own file, smaller than the text beside it and named for screen readers', /import tmdbLogo from '\.\.\/\.\.\/\.\.\/assets\/marks\/tmdb\.svg\?no-inline'/.test(card) && /api\.noticeLogo === 'tmdb' && <img src=\{tmdbLogo\} alt="TMDB"/.test(card) && /h-2\.5 w-auto/.test(card))
+  const logo = fs.readFileSync(path.join(__dirname, '..', 'src/assets/marks/tmdb.svg'))
+  // TMDB names its logo files by their SHA-256 (…/logos/v2/blue_short-8e7b30f7….svg on themoviedb.org/about/logos-attribution).
+  check('the logo file is TMDB\'s "Primary short" logo, byte for byte (never redrawn or recoloured)', require('crypto').createHash('sha256').update(logo).digest('hex') === '8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c')
+  check('…and holds no script or outside address', !/<script|\son[a-z]+=|href=|url\(\s*['"]?https?:/i.test(logo.toString('utf8')))
+  check('a notice is plain text: one sentence, no markup or link', !bad(e => e.notice !== undefined && (!e.notice.trim() || /[<>]|https?:\/\//.test(e.notice) || e.notice.length > 200)))
+}
+
 console.log('\nsearch + filter')
 check('empty query matches all', R.filterApis(list, [], '').length === list.length)
 check('category filter narrows', R.filterApis(list, ['Games'], '').every(e => e.category === 'Games') && R.filterApis(list, ['Games'], '').length >= 4)

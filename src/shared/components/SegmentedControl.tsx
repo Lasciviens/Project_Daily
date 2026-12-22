@@ -8,6 +8,8 @@ export type SegmentedOption<T extends string> = {
    * touch (`app/longPressTips.ts`, owner 24.11.2026: short buttons). Start it with the label's own word.
    */
   tip?: string
+  /** A choice that cannot be picked right now: shown dimmed. Say why beside the control (a disabled button shows no tip on touch). */
+  disabled?: boolean
 }
 
 type SegmentedControlProps<T extends string> = {
@@ -59,11 +61,12 @@ export function SegmentedControl<T extends string>({
             title={option.tip}
             aria-label={option.tip}
             data-tip={option.tip}
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={[
-              'seg-btn flex items-center justify-center gap-1.5 whitespace-nowrap',
+              'seg-btn flex items-center justify-center gap-1.5 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
               size === 'sm' ? 'text-meta' : '',
-              isActive ? '' : 'hover:text-fg',
+              isActive || option.disabled ? '' : 'hover:text-fg',
             ].join(' ')}
           >
             {option.label}

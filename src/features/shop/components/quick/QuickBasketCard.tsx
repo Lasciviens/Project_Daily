@@ -5,6 +5,7 @@ import { Peek } from '../shopKit'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { basketByChain, basketLines, leftOutNote, wholeList, wholeListWords, type BasketLine, type GroceryPrice } from '../../groceryModel'
+import { KassalQuotaError } from '../../kassalQuota'
 import type { ShopItem } from '../../types'
 
 /** Chains shown before "Show all": the full baskets lead, so these are the ones that matter. */
@@ -55,7 +56,7 @@ export function QuickBasketCard({ rows, prices, today, loading, error, onRetry }
   ) : error ? (
     <div className="flex flex-col items-start gap-2">
       <p className="text-body text-danger">Couldn’t load the prices: {error.message}</p>
-      <Button size="sm" onClick={onRetry}>Try again</Button>
+      {!(error instanceof KassalQuotaError) && <Button size="sm" onClick={onRetry}>Try again</Button>}
     </div>
   ) : loading ? (
     <div className="flex flex-col gap-3" aria-busy>

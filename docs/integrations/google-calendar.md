@@ -16,6 +16,8 @@ Written when repeating plans started going to Google Calendar (migration 147); t
 
 Checked again: 10.11.2026, for migration 193 (Apple's extra fields), before any code wrote these — the Events reference (…/v3/reference/events: `reminders.useDefault`, `reminders.overrides[]` "The maximum number of override reminders is 5", `overrides[].method` `email` · `popup`, `overrides[].minutes` "between 0 and 40320", "changing reminders does not also change the updated property"; `source.url` "Can only be seen or modified by the creator of the event") and the "Calendars & events" guide (…/concepts/events-calendars: `COUNT` or `UNTIL`, "Don't use both in the same rule", `UNTIL` inclusive, its `COUNT=5` and all-day `UNTIL=20150628` examples). No live sample.
 
+Checked again: 22.12.2026, as a look for changes only — the release notes (developers.google.com/workspace/calendar/release-notes, every entry from 2024 to its newest, 24.11.2026) and Google's usage-tiers page (developers.google.com/workspace/guides/quota-usage-tiers). The app has called no Calendar endpoint since migration 208, so the Events reference was not read again line by line: the fields and quotes below stand as checked on the dates above. No live sample.
+
 ## How we authenticate
 
 - The one Google sign-in (`GOOGLE_SCOPES` in `src/features/calendar/googleScopes.ts`): `calendar.events` (read and write events — creating a repeating event needs nothing more), `calendar.calendarlist.readonly` (the calendar picker) and `tasks`.
@@ -109,6 +111,15 @@ Date-times in RDATE/EXDATE are local times with `TZID` (RFC 5545: `RDATE;TZID=Am
 - **Time zone of a slot** (fixed by 183). Before 183 `time_blocks` kept no zone: the browser sent the device's and `google-tasks-sync` Europe/Oslo, so the same slot could land at two times. Now every writer sends the slot's own zone, and the read-back reads a moved event on the item's clock (`readbackEvent(e, calendarZone, itemZone)`), whatever zone Google shows it in.
 
 ## Log
+
+### 22.12.2026 — re-checked against the provider
+
+- **Nothing to act on:** the app calls no Calendar endpoint (retired 25.11.2026, migration 208). The release notes list no removal of a call recorded below; the API is still v3. Source: developers.google.com/workspace/calendar/release-notes.
+- **Still open, unchanged:** a refresh token given before 25.11.2026 keeps its Calendar scopes until the owner does Disconnect, then Connect (`docs/deploy-checklist.md`).
+- **New since the last check, unused:** a user's working hours (`workingHours` on the `Calendars` resource, 03.11.2026); Google's Calendar MCP server for AI agents (generally available 24.11.2026). Source: the release notes.
+- **New in 2026, never recorded here, unused:** custom labels and colours per event (`labelProperties` on `Calendars`, `eventLabelId` on `Events`, with `eventLabelVersion=1` on writes; 07.07.2026) — "a flexible palette beyond the previously fixed set of colors" (`colorId`); `writerWithoutPrivateAccess` became generally available the same day (already in the `accessRole` list above); changing one instance of a series to a more private visibility now changes the whole series, a less private one is ignored (07.07.2026). Source: the release notes.
+- **Changed for anyone who calls the Calendar API — usage tiers** (announced 01.05.2026, Phase 2 on 24.11.2026): every project is in the no-cost Standard Tier with published limits, "Submitting quota increase requests isn't possible on the Standard Tier", and limits and billing are enforced from 01.04.2027; from 01.02.2027 "external AI agents or similar access tools that obtain data from Google Workspace APIs must use Google Workspace MCP servers or the Google Workspace command-line interface". It matters here only if Google Calendar ever comes back; what it means for Google Tasks is in `docs/integrations/google-tasks.md` (Log, 22.12.2026). Sources: the release notes; developers.google.com/workspace/guides/quota-usage-tiers.
+- **Not verified:** the Events, CalendarList and guide pages quoted in this record were not read again.
 
 - 10.11.2026 — migration 193 (Apple's extra fields): `reminders` written for an item with alerts of its own (and the default put back on a whole-event update), `transparency` from Show As when set, `RRULE` with `COUNT` or `UNTIL` for End Repeat; the read-back takes Busy/Free into Show As for an item that has one. Checked against the Events reference and the "Calendars & events" guide the same day (quoted above). No live sample (no credentials in a development session).
 

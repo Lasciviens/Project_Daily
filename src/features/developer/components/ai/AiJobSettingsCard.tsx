@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Card, Switch, cx } from '../../../../shared/ui'
 import { useSaveAiJobSettings } from '../../../ai/claude/hooks/useClaude'
-import { formatCount, formatUsd, modelNameOf, readIntInput, readUsdInput } from '../../../ai/claude/ledgerRules'
+import { formatCount, formatUsd, modelNameOf, readIntInput, readUsdInput, thinkingOffOn, usedModelOf } from '../../../ai/claude/ledgerRules'
 import type { AiJobSettings, Describe, DescribeJob } from '../../../ai/claude/types'
 import { Term } from './aiBits'
 
@@ -11,12 +11,13 @@ import { Term } from './aiBits'
 
 /** A labelled control. Not a <label>: the label holds an ⓘ button, which a <label> would take as its control. */
 
-function Field({ label, error, className, children }: { label: ReactNode; error?: string; className?: string; children: ReactNode }) {
+function Field({ label, error, hint, className, children }: { label: ReactNode; error?: string; hint?: string | null; className?: string; children: ReactNode }) {
   return (
     <div className={cx('flex min-w-0 flex-col', className)}>
       <span className="field-label">{label}</span>
       {children}
       {error && <span role="alert" data-tone="danger" className="tone-text mt-1 text-meta">{error}</span>}
+      {hint && <span className="mt-1 text-meta text-fg-muted">{hint}</span>}
     </div>
   )
 }
@@ -42,6 +43,15 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
   const dirty = next.enabled !== stored.enabled || next.model !== stored.model || next.effort !== stored.effort || next.thinking !== stored.thinking
     || next.max_output_tokens !== stored.max_output_tokens || next.monthly_budget_usd !== stored.monthly_budget_usd
   const changed = model !== '' || effort !== '' || thinking !== '' || longest.trim() !== '' || budget.trim() !== ''
+  // Thinking can be off only on a model that can answer without it (the function says which, and checks again): the
+  // model this job really runs on is the picked one, or the default when none or an unlisted one is picked.
+  const usedModel = (id: string) => usedModelOf(about, job.name, id || null)
+  const off = thinkingOffOn(about.models, usedModel(model))
+
+  function pickModel(id: string) {
+    setModel(id)
+    if (thinking === 'off' && !thinkingOffOn(about.models, usedModel(id)).can) setThinking('')
+  }
 
   function backToDefaults() {
     setModel(''); setEffort(''); setThinking(''); setLongest(''); setBudget('')
@@ -61,7 +71,7 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-2.5">
         <Field className="min-w-[13rem] flex-[2]" label={<Term term="Model">Model</Term>}>
-          <select value={model} onChange={e => setModel(e.target.value)} aria-label={`${job.title}: model`} className="select">
+          <select value={model} onChange={e => pickModel(e.target.value)} aria-label={`${job.title}: model`} className="select">
             <option value="">Default ({modelNameOf(about.models, job.defaults.model)})</option>
             {about.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             {model !== '' && !about.models.some(m => m.id === model) && <option value={model}>{model} (not offered — the default is used)</option>}
@@ -74,11 +84,11 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
             {effort !== '' && !about.efforts.includes(effort) && <option value={effort}>{effort} (not offered — the default is used)</option>}
           </select>
         </Field>
-        <Field className="min-w-[13rem] flex-[2]" label={<Term term="Thinking">Thinking</Term>}>
+        <Field className="min-w-[13rem] flex-[2]" label={<Term term="Thinking">Thinking</Term>} hint={thinking === 'off' ? off.note : null}>
           <select value={thinking} onChange={e => setThinking(e.target.value)} aria-label={`${job.title}: thinking`} className="select">
             <option value="">Default (adaptive)</option>
             <option value="adaptive">Adaptive</option>
-            <option value="off">Off (cheaper, faster)</option>
+            <option value="off" disabled={!off.can}>{off.can ? 'Off (cheaper, faster)' : `Off (not with ${modelNameOf(about.models, usedModel(model))})`}</option>
           </select>
         </Field>
         <Field

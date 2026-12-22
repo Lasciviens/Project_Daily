@@ -68,7 +68,7 @@ const builtCode = sucrase.transform(
   builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''),
   { transforms: ['typescript'] },
 ).code
-const EXPOSED = ['SHOP_TIDY_JOB', 'QUICK_LIST_PARSE_JOB', 'JOB_LIST', 'pdfTokensHeld', 'checkedPdf', 'costOf', 'hideSecrets', 'trimText', 'trimForLog', 'settingsFor', 'readCapped', 'ownValue', 'MODEL_PRICES', 'ITEM_FILL_JOB', 'RECIPE_FROM_TEXT_JOB', 'RECIPE_FROM_LINK_JOB', 'RECIPE_MACROS_JOB', 'QUICK_GUESS_JOB', 'QUICK_GUESS_OPTIONS_JOB', 'isPrivateHost', 'fetchPage', 'recipeFromPage', 'pageVisibleText', 'findJob', 'describeFunction', 'gateOf', 'requestTimeoutMs', 'readAnswerObject', 'itemFillNowText', 'COACH_ASSESSMENT_JOB', 'KOBO_ASK_JOB', 'PHONE_ASK_JOB', 'TEST_BENCH_JOB', 'sameSecret', 'deviceCaller', 'checkedAnswerText', 'WEEKLY_REPORT_JOB', 'readWeeklyReport', 'osloWeekOf', 'osloWeek', 'scheduledReportWeek', 'lastFullWeek', 'manualReportPlan', 'pushWindowOpen', 'grp', 'dur', 'sdur', 'sgn', 'pctChange', 'osloMidnight', 'osloDay', 'shiftDay', 'dmy', 'trainingFacts', 'healthFacts', 'foodFacts', 'taskFacts', 'factsText', 'hasAnyData', 'sleepNights', 'collapseSumRows', 'claudeScheduleCredential', 'shortText', 'readWeekFacts', 'WEEKLY_REPORT_HEADINGS', 'worstCostOf', 'checkedImage', 'scrubErrorText', 'QUICK_GUESS_PHOTO_JOB', 'RECEIPT_READ_JOB', 'DEV_REQUEST_DRAFT_JOB', 'ERROR_EXPLAIN_JOB', 'WORK_WEEK_JOB', 'AD_IMPROVE_JOB', 'PLACE_IDEAS_JOB', 'PRODUCT_PHOTO_JOB', 'learnSpecOf', 'keptInput', 'comingUpFacts', 'calendarDay', 'COMING_UP', 'WEEK_SECTIONS', 'WEB_LOOKUP_JOB', 'WEB_LOOKUP_LIMITS', 'WEB_SEARCH_WORDS', 'WEB_FUNCTION_WORDS', 'WEB_WORD_ENDINGS', 'CHAT_TOOL_ORDER', 'checkedWebQuery', 'readWebLookup', 'webSources', 'checkedWebSource', 'webHostOf', 'CHAT_LIMITS']
+const EXPOSED = ['anthropicProvider', 'thinkingOffOf', 'thinkingFor', 'anthropicThinkingOff', 'anthropicRequest', 'SHOP_TIDY_JOB', 'QUICK_LIST_PARSE_JOB', 'JOB_LIST', 'pdfTokensHeld', 'checkedPdf', 'costOf', 'hideSecrets', 'trimText', 'trimForLog', 'settingsFor', 'readCapped', 'ownValue', 'MODEL_PRICES', 'ITEM_FILL_JOB', 'RECIPE_FROM_TEXT_JOB', 'RECIPE_FROM_LINK_JOB', 'RECIPE_MACROS_JOB', 'QUICK_GUESS_JOB', 'QUICK_GUESS_OPTIONS_JOB', 'isPrivateHost', 'fetchPage', 'recipeFromPage', 'pageVisibleText', 'findJob', 'describeFunction', 'gateOf', 'requestTimeoutMs', 'readAnswerObject', 'itemFillNowText', 'COACH_ASSESSMENT_JOB', 'KOBO_ASK_JOB', 'PHONE_ASK_JOB', 'TEST_BENCH_JOB', 'sameSecret', 'deviceCaller', 'checkedAnswerText', 'WEEKLY_REPORT_JOB', 'readWeeklyReport', 'osloWeekOf', 'osloWeek', 'scheduledReportWeek', 'lastFullWeek', 'manualReportPlan', 'pushWindowOpen', 'grp', 'dur', 'sdur', 'sgn', 'pctChange', 'osloMidnight', 'osloDay', 'shiftDay', 'dmy', 'trainingFacts', 'healthFacts', 'foodFacts', 'taskFacts', 'factsText', 'hasAnyData', 'sleepNights', 'collapseSumRows', 'claudeScheduleCredential', 'shortText', 'readWeekFacts', 'WEEKLY_REPORT_HEADINGS', 'worstCostOf', 'checkedImage', 'scrubErrorText', 'QUICK_GUESS_PHOTO_JOB', 'RECEIPT_READ_JOB', 'DEV_REQUEST_DRAFT_JOB', 'ERROR_EXPLAIN_JOB', 'WORK_WEEK_JOB', 'AD_IMPROVE_JOB', 'PLACE_IDEAS_JOB', 'PRODUCT_PHOTO_JOB', 'learnSpecOf', 'keptInput', 'comingUpFacts', 'calendarDay', 'COMING_UP', 'WEEK_SECTIONS', 'WEB_LOOKUP_JOB', 'WEB_LOOKUP_LIMITS', 'WEB_SEARCH_WORDS', 'WEB_FUNCTION_WORDS', 'WEB_WORD_ENDINGS', 'CHAT_TOOL_ORDER', 'checkedWebQuery', 'readWebLookup', 'webSources', 'checkedWebSource', 'webHostOf', 'CHAT_LIMITS']
 
 const FIXED_NOW = new Date('2026-11-11T13:30:00Z') // Wednesday 11.11.2026, 14:30 in Oslo
 class FixedDate extends Date {
@@ -508,8 +508,8 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   check('the efforts are low, medium, high', same(about.efforts, ['low', 'medium', 'high']))
   check('the model list starts with Haiku 5.5 and names no model twice', about.models[0].id === 'claude-haiku-5-5' && new Set(about.models.map(m => m.id)).size === about.models.length && about.models.every(m => /^claude-[a-z0-9-]{1,60}$/.test(m.id) && m.name && m.note), about.models)
   check('every listed model has a price and every price has a listed model', same(about.models.map(m => m.id).sort(), about.prices.models.map(m => m.model).sort()))
-  check('the prices: checked 20.11.2026, long prompt over 100000 tokens ×5, batch ×0.5, source on anthropic.com',
-    about.prices.checkedOn === '2026-11-20' && about.prices.longPromptOverTokens === 100000 && about.prices.longPromptMultiplier === 5 && about.prices.batchMultiplier === 0.5 && /^https:\/\/[a-z.]*(anthropic|claude)\.com\//.test(about.prices.source), about.prices)
+  check('the prices: checked 22.12.2026, long prompt over 100000 tokens ×5, batch ×0.5, source on anthropic.com',
+    about.prices.checkedOn === '2026-12-22' && about.prices.longPromptOverTokens === 100000 && about.prices.longPromptMultiplier === 5 && about.prices.batchMultiplier === 0.5 && /^https:\/\/[a-z.]*(anthropic|claude)\.com\//.test(about.prices.source), about.prices)
   check('only Haiku has the long-prompt prices, and every price is a positive number', about.prices.models.every(p => (p.model === 'claude-haiku-5-5') === p.longPromptPricing && [p.inputPerMTok, p.outputPerMTok, p.cacheReadPerMTok, p.cacheWrite5mPerMTok, p.cacheWrite1hPerMTok].every(n => typeof n === 'number' && n > 0)), about.prices.models)
   const fillAbout = about.jobs.find(j => j.name === 'item_fill')
   const diagAbout = about.jobs.find(j => j.name === 'diagnose')
@@ -1598,8 +1598,8 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   check('test_bench: the result is the answer, the thinking summary and the model that answered; a call summary comes with it', same(r.json?.result, { text: 'Because of Rayleigh scattering.', thinking: 'Considering.', served_model: 'claude-haiku-5-5' }) && r.json.call.job === 'test_bench', r.json)
   r = await benchRun({ text: 'Why?', model: 'claude-sonnet-5-5', effort: 'high', thinking: 'off' })
   b = sentBody(r)
-  check('test_bench: a pick of Sonnet, high effort and thinking OFF: model, effort and { type: "disabled" } (no display) in the request, nothing else changed',
-    same(sorted(b), sorted({ model: 'claude-sonnet-5-5', max_tokens: 2000, system: [{ type: 'text', text: TEST_BENCH_JOB.instructions, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: '<question>\nWhy?\n</question>' }], thinking: { type: 'disabled' }, output_config: { effort: 'high' } })), b)
+  check('test_bench: a pick of Sonnet, high effort and thinking OFF: model, effort and Sonnet\'s own off value { type: "between_tools" } (no display; "disabled" is a 400 there) in the request, nothing else changed',
+    same(sorted(b), sorted({ model: 'claude-sonnet-5-5', max_tokens: 2000, system: [{ type: 'text', text: TEST_BENCH_JOB.instructions, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: '<question>\nWhy?\n</question>' }], thinking: { type: 'between_tools' }, output_config: { effort: 'high' } })), b)
   check('test_bench: the reservation and the row carry the picked model and effort; the text log says thinking was off', r.world.reserves[0].p_model === 'claude-sonnet-5-5' && r.world.reserves[0].p_effort === 'high' && r.row.model === 'claude-sonnet-5-5' && r.row.effort === 'high' && r.row.request.thinking === 'off', [r.world.reserves[0], r.row.request && r.row.request.thinking])
   r = await benchRun({ text: 'Why?', thinking: 'adaptive' })
   check('test_bench: thinking "adaptive" is the default shape', sentBody(r).thinking.type === 'adaptive' && sentBody(r).thinking.display === 'summarized' && r.row.request.thinking === 'adaptive')
@@ -1628,7 +1628,7 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   const countNet = (n = 42) => pretendNetwork(async () => answerWith(200, { input_tokens: n }))
   const countGo = (input, over = {}) => go({ action: 'count', input }, { network: countNet(), ...over })
   let cc = await countGo({ text: 'Why is the sky blue?', model: 'claude-sonnet-5-5', effort: 'medium', thinking: 'off' })
-  check('count: one request to count_tokens, no answer limit, the same body a run would send (thinking off, the pick, the question); the count comes back with what was counted', cc.net.seen.length === 1 && cc.net.seen[0].url === COUNT_URL && same(sorted(JSON.parse(cc.net.seen[0].body)), sorted({ model: 'claude-sonnet-5-5', system: [{ type: 'text', text: TEST_BENCH_JOB.instructions, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: '<question>\nWhy is the sky blue?\n</question>' }], thinking: { type: 'disabled' }, output_config: { effort: 'medium' } })) && same(cc.json, { ok: true, input_tokens: 42, model: 'claude-sonnet-5-5', effort: 'medium', thinking: 'off' }), [cc.net.seen[0] && cc.net.seen[0].url, cc.json])
+  check('count: one request to count_tokens, no answer limit, the same body a run would send (thinking off, the pick, the question); the count comes back with what was counted', cc.net.seen.length === 1 && cc.net.seen[0].url === COUNT_URL && same(sorted(JSON.parse(cc.net.seen[0].body)), sorted({ model: 'claude-sonnet-5-5', system: [{ type: 'text', text: TEST_BENCH_JOB.instructions, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: '<question>\nWhy is the sky blue?\n</question>' }], thinking: { type: 'between_tools' }, output_config: { effort: 'medium' } })) && same(cc.json, { ok: true, input_tokens: 42, model: 'claude-sonnet-5-5', effort: 'medium', thinking: 'off' }), [cc.net.seen[0] && cc.net.seen[0].url, cc.json])
   check('count: it is free: no reservation, one zero-cost ledger row that says it is a token count, no ai_gate answer beyond the rate-cap read, and the key only in the header', cc.world.reserves.length === 0 && cc.world.calls.length === 1 && cc.world.calls[0].job === 'test_bench' && cc.world.calls[0].stop_reason === 'count_tokens' && cc.world.calls[0].cost_usd === 0 && cc.world.calls[0].input_tokens === 0 && cc.world.calls[0].outcome === 'ok' && cc.world.calls[0].user_id === OWNER && cc.net.seen[0].headers.authorization === `Bearer ${KEY}` && !cc.net.seen[0].body.includes(KEY))
   cc = await countGo({ text: 'x' })
   check('count: with no pick, the owner\'s settings for the job decide the model and effort', cc.json?.model === 'claude-haiku-5-5' && cc.json.effort === 'low' && cc.json.thinking === 'adaptive')
@@ -1688,6 +1688,37 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
   check('thinking: …and with no pick the stored setting decides', sentThinking(x).type === 'disabled')
   let cnt = await go({ action: 'count', input: { text: 'x' } }, { world: { jobRow: { thinking: 'off' } }, network: countNet() })
   check('thinking: count follows the stored setting too (the counted request is the one a run would send)', cnt.json?.thinking === 'off' && sentThinking(cnt).type === 'disabled', cnt.json)
+  // Thinking off, model by model (Anthropic's "Thinking types by model" table, read 22.12.2026; anthropic.md trap 32):
+  // Haiku 5.5 takes `disabled`, Sonnet 5.5 only `between_tools`, Opus 5.5 neither. Each way in, each model, each effort.
+  const OFF_SENT = { 'claude-haiku-5-5': { type: 'disabled' }, 'claude-sonnet-5-5': { type: 'between_tools' }, 'claude-opus-5-5': null }
+  const ADAPTIVE_SENT = { type: 'adaptive', display: 'summarized' }
+  const OFF_KIND = { 'claude-haiku-5-5': 'all', 'claude-sonnet-5-5': 'upfront', 'claude-opus-5-5': 'never' }
+  check('thinking off: every model the app offers says what Off does on it, and the list here names each of them', same(about.models.map(m => [m.id, m.thinkingOff]), Object.entries(OFF_KIND)), about.models)
+  check('thinking off: every effort the app offers is high or lower, where Anthropic accepts Off', about.efforts.every(e => ['low', 'medium', 'high'].includes(e)), about.efforts)
+  for (const m of about.models) {
+    const canOff = OFF_SENT[m.id] !== null
+    check(`thinking off: ${m.name}: the guard's word (${m.thinkingOff}) and the value the provider part sends agree`, (m.thinkingOff === 'never') === !canOff && eq.thinkingOffOf(m.id) === m.thinkingOff && eq.thinkingFor(m.id, 'off') === (canOff ? 'off' : 'adaptive') && eq.thinkingFor(m.id, 'adaptive') === 'adaptive')
+    for (const effort of about.efforts) {
+      // A stored setting (the browser writes the model and the thinking apart, so the pair is input).
+      x = await go(runBody(), { world: { jobRow: { model: m.id, effort, thinking: 'off' } } })
+      check(`thinking off: a stored Off on ${m.name} at ${effort} effort sends ${canOff ? JSON.stringify(OFF_SENT[m.id]) : 'adaptive (the model always thinks)'}, and the logged request says what was sent`, x.json?.ok === true && same(sentThinking(x), OFF_SENT[m.id] ?? ADAPTIVE_SENT) && x.row.request.thinking === (canOff ? 'off' : 'adaptive') && same(x.row.request.sent_to_provider.thinking, OFF_SENT[m.id] ?? ADAPTIVE_SENT), [sentThinking(x), x.row.request.thinking])
+      x = await go(runBody(), { world: { jobRow: { model: m.id, effort, thinking: 'adaptive' } } })
+      check(`thinking off: adaptive on ${m.name} at ${effort} effort is adaptive with a summary`, same(sentThinking(x), ADAPTIVE_SENT))
+      // The Test bench's own pick.
+      x = await go(runBody({ text: 'Why?', model: m.id, effort, thinking: 'off' }, 'test_bench'), { network: pretendNetwork(modelText('ok')) })
+      check(`thinking off: the Test bench's pick of ${m.name}, ${effort}, Off ${canOff ? `sends ${JSON.stringify(OFF_SENT[m.id])}` : 'is refused: bad_input with the reason, nothing sent, nothing reserved'}`, canOff ? x.json?.ok === true && same(sentThinking(x), OFF_SENT[m.id]) : x.json?.reason === 'bad_input' && /always thinks/.test(x.json.message) && x.json.message.includes(m.name) && x.net.seen.length === 0 && x.world.reserves.length === 0, x.json)
+      cnt = await go({ action: 'count', input: { text: 'x', model: m.id, effort, thinking: 'off' } }, { network: countNet() })
+      check(`thinking off: the free count of ${m.name}, ${effort}, Off ${canOff ? 'counts the request a run would send' : 'is refused the same way, nothing sent'}`, canOff ? cnt.json?.ok === true && cnt.json.thinking === 'off' && same(sentThinking(cnt), OFF_SENT[m.id]) : cnt.json?.reason === 'bad_input' && /always thinks/.test(cnt.json.message) && cnt.net.seen.length === 0 && cnt.world.calls.length === 0, cnt.json)
+    }
+    // A stored Off and a pick of the model only: the stored setting follows the picked model.
+    x = await go(runBody({ text: 'Why?', model: m.id }, 'test_bench'), { world: { jobRow: { thinking: 'off' } }, network: pretendNetwork(modelText('ok')) })
+    check(`thinking off: a stored Off with a pick of ${m.name} alone sends ${canOff ? JSON.stringify(OFF_SENT[m.id]) : 'adaptive'}`, x.json?.ok === true && same(sentThinking(x), OFF_SENT[m.id] ?? ADAPTIVE_SENT), sentThinking(x))
+    cnt = await go({ action: 'count', input: { text: 'x', model: m.id } }, { world: { jobRow: { thinking: 'off' } }, network: countNet() })
+    check(`thinking off: …and the count says ${canOff ? 'off' : 'adaptive'} for it`, cnt.json?.ok === true && cnt.json.thinking === (canOff ? 'off' : 'adaptive') && same(sentThinking(cnt), OFF_SENT[m.id] ?? ADAPTIVE_SENT), cnt.json)
+  }
+  check('thinking off: a model that is not on the list never has it (the guard and the provider part both say no)', eq.thinkingOffOf('claude-opus-5-6') === 'never' && eq.thinkingFor('gpt-4o', 'off') === 'adaptive' && eq.thinkingFor('__proto__', 'off') === 'adaptive' && eq.anthropicThinkingOff('claude-opus-5-6') === null && eq.anthropicThinkingOff('constructor') === null)
+  check('thinking off: the provider part is the last line: asked for Off on a model with no value, it builds an adaptive request', same(eq.anthropicRequest({ model: 'claude-opus-5-5', maxOutputTokens: 100, effort: 'low', instructions: 'i', userText: 'u', answerSchema: null, thinking: 'off' }).thinking, ADAPTIVE_SENT) && same(eq.anthropicRequest({ model: 'claude-sonnet-5-5', maxOutputTokens: 100, effort: 'low', instructions: 'i', userText: 'u', answerSchema: null, thinking: 'off' }).thinking, { type: 'between_tools' }))
+  check('thinking off: "disabled" and "between_tools" are written in the provider part only, once each, in the one function that picks by model', ["type: 'disabled'", "type: 'between_tools'"].every(v => partFiles.filter(f => stripComments(parts[f]).includes(v)).join() === 'provider-anthropic.ts' && stripComments(parts['provider-anthropic.ts']).split(`return { ${v} }`).length === 2))
   // The master switch.
   x = await go(runBody(), { world: { account: { monthly_budget_usd: 5, log_text: true, ai_enabled: false } } })
   check('master switch off: reason off, one ledger row with no tokens and no cost, no reservation, no fetch', x.json?.ok === false && x.json.reason === 'off' && /All AI is switched off/.test(x.json.message) && x.net.seen.length === 0 && x.world.reserves.length === 0 && x.world.calls.length === 1 && x.row.outcome === 'off' && x.row.cost_usd === 0, x.json)
@@ -2021,7 +2052,8 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
       if (m && method === 'DELETE' && !m[2]) {
         if (net.state.status !== 'ended') return answerWith(409, errorBody('invalid_request_error', 'Batch has not ended'))
         net.state.deleted = (net.state.deleted ?? 0) + 1
-        return answerWith(200, { id: m[1], type: 'message_batch_deleted' })
+        // The answer as the API reference shows it since 22.12.2026: the batch named twice, `id` deprecated.
+        return answerWith(200, { id: m[1], message_batch_id: m[1], type: 'message_batch_deleted' })
       }
       const cancelAt = u.match(/^https:\/\/api\.anthropic\.com\/v1\/messages\/batches\/([A-Za-z0-9_-]+)\/cancel$/)
       if (cancelAt && method === 'POST') { net.state.cancelled = (net.state.cancelled ?? 0) + 1; net.state.status = 'ended'; return answerWith(200, batchJson(cancelAt[1], 'canceling')) }
@@ -3279,6 +3311,26 @@ const everything = (r) => JSON.stringify([r.text, r.world.calls, r.world.logs])
 
   section('20 · learning: every batch is deleted right after, on error paths too')
   {
+    // The delete answer names the batch in `message_batch_id`; `id` is deprecated and read only when that field is not there.
+    const deleteAnswer = async (body) => {
+      const net = pretendNetwork(async () => answerWith(200, body))
+      const res = await load(makeWorld(), net.impl).anthropicProvider(KEY, net.impl).deleteBatch('msgbatch_test_1', 5000)
+      return { ok: res.ok === true, net }
+    }
+    const DEL = 'message_batch_deleted'
+    for (const [label, body, want] of [
+      ['both fields, as documented', { id: 'msgbatch_test_1', message_batch_id: 'msgbatch_test_1', type: DEL }, true],
+      ['message_batch_id alone (id gone)', { message_batch_id: 'msgbatch_test_1', type: DEL }, true],
+      ['id alone (the older answer)', { id: 'msgbatch_test_1', type: DEL }, true],
+      ['message_batch_id right beside another id: the new field decides', { id: 'msgbatch_other', message_batch_id: 'msgbatch_test_1', type: DEL }, true],
+      ['message_batch_id naming another batch, whatever id says', { id: 'msgbatch_test_1', message_batch_id: 'msgbatch_other', type: DEL }, false],
+      ['a message_batch_id that is not text falls back to id', { id: 'msgbatch_test_1', message_batch_id: 5, type: DEL }, true],
+      ['neither field', { type: DEL }, false],
+      ['an id that is another batch', { id: 'msgbatch_other', type: DEL }, false],
+    ]) {
+      const d = await deleteAnswer(body)
+      check(`batch delete: ${label}: ${want ? 'deleted' : 'not taken as deleted'}`, d.ok === want && d.net.seen.length === 1 && d.net.seen[0].method === 'DELETE' && d.net.seen[0].url === 'https://api.anthropic.com/v1/messages/batches/msgbatch_test_1', d.net.seen[0])
+    }
     // A self-test whose batch never ended in a day: cancelled at Anthropic, deleted once it has ended, and the run says so.
     const w = wkWorld({ tables: { ai_eval_runs: [{ id: 'e0000000-0000-4000-8000-000000000001', user_id: OWNER, week_start: '2026-11-16', made_by: 'app', status: 'queued', call_id: 'ca110000-0000-4000-8000-0000000000e1', batch_id: 'msgbatch_test_1', plan: [], jobs: [], claimed_at: null, created_at: '2026-11-20T00:00:00.000Z' }], ai_reports: [], ai_suggest_runs: [] } })
     const n = batchNet({ status: 'in_progress' })

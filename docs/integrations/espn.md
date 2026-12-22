@@ -1,6 +1,7 @@
 # ESPN (football)
 
-Checked: 19.10.2026 against live answers, saved trimmed as test samples in `scripts/fixtures/espn/`
+Checked: 22.12.2026 against live answers — every address below read once more, without a key, and compared with the
+fields listed here (Log; no new sample saved). First checked 19.10.2026 against live answers, saved trimmed as test samples in `scripts/fixtures/espn/`
 (Galatasaray's fixtures and results, the Champions League and Süper Lig tables, a month of the Champions
 League — four matches, and the whole of October 2026 trimmed to the fields we read in `scoreboard-cl-month.json` —
 Galatasaray's squad and club, one match summary, team and league search). `verify-football-model`
@@ -30,13 +31,13 @@ Base `https://site.api.espn.com`; search on `https://site.web.api.espn.com`.
 |---|---|---|---|
 | `GET /apis/site/v2/sports/soccer/all/teams/{teamId}/schedule?fixture=true` | `espnApi.fetchTeamFixtures` | a followed team's next matches, **every competition in one call** (Süper Lig + Champions League for Galatasaray); the subscription's sync | the whole season ahead |
 | `GET /apis/site/v2/sports/soccer/all/teams/{teamId}/schedule` | `espnApi.fetchTeamResults`, `espnApi.fetchTeam` | a followed team's results this season; the club popup's club (its `team` and `season`) | newest first |
-| `GET /apis/site/v2/sports/soccer/{league}/scoreboard?dates=YYYYMM` | `espnApi.fetchLeagueMonth` | a followed tournament's matches: this month and next | **a day range (`YYYYMMDD-YYYYMMDD`) answers 400 for the Champions League** — a month (`YYYYMM`) or one day works |
+| `GET /apis/site/v2/sports/soccer/{league}/scoreboard?dates=YYYYMM` | `espnApi.fetchLeagueMonth` | a followed tournament's matches: this month and next | **a day range (`YYYYMMDD-YYYYMMDD`) answers 400 for the Champions League** (and for `tur.1`, 22.12.2026) — a month (`YYYYMM`) or one day works |
 | `GET /apis/v2/sports/soccer/{league}/standings` | `espnApi.fetchStandings` | tables | one table per group (`children[]`) |
-| `GET /apis/site/v2/sports/soccer/{league}/teams/{teamId}/roster` | `espnApi.fetchRoster` | the club popup's squad, the player popup | needs a real league: under `all` it answers an empty squad |
+| `GET /apis/site/v2/sports/soccer/{league}/teams/{teamId}/roster` | `espnApi.fetchRoster` | the club popup's squad, the player popup | needs a real league: under `all` it answers no squad (an empty one in 10.2026, HTTP 400 on 22.12.2026) |
 | `GET /apis/site/v2/sports/soccer/{league}/summary?event={eventId}` | `espnApi.fetchMatch` | the match popup; a planned match outside the subscription is re-checked by it | ~200 KB; we read `header`, `gameInfo`, `rosters` |
 | `GET /apis/search/v2?query=…&limit=10` (site.web.api) | `espnApi.search` | "+ Follow": teams and tournaments | mixed sports — only `sport: "soccer"` kept |
 
-`cache-control: max-age` is 1–9 seconds; we cache in the app instead (TanStack Query: tables and squads
+`cache-control: max-age` is 1–20 seconds (22.12.2026; 1–9 in 10.2026); we cache in the app instead (TanStack Query: tables and squads
 `STALE.long`, fixtures `STALE.default`, a match being played `STALE.live` with a refetch every minute only
 while one is live).
 
@@ -49,7 +50,7 @@ while one is live).
 | `competitions[0].competitors[]`: `homeAway`, `team.id`, `.displayName`, `.shortDisplayName`, `.abbreviation`, logo | logo is `team.logos[0].href` in a schedule, `team.logo` (string) in a scoreboard | the two sides |
 | `competitors[].score` | **an object `{ value, displayValue }` in a schedule, a string `"2"` in a scoreboard**, absent before kick-off | the score |
 | `competitors[].winner` | boolean | W / D / L |
-| `status.type.state` / `.name` / `.shortDetail`, `status.displayClock` | seen: `pre` / `post`, `STATUS_SCHEDULED`, `STATUS_FULL_TIME`, `"FT"`, `"Scheduled"`. **Not seen yet** (assumed from ESPN's own naming, unchecked): `in`, `"67'"`, `"HT"`, `STATUS_POSTPONED` / `_CANCELED` / `_SUSPENDED` / `_ABANDONED` — save a live and a postponed sample when one comes | live, done, postponed |
+| `status.type.state` / `.name` / `.shortDetail`, `status.displayClock` | seen: `pre` / `post`, `STATUS_SCHEDULED`, `STATUS_FULL_TIME`, `"FT"`, `"Scheduled"`; and, on 22.12.2026, `STATUS_POSTPONED` with **`state: "post"`**, `completed: false`, `shortDetail: "Postponed"`, `displayClock: "0'"` (read, not saved as a sample). **Not seen yet** (assumed from ESPN's own naming, unchecked): `in`, `"67'"`, `"HT"`, `STATUS_CANCELED` / `_SUSPENDED` / `_ABANDONED` — save a live and a postponed sample when one comes | live, done, postponed |
 | `competitions[0].venue.fullName`, `.address.city` | text | stadium |
 | `seasonType.name` | `"League Phase"` | the round |
 | `competitions[0].details[]` (scoreboard): `type.text`, `clock.displayValue`, `athletesInvolved[0].displayName`, `team.id` | `"Goal"`, `"22'"` | goals in a match row |
@@ -71,10 +72,11 @@ while one is live).
 
 - **Score shape differs** between endpoints (object vs string) — `footballModel.scoreOf` reads both.
 - **A scoreboard says `"0"` before kick-off** — a score is read only once a match is live or over.
-- **A squad needs a real league**: `all/teams/{id}/roster` answers an empty list; the club's own league comes from its schedule's season name (above).
-- **`/teams/{id}` lost its CORS header** (checked 31.10.2026 with an `Origin` header: no `access-control-allow-origin`, under `all`, `tur.1` and `eng.1`, on `site.api` and `site.web.api`; its schedule, roster and standings still send it). The club popup said "Couldn't load this club"; it reads the club from `all/teams/{id}/schedule` instead (`parseScheduleTeam`).
+- **A squad needs a real league**: `all/teams/{id}/roster` answered an empty list in 10.2026 and answers HTTP 400 since at least 22.12.2026 (`{"code":400,"message":"Error invoking GET: …/leagues/all/season, status=400 …"}`); the club's own league comes from its schedule's season name (above).
+- **A postponed match says `state: "post"`**, like a finished one (seen 22.12.2026): only `status.type.name` tells them apart. `footballModel.stateOf` reads the name first, so it shows as postponed, never as a result.
+- **`/teams/{id}` lost its CORS header** (still so on 22.12.2026; checked 31.10.2026 with an `Origin` header: no `access-control-allow-origin`, under `all`, `tur.1` and `eng.1`, on `site.api` and `site.web.api`; its schedule, roster and standings still send it). The club popup said "Couldn't load this club"; it reads the club from `all/teams/{id}/schedule` instead (`parseScheduleTeam`).
 - **A scoreboard's events have no `seasonType`** (no round name); a summary's `header` has no venue — it is in `gameInfo.venue`; `attendance` is `0` when unknown.
-- **A day range fails** on some leagues' scoreboard (400 "Failed to get events endpoint."); a month works.
+- **A day range fails** on some leagues' scoreboard (400 "Failed to get events endpoint." — the Champions League and `tur.1` on 22.12.2026); a month works.
 - **`timeValid: false`**: far-ahead fixtures carry a placeholder time. They show as "time not set" and are never put
   in your day with a time until ESPN fixes it (the subscription waits for it).
 - **Times are UTC** (`Z`) with no seconds; `status.type.detail` is in US Eastern time — never shown.
@@ -89,6 +91,43 @@ while one is live).
   tournaments of their own.
 
 ## Log
+
+### 22.12.2026 — re-checked against the provider
+
+No code changed. ESPN has no documentation and no change log, so the check is the live answers themselves: each
+address in the table read once on 22.12.2026 with an `Origin` header and no key (Galatasaray, `tur.1`,
+`uefa.champions`), and each field in "Fields we read" looked up in the answer. Nothing was saved to
+`scripts/fixtures/espn/`.
+
+- **Confirmed — still answering, still `access-control-allow-origin: *`:** the team schedule (with and without
+  `fixture=true`), the scoreboard by month, the standings, the roster under a real league, the match summary and the
+  search (`https://site.api.espn.com/apis/site/v2/sports/soccer/…`, `…/apis/v2/sports/soccer/{league}/standings`,
+  `https://site.web.api.espn.com/apis/search/v2`).
+- **Confirmed — every field in the table is where the table says:** the score is an object in a schedule
+  (`value`, `displayValue`) and a string in a scoreboard; `timeValid` (15 of the 20 coming fixtures carry `false`);
+  one schedule call covers every competition (Süper Lig and Champions League); results newest first, fixtures oldest
+  first; scoreboard `details[]` with goals and cards; standings `children[]` with `note` and the nine stats;
+  roster in inches and pounds; summary `rosters[]` with `formation`, `gameInfo.venue` and `attendance: 0`; search
+  results of type `team` and `league` with `uid`, `defaultLeagueSlug`, `image.default`, `sport`.
+- **Confirmed — `/teams/{id}` still has no CORS header** (`all` and `tur.1` on `site.api`, `tur.1` on
+  `site.web.api`): the club must keep coming from the schedule answer.
+- **Changed — `all/teams/{id}/roster`** answers HTTP 400 now instead of an empty squad (Traps). No effect: the app
+  asks under a real league.
+- **Changed — the day range** also fails for `tur.1` (it was noted for the Champions League only).
+- **New — a postponed match seen live** (`soccer/all/scoreboard`, a league we don't follow): `STATUS_POSTPONED`,
+  with `state: "post"` (the table and Traps). The parser already reads it correctly. A live match (`in`, the minute,
+  `HT`) and a cancelled one are still unseen.
+- **New, unused — in answers we already read (no extra call):**
+  - the match summary's `boxscore.teams[].statistics[]` (`possessionPct`, `totalShots`, `shotsOnTarget`,
+    `wonCorners`, `foulsCommitted`, `yellowCards`, `redCards`, `offsides`, `saves`, passes), `keyEvents[]` (goals,
+    cards and substitutions with their minute), `lastFiveGames`, `standings`, and per player `subbedIn` /
+    `subbedOut`;
+  - a scoreboard event's `season.slug` (`league-phase`): the round, which a scoreboard was noted as not carrying
+    (it has no `seasonType`), and `venue` on the event itself.
+- **New, unused — one more address:** `GET /apis/site/v2/sports/soccer/all/scoreboard` answers one day's matches of
+  every competition in one call (13 on 22.12.2026), with the CORS header.
+- **Community notes** (web search, 22.12.2026): no report of these football addresses being closed or moved in 2026.
+  Unofficial, so this proves nothing about tomorrow.
 
 ### 31.10.2026 — the club moves to the schedule answer
 

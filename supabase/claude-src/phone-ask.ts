@@ -11,7 +11,8 @@
 //      which tools exist at all; the settings can only take some away. The device path may not name another tool;
 //    · at most two requests: the first may call tools, the second may not (an answer always ends in words), and at most
 //      four tool calls run, side by side, each with a short time limit;
-//    · low effort, thinking off, not streamed to the phone, and under 19 seconds in all (the gateway gives up at 22);
+//    · low effort, thinking off (on a model that can answer without it: guard.ts `thinkingFor`), not streamed to the
+//      phone, and under 19 seconds in all (the gateway gives up at 22);
 //    · every round is reserved against the budget and ledgered under the same run_id, the device's 100 calls a day and
 //      the master switch and the job's switch apply like any call. Nothing is stored (no conversation).
 //
@@ -23,7 +24,7 @@
 import type { Block, ChatMessage, ChatRequest, ModelFailure, RunReply, TokenUsage } from './types.ts'
 import { costOf, worstCostOf } from './prices.ts'
 import {
-  callerDailyCap, cutChars, hideSecrets, LIMITS, rateCapProblem, reservationBudgetProblem, settingsFor, trimForLog, TEXT_LOG_MAX_BYTES,
+  callerDailyCap, cutChars, hideSecrets, LIMITS, rateCapProblem, reservationBudgetProblem, settingsFor, thinkingFor, trimForLog, TEXT_LOG_MAX_BYTES,
 } from './guard.ts'
 import { finishCall, readGate, readSettingRows, reserveCall, summaryOf, writeCall, type CallRow } from './ledger.ts'
 import { gateScopeOf, newRow, RUN_ERROR_MAX, RUN_MAY_BE_BILLED, RUN_NO_TOKENS, type RunContext } from './run.ts'
@@ -96,7 +97,8 @@ export async function runPhoneAsk(ctx: RunContext, input: unknown): Promise<RunR
     if (remaining < 3000) return { ok: false, reason: 'error', message: 'That took too long for the phone. Try again in a moment.', call: summaryOf(lastRow) }
     const noTools = round === CHAT_LIMITS.phoneRounds || tools.length === 0
     const request: ChatRequest = {
-      model: settings.model, maxOutputTokens: settings.maxOutputTokens, effort: settings.effort, thinking: 'off',
+      // Thinking off, where the owner's model for this job can answer without it (guard.ts); a model that always thinks is asked as it is.
+      model: settings.model, maxOutputTokens: settings.maxOutputTokens, effort: settings.effort, thinking: thinkingFor(settings.model, 'off'),
       system: job.instructions, ownerInstructions, tools, noTools, messages, previousMessageId: null,
       contextEditing: { ...CHAT_LIMITS.contextEditing }, timeoutMs: remaining,
       firstEventTimeoutMs: Math.min(CHAT_LIMITS.firstEventMs, remaining), idleTimeoutMs: Math.min(CHAT_LIMITS.idleMs, remaining),

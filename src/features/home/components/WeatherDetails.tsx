@@ -1,7 +1,8 @@
 import { Droplets, Wind, CloudRain, MapPin } from 'lucide-react'
 import { SectionLabel, Truncate } from '../../../shared/ui'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
-import { weatherIcon, weatherLabel, type WeatherData } from '../api/weatherApi'
+import { MET_CREDIT, weatherIcon, weatherLabel, type WeatherData } from '../api/weatherApi'
+import { DataCredit } from './DataCredit'
 
 // Weather symbols are content (a forecast glyph), so the emoji from weatherIcon stays.
 
@@ -92,6 +93,7 @@ export function WeatherDetails({ data, fallbackLocation }: { data: WeatherData; 
       <WeatherExtras data={data} />
       <WeatherHours data={data} />
       <WeatherDays data={data} />
+      <DataCredit credit={MET_CREDIT} />
     </div>
   )
 }

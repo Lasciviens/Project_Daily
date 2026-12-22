@@ -29,7 +29,8 @@ export type FeedCategory = 'no' | 'tr' | 'world' | 'tech'
 // ─── Feed registry ────────────────────────────────────────────────────────────
 
 export const NEWS_FEEDS: NewsFeed[] = [
-  { key: 'vg',      label: 'VG',       category: 'no',    url: 'https://www.vg.no/rss/feed/?categories=1' },
+  // VG answers the address with a "/" before the "?" with a redirect to this one (seen 22.12.2026): asked directly.
+  { key: 'vg',      label: 'VG',       category: 'no',    url: 'https://www.vg.no/rss/feed?categories=1' },
   { key: 'cnnturk', label: 'CNN Türk', category: 'tr',    url: 'https://www.cnnturk.com/feed/rss/all/news' },
   { key: 'bbc',     label: 'BBC',      category: 'world', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
   // Both checked live 07.10.2026: tek.no advertises this feed in its <head>; Ars is RSS 2.0 with media:thumbnail.

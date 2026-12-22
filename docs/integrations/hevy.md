@@ -1,7 +1,11 @@
 # Hevy
 
-Checked: 14.10.2026 against the published OpenAPI (https://api.hevyapp.com/docs/, the spec inside its
-`swagger-ui-init.js`, version "0.0.1", 22 operations). **No live sample was read for the fields added on
+Checked: 22.12.2026 against Hevy's own pages — docs only, no call with a key: the published OpenAPI
+(https://developers.hevy.com/openapi.json, shown at https://developers.hevy.com/docs, where
+https://api.hevyapp.com/docs/ now redirects; version "0.0.1", 28 operations) and the developer site's
+Authentication, Rate limits, "API key & webhooks" and Developer terms pages. The code was last brought in line
+with the spec on 14.10.2026 (22 operations then); what the 22.12.2026 check found is in the Log and is not
+built, except the webhook's delivery rule (`hevy-sync` answers 200 first since that day). **No live sample was read for the fields added on
 14.10.2026**: a development session has no Hevy key, so `thumbnail_url`, user info, the workout count,
 exercise history, the custom-exercise and folder writes are coded to the spec's types and checked where they
 enter (the shared Hevy block's `clean…` helpers, hevy-api's `cleanHistoryEntry` / `cleanFolder`). The older
@@ -9,20 +13,28 @@ calls were live-tested when they were built (the body-measurement PUT, the worko
 `docs/features/training.md`).
 
 Our log of Hevy's public API: every endpoint, what we send and read, and what bit us. How the features work:
-`docs/features/training.md`; the payload rules: `.claude/rules/training.md`. The spec's own warning: the API is
-"only available to Hevy Pro users" and "we make no guarantees that we won't completely change the structure or
-abandon the project entirely".
+`docs/features/training.md`; the payload rules: `.claude/rules/training.md`. The spec's own warning, as read on
+14.10.2026: the API is "only available to Hevy Pro users" and "we make no guarantees that we won't completely
+change the structure or abandon the project entirely". On 22.12.2026 the spec's `info` holds only a title and a
+version; the developer site says "The API key and webhooks need Hevy Pro."
 
 ## How we authenticate
 
-- **API key** in the `api-key` request header (the spec's header parameter, typed `uuid`) — never in a URL,
+- **API key** in the `api-key` request header (the spec's `apiKey` security scheme on 22.12.2026; a header
+  parameter typed `uuid` before) — never in a URL,
   never logged (`scripts/verify-hevy-api.cjs` checks all four functions). The key is made at
-  https://hevy.com/settings?developer (Hevy Pro only) and stored as the Edge Function secret **`HEVY_API_KEY`**
+  https://developers.hevy.com/api-key (Hevy Pro only; https://hevy.com/settings?developer redirects there,
+  22.12.2026) and stored as the Edge Function secret **`HEVY_API_KEY`**
   (`docs/backend/environment.md`); `hevy-api`, `hevy-initial-sync`, `hevy-incremental-sync` and `hevy-sync`
   read it with `Deno.env.get('HEVY_API_KEY')` and fail closed without it.
-- **Webhook** (not in the OpenAPI; set up in Hevy's developer settings): Hevy calls `hevy-sync` with
-  `Authorization: Bearer <HEVY_WEBHOOK_SECRET>` and `{ "workoutId": "…" }`. `hevy-sync` is in
-  `supabase/config.toml` with JWT verification off.
+- **Webhook** (not in the OpenAPI; set up on the same page, "API key & webhooks"): Hevy calls `hevy-sync` with
+  `Authorization: Bearer <HEVY_WEBHOOK_SECRET>` and `{ "workoutId": "…" }` "every time you save a new workout".
+  `hevy-sync` is in `supabase/config.toml` with JWT verification off. Hevy's delivery rules, and how `hevy-sync`
+  meets them (200 first, the work after), are in Traps.
+- **OAuth exists since the 22.12.2026 check and is not used.** The spec's second security scheme is a bearer
+  token for "apps other Hevy users connect to their accounts" (https://developers.hevy.com/authentication). We
+  stay on the personal key: one account, and Hevy's Developer terms "do not apply to personal API keys that only
+  access data in the account that generated them" (https://developers.hevy.com/terms).
 - **Who may call**: one Hevy account sits behind one key, so the browser-called functions (`hevy-api`,
   `hevy-initial-sync`, `hevy-incremental-sync`) check the caller with `auth.getUser` and then accept only
   **`HEVY_USER_ID`** (stricter than `isAppUser`; `verify-owner-lock` lists them as own-owner-check functions).
@@ -37,8 +49,8 @@ abandon the project entirely".
 
 ## Endpoints we call
 
-20 of the 22 operations are called (one only through an action no screen uses yet); the two single-item GETs
-that would add nothing are listed at the end.
+20 of the spec's 28 operations are called (one only through an action no screen uses yet). The two single-item
+GETs that would add nothing, and the six operations that are new on 22.12.2026, are listed at the end.
 
 | Endpoint | Called by | When | Limits |
 |---|---|---|---|
@@ -69,6 +81,15 @@ Not called, deliberately:
   re-reads the whole list (which it needs anyway: routines have no event feed).
 - `GET /v1/body_measurements/{date}` — the save merges with the stored day here, which every Sync refreshes
   from the full list; a second live read of one day hasn't been needed.
+
+New in the spec on 22.12.2026 and not called — nothing is decided about them yet (Log, 22.12.2026):
+
+- `POST /v1/workouts/{workoutId}/images` — adds a picture to a workout: JPEG, PNG or WebP as the raw body, at
+  most 10 MB (413), and a workout holds 3 images and videos in total (400).
+- `PUT /v1/body_measurements/{date}/image` — the progress picture of a measurement that exists (404 without
+  one); the same formats and size.
+- `GET` / `POST /v1/pinned_notes`, `PUT` / `DELETE /v1/pinned_notes/{noteId}` — the notes pinned to an exercise
+  template (`pageSize` ≤ 100, an `exercise_template_id` filter).
 
 ## Fields we read and write
 
@@ -106,8 +127,36 @@ Not called, deliberately:
 - ExerciseHistoryEntry `workout_end_time` is passed on but not shown; `exercise_template_id` is only used to
   drop an entry for another exercise.
 - Paging `page` (an echo of the request).
+- New on 22.12.2026 and not read — nothing is decided about them yet: Workout `media[]` (`type` image | video,
+  `url`, and a video's `thumbnail_url`), the exercises' `pinned_notes[]` (`id`, `content`, `created_at`) in
+  workouts and routines, and BodyMeasurement `picture_url`.
 
 ## Traps
+
+- **Exercise `notes` is deprecated (spec, 22.12.2026) — and it is the field we read and write.** In a workout's
+  and a routine's exercises `notes` is now "All of the exercise's pinned_notes joined into one string, oldest
+  first. Kept for older integrations; use pinned_notes instead."; in the POST/PUT bodies it is "Saved as a single
+  note on the exercise. Ignored when pinned_notes is sent." No end date is given. All four functions store
+  `notes` (the shared block), and `routineForm.formToPayload` / `hevy-api` send it. Read from the spec's words,
+  not tested: a routine saved from here whose exercise has several notes in the Hevy app comes back as one
+  joined note.
+- **The webhook is removed after failed deliveries** (https://developers.hevy.com/api-key, 22.12.2026): "Respond
+  with 200 OK within 5 seconds. Redirects aren't followed"; "Anything else, including other 2xx codes, is retried
+  3 times (after 1, 5 and 15 minutes). If the last retry fails too, we remove the webhook and email you." So the
+  same `workoutId` can arrive more than once (our upsert is idempotent). Until 22.12.2026 `hevy-sync` answered
+  only after it had fetched the workout, stored it and checked the exercise templates, with a 502 when the fetch
+  failed and a 500 when the store failed, so it could lose its webhook during an outage or a slow fetch.
+  **Since 22.12.2026 it answers 200 first:** as soon as the secret has matched (constant time, `sameSecret`) and
+  the body holds a `workoutId`, it answers `{ ok: true, workoutId }` with 200 and does the work after the answer
+  (`syncWorkout`, handed to `EdgeRuntime.waitUntil`, Supabase's background tasks; without that runtime, a local
+  run, the work is awaited). A fetch or store that fails is no longer in the answer: it is logged in the
+  function's log (`hevy-sync: Hevy fetch failed: …` / `hevy-sync: upsert workout: …`) and nothing is retried —
+  Sync's events feed reads whatever a failed delivery missed. The answers that are not 200 are the ones from
+  before the work: 401 (no or wrong secret), 400 (no `workoutId`), 500 (`HEVY_USER_ID` not configured), 405.
+  When workouts stop arriving by themselves, look at the webhook on that page first, then at the function's log.
+  Checked by `verify-hevy-api` (the handler run with a Hevy that never answers, that fails, and a database that
+  fails). **Not tried live:** a real delivery, and how long the runtime keeps the work alive after the answer
+  (Supabase's limits apply to it as to any request).
 
 - **Page sizes.** `pageSize` is at most 10 everywhere except `exercise_templates` (100); more is a 400
   ("Invalid page size"). Every list is read page by page until `page_count` (`hevyListAll` in the shared block
@@ -155,12 +204,23 @@ Not called, deliberately:
   `waist_cm` etc., so those seven never arrived from Hevy and were probably never sent. Now both syncs read either
   name (the spec's first) and `hevy-api` sends the spec's names (`HEVY_NAME`); our columns keep `_cm`. The spec
   is the confirmation; the deploy checklist has the first real check (save a waist value, Sync, it stays).
-- **No delete anywhere.** The API cannot delete a workout, routine, folder, custom exercise or body measurement.
+- **No delete, except a pinned note.** The API cannot delete a workout, routine, folder, custom exercise or
+  body measurement (the one DELETE in the spec, new on 22.12.2026, is `/v1/pinned_notes/{noteId}`, which we
+  don't call).
   Delete in the Hevy app: routines disappear here on the next Sync (pruned); workouts through the events feed;
   folders and custom exercises are not pruned.
-- **Limits**: 403 on POST routines (routine limit) and POST exercise templates (custom exercise limit). No rate
-  limit is documented; the spec asks for no requests at exactly xx:00 from hourly or daily jobs (ours are manual
-  or the webhook).
+- **Limits**: 403 on POST routines (routine limit; the spec's body is `{ error: "routine-limit-exceeded",
+  message }`) and POST exercise templates (custom exercise limit, `exceeds-custom-exercise-limit`).
+- **Rate limits are documented since the 22.12.2026 check** (https://developers.hevy.com/rate-limits; until
+  then none was, and the spec only asked for no requests at exactly xx:00). Every request counts for the
+  caller's IP address: 1,000 per 5 minutes. Writes also count for the Hevy account: `POST /v1/workouts` 1,000
+  per 24 hours, `POST /v1/routines` 40 per 5 minutes, `PUT /v1/routines/{routineId}` 20 per 5 minutes,
+  `POST /v1/routine_folders` 20 per 5 minutes (and, not called here, `POST /v1/pinned_notes` 100 per 5 minutes
+  and the two image uploads 100 per 24 hours together). Over a limit the answer is 429 "with an empty body and
+  no Retry-After header"; each limit is "a fixed window that starts with your first request". "The IP address
+  limit covers every request from that address" — ours leave from Supabase's addresses. None of the four
+  functions waits and retries on a 429: it is an error like any other non-2xx answer. For a scheduled job:
+  "Pick a random minute instead of running exactly on the hour" (ours are manual or the webhook).
 - **The count check** compares `workout_count` with the workouts stored here that Hevy created up to the check
   (`hevy_created_at ≤ count_checked_at`), so a workout the webhook brought in afterwards is no mismatch. Any gap
   has one button ("Fetch missing workouts" when Hevy has more, "Check workouts with Hevy" when the app has more):
@@ -173,11 +233,57 @@ Not called, deliberately:
 - **The exercise library never fails a Sync.** It is read after routines and body measurements, on its own;
   when it fails, Sync answers `exercise_templates: null` and the toast says "exercise library not read".
 - `superset_id` is the spec's name; an older `supersets_id` is still read. Routine responses carry no `rpe`
-  (stored NULL) and, in the spec, no `notes`.
+  (stored NULL) and, in the spec, no routine-level `notes` (still so on 22.12.2026; the exercises' `notes` are
+  there, deprecated).
 - Exercise history entries have no set index: sets are shown in the order Hevy sends them. Dates are sent in the
   spec's own format, whole seconds (`2024-01-01T00:00:00Z`).
 
 ## Log
+
+### 22.12.2026 — re-checked against the provider
+
+Docs only (no call with a key); nothing below is built, except that `hevy-sync` meets the webhook delivery rule
+since the same day (Traps). The six new operations and three new fields are listed
+under "Not called" and "Fields we deliberately don't use"; the new traps are the first two under Traps and the
+rate limits.
+
+- **Moved** (some time after our read of 25.10.2026): https://api.hevyapp.com/docs/ answers 301 to
+  https://developers.hevy.com/docs, the old
+  `swagger-ui-init.js` is a 404, and the spec is https://developers.hevy.com/openapi.json (OpenAPI 3.0.0,
+  version "0.0.1", server `https://api.hevyapp.com`). The key page https://hevy.com/settings?developer redirects
+  to https://developers.hevy.com/api-key. A call without a key answers 401 `InvalidApiKey`.
+- **Confirmed:** all 22 operations of 14.10.2026 are in the spec with the same paths, page sizes (10; exercise
+  templates 100) and answer shapes; the `api-key` header; the body-measurement names (seven without `_cm`); the
+  events feed newest first; the three enums of the New exercise form (8 / 9 / 20 values); `thumbnail_url`;
+  UserInfo; the webhook body `{ "workoutId" }` with an optional Authorization header.
+- **Changed — the exercise `notes` field is deprecated** in workouts and routines, read and written, in favour
+  of `pinned_notes[]`. No end date. We read and write `notes` (Traps).
+- **Changed — the spec and our live results disagree, not re-tested:** `PutRoutinesRequestBody` lists `folder_id`
+  (nullable) and the request sets' `rep_range` is nullable, while Traps records a real 400 for `folder_id` on a
+  routine PUT and for `rep_range: null`. The code still omits both; test with the key before relying on either.
+- **New — rate limits** (https://developers.hevy.com/rate-limits) and **webhook delivery rules**
+  (https://developers.hevy.com/api-key): Traps. The delivery rules were met in code the same day (`hevy-sync`
+  answers 200 before it works).
+- **New, unused — 6 operations (28 in all):** a workout picture upload, a body-measurement progress picture, and
+  the pinned notes of an exercise template (list, create, update, delete). **New, unused — fields:** Workout
+  `media[]`, exercise `pinned_notes[]`, BodyMeasurement `picture_url`. Whether `PUT /v1/body_measurements/{date}`
+  ("omitted fields are set to null") keeps the picture is not stated — not verified.
+- **New, unused — OAuth apps** (https://developers.hevy.com/authentication): authorize at
+  `https://hevy.com/oauth/authorize`, tokens at `https://hevy.com/api/token`, an access token lasts one hour and
+  "Each refresh token works once"; nine scopes (`read-workout`, `modify-workout`, `read-routine`,
+  `modify-routine`, `read-exercise`, `modify-exercise`, `read-body-measurement`, `modify-body-measurement`,
+  `read-profile`); an app works "for up to 10 accounts straight away" and is reviewed before it opens to
+  everyone. An app's webhook is signed — `Hevy-Signature: sha256=` + the HMAC-SHA256 of the raw body keyed with
+  the client secret — and carries `{ "type": "workout.created", "workoutId", "userId" }`. The personal-key
+  webhook we use is documented without a signature, only the optional Authorization header.
+- **New — Developer terms** (https://developers.hevy.com/terms) govern Integrations and OAuth apps; they "do not
+  apply to personal API keys that only access data in the account that generated them". For an Integration they
+  rule out, among other things, using the data "to train, fine-tune or improve AI models" and say continuous
+  sync that mirrors Hevy workouts is "generally less likely to receive Approval" — a reason to stay on the
+  personal key.
+- **Not verified:** anything that needs the key (live shapes of `media`, `pinned_notes`, `picture_url`; the two
+  400s above); Hevy's changelog page (https://www.hevyapp.com/community-updates/ answered 403 to this session),
+  so none of the changes above has a date from Hevy.
 
 ### 25.10.2026 — no animation in the spec
 

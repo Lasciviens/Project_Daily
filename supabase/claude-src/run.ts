@@ -16,8 +16,8 @@ import type {
 import { costOf, WEB_SEARCH_MAX_USES, worstCostOf } from './prices.ts'
 import { PDF_PROMPT_TOKENS_MAX, pdfTokensHeld } from './image-rules.ts'
 import {
-  callerDailyCap, checkedChoice, cutChars, errorPlace, hideSecrets, LIMITS, rateCapProblem, requestTimeoutMs, reservationBudgetProblem, settingsFor, trimForLog,
-  trimText, TEXT_LOG_MAX_BYTES, type RunSettings,
+  callerDailyCap, checkedChoice, cutChars, errorPlace, hideSecrets, LIMITS, rateCapProblem, requestTimeoutMs, reservationBudgetProblem, runThinking, settingsFor,
+  thinkingOffProblem, trimForLog, trimText, TEXT_LOG_MAX_BYTES, type RunSettings,
 } from './guard.ts'
 import {
   countJobCallsSince, countRecentCalls, finishCall, readGate, readSettingRows, reserveCall, summaryOf, writeCall, type CallRow, type Db, type GateScope,
@@ -149,6 +149,9 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, 
   if (choice.effort) settings.effort = choice.effort
   row.model = settings.model
   row.effort = settings.effort
+  // Thinking is decided once the model is known: off only where that model can answer without it (guard.ts).
+  const thinking = runThinking(settings, choice)
+  if (!thinking) return stop('bad_input', thinkingOffProblem(settings.model))
 
   // 4 · The master switch, the job's switch and the API key.
   if (!settings.aiEnabled) return stop('off', 'All AI is switched off in Developer → AI → Settings.')
@@ -203,7 +206,7 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, 
   //      web search (the count endpoint takes no server tool), which the reservation adds on its own.
   let documentTokens = 0
   if (prepared.documents?.length && job.acceptsDocument) {
-    const counted = await countPrompt(ctx, ctx.provider, buildRequest(job, settings, userText, choice.thinking ?? settings.thinking, COUNT_TIMEOUT_MS, { images: prepared.images, documents: prepared.documents }))
+    const counted = await countPrompt(ctx, ctx.provider, buildRequest(job, settings, userText, thinking, COUNT_TIMEOUT_MS, { images: prepared.images, documents: prepared.documents }))
     if (!counted.ok) return stop(counted.outcome, counted.message)
     if (counted.tokens > PDF_PROMPT_TOKENS_MAX) {
       return stop('bad_input', `That PDF is too long for a receipt. Use a photo of the receipt or a shorter PDF.`)
@@ -215,7 +218,7 @@ export async function runJob(ctx: RunContext, jobName: unknown, input: unknown, 
   //     learned (past cases, approved lessons) goes after the cache mark as data (`search_result` blocks).
   const knowledge = learn?.knowledge ?? []
   if (knowledge.length) row.instructions_version = `${job.version}${LEARN_VERSION_SUFFIX}`
-  const request = buildRequest(job, settings, userText, choice.thinking ?? settings.thinking, ctx.timeoutMs, { images: prepared.images, documents: prepared.documents, webSearchMax: prepared.webSearchMax, knowledge })
+  const request = buildRequest(job, settings, userText, thinking, ctx.timeoutMs, { images: prepared.images, documents: prepared.documents, webSearchMax: prepared.webSearchMax, knowledge })
   if (opts.signal) request.signal = opts.signal
 
   // 6–8 · Reserve, send, read, ledger (one attempt).
@@ -426,10 +429,11 @@ export async function countJob(ctx: RunContext, jobName: unknown, input: unknown
   const settings = settingsFor(job, stored.account, stored.job)
   if (choice.model) settings.model = choice.model
   if (choice.effort) settings.effort = choice.effort
+  const thinking = runThinking(settings, choice)
+  if (!thinking) return { ok: false, reason: 'bad_input', message: thinkingOffProblem(settings.model) }
   if (!settings.aiEnabled) return { ok: false, reason: 'off', message: 'All AI is switched off in Developer → AI → Settings.' }
   if (!settings.enabled) return { ok: false, reason: 'off', message: `"${job.title}" is switched off in Developer → AI → Settings.` }
   if (!ctx.provider) return { ok: false, reason: 'not_configured', message: 'AI is not set up yet: the server has no API key for it.' }
-  const thinking = choice.thinking ?? settings.thinking
   // The count costs nothing, but it is a request to Anthropic: a few a minute, counted from the ledger (security
   // review G3). Each count leaves a zero-cost row (stop reason 'count_tokens') that this check reads and that the
   // account's own caps count like any call. Two counts at the same instant may both pass: the cap is small and the

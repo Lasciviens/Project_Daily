@@ -32,6 +32,7 @@ const B = require('../src/features/shop/buyAgainModel')
 const M = require('../src/features/shop/shopModel')
 const G = require('../src/features/shop/groceryModel')
 const API = require('../src/features/shop/api/groceryApi')
+const Q = require('../src/features/shop/kassalQuota')
 
 let passed = 0, failed = 0
 function check(name, cond, detail) {
@@ -253,6 +254,37 @@ console.log('\n6 · food-search: the mode, its guard, and what stays as it was')
   check('useScanLookup asks by EAN (lookUpGroceryEan), never the name search', /lookUpGroceryEan\(ean\)/.test(scan) && !/searchGroceries/.test(scan) && /scanEan\(code\)/.test(scan))
 }
 
+console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq, read 22.12.2026; no live sample)')
+{
+  const qa = fnSrc.indexOf('// <kassal-quota>'), qz = fnSrc.indexOf('// </kassal-quota>')
+  const qBlock = qa >= 0 && qz > qa ? fnSrc.slice(qa, qz) : ''
+  const K = qBlock ? new Function(`${transform(qBlock, { transforms: ['typescript'] }).code}\nreturn { saysQuota, quotaResetAt, quotaAskAgainAt, QUOTA_CODE }`)() : null
+  check('the function has its <kassal-quota> block', !!K)
+  if (K) {
+    check('the code is Kassalapp\'s: monthly_quota_exceeded, the same word the app waits for', K.QUOTA_CODE === 'monthly_quota_exceeded' && Q.KASSAL_QUOTA_ERROR === K.QUOTA_CODE)
+    check('a 429 body that names the code is the quota, wherever the code sits (the shape is not documented)',
+      [JSON.stringify({ error: 'monthly_quota_exceeded' }), JSON.stringify({ code: 'monthly_quota_exceeded', message: 'x' }), JSON.stringify({ error: { code: 'monthly_quota_exceeded' } }), '<html>monthly_quota_exceeded</html>'].every(b => K.saysQuota(b) === true))
+    check('…a body without it, an empty one, one that is not text, or the code only past the first 4 000 characters is not: "busy", as before',
+      ['', JSON.stringify({ message: 'Too Many Attempts.' }), 'monthly quota exceeded', 'MONTHLY_QUOTA_EXCEEDED', `${'x'.repeat(4000)}monthly_quota_exceeded`].every(b => K.saysQuota(b) === false) && [null, undefined, 5, { error: 'monthly_quota_exceeded' }, ['monthly_quota_exceeded']].every(b => K.saysQuota(b) === false))
+    const at = iso => Date.parse(iso)
+    check('the quota starts again at midnight on the 1st of the next month on Oslo\'s clock: winter (UTC+1), summer (UTC+2), across a year, and late on the last evening',
+      K.quotaResetAt(at('2026-12-22T10:00:00Z')) === at('2026-12-31T23:00:00Z') && K.quotaResetAt(at('2027-06-15T10:00:00Z')) === at('2027-06-30T22:00:00Z')
+      && K.quotaResetAt(at('2026-12-31T22:59:00Z')) === at('2026-12-31T23:00:00Z') && K.quotaResetAt(at('2026-12-31T23:30:00Z')) === at('2027-01-31T23:00:00Z')
+      && K.quotaResetAt(at('2027-03-10T10:00:00Z')) === at('2027-03-31T22:00:00Z') && K.quotaResetAt(at('2027-10-10T10:00:00Z')) === at('2027-10-31T23:00:00Z'),
+      [new Date(K.quotaResetAt(at('2026-12-22T10:00:00Z'))).toISOString(), new Date(K.quotaResetAt(at('2027-06-15T10:00:00Z'))).toISOString()].join(' '))
+    const now = at('2026-12-22T10:00:00Z'), reset = at('2026-12-31T23:00:00Z')
+    check('asking again waits for Retry-After when it is a readable time before the reset (seconds, or an HTTP date)', K.quotaAskAgainAt('3600', now) === now + 3_600_000 && K.quotaAskAgainAt(' 60 ', now) === now + 60_000 && K.quotaAskAgainAt('Wed, 23 Dec 2026 08:00:00 GMT', now) === at('2026-12-23T08:00:00Z'))
+    check('…and for the reset itself when Retry-After is missing, unreadable, in the past, or past the reset — never later than the reset',
+      [null, undefined, '', 'soon', '-5', '0', '1e3', '12.5', '99999999', 5, {}, 'Mon, 21 Dec 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 12:00:00 GMT'].every(v => K.quotaAskAgainAt(v, now) === reset))
+  }
+  const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
+  check('kassal() asks nothing while the quota is known to be used up, reads the code only from a 429, and answers with the code as its error',
+    /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
+    && /r\.status === 429 && saysQuota\(await r\.text\(\)\.catch\(\(\) => ''\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
+    && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: String\(\(e as Error\)\.message \?\? e\)/g) || []).length === 4)
+  check('…any other failure keeps its words (kassalapp <status>)', /if \(!r\.ok\) throw Object\.assign\(new Error\(`kassalapp \$\{r\.status\}`\), \{ status: r\.status \}\)/.test(kassalFn))
+}
+
 async function main() {
   console.log('\n7 · The app asks grocery_ean (a stand-in Supabase)')
   const example7 = { ean: '7039010019828', name: 'Grandiosa Pizza Pepperoni 500g Stabburet', brand: 'Grandiosa', image: null, price: 69.9, store: 'SPAR' }
@@ -273,6 +305,47 @@ async function main() {
   answer = () => ({ data: { products: [example7, { ...example7, ean: 'x' }, { ...example7, image: 'javascript:alert(1)', ean: '7039010019835' }] }, error: null })
   const found = await API.searchGroceries('grandiosa')
   check('Find a price\'s hits are checked too: a bad EAN is dropped, a bad picture becomes none', found.length === 2 && found[1].image === null)
+
+  console.log('\n8 · Kassalapp\'s monthly quota in the app (kassalQuota.ts, groceryApi, Food\'s search)')
+  check('the day the quota starts again is the 1st of the next month, also across a year; an unreadable day is none',
+    Q.quotaResetDay('2026-12-22') === '2027-01-01' && Q.quotaResetDay('2027-01-31') === '2027-02-01' && Q.quotaResetDay('2027-09-01') === '2027-10-01' && Q.quotaResetDay('') === null && Q.quotaResetDay('2026-13-01') === null && Q.quotaResetDay('22.12.2026') === null)
+  check('today is Oslo\'s day, whatever zone the phone is in (23:30 UTC on the 31st is already the 1st there)', Q.quotaToday(new Date('2026-12-31T23:30:00Z')) === '2027-01-01' && Q.quotaToday(new Date('2026-12-22T10:00:00Z')) === '2026-12-22')
+  check('the sentence says plainly what happened and the day it starts again, as DD.MM.YYYY', Q.quotaMessage('2027-01-01') === 'Kassalapp’s quota for this month is used up. It starts again on 01.01.2027.')
+  const KEPT = 'Kassalapp did not answer — try again in a moment.'
+  const said = p => p.then(() => null, e => e.message)
+  for (const [label, data] of [['kassalapp 429 (a busy minute)', { products: [], error: 'kassalapp 429' }], ['kassalapp 500', { products: [], error: 'kassalapp 500' }], ['the code in another case', { products: [], error: 'MONTHLY_QUOTA_EXCEEDED' }], ['the code inside an object', { products: [], error: { code: 'monthly_quota_exceeded' } }]]) {
+    answer = () => ({ data, error: null })
+    invoked.length = 0
+    const first = await said(API.searchGroceries('melk')), second = await said(API.searchGroceries('brød'))
+    check(`an error that is not the quota (${label}) keeps today's words, and the next search asks again`, first === KEPT && second === KEPT && invoked.length === 2, first)
+  }
+  check('nothing is remembered before a quota answer', Q.quotaStoppedUntil() === null)
+  const today = Q.quotaToday(), reset = Q.quotaResetDay(today)
+  const [ry, rm, rd] = reset.split('-')
+  const QUOTA_SAID = `Kassalapp’s quota for this month is used up. It starts again on ${rd}.${rm}.${ry}.`
+  answer = () => ({ data: { products: [], error: 'monthly_quota_exceeded' }, error: null })
+  invoked.length = 0
+  const q1 = await said(API.searchGroceries('melk'))
+  check('the quota answer: the search says the quota is used up and the day it starts again', q1 === QUOTA_SAID && rd === '01' && invoked.length === 1, q1)
+  const thrown = await API.searchGroceries('ost').then(() => null, e => e)
+  check('…as its own kind of error, so a screen can leave out "Try again" (FindPriceSheet, QuickBasketCard)', thrown instanceof Q.KassalQuotaError && thrown instanceof Error && thrown.name === 'KassalQuotaError'
+    && ['src/features/shop/components/quick/FindPriceSheet.tsx', 'src/features/shop/components/quick/QuickBasketCard.tsx'].every(f => /\{!\((search\.)?error instanceof KassalQuotaError\) && <Button size="sm" onClick=\{[^}]*\}(\})?>Try again<\/Button>\}/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))))
+  answer = () => ({ data: { mode: 'grocery_ean', products: [example7], prices: [] }, error: null })
+  const q2 = await said(API.searchGroceries('brød')), q3 = await said(API.lookUpGroceryEan('7039010019828')), q4 = await said(API.fetchGroceryPrices(['7039010019828']))
+  check('…and nothing more is asked in this session: the next search, a scan and the bulk prices say the same without a call', q2 === QUOTA_SAID && q3 === QUOTA_SAID && q4 === QUOTA_SAID && invoked.length === 1, [q2, q3, q4, invoked.length].join(' | '))
+  const Food = require('../src/features/recipes/api/kassalappApi')
+  const f1 = await said(Food.searchBrandedFoods('melk'))
+  check('…Food\'s online search shares the memory: it throws the same sentence without a call (its caller goes on with Open Food Facts)', f1 === QUOTA_SAID && invoked.length === 1, f1)
+  check('the memory holds until the reset day and is gone from that day on', Q.quotaStoppedUntil(today) === reset && Q.quotaStoppedUntil(reset) === null && Q.quotaStoppedUntil(today) === null)
+  invoked.length = 0
+  const after = await API.searchGroceries('grandiosa')
+  check('from the reset day the app asks again', invoked.length === 1 && after.length === 1)
+  answer = () => ({ data: { products: [], error: 'monthly_quota_exceeded' }, error: null })
+  invoked.length = 0
+  const f2 = await said(Food.searchBrandedFoods('melk')), f3 = await said(Food.searchBrandedFoods('ost'))
+  check('Food\'s own search learns the quota from its answer too (one call), then stops asking', f2 === QUOTA_SAID && f3 === QUOTA_SAID && invoked.length === 1 && eq(invoked[0].body, { search: 'melk' }), f2)
+  check('a quota answer on a day that cannot be read remembers nothing and falls back (null)', (Q.quotaStoppedUntil(reset), Q.noteQuotaAnswer({ error: 'monthly_quota_exceeded' }, 'not a day')) === null && Q.quotaStoppedUntil(today) === null)
+  check('an answer that is not an object, or has no error, is not the quota', [null, undefined, 'monthly_quota_exceeded', 5, [], { products: [] }, { error: null }].every(d => Q.noteQuotaAnswer(d, today) === null) && Q.quotaStoppedUntil(today) === null)
 }
 
 main().then(() => {

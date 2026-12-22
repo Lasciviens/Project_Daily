@@ -3,7 +3,7 @@ import { FlaskConical, GitCompare, Hash, Send } from 'lucide-react'
 import { Button, Card, CardHeader, EmptyState, PageBoard, SegmentedControl, Skeleton, cx } from '../../../../shared/ui'
 import type { BenchAnswer, BenchCount, BenchPick } from '../../../ai/claude/benchJobs'
 import { useBenchCount, useBenchRun, useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
-import { callCost, formatCount, formatDuration, formatTokens, formatUsd, modelNameOf } from '../../../ai/claude/ledgerRules'
+import { callCost, formatCount, formatDuration, formatTokens, formatUsd, modelNameOf, thinkingOffOn } from '../../../ai/claude/ledgerRules'
 import type { Describe } from '../../../ai/claude/types'
 import { AI_BENCH_BOARD, type AiBenchSection } from '../../developerBoards'
 import { ReadFailed, Term } from './aiBits'
@@ -15,7 +15,6 @@ import { ReadFailed, Term } from './aiBits'
 // beyond the ledger; the function has no tools and sees none of your data.
 
 const MAX_KEPT = 6
-const THINKING_OPTIONS = [{ value: 'adaptive', label: 'Adaptive' }, { value: 'off', label: 'Off' }] as const
 
 function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -84,7 +83,9 @@ export function AiTestBench() {
   if (!about.data || !job) return <Skeleton rounded="rounded-card" className="h-72 w-full max-w-3xl" />
   const d = about.data
   const max = d.limits.benchTextMax
-  const pick: BenchPick = { model: model || job.defaults.model, effort: effort || job.defaults.effort, thinking }
+  // Thinking can be off only on a model that can answer without it (the function says which, and refuses the rest).
+  const off = thinkingOffOn(d.models, model || job.defaults.model)
+  const pick: BenchPick = { model: model || job.defaults.model, effort: effort || job.defaults.effort, thinking: off.can ? thinking : 'adaptive' }
   const text = question.trim()
   const busy = run.isPending || comparing || count.isPending
   const countKey = JSON.stringify([text, pick])
@@ -125,15 +126,19 @@ export function AiTestBench() {
             </select>
           </Field>
           <Field label={<Term term="Thinking">Thinking</Term>}>
-            <SegmentedControl<'adaptive' | 'off'> size="sm" label="Thinking" options={[...THINKING_OPTIONS]} value={thinking} onChange={v => edit(() => setThinking(v))} />
+            <SegmentedControl<'adaptive' | 'off'>
+              size="sm" label="Thinking" value={pick.thinking} onChange={v => edit(() => setThinking(v))}
+              options={[{ value: 'adaptive', label: 'Adaptive' }, { value: 'off', label: 'Off', disabled: !off.can }]}
+            />
           </Field>
         </div>
+        {!off.can && <p className="-mt-1 text-meta text-fg-muted">{modelNameOf(d.models, pick.model)} always thinks: no Off, no Compare.</p>}
         {counted && <CountLine count={counted.count} about={d} stale={counted.for !== countKey} />}
         <div className="flex items-center gap-2">
           <Button variant="secondary" icon={<Hash />} disabled={!text || busy} loading={count.isPending}
             onClick={() => count.mutate({ question: text, pick }, { onSuccess: c => setCounted({ count: c, for: countKey }) })}>Count</Button>
           <Button variant="primary" icon={<Send />} disabled={!text || busy} loading={run.isPending && !comparing} onClick={() => ask(pick)}>Ask</Button>
-          <Button variant="secondary" icon={<GitCompare />} disabled={!text || busy} loading={comparing} onClick={compare}>Compare</Button>
+          <Button variant="secondary" icon={<GitCompare />} disabled={!text || busy || !off.can} loading={comparing} onClick={compare}>Compare</Button>
         </div>
         {comparing && <p role="status" className="text-meta text-fg-muted">Asking twice: thinking adaptive, then off…</p>}
       </Card>

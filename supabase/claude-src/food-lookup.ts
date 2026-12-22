@@ -19,6 +19,7 @@
 
 import type { Db } from './ledger.ts'
 import { escapeTagText } from './answer-reader.ts'
+import { dmy, osloDay, osloMidnight } from './week-facts.ts'
 
 export const FOOD_LIMITS = {
   fetchMs: 4000, responseMax: 2_000_000 /* bytes */,
@@ -119,10 +120,34 @@ export function foodHasEveryWord(text: string, query: string): boolean {
 
 // ── Asking an outside database ──────────────────────────────────────────────
 
-type FoodAnswer = { ok: true; json: unknown; status: number } | { ok: false; why: 'late' | 'failed' | 'busy' | 'missing' }
+type FoodAnswer = { ok: true; json: unknown; status: number } | { ok: false; why: 'late' | 'failed' | 'busy' | 'missing' } | { ok: false; why: 'quota'; retryAfter: string | null }
 
-/** One GET to one of the four fixed addresses: no redirect, a time limit, the size held while it is read. */
-async function foodRequest(url: string, headers: Record<string, string>, io: FoodIo): Promise<FoodAnswer> {
+/** The start of an answer's body as text, at most `max` characters; '' when it cannot be read. */
+async function foodBodyStart(res: Response, max: number): Promise<string> {
+  try {
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let text = ''
+      while (text.length < max) {
+        const { done, value } = await reader.read()
+        if (done) break
+        text += decoder.decode(value, { stream: true })
+      }
+      await reader.cancel().catch(() => {})
+      return text.slice(0, max)
+    }
+    return (await res.text()).slice(0, max)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * One GET to one of the four fixed addresses: no redirect, a time limit, the size held while it is read. `quotaCode`
+ * (Kassalapp only): a 429 whose body names that code is `quota`, not `busy`.
+ */
+async function foodRequest(url: string, headers: Record<string, string>, io: FoodIo, quotaCode?: string): Promise<FoodAnswer> {
   if (io.signal?.aborted) return { ok: false, why: 'late' }
   const controller = new AbortController()
   const onCallerAbort = () => controller.abort()
@@ -131,6 +156,10 @@ async function foodRequest(url: string, headers: Record<string, string>, io: Foo
   try {
     const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json', ...headers }, redirect: 'error', signal: controller.signal })
     if (res.status === 404) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'missing' } }
+    if (res.status === 429 && quotaCode && (await foodBodyStart(res, KASSAL_QUOTA_BODY_MAX)).includes(quotaCode)) {
+      const retryAfter = res.headers?.get?.('retry-after')
+      return { ok: false, why: 'quota', retryAfter: typeof retryAfter === 'string' ? retryAfter : null }
+    }
     if (res.status === 429 || res.status === 503) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'busy' } }
     if (!res.ok) { await res.body?.cancel?.().catch(() => {}); return { ok: false, why: 'failed' } }
     const stated = Number(res.headers?.get?.('content-length'))
@@ -159,6 +188,47 @@ async function foodRequest(url: string, headers: Record<string, string>, io: Foo
     clearTimeout(timer)
     io.signal?.removeEventListener('abort', onCallerAbort)
   }
+}
+
+// ── Kassalapp's monthly quota ───────────────────────────────────────────────
+// kassal.app/api/faq, read 22.12.2026 (docs/integrations/kassalapp.md → Monthly quota): the free plan has 10 000 calls a
+// calendar month, and from 01.01.2027 a call over it gets HTTP 429 with the error code `monthly_quota_exceeded` and a
+// Retry-After header, until the quota starts again at midnight on the 1st, Norwegian time. A busy minute is a 429 too.
+// Kassalapp documents the code, not where it sits in the answer, and no sample was read (no key): the code is looked
+// for anywhere in the start of the body, and a 429 without it is "busy", as before. The same rules are in food-search.
+const KASSAL_QUOTA_CODE = 'monthly_quota_exceeded'
+const KASSAL_QUOTA_BODY_MAX = 4000
+
+/** The Oslo day the quota starts again (the 1st of the month after `now`'s), or null when the day cannot be read. */
+export function kassalQuotaResetDay(now: Date): string | null {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(osloDay(now))
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null
+  return Number(m[2]) === 12 ? `${Number(m[1]) + 1}-01-01` : `${m[1]}-${String(Number(m[2]) + 1).padStart(2, '0')}-01`
+}
+
+/**
+ * When Kassalapp may be asked again after a quota answer: its Retry-After (seconds, or an HTTP date) when that is a
+ * readable time after `now` and no later than the reset; else the reset itself (an unreadable day: a day from now).
+ */
+export function kassalAskAgainAt(retryAfter: string | null, now: Date): number {
+  const day = kassalQuotaResetDay(now)
+  const reset = day ? osloMidnight(day).getTime() : now.getTime() + 86_400_000
+  const text = (retryAfter ?? '').trim().slice(0, 40)
+  const at = /^\d{1,8}$/.test(text) ? now.getTime() + Number(text) * 1000 : text ? Date.parse(text) : NaN
+  return Number.isFinite(at) && at > now.getTime() && at <= reset ? at : reset
+}
+
+// The quota answer is remembered while this copy of the function lives, so a used-up month is not asked again in every
+// lookup; a new copy asks once and learns it again. Nothing is stored.
+let kassalQuotaStopUntil = 0
+
+/** One GET to Kassalapp (the key as a Bearer header), unless its quota for the month is known to be used up. */
+async function kassalRequest(url: string, io: FoodIo): Promise<FoodAnswer> {
+  const now = new Date()
+  if (now.getTime() < kassalQuotaStopUntil) return { ok: false, why: 'quota', retryAfter: null }
+  const answer = await foodRequest(url, { Authorization: `Bearer ${io.kassalKey}` }, io, KASSAL_QUOTA_CODE)
+  if (!answer.ok && answer.why === 'quota') kassalQuotaStopUntil = kassalAskAgainAt(answer.retryAfter, now)
+  return answer
 }
 
 // Kassalapp's nutrition rows (food-search's `normalize`, the codes from Kassalapp's own API page): { code, amount, unit }
@@ -233,7 +303,7 @@ async function ownFoods(query: string, io: FoodIo): Promise<FoodHit[] | null> {
 }
 
 async function kassalSearch(query: string, io: FoodIo): Promise<FoodHit[] | FoodAnswer> {
-  const answer = await foodRequest(`${KASSAL_SEARCH}?${new URLSearchParams({ search: query, size: '10' })}`, { Authorization: `Bearer ${io.kassalKey}` }, io)
+  const answer = await kassalRequest(`${KASSAL_SEARCH}?${new URLSearchParams({ search: query, size: '10' })}`, io)
   if (!answer.ok) return answer
   const rows = ffObj(answer.json)?.data
   const out: FoodHit[] = []
@@ -272,6 +342,12 @@ async function offSearch(query: string, io: FoodIo): Promise<FoodHit[] | FoodAns
 
 const NOT_ASKED = (why: FoodAnswer & { ok: false }) => (why.why === 'busy' ? 'busy right now' : why.why === 'late' ? 'did not answer in time' : 'could not be read')
 
+/** The sentence for a used-up month, with the day it starts again (DD.MM.YYYY); without a readable day, the busy words. */
+function kassalQuotaSentence(now: Date): string {
+  const day = kassalQuotaResetDay(now)
+  return day ? `Kassalapp's quota for this month is used up; it starts again on ${dmy(day)}.` : 'Kassalapp busy right now.'
+}
+
 /**
  * The search: the owner's foods first, then Kassalapp and Open Food Facts side by side (Kassalapp only with a key, and
  * only for three letters or more: its minimum). `notes` says which source could not be asked, in our own words.
@@ -289,7 +365,7 @@ export async function findFood(query: string, io: FoodIo): Promise<{ ok: true; h
   const outside: FoodHit[] = []
   for (const [name, result] of [['Kassalapp', kassal], ['Open Food Facts', off]] as const) {
     if (Array.isArray(result)) outside.push(...result)
-    else if (!result.ok) notes.push(`${name} ${NOT_ASKED(result)}.`)
+    else if (!result.ok) notes.push(result.why === 'quota' ? kassalQuotaSentence(new Date()) : `${name} ${NOT_ASKED(result)}.`)
   }
   if (!io.kassalKey) notes.push('Kassalapp is not set up on the server.')
   return { ok: true, hits: [...(own ?? []), ...outside].slice(0, FOOD_LIMITS.results), notes }
@@ -312,7 +388,9 @@ export async function foodByRef(ref: unknown, io: FoodIo): Promise<{ ok: true; h
   }
   if (r.kind === 'kassal') {
     if (!io.kassalKey) return { ok: false, message: 'Kassalapp is not set up on the server. Use another ref, or estimate.' }
-    const answer = await foodRequest(`${KASSAL_EAN}${r.id}`, { Authorization: `Bearer ${io.kassalKey}` }, io)
+    const answer = await kassalRequest(`${KASSAL_EAN}${r.id}`, io)
+    // A used-up month is not worth a second try: the next call would be refused too.
+    if (!answer.ok && answer.why === 'quota') return { ok: false, message: `${kassalQuotaSentence(new Date())} Use another ref, or estimate.` }
     if (!answer.ok) return answer.why === 'missing' ? notFound : { ok: false, message: `Kassalapp ${NOT_ASKED(answer)}. Try again once, or estimate.` }
     // The EAN answer: { data: { ean, products: [one row per chain], nutrition } } (Kassalapp's API page example).
     const d = ffObj(ffObj(answer.json)?.data)

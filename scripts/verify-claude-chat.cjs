@@ -52,7 +52,7 @@ const SDK_NAMES = ['Anthropic', 'APIConnectionError', 'APIConnectionTimeoutError
   'ContentTooLargeError', 'InternalServerError', 'NotFoundError', 'OverloadedError', 'PermissionDeniedError', 'RateLimitError', 'UnprocessableEntityError']
 const builtSource = fs.readFileSync(path.join(REPO, 'supabase/functions/claude/index.ts'), 'utf8')
 const builtCode = sucrase.transform(builtSource.replace(/^import .*npm:@anthropic-ai\/sdk@.*$/m, '').replace(/^import .*npm:@supabase\/supabase-js@.*$/m, ''), { transforms: ['typescript'] }).code
-const EXPOSED = ['WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'sentQueriesOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
+const EXPOSED = ['kassalQuotaResetDay', 'kassalAskAgainAt', 'WEB_LOCKED', 'webTextIn', 'ownerTextsOf', 'sentQueriesOf', 'WEB_LOOKUP_LIMITS', 'WEB_SAFE_TOOL_NAMES', 'checkedProposal', 'toolModes', 'toolsForNewChat', 'chatToolsNamed', 'allChatTools', 'runChatTool', 'canonicalJson', 'messageDigest', 'liveContextText', 'needsLiveContext', 'CHAT_LIMITS', 'CHAT_TOOL_ORDER', 'ALL_TOOL_ORDER', 'COACH_ONLY_TOOL_NAMES', 'promptChars', 'verdictLines', 'phoneToolNames', 'COACH_TOOL_ORDER', 'cleanOwnerInstructions', 'ownerInstructionsBlock', 'COACH_SYSTEM', 'systemFor', 'readChatControls', 'phoneChatTools', 'runPhoneTool', 'runPhoneAsk', 'KNOWN_TOOL_NAMES', 'READ_TOOL_NAMES', 'WRITE_TOOL_NAMES', 'cleanChatText', 'sqlFingerprint', 'figuresText', 'dataLine', 'realDay', 'CHAT_SYSTEM', 'TOOL_DEFAULTS', 'sha256Hex', 'describeFunction', 'chatToolKind', 'checkedIdea', 'ideaKey', 'SUGGEST_LIMITS', 'TRANSIT_LIMITS', 'checkedWhen', 'checkedPoint', 'osloInstant', 'geocoderPlace', 'departureRows', 'tripLines', 'transitLookup', 'checkedFoodRef', 'checkedPer100', 'portionOf', 'foodHasEveryWord', 'proposalSubjects', 'findFood', 'foodByRef', 'sameThing', 'searchResultBlock', 'chatCitations', 'withCitations', 'docsSearchResults', 'recallNotesOutput', 'LAST_ROUND_NOTE', 'NO_ANSWER_STEPS', 'NO_ANSWER_EMPTY', 'NO_ANSWER_CUT']
 const FIXED_NOW = new Date('2026-11-22T13:30:00Z') // Sunday 22.11.2026, 14:30 in Oslo
 class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(FixedDate.at) } }
 FixedDate.at = FIXED_NOW.getTime()
@@ -400,6 +400,20 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
   check('a stored model, effort and token count pass through the code\'s lists and limits (opus allowed, 99999 clamped to 16000, never under 6000)', r.net.seen[0]?.body.model === 'claude-opus-5-5' && r.net.seen[0].body.max_tokens === 16000 && r.net.seen[0].body.output_config.effort === 'high', r.net.seen[0]?.body.max_tokens)
   r = await chat({ conversation_id: null, text: 'hi' }, { world: { jobRow: { max_output_tokens: 300, model: 'gpt-evil' } } })
   check('a token setting under 6000 is raised to 6000, and a model that is not on the list is the default', r.net.seen[0].body.max_tokens === 6000 && r.net.seen[0].body.model === 'claude-haiku-5-5')
+  // Thinking off, model by model (Anthropic's "Thinking types by model" table, read 22.12.2026; anthropic.md trap 32):
+  // Haiku 5.5 takes `disabled`, Sonnet 5.5 only `between_tools`, Opus 5.5 neither; none of them with another field.
+  const CHAT_ADAPTIVE = { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } }
+  for (const [model, sent, frozen] of [['claude-haiku-5-5', { type: 'disabled' }, 'off'], ['claude-sonnet-5-5', { type: 'between_tools' }, 'off'], ['claude-opus-5-5', CHAT_ADAPTIVE, 'adaptive']]) {
+    r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model, thinking: 'off' } } })
+    const kept = rowsOf(r.world, 'ai_conversations')[0]
+    check(`a new chat with a stored Thinking Off on ${model} sends ${JSON.stringify(sent)} and nothing Anthropic refuses; the chat keeps "${frozen}"`, final(r).event === 'done' && same(r.net.seen[0]?.body.thinking, sent) && kept?.thinking === frozen && kept.model === model, [r.net.seen[0]?.body.thinking, kept?.thinking])
+    // A chat frozen with Off before this rule (stored rows are input): the next message follows what its model can do.
+    kept.thinking = 'off'
+    const next = await chat({ conversation_id: kept.id, text: 'and again' }, { world: r.world })
+    check(`…and a chat already frozen with Off on ${model} is asked the same way on its next message`, final(next).event === 'done' && same(next.net.seen[0]?.body.thinking, sent), next.net.seen[0]?.body.thinking)
+    r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model, thinking: 'adaptive' } } })
+    check(`a new chat with adaptive thinking on ${model} is adaptive with the binding control`, same(r.net.seen[0]?.body.thinking, CHAT_ADAPTIVE))
+  }
 
   // ═══ 4 · an answer ═══════════════════════════════════════════════════════
   section('4 · an answer')
@@ -1337,6 +1351,11 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
   check('the master switch stops the phone too: off, nothing sent', pOff.json.ok === false && pOff.json.reason === 'off' && pOff.net.seen.length === 0)
   const pBad = await phoneRun({ question: '' }, { network: pretend(textMsg('x')) })
   check('a bad question is refused before anything is sent or reserved', pBad.json.reason === 'bad_input' && pBad.net.seen.length === 0 && pBad.world.reserves.length === 0)
+  // The phone always asks for thinking off: on each model that is what the model takes for it, never a refused pair.
+  for (const [model, sent] of [['claude-haiku-5-5', { type: 'disabled' }], ['claude-sonnet-5-5', { type: 'between_tools' }], ['claude-opus-5-5', { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } }]]) {
+    const pm = await phoneRun({ question: 'What is on today?' }, { worldOver: { ...phoneWorld(), account: { monthly_budget_usd: 50 }, jobRow: { model } }, network: pretend(toolMsg([['toolu_pm', 'get_day_plan', { date: '' }]]), textMsg('The dentist.')) })
+    check(`phone_ask on ${model}: both rounds send ${JSON.stringify(sent)}, and the answer comes`, pm.json.ok === true && pm.net.seen.length === 2 && pm.net.seen.every(q => q.body.model === model && same(q.body.thinking, sent)), pm.net.seen.map(q => q.body.thinking))
+  }
   const pDirect = await phoneRun({ question: 'No tools needed' }, { network: pretend(textMsg('Plain answer.')) })
   check('when the model needs no tool the phone answer is one request', pDirect.json.ok === true && pDirect.json.result.text === 'Plain answer.' && pDirect.net.seen.length === 1 && callsOf(pDirect.world).length === 1)
   const pLong = await phoneRun({ question: 'Long' }, { network: pretend(textMsg('a'.repeat(1600))) })
@@ -1782,6 +1801,44 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     })
     out = await tool(fw(), hostile, 'find_food', { query: 'cottage cheese' })
     check('F2: a busy or failing outside source is one sentence of ours; nothing the service or the network said is passed on; the owner\'s own food still comes back', out.ok && /Kassalapp busy right now\./.test(out.text) && /Open Food Facts could not be read\./.test(out.text) && !out.text.includes('html') && !out.text.includes(KEY) && out.text.includes(`food:${OWN_FOOD}`), out.ok ? out.text : out)
+    // The month's quota (kassal.app/api/faq, read 22.12.2026; enforced from 01.01.2027): a 429 that names the code
+    // `monthly_quota_exceeded` is not a busy minute. Where the code sits in the body is not documented, so every shape counts.
+    for (const [label, body, headers] of [
+      ['as { error: code }', { error: 'monthly_quota_exceeded', message: 'Monthly quota exceeded' }, { 'retry-after': '777600' }],
+      ['as { code }', { code: 'monthly_quota_exceeded' }, {}],
+      ['nested in { error: { code } }', { error: { code: 'monthly_quota_exceeded', message: `x ${KEY}` } }, { 'retry-after': 'Tue, 01 Dec 2026 00:00:00 GMT' }],
+      ['in a body that is not JSON', `<html>429 monthly_quota_exceeded ${KEY}</html>`, { 'retry-after': 'soon' }],
+    ]) {
+      const qNet = foodNet({ 'https://kassal.app/api/v1/products': () => respond(429, body, headers), 'https://kassal.app/api/v1/products/ean/7038010009457': () => respond(429, body, headers) })
+      const qw = fw()
+      const p = load(qw, qNet.fetch)
+      const run = (name, input) => p.runChatTool(name, input, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(qw))
+      out = await run('find_food', { query: 'cottage cheese' })
+      check(`Q1: a 429 naming the monthly quota (${label}) says the quota is used up and the day it starts again (DD.MM.YYYY), never "busy"; nothing Kassalapp said is passed on; the owner's own food still comes back`, out.ok && out.text.includes("Kassalapp's quota for this month is used up; it starts again on 01.12.2026.") && !/busy right now/.test(out.text) && !out.text.includes(KEY) && !out.text.includes('html') && out.text.includes(`food:${OWN_FOOD}`), out.ok ? out.text : out)
+      const asked = qNet.calls.filter(c => c.url.includes('kassal.app')).length
+      out = await run('find_food', { query: 'cottage cheese light' })
+      const byRef = await run('propose_log_food', { title: 'Cottage', meal: 'lunch', date: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, food_ref: 'kassal:7038010009457', grams: 150, replaces: '' })
+      check(`Q1: …and Kassalapp is not asked again in that copy of the function (${label}): the next search and a lookup by ref say the same without a request, and the ref's sentence does not say "try again"`, asked === 1 && qNet.calls.filter(c => c.url.includes('kassal.app')).length === 1 && out.ok && out.text.includes('it starts again on 01.12.2026.') && byRef.ok === false && /quota for this month is used up; it starts again on 01\.12\.2026\. Use another ref, or estimate\./.test(byRef.message) && !/Try again/.test(byRef.message), byRef)
+    }
+    {
+      const refNet = foodNet({ 'https://kassal.app/api/v1/products/ean/7038010009457': () => respond(429, { error: 'monthly_quota_exceeded' }) })
+      out = await tool(fw(), refNet, 'propose_log_food', { title: 'Cottage', meal: 'lunch', date: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, food_ref: 'kassal:7038010009457', grams: 150, replaces: '' })
+      check('Q1: a lookup by ref that meets the quota first says so too, and nothing is proposed', out.ok === false && /quota for this month is used up; it starts again on 01\.12\.2026\./.test(out.message) && !out.proposal)
+      for (const [label, answer] of [['a 429 without the code (a busy minute)', () => respond(429, { message: 'Too Many Attempts.' }, { 'retry-after': '30' })], ['a 429 with an empty body', () => respond(429, '')], ['a 429 whose body cannot be read', () => ({ ...respond(429, ''), text: async () => { throw new Error('reset') } })], ['a 503 that happens to hold the code', () => respond(503, { error: 'monthly_quota_exceeded' })]]) {
+        const bNet = foodNet({ 'https://kassal.app/api/v1/products': answer })
+        const bw = fw()
+        const p = load(bw, bNet.fetch)
+        out = await p.runChatTool('find_food', { query: 'cottage cheese' }, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(bw))
+        const again = await p.runChatTool('find_food', { query: 'cottage cheese' }, p.CHAT_TOOL_ORDER, p.toolModes(null), userCtx(bw))
+        check(`Q2: ${label} is "busy right now", as before, and Kassalapp is asked again the next time`, out.ok && /Kassalapp busy right now\./.test(out.text) && !/quota/.test(out.text) && again.ok && bNet.calls.filter(c => c.url.startsWith('https://kassal.app/api/v1/products?')).length === 2, out.ok ? out.text : out)
+      }
+      const p = load(fw(), foodNet().fetch)
+      const at = (iso) => new Date(iso)
+      const DEC1 = Date.parse('2026-11-30T23:00:00Z') // 01.12.2026 00:00 in Oslo (winter time)
+      check('Q3: the quota starts again on the 1st of the next month on Oslo\'s calendar, also across a year and late on the last evening', p.kassalQuotaResetDay(at('2026-11-22T13:30:00Z')) === '2026-12-01' && p.kassalQuotaResetDay(at('2026-12-31T22:59:00Z')) === '2027-01-01' && p.kassalQuotaResetDay(at('2026-12-31T23:30:00Z')) === '2027-02-01' && p.kassalQuotaResetDay(at('2027-06-30T21:59:00Z')) === '2027-07-01' && p.kassalQuotaResetDay(at('2027-06-30T22:01:00Z')) === '2027-08-01')
+      const now = at('2026-11-22T13:30:00Z')
+      check('Q3: asking again waits for Kassalapp\'s Retry-After when that is a readable time before the reset (seconds or a date), else for the reset: midnight on the 1st in Oslo; never later', p.kassalAskAgainAt('3600', now) === now.getTime() + 3_600_000 && p.kassalAskAgainAt('Mon, 23 Nov 2026 08:00:00 GMT', now) === Date.parse('2026-11-23T08:00:00Z') && [null, '', 'soon', '-5', '0', '99999999', 'Sat, 21 Nov 2026 08:00:00 GMT', 'Fri, 01 Jan 2027 00:00:00 GMT', '1e3', '12.5'].every(v => p.kassalAskAgainAt(v, now) === DEC1) && p.kassalAskAgainAt(null, at('2027-06-15T10:00:00Z')) === Date.parse('2027-06-30T22:00:00Z'), [p.kassalAskAgainAt('3600', now), p.kassalAskAgainAt(null, now), DEC1])
+    }
     {
       // Kassalapp's lighter name answer: products with no nutrition at all. The top two are asked again by EAN; never estimated.
       const light = foodNet({ 'https://kassal.app/api/v1/products': () => respond(200, { data: [
