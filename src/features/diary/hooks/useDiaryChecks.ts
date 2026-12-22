@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { removeRowsFromCache } from '../../../shared/query/cachePatch'
@@ -10,8 +10,14 @@ import type { DiaryCheckAnswerInput, DiaryCheckRow } from '../diaryCheckTypes'
 // diaryCheckTypes.ts. The note is the owner's own words: every mutation here keeps its input out of the error log.
 
 /** The answers stored for the days `from` to `to` (YYYY-MM-DD, both included). */
+export const diaryChecksQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.diary.checks(from, to),
+  queryFn: () => fetchDiaryChecks(from, to),
+  staleTime: STALE.default,
+})
+
 export function useDiaryChecks(from: string, to: string) {
-  return useQuery({ queryKey: qk.diary.checks(from, to), queryFn: () => fetchDiaryChecks(from, to), staleTime: STALE.default })
+  return useQuery(diaryChecksQuery(from, to))
 }
 
 const sameSlot = (a: DiaryCheckRow, b: DiaryCheckRow) => a.day === b.day && a.check_code === b.check_code && a.subject === b.subject

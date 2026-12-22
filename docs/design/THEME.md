@@ -369,7 +369,12 @@ as a shorter one.
   failure): a failed read is never "nothing there". Its keys are the app's own and short (at most 100
   characters, never a raw URL value); the least recently used go first.
 - Each part shows as its own reads land, with room kept for the parts still coming; nothing waits for
-  another part's reads (the brief's sections, Training Next's lines). A part waits for all of its own
+  another part's reads (the brief's sections, Training Next's lines). Lines that come with a later read
+  keep their own room the same way: the Diary's rows show on the day's reads, and each "than usual" line
+  and highlight that needs the weeks before lands in the line the device remembers that day took
+  (`diary/usualRoom.ts`: one number per day; a day seen for the first time goes by the day that landed
+  last, as `KeepRoom` goes by any day's height). Where that guess is wrong, what has to move in the list
+  glides there instead of jumping (§7, `useLateGlide`) — a transform, never a delay. A part waits for all of its own
   reads when they make one order or one card: the day's list (tasks, slots and repeats in time order —
   the open wishes and this week's undated tasks are bands of their own, each with its remembered room), a
   project card, Games' shelves (three libraries), Health's ranked insights. Data from an outside service
@@ -654,6 +659,7 @@ Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways
 | A chart (recharts) | draws itself in once, 450ms `cubic-bezier(0.2,0.8,0.2,1)`, when it first comes on screen (`useChartDrawIn`); static after |
 | Rows of a long list scrolling onto the screen | `.scroll-rise`: fade + 12px rise over the first 56px above the bottom edge, driven by the scroll (`animation-timeline: view()`) |
 | Drag-to-close release | 220ms settle |
+| A late line or box in the Diary's list that had no room kept (or kept room nothing filled) | the parts under it glide to their place and a part that grew is uncovered as they leave it: 200ms `cubic-bezier(0.2,0.8,0.2,1)`, transform and clip only (`diary/hooks/useLateGlide`); with the room kept right nothing moves |
 
 Count-ups (`AnimatedNumber`) keep the number on screen while a new value loads (`ready={false}`) and
 always count from it. While counting, the box keeps the width of the wider end (`align="end"` next to

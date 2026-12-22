@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import {
   fetchHealthMetricSeries, fetchHealthMetricsBatch, fetchLatestHealthValue, fetchLatestHealthValues,
   fetchHealthWorkoutSummaries, fetchHealthWorkout, upsertManualSleepEntry,
@@ -21,13 +21,19 @@ import { qk, STALE } from '../../../shared/query'
 // keepPreviousData` keeps the previous window on screen while the next one
 // loads, instead of blanking every chart on each date step (H-16).
 
+/** One metric's raw points over [from, to]: the ONE download every hook below shares for that metric and range
+ *  (shared options — the Diary reads the day before ahead with them). */
+export const healthMetricSeriesQuery = (metricName: string, fromDate: string, toDate: string) => queryOptions({
+  queryKey: qk.health.metricSeries(metricName, fromDate, toDate),
+  queryFn:  () => fetchHealthMetricSeries(metricName, fromDate, toDate),
+  staleTime: STALE.default,
+})
+
 /** Raw points for one metric — for views that need the rows themselves (the
  *  sleep timeline, raw-data list). Prefer the aggregated hooks below. */
 export function useHealthMetricSeries(metricName: string, fromDate: string, toDate: string, opts: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: qk.health.metricSeries(metricName, fromDate, toDate),
-    queryFn:  () => fetchHealthMetricSeries(metricName, fromDate, toDate),
-    staleTime: STALE.default,
+    ...healthMetricSeriesQuery(metricName, fromDate, toDate),
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
   })
@@ -37,10 +43,8 @@ export function useHealthMetricSeries(metricName: string, fromDate: string, toDa
 export function useHealthDaily(metricName: string, fromDate: string, toDate: string, opts: { enabled?: boolean } = {}) {
   const select = useCallback((pts: HealthMetric[]): DailyValue[] => computeDailySeries(metricName, pts), [metricName])
   return useQuery({
-    queryKey: qk.health.metricSeries(metricName, fromDate, toDate),
-    queryFn:  () => fetchHealthMetricSeries(metricName, fromDate, toDate),
+    ...healthMetricSeriesQuery(metricName, fromDate, toDate),
     select,
-    staleTime: STALE.default,
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
   })
@@ -55,10 +59,8 @@ export function useHealthHourly(metricName: string, date: string, fetchFrom: str
     [metricName, date],
   )
   return useQuery({
-    queryKey: qk.health.metricSeries(metricName, fetchFrom, date),
-    queryFn:  () => fetchHealthMetricSeries(metricName, fetchFrom, date),
+    ...healthMetricSeriesQuery(metricName, fetchFrom, date),
     select,
-    staleTime: STALE.default,
     placeholderData: keepPreviousData,
   })
 }
@@ -66,10 +68,8 @@ export function useHealthHourly(metricName: string, date: string, fetchFrom: str
 /** Heart rate's min/avg/max per day (null fields when a day has none). */
 export function useHeartRateDaily(fromDate: string, toDate: string) {
   return useQuery({
-    queryKey: qk.health.metricSeries('heart_rate', fromDate, toDate),
-    queryFn:  () => fetchHealthMetricSeries('heart_rate', fromDate, toDate),
+    ...healthMetricSeriesQuery('heart_rate', fromDate, toDate),
     select:   selectHeartRateDaily,
-    staleTime: STALE.default,
     placeholderData: keepPreviousData,
   })
 }
@@ -79,10 +79,8 @@ function selectHeartRateDaily(pts: HealthMetric[]): DailyRange[] { return comput
 export function useHeartRateHourly(date: string, fetchFrom: string = date) {
   const select = useCallback((pts: HealthMetric[]): HourlyRange[] => computeHeartRateHourlySeries(pts.filter(p => p.date === date)), [date])
   return useQuery({
-    queryKey: qk.health.metricSeries('heart_rate', fetchFrom, date),
-    queryFn:  () => fetchHealthMetricSeries('heart_rate', fetchFrom, date),
+    ...healthMetricSeriesQuery('heart_rate', fetchFrom, date),
     select,
-    staleTime: STALE.default,
     placeholderData: keepPreviousData,
   })
 }
@@ -94,17 +92,17 @@ function sleepDataInRange(pts: HealthMetric[], fromDate: string, toDate: string)
   return { points, nights: computeSleepSummary(points) }
 }
 
-/** Nights whose WAKE day is in [from, to], plus the raw rows. Fetches one day
- *  earlier because a session that began before midnight can be stored under
+/** The sleep rows behind the nights whose WAKE day is in [from, to]: read from one day
+ *  earlier, because a session that began before midnight can be stored under
  *  the previous date. */
+export const sleepSeriesQuery = (fromDate: string, toDate: string) => healthMetricSeriesQuery('sleep_analysis', shiftDateStr(fromDate, -1), toDate)
+
+/** Nights whose WAKE day is in [from, to], plus the raw rows. */
 export function useSleepData(fromDate: string, toDate: string, opts: { enabled?: boolean } = {}) {
   const select = useCallback((pts: HealthMetric[]) => sleepDataInRange(pts, fromDate, toDate), [fromDate, toDate])
-  const fetchFrom = shiftDateStr(fromDate, -1)
   return useQuery({
-    queryKey: qk.health.metricSeries('sleep_analysis', fetchFrom, toDate),
-    queryFn:  () => fetchHealthMetricSeries('sleep_analysis', fetchFrom, toDate),
+    ...sleepSeriesQuery(fromDate, toDate),
     select,
-    staleTime: STALE.default,
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
   })
@@ -156,13 +154,14 @@ export function useLatestHealthValues(metricNames: readonly string[], onOrBefore
 }
 
 /** Workout rows (no raw payload) that started inside [from, to]. */
+export const healthWorkoutSummariesQuery = (fromDate: string, toDate: string) => queryOptions({
+  queryKey: qk.health.workoutSummaries(fromDate, toDate),
+  queryFn:  () => fetchHealthWorkoutSummaries(fromDate, toDate),
+  staleTime: STALE.default,
+})
+
 export function useHealthWorkoutSummaries(fromDate: string, toDate: string) {
-  return useQuery({
-    queryKey: qk.health.workoutSummaries(fromDate, toDate),
-    queryFn:  () => fetchHealthWorkoutSummaries(fromDate, toDate),
-    staleTime: STALE.default,
-    placeholderData: keepPreviousData,
-  })
+  return useQuery({ ...healthWorkoutSummariesQuery(fromDate, toDate), placeholderData: keepPreviousData })
 }
 
 /** One workout with its raw payload — only while its detail is open. */

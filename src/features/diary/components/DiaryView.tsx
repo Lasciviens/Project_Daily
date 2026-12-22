@@ -6,7 +6,10 @@ import { DIARY_BOARD, type DiarySection } from '../../daily/dailyBoards'
 import { useDiaryEntry, useSaveDiaryEntry } from '../hooks/useDiary'
 import { readDiaryDraft, writeDiaryDraft } from '../diaryDrafts'
 import { diaryMark } from '../diaryTimeline'
+import { highlightLines } from '../usualRoom'
 import { useDiaryDay } from '../hooks/useDiaryDay'
+import { useDiaryReadAhead } from '../hooks/useDiaryReadAhead'
+import { useUsualRoom } from '../hooks/useUsualRoom'
 import { useGrow } from '../../../shared/hooks/useGrow'
 import { HappenedList } from './HappenedList'
 import { DiaryChecksCard } from './DiaryChecksCard'
@@ -105,16 +108,25 @@ function DiaryEntryCard({ day }: { day: string }) {
 }
 
 function DiaryTimelineCard({ day }: { day: string }) {
-  const { rows, highlights, summary, sources } = useDiaryDay(day)
+  const { rows, highlights, summary, sources, waiting } = useDiaryDay(day)
+  // The list shows once the day's own reads have answered — never held by the comparisons' reads (the weeks before):
+  // their "than usual" lines and highlights fill in when they land, in the room this device remembers they took
+  // (useUsualRoom), so no row moves (owner, 22.12.2026: "Diary still takes long time to load."; the lead's fix A, which
+  // the owner picked). Where the room was guessed wrong the rows glide (HappenedList's `late`); each day's list is its
+  // own (`key`), so a glide never runs from another day's places.
   const loading = sources.some(x => x.loading)
   const failed = sources.filter(x => x.failed).map(x => x.name)
+  // The whole day is in: its rows and every comparison.
+  const landed = !loading && waiting.length === 0
+  const room = useUsualRoom(day, rows, highlights, waiting, landed && !failed.length)
+  useDiaryReadAhead(day, landed)
 
   return (
     // On a phone Your day and the story sit under the list (review, 14.12.2026): while the day's reads come it keeps
     // the room the list took last time (any day's on a first visit to this day; else about a day's worth, 33rem — the
     // day's blocks and part headings made a full day taller than v1's 30rem: lead's decision, 14.12.2026), so they
-    // don't move when it lands.
-    <KeepRoom ids={[`diary-timeline:${day}`, 'diary-timeline']} loading={loading} first={33} remember={!failed.length}>
+    // don't move when it lands. Its height is learned only once the comparisons are in too.
+    <KeepRoom ids={[`diary-timeline:${day}`, 'diary-timeline']} loading={loading} first={33} remember={landed && !failed.length}>
     <Card>
       {/* The subtitle is the day's numbers no row says (💧 water, 💸 the day's spending), each part kept whole; a day with
           none says how many things it holds. */}
@@ -129,11 +141,11 @@ function DiaryTimelineCard({ day }: { day: string }) {
           {rows.length === 0 ? (
             <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
           ) : (
-            <HappenedList highlights={highlights} rows={rows.map(r => {
+            <HappenedList highlights={highlightLines(highlights, room.highlights)} rows={rows.map(r => {
               const mark = diaryMark(r)
               return { key: r.key, when: r.when, mark: mark.emoji, markLabel: mark.label, title: r.title, titleLines: r.lines ?? 1, detail: r.detail, open: r.open,
-                part: r.part, span: r.span, compare: r.compare, note: r.note, sub: r.sub, aiNamed: r.aiNamed }
-            })} />
+                part: r.part, span: r.span, compare: r.compare, note: r.note, sub: r.sub, aiNamed: r.aiNamed, compareRoom: room.rows.has(r.key) }
+            })} late={waiting.length > 0} key={day} />
           )}
           {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
         </>
