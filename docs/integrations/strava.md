@@ -83,6 +83,7 @@ Not read, nothing decided (22.12.2026): the token answer's `scope` and `expires_
 
 ## Log
 ### 22.12.2026 — re-checked against the provider
+- **Owner's decision on the API Policy (22.12.2026): "Strava is not actively in use. Skip for now".** Nothing changes: the stored activities stay, the host switch and the retention rule are looked at again when Strava is used again or before 01.06.2027.
 Docs only (no call with a token); nothing below is built.
 - **Confirmed:** OAuth as we use it — `www.strava.com/oauth/authorize`, `/oauth/token`, the rotating refresh token
   (both quotes above are still on developers.strava.com/docs/authentication), access tokens last six hours, the
