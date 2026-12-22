@@ -58,8 +58,8 @@ export interface HevyWorkout {
   end_time: string | null
   hevy_updated_at: string
   hevy_created_at: string
-  /** The workout's pictures (migration 243); absent before 243, null until a sync reads them. Drawn only through `workoutPictures` (hevyPictures.ts). */
-  media?: unknown
+  /** The kinds of the workout's pictures, in order (migration 243: 'image', or 'video' for a video's still); absent before 243, null until a sync reads them. Read only through `workoutPictureKinds` (hevyPictures.ts). The addresses are never on this row. */
+  media_kinds?: unknown
   created_at: string
   synced_at: string
   exercises?: HevyWorkoutExercise[]    // populated when fetching full detail

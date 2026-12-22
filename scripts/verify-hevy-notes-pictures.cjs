@@ -4,16 +4,19 @@
  * function and app text (no unit-test runner by this repo's convention):
  *   1. a picture address: the functions' check, the app's check and the database's check say the same thing —
  *      one host, https, plain URL characters — and each refuses the same list of forgeries;
- *   2. a workout's pictures: what is stored of Workout.media, when the stored list is left alone, the store
- *      before migration 243, and that no log line ever holds an address;
+ *   2. a workout's pictures: what is kept of Workout.media — the kinds on the workout row, the addresses in the
+ *      service-role-only table —, when the stored pictures are left alone, the store before migration 243, a
+ *      failed picture write never failing the workout, and that no log line ever holds an address;
  *   3. pinned notes: kept as typed, every page read, a note Hevy no longer lists deleted only after a complete
  *      listing; the key only in the `api-key` header, no redirect followed;
  *   4. progress pictures: written to the service-role-only table and nowhere else, the day's mark, pruned only
  *      after a complete listing;
  *   5. the real handlers: the webhook reads the pinned notes after the workout is stored and never fails for
- *      them; hevy-api's `progress_picture` answers one day's address to the owner only, checked on its way out;
- *   6. where a progress picture's address may never go: the assistant, the AI call log, the activity log, the
- *      device copy — and what draws a picture in the app.
+ *      them; hevy-api's `workout_pictures` and `progress_picture` answer one workout's or one day's addresses to
+ *      the owner only, checked on their way out, never cached;
+ *   6. where a picture's address may never go: the assistant, the AI call log, the activity log, the device
+ *      copy — and what draws a picture in the app; the exercise popup's chips never wait for the notes; the
+ *      measurement form warns before a save that may remove a picture.
  *
  *   Run:  node scripts/verify-hevy-notes-pictures.cjs
  */
@@ -63,7 +66,7 @@ function load(routes) {
 
 /** A small database: the calls the new helpers make (upsert, update, delete, select … order … range). */
 function fakeDb({ missing = {}, fail = {} } = {}) {
-  const tables = { hevy_workouts: [], hevy_workout_exercises: [], hevy_sets: [], hevy_pinned_notes: [], hevy_progress_pictures: [], hevy_body_measurements: [] }
+  const tables = { hevy_workouts: [], hevy_workout_exercises: [], hevy_sets: [], hevy_pinned_notes: [], hevy_workout_pictures: [], hevy_progress_pictures: [], hevy_body_measurements: [] }
   const log = []
   const from = (table) => {
     const q = { op: 'select', filters: [], range: null, order: null, input: null, opts: null, column: null }
@@ -100,6 +103,7 @@ function fakeDb({ missing = {}, fail = {} } = {}) {
       in: (c, v) => { q.filters.push([c, v]); return api },
       order: (c) => { q.order = c; return api },
       range: (a, b) => { q.range = [a, b]; return api },
+      limit: () => api,
       single: () => api,
       maybeSingle: () => ({ then: (res, rej) => run().then(r => ({ ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data })).then(res, rej) }),
       then: (res, rej) => run().then(res, rej),
@@ -173,29 +177,56 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('what is kept passes the app\'s own reading unchanged', JSON.stringify(app.workoutPictures(r.pictures)) === JSON.stringify([{ url: PIC(1), video: false }, { url: STILL(2), video: true }]))
   }
   {
+    const WID = 'b459cba5-cd6d-463c-abd6-54f8eafcadcb'
     const db = fakeDb()
     const { m, warnings } = load({})
-    const out = await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }, { type: 'image', url: 'https://evil.example/secret-path.jpg' }]))
+    const out = await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }, { type: 'video', url: PIC('v'), thumbnail_url: STILL(2) }, { type: 'image', url: 'https://evil.example/secret-path.jpg' }]))
     const row = db.tables.hevy_workouts[0]
-    check('the workout row is stored with its pictures', row && JSON.stringify(row.media) === JSON.stringify([{ type: 'image', picture_url: PIC(1) }]) && row.title === 'Push', row)
+    const pics = () => db.tables.hevy_workout_pictures.map(p => `${p.user_id === U ? 'me' : p.user_id}|${p.workout_id === WID ? 'w' : p.workout_id}|${p.index}|${p.type}|${p.picture_url}`)
+    check('the workout row holds the kinds of its pictures, in order — and nothing else about them', row && JSON.stringify(row.media_kinds) === '["image","video"]' && row.title === 'Push' && !('media' in row), row)
+    check('…no address anywhere on the row the browser reads', !JSON.stringify(row).includes('http') && !JSON.stringify(db.log.filter(l => l.table === 'hevy_workouts').map(l => l.input)).includes('http'))
+    check('the addresses go to hevy_workout_pictures, for the account and the workout, in order', pics().join() === `me|w|0|image|${PIC(1)},me|w|1|video|${STILL(2)}`, pics())
+    check('…and to no other table', db.log.filter(l => l.op !== 'select' && JSON.stringify(l.input ?? '').includes(HOST)).every(l => l.table === 'hevy_workout_pictures'))
     check('the store says how many addresses it left out', out && out.pictures_refused === 1, out)
     check('the log line holds the count only: no address, no host it refused, no workout id', warnings.length === 1 && /^hevy: 1 picture address\(es\) of a workout not stored/.test(warnings[0])
       && !/evil|secret-path|https?:|b459cba5/.test(warnings[0]), warnings)
     // The same workout again, in an answer that carries no media list.
+    const before = db.log.length
     await m.upsertWorkoutToDb(db.client, U, workout(undefined))
-    const second = db.log.filter(l => l.table === 'hevy_workouts' && l.op === 'upsert')[1]
-    check('an answer without a media list leaves the stored pictures alone (the column is not written)', !('media' in second.input) && JSON.stringify(db.tables.hevy_workouts[0].media) === JSON.stringify([{ type: 'image', picture_url: PIC(1) }]))
+    const again = db.log.slice(before)
+    check('an answer without a media list leaves the stored pictures alone (neither the kinds nor the table is written)', !('media_kinds' in again.find(l => l.table === 'hevy_workouts').input)
+      && !again.some(l => l.table === 'hevy_workout_pictures') && db.tables.hevy_workout_pictures.length === 2 && JSON.stringify(db.tables.hevy_workouts[0].media_kinds) === '["image","video"]')
+    // A picture removed in Hevy: the list is replaced whole.
+    await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(9) }]))
+    check('a changed media list replaces the stored pictures whole', pics().join() === `me|w|0|image|${PIC(9)}` && JSON.stringify(db.tables.hevy_workouts[0].media_kinds) === '["image"]', pics())
+    db.tables.hevy_workout_pictures.push({ user_id: 'other-account', workout_id: 'theirs', index: 0, type: 'image', picture_url: PIC('theirs') })
     await m.upsertWorkoutToDb(db.client, U, workout([]))
-    check('an empty media list clears them', JSON.stringify(db.tables.hevy_workouts[0].media) === '[]')
+    check('an empty media list clears them — this workout\'s only', JSON.stringify(db.tables.hevy_workouts[0].media_kinds) === '[]' && pics().join() === `other-account|theirs|0|image|${PIC('theirs')}`, pics())
   }
   {
-    // Before migration 243: no media column — the rest is stored.
-    const db = fakeDb({ missing: { hevy_workouts: ['media'] } })
+    // Before migration 243: no media_kinds column and no pictures table — the rest is stored.
+    const db = fakeDb({ missing: { hevy_workouts: ['media_kinds'] }, fail: { hevy_workout_pictures: () => true } })
     const { m } = load({})
     await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }]))
-    check('without the 243 column the workout is still stored (no media)', db.tables.hevy_workouts.length === 1 && !('media' in db.tables.hevy_workouts[0])
-      && db.log.filter(l => l.table === 'hevy_workouts').length === 2)
-    check('the app draws nothing for a workout with no stored list, a forged list or a list of other things',
+    check('without the 243 column the workout is still stored, and the pictures table is not asked', db.tables.hevy_workouts.length === 1 && !('media_kinds' in db.tables.hevy_workouts[0])
+      && db.log.filter(l => l.table === 'hevy_workouts').length === 2 && !db.log.some(l => l.table === 'hevy_workout_pictures'))
+  }
+  {
+    // The pictures table refusing a write never fails the workout; the row then promises no pictures.
+    const db = fakeDb({ fail: { hevy_workout_pictures: q => q.op === 'insert' } })
+    const { m, warnings } = load({})
+    let threw = null
+    try { await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }])) } catch (e) { threw = e }
+    check('a failed picture write never fails the workout: its row, exercises and sets are stored', threw === null && db.tables.hevy_workouts.length === 1 && db.tables.hevy_workout_pictures.length === 0)
+    check('…the row is set back to "never read", so no frame is drawn for a picture that is not there', db.tables.hevy_workouts[0].media_kinds === null)
+    check('…and the log names the error\'s code only (a database error\'s detail can hold the row)', warnings.length === 1 && warnings[0] === "hevy: a workout's pictures not stored (XX000)", warnings)
+  }
+  {
+    check('the app draws no frame for a row with no kinds, a forged list or a list of other things',
+      [undefined, null, 'x', {}, [1], ['image', 'gif'], ['https://evil.example/a.jpg'], [null], [['image']]].every(v => app.workoutPictureKinds(v).length === 0))
+    check('…the kinds as stored draw that many frames, at most 10', JSON.stringify(app.workoutPictureKinds(['image', 'video'])) === '["image","video"]' && app.workoutPictureKinds([]).length === 0
+      && app.workoutPictureKinds(Array(12).fill('image')).length === 10)
+    check('the app draws nothing from an answer with no list, a forged list or a list of other things',
       [undefined, null, 'x', {}, [1, 'a', null], [{ type: 'image', picture_url: 'https://evil.example/a.jpg' }], [{ type: 'gif', picture_url: PIC(1) }], [{ type: 'image', url: PIC(1) }]].every(v => app.workoutPictures(v).length === 0))
     check('…and one picture once, even when the list repeats it', app.workoutPictures([{ type: 'image', picture_url: PIC(1) }, { type: 'image', picture_url: PIC(1) }]).length === 1)
   }
@@ -378,7 +409,8 @@ const U = '00000000-0000-0000-0000-000000000001'
     const notesPage = { status: 200, body: { page: 1, page_count: 1, pinned_notes: [note({ id: 'n1' })] } }
     let h = hook({ routes: p => (p === `/v1/workouts/${ID}` ? { status: 200, body: WORKOUT } : p === '/v1/pinned_notes?page=1&pageSize=100' ? notesPage : { status: 404, body: null }) })
     let st = await h.call()
-    check('a delivery stores the workout with its pictures', st === 200 && JSON.stringify(h.db.tables.hevy_workouts[0]?.media) === JSON.stringify([{ type: 'image', picture_url: PIC(1) }]))
+    check('a delivery stores the workout with its pictures: the kinds on the row, the address in the service-role-only table', st === 200 && JSON.stringify(h.db.tables.hevy_workouts[0]?.media_kinds) === '["image"]'
+      && h.db.tables.hevy_workout_pictures.length === 1 && h.db.tables.hevy_workout_pictures[0].picture_url === PIC(1) && !JSON.stringify(h.db.tables.hevy_workouts[0]).includes('http'))
     check('…and then reads the pinned notes, stored for the owner', h.fetched.map(f => f.url.replace('https://api.hevyapp.com', '')).join() === `/v1/workouts/${ID},/v1/pinned_notes?page=1&pageSize=100`
       && h.db.tables.hevy_pinned_notes.length === 1 && h.db.tables.hevy_pinned_notes[0].user_id === U && h.logs.length === 0, [h.fetched.map(f => f.url), h.logs])
     check('…with the key only in its header and no redirect followed', h.fetched.every(f => f.headers['api-key'] === API_KEY && !f.url.includes(API_KEY) && f.redirect === 'error'))
@@ -408,7 +440,7 @@ const U = '00000000-0000-0000-0000-000000000001'
       new Function('Deno', 'createClient', 'fetch', 'console', apiJs)({ env: { get: n => all[n] }, serve: fn => { state.handler = fn } }, () => client, fetch, fakeConsole)
       state.call = async (payload, { token = 'good-token', action = 'progress_picture' } = {}) => {
         const res = await state.handler(new Request('https://test.invalid/hevy-api', { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: JSON.stringify({ action, payload }) }))
-        return { status: res.status, json: await res.json().catch(() => null) }
+        return { status: res.status, cache: res.headers.get('cache-control'), json: await res.json().catch(() => null) }
       }
       return state
     }
@@ -445,15 +477,60 @@ const U = '00000000-0000-0000-0000-000000000001'
     a = api({ db: fakeDb({ fail: { hevy_progress_pictures: () => true } }) })
     r = await a.call({ date: '2026-12-15' })
     check('a database error answers its code only — never the row it failed on', r.status === 500 && r.json?.error === "Couldn't read the progress picture (XX000)" && !JSON.stringify(r.json).includes('secret'), r)
+    // The same wall for a workout's pictures (the lead's decision, 22.12.2026).
+    const WID = 'b459cba5-cd6d-463c-abd6-54f8eafcadcb'
+    const withWorkout = () => {
+      const db = fakeDb()
+      db.tables.hevy_workout_pictures.push(
+        { user_id: OWNER, workout_id: WID, index: 1, type: 'video', picture_url: STILL(2) },
+        { user_id: OWNER, workout_id: WID, index: 0, type: 'image', picture_url: PIC(1) },
+        { user_id: OWNER, workout_id: WID, index: 2, type: 'image', picture_url: 'https://evil.example/forged.jpg' },
+        { user_id: OWNER, workout_id: WID, index: 3, type: 'gif', picture_url: PIC(3) },
+        { user_id: OWNER, workout_id: 'another-workout', index: 0, type: 'image', picture_url: PIC('other') },
+        { user_id: 'other-account', workout_id: 'theirs', index: 0, type: 'image', picture_url: PIC('theirs') })
+      return db
+    }
+    const act = { action: 'workout_pictures' }
+    a = api({ db: withWorkout() })
+    r = await a.call({ workout_id: WID }, act)
+    check('the owner asks for one workout and gets its pictures, in order', r.status === 200 && JSON.stringify(r.json) === JSON.stringify({ pictures: [{ type: 'image', picture_url: PIC(1) }, { type: 'video', picture_url: STILL(2) }] }), r)
+    check('…a stored address that is not on Hevy\'s picture host, or a row of another type, never leaves the function', !JSON.stringify(r.json).includes('evil') && r.json.pictures.length === 2)
+    check('…read from the database only, by the caller\'s own account and that workout: Hevy is not called, nothing is written or logged', a.fetched.length === 0 && a.logs.length === 0
+      && a.db.log.length === 1 && a.db.log[0].op === 'select' && a.db.log[0].table === 'hevy_workout_pictures' && JSON.stringify(a.db.log[0].filters) === JSON.stringify([['user_id', OWNER], ['workout_id', WID]]))
+    check('both picture answers say Cache-Control: no-store; another action\'s answer does not', r.cache === 'no-store' && (await api({ db: seeded() }).call({ date: '2026-12-15' })).cache === 'no-store'
+      && (await a.call({ exercise_template_id: '79D0BB3A' }, { action: 'exercise_history' })).cache === null)
+    r = await a.call({ workout_id: 'theirs' }, act)
+    check('a workout that holds only another account\'s pictures answers none', r.status === 200 && r.json.pictures.length === 0)
+    r = await a.call({ workout_id: 'no-such-workout' }, act)
+    check('a workout without pictures answers none', r.status === 200 && r.json.pictures.length === 0)
+    for (const [label, payload] of [['no id', {}], ['a traversal id', { workout_id: '../routines' }], ['a filter instead of an id', { workout_id: { neq: '' } }], ['a list of ids', { workout_id: [WID] }], ['a pattern', { workout_id: '%' }], ['a 65-character id', { workout_id: 'a'.repeat(65) }]]) {
+      const x = api({ db: withWorkout() })
+      const rr = await x.call(payload, act)
+      check(`workout pictures, ${label}: refused before the database is asked, and the answer holds no address`, rr.status === 500 && rr.json?.error === 'payload.workout_id must be a workout id' && x.db.log.length === 0, rr)
+    }
+    a = api({ db: withWorkout() })
+    r = await a.call({ workout_id: WID }, { ...act, token: null })
+    check('workout pictures without a token: 401, the database never asked', r.status === 401 && a.db.log.length === 0)
+    a = api({ db: withWorkout(), who: 'other-account' })
+    r = await a.call({ workout_id: 'theirs' }, act)
+    check('workout pictures for a signed-in account that is not the Hevy owner: 403, the database never asked', r.status === 403 && a.db.log.length === 0, r)
+    a = api({ db: fakeDb({ fail: { hevy_workout_pictures: () => true } }) })
+    r = await a.call({ workout_id: WID }, act)
+    check('workout pictures, a database error: its code only — never the row it failed on', r.status === 500 && r.json?.error === "Couldn't read the workout's pictures (XX000)" && !JSON.stringify(r.json).includes('secret'), r)
+    const wHandler = src['hevy-api'].slice(src['hevy-api'].indexOf('async function handleWorkoutPictures('), src['hevy-api'].indexOf('async function handleProgressPicture('))
+    check('that handler tests the id with the file\'s own id pattern, reads by account and workout, and passes each address through cleanHevyPictureUrl', /typeof workoutId !== 'string' \|\| !HEVY_TEMPLATE_ID\.test\(workoutId\)/.test(wHandler)
+      && /\.from\('hevy_workout_pictures'\)\s*\.select\('index, type, picture_url'\)\s*\.eq\('user_id', userId\)\s*\.eq\('workout_id', workoutId\)/.test(wHandler)
+      && /const url = cleanHevyPictureUrl\(r\.picture_url\)/.test(wHandler) && !/console\./.test(wHandler) && !/fetch\(|hevyRequest\(|hevyGetJson\(/.test(wHandler))
     const handler = src['hevy-api'].slice(src['hevy-api'].indexOf('async function handleProgressPicture('), src['hevy-api'].indexOf('// Exercise history'))
     check('the handler reads one row by account and day and passes the address through cleanHevyPictureUrl', /\.from\('hevy_progress_pictures'\)\s*\.select\('picture_url'\)\s*\.eq\('user_id', userId\)\s*\.eq\('date', date\)\s*\.maybeSingle\(\)/.test(handler)
       && /return \{ picture_url: cleanHevyPictureUrl\(/.test(handler) && !/console\./.test(handler) && !/fetch\(|hevyRequest\(|hevyGetJson\(/.test(handler))
     const ownPart = src['hevy-api'].slice(src['hevy-api'].indexOf(END))
-    check('hevy-api\'s own part touches the table once — this one-day read: no action lists pictures or writes one', (ownPart.match(/\.from\('hevy_progress_pictures'\)/g) || []).length === 1 && (ownPart.match(/case 'progress_picture':/g) || []).length === 1)
+    check('hevy-api\'s own part touches each picture table once — the one-workout and the one-day read: no action lists pictures or writes one', (ownPart.match(/\.from\('hevy_progress_pictures'\)/g) || []).length === 1 && (ownPart.match(/case 'progress_picture':/g) || []).length === 1
+      && (ownPart.match(/\.from\('hevy_workout_pictures'\)/g) || []).length === 1 && (ownPart.match(/case 'workout_pictures':/g) || []).length === 1)
   }
 
   // ─── 6. Where an address may and may not go ───────────────────────────────
-  console.log('\n== Where a progress picture\'s address may go ==')
+  console.log('\n== Where a picture\'s address may go ==')
   const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const p = `${dir}/${e.name}`
@@ -463,35 +540,46 @@ const U = '00000000-0000-0000-0000-000000000001'
     return out
   }
   {
-    const naming = walk('supabase/functions').concat(walk('supabase/claude-src')).filter(f => /hevy_progress_pictures/.test(read(f)))
-    check('only the four Hevy functions name hevy_progress_pictures — the assistant (claude-src, the claude function), phone-gateway and every other function never do',
+    const naming = walk('supabase/functions').concat(walk('supabase/claude-src')).filter(f => /hevy_progress_pictures|hevy_workout_pictures/.test(read(f)))
+    check('only the four Hevy functions name the two picture tables — the assistant (claude-src, the claude function), phone-gateway and every other function never do',
       naming.sort().join() === FUNCTIONS.map(f => `supabase/functions/${f}/index.ts`).sort().join(), naming)
     const ai = walk('supabase/claude-src').concat(['supabase/functions/claude/index.ts', 'supabase/functions/phone-gateway/index.ts', 'supabase/functions/push-send/index.ts'].filter(f => fs.existsSync(path.join(root, f))))
-    check('no part of the assistant or of the phone and push functions reads a picture address, a workout\'s media or the progress_picture action',
-      ai.filter(f => /hevy_progress_pictures|progress_picture|picture_url|has_picture|hevy_workouts[^\n]*\bmedia\b/.test(read(f))).length === 0)
+    check('no part of the assistant or of the phone and push functions reads a picture address, a picture table or a picture action',
+      ai.filter(f => /hevy_progress_pictures|hevy_workout_pictures|progress_picture|workout_pictures|picture_url|has_picture|media_kinds/.test(read(f))).length === 0)
     const appFiles = walk('src')
     // The table's name may be written (Developer's API list names every table); a read of it may not.
-    const asking = appFiles.filter(f => /\.from\(\s*['"`]hevy_progress_pictures|hevy_progress_pictures\s*\(|rpc\([^)]*progress_picture/.test(read(f)))
-    check('the app never asks the database for the table (it has no right to): the only way is hevy-api', asking.length === 0, asking)
+    const asking = appFiles.filter(f => /\.from\(\s*['"`]hevy_(progress|workout)_pictures|hevy_(progress|workout)_pictures\s*\(|rpc\([^)]*(progress_picture|workout_pictures)/.test(read(f)))
+    check('the app never asks the database for either picture table (it has no right to): the only way is hevy-api', asking.length === 0, asking)
+    const wCallers = appFiles.filter(f => /'workout_pictures'/.test(read(f)))
+    check('one place in the app asks for a workout\'s pictures: hevyApi.fetchHevyWorkoutPictures, which checks the answer again', wCallers.join() === 'src/features/training/api/hevyApi.ts'
+      && /callHevyApi\('workout_pictures', \{ workout_id: workoutId \}\)[\s\S]{0,120}return workoutPictures\(res\?\.pictures\)/.test(read('src/features/training/api/hevyApi.ts')), wCallers)
+    check('no file of the app reads an address from a workout row (the row has none): no `.media` of a workout, no picture_url outside the two checked answers',
+      appFiles.filter(f => /workout\.media\b|\bmedia\?: unknown/.test(read(f))).length === 0)
     const callers = appFiles.filter(f => /'progress_picture'/.test(read(f)))
     check('one place in the app asks for a picture: hevyApi.fetchHevyProgressPicture, which checks the answer again', callers.join() === 'src/features/training/api/hevyApi.ts'
       && /callHevyApi\('progress_picture', \{ date \}\)[\s\S]{0,120}return hevyPictureUrl\(res\?\.picture_url\)/.test(read('src/features/training/api/hevyApi.ts')), callers)
     const later = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(f => /^\d+_.*\.sql$/.test(f) && parseInt(f, 10) >= 243)
-    const opened = later.filter(f => /grant[^;]*on (table )?(public\.)?hevy_progress_pictures to[^;]*(authenticated|anon)|create policy[^;]*on (public\.)?hevy_progress_pictures(?![^;]*app_owner_lock)/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, '')))
-    check('no migration opens hevy_progress_pictures to the browser (a grant or a policy would hand it to the assistant\'s read query)', opened.length === 0, opened)
-    check('…and none puts an audit trigger on it (the activity log would keep the address)', later.every(f => !/create trigger[^;]*on (public\.)?hevy_progress_pictures/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, ''))))
+    const opened = later.filter(f => /grant[^;]*on (table )?(public\.)?hevy_(progress|workout)_pictures to[^;]*(authenticated|anon)|create policy[^;]*on (public\.)?hevy_(progress|workout)_pictures(?![^;]*app_owner_lock)/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, '')))
+    check('no migration opens a picture table to the browser (a grant or a policy would hand it to the assistant\'s read query)', opened.length === 0, opened)
+    check('…and none puts an audit trigger on one (the activity log would keep the address)', later.every(f => !/create trigger[^;]*on (public\.)?hevy_(progress|workout)_pictures/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, ''))))
+    check('no migration gives a table the browser reads a column that could hold an address (243 adds only the kinds and a yes/no)', later.every(f => !/add column[^;]*(picture_url|media jsonb|\bmedia\b(?!_kinds))/i.test(read(`supabase/migrations/${f}`).replace(/--.*$/gm, ''))))
   }
   {
     const rules = require('../src/shared/query/persistRules.ts')
     const keys = read('src/shared/query/keys.ts')
     const q = (queryKey, gcTime) => ({ queryKey, status: 'success', dataUpdatedAt: Date.now() - 1000, gcTime })
     check('a progress picture\'s answer is never written to the device copy', rules.NEVER_KEPT.has('hevy-progress-picture') && !rules.keepsQuery(q(['hevy-progress-picture', '2026-12-15'], 300_000), Date.now()))
-    check('…its key is its own root (not under "hevy", whose answers are kept)', /progressPicture: \(date: string\) => \['hevy-progress-picture', date\] as const/.test(keys) && rules.keepsQuery(q(['hevy', 'workouts'], 300_000), Date.now()))
+    check('…nor a workout\'s pictures', rules.NEVER_KEPT.has('hevy-workout-pictures') && !rules.keepsQuery(q(['hevy-workout-pictures', 'b459cba5'], 300_000), Date.now()))
+    check('…each key is its own root (not under "hevy", whose answers are kept)', /progressPicture: \(date: string\) => \['hevy-progress-picture', date\] as const/.test(keys)
+      && /workoutPictures: \(workoutId: string\) => \['hevy-workout-pictures', workoutId\] as const/.test(keys) && rules.keepsQuery(q(['hevy', 'workouts'], 300_000), Date.now()))
+    const wHook = read('src/features/training/hooks/useHevyWorkouts.ts')
+    const wUse = wHook.slice(wHook.indexOf('export function useHevyWorkoutPictures('), wHook.indexOf('// Payload comes from routineForm'))
+    check('…the workout pictures\' hook drops the answer when the popup closes (gcTime 0), asks fresh, and only when told the workout has pictures', /queryKey: qk\.hevy\.workoutPictures\(workoutId\)/.test(wUse) && /gcTime:\s+0,/.test(wUse) && /staleTime: 0,/.test(wUse) && /enabled:\s+enabled && !!workoutId/.test(wUse))
     const hook = read('src/features/training/hooks/useHevyBodyMeasurements.ts')
     const use = hook.slice(hook.indexOf('export function useHevyProgressPicture('), hook.indexOf('// hevy_body_measurements is one of'))
     check('…and its hook drops the answer when the popup closes (gcTime 0) and asks fresh each time', /queryKey: qk\.hevy\.progressPicture\(date\)/.test(use) && /gcTime:\s+0,/.test(use) && /staleTime: 0,/.test(use))
-    check('a Sync refreshes an open picture too (its root is in the training group)', /training: \[\s*qk\.hevy\.all, qk\.hevy\.progressPictureAll,/.test(read('src/shared/query/invalidate.ts')))
-    check('the progress picture is a read, never a mutation: nothing about it is written to the activity log by the app', !/useMutationWithFeedback[\s\S]{0,400}progress_picture/.test(appFilesText()))
+    check('a Sync refreshes an open picture too (both roots are in the training group)', /training: \[\s*qk\.hevy\.all, qk\.hevy\.workoutPicturesAll, qk\.hevy\.progressPictureAll,/.test(read('src/shared/query/invalidate.ts')))
+    check('a picture read is a query, never a mutation: nothing about it is written to the activity log by the app', !/useMutationWithFeedback[\s\S]{0,400}(progress_picture|workout_pictures)/.test(appFilesText()))
   }
   {
     // What draws a picture.
@@ -501,16 +589,25 @@ const U = '00000000-0000-0000-0000-000000000001'
     const imgs = [...big.matchAll(/<img\b[^>]*>/g), ...row.matchAll(/<img\b[^>]*>/g)].map(m => m[0])
     check('every <img> of a Hevy picture sends no referrer and loads lazily', imgs.length === 2 && imgs.every(t => /referrerPolicy="no-referrer"/.test(t) && /loading="lazy"/.test(t)), imgs)
     check('the large picture is drawn only from an address that passed the app\'s check, in a box sized before it loads', /const safe = hevyPictureUrl\(url\)/.test(big) && /src=\{safe\}/.test(big) && /aspect-square h-\[/.test(big) && /aspect-\[3\/4\] h-\[/.test(big))
-    check('a workout\'s row draws only what workoutPictures let through, in squares of a fixed size', /const pictures = workoutPictures\(media\)/.test(row) && /src=\{p\.url\}/.test(row) && /h-20 w-20/.test(row))
+    check('a workout\'s frames come from the row\'s kinds, and the pictures only from the checked answer, in squares of a fixed size', /const frames = workoutPictureKinds\(kinds\)/.test(row) && /const loaded: WorkoutPicture\[\] = pictures\.data \?\? \[\]/.test(row)
+      && /src=\{p\.url\}/.test(row) && /h-20 w-20/.test(row) && !/\.media\b/.test(row))
+    check('…asked for only when the row says the workout has pictures: none for a workout without (no request, nothing drawn)', /useHevyWorkoutPictures\(workoutId, frames\.length > 0\)/.test(row) && /if \(frames\.length === 0\) return null/.test(row))
+    check('…while loading the promised frames keep their boxes, and a failed read keeps the same room', /const count = pictures\.isPending \? frames\.length : loaded\.length/.test(row) && /className="flex h-20 items-center gap-3"/.test(row))
     check('the progress picture popup draws through HevyPicture and has no <img> of its own', !/<img\b/.test(modal) && /<HevyPicture url=\{picture\.data\}/.test(modal))
     check('both popups are ModalShell', /<ModalShell\b/.test(row) && /<ModalShell\b/.test(modal))
     const exercise = read('src/features/training/modals/ExerciseEntityModal.tsx')
     const notes = read('src/features/training/components/ExercisePinnedNotes.tsx')
     check('the exercise popup shows the pinned notes — one popup, so every way into an exercise has them', /<ExercisePinnedNotes notes=\{notes\.data \?\? \[\]\} \/>/.test(exercise) && /useHevyPinnedNotes\(templateId\)/.test(exercise))
+    check('…its chips wait for the template only, never for the notes (they show at once from the device copy, offline too)', /\{template\.isPending \? \(\s*<SkeletonText lines=\{1\} \/>/.test(exercise) && !/template\.isPending \|\| notes\.isPending/.test(exercise))
+    check('…and the notes draw when they arrive, in room kept by KeepRoom (none for an exercise without notes)', /<KeepRoom ids=\{`exNotes:\$\{templateId\}`\} loading=\{notes\.isPending\} remember=\{!notes\.isError\} first="none"/.test(exercise))
     check('…as text only (no HTML is made from a note), cut with <Truncate>, nothing drawn when there are none', !/dangerouslySetInnerHTML/.test(notes) && /<Truncate as="p" lines=\{3\}/.test(notes) && /if \(notes\.length === 0\) return null/.test(notes))
     check('…read-only: the app has no call that creates, changes or deletes a pinned note', !/pinned_note/.test(src['hevy-api'].slice(src['hevy-api'].indexOf(END)))
       && !/from\('hevy_pinned_notes'\)[\s\S]{0,80}\.(insert|update|upsert|delete)\(/.test(appFilesText()))
     const body = read('src/features/health/components/body/HevyMeasurementsCard.tsx')
+    const form = read('src/features/health/components/body/BodyMeasurementForm.tsx')
+    check('the measurement form warns by Save, in the warn tone, when the stored day has a progress picture — and only then', /const hasPicture = stored\?\.has_picture === true/.test(form)
+      && /\{hasPicture && \(\s*<p data-tone="warn" role="note"[^>]*>\s*This entry has a progress picture in Hevy\. Saving may remove it there\.\s*<\/p>/.test(form)
+      && form.indexOf('hasPicture && (') > form.indexOf('footer={') && form.indexOf('hasPicture && (') < form.indexOf('Save measurement'))
     check('Health → Body asks for a picture only when its camera button is pressed (no request on the first screen)', /\{pictureDate && <ProgressPictureModal date=\{pictureDate\}/.test(body) && /latest\.has_picture === true &&/.test(body)
       && !/useHevyProgressPicture/.test(body))
   }

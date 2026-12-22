@@ -370,6 +370,9 @@ export const qk = {
     account: () => ['hevy', 'account'] as const,
     /** The notes pinned to one exercise in Hevy (migration 243), for the exercise popup. */
     pinnedNotes: (templateId: string) => ['hevy', 'pinned-notes', templateId] as const,
+    /** One workout's picture addresses (243), read through hevy-api. Its own root: never kept on the device (persistRules NEVER_KEPT). */
+    workoutPicturesAll: ['hevy-workout-pictures'] as const,
+    workoutPictures: (workoutId: string) => ['hevy-workout-pictures', workoutId] as const,
     /** One day's progress picture address (243), read through hevy-api. Its own root: never kept on the device (persistRules NEVER_KEPT). */
     progressPictureAll: ['hevy-progress-picture'] as const,
     progressPicture: (date: string) => ['hevy-progress-picture', date] as const,

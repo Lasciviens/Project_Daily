@@ -54,6 +54,11 @@ The owner asked for a check of every integration (22.12.2026: "Also do a check f
 sort of updates or New features we can use add them and update the files"). The check listed "Recovery HRV" as a new
 Apple Health metric. Nothing reads it yet, because two things are not confirmed.
 
+**The owner picked this on 22.12.2026, and it is not built.** From the list that check gave, the owner picked "New
+Apple Health data"; the option's text was the lead's, not the owner's: "Recovery HRV as a new metric; State of Mind and
+Medications need more work (new tables)." What exists today is this page and the owner's two steps below
+(`docs/deploy-checklist.md` has them as a row); no code reads Recovery HRV, State of Mind or Medications.
+
 What the sources say:
 - **The export app has it.** The Supported Data page lists, under Cardiovascular: "Heart Rate Variability (SDNN; see
   beat-to-beat readings)" and "Recovery HRV (RMSSD; requires iOS 27.0.1+)". SDNN and RMSSD are two ways to compute heart

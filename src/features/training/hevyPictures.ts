@@ -2,10 +2,12 @@
 // Pure, no imports (scripts/verify-hevy-notes-pictures.cjs runs it and compares its rule with the Hevy functions'
 // and the database's).
 //
-// A picture address comes from an outside service, is stored in tables the browser can write a row into
-// (hevy_workouts keeps INSERT for "Check workouts with Hevy"), and ends up in an <img src>. So it is input every
-// time it is read: the functions check it where it enters, the database's check refuses anything else, and this is
-// the last check, right before it is drawn. The three say the same thing.
+// An address never sits in a table the browser can read (the lead's decision for workout pictures, 22.12.2026, by
+// the owner's rule "Security > Feature"): the assistant's read query has the browser's own database rights, and a
+// picture can show the owner's body. The app gets addresses from the hevy-api function, one workout or one day at a
+// time. A picture address comes from an outside service and ends up in an <img src>, so it is input every time it
+// is read: the functions check it where it enters and again on its way out, the database's check refuses anything
+// else, and this is the last check, right before it is drawn. The three say the same thing.
 
 /** The one host Hevy's spec shows its pictures on (docs/integrations/hevy.md). */
 export const HEVY_PICTURE_HOST = 'd2l9nsnmtah87f.cloudfront.net'
@@ -34,8 +36,23 @@ export interface WorkoutPicture {
 /** The most pictures drawn for one workout (the stored list holds at most 10; Hevy allows 3). */
 export const WORKOUT_PICTURES_MAX = 10
 
-/** `hevy_workouts.media` as the session popup draws it: the entries that are what 243 stores, in order. Anything
- *  else — another shape, an address that is not on Hevy's picture host — is left out. */
+export type WorkoutPictureKind = 'image' | 'video'
+
+/** `hevy_workouts.media_kinds` as the session popup reads it: how many frames to draw and which are video stills,
+ *  before any address is asked for. Anything that is not a list of the two kinds draws no frame. */
+export function workoutPictureKinds(kinds: unknown): WorkoutPictureKind[] {
+  if (!Array.isArray(kinds)) return []
+  const out: WorkoutPictureKind[] = []
+  for (const k of kinds) {
+    if (k !== 'image' && k !== 'video') return []
+    out.push(k)
+    if (out.length >= WORKOUT_PICTURES_MAX) break
+  }
+  return out
+}
+
+/** hevy-api's `workout_pictures` answer as the session popup draws it: the entries that are what 243 stores, in
+ *  order. Anything else — another shape, an address that is not on Hevy's picture host — is left out. */
 export function workoutPictures(media: unknown): WorkoutPicture[] {
   if (!Array.isArray(media)) return []
   const out: WorkoutPicture[] = []

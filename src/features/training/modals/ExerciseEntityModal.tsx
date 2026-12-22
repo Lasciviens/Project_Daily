@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { SkeletonText } from '../../../shared/ui'
+import { KeepRoom, SkeletonText } from '../../../shared/ui'
 import { useMotion } from '../../../shared/hooks/useMotion'
 import { useHevyExerciseTemplate, useHevyPinnedNotes } from '../hooks/useHevyExerciseTemplates'
 import { ExerciseHevyStill, ExerciseTopPicture } from '../exerciseMedia'
@@ -19,10 +19,13 @@ import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
  * chips, the cues pinned to the exercise in Hevy (migration 243; read-only,
  * nothing when there are none), "History from Hevy" open (3 months), then
  * Hevy's still, small (owner, 25.10.2026: "Hevy picture below, and GIF
- * above"). Loads the template by id and, beside it, its pinned notes — one
- * loading line covers both, so the notes never push the popup down after it
- * is drawn; an exercise the library here doesn't have yet still opens with
- * the title it was opened with.
+ * above"). Loads the template by id and, beside it, its pinned notes. The
+ * chips wait for the template only (they show at once from what the device
+ * kept, offline too); the notes draw when they arrive, in the room they
+ * took the last time this exercise was opened on this device (`KeepRoom`:
+ * none for an exercise without notes), so the popup does not jump. An
+ * exercise the library here doesn't have yet still opens with the title it
+ * was opened with.
  */
 export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exercise'>) {
   const { templateId } = request
@@ -43,7 +46,7 @@ export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exer
     <ModalShell onClose={onClose} title={title} size="md">
       <div className="flex flex-col gap-3">
         <ExerciseTopPicture pictures={pictures} demo={media.demo} title={title} onFail={fail} onPlay={() => setPlayed(true)} />
-        {template.isPending || notes.isPending ? (
+        {template.isPending ? (
           <SkeletonText lines={1} />
         ) : t ? (
           <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -59,9 +62,11 @@ export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exer
             {template.isError ? "Couldn't load this exercise's details." : 'Not in the exercise library here yet — it comes with the next Sync.'}
           </p>
         )}
-        {notes.isError
-          ? <p className="text-meta text-fg-muted">Couldn’t load the notes pinned in Hevy.</p>
-          : !notes.isPending && <ExercisePinnedNotes notes={notes.data ?? []} />}
+        <KeepRoom ids={`exNotes:${templateId}`} loading={notes.isPending} remember={!notes.isError} first="none" skeleton={<SkeletonText lines={2} />}>
+          {notes.isError
+            ? <p className="text-meta text-fg-muted">Couldn’t load the notes pinned in Hevy.</p>
+            : <ExercisePinnedNotes notes={notes.data ?? []} />}
+        </KeepRoom>
         <ExerciseHevyHistory templateId={templateId} exerciseType={t?.type} />
         {pictures.below && <ExerciseHevyStill url={pictures.below} title={title} onFail={fail} />}
       </div>

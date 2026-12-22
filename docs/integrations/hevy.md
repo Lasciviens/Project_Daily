@@ -121,7 +121,7 @@ New in the spec on 22.12.2026 and not called:
 | BodyMeasurement `date`, `weight_kg`, `lean_mass_kg`, `fat_percent`, `neck_cm`, `shoulder_cm`, `chest_cm`, `left/right_bicep_cm`, `left/right_forearm_cm` | numbers \| null | `hevy_body_measurements` |
 | BodyMeasurement `abdomen`, `waist`, `hips`, `left_thigh`, `right_thigh`, `left_calf`, `right_calf` (no `_cm` in the spec) | numbers \| null | read as `m.waist ?? m.waist_cm` (either name) into `abdomen_cm` … `right_calf_cm`; written to Hevy under the spec's names |
 | PinnedNote `id`, `exercise_template_id`, `content`, `created_at` (list answer `{ page, page_count, pinned_notes }`) | `id` string (uuid), `exercise_template_id` string ("79D0BB3A"), `content` string (the write side caps it at 10,000), `created_at` ISO 8601 | `hevy_pinned_notes` (243; `created_at` → `hevy_created_at`). `content` is the owner's own words, stored as typed — never trimmed, cut or translated; a note without an id, an exercise id or words is skipped |
-| Workout **`media[]`**: `type`, `url`, `thumbnail_url` | `type` `image` \| `video` (required), `url` string (required), `thumbnail_url` string ("Only present for videos"); "in display order" | `hevy_workouts.media` (243), a JSON list of `{ type, picture_url }`: an image's `url`, a video's `thumbnail_url` (its still). Only an https address on Hevy's picture host (below), at most 10 |
+| Workout **`media[]`**: `type`, `url`, `thumbnail_url` | `type` `image` \| `video` (required), `url` string (required), `thumbnail_url` string ("Only present for videos"); "in display order" | `hevy_workout_pictures` (243, **service role only**), one row per picture: an image's `url`, a video's `thumbnail_url` (its still); only an https address on Hevy's picture host (below), at most 10. `hevy_workouts.media_kinds` holds only the kinds in order (`image` / `video`) — no address |
 | BodyMeasurement **`picture_url`** | string \| null, read-only ("URL of the progress picture. Upload one with PUT /v1/body_measurements/{date}/image.") | `hevy_progress_pictures.picture_url` (243, **service role only**) and `hevy_body_measurements.has_picture`; the same host rule |
 | Paging `page_count` | integer | when to stop |
 
@@ -158,26 +158,41 @@ that reads as a choice is the builder's, not an owner rule.
   page in the spec's shape); an incomplete one stores what it read and deletes nothing. The webhook reads them too
   (a cue is often written during the workout that was just saved): after the workout is stored, only while the
   worker's time allows, and a failure there fails nothing.
+- **Every picture address is behind one wall** — a workout's and a measurement's. A picture can show the owner's
+  body, and its address opens it for anyone who holds it, so the address is kept **out of the browser's database
+  rights**: `hevy_workout_pictures` and `hevy_progress_pictures` have no grant and no policy for the browser. The
+  reason is the assistant: its read query (`ask_database` → `ai_run_read_query`) runs with the browser's own
+  rights, so any column the app could select, the assistant could read — and the AI call log would keep, and the
+  device copy of answers would hold. For progress pictures this was the brief; **for workout pictures it is the
+  lead's decision (22.12.2026), by the owner's rule "Security > Feature": when a choice trades safety for
+  convenience, pick safety** — the first build kept them on the workout row (no request to draw them), the owner
+  review and the security review both asked for the wall. What the browser, and so the assistant, can know:
+  `hevy_workouts.media_kinds` (how many pictures a workout has and which are video stills) and
+  `hevy_body_measurements.has_picture`. Where an address never goes: the assistant's tools and the AI call log (no
+  right on either table; `verify-db-hevy-notes-pictures` asks the real read query), the activity log (no audit
+  trigger; the read is a query, not a logged action), the function logs (counts and error codes only), the device
+  copy of answers (`hevy-workout-pictures` and `hevy-progress-picture` are in `NEVER_KEPT`, and the hooks drop the
+  answer when the popup closes, `gcTime: 0`), a cache on the way (`hevy-api` answers both with `Cache-Control:
+  no-store`). It does sit in the browser's own picture cache once shown, like any picture.
 - **A workout's pictures** — `media[]` is read from the workout answers the functions already get (the webhook's
   `GET /v1/workouts/{id}`, the events feed, the workout list, the answers to our own workout writes): no extra
-  request. An answer that carries no `media` list leaves the stored pictures alone; an empty list clears them.
-  The session popup shows them as small squares; one opens large.
-- **A progress picture** — `picture_url` is read from the body-measurement list both syncs already read. It is a
-  picture of the owner's body, and its address opens it for anyone who holds it, so the address is kept **out of
-  the browser's database rights**: `hevy_progress_pictures` has no grant and no policy for the browser. The
-  reason is the assistant: its read query (`ask_database` → `ai_run_read_query`) runs with the browser's own
-  rights, so any column the app could select, the assistant could read — and the AI call log would keep. The app
-  gets **one day's** address from `hevy-api`'s `progress_picture` action (the owner's token, `HEVY_USER_ID`), only
-  when the camera button on Health → Body is pressed. `hevy_body_measurements.has_picture` says which days have
-  one — all the browser, and so the assistant, can know. Where the address never goes: the assistant's tools and
-  the AI call log (no right on the table; `verify-db-hevy-notes-pictures` asks the real read query), the activity
-  log (no audit trigger on the table; the read is a query, not a logged action), the function logs (counts and
-  error codes only), the device copy of answers (`hevy-progress-picture` is in `NEVER_KEPT`, and the hook drops the
-  answer when the popup closes). It does sit in the browser's own picture cache once shown, like any picture.
+  request to Hevy. An answer that carries no `media` list leaves the stored pictures alone; an empty list clears
+  them. The session popup draws the frames at once from `media_kinds` (fixed squares, so nothing moves) and asks
+  `hevy-api`'s `workout_pictures` action for that one workout's addresses — only for a workout that has pictures,
+  never for one without. Storing the addresses never fails a workout: if it fails, the row is set back to "never
+  read" (no frames for pictures that are not there) and the next read of the workout tries again.
+- **A progress picture** — `picture_url` is read from the body-measurement list both syncs already read. The app
+  gets **one day's** address from `hevy-api`'s `progress_picture` action, only when the camera button on Health →
+  Body is pressed.
+- **Both actions** take the owner's token and `HEVY_USER_ID`, one id or one day of a strict shape, read only the
+  caller's own rows, pass each address through `cleanHevyPictureUrl` again on its way out, never call Hevy and log
+  nothing.
 - **One rule for a picture address**, in three places that must say the same (`verify-hevy-notes-pictures`
   compares them): `cleanHevyPictureUrl` (the shared block, where it enters and again on its way out of `hevy-api`),
-  `hevy_picture_url_ok()` (243's check, for every writer — the browser may insert a workout, 182) and
-  `hevyPictureUrl` (`hevyPictures.ts`, right before an `<img>` is drawn). Only **https** on
+  `hevy_picture_url_ok()` (243's check on both picture tables) and
+  `hevyPictureUrl` (`hevyPictures.ts`, right before an `<img>` is drawn). No address sits in a column the browser
+  can write: the workout row it may insert (182, Check workouts with Hevy's Undo) carries only the kinds, so a
+  forged insert can draw empty frames and nothing else. Only **https** on
   **`d2l9nsnmtah87f.cloudfront.net`**, plain URL characters, at most 2,048; the address is taken apart, rebuilt and
   compared whole — never a prefix test. Pictures are drawn with a plain `<img referrerPolicy="no-referrer"
   loading="lazy">` in a box of a fixed size; no function ever fetches a picture.
@@ -191,16 +206,32 @@ that reads as a choice is the builder's, not an owner rule.
   stored (not on Hevy's picture host)" and the functions log the count (never an address). The fix is then a new
   migration for `hevy_picture_url_ok()` plus the two constants, after reading a real address.
 - **Older workouts get their pictures with Import all.** Sync reads only the workouts changed since the last
-  sync (the events feed) and the webhook only the saved one, so a workout stored before 243 has `media` NULL
-  until it changes in Hevy or **Import all** reads every workout again. Progress pictures and pinned notes come
+  sync (the events feed) and the webhook only the saved one, so a workout stored before 243 has `media_kinds`
+  NULL and no stored picture until it changes in Hevy or **Import all** reads every workout again. Progress pictures and pinned notes come
   with any Sync (their lists are read whole).
 - **Saving a measurement here may remove its progress picture in Hevy — not stated, not tested.** `PUT
   /v1/body_measurements/{date}` says "All fields are overwritten; omitted fields are set to null", `picture_url`
-  is read-only (it cannot be sent), and the spec does not say whether the PUT keeps the picture. The app's save
-  leaves its own mark and stored address alone; the next Sync shows what Hevy really holds.
-- **A progress picture's address is not a secret Hevy protects.** The spec's example is a plain address on a
-  public picture host, with no signature in it. Anyone who gets the address can open the picture, which is why it
-  is kept where neither the browser's database rights nor the assistant reach (above).
+  is read-only (it cannot be sent), and the spec does not say whether the PUT keeps the picture. If it does not,
+  the picture is probably gone for good. So the edit popup warns by Save on a day that has one ("This entry has a
+  progress picture in Hevy. Saving may remove it there."), and **the warning stays until the question is
+  answered**: the deploy checklist has the test, with a throwaway entry and a throwaway picture — never a real one.
+  The app's save leaves its own mark and stored address alone; the next Sync shows what Hevy really holds.
+- **A picture's address is most likely a link that needs no sign-in and never expires — not confirmed with a real
+  picture.** The spec's example is a plain address on a public picture host, with no signature in it. The security
+  review (22.12.2026) asked that host, without signing in, for a file that does not exist and got the storage's own
+  "AccessDenied" through the picture host — not a refusal of a signed link. So anyone who gets an address can most
+  likely open the picture for as long as it exists, which is why every address is kept where neither the browser's
+  database rights nor the assistant reach (above).
+- **Undo of "Check workouts with Hevy" does not bring a workout's pictures back.** The delete runs as the browser,
+  which has no right on `hevy_workout_pictures`: the pictures go with their workout (ON DELETE CASCADE) and the
+  Undo toast says "Not brought back: hevy workout pictures" — for any workout, with or without pictures, since the
+  browser cannot see which. Those are workouts Hevy no longer has, so no sync brings the pictures back either; the
+  restored row may still say it has pictures (`media_kinds`), and the popup then shows the frames while it asks and
+  closes the row when none comes.
+- **An account with no pinned notes — unverified.** The spec shows an empty `pinned_notes` list for it. If Hevy
+  answers 404 instead (as `GET /v1/body_measurements` does past its last page), the read fails, nothing is pruned
+  and the Sync toast says "pinned notes not read" every time; `hevyListAll` treats a 404 as the end of a list only
+  after page 1. To be checked at the first real Sync (deploy checklist).
 - **Pinned notes have no "changed since".** The list has no `updated_at` and no event feed, so every sync reads all
   of it (100 a page) and compares ids; an edited note keeps its id and replaces the stored words.
 
@@ -338,15 +369,20 @@ that reads as a choice is the builder's, not an owner rule.
 
 - `GET /v1/pinned_notes` is called (21 of 28 operations): `hevy_pinned_notes`, read-only, shown in the exercise
   popup ("Pinned in Hevy"); a note deleted in Hevy is deleted here after a complete listing.
-- Workout `media[]` → `hevy_workouts.media` (an image's address, a video's still), shown in the session popup.
+- Workout `media[]` → `hevy_workout_pictures` (service role only: an image's address, a video's still) +
+  `hevy_workouts.media_kinds`; shown in the session popup, fetched through `hevy-api` `workout_pictures` when the
+  popup opens for a workout that has pictures. **Behind the wall by the lead's decision, 22.12.2026** ("Security >
+  Feature"; the first build had the addresses on the workout row, readable by the assistant's database tool).
 - BodyMeasurement `picture_url` → `hevy_progress_pictures` (service role only) + `hevy_body_measurements.has_picture`;
   a camera button on Health → Body's "Logged in Hevy" opens the picture, fetched through `hevy-api`
-  `progress_picture` when pressed.
+  `progress_picture` when pressed. The edit popup warns by Save on such a day (Traps).
+- Both picture answers of `hevy-api` carry `Cache-Control: no-store` (security review, 22.12.2026).
 - Picture addresses: https on `d2l9nsnmtah87f.cloudfront.net` only (the spec's examples), checked by the functions,
   the database and the app. The Sync answers gained `pinned_notes`, `progress_pictures` and `pictures_refused`.
 - Not built: the two picture uploads, creating / changing / deleting a pinned note, playing a video.
 - **Not verified live** (no key): the three shapes, the picture host, whether a note's `id` is always a UUID,
-  whether the events feed's workouts carry `media`, whether the body-measurement PUT keeps the picture.
+  whether the events feed's workouts carry `media`, whether the body-measurement PUT keeps the picture, what Hevy
+  answers for an account with no pinned notes, whether a picture's address really opens without a sign-in.
 - Checks: `verify-hevy-notes-pictures`, `verify-db-hevy-notes-pictures`, `verify-hevy-api`.
 
 ### 22.12.2026 — re-checked against the provider

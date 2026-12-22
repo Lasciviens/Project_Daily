@@ -22,7 +22,8 @@ import { MeasurementFieldGrid } from './MeasurementFieldGrid'
 // date's stored values. Clearing a stored value and saving clears it
 // (hevy-api's merge treats an explicit null as "clear"). Editing an existing
 // day keeps its date fixed — changing it would create a second day and leave
-// the original behind.
+// the original behind. A day Hevy holds a progress picture for (`has_picture`,
+// migration 243) gets a warning by Save: Hevy's save may remove the picture.
 
 const EMPTY = Object.fromEntries(ALL_FIELDS.map(f => [f.key, ''])) as MeasurementValues
 
@@ -73,6 +74,11 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
     try { await upsert.mutateAsync(payload); onClose() } catch { return }
   }
 
+  // Hevy's save overwrites the whole day ("omitted fields are set to null") and its picture cannot be sent back;
+  // whether the picture survives is not documented and has not been tried (docs/integrations/hevy.md → Traps). The
+  // warning sits by Save, in the footer, so it never moves the fields; it stays until that question is answered.
+  const hasPicture = stored?.has_picture === true
+
   const status = !storedReady && !storedQ.isError
     ? 'Loading what is stored for this date…'
     : storedQ.isError
@@ -87,11 +93,18 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
       size="md"
       dismissible={!upsert.isPending}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
-          <Button variant="primary" onClick={handleSave} loading={upsert.isPending} disabled={!date || (!storedReady && !storedQ.isError)} className="w-full sm:w-auto">
-            Save measurement
-          </Button>
+        <div className="flex flex-col gap-2">
+          {hasPicture && (
+            <p data-tone="warn" role="note" className="tone-soft rounded-row px-3 py-2 text-meta text-fg-2">
+              This entry has a progress picture in Hevy. Saving may remove it there.
+            </p>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
+            <Button variant="primary" onClick={handleSave} loading={upsert.isPending} disabled={!date || (!storedReady && !storedQ.isError)} className="w-full sm:w-auto">
+              Save measurement
+            </Button>
+          </div>
         </div>
       }
     >
