@@ -129,9 +129,8 @@ alter table public.notification_prefs add constraint notification_prefs_kind_che
   'icloud_series_new', 'icloud_held', 'icloud_import_changed', 'day_story_ready', 'digital_release'));
 
 -- The code registry's defaults (src/features/notifications/notificationKinds.ts; verify-db-notification-center,
--- verify-db-icloud-import-notices and verify-db-digital-release compare them). digital_release: In app — a builder's
--- decision (22.12.2026), not the owner's: what the owner got before the kind existed (no push), and the default of its
--- neighbour streaming_arrival; Settings → Notifications changes it.
+-- verify-db-icloud-import-notices and verify-db-digital-release compare them). digital_release: Now (a push) — the owner's answer (22.12.2026:
+-- "Push to phone (Recommended)", an option the lead offered), like its neighbour cinema_date; Settings → Notifications changes it.
 create or replace function public.notification_default_channel(p_kind text)
 returns text
 language sql
@@ -163,7 +162,7 @@ as $$
     when 'icloud_held'          then 'push_now'
     when 'icloud_import_changed' then 'in_app'
     when 'day_story_ready'      then 'in_app'
-    when 'digital_release'      then 'in_app'
+    when 'digital_release'      then 'push_now'
     else 'in_app' end
 $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
@@ -606,7 +605,7 @@ begin
                      and pg_get_constraintdef(oid) like '%digital_release%') then
     raise exception 'Migration 242 assertion failed: a shape lacks digital_release';
   end if;
-  if public.notification_default_channel('digital_release') <> 'in_app' then
+  if public.notification_default_channel('digital_release') <> 'push_now' then
     raise exception 'Migration 242 assertion failed: the default channel of digital_release';
   end if;
   if has_function_privilege('authenticated', 'public.media_watch_apply(uuid, jsonb)', 'execute')

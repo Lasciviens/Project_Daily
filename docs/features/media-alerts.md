@@ -29,7 +29,7 @@ Plan — `docs/features/notifications.md`, "A film or TV notice's panel"; before
 | `title_trailer` | A trailer key the title never had before (one per title and day: the first new one) | "New trailer: Dune: Part Three" | In app |
 | `cinema_date` | A film's Norwegian cinema date appears or moves, to a day from today on | "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now |
 | `streaming_arrival` | A streaming service in Norway the title was not on before (at most 3 per title and day) | "Dune: Part Two is now on Netflix" | In app |
-| `digital_release` (242) | A film not watched yet: its Norwegian digital date appears or moves (ahead), and once when its day has come | "The Quiet Harbour: digital in Norway 14.02.2027", then "The Quiet Harbour: out digitally in Norway" | In app |
+| `digital_release` (242) | A film not watched yet: its Norwegian digital date appears or moves (ahead), and once when its day has come | "The Quiet Harbour: digital in Norway 14.02.2027", then "The Quiet Harbour: out digitally in Norway" | Now |
 
 A service in Norway is JustWatch's data (through TMDB's watch providers): a push that carries a `streaming_arrival`
 ends with "Streaming data: JustWatch" (`noticePush`); in the center the row's credit is NotificationList's own
@@ -96,17 +96,17 @@ service."
   waiting for"): bookmarked, or in the library and neither Completed nor Dropped — the Settings line says so
   ("A bookmarked film, or a library film not Completed or Dropped, …"). The daily check still reads and stores every
   film's date (218's "Every show and film in your library …" is unchanged); only this one kind is left out for a film
-  already watched or given up. **A question for the owner:** should a Completed or Dropped film get it too, as
-  218's five kinds do?
+  already watched or given up. **The owner's answer (22.12.2026):** asked whether a Completed or Dropped film should get it too, the
+  owner picked "Unwatched only (Recommended)" (an option the lead offered), so it stays as built.
 - **"Digitally", not "to rent or buy":** TMDB has one type for every digital release (its own example notes them "VOD",
   "Netflix", "Prime Video"), so the notice says "out digitally". The notice's panel says how: where to watch lists
   Norway's Rent, Buy and Subscription services (JustWatch's data), and a new line, **Digital release in Norway** ("Out
   since 14.02.2027" / "Comes out 14.02.2027"), states the date — on the panel and on the title's popup alike (the one
   `TitleWatchFacts`), only when TMDB lists a Norwegian digital date.
-- **Default: In app** (a builder's decision, 22.12.2026 — the rule for a new kind is "what the owner got before it
-  existed", which was no push, and its neighbour `streaming_arrival` is In app). Set to Now, Morning or Weekly in
-  Settings → Notifications, its push says the same words and opens the center on its row; an archived notice is never
-  pushed. **A question for the owner:** should it be Now by default, like the cinema date?
+- **Default: Now (a push)** — the owner's answer (22.12.2026): asked where to be told, the owner picked "Push to phone
+  (Recommended)" (an option the lead offered), like the cinema date. It was built as In app first (a builder's decision,
+  the rule for a new kind being "what the owner got before it existed"). Its push says the same words and opens the
+  center on its row; an archived notice is never pushed; Settings → Notifications changes the channel.
 - **No reminder follows it:** 122's release reminder is one per title and follows the cinema date.
 - **A film with no Norwegian digital date on TMDB** gets no digital notice (its streaming arrival still comes from the
   watch providers).

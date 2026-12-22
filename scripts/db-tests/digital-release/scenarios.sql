@@ -122,11 +122,11 @@ select public.t_ok((select count(*) from information_schema.columns where table_
 select public.t_ok((select count(*) from pg_proc where proname = 'media_watch_apply') = 1
   and (select count(*) from pg_proc where proname = 'media_title_events_notify') = 1,
   '…and one media_watch_apply and one notice trigger function');
-select public.t_ok(public.notification_default_channel('digital_release') = 'in_app'
+select public.t_ok(public.notification_default_channel('digital_release') = 'push_now'
   and (select array_agg(public.notification_default_channel(k) order by o)
          from unnest(array['season_announced', 'season_premiere', 'title_trailer', 'cinema_date', 'streaming_arrival']) with ordinality u(k, o))
       = array['push_now', 'push_now', 'in_app', 'push_now', 'in_app'],
-  'digital_release is In app by default; 218''s five keep their defaults');
+  'digital_release is Now (a push) by default — the owner''s answer, 22.12.2026; 218''s five keep their defaults');
 select public.t_ok(not has_function_privilege('authenticated', 'public.media_watch_apply(uuid, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.media_watch_apply(uuid, jsonb)', 'execute')
   and not has_table_privilege('authenticated', 'public.media_title_state', 'update')

@@ -367,11 +367,11 @@ check('…its push (when the owner sets the kind to Now): its own words, to the 
 const digInfo = K.NOTICE_KINDS.find(k => k.kind === 'digital_release')
 check('…its Settings words say which films: bookmarked, or in the library and not Completed or Dropped (never "not watched yet": a Dropped film is skipped too)',
   [/bookmarked/i.test(digInfo.hint), /not Completed or Dropped/.test(digInfo.hint), /not watched/i.test(digInfo.hint), digInfo.hint.length <= 140], [true, true, false, true])
-check('…switched where the other film notices are: its own line in Films & TV, In app by default (no push before the kind existed; streaming_arrival\'s default), after Now streaming; it opens the film panel and never waits',
+check('…switched where the other film notices are: its own line in Films & TV, Now (a push) by default — the owner\'s answer, 22.12.2026 — after Now streaming; it opens the film panel and never waits',
   [digInfo.group, digInfo.defaultChannel, digInfo.label, K.NOTICE_KINDS.findIndex(k => k.kind === 'digital_release') - K.NOTICE_KINDS.findIndex(k => k.kind === 'streaming_arrival'),
     K.NOTICE_MEDIA_KINDS.has('digital_release'), K.NOTICE_WAITS.has('digital_release'), !!digInfo.fixed, K.NOTICE_KIND_NAMES.includes('digital_release'),
     A.noticeFromRow({ ...row, kind: 'digital_release', link_kind: 'media_title_event', due_on: '2026-11-26', subject_media: 'movie', subject_tmdb: 990012 })?.kind],
-  ['media', 'in_app', 'Digital release', 1, true, false, false, true, 'digital_release'])
+  ['media', 'push_now', 'Digital release', 1, true, false, false, true, 'digital_release'])
 check('TMDB refusing the server\'s key (218): its own words, where the token is set, and Settings → Subscriptions',
   [K.noticeTitle(f('sign_in_failed', { service: 'tmdb' }), today), K.noticeDetail(f('sign_in_failed', { service: 'tmdb' })), K.noticeRoute({ kind: 'sign_in_failed' }),
     A.noticeFromRow({ ...row, kind: 'sign_in_failed', link_kind: null, link_id: null, service: 'tmdb' })?.service],
