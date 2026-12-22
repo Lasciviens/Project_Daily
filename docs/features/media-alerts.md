@@ -1,4 +1,4 @@
-# Media alerts (03.12.2026, migration 218)
+# Media alerts (03.12.2026, migration 218; digital release 22.12.2026, migration 242)
 
 > Owner, 03.12.2026: "TV series and movies on my app do not notify me when there is a new trailer, tickets out for sale
 > etc.. Tv series that are completed are just completed but when there is a new season coming I would never know.. The
@@ -18,7 +18,7 @@ The owner's answers to the plan's questions (03.12.2026):
 
 ## What the owner gets
 
-Five notification kinds, all in the **Films & TV** type group, each opening into its panel in the notification center
+Six notification kinds (218's five, and 242's `digital_release` — "Digital release" below), all in the **Films & TV** type group, each opening into its panel in the notification center
 (21.12.2026: where to watch in Norway, the cinema status, what's new with the trailer, the title's basics with Open and
 Plan — `docs/features/notifications.md`, "A film or TV notice's panel"; before, the title's popup):
 
@@ -29,6 +29,7 @@ Plan — `docs/features/notifications.md`, "A film or TV notice's panel"; before
 | `title_trailer` | A trailer key the title never had before (one per title and day: the first new one) | "New trailer: Dune: Part Three" | In app |
 | `cinema_date` | A film's Norwegian cinema date appears or moves, to a day from today on | "Dune: Part Three in Norwegian cinemas 18.12.2026" | Now |
 | `streaming_arrival` | A streaming service in Norway the title was not on before (at most 3 per title and day) | "Dune: Part Two is now on Netflix" | In app |
+| `digital_release` (242) | A film not watched yet: its Norwegian digital date appears or moves (ahead), and once when its day has come | "The Quiet Harbour: digital in Norway 14.02.2027", then "The Quiet Harbour: out digitally in Norway" | In app |
 
 A service in Norway is JustWatch's data (through TMDB's watch providers): a push that carries a `streaming_arrival`
 ends with "Streaming data: JustWatch" (`noticePush`); in the center the row's credit is NotificationList's own
@@ -36,6 +37,55 @@ ends with "Streaming data: JustWatch" (`noticePush`); in the center the row's cr
 
 When a season's start day comes with the news, the premiere notice says it all: no second "announced" notice for the
 same season the same day.
+
+### Digital release (22.12.2026, migration 242)
+
+The owner, 22.12.2026: "Also do a check for api and integrations if there some sort of updates or New features we can
+use add them and update the files". The check's list (`docs/integrations/tmdb.md`, Log) had this option, whose
+description the lead wrote and the owner picked: "Digital release notices — TMDB's release dates per country: tell me
+when a film I'm waiting for becomes available to rent or buy digitally in Norway, not only when it reaches a streaming
+service."
+
+- **What it reads:** TMDB's release dates for Norway, type 4 ("Digital"), the earliest one — from the answer the daily
+  check already asks for each film (no new call; `docs/integrations/tmdb.md`, "Digital release notices"). Fixed logic on
+  TMDB's dates in `media_watch_apply`: no model is called.
+- **One kind, `digital_release`, two moments** (the same switch for both; Settings → Notifications → Films & TV,
+  "Digital release"):
+  - **Ahead** — the date appears, or moves, to a day after today: "The Quiet Harbour: digital in Norway 14.02.2027"
+    (short, so a phone's row keeps the day in sight). This follows `cinema_date`'s pattern (the watcher already
+    announces a coming cinema date): at most one per film and Oslo day, and never a day that was news within 7 days (a
+    date TMDB flips A → B → A).
+  - **When the day has come** — once: "The Quiet Harbour: out digitally in Norway", second line "Norwegian digital
+    date 14.02.2027 · TMDB". Made when the stored date is today or before, later than the date already
+    counted as out for the film (`media_title_state.no_digital_out`), and at most 30 days old.
+  The words follow the reader's day, as a season start's do ("starts" / "started"): a notice made ahead reads "out
+  digitally in Norway" once its day has come.
+- **Never twice:** a date that has come is counted as out (`no_digital_out`) whether or not it was told, so the same
+  date is never told on a later run. If TMDB moves the date: an earlier day, or a flip back to a day already told, tells
+  nothing; a later day is told once when it has come (and announced ahead if it is still to come).
+- **A film from long ago is never announced** (a builder's decision, 22.12.2026): the first snapshot of a title is still
+  its baseline — a digital date already passed is stored and counted as out, no notice —, and for a film already
+  followed a digital date first seen more than 30 days after its day is counted as out without a notice (a contributor
+  filling in an old date tells nothing). On the first run after 242, every film already followed is compared for the
+  first time: one whose Norwegian digital date came within the last 30 days is told, one with a date ahead is
+  announced, older ones are silent.
+- **Only a film the owner has not watched yet** (a builder's decision, 22.12.2026, from the option's words "a film I'm
+  waiting for"): bookmarked, or in the library and neither Completed nor Dropped. The daily check still reads and stores
+  every film's date (218's "Every show and film in your library …" is unchanged); only this one kind is left out for a
+  film already watched or given up. **A question for the owner:** should a Completed or Dropped film get it too, as
+  218's five kinds do?
+- **"Digitally", not "to rent or buy":** TMDB has one type for every digital release (its own example notes them "VOD",
+  "Netflix", "Prime Video"), so the notice says "out digitally". The notice's panel says how: where to watch lists
+  Norway's Rent, Buy and Subscription services (JustWatch's data), and a new line, **Digital release in Norway** ("Out
+  since 14.02.2027" / "Comes out 14.02.2027"), states the date — on the panel and on the title's popup alike (the one
+  `TitleWatchFacts`), only when TMDB lists a Norwegian digital date.
+- **Default: In app** (a builder's decision, 22.12.2026 — the rule for a new kind is "what the owner got before it
+  existed", which was no push, and its neighbour `streaming_arrival` is In app). Set to Now, Morning or Weekly in
+  Settings → Notifications, its push says the same words and opens the center on its row. **A question for the
+  owner:** should it be Now by default, like the cinema date?
+- **No reminder follows it:** 122's release reminder is one per title and follows the cinema date.
+- **A film with no Norwegian digital date on TMDB** gets no digital notice (its streaming arrival still comes from the
+  watch providers).
 
 **Release reminders follow the dates (122).** A season premiere (new or moved) puts the show's reminder on its start day;
 a show without a reminder gets one "on the day" (offset 0). A film's Norwegian cinema date does the same (owner:
@@ -71,7 +121,8 @@ release date) — figures from code, never from the model. Films only; not Wishl
   never known before (null) is that list's baseline; an empty list means "TMDB lists none".
 - Trailer keys gather (newest first, at most 50): a key that drops out of TMDB's list and comes back is not news.
   Services are TMDB's list as it is now: a service that leaves and comes back is news again.
-- A day in the past is never news, and a reminder never follows one.
+- A day in the past is never news, and a reminder never follows one. (One exception, 242: a film's digital date that
+  has come is told once — "Digital release" above.)
 - **A date that flips** (guardian, 03.12.2026): a season's start day or a cinema date is news at most once per title,
   kind and Oslo day, and a day that was already news for the title within 7 days is not news again (TMDB going
   A → B → A makes no notice for the return). The snapshot and the reminder still follow every move; a reminder's marks
@@ -95,6 +146,7 @@ nothing written):
 | `next_episode` | null or 0 – 10000 (shows only) |
 | `next_air_date` | null or `YYYY-MM-DD`, a real day 1900 – 2100 (shows only) |
 | `no_cinema_date` | null or `YYYY-MM-DD`, the same range (films only) |
+| `no_digital_date` (242) | null or `YYYY-MM-DD`, the same range (films only): Norway's earliest digital release |
 | `trailer_keys` | null or up to 50 strings `^[A-Za-z0-9_-]{4,32}$` (duplicates count once) |
 | `gone` | null, `false`, or `true` — then the item has no other non-null key besides `media_type` and `tmdb_id` |
 | `providers` | null or up to 50 service names: letters (Latin-1 too, so æ, ø, å stay), digits and ` .:+&'!()-`, 1–60 characters, starting with a letter or digit and ending with one (or `+ ! )`) |
@@ -102,14 +154,15 @@ nothing written):
 An item for a title that is not the account's (not in its library, not bookmarked) is skipped. The answer is
 `{"titles": <titles stored: snapshots and "not found" marks>, "events": <events written>}`.
 
-## Tables (218)
+## Tables (218; 242 added two columns and one event kind)
 
 - `media_title_state` — PK (user_id, media_type, tmdb_id); the last snapshot (`title, poster_path, tv_status,
-  season_count, next_season, next_episode, next_air_date, no_cinema_date, trailer_keys, providers, checked_at`, and
-  `gone_at`: TMDB's last "not found", cleared by a snapshot). Written
+  season_count, next_season, next_episode, next_air_date, no_cinema_date, no_digital_date, trailer_keys, providers,
+  checked_at`, `gone_at`: TMDB's last "not found", cleared by a snapshot, and `no_digital_out` (242): the digital date
+  already counted as out — told, or passed without a notice). Written
   only by `media_watch_apply`; the browser reads its own (the weekly report reads `no_cinema_date`).
 - `media_title_events` — the notices' link rows (`id, media_type, tmdb_id, kind, title, poster_path, season, air_date,
-  provider, video_key, created_at, seen_at`), one shape per kind. Written only by `media_watch_apply`; the browser reads
+  provider, video_key, created_at, seen_at`), one shape per kind (`digital_release`: a film with its day in `air_date`). Written only by `media_watch_apply`; the browser reads
   its own and sets `seen_at`. `seen_at` and the notice's `read_at` follow each other (212's one "read" for film news); a
   removed event archives its notice (217).
 - `media_bookmarks` — `id, user_id, tmdb_id, title, poster_path, created_at`, unique (user_id, tmdb_id); the browser's
@@ -145,6 +198,11 @@ TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)", at most one per Oslo
   `p_user`, who must be in the owner lock's list.
 - **The timer** reads its secret from Vault inside the job; the Actions log shows no secret.
 - Ask AI has no tool that reaches these tables.
+- **`no_digital_date` (242)** is one more key of `p_items`, checked like the cinema date (`media_watch_day`: a real
+  `YYYY-MM-DD` from 1900 to 2100, else the whole call is refused). It becomes a date column and a notice's `due_on`,
+  shown as DD.MM.YYYY: never an address or the target of a write. TMDB's `note` beside it (free text) is never read. A
+  forged or vandalised date can at worst make one wrong notice per film and day; the browser's rights are unchanged (no
+  new table, no SECURITY DEFINER, no new right).
 
 ## Checks
 
@@ -154,6 +212,16 @@ TMDB_READ_TOKEN (Supabase → Edge Functions → Secrets)", at most one per Oslo
   bookmark is its owner's only, the reminders follow; statically the rights, the owner lock, the timer and the registry
   against 218's kind lists.
 - `scripts/verify-notifications.cjs` — the five kinds' words, their address, the landing parser and push-send's claim
-  mapping.
+  mapping; the digital release's words on and before its day, its push and its place in Films & TV.
+- `scripts/verify-db-digital-release.mjs` + `scripts/db-tests/digital-release/` — 218's setup, then 242 twice: 218's own
+  scenarios pass again under 242's `media_watch_apply` (every notice it made is still made), then the baseline (a date
+  already passed is never announced), a date ahead appearing, moving and flipping, the day coming (told once), a date
+  found already passed, the 30 days, an earlier and a later corrected date, a Completed, a Dropped and a bookmarked
+  film, bad input, the browser's rights, the feed and the push's claim. Statically: no new table, right or SECURITY
+  DEFINER, and every line of 218's `media_watch_apply` still in 242's.
+- `scripts/verify-media-watch.cjs` — `media-watch` on TMDB's example shapes: Norway's earliest type 4 day, several
+  entries of the type, an entry without a note, hostile values; the keys it sends against `media_watch_apply`'s list.
+- `scripts/verify-notice-media-panel.cjs` — `titleFacts.digitalRelease` and its place in `TitleWatchFacts`.
 
-Not tested here: the live TMDB answers (`media-watch`, `docs/integrations/tmdb.md`), the iPhone push.
+Not tested here: the live TMDB answers (`media-watch`, `docs/integrations/tmdb.md`), the iPhone push; for the digital
+release also a real run of the daily check with 242 applied.

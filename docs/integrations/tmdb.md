@@ -41,7 +41,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 | the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel and the title popup's cinema and where to watch (21.12.2026, below) | opening a film or TV notice's row, or a title |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
-| `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos,watch/providers`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218) | once a day (pg_cron) |
+| `GET /3/tv/changes`, `/3/tv/{id}?append_to_response=videos,watch/providers`, `/3/movie/{id}?append_to_response=release_dates,videos,watch/providers` | `media-watch` (media alerts, 218; since 242 a film's `release_dates` also gives its Norwegian digital date — the same call, "Digital release notices" below) | once a day (pg_cron) |
 | `https://image.tmdb.org/t/p/{size}{path}` | Media screens | pictures (no key) |
 
 ## Fields we read
@@ -144,7 +144,8 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
 - `last_episode_to_air`, `in_production`, `number_of_episodes`, episode names and pictures: the alerts are about what comes next.
 - `rent`, `buy`, `ads` and `free` providers, `link` (TMDB's watch page), `logo_path`, `provider_id`: the owner asked for streaming arrivals;
   a provider's name is what the notice says, and no link from an answer is ever kept.
-- Release types 1, 2, 4, 5, 6, `certification`, `note`, other countries: the owner asked for the Norwegian cinema date.
+- Release types 1, 2, 5, 6, `certification`, `note`, other countries: the owner asked for the Norwegian cinema date.
+  (Type 4, Digital, was on this list until 22.12.2026: "Digital release notices" below.)
 - Video `name`, `size`, `iso_639_1`, `iso_3166_1`, `id`, and every site but YouTube: a trailer is opened by its YouTube key only.
 - `adult` in the change list.
 
@@ -172,6 +173,104 @@ change; a part answered with nothing (no Norwegian streaming) is an empty list.
 - A 401 stops the whole run (the token is refused for every title) and, like a missing or misshaped `TMDB_READ_TOKEN`, tells the owner:
   `notify_service_problem(user, 'tmdb')` (212's sign-in notice; a service code only, best effort — a failed notice never changes the
   answer). A batch `media_watch_apply` refuses is logged by its error code only, with no notice.
+
+## Digital release notices (`media-watch`, migration 242)
+
+Checked: 22.12.2026 against TMDB's own reference page for a film's release dates
+(https://developer.themoviedb.org/reference/movie-release-dates — its markdown copy, stamped `updatedAt` 01.10.2025: the
+release-type table, the schema and the documented example answer, Fight Club, 550: 50 countries, 68 entries) and the
+`append_to_response` guide (https://developer.themoviedb.org/docs/append-to-response). **No live call was made** (no
+TMDB token in a development session): `scripts/verify-media-watch.cjs` and `scripts/verify-notice-media-panel.cjs` run
+the parsing on the documented example's shapes; the first real run after the merge is the live check.
+
+The owner, 22.12.2026: "Also do a check for api and integrations if there some sort of updates or New features we can
+use add them and update the files". The check's list had this option, whose description the lead wrote and the owner
+picked: "Digital release notices — TMDB's release dates per country: tell me when a film I'm waiting for becomes
+available to rent or buy digitally in Norway, not only when it reaches a streaming service." Feature description:
+`docs/features/media-alerts.md`, "Digital release".
+
+### Endpoint
+
+**No new call.** TMDB's endpoint is `GET /3/movie/{movie_id}/release_dates` ("Get the release dates and certifications
+for a movie."); we never call it on its own. The daily check already asks
+`GET /3/movie/{id}?append_to_response=release_dates,videos,watch/providers&language=en-US` for every film in the library
+and every bookmarked one (218), and the appended `release_dates` part of that one answer gives the cinema date (type 3)
+and, since 242, the digital date (type 4). The browser's title read asks for the same part (21.12.2026, below). Same
+host, same header, same path rules as every other `media-watch` call; nothing in the answer becomes an address.
+
+### The release types (TMDB's table)
+
+| Release | Type |
+|---|---|
+| Premiere | 1 |
+| Theatrical (limited) | 2 |
+| Theatrical | 3 |
+| Digital | 4 |
+| Physical | 5 |
+| TV | 6 |
+
+### Fields read (and their documented shape)
+
+The schema: `{ id: integer, results: [{ iso_3166_1: string, release_dates: [{ certification: string, descriptors:
+array, iso_639_1: string, note: string, release_date: string, type: integer }] }] }`. Appended to a film's details it is
+the film's `release_dates` object, read by its `results`. Two entries of the documented example, as they are (France
+shortened to its theatrical and digital lines):
+
+```json
+{ "iso_3166_1": "NO", "release_dates": [
+  { "certification": "18", "descriptors": [], "iso_639_1": "", "note": "", "release_date": "1999-11-12T00:00:00.000Z", "type": 3 } ] }
+{ "iso_3166_1": "FR", "release_dates": [
+  { "certification": "16", "descriptors": [], "iso_639_1": "", "note": "", "release_date": "1999-11-10T00:00:00.000Z", "type": 3 },
+  { "certification": "", "descriptors": [], "iso_639_1": "", "note": "Re-release", "release_date": "2019-05-15T00:00:00.000Z", "type": 3 },
+  { "certification": "16", "descriptors": [], "iso_639_1": "", "note": "VOD", "release_date": "2011-09-08T00:00:00.000Z", "type": 4 },
+  { "certification": "18", "descriptors": [], "iso_639_1": "", "note": "Prime Video", "release_date": "2019-07-18T00:00:00.000Z", "type": 4 },
+  { "certification": "16", "descriptors": [], "iso_639_1": "", "note": "Netflix", "release_date": "2021-10-01T00:00:00.000Z", "type": 4 },
+  { "certification": "", "descriptors": [], "iso_639_1": "", "note": "Disney+", "release_date": "2021-12-31T00:00:00.000Z", "type": 4 } ] }
+```
+
+| Field | What we keep |
+|---|---|
+| `results[].iso_3166_1` | only the entry that is exactly `NO` |
+| `release_dates[].type` | only the number `4` for the digital date (and `3` for the cinema date, 218); a text `"4"` or any other value is passed over |
+| `release_dates[].release_date` | its day part, when it is a real day from 1900 to 2100 (`dayOf`); the **earliest** type 4 day is the item's `no_digital_date` (`norwayDigitalDayOf`), which `media_watch_apply` checks again (`media_watch_day`: a real `YYYY-MM-DD`, else the whole batch is refused) |
+
+In the browser, `titleFacts.digitalRelease` reads the same entry the same way for the title's facts (the notification
+center's panel and the title popup: "Digital release in Norway · Out since 14.02.2027" or "Comes out 14.02.2027").
+
+### Fields deliberately unused
+
+- **`note`** ("VOD", "Netflix", "Prime Video", "DVD", "Re-release" in the example): free text written by TMDB's
+  contributors, missing altogether on 10 of the example's 68 entries. It is never stored, shown or read to decide
+  anything. Which service has the film, and whether it is to rent, to buy or in a subscription, is where-to-watch's
+  answer (JustWatch's data), on the notice's panel.
+- `certification`, `descriptors`, `iso_639_1`; the types 1, 5 and 6 (2 only in the browser's cinema status); every other
+  country; the standalone answer's `id`.
+- The film's name and poster in a notice are the library's or the bookmark's own, never TMDB's (218's rule).
+
+### Traps
+
+- **A country with no entry, or none of type 4:** TMDB's own example has no digital date for Norway. The item then
+  carries `no_digital_date: null`, which is never a change: no notice, the stored day stays, and the panel shows no
+  digital line (never "no digital date").
+- **Null says two things:** "TMDB did not answer `release_dates`" and "Norway lists no digital date" are both null (as
+  for the cinema date). So a date TMDB takes away stays stored, and the same date coming back is not news.
+- **Several entries of one type in one country** (France's four above, not in date order): the earliest is the digital
+  date. A later entry is a later service, not the release.
+- **"Digital" is not "to rent or buy":** TMDB has one type for every digital release, and its own example notes them
+  "VOD", "Prime Video", "Netflix", "Disney+". The notice therefore says "out digitally in Norway", never "to rent or
+  buy"; the panel's where to watch says how.
+- **A date in the past:** the first snapshot of a film is its baseline, so a film that came out digitally before it was
+  added is never announced. For a film already followed, a digital date first seen after its day is told only when it
+  came at most 30 days ago (a builder's decision, 22.12.2026); an older one is stored and counted as out without a
+  notice — a contributor filling in a 2019 date today tells nothing.
+- **A date that moves:** ahead, a new day is news again (at most one per film and Oslo day, never a day that was news
+  within 7 days — 218's flip rule). Once a date has come and was counted as out, only a **later** date that has come is
+  told; the same day, an earlier one, or a flip back to a day already told is not.
+- **Dates are days:** `release_date` is midnight UTC; only its day part is used, never shifted by a time zone. The check
+  runs once a day at 09:00 UTC, so "out" is told the morning of the day.
+- **Contributor data:** TMDB's release dates are entered by its users and Norwegian digital dates are often missing or
+  late; a film with no Norwegian type 4 entry gets no digital notice at all (its streaming arrival still comes from the
+  watch providers).
 
 ## The notification center's film and TV panel and the title popup's where to watch (browser, 21.12.2026)
 
@@ -227,7 +326,7 @@ and of the documented `release_dates` example:
 | `poster_path` | a TMDB path of the notices' pattern (`NOTICE_POSTER`: a slash, up to 100 letters, digits, `_` or `-`, then `.jpg`, `.jpeg`, `.png` or `.webp`), on `image.tmdb.org` |
 | `runtime` (film) | whole minutes 1–1,000 (a plan's length) |
 | `watch/providers.results.<NO, else TR, else US>.flatrate / free / ads / rent / buy[]` | the first of Norway, Turkey and the US that lists a readable service (the title popup's order before 21.12.2026; any other country is never shown, and one that isn't Norway shows only after "Not streaming in Norway yet", under its own title); each `{provider_id, provider_name, logo_path, display_priority}`: a positive whole id, a plain name of at most 60, a logo of the same path pattern (else none, the name stays); sorted by `display_priority` then name, each id once per group (a later listing's logo fills a missing one), at most 12 a group. `free` and `ads` are one "Free" group (a builder's decision) |
-| `release_dates.results[NO].release_dates[]` | the days (day part only) of types 3 (Theatrical), 2 (Theatrical limited, only when there is no type 3) and 4 (Digital): the cinema status |
+| `release_dates.results[NO].release_dates[]` | the days (day part only) of types 3 (Theatrical), 2 (Theatrical limited, only when there is no type 3) and 4 (Digital): the cinema status, and since 22.12.2026 the digital release line (`titleFacts.digitalRelease`: the earliest type 4 day, "Comes out 14.02.2027" before it, "Out since 14.02.2027" from that day; nothing when Norway lists none) |
 | `videos.results[]` | `site` = `YouTube`, `type` = `Trailer` or `Teaser`, a `key` of 6–20 letters, digits, `_` or `-` (218's pattern); `official` first, then the newest `published_at`; its `name` as plain text |
 | tv `next_episode_to_air` | `season_number` 0–500, `episode_number` 1–10,000, `air_date` a real day |
 
@@ -295,4 +394,13 @@ pages (their markdown copies, each with its own `updatedAt`), the FAQ and the AP
     (https://developer.themoviedb.org/reference/tv-season-watch-providers).
   - **Norway's digital release date (type 4)** is already inside the answer `media-watch` reads every day, but only
     type 3 is kept: a "digital release date announced or moved" notice would need no new call (the panel already shows
-    the date once a title is opened).
+    the date once a title is opened). **Built the same day** — the entry below. (A correction: until then the panel
+    did not show the date; it only read it to end a film's cinema run.)
+
+### 22.12.2026 — digital release notices (migration 242)
+
+The owner picked the option above ("Digital release notices …", its description the lead's). `media-watch` now keeps
+Norway's earliest type 4 day from the answer it already reads (no new call), `media_watch_apply` tells it as the
+`digital_release` notice, and the title's facts show it. The release-dates reference page and its example were read
+again that day (still `updatedAt` 01.10.2025); **no live call**. Shapes, unused fields and traps: "Digital release
+notices" above.
