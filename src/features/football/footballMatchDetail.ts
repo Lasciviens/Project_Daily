@@ -7,7 +7,7 @@
 //
 // Its code loads with the first match that is read (espnApi.fetchMatch), not
 // with the Football page: the page's first download doesn't carry it.
-import { arr, matchOf, num, obj, str, type FbMatch, type MatchState, type Obj } from './footballModel'
+import { arr, cut, matchOf, MAX_PLACE, num, obj, str, type FbMatch, type MatchState, type Obj } from './footballModel'
 
 // ── Our shapes ──────────────────────────────────────────────────────────────
 
@@ -63,7 +63,6 @@ const MAX_NAME = 60
 const MAX_COUNT = 199
 const MAX_CROWD = 250_000
 
-const cut = (v: string | null, max: number) => (v != null && v.length > max ? v.slice(0, max) : v)
 /** "29'", "90'+7'" — nothing else is a minute. */
 const minuteOf = (clock: unknown): string => {
   const s = str(obj(clock)?.displayValue)
@@ -108,9 +107,11 @@ function statsOf(boxscore: unknown, state: MatchState): FbStat[] {
     const a = away.get(name)
     if (h == null || a == null) continue
     if (key === 'possession') {
-      // Two shares of one ball ("51.4" + "48.6"): a pair that doesn't add up isn't a possession.
-      if (Math.abs(h + a - 100) > 1) continue
-      rows.push({ key, label, home: Math.round(h), away: 100 - Math.round(h) })
+      // Two shares of one ball ("51.4" + "48.6"): each is 0–100, and a pair that doesn't add up isn't a
+      // possession. The rounded share is a bar's width, so it stays 0–100 whatever came in ("100.6" + "0").
+      if (h > 100 || a > 100 || Math.abs(h + a - 100) > 1) continue
+      const home = Math.min(100, Math.max(0, Math.round(h)))
+      rows.push({ key, label, home, away: 100 - home })
     } else if (Number.isInteger(h) && Number.isInteger(a) && h <= MAX_COUNT && a <= MAX_COUNT) {
       // Most matches have no red card: the line shows only when one was shown.
       if (key === 'redCards' && h + a === 0) continue
@@ -199,8 +200,8 @@ export function parseMatchDetail(raw: unknown, leagueHint: { slug: string; name:
   const info = obj(d.gameInfo)
   const venue = obj(info?.venue)
   if (!match.venue && venue) {
-    match.venue = str(venue.fullName)
-    match.city = str(obj(venue.address)?.city)
+    match.venue = cut(str(venue.fullName), MAX_PLACE)
+    match.city = cut(str(obj(venue.address)?.city), MAX_PLACE)
   }
   // 0 is "unknown" in ESPN's answer, not an empty stadium.
   const crowd = num(info?.attendance)

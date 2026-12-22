@@ -90,8 +90,9 @@ are from three answers read on 22.12.2026 and saved, cut to these fields, in `sc
 | `gameInfo` | `venue.fullName`, `venue.address.city`, `attendance` | text, text, number (`0` = unknown; absent before kick-off) | stadium and crowd |
 
 Every field is guarded where it enters: a statistic is a non-negative number (a count a whole one, at most 199),
-a minute matches `29'` / `90'+7'` or is empty, a shirt number is one to three digits, a formation digits and
-hyphens, a name at most 60 characters; at most 40 names a side, 40 details, 80 statistics and 12 plays are read.
+possession is two shares of 0–100 that add up to 100 (the rounded shares are the bar's widths), a minute matches
+`29'` / `90'+7'` or is empty, a shirt number is one to three digits, a formation digits and hyphens, a name at
+most 60 characters, a stadium's and a city's name at most 80 (also in a schedule's and a scoreboard's matches); at most 40 names a side, 40 details, 80 statistics and 12 plays are read.
 Everything is drawn as text. No link and no image address is built from the summary — the two club logos come
 from the header's `team.logos[0].href` through `TeamLogo`, as on the page.
 
