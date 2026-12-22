@@ -224,7 +224,7 @@ const pushSend = read('supabase/functions/push-send/index.ts')
 check('push-send carries supplementReminder.ts\'s block verbatim', !!block(pushSend) && block(pushSend) === block(read('src/features/supplements/supplementReminder.ts')), true)
 check('push-send: the supplements trigger claims, makes each dose a notice first (217), sends one push, and only for the cron',
   [/body\.trigger === 'supplements'/.test(pushSend), /const userId = viaCron \? Deno\.env\.get\('HEVY_USER_ID'\) \?\? null : null/.test(pushSend),
-    /rpc\('supplement_reminders_claim'/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /sendToAll\(userId, msg\)/.test(pushSend)], [true, true, true, true, true])
+    /rpc\('supplement_reminders_claim'/.test(pushSend), /rpc\('notify_supplement_due'/.test(pushSend), /res = await sendToAll\(userId, msg, \(\) => dosesReopened\(userId, doses, stamp\)\)/.test(pushSend)], [true, true, true, true, true])
 check('push-send: the push names the day\'s earlier reminded doses still open (supplement_doses: not taken, skipped or snoozed; stamped before this run)',
   [/supplementReminder\(doses, await earlierOpenDoses\(userId, doses\[0\]\.dose_date, stamp\)\)/.test(pushSend), /rpc\('supplement_doses', \{ p_user: userId, p_from: day, p_to: day, p_now: stamp \}\)/.test(pushSend),
     /d\.status !== 'taken' && d\.status !== 'skipped'/.test(pushSend), /Date\.parse\(d\.last_reminded_at\) < now/.test(pushSend), /Date\.parse\(d\.snoozed_until\) > now/.test(pushSend)],

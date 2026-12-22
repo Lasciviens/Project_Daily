@@ -2,6 +2,30 @@
 // vite.config's workbox.importScripts. Shows the notification on `push` and
 // focuses/opens the app on click. Paths are resolved against the SW scope
 // (…/Project_Daily/) so they work under the GitHub Pages base.
+
+// The app icon's badge (the Badging API; on the iPhone the installed app with notifications allowed, iOS 16.4 on): a
+// push may carry `unread`, the bell's unread count as push-send counted it. The field is input: only a whole number
+// from 0 to 9999 is taken (0 clears the badge); a payload without one, or with anything else, leaves the badge as it
+// is. Where the browser has no badge, nothing happens; a badge that fails never stops the notification.
+// A push sets the badge only while the signed-in app has left its mark: an empty cache of this name in Cache Storage
+// (src/shared/push/appBadge.ts makes it while notifications are on, and sign-out deletes it). Sign-out keeps the
+// browser's subscription, so without the mark a push that arrives afterwards would put a number back on the icon.
+const BADGE_MARK = 'lasci-app-badge';
+const BADGE_MAX = 9999;
+function badgeCount(v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BADGE_MAX ? v : null;
+}
+async function showBadge(v) {
+  const n = badgeCount(v);
+  const nav = self.navigator;
+  if (n === null || !nav) return;
+  try {
+    if (!self.caches || !(await self.caches.has(BADGE_MARK))) return;
+    if (n === 0 && typeof nav.clearAppBadge === 'function') await nav.clearAppBadge();
+    else if (typeof nav.setAppBadge === 'function') await nav.setAppBadge(n);
+  } catch (_e) { /* no badge here */ }
+}
+
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (_e) { d = {}; }
@@ -23,6 +47,8 @@ self.addEventListener('push', (event) => {
       // (supplement reminders, migration 160); renotify needs a tag, which is set.
       renotify: d.renotify === true,
     });
+    // After the notification is up (every push must show one on the iPhone): the icon's number.
+    await showBadge(d.unread);
   })());
 });
 

@@ -23,6 +23,9 @@
 // verify_jwt = false (config.toml): the caller is checked by a shared secret, not a JWT.
 // Expired/gone subscriptions (404/410) are pruned automatically. Only devices still signed in get a push; when that
 // list can't be read, none does (fails closed). A failed push is logged with its status code only.
+// Every push also carries `unread`, the bell's unread count for the account as the push goes (the app icon's badge:
+// public/push-sw.js shows it); a count that can't be had — also one not read within 3 seconds — is left out, never
+// guessed, and never stops the push.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import webpush from 'npm:web-push@3.6.7'
 
@@ -311,7 +314,8 @@ async function sendSupplementReminders(userId: string): Promise<{ sent: number; 
   if (!msg) return { sent: 0, doses: 0 }
   let res: Delivery = { sent: 0, pruned: 0, devices: 0, devicesUnknown: true }
   try {
-    res = await sendToAll(userId, msg)
+    // The badge's count includes the notices this push re-opens once a device took it (reopenDoses, below).
+    res = await sendToAll(userId, msg, () => dosesReopened(userId, doses, stamp))
   } finally {
     // Without the state read first there is nothing safe to put back: the stamp stays.
     if (noDeviceTook(res) && before) await unclaimReminders(userId, doses, stamp, before)
@@ -347,6 +351,32 @@ async function reopenDoses(userId: string, doses: readonly ReminderDose[], stamp
     })
     if (error) console.error(`push-send: notify_supplement_reopen failed (${error.code ?? 'error'})`)
   }
+}
+
+/** How many of these doses' notices reopenDoses makes unread again once a device took the push: the ones read now, of
+ *  the reminder's own Oslo day (notify_supplement_reopen's rule), found by the key the database gives a dose's notice
+ *  ('supplement_due:<schedule>:<YYYY-MM-DD>:<HHMM>', 223). They are unread by the time the push is on the phone, so its
+ *  count for the app icon's badge includes them. null when it can't be told — a dose of another shape, a read that
+ *  failed (logged by its code only): the push then carries no count. */
+async function dosesReopened(userId: string, doses: readonly ReminderDose[], stamp: string): Promise<number | null> {
+  try {
+    const day = new Date(stamp).toLocaleDateString('en-CA', { timeZone: 'Europe/Oslo' })
+    const keys: string[] = []
+    for (const d of doses) {
+      const time = String(d.dose_time)
+      if (!NOTICE_UUID.test(String(d.schedule_id)) || !NOTICE_DAY.test(String(d.dose_date)) || !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) return null
+      if (d.dose_date === day) keys.push(`supplement_due:${d.schedule_id.toLowerCase()}:${d.dose_date}:${time.slice(0, 2)}${time.slice(3, 5)}`)
+    }
+    if (!keys.length) return 0
+    const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).eq('kind', 'supplement_due').not('read_at', 'is', null).in('dedupe_key', keys)
+      .abortSignal(AbortSignal.timeout(COUNT_WAIT_MS))
+    if (error || !isCount(count)) {
+      console.error(`push-send: the dose notices a push re-opens could not be counted (${error?.code || 'no count'})`)
+      return null
+    }
+    return count
+  } catch { return null }
 }
 
 /** Writes each claimed dose's supplement_due notice and keeps the doses whose channel is Now (the database stamps
@@ -404,6 +434,20 @@ export type NoticeKind =
   | 'day_story_ready'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
+
+/** Every kind once, as the values a database filter takes: push-send counts the unread notices of exactly these for the
+ *  app icon's badge, the rows the bell counts (NOTICE_KIND_SET; verify-app-badge compares the two). A kind missing
+ *  here, or one too many, does not compile. */
+const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
+  shop_bought_draft: true, follow_new_title: true, follow_trailer: true, sign_in_expiring: true, sign_in_failed: true,
+  claude_key_expiring: true, claude_key_rejected: true,
+  release_reminder: true, supplement_due: true, weekly_report_ready: true, weekly_report_failed: true, ai_rolled_back: true,
+  wish_period_start: true, morning_summary: true, weekly_digest: true,
+  season_announced: true, season_premiere: true, title_trailer: true, cinema_date: true, streaming_arrival: true,
+  icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
+  day_story_ready: true,
+}
+export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 
 /** What a notice says and where it leads come only from these facts (a row's codes and its thing's name). */
 export interface NoticeFacts {
@@ -842,7 +886,8 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
   // resolves under the PWA base. The tag is the day's, so it never replaces another push.
   let res: Delivery = { sent: 0, pruned: 0, devices: devices.length, devicesUnknown: false }
   try {
-    res = await sendTo(devices, { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` })
+    const push = { title: morning.title, body: morning.lines.join(' · '), url: '#/home', tag: `morning:${today}` }
+    res = await sendTo(devices, devices.length ? await withUnread(userId, push) : push)
   } finally {
     // Kept as delivered only when a device took it, or there is no device (the bell has it): devices that all refused
     // (or a send that threw) leave no record, and the Morning notices go back (review, 14.12.2026).
@@ -898,8 +943,44 @@ type Delivery = { sent: number; pruned: number; devices: number; devicesUnknown:
  *  next run. With no device at all the claim stays (the bell has the notices). */
 const noDeviceTook = (r: Delivery) => r.sent === 0 && (r.devices > 0 || r.devicesUnknown)
 
-async function sendToAll(userId: string, payload: AnyRecord): Promise<Delivery> {
-  return sendTo(await liveSubscriptions(userId), payload)
+// ── The app icon's badge (the owner's choice of 22.12.2026; docs/features/notifications.md → Badge on the app icon) ──
+/** The most a push's count says (public/push-sw.js takes a whole number from 0 to this, nothing else). */
+const BADGE_MAX = 9999
+/** A count read gives up after this long, so it never holds a push back (a read given up answers an error with an
+ *  empty code: logged as "no count"). */
+const COUNT_WAIT_MS = 3000
+const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
+
+/** How many notices the bell counts for this account now: its unread ones of the kinds the app shows — the rows the
+ *  browser's fetchUnreadCount reads; here with the service role, so every read names the account. null when they can't
+ *  be counted (logged by its code only). */
+async function unreadCount(userId: string): Promise<number | null> {
+  const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+    .eq('user_id', userId).is('read_at', null).in('kind', NOTICE_KIND_NAMES)
+    .abortSignal(AbortSignal.timeout(COUNT_WAIT_MS))
+  if (error || !isCount(count)) {
+    console.error(`push-send: the unread notices could not be counted (${error?.code || 'no count'})`)
+    return null
+  }
+  return count
+}
+
+/** The push with `unread`: the bell's count as the push goes, which the service worker shows on the app's icon.
+ *  `soon` answers how many more notices this push makes unread once a device took it (a repeat dose reminder's,
+ *  dosesReopened). A count that can't be had — either one null, or a read that threw — leaves the push as it is, and
+ *  the badge with it: the count never stops a push and is never guessed. */
+async function withUnread(userId: string, payload: AnyRecord, soon?: () => Promise<number | null>): Promise<AnyRecord> {
+  try {
+    const now = await unreadCount(userId)
+    const more = now === null ? null : soon ? await soon() : 0
+    return now === null || more === null ? payload : { ...payload, unread: Math.min(now + more, BADGE_MAX) }
+  } catch { return payload }
+}
+
+/** `soon`: withUnread's. With no device to send to, nothing is counted. */
+async function sendToAll(userId: string, payload: AnyRecord, soon?: () => Promise<number | null>): Promise<Delivery> {
+  const live = await liveSubscriptions(userId)
+  return sendTo(live, live?.length ? await withUnread(userId, payload, soon) : payload)
 }
 
 /** Sends to the devices liveSubscriptions read (null: they could not be read, so none). */
