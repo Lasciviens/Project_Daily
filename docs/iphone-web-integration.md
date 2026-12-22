@@ -147,7 +147,8 @@ covers Android and an iPhone on iOS 16.4 – 18.3. The worker reads the `notific
   Push, there is no penalty for service workers failing to display a notification"; its push daemon: "Declarative push
   messages can never result in a silent push timeout").
 - **`mutable` true, no worker** (removed by the phone, or not there yet): the browser shows the notification itself.
-- **A tap** on a notification the browser showed opens `navigate` directly; `notificationclick` is not fired.
+- **A tap** on a notification the browser showed opens `navigate` directly; `notificationclick` is not fired — so on
+  iOS 18.4 and later the tap is no longer handled by the app's own code (**an open point**, below).
 
 Two traps, each read in WebKit's source and each the same in every branch from 621 to 624:
 
@@ -167,7 +168,7 @@ mobile but not its iOS version, and the sources say one message works for all �
 
 | Receiver | What happens |
 |---|---|
-| iPhone, iOS 18.4 on, worker running | The worker gets `event.notification`. It shows nothing of its own, closes the shown notifications with the same tag, and sets the icon's badge under the sign-in mark. The browser then shows the push's notification. |
+| iPhone, iOS 18.4 on, worker running | The worker gets `event.notification`. It shows nothing of its own, closes the shown notifications with the same tag, and sets the icon's badge under the sign-in mark. The browser then shows the push's notification. **A tap is opened by iOS** from `navigate`, not by the worker (the open point below). |
 | iPhone, iOS 18.4 on, worker gone, failing or slow | The browser shows the push's notification by itself — **the gain**. The badge is not touched until the next push the worker handles, or the app is opened. |
 | iPhone, iOS 16.4 – 18.3 · Android | The worker gets the data, reads `notification`, shows it and sets the badge — as before. |
 | Any device still holding the worker from before this change | Without the format (Android, older iOS) it reads the fields at the top, as before. On iOS 18.4 on it gets no data, tries to show a blank notification without `navigate`, is refused (trap 1), and the browser shows the push's own notification — the right one (as WebKit's source reads; not seen on a phone). Only the badge waits until that worker is replaced, which happens when the app is opened. The edge function deploys before the website, so every device is in this row for a while after the merge. |
@@ -198,11 +199,43 @@ subscription row with no login counts as live for 60 days), so the member is lef
 the job. The cost: when the worker can't run, the push still shows but the number waits. `verify-push-format` and
 `verify-app-badge` check that no push carries the member, anywhere.
 
+### Open point: a tap on iOS 18.4 and later is opened by iOS, not by the app (until the owner has tried it)
+
+**"Nothing visible changes" is not proven for the tap.** Before this change every tap came to the app's service
+worker (`notificationclick`), which brought the open app forward and moved **that window** to the push's page — what
+was on screen in the app stayed loaded. With a declarative push on iOS 18.4 and later, iOS opens the `navigate`
+address itself and the worker is not asked. Two things can happen, and the sources don't say which:
+
+- iOS moves the open app to the address. It differs from the open app's address only after the `#` (the app starts
+  at `…/Project_Daily/` and keeps its page after `#/`), and a change after the `#` alone doesn't load a page again —
+  so this would feel as before.
+- iOS loads the address fresh. The app then **starts again** on the right page: the right place, but whatever was on
+  screen and not saved (a half-typed field, an open popup, a scroll position) is gone.
+
+What the sources say: the Notifications standard lets the browser choose ("Navigate an existing top-level
+traversable … to navigationURL" or "Create a fresh top-level traversable", §2.7). WebKit's open source only hands the
+address to the app that hosts the page (`navigateToNotificationActionURL`); what the iPhone's Home Screen app shell
+does with it is not in the open source. **So only the phone can tell** — the check is a row in
+`docs/deploy-checklist.md`.
+
+**If it does start the app again, what the sources allow:**
+
+- **Keeping the format and getting the old tap back is not possible.** `navigate` is required: without it both the
+  standard's parser and WebKit's treat the message as an ordinary push. `mutable` doesn't change who opens the tap —
+  it only decides whether the worker hears of the push — and these pushes are `mutable` already. A notification the
+  worker shows in place of the phone's must carry `navigate` too (WebKit refuses it otherwise, trap 1), and any
+  notification with a `navigate` skips `notificationclick`.
+- **The fallback is to send the old shape again**: `pushPayload` returns the push without `web_push` (one line in
+  `push-send`; the worker still reads it). Every tap is then the worker's own again, as before 22.12.2026 — and the
+  gain is given up: a push shows only when the worker can start.
+- **Or keep the format and accept the fresh start** on a tap while the app is open, for the more reliable push. The
+  owner's choice once the phone has shown what happens.
+
 ### Not settled by the sources, and what was chosen
 
-- **How iOS opens `navigate` in the installed app** (the same window, a reload, the right route): the standard leaves
-  it to the browser. Chosen: the same address the worker's own tap opens, so both ways land on one page. **Must be
-  seen on the phone.**
+- **How iOS opens `navigate` in the installed app**: the open point above. Chosen: the same address the worker's own
+  tap opens, differing from the open app's only after the `#`, so both ways land on one page and a move inside the
+  open app is possible. **Must be seen on the phone.**
 - **Whether a same-tag declarative push replaces the last on the iPhone**: unconfirmed before, unconfirmed now.
 - **Whether iOS shows a number set by the worker during a declarative push**: the source records it and passes it on
   with the notification; not seen on a device.

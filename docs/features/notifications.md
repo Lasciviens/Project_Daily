@@ -596,17 +596,26 @@ have/should have the log so its fine").
   route and the count), `mutable: true`, and the fields it always carried at the top for a service worker from before
   the format. From iOS 18.4 the iPhone shows the push's own notification when the worker can't run; the worker, when
   it runs, shows none of its own there and only sets the badge. Android and an iPhone before iOS 18.4 hand the
-  message to the worker, which shows it as before. Nothing a notification says, when it comes or where it leads
-  changed. The format, its sources, the versions and what could not be tested: `docs/iphone-web-integration.md` →
-  Declarative Web Push.
+  message to the worker, which shows it as before. Nothing a notification says, when it comes or which page it leads
+  to changed. **One thing did change and is not proven harmless: on iOS 18.4 and later the tap is opened by iOS
+  itself** from `navigate`, no longer by the worker (next point). The format, its sources, the versions and what could
+  not be tested: `docs/iphone-web-integration.md` → Declarative Web Push.
 - **Tapping a push** (`public/push-sw.js`): the worker asks only for the windows it controls — this app's — never
   another project's on the shared `lasciviens.github.io` origin (guardian, 09.12.2026: focusing that one would spend
   the tap's permission and its `navigate()` would fail). It focuses the app's window first — while the tap still allows
   it — then navigates it to the push's address; if navigating fails, the window stays in front as it was (never a
   second window). With no app window, a new one opens at the address. The address is always this app's page plus a
-  route of the app's own shape (`#/…`, the worker's `ROUTE`); anything else in a push opens Home. A notification the
-  iPhone showed by itself (a declarative push, iOS 18.4 on) opens its `navigate` — the same address — without the
-  worker.
+  route of the app's own shape (`#/…`, the worker's `ROUTE`); anything else in a push opens Home.
+- **Open until the owner has tried it — a tap on iOS 18.4 and later** (22.12.2026): there the iPhone shows a
+  declarative push's notification and opens its `navigate` address itself; the worker's tap code above is not asked.
+  The address is the same page, and differs from the open app's only after the `#`, so iOS may simply move the open
+  app there — or it may load the address fresh, which starts the app again on the right page and drops whatever was
+  on screen and not saved. The sources don't say which (the standard lets the browser choose; the iPhone's app shell
+  is not open source). If it starts the app again, the format can't be kept with the old tap — `navigate` is required,
+  and `mutable` (already sent) doesn't change who opens the tap — so the choice is the owner's: go back to the old
+  shape (one line in `pushPayload`; every tap is the worker's again, and a push shows only when the worker can
+  start), or keep the more reliable push and accept the fresh start. The phone check is a row in
+  `docs/deploy-checklist.md`; the detail is in `docs/iphone-web-integration.md` → Open point.
 - iOS: a push reaches only the app installed on the home screen with notifications on; every push shows a visible
   notification; it can arrive minutes late; nothing runs while the app is closed, so the server does all the work
   (`docs/iphone-web-integration.md`). The app's icon carries the unread count (**Badge on the app icon**, below).
