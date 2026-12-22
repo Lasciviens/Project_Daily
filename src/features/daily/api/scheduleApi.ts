@@ -1,5 +1,6 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
+import { batchRead } from '../../../shared/query/batchRead'
 import type {
   ScheduleBlock, TimeBlock, CreateTimeBlockInput, UpdateTimeBlockInput,
 } from '../types'
@@ -55,13 +56,27 @@ export async function fetchTimeBlockWithTask(id: string): Promise<TimeBlock | nu
   return data ? withTaskState(data as unknown as TimeBlock & TaskEmbed) : null
 }
 
-export async function fetchTimeBlocks(dateStr: string): Promise<TimeBlock[]> {
-  const data = await withTaskEmbed(select => supabase
-    .from('time_blocks')
-    .select(select)
-    .eq('date', dateStr)
+type BlockQuery = ReturnType<ReturnType<typeof supabase.from>['select']>
+
+/** The slots of the days `where` picks, in time order, each with its task's state. */
+async function blocksOn(where: (q: BlockQuery) => BlockQuery): Promise<TimeBlock[]> {
+  const data = await withTaskEmbed(select => where(supabase.from('time_blocks').select(select))
     .order('start_time', { ascending: true, nullsFirst: false }))
   return ((data ?? []) as unknown as (TimeBlock & TaskEmbed)[]).map(withTaskState)
+}
+
+/** A day's slots. A week's days are read ahead together (usePrefetchWeek): the days asked at the same moment go out
+ *  as one request and each gets its own rows (shared/query/batchRead) — the merged request only names more days. */
+const readBlocksOn = batchRead<string, TimeBlock>({
+  id: day => day,
+  one: day => blocksOn(q => q.eq('date', day)),
+  many: (days, limit) => blocksOn(q => q.in('date', [...days]).limit(limit)),
+  owns: (block, day) => block.date === day,
+  maxKeys: 31,
+})
+
+export async function fetchTimeBlocks(dateStr: string): Promise<TimeBlock[]> {
+  return readBlocksOn(dateStr)
 }
 
 /** iPhone events over several days (220, D9) that started before `dateStr` and still cover it: the day plan shows

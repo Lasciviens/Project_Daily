@@ -42,7 +42,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/home/pages/HomePage.tsx': 585,             // [557]
   'src/features/daily/pages/DailyPage.tsx': 565,           // [533]
   'src/features/recipes/pages/RecipesPage.tsx': 535,       // [507] Food
-  'src/features/settings/pages/SettingsPage.tsx': 563,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start
+  'src/features/settings/pages/SettingsPage.tsx': 564,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start · the merged reads (shared/query/batchRead and its three reads) add 0.9 kB to every page
   'src/features/games/test-game/TestGamePage.tsx': 505,    // [478] Games
   'src/features/training/pages/TrainingPage.tsx': 480,     // [457]
   'src/features/health/pages/HealthPage.tsx': 460,         // [436]
