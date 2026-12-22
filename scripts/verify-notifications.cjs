@@ -698,11 +698,14 @@ async function pushSendRuns() {
     const log = [], rpcs = [], sent = [], reads = []
     // Every read and write through from() is kept with its filters (eq, gte, lte, …), in order with the rpcs.
     const chain = (table) => {
-      const answer = table === 'notifications' ? { data: o.digestOnRecord ? [{ id: 'd' }] : [], error: null } : { data: [], error: null }
       const ops = []
+      // A count read (the push's `unread`, the app icon's badge: verify-app-badge) answers a number, as PostgREST does.
+      const counts = () => ops.some(x => x[0] === 'select' && x[2]?.head === true)
+      const answer = () => (counts() ? { count: 0, data: null, error: null }
+        : table === 'notifications' ? { data: o.digestOnRecord ? [{ id: 'd' }] : [], error: null } : { data: [], error: null })
       reads.push({ table, ops })
       rpcs.push(['from', table, ops])
-      const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res(answer) : k === 'maybeSingle' ? () => ({ then: (res) => res({ data: null, error: null }) }) : (...a) => { ops.push([k, ...a]); return q }) })
+      const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res(answer()) : k === 'maybeSingle' ? () => ({ then: (res) => res({ data: null, error: null }) }) : (...a) => { ops.push([k, ...a]); return q }) })
       return q
     }
     const db = {
@@ -818,9 +821,11 @@ async function pushSendRuns() {
   check('9. Tuesday\'s morning run sends a digest no device took: the Weekly notices made before Monday 08:00 Oslo, while that week has no digest on record',
     [r.rpcs.find(weeklyClaim)?.[1].p_now, r.sent.find(p => /This week/.test(p.title))?.tag, r.rpcs.some(x => x[0] === 'notify_delivery' && x[1].p_kind === 'weekly_digest')],
     ['2026-12-07T07:00:00.000Z', 'digest:2026-12-08', true])
-  const onRecord = r.reads.find(x => x.table === 'notifications')
+  // The digest's own read of the table (the pushes' unread counts read it too: select … head).
+  const isOnRecord = (ops) => ops.some(x => x[0] === 'select' && x[1] === 'id' && x.length === 2)
+  const onRecord = r.reads.find(x => x.table === 'notifications' && isOnRecord(x.ops))
   check('7. …"on record" reads this account\'s weekly_digest notices from Monday (Oslo) on, before the claim',
-    [onRecord?.ops.filter(x => ['eq', 'gte', 'lte'].includes(x[0])), r.rpcs.findIndex(x => x[0] === 'from' && x[1] === 'notifications') < r.rpcs.findIndex(weeklyClaim)],
+    [onRecord?.ops.filter(x => ['eq', 'gte', 'lte'].includes(x[0])), r.rpcs.findIndex(x => x[0] === 'from' && x[1] === 'notifications' && isOnRecord(x[2])) < r.rpcs.findIndex(weeklyClaim)],
     [[['eq', 'user_id', OWNER], ['eq', 'kind', 'weekly_digest'], ['gte', 'due_on', '2026-12-07']], true])
   r = await run({ at: TUE, body: morning, claims: { push_weekly: [notice(W1, 'follow_new_title')] }, digestOnRecord: true })
   check('9. …not when that week\'s digest went (it is on record)', r.rpcs.some(weeklyClaim), false)

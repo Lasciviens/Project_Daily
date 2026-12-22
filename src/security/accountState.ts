@@ -3,6 +3,7 @@ import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMem
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
 import { forgetKeptAnswers } from '../shared/query/persist'
 import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
+import { clearAppIconBadge } from '../shared/push/appBadge'
 
 // What signing out must leave behind (security audit 10.10.2026). Before this,
 // sign-out only ended the Supabase session: the Google token, the AI chat, the
@@ -96,6 +97,8 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
   // Notifications: which types the page shows collapsed.
   try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
+  // The number on the app's icon: this account's unread notifications.
+  try { clearAppIconBadge() } catch { /* */ }
   // Games: the IGDB review list (this account's games) and the daily auto-sync marks.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
   try {
