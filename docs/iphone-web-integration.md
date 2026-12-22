@@ -34,6 +34,10 @@ user **server-side via the service role** — the same pattern as `hevy-sync` / 
    - permission is granted by a direct tap in the app (here: the **Turn on notifications** row);
    - **every push must show a visible notification** — there is no silent data push;
    - delivery is best-effort and may be minutes late;
+   - **the app icon's badge** (the Badging API, iOS 16.4 or later) works for the installed app once notifications are
+     allowed. With the app closed only a push can change it — there is no silent push — so the number is the unread
+     count as of the last push or the last time the app was open (`docs/features/notifications.md` → Badge on the app
+     icon; added 22.12.2026, not yet seen on the iPhone);
    - **one subscription per install** (migration `223`): the app keeps an install id in the browser and saves its
      subscription as that install's one row on every start (the browser may hand out a new address; the install's
      older ones go), so one device gets one push per send. **Only mobile devices get pushes** (owner, 09.12.2026: "Push

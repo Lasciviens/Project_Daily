@@ -4,6 +4,7 @@ import { forgetWeather } from '../features/home/api/weatherMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
 import { forgetKeptAnswers } from '../shared/query/persist'
 import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
+import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
 
 // What signing out must leave behind (security audit 10.10.2026). Before this,
 // sign-out only ended the Supabase session: the Google token, the AI chat, the
@@ -108,6 +109,11 @@ export async function clearAccountState(): Promise<void> {
   // The device copy of the body goals stays: it can be the only copy until
   // they are saved to the account (DayTargetsEditor), and a session that just
   // expired also lands here.
+  // The number on the app's icon: this account's unread notifications. First the mark that lets a push set it
+  // (appBadge.ts) — this browser keeps its push subscription (forgetThisDevicePush), so a push still on its way must
+  // find no mark —, then the number itself.
+  await forbidPushBadge()
+  try { clearAppIconBadge() } catch { /* */ }
   // The service worker's runtime caches (vite.config.ts): weather URLs carry
   // the location, transit URLs the stop searches. 'supabase-api' is gone from
   // the config but may linger on an older install.
