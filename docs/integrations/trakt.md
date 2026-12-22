@@ -189,7 +189,7 @@ guides, and the announcements, all on 22.12.2026.
   `docs.trakt.tv` did not resolve from the development session (the host, or the session's network — not known).
 - **Changed, owner step — GitHub verification by 01.01.2027:** an app whose owner has not linked a GitHub account on
   My Apps becomes unapproved and its users are signed out (#1031, 19.10.2026). The step is in
-  `docs/deploy-checklist.md` ("Trakt, before 01.01.2027").
+  `docs/deploy-checklist.md` ("Trakt, before 01.01.2027"). **Done (22.12.2026):** the owner's My Apps page (https://developer.trakt.tv/apps) shows the developer as Verified, with GitHub linked since 30.09.2026, so the checklist row is deleted.
 - **Changed, done the same day — ratings and playback paged after 01.02.2027**
   (https://github.com/trakt/trakt-api/discussions/1116, 14.12.2026): see Traps; the three `/sync/playback` reads and
   `/users/me/lists` were single unpaged calls and now read every page (`getAll`).
