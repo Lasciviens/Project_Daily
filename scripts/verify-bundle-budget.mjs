@@ -37,23 +37,23 @@ const required = process.env.BUNDLE_BUDGET_REQUIRED === '1'
 // (in brackets) with ~5 % room, from a build with the PR check's VITE_* values:
 // every row was set on 07.11.2026 against a build without supabase-js, and 15 of
 // the 19 rows were already over on the deployed app.
-const SHELL_KB = 365                                       // [343] every page pays this first
+const SHELL_KB = 368                                       // [343; 362 on 22.12.2026: every shared lucide icon and date-fns helper is one file each here, not ~60 single files across the pages] every page pays this first
 const PAGE_KB = {                                          // the shell plus the page's own code
   'src/features/home/pages/HomePage.tsx': 585,             // [557]
   'src/features/daily/pages/DailyPage.tsx': 565,           // [533]
   'src/features/recipes/pages/RecipesPage.tsx': 535,       // [507] Food
-  'src/features/settings/pages/SettingsPage.tsx': 558,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own
+  'src/features/settings/pages/SettingsPage.tsx': 563,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start
   'src/features/games/test-game/TestGamePage.tsx': 505,    // [478] Games
   'src/features/training/pages/TrainingPage.tsx': 480,     // [457]
   'src/features/health/pages/HealthPage.tsx': 460,         // [436]
   'src/features/developer/pages/DeveloperPage.tsx': 435,   // [413]
   'src/features/shop/pages/ShopPage.tsx': 425,             // [405] the stores step (owner, 11.11.2026) is part of the page; its models, writes and autofill load apart
   'src/features/media/pages/MediaPage.tsx': 425,           // [401]
-  'src/features/projects/pages/ProjectPage.tsx': 420,      // [399] @dnd-kit included: the plan is the page itself (owner, 25.11.2026: "Yes, all lists")
-  'src/features/work/pages/WorkPage.tsx': 415,             // [392]
+  'src/features/projects/pages/ProjectPage.tsx': 425,      // [399] @dnd-kit included: the plan is the page itself (owner, 25.11.2026: "Yes, all lists") · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start
+  'src/features/work/pages/WorkPage.tsx': 420,             // [392] · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start
   'src/features/books/pages/BooksPage.tsx': 395,           // [376]
   'src/features/wishes/pages/WishesPage.tsx': 385,         // [362]
-  'src/features/notifications/pages/NotificationsPage.tsx': 380, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's
+  'src/features/notifications/pages/NotificationsPage.tsx': 385, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's · 22.12.2026: +5, the shared icons and date helpers are one file each in the shell (+10 there) — 11–57 fewer files per page for a start
   'src/features/football/pages/FootballPage.tsx': 380,     // [359]
   'src/features/projects/pages/ProjectsPage.tsx': 375,     // [357]
 }
