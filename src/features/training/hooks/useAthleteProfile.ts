@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -32,8 +32,10 @@ export function limitationsKey(activeOnly = false) {
   return [...LIMITATIONS_BASE_KEY, activeOnly] as const
 }
 
+export const athleteProfileQuery = () => queryOptions({ queryKey: PROFILE_KEY, queryFn: fetchAthleteProfile, staleTime: STALE.default })
+
 export function useAthleteProfile() {
-  return useQuery({ queryKey: PROFILE_KEY, queryFn: fetchAthleteProfile, staleTime: STALE.default })
+  return useQuery(athleteProfileQuery())
 }
 
 const selectHealthProfile = (row: AthleteProfile | null): HealthProfile => toHealthProfile(row)
@@ -42,7 +44,7 @@ const selectHealthProfile = (row: AthleteProfile | null): HealthProfile => toHea
  *  the Health page's reference ranges read this. Shares the profile query, so
  *  saving through useUpsertAthleteProfile refreshes both. */
 export function useHealthProfile() {
-  return useQuery({ queryKey: PROFILE_KEY, queryFn: fetchAthleteProfile, staleTime: STALE.default, select: selectHealthProfile })
+  return useQuery({ ...athleteProfileQuery(), select: selectHealthProfile })
 }
 
 export function useUpsertAthleteProfile() {
@@ -87,8 +89,10 @@ export function useDeleteLimitation() {
 // ─── Current program (explicit, never inferred) ─────────────────────────────
 const CURRENT_PROGRAM_KEY = qk.training.currentProgram
 
+export const currentProgramRoutinesQuery = () => queryOptions({ queryKey: CURRENT_PROGRAM_KEY, queryFn: fetchCurrentProgramRoutines, staleTime: STALE.default })
+
 export function useCurrentProgramRoutines({ enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: CURRENT_PROGRAM_KEY, queryFn: fetchCurrentProgramRoutines, staleTime: STALE.default, enabled })
+  return useQuery({ ...currentProgramRoutinesQuery(), enabled })
 }
 
 export function useSetCurrentProgramRoutines() {
@@ -123,8 +127,10 @@ export function useDeleteMusclePreference() {
 // ─── Exercise target overrides ───────────────────────────────────────────────
 const EXERCISE_TARGETS_KEY = qk.training.exerciseTargets
 
+export const exerciseTargetOverridesQuery = () => queryOptions({ queryKey: EXERCISE_TARGETS_KEY, queryFn: fetchExerciseTargetOverrides, staleTime: STALE.default })
+
 export function useExerciseTargetOverrides() {
-  return useQuery({ queryKey: EXERCISE_TARGETS_KEY, queryFn: fetchExerciseTargetOverrides, staleTime: STALE.default })
+  return useQuery(exerciseTargetOverridesQuery())
 }
 
 export function useUpsertExerciseTargetOverride() {

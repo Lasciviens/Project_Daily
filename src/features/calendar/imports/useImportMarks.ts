@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { qk, STALE } from '../../../shared/query'
@@ -36,8 +36,10 @@ function lookupOf(marks: readonly ImportMark[]): ImportMarkLookup {
   }
 }
 
+export const importMarksQuery = () => queryOptions({ queryKey: qk.icloud.importMarks(), queryFn: fetchImportMarks, staleTime: STALE.default })
+
 export function useImportMarks(opts: { enabled?: boolean } = {}) {
-  const q = useQuery({ queryKey: qk.icloud.importMarks(), queryFn: fetchImportMarks, staleTime: STALE.default, enabled: opts.enabled ?? true })
+  const q = useQuery({ ...importMarksQuery(), enabled: opts.enabled ?? true })
   const marks = q.data ?? EMPTY
   const lookup = useMemo(() => lookupOf(marks), [marks])
   return { ...q, marks, markOf: lookup.markOf, markOfTask: lookup.markOfTask }

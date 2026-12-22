@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -33,12 +33,14 @@ export function useFoodLogRange(from: string, to: string) {
 
 // Most-eaten distinct foods over the last 30 days (from the DIARY), each ready
 // to re-log with its own snapshot macros. Feeds the Daily card's recent chips.
+export const recentFoodsQuery = () => queryOptions({
+  queryKey: qk.foodLog.recents(),
+  queryFn:  () => fetchRecentFoods(shiftDateStr(todayStr(), -30)),
+  staleTime: STALE.default,
+})
+
 export function useRecentFoods() {
-  return useQuery({
-    queryKey: qk.foodLog.recents(),
-    queryFn:  () => fetchRecentFoods(shiftDateStr(todayStr(), -30)),
-    staleTime: STALE.default,
-  })
+  return useQuery(recentFoodsQuery())
 }
 
 /** One diary row by id (the edit popup's source of truth). */

@@ -162,10 +162,10 @@ function onDevice(nav, fn, store) {
     [/useQuery|useQueryClient|supabase|fetch\(/.test(hookSrc.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), /import \{ useThisDeviceSubscribed \} from '..\/..\/..\/shared\/hooks\/usePushNotifications'/.test(hookSrc)], [false, true])
   const subscribedFn = (pushHook.match(/export function useThisDeviceSubscribed\(\)[\s\S]*?\n\}\n/) || [''])[0]
   check('"notifications on here" is the push switch\'s own state: one query for every switch and the badge (its key: that read, and the switch\'s own write), answered by the browser (no request), asked again when a switch comes on screen',
-    [/queryKey: qk\.pushDevices\.subscription\(\)/.test(subscribedFn), /queryFn: async \(\) => !!\(await readThisSubscription\(\)\)/.test(subscribedFn), /refetchOnMount: 'always'/.test(subscribedFn), /gcTime: 0/.test(subscribedFn),
+    [/queryKey: qk\.pushDevices\.subscription\(\)/.test(subscribedFn), /queryFn: \(\{ client \}\) => readSubscribedWithin\(SUBSCRIBED_WAIT_MS, \(\) => \{ void client\.invalidateQueries\(\{ queryKey: qk\.pushDevices\.subscription\(\) \}\) \}\)/.test(subscribedFn), /refetchOnMount: 'always'/.test(subscribedFn), /gcTime: 0/.test(subscribedFn),
       /const subscribed = useThisDeviceSubscribed\(\)/.test(pushHook), /enabled: subscribed === true/.test(pushHook), (pushHook.match(/qk\.pushDevices\.subscription\(\)/g) || []).length,
       /supabase/.test(read('src/shared/push/pushApi.ts').match(/export async function readThisSubscription[\s\S]*?\n\}\n/)?.[0] ?? 'supabase')],
-    [true, true, true, true, true, true, 2, false])
+    [true, true, true, true, true, true, 3, false])
 
   // ── 3. Every way the count changes reaches the bell's query ───────────────────────────────────────────────────
   console.log('every way the count changes')
@@ -270,6 +270,31 @@ function onDevice(nav, fn, store) {
 
   // ── 6. push-send: the count a push carries ────────────────────────────────────────────────────────────────────
   await pushSendRuns()
+
+  // ── 7. "Notifications on here" never waits for a service worker without a limit (22.12.2026) ─────────────────
+  {
+    const P = require('../src/shared/push/pushApi.ts')
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const withWorker = ready => Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serviceWorker: { ready } } })
+    // No worker gets ready: not known yet, within the wait — and never an endless read.
+    let makeReady = () => {}
+    withWorker(new Promise(resolve => { makeReady = resolve }))
+    let late = 0
+    const started = Date.now()
+    const unknown = await P.readSubscribedWithin(30, () => { late++ })
+    check('no service worker ready in time: "not known yet" (null) after the wait, not an endless read', [unknown, Date.now() - started < 1000, late], [null, true, 0])
+    makeReady({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push.example.com/made-up' }) } })
+    await tick(); await tick()
+    check('…and it is read again when a worker does get ready', late, 1)
+    // A worker that is ready answers at once, with the browser's own answer.
+    withWorker(Promise.resolve({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push.example.com/made-up' }) } }))
+    const on = await P.readSubscribedWithin(30)
+    withWorker(Promise.resolve({ pushManager: { getSubscription: async () => null } }))
+    const off = await P.readSubscribedWithin(30)
+    check('a ready worker answers with the browser\'s own subscription state', [on, off, P.SUBSCRIBED_WAIT_MS], [true, false, 2000])
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator
+    check('the hook maps "not known yet" to undefined, which the badge leaves alone', /\}\)\.data \?\? undefined\n\}/.test(read('src/shared/hooks/usePushNotifications.ts')), true)
+  }
 
   await tick()
   check('nothing was left unhandled along the way', unhandled, [])

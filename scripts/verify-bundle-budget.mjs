@@ -37,25 +37,25 @@ const required = process.env.BUNDLE_BUDGET_REQUIRED === '1'
 // (in brackets) with ~5 % room, from a build with the PR check's VITE_* values:
 // every row was set on 07.11.2026 against a build without supabase-js, and 15 of
 // the 19 rows were already over on the deployed app.
-const SHELL_KB = 365                                       // [343] every page pays this first
+const SHELL_KB = 368                                       // [343; 364 on 22.12.2026 (352 before): +10 every shared lucide icon and date-fns helper as one file each here, not ~60 single files across the pages; +0.9 the merged reads; +1.7 the early first reads' loader] every page pays this first
 const PAGE_KB = {                                          // the shell plus the page's own code
-  'src/features/home/pages/HomePage.tsx': 585,             // [557]
-  'src/features/daily/pages/DailyPage.tsx': 565,           // [533]
+  'src/features/home/pages/HomePage.tsx': 593,             // [557] · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7); this page's own first reads start early too (its reads module, +2–5 kB)
+  'src/features/daily/pages/DailyPage.tsx': 570,           // [533] · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7); this page's own first reads start early too (its reads module, +2–5 kB)
   'src/features/recipes/pages/RecipesPage.tsx': 535,       // [507] Food
-  'src/features/settings/pages/SettingsPage.tsx': 560,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own. [557.6 on main, 558.6 here on 22.12.2026] +2: every page's shell now carries the thin part of "a popup grows out of its card" and the .scroll-rise rule (+0.9 kB; the engine and its CSS load after the page has drawn, THEME.md §7) — this page had 0.7 kB of room left
+  'src/features/settings/pages/SettingsPage.tsx': 566,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7) · 22.12.2026: +2, the new animations — the popup-grow door, the chart draw-in hook and the scroll-rise CSS add 0.93 kB to the shell, which every page pays
   'src/features/games/test-game/TestGamePage.tsx': 505,    // [478] Games
   'src/features/training/pages/TrainingPage.tsx': 480,     // [457]
   'src/features/health/pages/HealthPage.tsx': 460,         // [436]
   'src/features/developer/pages/DeveloperPage.tsx': 435,   // [413]
   'src/features/shop/pages/ShopPage.tsx': 425,             // [405] the stores step (owner, 11.11.2026) is part of the page; its models, writes and autofill load apart
   'src/features/media/pages/MediaPage.tsx': 425,           // [401]
-  'src/features/projects/pages/ProjectPage.tsx': 420,      // [399] @dnd-kit included: the plan is the page itself (owner, 25.11.2026: "Yes, all lists")
-  'src/features/work/pages/WorkPage.tsx': 417,             // [392; 414.1 on main, 415.0 here on 22.12.2026] +2: the shell's +0.9 kB for "a popup grows out of its card" and .scroll-rise (the same reason as Settings above) — this page had 0.9 kB of room left
-  'src/features/books/pages/BooksPage.tsx': 395,           // [376]
+  'src/features/projects/pages/ProjectPage.tsx': 429,      // [399] @dnd-kit included: the plan is the page itself (owner, 25.11.2026: "Yes, all lists") · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7)
+  'src/features/work/pages/WorkPage.tsx': 425,             // [392] · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7)
+  'src/features/books/pages/BooksPage.tsx': 399,           // [376] · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7)
   'src/features/wishes/pages/WishesPage.tsx': 385,         // [362]
-  'src/features/notifications/pages/NotificationsPage.tsx': 380, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's
-  'src/features/football/pages/FootballPage.tsx': 380,     // [359]
-  'src/features/projects/pages/ProjectsPage.tsx': 375,     // [357]
+  'src/features/notifications/pages/NotificationsPage.tsx': 387, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7) · 22.12.2026: +2, the new animations — the popup-grow door, the chart draw-in hook and the scroll-rise CSS add 0.93 kB to the shell, which every page pays
+  'src/features/football/pages/FootballPage.tsx': 382,     // [359] · 22.12.2026: +2, the new animations — the popup-grow door, the chart draw-in hook and the scroll-rise CSS add 0.93 kB to the shell, which every page pays
+  'src/features/projects/pages/ProjectsPage.tsx': 380,     // [357] · 22.12.2026: the shell grew 12 kB, which every page pays — every shared icon and date helper is one file there (+10: 45–57 fewer files for a start), the merged reads (+0.9) and the early first reads' loader (+1.7)
 }
 
 let passed = 0

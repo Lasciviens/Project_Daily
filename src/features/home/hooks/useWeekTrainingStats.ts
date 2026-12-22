@@ -27,6 +27,13 @@ export interface WeekTrainingStats {
   isError: boolean
 }
 
+/** What "this week so far" reads on `today`: Monday to today as local days, and the same days as instants for Strava. */
+export function weekSoFarReads(today: string): { weekStart: string; strava: { from: string; to: string; limit: number } } {
+  const weekStart = mondayOf(today)
+  const bounds = localDayBoundsIso(weekStart, today)
+  return { weekStart, strava: { from: bounds.fromISO, to: bounds.toISO, limit: 100 } }
+}
+
 /**
  * This week's training at a glance, for Home and Daily. The week is read as
  * a date RANGE (Monday → today, local days) rather than "the latest 50", and
@@ -36,11 +43,10 @@ export interface WeekTrainingStats {
  */
 export function useWeekTrainingStats(): WeekTrainingStats {
   const today = useTodayStr()
-  const weekStart = mondayOf(today)
-  const bounds = useMemo(() => localDayBoundsIso(weekStart, today), [weekStart, today])
-  const week = useHevyWorkoutsRange(weekStart, today)
+  const reads = useMemo(() => weekSoFarReads(today), [today])
+  const week = useHevyWorkoutsRange(reads.weekStart, today)
   const recent = useRecentHevyWorkouts()
-  const strava = useStravaActivities({ from: bounds.fromISO, to: bounds.toISO, limit: 100 })
+  const strava = useStravaActivities(reads.strava)
 
   return useMemo(() => {
     const workouts = week.data ?? []

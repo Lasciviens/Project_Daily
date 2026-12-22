@@ -5,7 +5,7 @@ import { Cell, CellHeader, CellLink, StatBox, StatNote, StatValue } from './cell
 import { Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { useKoboFeedState } from '../../../books/hooks/useBooks'
-import { useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../../books/hooks/useLibrary'
+import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../../books/hooks/useLibrary'
 import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../../books/readingAggregate'
 import { BookCover } from '../../../books/components/BookCover'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
@@ -17,7 +17,7 @@ import { formatDateTime } from '../../../../shared/utils/dateFormat'
 // viewed day. A day the Kobo has not reported reads "Not synced yet"
 // (docs/kobo/REFERENCE.md §5).
 export function ReadingCard({ date }: { date: string }) {
-  const events = useReadingEvents(120)
+  const events = useReadingEvents(RECENT_READING_DAYS)
   const { data: settings } = useReadingSettings()
   const { data: sync } = useKoboFeedState()
   const { data: books = [] } = useLibrary()

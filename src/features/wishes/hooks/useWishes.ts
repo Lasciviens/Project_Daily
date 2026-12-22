@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -9,16 +9,16 @@ import type { WishItem, CreateWishInput, UpdateWishInput } from '../types'
 
 // One query for the whole feature; every surface narrows it with `select`, so
 // mounting the page, Daily's resurfacing row and a popup costs ONE request.
-const listQuery = { queryKey: qk.wishes.all, queryFn: fetchWishes, staleTime: STALE.short }
+export const wishesQuery = () => queryOptions({ queryKey: qk.wishes.all, queryFn: fetchWishes, staleTime: STALE.short })
 
 export function useWishes() {
-  return useQuery(listQuery)
+  return useQuery(wishesQuery())
 }
 
 export function useOpenWishes() {
   const today = formatLocalDate(new Date())
   return useQuery({
-    ...listQuery,
+    ...wishesQuery(),
     select: (rows: WishItem[]) => rows.filter(w =>
       (w.status === 'idea' || w.status === 'planned') && resolveWishWindow(w, today) === 'open'),
   })
@@ -26,7 +26,7 @@ export function useOpenWishes() {
 
 /** One wish by id (null once the list has loaded without it). */
 export function useWish(id: string) {
-  return useQuery({ ...listQuery, select: (rows: WishItem[]) => rows.find(w => w.id === id) ?? null })
+  return useQuery({ ...wishesQuery(), select: (rows: WishItem[]) => rows.find(w => w.id === id) ?? null })
 }
 
 export function useCreateWish() {

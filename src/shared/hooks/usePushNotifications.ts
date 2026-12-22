@@ -3,7 +3,7 @@ import { qk } from '../query/keys'
 import { STALE } from '../query/stale'
 import { useMutationWithFeedback } from './useMutationWithFeedback'
 import { useThisDeviceKind } from './usePushDevices'
-import { forgetPushSubscription, readThisSubscription, savePushSubscription } from '../push/pushApi'
+import { SUBSCRIBED_WAIT_MS, forgetPushSubscription, readSubscribedWithin, readThisSubscription, savePushSubscription } from '../push/pushApi'
 
 // Web Push subscription lifecycle for the installed PWA. Requests permission,
 // subscribes via the browser PushManager with our VAPID public key, and saves
@@ -32,9 +32,11 @@ const pushSupported = () => typeof window !== 'undefined'
 /** Whether this browser holds a push subscription — the push switch's own state; undefined while it is read, or where
  *  push isn't supported. One query for every switch and for the app icon's badge (useAppIconBadge), which follows it. */
 export function useThisDeviceSubscribed(): boolean | undefined {
-  return useQuery({
+  return useQuery<boolean | null>({
     queryKey: qk.pushDevices.subscription(),
-    queryFn: async () => !!(await readThisSubscription()),
+    // Never an endless read: the bell runs this on every page, and a read that never ends holds back the app's
+    // background loading (22.12.2026). No worker ready in time is "not known yet" (null); it is read again when one is.
+    queryFn: ({ client }) => readSubscribedWithin(SUBSCRIBED_WAIT_MS, () => { void client.invalidateQueries({ queryKey: qk.pushDevices.subscription() }) }),
     enabled: pushSupported(),
     staleTime: STALE.never,
     // Not kept on the device: the browser's own answer is the truth at every start.
@@ -42,7 +44,7 @@ export function useThisDeviceSubscribed(): boolean | undefined {
     // The bell reads this on every page (the badge), so the answer stays in memory: a switch that comes on screen still
     // asks the browser again, as it did when each one started its own read.
     refetchOnMount: 'always',
-  }).data
+  }).data ?? undefined
 }
 
 export function usePushNotifications() {

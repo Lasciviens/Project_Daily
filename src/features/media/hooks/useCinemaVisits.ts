@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
 import { fetchCinemaVisits, saveCinemaVisit, type CinemaVisit, type CinemaVisitInput } from '../api/cinemaApi'
 
 /** Every cinema visit (one small list) — the library marks posters from it. */
+export const cinemaVisitsQuery = () => queryOptions({ queryKey: qk.media.cinemaVisits(), queryFn: fetchCinemaVisits, staleTime: STALE.default })
+
 export function useCinemaVisits(enabled = true) {
-  return useQuery({ queryKey: qk.media.cinemaVisits(), queryFn: fetchCinemaVisits, staleTime: STALE.default, enabled })
+  return useQuery({ ...cinemaVisitsQuery(), enabled })
 }
 
 /** One movie's visits, newest first (a projection of the same list). */

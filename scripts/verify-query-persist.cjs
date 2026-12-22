@@ -116,8 +116,10 @@ check('…and their query uses the never-kept "signed-urls" root',
 check('each build has its own id', /define: \{ __BUILD_ID__: JSON\.stringify\(Date\.now\(\)\.toString\(36\)\) \}/.test(src('vite.config.ts')))
 check('the service worker still caches no Supabase answers', !/supabase\.co/.test(src('vite.config.ts').replace(/\/\/[^\n]*/g, '')))
 const providers = src('src/app/providers.tsx')
+const queryClient = src('src/app/queryClient.ts')
 check('reads wait for the kept answers (IsRestoringProvider), and unused answers stay a day in memory',
-  /<IsRestoringProvider value=\{restoring\}>/.test(providers) && /gcTime: STALE\.day/.test(providers) && /startQueryPersistence\(queryClient\)/.test(providers))
+  /<IsRestoringProvider value=\{restoring\}>/.test(providers) && /void answersRestored\.then\(\(\) => setRestoring\(false\)\)/.test(providers)
+  && /gcTime: STALE\.day/.test(queryClient) && /answersRestored: Promise<void> = startQueryPersistence\(queryClient\)/.test(queryClient))
 
 // ── A kept answer an update reshaped ────────────────────────────────────────
 const main = src('src/main.tsx')

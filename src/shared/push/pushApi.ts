@@ -82,6 +82,26 @@ export async function readThisSubscription(waitMs?: number): Promise<PushSubscri
   return reg ? reg.pushManager.getSubscription() : null
 }
 
+/** How long the start waits for a service worker before "notifications on here" counts as not known yet. */
+export const SUBSCRIBED_WAIT_MS = 2000
+
+/**
+ * Whether this browser holds a push subscription — or null while no service worker is ready after `waitMs` (not known
+ * yet). A read that waited for the worker without a limit never ended in a browser where none gets ready, and a read
+ * that never ends keeps the app's background loading waiting (whenSettled, up to its 10 s limit). `onLate` runs if a
+ * worker does get ready after the wait, so the caller can read again.
+ */
+export async function readSubscribedWithin(waitMs: number, onLate?: () => void): Promise<boolean | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false
+  const ready = navigator.serviceWorker.ready
+  const reg = await Promise.race([ready, new Promise<null>(resolve => setTimeout(() => resolve(null), waitMs))])
+  if (!reg) {
+    if (onLate) void ready.then(onLate, () => undefined)
+    return null
+  }
+  return !!(await reg.pushManager.getSubscription())
+}
+
 /** One subscribed device as the list shows it: never its address, keys or user agent. */
 export interface PushDevice {
   id: string

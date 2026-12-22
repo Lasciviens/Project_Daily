@@ -10,7 +10,7 @@ import { useNow } from './useNow'
 import { pickNextTrainingSession, type NextTrainingSession } from '../../training/trainingPlanModel'
 import { useTrainingWeek } from '../../training/hooks/useTrainingWeek'
 import { weekNextSession } from '../../training/hooks/useNextTrainingSession'
-import { NEXT_SESSION_LOOKAHEAD_DAYS } from '../../training/hooks/useTrainingSessions'
+import { NEXT_SESSION_LOOKAHEAD_DAYS, nextSessionRange } from '../../training/hooks/useTrainingSessions'
 import type { ScheduleBlock } from '../../daily/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -77,7 +77,7 @@ const hourLabel = (h: number) => {
  * pickNextTrainingSession ignores the rows before the day.
  */
 export function trainingRangeFor(date: string, today: string): { from: string; to: string } {
-  if (date === today) return { from: date, to: shiftDateStr(date, NEXT_SESSION_LOOKAHEAD_DAYS) }
+  if (date === today) return nextSessionRange(today)
   const monday = mondayOfStr(date)
   return { from: monday, to: shiftDateStr(monday, 6 + NEXT_SESSION_LOOKAHEAD_DAYS) }
 }
