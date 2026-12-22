@@ -3,6 +3,7 @@
 // call it directly with no edge-function proxy/deploy. Returns per-100g macros
 // shaped for recipe_ingredient_library (the library's canonical basis).
 import { containsEveryWord } from '../foodSearch'
+import { readFoodScores, type FoodScores } from '../foodScores'
 
 export interface BarcodeProduct {
   code:          string
@@ -18,7 +19,12 @@ export interface BarcodeProduct {
   serving_grams: number | null
   image_url:     string | null   // product photo (image_front then generic)
   source?:       string          // 'openfoodfacts' | 'kassalapp' (set by the search source)
+  scores?:       FoodScores | null  // OFF's Nutri-Score, NOVA and Green-Score: shown at review, never saved
 }
+
+// Asked for with every product read: the three scores (foodScores.ts). Green-Score
+// is `ecoscore_grade` on v2 and the legacy search, `environmental_score_grade` from v3.1.
+const SCORE_FIELDS = 'nutriscore_grade,nova_group,ecoscore_grade,environmental_score_grade'
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null)
 
@@ -42,6 +48,7 @@ function toProduct(p: Record<string, unknown>, fallbackCode = ''): BarcodeProduc
     serving_label: (p.serving_size as string) || null,
     serving_grams: num(p.serving_quantity),
     image_url: (p.image_front_url as string) || (p.image_url as string) || null,
+    scores: readFoodScores(p),
   }
 }
 
@@ -60,7 +67,7 @@ function namesAndBrand(p: Record<string, unknown>): string {
 export async function searchFoodsByName(query: string): Promise<BarcodeProduct[]> {
   const q = query.trim()
   if (!q) return []
-  const fields = 'code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url'
+  const fields = `code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url,${SCORE_FIELDS}`
   const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&fields=${fields}&page_size=50&sort_by=popularity_key`
   let lastStatus = 0
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -91,7 +98,7 @@ export async function searchFoodsByName(query: string): Promise<BarcodeProduct[]
 export async function lookupBarcode(code: string): Promise<BarcodeProduct | null> {
   const clean = code.replace(/\D/g, '')
   if (!clean) return null
-  const fields = 'product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url'
+  const fields = `product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url,${SCORE_FIELDS}`
   const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=${fields}`, {
     headers: { 'User-Agent': 'LascisBoard/1.0 (personal food tracker)' },
   })
@@ -121,5 +128,6 @@ export async function lookupBarcode(code: string): Promise<BarcodeProduct | null
     serving_label: (p.serving_size as string) || null,
     serving_grams: servingGrams,
     image_url: (p.image_front_url as string) || (p.image_url as string) || null,
+    scores: readFoodScores(p),
   }
 }

@@ -275,7 +275,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
   {
     id: 'open-food-facts', name: 'Open Food Facts', provider: 'Open Food Facts', category: 'Food', official: true,
     docsUrl: 'https://openfoodfacts.github.io/openfoodfacts-server/api/',
-    purpose: 'Barcode and name lookups for packaged foods, reviewed before they are saved per 100 g.',
+    purpose: 'Barcode and name lookups for packaged foods, reviewed before they are saved per 100 g. A product\'s Nutri-Score, NOVA group and Green-Score show while it is reviewed (never saved).',
     transports: ['browser'],
     connection: 'Browser direct (CORS-open, no key); also the fallback when Kassalapp has nothing.',
     endpoints: ['world.openfoodfacts.org/api/v2'],
