@@ -13,7 +13,9 @@ best-effort (it may be a few minutes late). The iOS rules behind this are in
 
 Architecture: `push_subscriptions` table + `push-send` edge function (VAPID) +
 the pg_cron job `lascis-morning-push` that calls it daily. The service worker
-(`public/push-sw.js`) shows the notification.
+(`public/push-sw.js`) shows the notification; from iOS 18.4 the iPhone can show
+it by itself when that script can't run (the Declarative Web Push format,
+[`iphone-web-integration.md`](iphone-web-integration.md)).
 
 ---
 
