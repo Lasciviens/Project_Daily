@@ -173,4 +173,22 @@ check('an expired stored session still waits for the real one', /\} else if \(st
 // The device copy's rules are untouched by the early reads: nothing here names them.
 check('the device copy\'s rules know nothing of the early reads', !/startReads|openedPageReads/.test(src('src/shared/query/persistRules.ts')))
 
-console.log(`verify-start-reads: ${n} checks passed`)
+// ── A sign-out while an early read is on its way (guardian, 22.12.2026) ──────
+// forgetKeptAnswers empties the client (client.clear()). That the read's late answer then lands nowhere rests on
+// the query library: this pins it with the real client, so an upgrade that changes it fails here.
+;(async () => {
+  const { QueryClient } = require('@tanstack/react-query')
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
+  let answer = () => {}
+  let asked = 0
+  const read = qc.prefetchQuery({ queryKey: ['tasks', 'day'], queryFn: () => { asked++; return new Promise(resolve => { answer = resolve }) } })
+  await new Promise(r => setTimeout(r, 0))
+  check('the early read is on its way', asked === 1 && qc.getQueryCache().getAll().length === 1)
+  qc.clear()
+  answer([{ id: 'made-up row of the account that signed out' }])
+  await read.catch(() => undefined)
+  await new Promise(r => setTimeout(r, 20))
+  check('after the client is emptied, the read\'s late answer lands nowhere', qc.getQueryCache().getAll().length === 0 && qc.getQueryData(['tasks', 'day']) === undefined)
+  check('…and it is not asked again behind the sign-out', asked === 1)
+  console.log(`verify-start-reads: ${n} checks passed`)
+})().catch(err => { console.error(err); process.exit(1) })

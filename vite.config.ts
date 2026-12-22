@@ -144,7 +144,7 @@ export default defineConfig({
     manifest: true,
     rolldownOptions: {
       output: {
-        // Fewer files for a start (owner, 22.12.2026: "first goal is to load app and data faster"). Every icon and
+        // Fewer files for a start (owner, 22.12.2026: "But remember first goal is to load app and data faster!"). Every icon and
         // every date helper two or more parts of the app share used to be a file of its own (52 of the 194 files
         // Personal needed before it could draw were single icons): each kind is now one file. Only modules shared by
         // two or more chunks are taken, so a page's own code stays with the page, and nothing else is regrouped —

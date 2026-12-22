@@ -1,4 +1,4 @@
-// How a page starts (owner, 22.12.2026: "first goal is to load app and data faster"): for each page, how many
+// How a page starts (owner, 22.12.2026: "But remember first goal is to load app and data faster!"): for each page, how many
 // files and backend requests its start needs, when the first screen is drawn, and when the page's own reads go
 // out. Run it before and after a change that touches loading; a PR that claims "faster" quotes its numbers.
 // Not in CI: the times need a quiet machine (compare a few runs, and the same machine before and after).
