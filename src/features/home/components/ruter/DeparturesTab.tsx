@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, type ReactNode } from 'react'
 import { MapPin, RefreshCw, Star, AlertTriangle } from 'lucide-react'
 import type { Departure, StopResult } from '../../api/ruterApi'
 import { useTransitStops, DuplicateStopError } from '../../hooks/useTransitStops'
@@ -7,6 +7,7 @@ import { useEntityModal } from '../../../../shared/modals'
 import { IconButton, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
+import { VehicleSlot } from './VehicleSlot'
 import { minsUntil, fmtTime, fmtLastUpdated, lineStyle, modeFallbackStyle, buildLineGroups, situationTone, type LineGroup } from './transitUtils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -19,7 +20,8 @@ interface DeparturesTabProps {
 
 // ─── DepartureRow ─────────────────────────────────────────────────────────────
 
-export function DepartureRow({ group, now }: { group: LineGroup; now: number }) {
+/** `note`: a line about the first departure's vehicle (the popup's board only; Home's card has none). */
+export function DepartureRow({ group, now, note }: { group: LineGroup; now: number; note?: ReactNode }) {
   const first    = group.departures[0]
   const mins     = minsUntil(first.expected, now)
   const isNow    = mins <= 0
@@ -38,6 +40,7 @@ export function DepartureRow({ group, now }: { group: LineGroup; now: number }) 
 
       <div className="flex-1 min-w-0">
         <Truncate as="div" className="text-body font-medium text-fg leading-snug">{group.destination}</Truncate>
+        {note}
         {nextTimes.length > 0 && (
           <Truncate as="div" fullText={`Next: ${nextTimes.join(', ')}`} className="text-micro text-fg-muted leading-tight mt-0.5">
             Next: {nextTimes.join(', ')}
@@ -155,6 +158,14 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
       return { quayId, code, description, destinations, lineGroups: buildLineGroups(deps) }
     })
   }, [scopedDepartures])
+
+  // Where the vehicles are (Entur's Vehicle Positions): one question for the rows on screen, soonest first,
+  // asked only while this tab is open in the popup (VehicleSlot loads its code then).
+  const shownCalls = useMemo(
+    () => quayGroups.flatMap(g => g.lineGroups.slice(0, visibleCount).map(lg => lg.departures[0]))
+      .sort((a, b) => a.expected.localeCompare(b.expected)).map(d => d.journey),
+    [quayGroups, visibleCount],
+  )
 
   function handleSearchSelect(stop: StopResult) {
     setAdHocStop(stop); setActiveId(null); setShowSavePanel(false)
@@ -346,6 +357,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
       {/* ── Departures: each platform/direction gets its own bordered box, in a
              2-col grid on stops with multiple platforms — so which lines belong
              to which platform is never ambiguous. ── */}
+      {data && quayGroups.length > 0 && <VehicleSlot calls={shownCalls} active={active} />}
       {data && quayGroups.length > 0 && (
         <div className={quayGroups.length >= 2 ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
           {quayGroups.map((group, i) => (
@@ -370,7 +382,8 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
               })()}
               <div className="divide-y divide-line">
                 {group.lineGroups.slice(0, visibleCount).map((lg, j) => (
-                  <DepartureRow key={j} group={lg} now={now} />
+                  <DepartureRow key={j} group={lg} now={now}
+                    note={<VehicleSlot calls={shownCalls} call={lg.departures[0].journey} now={now} />} />
                 ))}
               </div>
               {group.lineGroups.length > visibleCount && (

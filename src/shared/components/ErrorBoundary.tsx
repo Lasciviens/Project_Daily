@@ -20,6 +20,8 @@ interface Props {
   label?: string
   /** `logError` context so a real user's crash reaches app_error_logs. */
   action?: string
+  /** Shown instead of the error card — `null` for an optional extra that should just be absent when it breaks. */
+  fallback?: ReactNode
 }
 
 interface State { error: Error | null }
@@ -41,6 +43,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     const { error } = this.state
     if (!error) return this.props.children
+    if (this.props.fallback !== undefined) return this.props.fallback
 
     return (
       <div role="alert" data-tone="danger" className="max-w-xl rounded-card border border-danger/30 bg-danger-soft p-4">

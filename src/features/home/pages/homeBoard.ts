@@ -101,6 +101,17 @@ export function homeBoardFor(pageRem: number | null): BoardLayouts<HomeSection> 
   return main >= PAIR_SIDE_BY_SIDE_REM ? HOME_BOARD_SPLIT : HOME_BOARD
 }
 
+/**
+ * How wide Home's board gets at this page width, in rem: its main track's cap plus the side tracks and gaps. Null
+ * on the one-track step (the stack has its own cap) and before the first measure. What sits above the board (the
+ * weather warning's banner) ends where the board's last card ends.
+ */
+export function homeBoardWidthRem(pageRem: number | null): number | null {
+  if (pageRem == null) return null
+  const l = resolveBoardLayout(homeBoardFor(pageRem), pageStepForWidth(pageRem * 16))
+  return l.tracks > 1 ? parseFloat(l.main) + (l.tracks - 1) * (BOARD.side + BOARD.gap) : null
+}
+
 /** What every step must show in some form: tiles stand in for the six glance widgets. */
 export const HOME_GLANCE: Record<string, HomeSection[]> = {
   weather: ['weather', 'tiles', 'weatherTile'], currency: ['currency', 'tiles', 'glanceRow'],

@@ -5,6 +5,7 @@ import { buildDailyBrief, type BriefInput, type BriefSectionId, type DailyBrief 
 import { hoursFromNow, weatherLabel, type WeatherData } from '../api/weatherApi'
 import { useTodayOverview } from './useTodayOverview'
 import { useWeather } from './useWeather'
+import { useWeatherExtras } from './useWeatherExtras'
 import { useCurrencyRates } from './useCurrencyRates'
 import { useWeekTrainingStats } from './useWeekTrainingStats'
 import { useDayTasks } from '../../todo/hooks/useTodos'
@@ -51,7 +52,7 @@ function hoursLeftToday(hours: WeatherData['hours']) {
   return out
 }
 
-function weatherInput(w: WeatherData | undefined): BriefInput['weather'] {
+function weatherInput(w: WeatherData | undefined, rainSoon: string | null): BriefInput['weather'] {
   if (!w) return null
   const fromNow = hoursFromNow(w)
   const today = hoursLeftToday(fromNow)
@@ -69,6 +70,7 @@ function weatherInput(w: WeatherData | undefined): BriefInput['weather'] {
     ahead: fromNow.slice(0, 12).map(point),
     // `daily` starts at tomorrow (weatherApi skips today).
     tomorrow: w.daily[0] ? { label: weatherLabel(w.daily[0].symbol), minC: w.daily[0].min, maxC: w.daily[0].max, precipMm: w.daily[0].precip } : null,
+    rainSoon,
   }
 }
 
@@ -107,6 +109,9 @@ export interface BriefState {
   /** Sections a failed read leaves unsure (weather, rates, food, training, watch): shown or not, nothing to learn
    *  from — the layout memory skips them, or one weather hiccup would keep no room for Weather next time. */
   unsure: ReadonlySet<BriefSectionId>
+  /** Sections that show already and may still change when a late outside read lands (the weather line, while the
+   *  radar's rain line is on its way): they keep the room they took last time, so a longer line moves nothing. */
+  late: ReadonlySet<BriefSectionId>
 }
 
 export function useDailyBrief(): BriefState {
@@ -116,6 +121,8 @@ export function useDailyBrief(): BriefState {
   const overview = useTodayOverview(date)
   const day = useDayTasks(date)
   const { data: weather, isLoading: weatherLoading, isError: weatherError } = useWeather()
+  // The radar's rain line, read after Home has drawn: it joins the weather line when it lands, never holds it back.
+  const { rain: rainSoon, pending: radarPending } = useWeatherExtras()
   const { data: currency, isLoading: currencyLoading, isError: currencyError } = useCurrencyRates()
   const training = useWeekTrainingStats()
   const { data: profile, isLoading: profileLoading, isError: profileError } = useAthleteProfile()
@@ -142,7 +149,7 @@ export function useDailyBrief(): BriefState {
     const input: BriefInput = {
       hour,
       today: date,
-      weather: weatherInput(weather),
+      weather: weatherInput(weather, rainSoon),
       // The same day list as Home's tasks card and Daily (useDayTasks). A failed read stays null: no task claims.
       tasks: day.ready ? {
         open: day.open.map(t => ({ title: t.title, priority: t.priority, overdue: isOverdueOn(t, date), dueTime: t.due_time ?? null })),
@@ -189,7 +196,7 @@ export function useDailyBrief(): BriefState {
       nokTry: currency ? { rate: currency.primary.rate, changePct: currency.primary.changePct } : null,
     }
     return buildDailyBrief(input)
-  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp])
+  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp])
 
   // Each section shows once its own reads are in, never waiting for another's; the card keeps the room of the
   // ones still on the way (DailyBrief), so a section landing late doesn't push the cards under it.
@@ -228,5 +235,6 @@ export function useDailyBrief(): BriefState {
     return out
   }, [training.isError, profileError, profile, weatherError, weather, nutritionError, nutrition, waterError, waterMl,
     tvError, tvEntries, moviesError, movieEntries, nextEpError, nextEp, currencyError, currency])
-  return { brief, hour, headlineLoading: tasksLoading || overview.isLoading, pending, failed, unsure }
+  const late = useMemo(() => new Set<BriefSectionId>(radarPending && weather ? ['day'] : []), [radarPending, weather])
+  return { brief, hour, headlineLoading: tasksLoading || overview.isLoading, pending, failed, unsure, late }
 }

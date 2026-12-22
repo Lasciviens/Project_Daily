@@ -11,6 +11,11 @@
  *      a stand-in Supabase), and the function's own mapping — its <grocery-ean>
  *      block run on Kassalapp's example answer (scripts/fixtures/kassalapp/, from
  *      kassal.app/api, 10.11.2026; no live sample) and on the spec's list shape.
+ *   5. The last 90 days (22.12.2026): `food-search`'s <grocery-history> block run on
+ *      Kassalapp's own prices-bulk example (kassal.app/api, read 22.12.2026; no live
+ *      sample), every row checked where it enters, the one bulk call and its size cap;
+ *      then the app — the history where it enters (groceryHistoryOf), what a row may
+ *      say (priceStory, storyMark), and that the list and a row's sheet share one call.
  * Run: node scripts/verify-shop-quick.cjs */
 require('sucrase/register')
 const fs = require('fs')
@@ -278,8 +283,8 @@ console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq
     check('a request whose own text holds the code never sets the stop, even when the answer has the code as a value: the search words as typed, in another case, with spaces or hyphens for the underscores, URL-encoded, or in a POST body',
       ['/products?search=monthly_quota_exceeded&size=12', '/products?search=MONTHLY_QUOTA_EXCEEDED', '/products?search=monthly%20quota%20exceeded', '/products?search=Monthly-Quota-Exceeded&size=20',
         '/products?search=melk%20monthly_quota_exceeded%20ost', '/products?search=monthly%5Fquota%5Fexceeded', '/products/ean/monthly_quota_exceeded'].every(path => K.saysQuota(exact, K.quotaAsked(path, undefined)) === false)
-      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['monthly_quota_exceeded'], days: 1 }))) === false
-      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['7039010019828'], days: 1, aggregation: 'min' }))) === true
+      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['monthly_quota_exceeded'], days: 90 }))) === false
+      && K.saysQuota(exact, K.quotaAsked('/products/prices-bulk', JSON.stringify({ eans: ['7039010019828'], days: 90, aggregation: 'min' }))) === true
       && K.saysQuota(exact, K.quotaAsked('/products/ean/7039010019828', undefined)) === true)
     check('…and what was asked must be known: without it nothing is concluded; a path that cannot be decoded is read as it is', [undefined, null, 5, {}].every(a => K.saysQuota(exact, a) === false)
       && K.quotaAsked('/products?search=%E0%A4%A', undefined) === '/products?search=%E0%A4%A ' && K.quotaAsked(5, {}) === ' ')
@@ -302,6 +307,128 @@ console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq
     && /r\.status === 429 && saysQuota\(await r\.text\(\)\.catch\(\(\) => ''\), quotaAsked\(path, init\?\.body\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
     && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: String\(\(e as Error\)\.message \?\? e\)/g) || []).length === 4 && !/\.includes\(QUOTA_CODE\)/.test(fnSrc))
   check('…any other failure keeps its words (kassalapp <status>)', /if \(!r\.ok\) throw Object\.assign\(new Error\(`kassalapp \$\{r\.status\}`\), \{ status: r\.status \}\)/.test(kassalFn))
+}
+
+console.log('\n6c · food-search: 90 days of price history — Kassalapp\'s own prices-bulk example (kassal.app/api, read 22.12.2026; no live sample)')
+{
+  const ha = fnSrc.indexOf('// <grocery-history>'), hz = fnSrc.indexOf('// </grocery-history>')
+  const hBlock = ha >= 0 && hz > ha ? fnSrc.slice(ha, hz) : ''
+  // The history block uses the EAN block's `asObject` and `amount`: both run together, as in the function.
+  const H = block && hBlock ? new Function(`${transform(block + hBlock, { transforms: ['typescript'] }).code}\nreturn { historySummary, osloToday, historyDay, bulkStore, bulkPrices, bulkWithFallback, checkedAt, HISTORY_DAYS, HISTORY_ROWS_MAX, HISTORY_PRODUCTS_MAX, BULK_BYTES_MAX, STORES_MAX }`)() : null
+  check('the function has its <grocery-history> block', !!H)
+  if (H) {
+    const bulk = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp/prices-bulk-example.json'), 'utf8'))
+    const DAY = '2026-10-23' // the example's newest day
+    const [pizza, pepsi] = bulk.data
+    check('the example has the documented shape: price_history rows of { price: number, date: YYYY-MM-DD, store: code }',
+      bulk.data.length === 2 && bulk.data.every(p => Array.isArray(p.price_history) && p.price_history.length === 4
+        && p.price_history.every(r => typeof r.price === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && /^[A-Z0-9_]+$/.test(r.store) && eq(Object.keys(r).sort(), ['date', 'price', 'store']))))
+    const sum = H.historySummary(pizza.price_history, DAY)
+    check('the pizza\'s four rows (Joker 89.90, Spar 79.90, two days) sum up to each day\'s cheapest chain: Spar 79.90, from 22.10, 2 days',
+      eq(sum, { from: '2026-10-22', days: 2, low: { price: 79.9, day: '2026-10-23', store: 'SPAR_NO' }, high: 79.9, usual: 79.9 }), JSON.stringify(sum))
+    const sum2 = H.historySummary(pepsi.price_history, DAY)
+    check('…and the Pepsi\'s to Joker 41.90, whatever order the rows come in',
+      eq(sum2, { from: '2026-10-22', days: 2, low: { price: 41.9, day: '2026-10-23', store: 'JOKER_NO' }, high: 41.9, usual: 41.9 })
+      && eq(H.historySummary([...pepsi.price_history].reverse(), DAY), sum2), JSON.stringify(sum2))
+    check('…and the app takes that summary whole', eq(G.groceryHistoryOf(sum), sum) && eq(G.groceryHistoryOf(sum2), sum2))
+    check('the window is the function\'s and the app\'s alike: 90 days, the most the free plan gives', H.HISTORY_DAYS === 90 && G.HISTORY_DAYS === H.HISTORY_DAYS)
+
+    const row = (price, date, store = 'MENY_NO') => ({ price, date, store })
+    const one = rows => H.historySummary(rows, DAY)
+    check('a row counts only with an amount above 0 and below 10 000 000 — a number, or digits as text',
+      one([row(39.9, DAY)]).low.price === 39.9 && one([row('39.90', DAY)]).low.price === 39.9 && one([row('39,90', DAY)]).low.price === 39.9
+      && [0, -5, 1e7, Infinity, NaN, '1e309', '39.90 kr', '', null, undefined, {}, [39.9], true].every(v => one([row(v, DAY)]) === null))
+    check('…a real calendar day written YYYY-MM-DD, nothing else',
+      ['23.10.2026', '2026-10-23T07:00:40.000000Z', '2026-13-01', '2026-02-31', '2026-10-32', '20261023', ' 2026-10-23', 20261023, null, undefined, {}].every(d => one([row(39.9, d)]) === null)
+      && H.historyDay('2028-02-29') === '2028-02-29' && H.historyDay('2026-02-29') === null)
+    check('…and a chain code: capitals, digits and _, 1–40 characters',
+      ['JOKER_NO', 'KIWI', 'REMA_1000', 'A'.repeat(40)].every(c => one([row(39.9, DAY, c)]).low.store === c)
+      && ['joker_no', 'Joker', 'MENY NO', 'MENY-NO', '', 'A'.repeat(41), '<b>MENY</b>', 42, null, undefined, { code: 'MENY_NO' }, ['MENY_NO']].every(c => one([{ price: 39.9, date: DAY, store: c }]) === null)
+      && one([{ price: 39.9, date: DAY }]) === null)
+    check('…rows that are no objects are skipped; a history that is no list, or a day that cannot be read, is none',
+      eq(one([null, 'x', 5, [row(1, DAY)], row(39.9, DAY)]), { from: DAY, days: 1, low: { price: 39.9, day: DAY, store: 'MENY_NO' }, high: 39.9, usual: 39.9 })
+      && [null, undefined, 'rows', 5, {}, { 0: row(39.9, DAY) }].every(v => one(v) === null) && one([]) === null
+      && ['', '23.10.2026', '2026-02-31', null, undefined].every(t => H.historySummary([row(39.9, DAY)], t) === null))
+    check('only the 90 days up to today count: today and the day 90 days back do, tomorrow and the day 91 days back do not',
+      one([row(39.9, '2026-10-23')]) !== null && one([row(39.9, '2026-07-25')]) !== null && one([row(39.9, '2026-10-24')]) === null && one([row(39.9, '2026-07-24')]) === null
+      && eq(one([row(10, '2024-03-01'), row(5, '2027-01-01'), row(39.9, '2026-09-01')]), { from: '2026-09-01', days: 1, low: { price: 39.9, day: '2026-09-01', store: 'MENY_NO' }, high: 39.9, usual: 39.9 }))
+    const story = one([
+      row(42.9, '2026-10-23', 'MENY_NO'), row(44.9, '2026-10-23', 'SPAR_NO'),   // today: Meny 42.90
+      row(34.9, '2026-10-20', 'SPAR_NO'), row(34.9, '2026-10-20', 'JOKER_NO'),  // a tie: Joker is first A–Z
+      row(34.9, '2026-10-10', 'ODA_NO'),                                        // the same low, earlier
+      row(45.9, '2026-09-30', 'MENY_NO'), row(49.9, '2026-09-30', 'ODA_NO'),
+      row(39.9, '2026-08-15', 'MENY_NO'),
+    ])
+    check('the lowest is the latest day at the lowest price, a tie goes to the chain first in A–Z; the highest and the usual are over each day\'s cheapest chain (the median: 34.90, 34.90, 39.90, 42.90, 45.90)',
+      eq(story, { from: '2026-08-15', days: 5, low: { price: 34.9, day: '2026-10-20', store: 'JOKER_NO' }, high: 45.9, usual: 39.9 }), JSON.stringify(story))
+    check('…an even number of days takes the middle of the two middle prices, to the øre',
+      one([row(10, '2026-10-20'), row(20.33, '2026-10-21'), row(30.34, '2026-10-22'), row(40, '2026-10-23')]).usual === 25.34
+      && one([row(19.999, '2026-10-22'), row(20.001, '2026-10-23')]).low.price === 20)
+    const many = Array.from({ length: H.HISTORY_ROWS_MAX + 50 }, (_, i) => row(i < H.HISTORY_ROWS_MAX ? 50 : 1, DAY))
+    check('at most 4 000 rows a product are read: a lower price past them is not seen', H.HISTORY_ROWS_MAX === 4000 && one(many).low.price === 50)
+    check('today is Oslo\'s day, whatever zone the function runs in (23:30 UTC on 31.12 is already 01.01 there)',
+      H.osloToday(Date.parse('2026-12-31T23:30:00Z')) === '2027-01-01' && H.osloToday(Date.parse('2026-12-22T10:00:00Z')) === '2026-12-22' && H.osloToday(NaN) === '')
+
+    // The chain rows (`stores[]`) are checked where they enter too (the review of 22.12.2026: they went to the browser as given).
+    const whole = H.bulkPrices(bulk.data, DAY)
+    check('the example\'s chain rows come through as they did before the check: code, display name, price (text "89.90" → 89.9) and check time, with each product\'s history',
+      eq(whole, [
+        { ean: '7039010019828', name: 'Grandiosa Pizza Pepperoni 500g', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 89.9, checked: '2026-10-23T07:00:40.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 79.9, checked: '2026-10-23T07:01:21.000000Z' }], history: sum },
+        { ean: '7044610874685', name: 'Pepsi Max 1,5l flaske', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 41.9, checked: '2026-10-23T07:00:20.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 43.9, checked: '2026-10-23T07:00:58.000000Z' }], history: sum2 },
+      ]), JSON.stringify(whole))
+    {
+      // …and they are exactly what the function answered before: the old mapping, kept here to compare with.
+      const numOld = v => { const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN; return Number.isFinite(n) ? n : null }
+      const before = bulk.data.map(r => ({ ean: String(r.ean ?? ''), name: String(r.name ?? '').trim(),
+        stores: r.stores.map(st => ({ code: String(st.store ?? ''), name: String(st.name ?? st.store ?? ''), price: numOld(st.current_price), checked: st.last_checked ?? null })).filter(st => st.code && st.price != null) }))
+      check('…for a well-formed answer the app gets what it got before (the old mapping, run on the same example)', eq(whole.map(({ history: _h, ...rest }) => rest), before))
+    }
+    const st = (p = {}) => ({ store: 'MENY_NO', name: 'Meny', current_price: 24.9, last_checked: '2026-10-23T07:00:40.000000Z', ...p })
+    check('a chain row needs a code (capitals, digits and _) and a price; a row that is no object is skipped, never an error',
+      eq(H.bulkStore(st()), { code: 'MENY_NO', name: 'Meny', price: 24.9, checked: '2026-10-23T07:00:40.000000Z' })
+      && [null, undefined, 'MENY_NO', 5, [st()], st({ store: 'meny' }), st({ store: '<img src=x>' }), st({ store: 42 }), st({ store: '' }), st({ store: 'A'.repeat(41) }),
+        st({ current_price: null }), st({ current_price: -1 }), st({ current_price: '1e309' }), st({ current_price: 1e7 }), st({ current_price: { price: 5 } })].every(v => H.bulkStore(v) === null))
+    check('…its name is short text (100 characters at most), the code when it has none or it is no text',
+      H.bulkStore(st({ name: 'x'.repeat(500) })).name.length === 100 && H.bulkStore(st({ name: '  Spar  ' })).name === 'Spar'
+      && [null, undefined, '', '   ', 7, { html: '<b>' }, ['Meny']].every(n => H.bulkStore(st({ name: n })).name === 'MENY_NO'))
+    check('…its check time only in the shape of a time: anything else is none (and the app then leaves the price out — no date, no trust)',
+      ['2026-10-23T07:00:40.000000Z', '2026-10-23T07:00:40Z', '2026-10-23T09:00:40+02:00', '2026-10-23T07:00'].every(t => H.checkedAt(t) === t)
+      && [null, undefined, '', 'yesterday', '23.10.2026', '2026-10-23', '2026-10-23 07:00:40', '2026-13-45T07:00:40Z', '2026-10-23T07:00:40Z<script>', `2026-10-23T07:00:40.${'0'.repeat(40)}Z`, 1761203000, { date: 'x' }, ['2026-10-23T07:00:40Z']].every(t => H.checkedAt(t) === null)
+      && H.bulkStore(st({ last_checked: '<b>now</b>' })).checked === null && G.isCurrent({ checked: H.bulkStore(st({ last_checked: 'now' })).checked }, DAY) === false)
+    const product = (p = {}) => ({ ean: '7039010019828', name: 'Pizza', stores: [st()], price_history: [], ...p })
+    check('at most 60 chain rows a product and 100 products are read; a product needs an EAN of 8–14 digits as text, its name is short text',
+      H.STORES_MAX === 60 && H.bulkPrices([product({ stores: Array.from({ length: 200 }, () => st()) })], DAY)[0].stores.length === 60
+      && H.bulkPrices(Array.from({ length: 150 }, () => product()), DAY).length === 100
+      && [product({ ean: 7039010019828 }), product({ ean: '123' }), product({ ean: '7039010019828<' }), product({ ean: null }), null, 'x', 5, [product()]].every(v => H.bulkPrices([v], DAY).length === 0)
+      && H.bulkPrices([product({ name: 'n'.repeat(900) })], DAY)[0].name.length === 300 && H.bulkPrices([product({ name: { a: 1 } })], DAY)[0].name === '')
+    check('…hostile rows among good ones cost only themselves; stores or data that are no lists are none',
+      eq(H.bulkPrices([product({ stores: [null, 'x', st({ store: 'bad code' }), st({ name: 9 }), [st()], st({ store: 'ODA_NO', name: 'Oda', last_checked: 7 })] })], DAY)[0].stores,
+        [{ code: 'MENY_NO', name: 'MENY_NO', price: 24.9, checked: '2026-10-23T07:00:40.000000Z' }, { code: 'ODA_NO', name: 'Oda', price: 24.9, checked: null }])
+      && eq(H.bulkPrices([product({ stores: { 0: st() } })], DAY)[0].stores, []) && [null, undefined, 'x', {}, 5].every(d => eq(H.bulkPrices(d, DAY), [])))
+  }
+
+  const serve = fnSrc.slice(fnSrc.indexOf('Deno.serve('))
+  const m = serve.slice(serve.indexOf("body.mode === 'grocery_prices'"), serve.indexOf("if (!key) return json({ products: [], note:"))
+  const calls = src => (src.match(/await kassal\(/g) || []).length
+  // Calls in code only: a comment may name kassal() too.
+  const codeOf = src => src.replace(/\/\/.*$/gm, '')
+  const kassalCalls = src => (codeOf(src).match(/\bkassal\(/g) || []).length
+  check('grocery_prices has ONE Kassalapp call in it — the bulk call, its days decided by bulkWithFallback (90, and 1 only for an answer too big to read): never a call per product or per day',
+    kassalCalls(m) === 1 && /const ask = \(days: number\) => kassal\('\/products\/prices-bulk', key, \{ method: 'POST', body: JSON\.stringify\(\{ eans, days, aggregation: 'min' \}\) \}, BULK_BYTES_MAX\)/.test(m)
+    && /const prices = await bulkWithFallback\(ask, osloToday\(Date\.now\(\)\)\)/.test(m) && (codeOf(m).match(/\bask\b/g) || []).length === 2 && !/days: 1,/.test(fnSrc))
+  check('…and the function as a whole has the five calls it had before (search, scan, bulk, Food\'s EAN, Food\'s search): no /physical-stores, no call for the history',
+    kassalCalls(serve) === 5 && calls(serve) === 4 && kassalCalls(fnSrc) === 6 /* + its own definition */ && !/physical-stores/.test(codeOf(fnSrc)) && (fnSrc.match(/\$\{KASSAL\}/g) || []).length === 1)
+  check('…at most 100 EANs go in, and the phone gets the checked rows and the summary, never the answer\'s own rows',
+    /\.slice\(0, 100\)\s*\n\s*if \(!eans\.length\)/.test(m) && !/price_history|r\.stores|s\.store|last_checked/.test(m) && /return json\(\{ prices \}\)/.test(m))
+  check('the caller is still checked before the mode, and Food\'s own search and { ean } lookup are as they were',
+    serve.indexOf('isAppUser(user.id)') > 0 && serve.indexOf('isAppUser(user.id)') < serve.indexOf("body.mode === 'grocery_prices'")
+    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(body\.search \?\? ''\)\}&size=20`, key\)/.test(serve)
+    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(q\)\}&size=12&unique=true&exclude_without_ean=true`, key\)/.test(serve))
+  const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
+  check('only a call that names a size is read with the cap: every other mode reads its answer as before',
+    /if \(maxBytes === undefined\) return await r\.json\(\)/.test(kassalFn) && /await textUpTo\(r, maxBytes\)/.test(kassalFn) && (fnSrc.match(/BULK_BYTES_MAX\)/g) || []).length === 1)
+  check('…an answer that is no JSON object gets our own words, never the parser\'s (which can quote the answer)',
+    /try \{ parsed = JSON\.parse\(text\) \} catch \{ throw new Error\('kassalapp bad_answer'\) \}/.test(kassalFn))
 }
 
 async function main() {
@@ -391,6 +518,155 @@ async function main() {
   forget()
   check('a quota answer at a time that cannot be read remembers nothing and falls back (null)', Q.noteQuotaAnswer(QUOTA, 'melk', new Date(NaN)) === null && Q.quotaStoppedUntil() === null)
   check('an answer that is not an object, or has no error, is not the quota', [null, undefined, 'monthly_quota_exceeded', 5, [], { products: [] }, { error: null }].every(d => Q.noteQuotaAnswer(d, 'melk') === null) && Q.quotaStoppedUntil() === null)
+
+  console.log('\n9 · food-search: the bulk answer is read up to 8 MB, then given up')
+  {
+    const ta = fnSrc.indexOf('async function textUpTo('), tz = fnSrc.indexOf('\n}\n', ta)
+    const textUpTo = ta >= 0 && tz > ta ? new Function(`${transform(fnSrc.slice(ta, tz + 2), { transforms: ['typescript'] }).code}\nreturn textUpTo`)() : null
+    check('the function has textUpTo', !!textUpTo)
+    if (textUpTo) {
+      const answerOf = (chunks) => {
+        let i = 0, cancelled = false
+        return { cancelled: () => cancelled, body: { getReader: () => ({ read: async () => (i < chunks.length ? { done: false, value: chunks[i++] } : { done: true, value: undefined }), cancel: async () => { cancelled = true } }) } }
+      }
+      const enc = new TextEncoder()
+      const whole = answerOf([enc.encode('{"data":['), enc.encode('{"ean":"7039010019828","name":"Brød"}'), enc.encode(']}')])
+      check('an answer within the size comes back whole, its chunks joined (and its letters intact)', (await textUpTo(whole, 1000)) === '{"data":[{"ean":"7039010019828","name":"Brød"}]}')
+      const big = answerOf([new Uint8Array(600), new Uint8Array(600), new Uint8Array(600)])
+      const said = await textUpTo(big, 1000).then(() => null, e => e.message)
+      check('past the size it stops reading, cancels the rest and says so in our own words', said === 'kassalapp too_large' && big.cancelled() === true, said)
+      const marked = await textUpTo(answerOf([new Uint8Array(600), new Uint8Array(600)]), 1000).then(() => null, e => e)
+      check('…as an error marked tooLarge: the one failure the bulk prices answer with a one-day call', marked instanceof Error && marked.tooLarge === true)
+      check('exactly the size is still read; an answer with no body is empty', (await textUpTo(answerOf([new Uint8Array(1000)]), 1000)).length === 1000 && (await textUpTo({ body: null }, 1000)) === '')
+    }
+  }
+
+  console.log('\n9b · food-search: a 90-day answer too big to read still gives the prices (one more call, in that case only)')
+  {
+    const fa = fnSrc.indexOf('// <grocery-history>'), fz = fnSrc.indexOf('// </grocery-history>')
+    const B = block && fa >= 0 ? new Function(`${transform(block + fnSrc.slice(fa, fz), { transforms: ['typescript'] }).code}\nreturn { bulkWithFallback }`)() : null
+    check('the function has bulkWithFallback', !!B)
+    if (B) {
+      const DAY = '2026-10-23'
+      const bulk = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp/prices-bulk-example.json'), 'utf8'))
+      const tooLarge = () => Object.assign(new Error('kassalapp too_large'), { tooLarge: true })
+      const quota = () => Object.assign(new Error('monthly_quota_exceeded'), { status: 429, quota: true })
+      const run = async (answers) => { const asked = []; const out = await B.bulkWithFallback(async days => { asked.push(days); const a = answers[asked.length - 1]; if (a !== bulk) throw a; return a }, DAY).then(v => ({ prices: v }), e => ({ error: e.message })); return { asked, ...out } }
+      const ok = await run([bulk])
+      check('an answer that can be read: ONE call, with 90 days, prices and their history', eq(ok.asked, [90]) && ok.prices.length === 2 && ok.prices.every(p => p.history && p.stores.length === 2))
+      const big = await run([tooLarge(), bulk])
+      check('an answer too big to read: one more call with one day, and the same prices without a history — the row shows its price and no mark',
+        eq(big.asked, [90, 1]) && big.prices.length === 2 && big.prices.every(p => p.history === null) && eq(big.prices.map(p => p.stores), ok.prices.map(p => p.stores)))
+      check('…the app takes those prices as before the history: a current price, no story', (() => { const p = { ...big.prices[0], history: G.groceryHistoryOf(big.prices[0].history) }; return G.cheapestStore(p, DAY).price === 79.9 && G.priceStory(p, DAY) === null })())
+      for (const [label, err] of [['the month\'s quota', quota()], ['a busy minute (429)', Object.assign(new Error('kassalapp 429'), { status: 429 })], ['a server error', Object.assign(new Error('kassalapp 500'), { status: 500 })], ['an answer that is no JSON', new Error('kassalapp bad_answer')], ['a thrown text', 'x']]) {
+        const r = await run([err, bulk]).catch(e => ({ asked: [90], error: String(e) }))
+        check(`any other failure (${label}) is passed on as it is — never a second call`, r.asked.length === 1 && r.prices === undefined)
+      }
+      const twice = await run([tooLarge(), tooLarge(), bulk])
+      check('the one-day call\'s own failure is final: too big again, or the quota used up by then — two calls at most, and the quota\'s own word comes through',
+        eq(twice.asked, [90, 1]) && twice.error === 'kassalapp too_large' && eq(await run([tooLarge(), quota()]), { asked: [90, 1], error: 'monthly_quota_exceeded' }))
+      const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
+      check('both asks go through kassal(), which refuses before any fetch while the quota stop holds — so the one-day call is never made in a stopped month',
+        /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
+        && /const ask = \(days: number\) => kassal\(/.test(fnSrc) && !/fetch\(/.test(fnSrc.slice(fa, fz)))
+    }
+  }
+
+  console.log('\n10 · The last 90 days in the app: the history where it enters, and what a row may say')
+  {
+    const NOW = '2026-12-22'
+    const checked = `${NOW}T08:00:00.000000Z`
+    const hist = (p = {}) => ({ from: '2026-09-24', days: 90, low: { price: 22.9, day: NOW, store: 'ODA_NO' }, high: 26.9, usual: 24.9, ...p })
+    const product = (now, history, stores) => ({ ean: '7038010000737', name: 'Milk', stores: stores ?? [{ code: 'ODA_NO', name: 'Oda', price: now, checked }, { code: 'MENY_NO', name: 'Meny', price: now + 2, checked }], history })
+    const good = hist()
+    check('a history as the function answers it enters whole', eq(G.groceryHistoryOf(good), good))
+    check('…anything else is no history: not an object, days that are no real days or out of order, amounts that are none or out of order, a count that fits no window, a chain that is no code',
+      [null, undefined, 'x', 5, [], {}, hist({ from: '24.09.2026' }), hist({ from: '2026-02-31' }), hist({ from: '2026-12-23' }), hist({ low: null }), hist({ low: { ...good.low, day: '2026-09-01' } }),
+        hist({ low: { ...good.low, price: 0 } }), hist({ low: { ...good.low, price: '22.90' } }), hist({ low: { ...good.low, price: 1e7 } }), hist({ high: 20 }), hist({ usual: 30 }), hist({ usual: 20 }), hist({ high: Infinity }),
+        hist({ days: 0 }), hist({ days: 92 }), hist({ days: 3.5 }), hist({ days: '90' }), hist({ low: { ...good.low, store: 'oda' } }), hist({ low: { ...good.low, store: '<img>' } }), hist({ low: { ...good.low, store: 7 } })]
+        .every(h => G.groceryHistoryOf(h) === null))
+    check('…and nothing but the checked fields comes through', eq(Object.keys(G.groceryHistoryOf({ ...good, html: '<b>x</b>', low: { ...good.low, note: 'x' } })).sort(), ['days', 'from', 'high', 'low', 'usual'])
+      && eq(Object.keys(G.groceryHistoryOf({ ...good, low: { ...good.low, note: 'x' } }).low).sort(), ['day', 'price', 'store']))
+
+    const lowest = G.priceStory(product(22.9, good), NOW)
+    check('the cheapest chain\'s price now at the window\'s lowest, in a window where the price moved: the lowest in 90 days',
+      lowest && lowest.trend === 'lowest' && lowest.days === 90 && lowest.now === 22.9 && lowest.chain === 'Oda' && eq(lowest.low, { price: 22.9, day: NOW, chain: 'Oda' }) && lowest.usual === 24.9 && lowest.high === 26.9, JSON.stringify(lowest))
+    check('…its mark: two words, the full meaning for the tooltip, the good-news tone', eq(G.storyMark(lowest), { label: '90-day low', tip: 'The lowest price in 90 days', tone: 'success' }))
+    check('…a price now under every day of the history is the lowest too (the history can be a day behind)', G.priceStory(product(21.9, good), NOW).trend === 'lowest')
+    check('a price that never moved is no "low": steady, and no mark', (() => { const st = G.priceStory(product(24.9, hist({ low: { price: 24.9, day: NOW, store: 'ODA_NO' }, high: 24.9, usual: 24.9 })), NOW); return st && st.trend === 'steady' && G.storyMark(st) === null })())
+    check('…but a flat history with a lower price now is the lowest', G.priceStory(product(23.9, hist({ low: { price: 24.9, day: NOW, store: 'ODA_NO' }, high: 24.9, usual: 24.9 })), NOW).trend === 'lowest')
+    const usualH = hist({ low: { price: 80, day: '2026-11-01', store: 'MENY_NO' }, high: 130, usual: 100 })
+    const trendAt = now => G.priceStory(product(now, usualH), NOW).trend
+    check('cheaper or dearer than usual from 5 %: 95.00 is below and 95.01 is not; 105.00 is above and 104.99 is not', G.TREND_SHARE === 0.05
+      && trendAt(95) === 'below' && trendAt(95.01) === 'usual' && trendAt(105) === 'above' && trendAt(104.99) === 'usual' && trendAt(100) === 'usual' && trendAt(80) === 'lowest' && trendAt(140) === 'above')
+    check('…their marks: two words each, never the accent — below is good news, above a warning; the usual price has no mark',
+      eq(G.storyMark(G.priceStory(product(90, usualH), NOW)), { label: 'Below usual', tip: 'Cheaper than usual over 90 days', tone: 'success' })
+      && eq(G.storyMark(G.priceStory(product(110, usualH), NOW)), { label: 'Above usual', tip: 'Dearer than usual over 90 days', tone: 'warn' })
+      && G.storyMark(G.priceStory(product(100, usualH), NOW)) === null
+      && ['90-day low', 'Below usual', 'Above usual', '14-day low'].every(l => l.split(' ').length <= 2))
+    check('the lowest day names its chain only when one of the product\'s chains has that code (Kassalapp\'s name, tidied); otherwise none',
+      G.priceStory(product(90, usualH), NOW).low.chain === 'Meny' && G.priceStory(product(90, hist({ ...usualH, low: { ...usualH.low, store: 'KIWI' } })), NOW).low.chain === null)
+
+    check('the mark says how far back the history really goes: from its first day to today, 90 at most', G.priceStory(product(22.9, hist({ from: '2026-11-19', days: 30 })), NOW).days === 34
+      && G.storyMark(G.priceStory(product(22.9, hist({ from: '2026-11-19', days: 30 })), NOW)).label === '34-day low'
+      && G.priceStory(product(22.9, hist({ from: '2026-09-23' })), NOW).days === 90 && G.priceStory(product(22.9, hist({ from: '2026-09-24' })), NOW).days === 90 && G.priceStory(product(22.9, hist({ from: '2026-09-25' })), NOW).days === 89)
+    check('fewer than 14 days with a price say nothing (Kassalapp may have known the product for a week): 13 is none, 14 is a story', G.HISTORY_MIN_DAYS === 14
+      && G.priceStory(product(22.9, hist({ from: '2026-12-10', days: 13 })), NOW) === null && G.priceStory(product(22.9, hist({ from: '2026-12-09', days: 14 })), NOW).days === 14)
+    check('no story without a history (a product new to Kassalapp, a function deployed before this), or without a current price',
+      G.priceStory(product(22.9, null), NOW) === null && G.priceStory(product(22.9, undefined), NOW) === null && G.priceStory(undefined, NOW) === null
+      && G.priceStory(product(22.9, good, []), NOW) === null
+      && G.priceStory(product(22.9, good, [{ code: 'KIWI', name: 'KIWI', price: 19.9, checked: '2024-03-01T08:00:00Z' }]), NOW) === null)
+    check('…the price now is the cheapest CURRENT chain\'s (the 14-day rule): an old cheaper price never makes a low',
+      G.priceStory(product(0, good, [{ code: 'KIWI', name: 'KIWI', price: 9.9, checked: '2024-03-01T08:00:00Z' }, { code: 'ODA_NO', name: 'Oda', price: 25.9, checked }]), NOW).now === 25.9)
+    check('a history that is not this window\'s is not used: an answer kept past its day, or days after today',
+      G.priceStory(product(22.9, hist({ from: '2026-09-22' })), NOW) === null && G.priceStory(product(22.9, good), '2026-12-21') === null
+      && G.priceStory(product(22.9, hist({ from: '2026-12-23', low: { ...good.low, day: '2026-12-23' } })), NOW) === null && G.priceStory(product(22.9, good), '') === null)
+  }
+
+  console.log('\n11 · One bulk call for the list and for a row\'s sheet')
+  {
+    const sum = { from: '2026-10-22', days: 2, low: { price: 79.9, day: '2026-10-23', store: 'SPAR_NO' }, high: 79.9, usual: 79.9 }
+    const priceRow = (ean, history) => ({ ean, name: `P ${ean}`, stores: [{ code: 'SPAR_NO', name: 'SPAR', price: 79.9, checked: '2026-10-23T07:01:21.000000Z' }], ...(history === undefined ? {} : { history }) })
+    answer = (_name, body) => ({ data: { prices: body.eans.map((e, i) => priceRow(e, i === 0 ? sum : i === 1 ? { ...sum, usual: 'x' } : undefined)) }, error: null })
+    invoked.length = 0
+    const eans = ['7039010019828', '7044610874685', '7038010000737']
+    const got = await API.fetchGroceryPrices(eans)
+    check('three products are priced, with their 90 days, in ONE call to food-search: mode grocery_prices and the EANs — nothing about days or stores is sent from the app',
+      invoked.length === 1 && invoked[0].name === 'food-search' && eq(invoked[0].body, { mode: 'grocery_prices', eans }) && got.length === 3)
+    check('…each history is checked where it enters: a good one stays, a bad one is none, and a function deployed before the history gives none (the row shows its price as before)',
+      eq(got[0].history, sum) && got[1].history === null && got[2].history === null && got[2].stores.length === 1 && G.priceStory(got[2], '2026-10-23') === null)
+    invoked.length = 0
+    await API.fetchGroceryPrices(Array.from({ length: 130 }, (_, i) => String(7000000000000 + i)))
+    check('…a hundred EANs at most, still one call', invoked.length === 1 && invoked[0].body.eans.length === 100)
+
+    const hookSrc = fs.readFileSync(path.join(__dirname, '..', 'src/features/shop/hooks/useGrocery.ts'), 'utf8')
+    const eansOf = new Function('quickOpen', 'pickedUpOn', `${transform(hookSrc.slice(hookSrc.indexOf('export function quickPriceEans'), hookSrc.indexOf('/**', hookSrc.indexOf('export function quickPriceEans'))).replace('export ', ''), { transforms: ['typescript'] }).code}\nreturn quickPriceEans`)(M.quickOpen, M.pickedUpOn)
+    const list = [
+      row({ title: 'Milk', ean: '7038010000737' }), row({ title: 'Stamps' }), row({ title: 'Oats', ean: '7039010019828' }),
+      row({ title: 'Bread', ean: '7035620004681', status: 'bought', bought_at: tick(0) }),            // picked up today: still priced
+      row({ title: 'Coffee', ean: '7044610874685', status: 'bought', bought_at: tick(3) }),           // picked up earlier: not priced
+      row({ title: 'Headphones', ean: '4548736132566', list: 'wishlist' }),                           // a wish: never on the quick list's call
+    ]
+    const localToday = (() => { const d = new Date(ty, tm - 1, td, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
+    check('the products the list prices: every open row\'s, and the rows picked up today — a tick in the shop asks for no new call',
+      eq(eansOf(list, localToday).sort(), ['7035620004681', '7038010000737', '7039010019828']), JSON.stringify(eansOf(list, localToday)))
+    const view = fs.readFileSync(path.join(__dirname, '..', 'src/features/shop/components/QuickListView.tsx'), 'utf8')
+    const lines = fs.readFileSync(path.join(__dirname, '..', 'src/features/shop/components/quick/QuickPriceLines.tsx'), 'utf8')
+    const users = ['src/features/shop/components', 'src/features/shop/hooks', 'src/features/shop/modals', 'src/features/shop/pages', 'src/features/daily', 'src/features/home']
+      .flatMap(d => fs.readdirSync(path.join(__dirname, '..', d), { recursive: true }).filter(f => /\.tsx?$/.test(String(f))).map(f => path.join(d, String(f))))
+      .filter(f => /useGroceryPrices\(|useQuickPrices\(|fetchGroceryPrices\(/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')))
+      .map(f => f.split(path.sep).join('/')).sort()
+    check('the list and a row\'s sheet read the same rows through the one hook (the same cache entry, so a sheet opened from the list asks nothing); no other screen prices groceries',
+      /const pricesQuery = useQuickPrices\(items, today\)/.test(view) && /const prices = useQuickPrices\(items, today, \{ reader: true \}\)/.test(lines)
+      && /const today = todayStr\(\)/.test(view) && /const today = todayStr\(\)/.test(lines)
+      && eq(users, ['src/features/shop/components/QuickListView.tsx', 'src/features/shop/components/quick/QuickPriceLines.tsx', 'src/features/shop/hooks/useGrocery.ts']), users.join(' '))
+    check('…the sheet only reads: it never asks a failed read again by opening, and an hour\'s answer is reused by both',
+      /\.\.\.\(reader \? \{ retryOnMount: false \} : \{\}\)/.test(hookSrc) && /staleTime: STALE\.hour/.test(hookSrc.slice(hookSrc.indexOf('export function useGroceryPrices'), hookSrc.indexOf('export function quickPriceEans'))))
+    const rows = fs.readFileSync(path.join(__dirname, '..', 'src/features/shop/components/quick/QuickRows.tsx'), 'utf8')
+    check('a row shows at most one mark, after its price chip, and nothing while the prices load or fail',
+      (rows.match(/storyMark\(/g) || []).length === 1 && rows.indexOf("price.state === 'error') return null") < rows.indexOf('priceStory(price.price, price.today)')
+      && /\{story && mark && \(/.test(rows))
+  }
 }
 
 main().then(() => {

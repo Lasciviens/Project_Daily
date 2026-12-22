@@ -22,10 +22,31 @@ interface GeoPlace {
   lon?: number
 }
 
-/** The query for up to `limit` stops and places in Norway. `countries` takes lowercase alpha-2: "NOR" matches nothing. */
-function geocoderQuery(text: string, limit: number): string {
+/** Where a search is made from, as the service's ranking hint: about a kilometre, never the exact fix. */
+interface GeoFocus { lat: string; lon: string }
+
+/**
+ * The phone's position as a ranking hint, cut to two decimals (about 1 km): the search needs no more. The address it
+ * is sent in is kept nowhere on the device — the service worker passes the place search straight to the network
+ * (vite.config.ts, NetworkOnly). Anything that isn't a real position is no hint.
+ */
+function searchFocus(here: { lat?: unknown; lon?: unknown } | null | undefined): GeoFocus | undefined {
+  const lat = here?.lat
+  const lon = here?.lon
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return undefined
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined
+  return { lat: lat.toFixed(2), lon: lon.toFixed(2) }
+}
+
+/**
+ * The query for up to `limit` stops and places in Norway. `countries` takes lowercase alpha-2: "NOR" matches nothing.
+ * With a `focus`, places near it rank first (v3's `lat` + `lon`; one without the other answers 400). `radius` and
+ * `weight` keep Entur's defaults (50 km, 0.5).
+ */
+function geocoderQuery(text: string, limit: number, focus?: GeoFocus): string {
   return new URLSearchParams({
     q: text, lang: 'no', limit: String(limit), layers: 'stopPlace,address,street,poi,place', countries: 'no',
+    ...(focus ? { lat: focus.lat, lon: focus.lon } : {}),
   }).toString()
 }
 
@@ -90,5 +111,5 @@ function placeLine(p: Pick<GeoPlace, 'locality' | 'category'>): string | undefin
   return [p.locality, p.category].filter(Boolean).join(' · ') || undefined
 }
 
-export { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces, placeLine, stopKinds }
-export type { GeoPlace }
+export { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces, placeLine, searchFocus, stopKinds }
+export type { GeoFocus, GeoPlace }

@@ -263,7 +263,11 @@ console.log('Each part shows as its own reads land, never held back for another 
 const brief = code('src/features/home/components/DailyBrief.tsx')
 const briefHook = code('src/features/home/hooks/useDailyBrief.ts')
 check('the brief: each section in its own KeepRoom, shown as its reads land (no wait for all eight)',
-  /pending: ReadonlySet<BriefSectionId>/.test(briefHook) && /ids=\{`brief:\$\{id\}`\} loading=\{pending\.has\(id\)\}/.test(brief)
+  // `late` (22.12.2026): a section that shows already and may still grow (the weather line, while the radar's rain line
+  // is on its way) keeps its remembered room meanwhile — its loading copy is still only for its own reads.
+  /pending: ReadonlySet<BriefSectionId>/.test(briefHook) && /ids=\{`brief:\$\{id\}`\} loading=\{pending\.has\(id\) \|\| holds\}/.test(brief)
+    && /const holds = late\.has\(id\) && typeof rememberedLayout\(`brief:\$\{id\}`\) === 'number'/.test(brief)
+    && /skeleton=\{pending\.has\(id\) \? <SectionSkeleton \/> : undefined\}/.test(brief)
     && !/training\.isLoading \|\| profileLoading\s*\|\|\s*nutritionLoading/.test(briefHook))
 check('the brief draws its greeting at once', /<header ref=\{artContentRef\}/.test(brief) && !/BriefSkeleton/.test(brief))
 check('the brief\'s first visit keeps room only for what every outcome shows at this hour (the schedule only until 22:00: briefRules.alwaysShown)',

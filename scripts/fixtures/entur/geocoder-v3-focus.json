@@ -1,0 +1,145 @@
+{
+ "note": "GET /geocoder/v3/autocomplete?q=Torget&lang=no&limit=15&layers=stopPlace,address,street,poi,place&countries=no&lat=63.43&lon=10.40 — live 22.12.2026, the first five, trimmed. Without lat/lon the same search began Bergen, Voss, Nesodden.",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.976302,
+     63.600665
+    ]
+   },
+   "properties": {
+    "id": "KVE:TopographicPlace:5056-Torget",
+    "layer": "address",
+    "names": {
+     "default": "Torget",
+     "display": "Torget, Hitra"
+    },
+    "address": {
+     "streetName": "Torget",
+     "locality": "Hitra",
+     "localityId": "KVE:TopographicPlace:5056",
+     "borough": "Fillan",
+     "boroughId": "KVE:Borough:50560203",
+     "county": "Trøndelag",
+     "countyId": "KVE:TopographicPlace:50",
+     "countryCode": "no"
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     7.679497,
+     62.892227
+    ]
+   },
+   "properties": {
+    "id": "KVE:TopographicPlace:1557-Torget",
+    "layer": "address",
+    "names": {
+     "default": "Torget",
+     "display": "Torget, Gjemnes"
+    },
+    "address": {
+     "streetName": "Torget",
+     "locality": "Gjemnes",
+     "localityId": "KVE:TopographicPlace:1557",
+     "borough": "Tøriset-silset",
+     "boroughId": "KVE:Borough:15570106",
+     "county": "Møre Og Romsdal",
+     "countyId": "KVE:TopographicPlace:15",
+     "countryCode": "no"
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     7.159261,
+     62.737047
+    ]
+   },
+   "properties": {
+    "id": "KVE:TopographicPlace:1506-Torget",
+    "layer": "address",
+    "names": {
+     "default": "Torget",
+     "display": "Torget, Molde"
+    },
+    "address": {
+     "streetName": "Torget",
+     "locality": "Molde",
+     "localityId": "KVE:TopographicPlace:1506",
+     "borough": "Sentrum 1",
+     "boroughId": "KVE:Borough:15060207",
+     "county": "Møre Og Romsdal",
+     "countyId": "KVE:TopographicPlace:15",
+     "countryCode": "no"
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.189657,
+     62.442021
+    ]
+   },
+   "properties": {
+    "id": "NSR:StopPlace:39308",
+    "layer": "stopPlace",
+    "names": {
+     "default": "Torget",
+     "display": "Torget, Sula"
+    },
+    "address": {
+     "locality": "Sula",
+     "localityId": "KVE:TopographicPlace:1531",
+     "county": "Møre og Romsdal",
+     "countyId": "KVE:TopographicPlace:15",
+     "countryCode": "no"
+    },
+    "stopPlaceTypes": [
+     "onstreetBus"
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     7.162299,
+     62.85415
+    ]
+   },
+   "properties": {
+    "id": "KVE:TopographicPlace:1579-Torget",
+    "layer": "address",
+    "names": {
+     "default": "Torget",
+     "display": "Torget, Hustadvika"
+    },
+    "address": {
+     "streetName": "Torget",
+     "locality": "Hustadvika",
+     "localityId": "KVE:TopographicPlace:1579",
+     "borough": "Haukås",
+     "boroughId": "KVE:Borough:15790302",
+     "county": "Møre Og Romsdal",
+     "countyId": "KVE:TopographicPlace:15",
+     "countryCode": "no"
+    }
+   }
+  }
+ ]
+}
