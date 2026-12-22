@@ -28,6 +28,7 @@ Background: `docs/platform-shell.md`.
 - A sheet rendered closed (per row) keeps its queries inside the open sheet.
 - The app uses no Supabase Realtime: `vite.config.ts` aliases `@supabase/realtime-js` to `src/integrations/supabase/realtimeStub.ts` (16 kB gzip off every page; `verify-realtime-stub`). To use Realtime, remove the alias first; a channel throws.
 - `scripts/verify-bundle-budget.mjs` guards the first download (gzip, the shell and each page); raise a budget only on purpose, in that file, with the reason in the commit. The PR check's build sets the deploy build's `VITE_*` names to placeholders, never secrets, or it measures an app without supabase-js (the script checks both).
+- React Compiler is off (a builder's test, 22.12.2026 — `docs/platform-shell.md` → "React Compiler"): compiled app-wide it left Shop's Wishlist on its loading tiles and kept yesterday's date on a page open over midnight, with no error, lint finding or compiler message — components here read the clock and module variables while drawing. Read that section before switching it on, even for one screen.
 - The service worker precaches every chunk on purpose (a late chunk after a deploy never 404s); never trim it to "what the shell needs".
 - Back closes only the top overlay; entries left behind are passed over (`historyEntries.ts`).
 - `iosViewportFix.ts` measures the standalone short-viewport gap with a fixed probe, never `innerHeight`.
