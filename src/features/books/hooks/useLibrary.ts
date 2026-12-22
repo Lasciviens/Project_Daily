@@ -35,10 +35,10 @@ export function windowStart(days: number): string {
   return new Date(y, m - 1, d).toISOString()
 }
 
-/** Page events of the last `days` days (one shared query per window). */
 /** The window Personal's day line and reading card and Home's books widget read: one number, so one shared query. */
 export const RECENT_READING_DAYS = 120
 
+/** Page events of the last `days` days (one shared query per window). */
 export const readingEventsQuery = (days: number) => {
   const from = windowStart(days)
   return queryOptions({

@@ -8,7 +8,8 @@
 //   - a key asked alone runs `one`, the read exactly as it was before merging;
 //   - a merged answer is trusted only when it is certainly whole — shorter than the row limit, and every row
 //     belonging to a key that asked. Otherwise every key runs `one`: never a cut or a guessed answer;
-//   - a failed merged read rejects every key in it with that error.
+//   - a merged read that fails is not the keys' failure: every key then runs `one` and reports its own answer or its
+//     own error, as before merging (a refused merged request must not fail a week or a list at once).
 
 /** PostgREST answers at most this many rows a request (.claude/rules/database.md): a merged answer this long may be cut. */
 export const BATCH_ROW_LIMIT = 1000
@@ -67,8 +68,8 @@ export function batchRead<K, T>(spec: BatchReadSpec<K, T>): (key: K) => Promise<
     let rows: T[]
     try {
       rows = await spec.many(asks.map(a => a.key), BATCH_ROW_LIMIT)
-    } catch (e) {
-      asks.forEach(ask => refuse(ask, e))
+    } catch {
+      asks.forEach(alone)
       return
     }
     let own: T[][] | null

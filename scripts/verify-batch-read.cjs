@@ -85,14 +85,14 @@ async function helperChecks() {
     let fail = true
     const { read, asked } = reader(ROWS, { many: async keys => { asked.many.push({ keys: [...keys] }); if (fail) throw boom; return ROWS.filter(r => keys.includes(r.k)) } })
     const res = await settled([read('a'), read('b'), read('a')])
-    check('a failed merged read rejects every caller in it with that error', res.every(r => r.status === 'rejected' && r.reason === boom))
-    check('…without falling back to single reads', asked.one.length === 0 && asked.many.length === 1)
+    check('a failed merged read fails no key: every key is read alone and gets its own answer', res.every(r => r.status === 'fulfilled') && res[0].value.length === 3 && res[1].value.length === 2 && res[2].value.length === 3)
+    check('…one single read per key (the two asks for a share it), after the one merged try', same([...asked.one].sort(), ['a', 'b']) && asked.many.length === 1)
     fail = false
     const [a, b] = await Promise.all([read('a'), read('b')])
-    check('…and the reader works again at the next ask', a.length === 3 && b.length === 2 && asked.many.length === 2)
+    check('…and the reader merges again at the next ask', a.length === 3 && b.length === 2 && asked.many.length === 2)
     const sync = reader(ROWS, { many: () => { throw boom } })
     const res2 = await settled([sync.read('a'), sync.read('b')])
-    check('a merged read that throws at once rejects its callers too', res2.every(r => r.status === 'rejected' && r.reason === boom))
+    check('a merged read that throws at once is read alone too', res2.every(r => r.status === 'fulfilled') && res2[0].value.length === 3 && res2[1].value.length === 2)
   }
   {
     // The row limit: an answer as long as the limit may be cut, so nothing of it is used.
@@ -366,8 +366,8 @@ async function apiChecks() {
     sent()
     const res = await settled([...['2026-12-23', '2026-12-24'].map(d => tasksApi.fetchTasksForDay(d, TODAY)), ...parentIds.slice(0, 3).map(id => tasksApi.fetchSubtasks(id)), ...['2026-12-23', '2026-12-24'].map(d => scheduleApi.fetchTimeBlocks(d))])
     const c = sent()
-    check('a merged request the database refuses: every read in it fails with the database\'s error, nothing is retried behind its back',
-      res.every(r => r.status === 'rejected' && r.reason.code === '57014') && c.length === 4, c.join('\n'))
+    check('a merged request the database refuses fails no read: each key is then read alone, as before merging (4 merged tries, then 9 single reads)',
+      res.every(r => r.status === 'fulfilled') && c.length === 13 && c.filter(a => a.includes('=in.(') || a.includes('or=(and(completed_at')).length === 4, c.join('\n'))
     failWhen = a => a.includes('parent_task_id=eq.' + parentIds[1])
     const one = await settled([tasksApi.fetchSubtasks(parentIds[1])])
     check('a single read that fails is its caller\'s own error, as before', one[0].status === 'rejected' && one[0].reason.code === '57014')
