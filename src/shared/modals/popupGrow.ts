@@ -11,13 +11,9 @@ import type { EntityModalRequest } from './types'
 
 type Engine = typeof import('./popupGrowEngine')
 let engine: Engine | null = null
-let loading: Promise<void> | null = null
 
-/** Loads the engine, once. Offline or a stale chunk: popups stay as they were. */
-function load(): Promise<void> {
-  loading ??= import('./popupGrowEngine').then(m => { engine = m }, () => {})
-  return loading
-}
+/** Loads the engine (the browser keeps one copy). Offline or a stale chunk: popups stay as they were. */
+const load = () => import('./popupGrowEngine').then(m => { engine = m }, () => {})
 
 /** For `useIdlePreload` (ModalHost): the engine comes at the first quiet moment after the page has drawn. */
 export const POPUP_GROW_PARTS = [{ preload: load }] as const

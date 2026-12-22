@@ -42,7 +42,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/home/pages/HomePage.tsx': 585,             // [557]
   'src/features/daily/pages/DailyPage.tsx': 565,           // [533]
   'src/features/recipes/pages/RecipesPage.tsx': 535,       // [507] Food
-  'src/features/settings/pages/SettingsPage.tsx': 560,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own. [557.3 on main, 558.2 here on 22.12.2026] +2: every page's shell now carries the thin part of "a popup grows out of its card" and the .scroll-rise rule (+0.9 kB; the engine and its CSS load after the page has drawn, THEME.md §7) — this page had 0.7 kB of room left
+  'src/features/settings/pages/SettingsPage.tsx': 560,     // [526; 555.2 on 21.12.2026] +3: Notifications' channel rows are one component with the center’s type sheet (the option the owner chose, 21.12.2026: "Its settings per category sit on the same screen"), a shared chunk of their own. [557.6 on main, 558.6 here on 22.12.2026] +2: every page's shell now carries the thin part of "a popup grows out of its card" and the .scroll-rise rule (+0.9 kB; the engine and its CSS load after the page has drawn, THEME.md §7) — this page had 0.7 kB of room left
   'src/features/games/test-game/TestGamePage.tsx': 505,    // [478] Games
   'src/features/training/pages/TrainingPage.tsx': 480,     // [457]
   'src/features/health/pages/HealthPage.tsx': 460,         // [436]
@@ -50,7 +50,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/shop/pages/ShopPage.tsx': 425,             // [405] the stores step (owner, 11.11.2026) is part of the page; its models, writes and autofill load apart
   'src/features/media/pages/MediaPage.tsx': 425,           // [401]
   'src/features/projects/pages/ProjectPage.tsx': 420,      // [399] @dnd-kit included: the plan is the page itself (owner, 25.11.2026: "Yes, all lists")
-  'src/features/work/pages/WorkPage.tsx': 415,             // [392]
+  'src/features/work/pages/WorkPage.tsx': 417,             // [392; 414.1 on main, 415.0 here on 22.12.2026] +2: the shell's +0.9 kB for "a popup grows out of its card" and .scroll-rise (the same reason as Settings above) — this page had 0.9 kB of room left
   'src/features/books/pages/BooksPage.tsx': 395,           // [376]
   'src/features/wishes/pages/WishesPage.tsx': 385,         // [362]
   'src/features/notifications/pages/NotificationsPage.tsx': 380, // [362] the notification center (owner, 03.12.2026: "Make it look like a professional app notification center!!"); the bell's list is its own chunk, not the shell's
