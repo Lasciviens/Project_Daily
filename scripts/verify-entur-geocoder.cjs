@@ -15,7 +15,8 @@
  * 6. Nearby places first (22.12.2026): with the phone's own position the query
  *    carries v3's focus point (lat + lon, cut to two decimals); without one
  *    the query is the one above. The search never asks the phone and never
- *    uses a fallback place; the position is in no log and no device copy.
+ *    uses a fallback place; the position is in no log and no device copy, the
+ *    service worker's included (NetworkOnly).
  *
  *   Run:  node scripts/verify-entur-geocoder.cjs
  */
@@ -151,7 +152,14 @@ console.log('\n6 · nearby places first (the focus point)')
   const persist = require('../src/shared/query/persistRules.ts')
   check('a search is never kept on the device', persist.NEVER_KEPT.has('stopSearch') && persist.NEVER_KEPT.has('geolocation'))
   check('the position is in no log: the search\'s errors name a status only', !/console\.|logError/.test(api) && /throw new Error\(`Geocoder \$\{res\.status\}`\)/.test(api))
-  check('signing out empties the service worker\'s copy of Entur\'s answers', /'transit-api'/.test(fs.readFileSync(path.join(ROOT, 'src/security/accountState.ts'), 'utf8')))
+  // The address of a search can carry the position hint: the service worker passes it straight to the network (security review, 22.12.2026).
+  const vite = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8')
+  const rules = [...vite.matchAll(/urlPattern: (\/.+\/i),\s+handler: '(\w+)'/g)].map(m => ({ pattern: new RegExp(m[1].slice(1, -2), 'i'), handler: m[2] }))
+  const ruleFor = (url) => rules.find(r => r.pattern.test(url))
+  const searchUrl = `${G.GEOCODER_V3}?${G.geocoderQuery('Torget', 15, focus)}`
+  check('the service worker keeps no copy of a place search: the first rule that matches its address is NetworkOnly', ruleFor(searchUrl)?.handler === 'NetworkOnly' && ruleFor(`${G.GEOCODER_V3}?${G.geocoderQuery('Torget', 15)}`)?.handler === 'NetworkOnly', ruleFor(searchUrl))
+  check('Entur\'s other addresses keep their rule', ruleFor('https://api.entur.io/journey-planner/v3/graphql')?.handler === 'NetworkFirst')
+  check('signing out still empties the service worker\'s Entur cache (copies kept before this rule)', /'transit-api'/.test(fs.readFileSync(path.join(ROOT, 'src/security/accountState.ts'), 'utf8')))
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

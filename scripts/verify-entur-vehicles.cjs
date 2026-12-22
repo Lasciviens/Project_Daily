@@ -90,6 +90,12 @@ const of = (prefix) => Object.entries(byRun).find(([k]) => k.startsWith(prefix))
   check('fields in another form are dropped one by one, never trusted', odd && odd.delaySec === null && odd.occupancy === null && odd.status === null && odd.call.quayId === null && odd.call.order === null && odd.call.atStop === false, odd)
   check('a stop number of 0, below, or absurd is no number', [0, -3, 1000, NaN].every(n => one({ monitoredCall: { stopPointRef: 'NSR:Quay:1', order: n, vehicleAtStop: false } }).call.order === null))
   check('null entries in the list are skipped', Object.keys(P({ data: { vehicles: [null, 5, v({})] } })).length === 1)
+  // However long Entur's lists are, only what the screen can use is read (security review, 22.12.2026).
+  const flood = Array.from({ length: 300_000 }, (_, i) => v({ serviceJourney: { id: `RUT:ServiceJourney:f${i}`, date: DAY } }))
+  const started = Date.now()
+  const read = P({ data: { vehicles: flood } })
+  check(`a list of 300 000 vehicles: the first ${R.MAX_VEHICLES_READ} are read, the rest ignored, in no time`, R.MAX_VEHICLES_READ === 50 && Object.keys(read).length === 50 && !!read[`RUT:ServiceJourney:f49|${DAY}`] && !read[`RUT:ServiceJourney:f50|${DAY}`] && Date.now() - started < 500, Object.keys(read).length)
+  check('the cap holds every vehicle a question can bring (12 runs, two vehicles seen for one run)', R.MAX_VEHICLES_READ >= R.MAX_RUNS * 2)
 }
 
 console.log('\n3 · "N stops away"')
@@ -204,6 +210,11 @@ console.log('\n6 · the second source: recorded stops (live, 22.12.2026)')
   const odd = t({ calls: [null, { order: 'x' }, { order: 2, callType: 'ESTIMATED', stopPoint: { id: 'NSR:Quay:2' }, actualDepartureTime: '2026-12-22T16:29:00Z' }, { order: 3, callType: 'RECORDED', stopPoint: { id: '<b>' }, actualDepartureTime: 'soon' }] })
   check('a call in another form is skipped; only a RECORDED call with a real time counts as left', odd.calls.length === 2 && odd.calls.every(c => c.leftAt === null) && odd.calls[1].quayId === null, odd)
 
+  const call = (order) => ({ order, callType: 'RECORDED', stopPoint: { id: `NSR:Quay:${order}` }, actualDepartureTime: '2026-12-22T16:29:00Z' })
+  const longRun = t({ calls: Array.from({ length: 500_000 }, (_, i) => call((i % 999) + 1)) })
+  check(`one run with 500 000 calls: the first ${R.MAX_CALLS_READ} are read (the longest run seen live had 46)`, R.MAX_CALLS_READ === 300 && longRun.calls.length === 300, longRun.calls.length)
+  const manyRuns = P({ data: { timetables: Array.from({ length: 100_000 }, (_, i) => ({ serviceJourney: { id: `RUT:ServiceJourney:m${i}`, date: DAY }, lastUpdated: '2026-12-22T16:30:00Z', calls: [call(1)] })) } })
+  check(`100 000 runs' records: the first ${R.MAX_RECORDS_READ} are read (a question names ${R.MAX_RECORD_RUNS})`, R.MAX_RECORDS_READ === 12 && Object.keys(manyRuns).length === 12 && R.MAX_RECORDS_READ >= R.MAX_RECORD_RUNS, Object.keys(manyRuns).length)
   const veh = { [`${RUN}|${DAY}`]: { at: now, status: null, delaySec: null, occupancy: null, call: null } }
   const runs = [{ id: RUN, date: DAY }, ...Array.from({ length: 9 }, (_, i) => ({ id: `RUT:ServiceJourney:r${i}`, date: DAY }))]
   const askedFor = R.recordRunsAsked(runs, veh)
@@ -248,11 +259,12 @@ console.log('\n5 · the wiring')
   check('its key comes from qk and is never kept on the device', /qk\.external\.vehicles\(asked\.key\)/.test(hook) && /vehicles: \(runs: string\) => \['vehicles', runs\]/.test(src('src/shared/query/keys.ts')) && require('../src/shared/query/persistRules.ts').NEVER_KEPT.has('vehicles'))
   check('the request: a POST to Entur\'s vehicle service with the app\'s client name, and the constant question', /'https:\/\/api\.entur\.io\/realtime\/v2\/vehicles\/graphql'/.test(api) && /'ET-Client-Name': ENTUR_CLIENT/.test(api) && /method:\s+'POST'/.test(api) && /JSON\.stringify\(\{ query, variables: \{ runs \} \}\)/.test(api) && /ask\(VEHICLES_QUERY, runs, signal\)/.test(api))
   check('it carries nothing of the account and no position', !/supabase|session|geolocation|lat\b|lon\b|Authorization|credentials/i.test(api.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')))
-  check('a 429 is the shared "rate limited" error; Entur\'s own error text is never passed on', /if \(res\.status === 429\) throw new EnturBusy\(\)/.test(api) && !/errors\[0\]|\.message/.test(api))
+  check('a 429 is the shared "rate limited" error; Entur\'s own error text is never passed on', /if \(res\.status === 429\) throw enturBusy\('vehicles'\)/.test(api) && !/errors\[0\]|\.message/.test(api))
   check('no WebSocket anywhere in Home\'s code (the subscription needs a header a browser can\'t send)', walk(path.join(ROOT, 'src/features/home')).every(f => !/WebSocket|wss:/.test(fs.readFileSync(f, 'utf8'))))
   // The service worker's Entur rule answers GET only (workbox's default), so a POST is never served from its cache.
   const rule = src('vite.config.ts').split('// EnTur transit API')[1]?.split('},\n          {')[0] ?? ''
   check('the service worker\'s Entur rule is GET-only: the vehicle answer (a POST) is never served from its cache', /urlPattern: \/\^https:\\\/\\\/api\\\.entur\\\.io/.test(rule) && !/method:/.test(rule), rule.slice(0, 200))
+  check('the one Entur GET, the place search, is never kept by the service worker either (NetworkOnly, listed before the Entur rule)', /urlPattern: \/\^https:\\\/\\\/api\\\.entur\\\.io\\\/geocoder\\\/\/i,\s+handler: 'NetworkOnly'/.test(src('vite.config.ts')) && src('vite.config.ts').indexOf('api\\.entur\\.io\\/geocoder') < src('vite.config.ts').indexOf('// EnTur transit API'))
   check('the line is the rules\' own words as plain text, each part whole (nothing of Entur\'s is drawn, nothing is cut mid-word)', /\{words\.parts\.map\(/.test(note) && /whitespace-nowrap/.test(note) && /flex-wrap/.test(note) && !/dangerouslySetInnerHTML/.test(note))
 }
 
