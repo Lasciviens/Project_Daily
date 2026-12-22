@@ -75,6 +75,8 @@ Nothing is written to Kassalapp. Our only stored copy is the picked EAN (and may
 
 ## Opening hours (`/physical-stores`) — documented, not called
 
+**Owner's decision (22.12.2026): "No need for Pick my shop or any GPS thing about kassalapp."** Opening hours are not built: Kassalapp gives them per physical shop, and the app keeps chains only — no shop picker, and no position is sent to Kassalapp.
+
 Read 22.12.2026 on the API page (its two examples) and in the spec (`PhysicalStoreResource`); no live sample. Nothing in the app calls it: **the Shop knows a store only as a name** — a quick-list row's `platform` is typed text ("Kiwi"), and a `shop_stores` row is a company with its web addresses (kind, name, country, currency, hosts); neither says which shop on which street. Kassalapp's hours belong to one physical shop (4 181 of them in the example's `meta.total`), so showing hours for "Kiwi" would be a guess at the branch. Until the owner has a way to say which shop is theirs, nothing is shown (the lead's rule for this part, 22.12.2026: "show nothing rather than a guess").
 
 - `GET /physical-stores` — query `search` (the shop's name and address), `group` (one chain: `MENY_NO`, `KIWI`, `SPAR_NO`, `JOKER_NO`, `REMA_1000`, `BUNNPRIS`, `COOP_EXTRA`, …), `lat` + `lng` with `km` (default 5), `page`, `size` (10 by default, 100 at most). Answers `{ data: [shop, …], links, meta }`.
