@@ -138,8 +138,14 @@ export function useTimeBlocks(dateStr: string) {
 }
 
 /** iPhone events over several days that started before `dateStr` and cover it (220, D9): the day plan's extra rows. */
+export const spanBlocksQuery = (dateStr: string) => queryOptions({
+  queryKey: qk.schedule.spans(dateStr),
+  queryFn: () => fetchSpanBlocks(dateStr),
+  staleTime: STALE.default,
+})
+
 export function useSpanBlocks(dateStr: string) {
-  return useQuery({ queryKey: qk.schedule.spans(dateStr), queryFn: () => fetchSpanBlocks(dateStr), staleTime: STALE.default })
+  return useQuery(spanBlocksQuery(dateStr))
 }
 
 /**

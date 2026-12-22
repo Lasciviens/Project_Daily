@@ -3,28 +3,33 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { qk, STALE } from '../../../shared/query'
 import { fetchHevyWorkouts, fetchHevyWorkoutsInRange, fetchHevyWorkoutDetail, callHevyApi } from '../api/hevyApi'
 
-/** A page of workouts, newest performed first (start_time). */
-export function useHevyWorkouts(opts: {
+interface WorkoutsPage {
   limit?: number
   offset?: number
   from?: string
   to?: string
   includeExercises?: boolean
-} = {}) {
-  return useQuery({
-    queryKey: qk.hevy.workouts(opts),
-    queryFn:  () => fetchHevyWorkouts(opts),
-    staleTime: STALE.default,
-    placeholderData: keepPreviousData,
-  })
+}
+
+/** A page of workouts, newest performed first (start_time). */
+export const hevyWorkoutsQuery = (opts: WorkoutsPage = {}) => queryOptions({
+  queryKey: qk.hevy.workouts(opts),
+  queryFn:  () => fetchHevyWorkouts(opts),
+  staleTime: STALE.default,
+})
+
+export function useHevyWorkouts(opts: WorkoutsPage = {}) {
+  return useQuery({ ...hevyWorkoutsQuery(opts), placeholderData: keepPreviousData })
 }
 
 /** How many recent workouts "recent" means everywhere (last trained, Daily,
  *  Home, the coach) — one shared limit so they share one cached request. */
 export const RECENT_WORKOUTS_LIMIT = 50
 
+export const recentHevyWorkoutsQuery = () => hevyWorkoutsQuery({ limit: RECENT_WORKOUTS_LIMIT })
+
 export function useRecentHevyWorkouts() {
-  return useHevyWorkouts({ limit: RECENT_WORKOUTS_LIMIT })
+  return useQuery({ ...recentHevyWorkoutsQuery(), placeholderData: keepPreviousData })
 }
 
 /** Every workout performed on the local days [from, to] ('yyyy-MM-dd'). */

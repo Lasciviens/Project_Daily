@@ -19,6 +19,13 @@ export interface TrainingWeekView {
   isError: boolean
 }
 
+/** What the week of `day` reads: its Monday, and the days read — from the Monday before (the session still open
+ *  from last week) to its Sunday. */
+export function trainingWeekRange(day: string): { monday: string; from: string; to: string } {
+  const monday = mondayOfStr(day)
+  return { monday, from: shiftDateStr(monday, -7), to: shiftDateStr(monday, 6) }
+}
+
 /**
  * The week of `date` (Monday to Sunday) as THE status reads it (plan/sessionState → planWeek): every planned session
  * with its status, the day its workout was done, a swap on its day, and the one still open from last week. The
@@ -27,9 +34,7 @@ export interface TrainingWeekView {
  */
 export function useTrainingWeek(date?: string): TrainingWeekView {
   const today = useTodayStr()
-  const monday = mondayOfStr(date ?? today)
-  const sunday = shiftDateStr(monday, 6)
-  const from = shiftDateStr(monday, -7)
+  const { monday, from, to: sunday } = trainingWeekRange(date ?? today)
   const plans = useTrainingPlansByDate(from, sunday)
   const workoutsQ = useHevyWorkoutsRange(from, sunday)
   const templatesQ = useScheduleBlocks()

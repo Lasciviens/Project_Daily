@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { fetchStravaStatus } from '../api/trainingApi'
 import { syncStravaActivities, disconnectStrava, exchangeStravaCode } from '../api/stravaApi'
 
@@ -57,3 +58,8 @@ export function useConnectStrava() {
 export { useTodayStr }
 
 export const NEXT_SESSION_LOOKAHEAD_DAYS = 30
+
+/** The days "the next session" reads on `today` (yyyy-MM-dd, both in): one range for every caller, so one read. */
+export function nextSessionRange(today: string): { from: string; to: string } {
+  return { from: today, to: shiftDateStr(today, NEXT_SESSION_LOOKAHEAD_DAYS) }
+}

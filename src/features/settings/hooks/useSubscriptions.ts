@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -6,8 +6,10 @@ import { createSubscription, fetchSubscriptions, updateSubscription } from '../a
 import type { SubscriptionInput } from '../subscriptionRules'
 import { useCurrencyRates } from '../../home/hooks/useCurrencyRates'
 
+export const subscriptionsQuery = () => queryOptions({ queryKey: qk.subscriptions.list(), queryFn: fetchSubscriptions, staleTime: STALE.default })
+
 export function useSubscriptions() {
-  return useQuery({ queryKey: qk.subscriptions.list(), queryFn: fetchSubscriptions, staleTime: STALE.default })
+  return useQuery(subscriptionsQuery())
 }
 
 export function useSaveSubscription() {

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -6,12 +6,14 @@ import { fetchHevyAccountStatus, fetchHevySyncState, syncMissingHevyWorkouts, tr
 import { checkWorkoutsToast, hevySyncNotes, notInHevyQuestion, workoutsToOffer } from '../hevyAccountModel'
 
 /** The events-feed cursor: when the last incremental sync ran. */
+export const hevySyncStateQuery = () => queryOptions({
+  queryKey: qk.hevy.syncCursor(),
+  queryFn:  fetchHevySyncState,
+  staleTime: STALE.live,
+})
+
 export function useHevySyncState() {
-  return useQuery({
-    queryKey: qk.hevy.syncCursor(),
-    queryFn:  fetchHevySyncState,
-    staleTime: STALE.live,
-  })
+  return useQuery(hevySyncStateQuery())
 }
 
 // A sync can add workouts, re-read body measurements (the bodyweight series)

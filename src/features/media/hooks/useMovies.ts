@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -11,12 +11,14 @@ import {
 } from '../api/moviesApi'
 import type { UserMovieEntry, TMDBMovie } from '../types'
 
+export const userMoviesQuery = () => queryOptions({
+  queryKey: qk.media.userMovies(),
+  queryFn:  fetchUserMovieEntries,
+  staleTime: STALE.default,
+})
+
 export function useMovies() {
-  return useQuery({
-    queryKey: qk.media.userMovies(),
-    queryFn:  fetchUserMovieEntries,
-    staleTime: STALE.default,
-  })
+  return useQuery(userMoviesQuery())
 }
 
 /** The user's library entry for one TMDB movie (a projection of the list). */

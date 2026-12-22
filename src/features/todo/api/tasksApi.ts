@@ -1,6 +1,7 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
+import { batchRead } from '../../../shared/query/batchRead'
 import { OPEN_STATUSES, compareByDueThenOrder } from '../taskRules'
 import type { SlotDays } from '../taskWrites'
 import type { Task, CreateTaskInput, UpdateTaskInput } from '../types'
@@ -90,38 +91,26 @@ export async function fetchOpenTrainingSessionTasks(): Promise<Task[]> {
  * only adds rows. A missing column here also breaks DayView, the rail and Home.
  */
 export async function fetchTasksForDay(dateStr: string, today: string): Promise<Task[]> {
-  const dayStart = new Date(`${dateStr}T00:00:00`).toISOString()
-  const nextStart = new Date(`${shiftDateStr(dateStr, 1)}T00:00:00`).toISOString()
-  const reads = [
-    supabase
-      .from('tasks')
-      .select('*')
-      .eq('due_date', dateStr)
-      .neq('status', 'cancelled')
-      .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('tasks')
-      .select('*')
-      .gte('completed_at', dayStart)
-      .lt('completed_at', nextStart)
-      .order('completed_at', { ascending: true }),
-  ]
+  const closed: ClosedDay = {
+    day: dateStr,
+    start: new Date(`${dateStr}T00:00:00`).toISOString(),
+    next: new Date(`${shiftDateStr(dateStr, 1)}T00:00:00`).toISOString(),
+  }
+  const reads: Promise<Task[]>[] = [readDueOn(dateStr), readClosedOn(closed)]
   if (dateStr === today) {
-    reads.push(supabase
+    reads.push(taskRows(supabase
       .from('tasks')
       .select('*')
       .in('status', [...OPEN_STATUSES])
       .or(`due_date.lt.${today},and(due_date.is.null,section.eq.today)`)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: false }))
+      .order('created_at', { ascending: false })))
   }
   const results = await Promise.all(reads)
   const seen = new Set<string>()
   const out: Task[] = []
-  for (const r of results) {
-    if (r.error) throw r.error
-    for (const t of (r.data ?? []) as Task[]) {
+  for (const rows of results) {
+    for (const t of rows) {
       if (seen.has(t.id)) continue
       seen.add(t.id)
       out.push(t)
@@ -129,6 +118,53 @@ export async function fetchTasksForDay(dateStr: string, today: string): Promise<
   }
   return out
 }
+
+async function taskRows(read: PromiseLike<{ data: unknown; error: unknown }>): Promise<Task[]> {
+  const { data, error } = await read
+  if (error) throw error
+  return (data ?? []) as Task[]
+}
+
+// The day list's two per-day reads, and a row's subtasks further down, are asked for many keys at once — a week
+// read ahead (usePrefetchWeek), every row of a list. shared/query/batchRead sends the keys asked at the same
+// moment as ONE request and hands each its own rows. Each read's filters and order are written once, for one key
+// and for many: the merged request only names more keys (and the row limit) — nothing else is added (NEVER_HIDES).
+
+/** Tasks due on the days `where` picks (not cancelled), in the list's own order. */
+const dueRows = (where: (q: TaskQuery) => TaskQuery) => taskRows(where(supabase.from('tasks').select('*'))
+  .neq('status', 'cancelled')
+  .order('sort_order', { ascending: true, nullsFirst: false })
+  .order('created_at', { ascending: false }))
+
+const readDueOn = batchRead<string, Task>({
+  id: day => day,
+  one: day => dueRows(q => q.eq('due_date', day)),
+  many: (days, limit) => dueRows(q => q.in('due_date', [...days]).limit(limit)),
+  owns: (task, day) => task.due_date === day,
+  maxKeys: 31,
+})
+
+/** A local day as the instants it starts and ends at (the end is the next day's start, not part of the day). */
+interface ClosedDay { day: string; start: string; next: string }
+
+/** Tasks closed (done or cancelled) in the time `where` picks, in the order they closed. */
+const closedRows = (where: (q: TaskQuery) => TaskQuery) =>
+  taskRows(where(supabase.from('tasks').select('*')).order('completed_at', { ascending: true }))
+
+const readClosedOn = batchRead<ClosedDay, Task>({
+  id: d => d.day,
+  one: d => closedRows(q => q.gte('completed_at', d.start).lt('completed_at', d.next)),
+  many: (days, limit) => closedRows(q => q
+    .or(days.map(d => `and(completed_at.gte.${d.start},completed_at.lt.${d.next})`).join(','))
+    .limit(limit)),
+  // Compared in whole milliseconds: a day's bounds are whole milliseconds, so dropping the database's microseconds
+  // never moves a close across one. A time that can't be read belongs to no day, and the days are then read alone.
+  owns: (task, d) => {
+    const at = Date.parse(task.completed_at ?? '')
+    return at >= Date.parse(d.start) && at < Date.parse(d.next)
+  },
+  maxKeys: 31,
+})
 
 export async function fetchTasksByWeek(weekStart: string, weekEnd: string): Promise<Task[]> {
   const [sectionRes, dateRes] = await Promise.all([
@@ -170,15 +206,21 @@ export async function fetchTasksByIds(ids: readonly string[]): Promise<Task[]> {
   return data ?? []
 }
 
+/** A task's direct subtasks (not cancelled). Every row of a list asks for its own: merged like the day reads above. */
+const subtaskRows = (where: (q: TaskQuery) => TaskQuery) => taskRows(where(supabase.from('tasks').select('*'))
+  .neq('status', 'cancelled')
+  .order('sort_order', { ascending: true, nullsFirst: false }))
+
+const readSubtasksOf = batchRead<string, Task>({
+  id: parentTaskId => parentTaskId,
+  one: parentTaskId => subtaskRows(q => q.eq('parent_task_id', parentTaskId)),
+  many: (parentTaskIds, limit) => subtaskRows(q => q.in('parent_task_id', [...parentTaskIds]).limit(limit)),
+  owns: (task, parentTaskId) => task.parent_task_id === parentTaskId,
+  maxKeys: 100,
+})
+
 export async function fetchSubtasks(parentTaskId: string): Promise<Task[]> {
-  const { data, error } = await supabase
-    .from('tasks')
-    .select('*')
-    .eq('parent_task_id', parentTaskId)
-    .neq('status', 'cancelled')
-    .order('sort_order', { ascending: true, nullsFirst: false })
-  if (error) throw error
-  return data ?? []
+  return readSubtasksOf(parentTaskId)
 }
 
 export async function fetchWorkTasks(): Promise<Task[]> {
