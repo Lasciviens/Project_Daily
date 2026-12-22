@@ -440,11 +440,14 @@ export const qk = {
     geolocation: () => ['geolocation'] as const,
     nearbyStops: (lat: number, lon: number) => ['nearby-stops', lat, lon] as const,
     departures: (stopId: string) => ['departures', stopId] as const,
-    stopSearch: (query: string) => ['stopSearch', query] as const,
+    /** `near`: the coarse position the search ranks from ("59.91,10.75"), or '' without one. */
+    stopSearch: (query: string, near = '') => ['stopSearch', query, near] as const,
     stopDirections: (stopId: string) => ['stop-directions', stopId] as const,
     stopPosition: (stopId: string) => ['stop-position', stopId] as const,
     trip: (parts: readonly unknown[]) => ['trip', ...parts] as const,
     tripVia: (parts: readonly unknown[]) => ['trip-via', ...parts] as const,
+    /** Where the vehicles of these runs are now (Entur's Vehicle Positions); `runs` is the sorted list of "id|date". */
+    vehicles: (runs: string) => ['vehicles', runs] as const,
   },
   // The user's own saved transit data (user_transit_stops / _routes / recent searches).
   transit: {

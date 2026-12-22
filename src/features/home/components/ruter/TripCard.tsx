@@ -11,6 +11,8 @@ interface TripCardProps {
   tag?: 'Best' | 'Alternative'
   /** A short action beside the summary (a trip to or from work: Going / Leaving, 222). */
   action?: ReactNode
+  /** A line about the first ride's vehicle, under the journey strip (the planner popup). */
+  note?: ReactNode
 }
 
 function isDelayed(leg: TripLeg): boolean {
@@ -154,7 +156,7 @@ function TransferMarker({ waitMins }: { waitMins: number | null }) {
   )
 }
 
-export function TripCard({ trip, now, tag, action }: TripCardProps) {
+export function TripCard({ trip, now, tag, action, note }: TripCardProps) {
   const [expanded, setExpanded] = useState(false)
 
   const depMs    = new Date(trip.departure).getTime()
@@ -211,6 +213,7 @@ export function TripCard({ trip, now, tag, action }: TripCardProps) {
 
         {/* Journey strip: line badges + walk chips */}
         <JourneySummaryStrip legs={trip.legs} />
+        {note}
       </button>
       {action && <div className="shrink-0 pr-3">{action}</div>}
       </div>

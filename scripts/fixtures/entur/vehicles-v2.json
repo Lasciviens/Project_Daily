@@ -1,0 +1,125 @@
+{
+ "data": {
+  "vehicles": [
+   {
+    "serviceJourney": {
+     "id": "NBU:ServiceJourney:b99eb57a-6b91-4b42-8ced-9b834c70b5af",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:29:56Z",
+    "vehicleStatus": "IN_PROGRESS",
+    "delay": 350.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": {
+     "stopPointRef": "NSR:Quay:102016",
+     "order": 12,
+     "vehicleAtStop": false
+    }
+   },
+   {
+    "serviceJourney": {
+     "id": "BRA:ServiceJourney:6169_260630061450255_1012",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:16Z",
+    "vehicleStatus": "IN_PROGRESS",
+    "delay": -1.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": {
+     "stopPointRef": "NSR:Quay:7699",
+     "order": 2,
+     "vehicleAtStop": false
+    }
+   },
+   {
+    "serviceJourney": {
+     "id": "BRA:ServiceJourney:6200_260630061452638_1040",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:17Z",
+    "vehicleStatus": "IN_PROGRESS",
+    "delay": 326.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": {
+     "stopPointRef": "NSR:Quay:11888",
+     "order": 4,
+     "vehicleAtStop": false
+    }
+   },
+   {
+    "serviceJourney": {
+     "id": "NBU:ServiceJourney:d93e7855-e88a-459b-93c8-a37806ac30e7",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:00Z",
+    "vehicleStatus": "AT_ORIGIN",
+    "delay": -600.0,
+    "occupancyStatus": "seatsAvailable",
+    "monitoredCall": {
+     "stopPointRef": "NSR:Quay:104062",
+     "order": 2,
+     "vehicleAtStop": false
+    }
+   },
+   {
+    "serviceJourney": {
+     "id": "NWY:ServiceJourney:7bde059f-3981-5bcb-bc65-e072d87f2654",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:13.243Z",
+    "vehicleStatus": null,
+    "delay": 17.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": {
+     "stopPointRef": "NSR:Quay:12010",
+     "order": 1,
+     "vehicleAtStop": true
+    }
+   },
+   {
+    "serviceJourney": {
+     "id": "VYG:ServiceJourney:1649-SUD_932356-R",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:06.439Z",
+    "vehicleStatus": null,
+    "delay": 209.0,
+    "occupancyStatus": "manySeatsAvailable",
+    "monitoredCall": null
+   },
+   {
+    "serviceJourney": {
+     "id": "SJN:ServiceJourney:46-TND_55338-R",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:22:00Z",
+    "vehicleStatus": null,
+    "delay": 0.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": null
+   },
+   {
+    "serviceJourney": {
+     "id": "SJN:ServiceJourney:46-TND_55338-R",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:28:00Z",
+    "vehicleStatus": null,
+    "delay": 0.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": null
+   },
+   {
+    "serviceJourney": {
+     "id": "FLI:ServiceJourney:ae581678-ba6d-40f2-a38f-95cb4fbace95",
+     "date": "2026-12-22"
+    },
+    "lastUpdated": "2026-12-22T16:30:03Z",
+    "vehicleStatus": null,
+    "delay": 1986.0,
+    "occupancyStatus": "noData",
+    "monitoredCall": null
+   }
+  ]
+ }
+}
