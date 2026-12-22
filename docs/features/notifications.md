@@ -215,6 +215,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   nudge line in the bell's words ("Bought through a plan: check the purchase", `recordStory.nudgeFor`, after an urgent
   row of the thing); **Check** opens the Purchase section and reads the notice as acted on (as opening it from the bell).
 
+
 ## The kinds
 
 | Kind | Made by | Default | Opens |
@@ -636,6 +637,8 @@ notice that brings no push (its channel is In app, or it waits for the morning p
 the next push or when the app is opened; one archived without a push (a dose taken, the next-day archive, read on
 another device) stays counted until then. **Not seen on an iPhone yet:** whether the icon shows the number, and that
 it clears, has run nowhere real.
+
+**The bell's "notifications on here" read never waits without a limit (22.12.2026, found while measuring the start).** It waited for the service worker to be ready; in a browser where none gets ready that read never ended, and a read that never ends holds back the app's background loading up to its 10 s limit (`whenSettled`). It now waits 2 s (`SUBSCRIBED_WAIT_MS`, `readSubscribedWithin`): after that the state is "not known yet", which the badge leaves alone, and it is read again the moment a worker is ready (`verify-app-badge`).
 
 ## Security (what an attacker controlling each input could do)
 

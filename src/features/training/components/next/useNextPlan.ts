@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
-import { shiftDateStr } from '../../../../shared/utils/dateUtils'
 import { useTrainingBlocks } from '../../../daily/hooks/useSchedule'
-import { useTodayStr, NEXT_SESSION_LOOKAHEAD_DAYS } from '../../hooks/useTrainingSessions'
+import { useTodayStr, nextSessionRange } from '../../hooks/useTrainingSessions'
 import { useNextTrainingSession } from '../../hooks/useNextTrainingSession'
 import { useHevyRoutines } from '../../hooks/useHevyRoutines'
 import { useCurrentProgramRoutines } from '../../hooks/useAthleteProfile'
@@ -41,7 +40,8 @@ export function useNextPlan(): NextPlan {
   const { data: session, isLoading: loadingSession } = useNextTrainingSession()
   // Same range/key as useNextTrainingSession — no extra request; needed for
   // the block's source (the routine it was planned from).
-  const { data: blocks } = useTrainingBlocks(today, shiftDateStr(today, NEXT_SESSION_LOOKAHEAD_DAYS))
+  const range = nextSessionRange(today)
+  const { data: blocks } = useTrainingBlocks(range.from, range.to)
   const { data: routines, isLoading: loadingRoutines } = useHevyRoutines()
   const { data: program, isLoading: loadingProgram } = useCurrentProgramRoutines()
   const { data: history, isLoading: loadingHistory } = useTrainingHistory()

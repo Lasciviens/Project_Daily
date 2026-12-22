@@ -37,6 +37,7 @@ Full background and history: `docs/backend/database.md`.
 - Types are written by hand next to the api/hooks that use them; update every select that should return a new column.
 - Mutations scope explicitly with `.eq('user_id', userId)` even with RLS; `requireUser()` gives the id from the local session. Destructure `{ data, error }` and throw on `error`.
 - PostgREST returns at most 1,000 rows: page open-ended reads with `.range()` until a page comes back short.
+- A read that many rows or days ask for at the same moment goes through `shared/query/batchRead`: its columns, filters and order are written once, for one key and for many, and a full or failed merged answer is never used (each key is then read alone) — a merged read must never show other rows than the single one. Not for a read that pages (`verify-batch-read`; `docs/platform-shell.md` → Merged reads).
 
 ## Cross-entity rules live in the database
 - The app writes through three doors (web, the assistant's db tools, edge functions/webhooks), so a rule that must always hold is a trigger, not app code (043 `link_rules`, 077, 141, 142, 143, 149's watch cache).

@@ -10,7 +10,7 @@ import { makeWindow } from '../../../health/healthWindowStats'
 import { useMetricWindow } from '../../../health/hooks/useHealthWindow'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
 import { useWatchesBetween } from '../../../media/hooks/useWatchesBetween'
-import { useReadingEvents } from '../../../books/hooks/useLibrary'
+import { RECENT_READING_DAYS, useReadingEvents } from '../../../books/hooks/useLibrary'
 import { secondsByDay } from '../../../books/readingAggregate'
 import { useSubscriptions } from '../../../settings/hooks/useSubscriptions'
 import { dayFoodTotals } from '../../foodGlance'
@@ -38,7 +38,7 @@ export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: 
   const nut = useDayNutrition(date)
   // The day's watches from one ranged read, never the library: the line shows on every tab (Month too).
   const watching = useWatchesBetween(date, date)
-  const reading = useReadingEvents(120)
+  const reading = useReadingEvents(RECENT_READING_DAYS)
   const { data: subs = [] } = useSubscriptions()
 
   const items = useMemo(() => {

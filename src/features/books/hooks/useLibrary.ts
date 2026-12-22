@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
@@ -35,15 +35,21 @@ export function windowStart(days: number): string {
   return new Date(y, m - 1, d).toISOString()
 }
 
+/** The window Personal's day line and reading card and Home's books widget read: one number, so one shared query. */
+export const RECENT_READING_DAYS = 120
+
 /** Page events of the last `days` days (one shared query per window). */
-export function useReadingEvents(days: number, enabled = true) {
+export const readingEventsQuery = (days: number) => {
   const from = windowStart(days)
-  return useQuery({
+  return queryOptions({
     queryKey: qk.books.events(from.slice(0, 10) + `:${days}`),
     queryFn: () => fetchReadingEvents(from),
     staleTime: STALE.default,
-    enabled,
   })
+}
+
+export function useReadingEvents(days: number, enabled = true) {
+  return useQuery({ ...readingEventsQuery(days), enabled })
 }
 
 /** Books → Stats' read, fetched once: covers its 365-day window and this year; older years load on demand. */
