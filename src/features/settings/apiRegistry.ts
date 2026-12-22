@@ -296,7 +296,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     direction: 'read', cadence: 'On each search or scan',
     usedIn: [{ label: 'Log food — online search', path: '/recipes' }, { label: 'Shop — quick list prices', path: '/shop?view=quick' }],
     cost: 'personal-key',
-    limits: '60 calls a minute and 10 000 a calendar month on the free plan; the quick list prices every matched item in one bulk call (≤ 100 EANs).',
+    limits: '60 calls a minute and 10 000 a calendar month on the free plan; the quick list prices every matched item in one bulk call (≤ 100 EANs), with 90 days of price history in the same call.',
     caveats: [
       'REMA 1000 and Coop have no current prices, Kiwi only for about 170 products: old ones still come back, often from 2024, and the quick list leaves out a price not checked in 14 days (the basket names them).',
       'From 01.01.2027 a used-up month is refused until the 1st of the next: the app says so and asks again only every six hours.',

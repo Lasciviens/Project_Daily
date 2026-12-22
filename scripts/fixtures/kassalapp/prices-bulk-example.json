@@ -1,0 +1,102 @@
+{
+  "data": [
+    {
+      "ean": "7039010019828",
+      "name": "Grandiosa Pizza Pepperoni 500g",
+      "weight": 500,
+      "weight_unit": "g",
+      "stores": [
+        {
+          "store": "JOKER_NO",
+          "name": "Joker",
+          "current_price": "89.90",
+          "current_unit_price": 179.8,
+          "current_unit_price_unit": "kg",
+          "last_checked": "2026-10-23T07:00:40.000000Z"
+        },
+        {
+          "store": "SPAR_NO",
+          "name": "SPAR",
+          "current_price": "79.90",
+          "current_unit_price": 159.8,
+          "current_unit_price_unit": "kg",
+          "last_checked": "2026-10-23T07:01:21.000000Z"
+        }
+      ],
+      "price_history": [
+        {
+          "price": 89.9,
+          "date": "2026-10-23",
+          "store": "JOKER_NO"
+        },
+        {
+          "price": 79.9,
+          "date": "2026-10-23",
+          "store": "SPAR_NO"
+        },
+        {
+          "price": 89.9,
+          "date": "2026-10-22",
+          "store": "JOKER_NO"
+        },
+        {
+          "price": 79.9,
+          "date": "2026-10-22",
+          "store": "SPAR_NO"
+        }
+      ]
+    },
+    {
+      "ean": "7044610874685",
+      "name": "Pepsi Max 1,5l flaske",
+      "weight": 1500,
+      "weight_unit": "ml",
+      "stores": [
+        {
+          "store": "JOKER_NO",
+          "name": "Joker",
+          "current_price": "41.90",
+          "current_unit_price": 27.93,
+          "current_unit_price_unit": "l",
+          "last_checked": "2026-10-23T07:00:20.000000Z"
+        },
+        {
+          "store": "SPAR_NO",
+          "name": "SPAR",
+          "current_price": "43.90",
+          "current_unit_price": 29.27,
+          "current_unit_price_unit": "l",
+          "last_checked": "2026-10-23T07:00:58.000000Z"
+        }
+      ],
+      "price_history": [
+        {
+          "price": 43.9,
+          "date": "2026-10-23",
+          "store": "SPAR_NO"
+        },
+        {
+          "price": 41.9,
+          "date": "2026-10-23",
+          "store": "JOKER_NO"
+        },
+        {
+          "price": 41.9,
+          "date": "2026-10-22",
+          "store": "JOKER_NO"
+        },
+        {
+          "price": 43.9,
+          "date": "2026-10-22",
+          "store": "SPAR_NO"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "requested_eans": 2,
+    "found_products": 2,
+    "days_included": 30,
+    "is_premium": false
+  }
+}

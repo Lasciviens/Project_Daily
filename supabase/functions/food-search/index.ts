@@ -26,11 +26,13 @@
 //     price, store }] } — one row per EAN (`unique`), EAN-less rows left out, so
 //     a pick can be priced at every chain.
 //   { mode: 'grocery_prices', eans: [≤100] } → { prices: [{ ean, name, stores:
-//     [{ code, name, price, checked }] }] } — POST /products/prices-bulk
+//     [{ code, name, price, checked }], history }] } — POST /products/prices-bulk
 //     (`stores[].current_price` / `last_checked`, docs example). REMA 1000,
 //     Kiwi and Coop have no current prices, but their old ones still come
 //     back, often from 2024 (Kassalapp's FAQ, 10.11.2026): passed on as they
-//     are, and the app leaves out a price not checked in 14 days.
+//     are, and the app leaves out a price not checked in 14 days. `history`
+//     (22.12.2026) sums up 90 days of `price_history` from the same call
+//     (the <grocery-history> block), or is null.
 //   { mode: 'grocery_ean', ean } (10.11.2026) → { mode, products: [≤1 hit] } —
 //     GET /products/ean/{ean} for a scanned barcode (the search matches names
 //     only). The EAN must be 8–14 digits as sent, else 400 `bad_ean`; an
@@ -213,7 +215,30 @@ function quotaAskAgainAt(retryAfter: unknown, now: number): number {
 let quotaStopUntil = 0
 const quotaError = () => Object.assign(new Error(QUOTA_CODE), { status: 429, quota: true })
 
-async function kassal(path: string, key: string, init?: RequestInit): Promise<Record<string, unknown>> {
+/** An answer's text, read as it arrives and given up past `max` bytes: a wrong or hostile answer never fills the function's memory. */
+async function textUpTo(r: Response, max: number): Promise<string> {
+  const reader = r.body?.getReader()
+  if (!reader) return ''
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      await reader.cancel().catch(() => { /* already closed */ })
+      throw new Error('kassalapp too_large')
+    }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) { all.set(c, at); at += c.byteLength }
+  return new TextDecoder().decode(all)
+}
+
+/** One call to Kassalapp. With `maxBytes` the answer is read up to that size only (the bulk prices: 90 days of history). */
+async function kassal(path: string, key: string, init?: RequestInit, maxBytes?: number): Promise<Record<string, unknown>> {
   if (Date.now() < quotaStopUntil) throw quotaError()
   const r = await fetch(`${KASSAL}${path}`, {
     ...init,
@@ -224,7 +249,13 @@ async function kassal(path: string, key: string, init?: RequestInit): Promise<Re
     throw quotaError()
   }
   if (!r.ok) throw Object.assign(new Error(`kassalapp ${r.status}`), { status: r.status })
-  return await r.json()
+  if (maxBytes === undefined) return await r.json()
+  const text = await textUpTo(r, maxBytes)
+  // Our own words for an answer that is no JSON object: a parser's message can quote the answer.
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { throw new Error('kassalapp bad_answer') }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('kassalapp bad_answer')
+  return parsed as Record<string, unknown>
 }
 
 const num = (v: unknown): number | null => {
@@ -345,6 +376,88 @@ function eanHit(data: unknown, asked: string) {
 }
 // </grocery-ean>
 
+// ── grocery_prices: 90 days of price history (22.12.2026) ──────────────────
+// Shape from Kassalapp's own example of POST /products/prices-bulk (kassal.app/api,
+// read 22.12.2026, saved as scripts/fixtures/kassalapp/prices-bulk-example.json)
+// and its OpenAPI spec (BulkPriceHistoryPriceResource) — no live sample:
+//   data[].price_history: [{ price: 89.9, date: "2026-10-23", store: "JOKER_NO" }, …]
+// One row per day and chain (`aggregation: 'min'`: that day's lowest), written
+// at every daily check, also when the price did not change (its FAQ). `days`
+// takes at most 90 on the free plan, in the call the quick list already makes.
+// Ninety days of every chain for up to 100 products are far too many rows for
+// a phone, so the answer is a summary per product: over the days that have a
+// price, each day's cheapest chain — the first such day, how many there are,
+// the lowest (its latest day and chain), the highest and the usual one (the
+// median). Every row is checked here, where it enters; the app decides the
+// words (groceryModel.priceStory). Uses `asObject` and `amount` of the block
+// above; scripts/verify-shop-quick.cjs runs both on that example.
+// <grocery-history>
+
+/** The longest history the free plan gives (kassal.app/api: "Maximum: 90 days (regular users)"). */
+const HISTORY_DAYS = 90
+/** History rows read per product: 90 days of 44 chains, more than Kassalapp follows. The rest is not read. */
+const HISTORY_ROWS_MAX = 4000
+/** Products read from one bulk answer: as many as one call may ask for. */
+const HISTORY_PRODUCTS_MAX = 100
+/** The bulk answer is read up to this size (8 MB): 100 products × 90 days × a dozen chains is about 6 MB. */
+const BULK_BYTES_MAX = 8_000_000
+const HISTORY_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+const HISTORY_STORE_RE = /^[A-Z0-9_]{1,40}$/
+
+/** A real calendar day written yyyy-mm-dd (never 2026-02-31), else null. */
+function historyDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !HISTORY_DAY_RE.test(v)) return null
+  const t = Date.parse(`${v}T00:00:00Z`)
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v ? v : null
+}
+
+/** Today on Oslo's calendar (yyyy-mm-dd): Kassalapp's days are Norway's. '' when it cannot be read. */
+function osloToday(now: number): string {
+  try {
+    return historyDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now))) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const cents = (n: number): number => Math.round(n * 100) / 100
+
+/**
+ * The summary of one product's `price_history` for the 90 days up to `today` (yyyy-mm-dd, Oslo), or null when no row
+ * can be used. A row counts only with an amount above 0, a real day inside the window and a chain code; a day after
+ * today or before the window is skipped. Ties: the chain first in A–Z, so the answer never depends on the rows' order.
+ */
+function historySummary(rows: unknown, today: string) {
+  if (!Array.isArray(rows) || !historyDay(today)) return null
+  const first = new Date(Date.parse(`${today}T00:00:00Z`) - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const byDay = new Map<string, { price: number; store: string }>()
+  for (const raw of rows.slice(0, HISTORY_ROWS_MAX)) {
+    const r = asObject(raw)
+    if (!r) continue
+    const price = amount(r.price)
+    const day = historyDay(r.date)
+    const store = typeof r.store === 'string' && HISTORY_STORE_RE.test(r.store) ? r.store : null
+    if (price == null || price <= 0 || !day || !store || day > today || day < first) continue
+    const cur = byDay.get(day)
+    if (!cur || price < cur.price || (price === cur.price && store < cur.store)) byDay.set(day, { price, store })
+  }
+  if (!byDay.size) return null
+  const days = [...byDay.keys()].sort()
+  let low = { day: days[0], ...byDay.get(days[0])! }
+  let high = low.price
+  for (const day of days) {
+    const d = byDay.get(day)!
+    // The latest day at the lowest price: "last this low on".
+    if (d.price <= low.price) low = { day, ...d }
+    if (d.price > high) high = d.price
+  }
+  const sorted = days.map(d => byDay.get(d)!.price).sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  const usual = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  return { from: days[0], days: days.length, low: { price: cents(low.price), day: low.day, store: low.store }, high: cents(high), usual: cents(usual) }
+}
+// </grocery-history>
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
@@ -394,14 +507,17 @@ Deno.serve(async (req: Request) => {
     const eans = [...new Set((Array.isArray(body.eans) ? body.eans : []).map(e => String(e).replace(/\D/g, '')).filter(e => e.length >= 8))].slice(0, 100)
     if (!eans.length) return json({ prices: [] })
     try {
-      const j = await kassal('/products/prices-bulk', key, { method: 'POST', body: JSON.stringify({ eans, days: 1, aggregation: 'min' }) })
-      const rows = Array.isArray(j.data) ? j.data as Record<string, unknown>[] : []
+      // One call, as before: today's price per chain, and 90 days of history with it (it was `days: 1`).
+      const j = await kassal('/products/prices-bulk', key, { method: 'POST', body: JSON.stringify({ eans, days: HISTORY_DAYS, aggregation: 'min' }) }, BULK_BYTES_MAX)
+      const rows = (Array.isArray(j.data) ? j.data : []).map(asObject).filter((r): r is Record<string, unknown> => r != null).slice(0, HISTORY_PRODUCTS_MAX)
+      const today = osloToday(Date.now())
       const prices = rows.map(r => ({
         ean: String(r.ean ?? ''),
         name: String(r.name ?? '').trim(),
         stores: (Array.isArray(r.stores) ? r.stores as Record<string, unknown>[] : [])
           .map(s => ({ code: String(s.store ?? ''), name: String(s.name ?? s.store ?? ''), price: num(s.current_price), checked: (s.last_checked as string) ?? null }))
           .filter(s => s.code && s.price != null),
+        history: historySummary(r.price_history, today),
       }))
       return json({ prices })
     } catch (e) {
