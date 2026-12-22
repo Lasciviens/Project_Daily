@@ -67,7 +67,7 @@ export function BarLineChart({
   yDomain?: [number | 'auto' | 'dataMin', number | 'auto' | 'dataMax']
 }) {
   const c = useChartColors()
-  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.length > 0 })
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.some(p => typeof p[dataKey] === 'number') })
   return (
     <div key={drawKey} ref={drawRef} style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">

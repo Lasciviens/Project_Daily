@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { POPUP_GROW_NAME, POPUP_ORIGIN_ATTR, mayGrow, mayShrink, pressOpens } from './popupGrowRules'
+import { POPUP_GROW_NAME, POPUP_ORIGIN_ATTR, mayGrow, mayShrink, pressOpens, takesPlace } from './popupGrowRules'
 import type { EntityModalRequest } from './types'
 import './popupGrow.css'
 
@@ -147,16 +147,43 @@ export function willGrow(request: EntityModalRequest): boolean {
   return rec?.phase === 'waiting' && mayGrow({ ...facts(rec.origin), hostRendered: true, ageMs: performance.now() - rec.at })
 }
 
+// popupGrow.css holds a panel and backdrop that carry this in their open state, with no transition.
+const SETTLED = 'data-popup-settled'
+
 /**
- * A ModalShell of the request is on the page (before its first paint). Its
- * panel is the one a close shrinks — the first one, or the one that replaced
- * it (a loading popup, then the real one) — and with `grows` it grows now.
+ * The shell that takes the place of the popup's first one (many popups show a
+ * loading shell, then the real one) is simply there, where the first stood:
+ * its own enter transition would be a second animation on top of the grow.
+ * Marked before its first paint, until Headless UI has finished that enter.
+ */
+function settleInPlace(root: HTMLElement | null, panel: HTMLElement): void {
+  const backdrop = root?.firstElementChild
+  const parts = backdrop instanceof HTMLElement && !backdrop.contains(panel) ? [panel, backdrop] : [panel]
+  for (const el of parts) el.setAttribute(SETTLED, '')
+  let frames = 0
+  const check = () => {
+    const entering = parts.some(el => el.hasAttribute('data-closed') || el.hasAttribute('data-enter'))
+    if (entering && ++frames < 60) { requestAnimationFrame(check); return }
+    for (const el of parts) el.removeAttribute(SETTLED)
+  }
+  requestAnimationFrame(check)
+}
+
+/**
+ * A ModalShell of the request is on the page (before its first paint). The
+ * first one grows (with `grows`). Its panel is the one a close shrinks — or
+ * the panel of the shell that took its place, which settles in without an
+ * enter of its own.
  */
 export function mounted(request: EntityModalRequest, root: HTMLElement | null, panel: HTMLElement | null, grows: boolean): void {
   const rec = records.get(request)
   if (!rec) return
+  const opened = rec.phase !== 'waiting'
+  if (panel && takesPlace({ opened, hadPanel: rec.panel != null, oldPanelOnPage: !!rec.panel?.isConnected })) settleInPlace(root, panel)
   if (panel && !rec.panel?.isConnected) rec.panel = panel
+  if (opened) return
   if (grows) grow(rec, root, panel)
+  else rec.phase = 'open' // it opened the usual way: a later shell of this popup never grows out of the card
 }
 
 /** The popup is being closed by dragging its sheet down: it will not shrink back. */

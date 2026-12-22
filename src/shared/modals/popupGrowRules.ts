@@ -52,6 +52,15 @@ export function mayGrow(o: Shared & { hostRendered: boolean; ageMs: number }): b
 }
 
 /**
+ * Is this ModalShell taking the place of an earlier one of the same popup — its loading shell, then the real
+ * one? Then its own enter transition must not run on top of what the first one did. A sheet opened from inside
+ * the popup is not that: the popup's own panel is still on the page.
+ */
+export function takesPlace(o: { opened: boolean; hadPanel: boolean; oldPanelOnPage: boolean }): boolean {
+  return o.opened && o.hadPanel && !o.oldPanelOnPage
+}
+
+/**
  * Does the popup shrink back into its origin as it closes? Not after a drag
  * (the sheet is already on its way down), not after a Back the browser has
  * animated itself (the iPhone's edge swipe), and only while both ends are on the page.

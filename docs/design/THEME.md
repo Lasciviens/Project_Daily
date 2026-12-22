@@ -289,7 +289,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
 | Icon-only button | `<IconButton label="…" bordered?>` (label is required: it's the accessible name and the hover `title`; `.icon-btn`, `.icon-btn-bordered`) |
 | A short button's description on touch | nothing to add: `app/longPressTips.ts` (one listener, loaded in idle time) shows, while a finger rests on a control (575 ms) — a button, link, label, tab, chip or menu line — its nearest `data-tip` or `title`, else its accessible name, in a bubble; that press does not tap, a quick tap still taps, a key ends a held press, and a text field (input, textarea, select, contenteditable) is never touched. Give a short label its words: `Button tip`, `IconButton label`, a `SegmentedControl` option's `tip`, a chip's `tip`, a plain button's `title` |
-| KPI tile | `<StatTile label value unit hint change icon tone onClick inset />` — `change` sits on the number's line after the unit (the weekly report's "↗ +55 %", a tone); `inset` is a compact recessed tile inside a card (`bg-surface-2`, no border or shadow, a `text-lead` number), never a card in a card; a whole-number `value` counts up (`AnimatedNumber`, §7) |
+| KPI tile | `<StatTile label value unit hint change icon tone onClick inset />` — `change` sits on the number's line after the unit (the weekly report's "↗ +55 %", a tone); `inset` is a compact recessed tile inside a card (`bg-surface-2`, no border or shadow, a `text-lead` number), never a card in a card; a whole-number `value` counts up (`AnimatedNumber`, §7) — pass `ready={false}` while a read it depends on is out, never a placeholder number |
 | Page frame | `<PageContainer width="narrow|wide|full">` (caps `max-w-3xl` · `max-w-[135rem]`, the default = the widest board · none; `@container/page`) + `<PageHeader title subtitle actions showTitle>{tabs}</PageHeader>` |
 | Page layout | `<PageBoard sections layout />` (§6.3) |
 | Page header art | `<PageHeader art={<XHeroArt />}>` — the page's drawing behind its header band; Home: `<PageHeroArt>` in its first card (§6.5) |
@@ -699,6 +699,11 @@ rules: `popupGrowRules.ts`).
 - Never two animations: a popup that grows has Headless UI's own enter transition off. Only a popup the
   host renders grows (an entity popup: it unmounts on close, so it has no leave transition to lose); a
   controlled `ModalShell` is untouched.
+- Many popups show a loading shell first and then the real one — `EntityModalPending` in 19 adapter
+  files, a loading shell of their own in a few (the supplement doses). The first shell
+  grows; the `ModalShell` that takes its place is simply there, open, where the first one stood: the
+  engine holds its panel and backdrop (`data-popup-settled`) until Headless UI has finished their enter.
+  A sheet opened from inside the popup keeps its own enter (the popup's panel is still on the page).
 - It falls back to the enter above: without View Transitions (Safari before 18), under Reduce Motion, for a
   confirm, when the popup's code took more than 1.5 s to load, when the origin is off screen. Closing by
   dragging the sheet down never shrinks back (the sheet is on its way down); neither does a Back the
@@ -724,14 +729,30 @@ const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
   the scroll brings it in. After that one draw it is static: a data refresh, a tooltip or a re-render
   never animates (before, recharts' default re-drew a line over 1.5 s on every new answer). Under Reduce
   Motion it never draws.
-- `{ ready: false }` while the chart has no data yet; `{ morph: true }` keeps a chart easing to its new
-  shape after the draw — only the Games analytics columns, which did that already when the range changes.
+- The one draw is never spent on an empty chart. A chart that can mount before its values says so with
+  `{ ready }`: `HealthTrendChart` and `BarLineChart` work it out themselves (a first number in their
+  data — the Health sections mount the chart on an empty axis while their read is out). Every other
+  chart file mounts its chart only once it has data (a skeleton or a line of text before);
+  `verify-motion-effects` holds each file to its answer.
+- `{ morph: true }` keeps a chart easing to its new shape after the draw — only the Games analytics
+  columns, which did that already when the range changes.
 - recharts' own `'ease-out'` is an ease-in-out, so the curve is spelled out.
 
 **3. A headline number counts up** — `AnimatedNumber`, as before. A `StatTile` with a whole-number
 `value` now counts by itself (Books' Today / Streak / Finished / Pages, Media's Movies / Rewatched,
 Strava's Activities, Shop's "You own"); also Media's Episodes, the Improved / Flat / Declined counts
 and a muscle's sets per week. Not a temperature, a rate, a time or money text: a count-up is for a count.
+
+- A count starts at 0 and reaches its value in 500ms the first time it shows; after that it eases from
+  the number on screen. So it is only ever given a real value — never a 0 or a guess that stands in while
+  a read is out: the count would run to the wrong number first.
+- A tile whose number depends on a read that may still be out passes `ready` to `StatTile`. Until its
+  first real value the tile keeps only the number's room; later it holds the last number
+  (`AnimatedNumber`'s own `ready`). Books' Streak (the Kobo's last sync, the saved goal) and Finished
+  (the library) do; every other tile is drawn only once its data is read. `verify-motion-effects` lists
+  the five `StatTile` callers — a new one is looked at and added there.
+- A number that ticks while the screen is open (a running timer) stays plain text. None of today's
+  tiles does: Books' Today changes only when the reading events are read again.
 
 **4. Rows rise in as they scroll onto the screen** — the class `.scroll-rise` on a long list or grid
 (`index.css`): each child fades in and rises 12px while it crosses the bottom edge. Today: every poster

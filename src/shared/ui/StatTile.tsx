@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cx } from './cx'
 import type { Tone } from './Tone'
 import { Truncate } from './Truncate'
@@ -8,6 +8,11 @@ interface StatTileProps {
   label: ReactNode
   /** A whole number counts up when the tile appears and eases to a new value (`AnimatedNumber`); anything else is shown as given. */
   value: ReactNode
+  /**
+   * False while a counted `value` is not the real one yet (a read it depends on is still loading): the tile keeps
+   * its last number, or the number's room on a first load — it never shows or counts to a placeholder.
+   */
+  ready?: boolean
   /** Unit or qualifier after the number ("kcal", "/ 8"). */
   unit?: ReactNode
   hint?: ReactNode
@@ -21,9 +26,20 @@ interface StatTileProps {
   className?: string
 }
 
+/**
+ * A tile's counted number. Until its first real value it only keeps the room (a placeholder would be a wrong
+ * number, and a count-up to it a wrong animation); from then on `AnimatedNumber` holds the last number while a
+ * new one loads.
+ */
+function CountedFigure({ value, ready }: { value: number; ready: boolean }) {
+  const [real, setReal] = useState(ready)
+  if (ready && !real) setReal(true)
+  return real ? <AnimatedNumber value={value} ready={ready} /> : <span className="invisible">{value}</span>
+}
+
 /** A KPI: eyebrow label, big tabular number, one line of context. */
-export function StatTile({ label, value, unit, hint, change, inset = false, icon, tone, onClick, className }: StatTileProps) {
-  const figure = typeof value === 'number' && Number.isInteger(value) ? <AnimatedNumber value={value} /> : value
+export function StatTile({ label, value, unit, hint, change, inset = false, icon, tone, onClick, className, ready = true }: StatTileProps) {
+  const figure = typeof value === 'number' && Number.isInteger(value) ? <CountedFigure value={value} ready={ready} /> : value
   const body = (
     <>
       <span className="flex items-center gap-1.5 section-label">

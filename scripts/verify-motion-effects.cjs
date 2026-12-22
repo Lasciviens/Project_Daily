@@ -88,6 +88,12 @@ check('a Back the browser already animated (the iPhone\'s edge swipe) → no sec
 check('the origin scrolled away or is gone → it closes as before', !G.mayShrink({ ...closing, origin: null }) && !G.mayShrink({ ...closing, origin: { ...BOX, top: 2000 } }))
 check('Reduce Motion or no View Transitions → it closes as before', !G.mayShrink({ ...closing, motion: false }) && !G.mayShrink({ ...closing, api: false }))
 
+// Many popups show a loading shell, then the real one (EntityModalPending, or a shell of their own): the second
+// ModalShell of the same popup is simply there — its own enter would be a second animation on top of the grow.
+check('the shell that takes the place of the popup\'s first one skips its own enter', G.takesPlace({ opened: true, hadPanel: true, oldPanelOnPage: false }))
+check('the popup\'s first shell is not a replacement', !G.takesPlace({ opened: false, hadPanel: false, oldPanelOnPage: false }) && !G.takesPlace({ opened: true, hadPanel: false, oldPanelOnPage: false }))
+check('a sheet opened from inside the popup keeps its own enter (the popup\'s panel is still there)', !G.takesPlace({ opened: true, hadPanel: true, oldPanelOnPage: true }))
+
 console.log('1. … and its one mechanism')
 const gate = code('src/shared/modals/popupGrow.ts')
 const grow = code('src/shared/modals/popupGrowEngine.ts')
@@ -102,6 +108,14 @@ check('a drag-to-close is marked, so it never shrinks back', /const closeByDrag 
 check('the engine checks Reduce Motion and that the browser has View Transitions',
   /prefers-reduced-motion: reduce/.test(grow) && /typeof document\.startViewTransition === 'function'/.test(grow))
 check('the popup waits see-through, never hidden (a hidden popup could not take focus)', /root\.style\.opacity = '0'/.test(grow) && !/style\.visibility/.test(grow))
+check('the engine settles a replacing shell before its first paint, until Headless UI has finished its enter',
+  /if \(panel && takesPlace\(\{ opened, hadPanel: rec\.panel != null, oldPanelOnPage: !!rec\.panel\?\.isConnected \}\)\) settleInPlace\(root, panel\)/.test(grow)
+    && /el\.setAttribute\(SETTLED, ''\)/.test(grow) && /hasAttribute\('data-closed'\) \|\| el\.hasAttribute\('data-enter'\)/.test(grow) && /el\.removeAttribute\(SETTLED\)/.test(grow))
+check('a first shell that did not grow still counts as opened (a later shell never grows out of the card)', /else rec\.phase = 'open'/.test(grow))
+const settled = rules(growCss, '[data-popup-settled]')
+check('popupGrow.css holds a settled panel and backdrop open, with no transition',
+  settled.length === 1 && /transition:\s*none\s*!important/.test(settled[0].body) && /transform:\s*none\s*!important/.test(settled[0].body) && /opacity:\s*1\s*!important/.test(settled[0].body)
+    && /const SETTLED = 'data-popup-settled'/.test(grow))
 const namers = using(/viewTransitionName|view-transition-name/).filter(f => f !== 'src/shared/modals/popupGrowEngine.ts')
 check('no other file gives an element a view-transition name in code', namers.length === 0, namers.join(', '))
 check('an origin is the one attribute the engine looks for', G.POPUP_ORIGIN_ATTR === 'data-popup-origin' && /`\[\$\{POPUP_ORIGIN_ATTR\}\]`/.test(grow))
@@ -184,6 +198,27 @@ for (const f of chartFiles) {
   check(`${name}: the chart's box carries the hook's key and ref`, vars.every(v => src.includes(`key={${v}Key} ref={${v}Ref}`)))
 }
 check('series checked', seriesCount >= 20, String(seriesCount))
+// The one draw is never spent on an empty chart: each chart file either mounts its chart only with data, or
+// tells the hook when its first value is there (`ready`), or keeps easing after the draw (`morph`).
+const CHART_DATA = {
+  'BarLineChart.tsx': [/useChartDrawIn\(\{ ready: data\.some\(p => typeof p\[dataKey\] === 'number'\) \}\)/, '`ready`: a first value'],
+  'HealthTrendChart.tsx': [/useChartDrawIn\(\{ ready: data\.some\(p => series\.some\(s => typeof p\[s\.key\] === 'number'\)\) \}\)/, '`ready`: a first value (sections mount it on an empty axis while loading)'],
+  'AiCostChart.tsx': [/useChartDrawIn\(\)/, 'mounted by AiOverview only with calls', 'src/features/developer/components/ai/AiOverview.tsx', /usage\.isLoading[\s\S]{0,200}totals\.calls === 0[\s\S]{0,260}: <AiCostChart days=\{days\} \/>/],
+  'MoneyChart.tsx': [/if \(empty\) return </, 'no chart for months with nothing in them'],
+  'RecoveryLoadPanel.tsx': [/if \(isLoading\) return <Skeleton[\s\S]{0,80}if \(weeks\.length === 0\)/, 'skeleton while loading, a text when empty'],
+  'RelativeStrengthChart.tsx': [/chartData\.length < MIN_POINTS \?/, 'no chart under the minimum of points'],
+  'TrainingConsistencyCalendar.tsx': [/if \(isLoading\) return <Skeleton[\s\S]{0,80}if \(weeks\.length === 0\)/, 'skeleton while loading, a text when empty'],
+  'WeeklySetsPerMuscleChart.tsx': [/chartData\.every\(w => w\.sets === 0\) \?/, 'no sparkline for a muscle with no sets'],
+  'WeeklyVolumeChart.tsx': [/if \(isLoading\) return <Skeleton[\s\S]{0,80}if \(chartData\.length === 0\)/, 'skeleton while loading, a text when empty'],
+  'ExerciseTrendChart.tsx': [/shown\.length < 2 \?/, 'no chart under two sessions'],
+  'TgAnalyticsColumns.tsx': [/useChartDrawIn\(\{ morph: true \}\)/, '`morph`, and its cards mount it only with games to count'],
+  'TgAnalyticsActivityChart.tsx': [/useChartDrawIn\(\{ morph: true \}\)/, '`morph`, and its card mounts it only with sessions'],
+}
+check('every chart file has its answer (12)', chartFiles.every(f => path.basename(f) in CHART_DATA) && Object.keys(CHART_DATA).length === chartFiles.length)
+for (const f of chartFiles) {
+  const [re, why, elsewhere, elsewhereRe] = CHART_DATA[path.basename(f)] ?? [/$^/, 'unknown']
+  check(`${path.basename(f)}: the draw waits for data — ${why}`, re.test(code(f)) && (!elsewhere || elsewhereRe.test(code(elsewhere))))
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 console.log('3. A headline number counts up')
@@ -192,7 +227,26 @@ const tile = code('src/shared/ui/StatTile.tsx')
 check('AnimatedNumber asks useMotion and shows the plain value without it', /const motion = useMotion\(\)/.test(num) && /if \(!motion \|\| !finite\) return <span/.test(num))
 check('it keeps the room of the wider end, so the text beside it never moves', /widerText\(/.test(num) && /invisible \[grid-area:1\/1\]/.test(num))
 check('StatTile counts a whole number up through AnimatedNumber, and shows anything else as given',
-  /typeof value === 'number' && Number\.isInteger\(value\) \? <AnimatedNumber value=\{value\} \/> : value/.test(tile))
+  /typeof value === 'number' && Number\.isInteger\(value\) \? <CountedFigure value=\{value\} ready=\{ready\} \/> : value/.test(tile))
+check('StatTile takes `ready` (default true) and hands it to AnimatedNumber', /ready\?: boolean/.test(tile) && /className, ready = true \}: StatTileProps/.test(tile) && /<AnimatedNumber value=\{value\} ready=\{ready\} \/>/.test(tile))
+check('until its first real value a counted tile keeps only the room — never a placeholder, never a count to one',
+  /const \[real, setReal\] = useState\(ready\)/.test(tile) && /return real \? <AnimatedNumber[^:]*: <span className="invisible">\{value\}<\/span>/.test(tile))
+// Every caller of StatTile: its tiles render only once their numbers are real, or say `ready`. A new caller is
+// looked at and added here.
+const TILE_CALLERS = {
+  'src/features/ai/components/WeeklyReportView.tsx': [/value=\{t\.value\}/, 'its values are text (ReportTile.value: string), never counted'],
+  'src/features/books/components/stats/StatsKpis.tsx': [/label="Streak"[^\n]*ready=\{streakReady\}[\s\S]*label="Finished"[^\n]*ready=\{booksReady\}/, 'the two tiles that depend on a second read say `ready`'],
+  'src/features/media/components/stats/MediaStatsView.tsx': [/if \(loading\) return <Skeleton/, 'tiles only after the year review is read'],
+  'src/features/shop/components/stats/StatsTiles.tsx': [/value=\{owned\.things\}/, 'rendered by ShopStatsView after its items are read'],
+  'src/features/training/components/StravaTab.tsx': [/\{activities\.length > 0 && \(/, 'tiles only when there are activities'],
+}
+const tileCallers = using(/<StatTile\b/).filter(f => f !== 'src/shared/ui/StatTile.tsx')
+check('every StatTile caller is known (5 files)', tileCallers.length === Object.keys(TILE_CALLERS).length && tileCallers.every(f => f in TILE_CALLERS), tileCallers.join(', '))
+for (const [f, [re, why]] of Object.entries(TILE_CALLERS)) check(`${path.basename(f)}: no placeholder number while loading — ${why}`, re.test(code(f)))
+check('Books\' tiles show after the reading events are read; the streak waits for the Kobo\'s sync and the saved goal, Finished for the library',
+  /if \(events\.isLoading\) return <SkeletonCard \/>/.test(code('src/features/books/components/StatsTab.tsx'))
+    && /streakReady=\{!sync\.isLoading && !settings\.isPlaceholderData\} booksReady=\{!booksLoading\}/.test(code('src/features/books/components/StatsTab.tsx')))
+check('Shop\'s tiles show after the items are read', /if \(isLoading\) return <StatsSkeleton \/>/.test(code('src/features/shop/components/stats/ShopStatsView.tsx')))
 const counters = using(/<AnimatedNumber\b/).filter(f => f !== 'src/shared/ui/AnimatedNumber.tsx')
 check('the count-up is the one AnimatedNumber everywhere (no second counter)', counters.length >= 10 && using(/requestAnimationFrame\(step\)/).every(f => /AnimatedNumber|ProgressRing/.test(f)), `${counters.length} files`)
 
@@ -225,8 +279,21 @@ const lists = using(/scroll-rise/)
 check('the long lists use the one class: media covers, Shop\'s pictures, the Books grids, the notification center',
   ['src/features/media/components/PosterTile.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
     'src/features/books/components/library/FacetView.tsx', 'src/features/notifications/components/NotificationList.tsx'].every(f => lists.includes(f)), lists.join(', '))
-const both = SRC.filter(f => code(f).split('\n').some(line => /scroll-rise/.test(line) && /stagger-in/.test(line)))
-check('never together with .stagger-in on one element (both set the children\'s animation)', both.length === 0, both.join(', '))
+// Both classes set the children's `animation`: on one list the cascade would be lost. A list can get the class
+// through a shared constant (POSTER_GRID), so those names count as the class too.
+const riseNames = new Set()
+for (let grew = true; grew;) {
+  grew = false
+  for (const f of SRC) for (const m of code(f).matchAll(/(?:export )?const (\w+) = ([`'"])([^\n]*)\2/g)) {
+    const has = /scroll-rise/.test(m[3]) || [...riseNames].some(n => new RegExp(`\\$\\{${n}\\}`).test(m[3]))
+    if (has && !riseNames.has(m[1])) { riseNames.add(m[1]); grew = true }
+  }
+}
+check('the class constants that carry .scroll-rise are found (the poster grids)', riseNames.has('POSTER_GRID') && riseNames.has('DISCOVER_GRID'), [...riseNames].join(', '))
+const riseRe = new RegExp(`scroll-rise|\\b(?:${[...riseNames].join('|')})\\b`)
+const both = SRC.flatMap(f => code(f).split('\n').map((line, i) => (riseRe.test(line) && /stagger-in/.test(line) ? `${f}:${i + 1}` : null)).filter(Boolean))
+check('never together with .stagger-in on one list, directly or through a class constant (both set the children\'s animation)', both.length === 0, both.join(', '))
+check('index.css says so where the rule is', /Don't combine with\s+\.stagger-in on one element/.test(css))
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

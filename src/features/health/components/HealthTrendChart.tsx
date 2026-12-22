@@ -92,7 +92,8 @@ export function HealthTrendChart({
   data, series, unit, ariaLabel, height = 160, yDomain, band, refLines, formatValue, onViewDay, extraActions, describe,
 }: Props) {
   const c = useChartColors()
-  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.length > 0 })
+  // Several sections mount it on an empty axis while their read is out: the one draw waits for the first value.
+  const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.some(p => series.some(s => typeof p[s.key] === 'number')) })
   const fmt = formatValue ?? ((v: number) => Math.round(v).toLocaleString('en-GB'))
   const drillable = !!(onViewDay || extraActions)
   const { pin, close, wrapRef, onChartClick } = useChartDrilldown(drillable)

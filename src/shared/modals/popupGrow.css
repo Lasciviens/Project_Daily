@@ -58,6 +58,15 @@ html[data-popup-grow='close']::view-transition-new(popup-grow) {
   animation-delay: 60ms;
   animation-duration: 120ms;
 }
+/* The popup's loading shell gave way to the real one: the engine marks the new
+   panel and backdrop (data-popup-settled) until Headless UI has finished their
+   enter, so they are simply there, open, where the first shell stood — never
+   a second enter on top of the grow. */
+[data-popup-settled] {
+  transition: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(popup-grow),
   ::view-transition-old(popup-grow),
