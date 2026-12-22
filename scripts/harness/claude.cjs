@@ -44,9 +44,9 @@ function realFindJob(name) {
 }
 
 const MODELS = [
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
 ]
 
 const PRICES = [
@@ -357,7 +357,7 @@ const DESCRIBE_STEPS = [
   {
     "title": "Your settings",
     "part": "guard",
-    "text": "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, and a number is held inside the limits."
+    "text": "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits."
   },
   {
     "title": "Switch and key",
@@ -382,7 +382,7 @@ const DESCRIBE_STEPS = [
   {
     "title": "Calling the model",
     "part": "provider",
-    "text": "The provider part turns the request into Anthropic's shape and sends it with Anthropic's official SDK: the key in a header and a time limit. There is no automatic retry: one request is one generation, so one reservation covers one possible bill. It turns the answer back into text, a summary of the model's thinking, how it ended and the token counts."
+    "text": "The provider part turns the request into Anthropic's shape and sends it with Anthropic's official SDK: the key in a header and a time limit. Thinking off is sent as the value that model takes for it, never one Anthropic refuses. There is no automatic retry: one request is one generation, so one reservation covers one possible bill. It turns the answer back into text, a summary of the model's thinking, how it ended and the token counts."
   },
   {
     "title": "Checking the answer",
@@ -550,7 +550,7 @@ function about(configured) {
     defaults: DEFAULTS,
     chat: { tools: CHAT_TOOLS, limits: { ownerInstructionsMax: 1000, imagesPerMessage: 2, imagesPerChat: 4, imageBase64Max: 450000, photoLongSide: 1280 } },
     prices: {
-      checkedOn: '2026-11-20', source: 'https://platform.claude.com/docs/en/about-claude/pricing',
+      checkedOn: '2026-12-22', source: 'https://platform.claude.com/docs/en/about-claude/pricing',
       longPromptOverTokens: 100000, longPromptMultiplier: 5, batchMultiplier: 0.5, webSearchUsdEach: 0.01, webSearchMaxUses: 3, models: PRICES,
     },
     jobs: [ITEM_FILL, ...PHASE_2A_JOBS, DIAGNOSE, CHAT_JOB_ABOUT].map(j => ({ mode: 'live', ...j })),

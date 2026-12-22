@@ -1,6 +1,6 @@
 # Anthropic web search (Ask AI's `search_web`)
 
-Checked: 21.12.2026 against Anthropic's own pages, fetched that day as Markdown: the web search tool page (`platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool.md`), the server tools page (`…/tool-use/server-tools.md`) and the pricing page (`…/about-claude/pricing.md`); the field shapes against the response example on the web search page and the TypeScript SDK 1.5.0's types (`WebSearchTool20250305`, `ServerToolUseBlock`, `WebSearchResultBlock`, `WebSearchToolResultError`, `CitationsWebSearchResultLocation`). **No live call has been made yet** ("Not confirmed" at the end). Everything else about Claude (the key, the request, the ledger) is in `docs/integrations/anthropic.md`; this page is the web search only.
+Checked: 22.12.2026 against Anthropic's own pages, fetched that day as Markdown: the web search tool page (`platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool.md`) and the pricing page (`…/about-claude/pricing.md`); what that check found is in the Log. The server tools page (`…/tool-use/server-tools.md`) was last read whole on 21.12.2026, and on 21.12.2026 the field shapes were checked against the response example on the web search page and the TypeScript SDK 1.5.0's types (`WebSearchTool20250305`, `ServerToolUseBlock`, `WebSearchResultBlock`, `WebSearchToolResultError`, `CitationsWebSearchResultLocation`). **No live call has been made yet** ("Not confirmed" at the end). Everything else about Claude (the key, the request, the ledger) is in `docs/integrations/anthropic.md`; this page is the web search only.
 
 Words used here, once:
 - **Server tool:** a tool Anthropic runs on its side inside one request (here: the search). Our code never sees the pages; it gets back what the model wrote and the list of results.
@@ -25,7 +25,7 @@ The owner, 21.12.2026: "and give that ai access to internet.. Safely!" Asked whi
 
 ## How we authenticate
 
-The same as every Claude call: the `claude` function's `ANTHROPIC_API_KEY` secret, sent by the SDK in the `x-api-key` header. No new key or secret. Web search must be enabled for the Anthropic organization (Claude Console → Settings → Capabilities, where an administrator may also restrict domains); when it is not, the request fails with 400 `invalid_request_error` saying web search is not enabled. The ledger row has the reason; the chat reads "The web search failed".
+The same as every Claude call: the `claude` function's `ANTHROPIC_API_KEY` secret, sent by the SDK in the `Authorization: Bearer` header (corrected 22.12.2026: this line said `x-api-key`; SDK 1.x sends `Authorization: Bearer`, see `anthropic.md` → How we authenticate, and `verify-claude-function` checks the real header). No new key or secret. Web search is on for an Anthropic organization unless an administrator switched it off (Claude Console → Settings → Capabilities, where an administrator may also restrict domains); when it is off, the request fails with 400 `invalid_request_error` saying web search is not enabled. The ledger row has the reason; the chat reads "The web search failed".
 
 ## Endpoint
 
@@ -119,6 +119,15 @@ The same as every Claude call: the `claude` function's `ANTHROPIC_API_KEY` secre
 - The tests feed made-up answers through the real SDK (`verify-claude-function`, `verify-claude-chat`).
 
 ## Log
+
+### 22.12.2026 — re-checked against the provider
+Read from Anthropic's pages that day. No code changed and no live call was made.
+- **Confirmed:** `web_search_20250305` is still the basic version, with no retirement notice, beside `_20260209` (dynamic filtering) and `_20260318` (response inclusion); Haiku 5.5, Sonnet 5.5 and Opus 5.5 are on the supported list; the result blocks, the six error codes, citations always on (`cited_text` at most 150 characters), the rule to show sources, and `pause_turn` read as before. https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
+- **Confirmed, price:** $10 per 1,000 searches plus the result tokens; a failed search is not billed. https://platform.claude.com/docs/en/about-claude/pricing
+- **Read more closely:** a failed search is not billed, but it does count against `max_uses` ("Failed searches count against the limit"); a turn that continues over several requests shares one `max_uses` (a lookup is one request, so ours never does). https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#max-uses
+- **Still the reason for the basic version:** `_20260209` and later are "not eligible for Legacy ZDR, EFS ZDR, or HIPAA readiness by default because they use dynamic filtering"; `allowed_callers: ["direct"]` on them turns the filtering off. The code execution they start is not billed beyond its tokens. Not used.
+- **Corrected in this file:** the key travels in `Authorization: Bearer`, not `x-api-key`; web search is on for an organization unless an administrator switched it off (it read as if it had to be switched on).
+- **New and unused:** the Models API reports `capabilities.server_tools.web_search.supported` for each model.
 
 ### 21.12.2026 — owner-critic round
 - Follow-ups: once the chat holds web text, a search may also use the words of the chat's earlier searches that ran (already sent), so "Where can I stream it?" after "Is Dune in cinemas in Oslo?" works without retyping the title.

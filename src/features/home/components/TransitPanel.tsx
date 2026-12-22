@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { MapPin, Settings } from 'lucide-react'
 import { useAskLocation, useGeolocation } from '../hooks/useGeolocation'
 import { useNow } from '../hooks/useNow'
+import { ENTUR_CREDIT } from '../api/ruterApi'
+import { DataCredit } from './DataCredit'
 import { DeparturesTab } from './ruter/DeparturesTab'
 import { RoutesTab } from './ruter/RoutesTab'
 import { SettingsTab } from './ruter/SettingsTab'
@@ -72,6 +74,7 @@ export function TransitPanel({ active, initialTab = 'routes', planToStopId = nul
           <SettingsTab active={active} onSelectRoute={id => { setPendingRouteId(id); setTab('routes') }} />
         )}
       </div>
+      <DataCredit credit={ENTUR_CREDIT} className="mt-3" />
     </div>
   )
 }

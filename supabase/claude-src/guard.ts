@@ -12,14 +12,40 @@
 
 import type { Caller, Effort, JobDefinition, RunChoice } from './types.ts'
 
+/**
+ * What switching thinking off does on a model (docs/integrations/anthropic.md, trap 32):
+ *  · `all`: the model does not reason at any point;
+ *  · `upfront`: it does not reason before it answers, but between tool calls it may still write short progress notes,
+ *    which are billed as thinking;
+ *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent.
+ * The provider part holds what each one is sent as; `verify-claude-function` compares the two, model by model.
+ */
+export type ThinkingOff = 'all' | 'upfront' | 'never'
+
 /** The models a job may run on, the default first. A stored model that is not here is ignored. */
-export const MODELS: readonly { id: string; name: string; note: string }[] = [
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.' },
+export const MODELS: readonly { id: string; name: string; note: string; thinkingOff: ThinkingOff }[] = [
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
 ]
 
+// Thinking can be off only at `high` effort or lower on the models that allow it: every effort here is. An effort
+// above `high` added to this list must also stop Off for it (`thinkingFor`), or the provider refuses the request.
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high']
+
+/** What Off does on `model`. A model that is not on the list never has it. */
+export function thinkingOffOf(model: string): ThinkingOff {
+  return MODELS.find(m => m.id === model)?.thinkingOff ?? 'never'
+}
+
+/**
+ * The thinking setting a request to `model` may carry: `off` only where the model can answer without reasoning first,
+ * `adaptive` everywhere else. Every request's setting goes through here (a stored setting, a chat's frozen one, the
+ * phone's fixed `off`), so a combination the provider refuses is never sent.
+ */
+export function thinkingFor(model: string, wanted: 'adaptive' | 'off'): 'adaptive' | 'off' {
+  return wanted === 'off' && thinkingOffOf(model) !== 'never' ? 'off' : 'adaptive'
+}
 
 /** The hard limits. The owner's settings move inside them; nothing moves them but a code change. */
 export const LIMITS = {
@@ -161,18 +187,20 @@ export function settingsFor(job: JobDefinition, accountRow: unknown, jobRow: unk
   const logText = ownValue(accountRow, 'log_text')
   const aiEnabled = ownValue(accountRow, 'ai_enabled')
   const thinking = ownValue(jobRow, 'thinking')
+  const usedModel = MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model
   return {
     // A stored value that is neither true nor false switches the job off and the text log off: the careful side.
     // A value that is missing altogether (no row yet, or a schema from before migration 195) is the default: on.
     aiEnabled: aiEnabled === undefined ? true : aiEnabled === true,
     enabled: enabled === undefined ? true : enabled === true,
-    model: MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model,
+    model: usedModel,
     effort: EFFORTS.includes(effort as Effort) ? (effort as Effort) : job.defaults.effort,
     maxOutputTokens: maxTokens === null
       ? job.defaults.maxOutputTokens
       : clamp(Math.round(maxTokens), LIMITS.maxOutputTokens.min, LIMITS.maxOutputTokens.max),
-    // Only the word "off" turns reasoning off; anything else (null, an unknown word) is the default.
-    thinking: thinking === 'off' ? 'off' : 'adaptive',
+    // Only the word "off" turns reasoning off; anything else (null, an unknown word) is the default. A stored "off"
+    // beside a model that always reasons is the default too: the two are saved independently, so the pair is input.
+    thinking: thinkingFor(usedModel, thinking === 'off' ? 'off' : 'adaptive'),
     monthlyBudgetUsd: budget === null ? DEFAULTS.monthlyBudgetUsd : clamp(budget, 0, LIMITS.monthlyBudgetMaxUsd),
     jobBudgetUsd: jobBudget === null ? null : clamp(jobBudget, 0, LIMITS.monthlyBudgetMaxUsd),
     logText: logText === undefined ? DEFAULTS.logText : logText === true,
@@ -189,6 +217,21 @@ export function checkedChoice(choice: RunChoice): RunChoice | null {
   if (choice.effort !== undefined && !EFFORTS.includes(choice.effort)) return null
   if (choice.thinking !== undefined && choice.thinking !== 'adaptive' && choice.thinking !== 'off') return null
   return choice
+}
+
+/**
+ * Whether the model reasons in one run, once a request's own pick of model and effort is in `settings`. A picked `off`
+ * on a model that always reasons is refused (null: the Test bench says why, `thinkingOffProblem`); with no pick the
+ * owner's stored setting decides, and a stored `off` the picked model cannot do is `adaptive`.
+ */
+export function runThinking(settings: RunSettings, choice: RunChoice): 'adaptive' | 'off' | null {
+  if (choice.thinking === 'off' && thinkingOffOf(settings.model) === 'never') return null
+  return thinkingFor(settings.model, choice.thinking ?? settings.thinking)
+}
+
+/** The sentence for a pick of `off` on a model that always reasons. */
+export function thinkingOffProblem(model: string): string {
+  return `${MODELS.find(m => m.id === model)?.name ?? 'That model'} always thinks: pick Adaptive, or a model that can answer without thinking.`
 }
 
 /** What the ledger says about the account right now (the database's `ai_gate`). */

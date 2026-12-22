@@ -293,7 +293,11 @@ export function readDescribe(raw: unknown): Describe {
   return {
     configured: a.configured === true,
     provider: { name: text(provider.name, 40), sdk: text(provider.sdk, 80), apiVersion: text(provider.apiVersion, 40), endpoint: text(provider.endpoint, 200) },
-    models: list(a.models).map(rec).filter(m => typeof m.id === 'string' && m.id).map(m => ({ id: text(m.id, 80), name: text(m.name, 80) || text(m.id, 80), note: text(m.note, 300) })),
+    models: list(a.models).map(rec).filter(m => typeof m.id === 'string' && m.id).map(m => ({
+      id: text(m.id, 80), name: text(m.name, 80) || text(m.id, 80), note: text(m.note, 300),
+      // Anything but the function's two words means Off cannot be picked (the careful side: the function decides anyway).
+      thinkingOff: m.thinkingOff === 'all' || m.thinkingOff === 'upfront' ? m.thinkingOff : 'never' as const,
+    })),
     efforts: list(a.efforts).map(e => text(e, 20)).filter(Boolean),
     limits: {
       monthlyBudgetMaxUsd: num(limits.monthlyBudgetMaxUsd), callsPerMinute: int(limits.callsPerMinute), callsPerDay: int(limits.callsPerDay),
@@ -323,6 +327,25 @@ export function callModelLabel(call: { provider: string; model: string }): strin
 /** A model's name from the function's own list; one it no longer lists shows its id. */
 export function modelNameOf(models: Describe['models'] | undefined, id: string): string {
   return models?.find(m => m.id === id)?.name || id
+}
+
+/** The model a job really runs on, as the function decides it: the stored one when it is on the list, else the job's default. */
+export function usedModelOf(about: Pick<Describe, 'models' | 'jobs'> | undefined, job: string, stored: string | null): string {
+  if (stored && about?.models.some(m => m.id === stored)) return stored
+  return about?.jobs.find(j => j.name === job)?.defaults.model ?? ''
+}
+
+/**
+ * Thinking → Off on one model, as the function describes it: whether it can be picked, and the line that explains what
+ * differs from a plain Off (null when nothing does). A model that is not on the list cannot have it.
+ */
+export function thinkingOffOn(models: Describe['models'] | undefined, id: string): { can: boolean; note: string | null } {
+  const model = models?.find(m => m.id === id)
+  if (!model) return { can: false, note: null }
+  const name = model.name || id
+  if (model.thinkingOff === 'never') return { can: false, note: `${name} always thinks, so adaptive is used.` }
+  if (model.thinkingOff === 'upfront') return { can: true, note: `On ${name}, Off stops the thinking before the answer; between tool calls it may still think.` }
+  return { can: true, note: null }
 }
 
 // ── Outcomes: a plain word and a tone each ───────────────────────────────────

@@ -26,7 +26,7 @@
 import type { Block, ChatMessage, ChatRequest, ChatTool, ModelFailure, TokenUsage } from './types.ts'
 import { costOf, worstCostOf } from './prices.ts'
 import {
-  cutChars, hideSecrets, LIMITS, MODELS, ownValue, rateCapProblem, reservationBudgetProblem, settingsFor, trimForLog, trimText, TEXT_LOG_MAX_BYTES,
+  cutChars, hideSecrets, LIMITS, MODELS, ownValue, rateCapProblem, reservationBudgetProblem, settingsFor, thinkingFor, trimForLog, trimText, TEXT_LOG_MAX_BYTES,
 } from './guard.ts'
 import { finishCall, readGate, readSettingRows, reserveCall, type CallRow } from './ledger.ts'
 import { gateScopeOf, newRow, runJob, RUN_ERROR_MAX, RUN_MAY_BE_BILLED, RUN_NO_TOKENS, type RunContext } from './run.ts'
@@ -323,7 +323,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   }
   const model = conversation ? conversation.model : settings.model
   const effort = conversation ? conversation.effort : settings.effort
-  const thinking = conversation ? conversation.thinking : settings.thinking
+  // A chat keeps the setting it started with, as far as its model can: a chat frozen with thinking off on a model that
+  // always thinks is asked adaptively (the provider refuses the other), and one on a model that takes Off keeps it.
+  const thinking = thinkingFor(model, conversation ? conversation.thinking : settings.thinking)
   const maxOutputTokens = Math.max(CHAT_LIMITS.minOutputTokens, settings.maxOutputTokens)
   if (newImages.length && imageBlocksOf(history) + newImages.length > CHAT_LIMITS.imagesPerChat) {
     return errorEvent('bad_input', `A chat holds at most ${CHAT_LIMITS.imagesPerChat} photos (each stays in the chat). Start a new chat to send more.`, conversation?.id)

@@ -5,6 +5,10 @@ import {
   ListChecks, PlugZap, Server, Smartphone, TrainFront, UtensilsCrossed, type LucideIcon,
 } from 'lucide-react'
 import { Card, CardHeader, TonePill, cx } from '../../../shared/ui'
+// TMDB's own "Primary short" logo, as downloaded from themoviedb.org/about/logos-attribution (unchanged: its terms
+// forbid recolouring or reshaping it). Shown small, beside the notice its terms ask for. `?no-inline`: its own small
+// file, fetched when the card draws, so the picture's bytes stay out of the Settings page's first download.
+import tmdbLogo from '../../../assets/marks/tmdb.svg?no-inline'
 import {
   AUTH_LABEL, COST_LABEL, DIRECTION_LABEL, DIRECTION_TONE, INTEGRATIONS_PATH, OFFICIAL_TONE, TRANSPORT_LABEL,
   type ApiCategory, type ApiEntry,
@@ -55,6 +59,12 @@ export function ApiCard({ api }: { api: ApiEntry }) {
       </div>
 
       <p className="mt-3 text-body text-fg">{api.purpose}</p>
+      {api.notice && (
+        <p className="mt-2 text-meta text-fg-muted">
+          {api.noticeLogo === 'tmdb' && <img src={tmdbLogo} alt="TMDB" draggable={false} className="mr-1.5 inline-block h-2.5 w-auto align-baseline" />}
+          {api.notice}
+        </p>
+      )}
 
       <div className="mt-2">
         <p className="section-label">Used in</p>

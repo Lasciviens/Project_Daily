@@ -344,7 +344,8 @@ export async function upsertExerciseTemplatesToDb(
 
 /** A GET with the key in its header. `data` is null on an empty or non-JSON body. */
 export async function hevyGetJson(path: string, hevyApiKey: string): Promise<{ status: number; data: unknown }> {
-  const res = await fetch(`https://api.hevyapp.com${path}`, { headers: { 'api-key': hevyApiKey } })
+  // `redirect: 'error'`: the key rides in a custom header, which a followed redirect would carry to another host.
+  const res = await fetch(`https://api.hevyapp.com${path}`, { headers: { 'api-key': hevyApiKey }, redirect: 'error' })
   const text = await res.text().catch(() => '')
   let data: unknown
   try { data = text ? JSON.parse(text) : null } catch { data = null }
@@ -554,6 +555,7 @@ const hevyApiKey = Deno.env.get('HEVY_API_KEY')
 async function hevyGet(path: string) {
   const res = await fetch(`https://api.hevyapp.com${path}`, {
     headers: { 'api-key': hevyApiKey! },
+    redirect: 'error', // the key never follows a redirect to another host
   })
   if (!res.ok) throw new Error(`Hevy API ${res.status}: ${path}`)
   return res.json()

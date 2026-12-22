@@ -182,7 +182,10 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
       const timeout = anthropicTimeout(timeoutMs)
       try {
         const deleted = await client.messages.batches.delete(batchId, {}, { timeout })
-        return deleted?.id === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
+        // The answer names the batch in `message_batch_id`; `id` is deprecated ("always has the same value") and read
+        // only when the new field is not there. SDK 1.5.0 types `id` alone, so the new field is read as unknown.
+        const named = (deleted as { message_batch_id?: unknown } | null)?.message_batch_id
+        return (typeof named === 'string' ? named : deleted?.id) === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
       } catch (error) {
         return { ...anthropicFailure(error, apiKey, timeout), sent: null }
       }
@@ -283,6 +286,23 @@ function anthropicTimeout(timeoutMs: number | undefined): number {
     : ANTHROPIC_TIMEOUT_MS
 }
 
+/**
+ * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table and "Turn off thinking" page,
+ * read 22.12.2026; docs/integrations/anthropic.md, trap 32):
+ *  · Haiku 5.5 takes `disabled`: no reasoning at any point;
+ *  · Sonnet 5.5 answers 400 to `disabled` and takes `between_tools`: no reasoning up front, while progress updates
+ *    between tool calls still come back as thinking blocks;
+ *  · Opus 5.5 answers 400 to both, so it has no value here.
+ * Both values are accepted only at `high` effort or lower, which is every effort this app has, and neither takes
+ * another field. For a model without a value the answer is null and the request goes out adaptive: the guard has
+ * already turned such a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
+ */
+function anthropicThinkingOff(model: string): { type: 'disabled' } | { type: 'between_tools' } | null {
+  if (model === 'claude-haiku-5-5') return { type: 'disabled' }
+  if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
+  return null
+}
+
 /** Our request in Anthropic's shape. No temperature, top_p or top_k: this API version refuses them. */
 function anthropicRequest(request: ModelRequest): Anthropic.MessageCreateParamsNonStreaming {
   return {
@@ -294,9 +314,9 @@ function anthropicRequest(request: ModelRequest): Anthropic.MessageCreateParamsN
     system: [{ type: 'text', text: request.instructions, cache_control: { type: 'ephemeral' } }],
     // Everything that changes from call to call comes after the cached block.
     messages: [{ role: 'user', content: anthropicContent(request) }],
-    // The model decides how much to reason. `summarized` returns a readable summary for the ledger. `disabled` asks
-    // for no reasoning at all (the SDK's ThinkingConfigDisabled): it takes no `display`, and no summary comes back.
-    thinking: request.thinking === 'off' ? { type: 'disabled' } : { type: 'adaptive', display: 'summarized' },
+    // The model decides how much to reason. `summarized` returns a readable summary for the ledger. Off is the value
+    // this model takes for it (`anthropicThinkingOff`): it takes no `display`, and no summary comes back.
+    thinking: (request.thinking === 'off' ? anthropicThinkingOff(request.model) : null) ?? { type: 'adaptive', display: 'summarized' },
     // The one server-side tool: Anthropic's web search, run by Anthropic (no result passes through this code), at most
     // `max_uses` searches in the call. No other tool is ever sent.
     ...(request.webSearch ? { tools: [{ type: 'web_search_20250305' as const, name: 'web_search' as const, max_uses: request.webSearch.maxUses }] } : {}),
@@ -503,9 +523,9 @@ function anthropicChatBody(request: ChatRequest): Anthropic.Beta.Messages.Messag
     })) } : {}),
     ...(request.noTools && request.tools.length ? { tool_choice: { type: 'none' as const } } : {}),
     messages: request.messages as unknown as Anthropic.Beta.Messages.BetaMessageParam[],
-    thinking: request.thinking === 'off'
-      ? { type: 'disabled' }
-      : { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } },
+    // Off takes no other field: no `display`, and no `block_binding` (Anthropic answers 400 to it with thinking off).
+    thinking: (request.thinking === 'off' ? anthropicThinkingOff(request.model) : null)
+      ?? { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } },
     output_config: { effort: request.effort },
     context_management: {
       edits: [{

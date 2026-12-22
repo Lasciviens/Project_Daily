@@ -113,6 +113,13 @@ export interface ApiEntry {
   sinceIsHistoryStart?: boolean
   /** Has a card (connect / status) on Settings → Subscriptions. */
   hasIntegrationCard?: boolean
+  /**
+   * A notice the provider's terms ask the app to show, in the provider's own words: shown on the card itself, not
+   * behind Details. This list is the app's credits section.
+   */
+  notice?: string
+  /** The provider's own logo beside the notice, when its terms ask for it (the card holds the file: this file stays import-free). */
+  noticeLogo?: 'tmdb'
 }
 
 export const INTEGRATIONS_PATH = '/settings?tab=subscriptions'
@@ -220,8 +227,8 @@ export const API_REGISTRY: readonly ApiEntry[] = [
   // ── Training ───────────────────────────────────────────────────────────
   {
     id: 'hevy', name: 'Hevy API', provider: 'Hevy', category: 'Training', official: true,
-    docsUrl: 'https://api.hevyapp.com/docs/',
-    purpose: 'Workouts, routines and folders, exercises (with Hevy\'s own pictures), body measurements, the account and each exercise\'s history — the source of truth for strength training. Every endpoint of Hevy\'s public API is used (docs/integrations/hevy.md).',
+    docsUrl: 'https://developers.hevy.com/docs',
+    purpose: 'Workouts, routines and folders, exercises (with Hevy\'s own pictures), body measurements, the account and each exercise\'s history — the source of truth for strength training. 20 of the 28 operations of Hevy\'s public API are used (22.12.2026; docs/integrations/hevy.md).',
     transports: ['edge', 'webhook-in'],
     connection: 'Hevy calls hevy-sync on a new workout; Sync runs the events-based incremental sync and re-reads routines, folders, exercises, measurements and the account; hevy-api writes workouts, routines, folders, custom exercises and measurements back, reads an exercise\'s history and checks the workouts against Hevy\'s full list (fetches missing ones; the app offers to delete ones Hevy no longer has, with Undo).',
     edgeFunctions: ['hevy-sync', 'hevy-initial-sync', 'hevy-incremental-sync', 'hevy-api'], endpoints: ['api.hevyapp.com/v1'],
@@ -231,7 +238,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     tables: ['hevy_workouts', 'hevy_routines', 'hevy_routine_folders', 'hevy_sets', 'hevy_exercise_templates', 'hevy_body_measurements', 'hevy_account'],
     migrations: ['024', '154'],
     cost: 'paid', limits: 'Needs Hevy Pro for API access. Lists page at 10 (exercises at 100).',
-    caveats: ['Strict payloads: no null fields, no folder_id on update.', 'The upsert logic is copied into all four functions — change them together.', 'Its API can\'t delete a routine, a folder or a custom exercise: delete those in the Hevy app.'],
+    caveats: ['Strict payloads: no null fields, no folder_id on update.', 'The upsert logic is copied into all four functions — change them together.', 'Its API can\'t delete a routine, a folder or a custom exercise: delete those in the Hevy app.', 'Hevy removes a webhook that fails to answer 200 within 5 seconds: hevy-sync answers first, then stores the workout (three tries; after that, Sync reads it).'],
     since: '28.06.2026', sinceFrom: 'supabase/functions/hevy-sync/index.ts', hasIntegrationCard: true,
   },
   {
@@ -246,7 +253,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     usedIn: [{ label: 'Training — Log (Strava)', path: '/training?tab=log&view=strava' }],
     tables: ['strava_activities'],
     cost: 'free', limits: 'Rate limited per 15 minutes and per day.',
-    caveats: ['Strava\'s developer program changed on 01.06.2026: an API app needs a Strava subscription (existing apps from 30.06.2026). The owner has one and sync works (26.10.2026).', 'The API host moves to api-v3.strava.com from 04.01.2027 (no end date for the old one yet).'],
+    caveats: ['Strava\'s developer program changed on 01.06.2026: an API app needs a Strava subscription (existing apps from 30.06.2026). The owner has one and sync works (26.10.2026).', 'The API host changes: the new one works from 04.01.2027 and is required by 01.06.2027. Strava\'s two pages name different hosts; not switched yet (docs/integrations/strava.md).'],
     since: H0, sinceFrom: 'supabase/functions/strava-auth/index.ts', sinceIsHistoryStart: true, hasIntegrationCard: true,
   },
   {
@@ -289,8 +296,11 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     direction: 'read', cadence: 'On each search or scan',
     usedIn: [{ label: 'Log food — online search', path: '/recipes' }, { label: 'Shop — quick list prices', path: '/shop?view=quick' }],
     cost: 'personal-key',
-    limits: '60 calls a minute on the free plan; the quick list prices every matched item in one bulk call (≤ 100 EANs).',
-    caveats: ['REMA 1000, Kiwi and Coop have no current prices: their old ones still come back, often from 2024, and the quick list leaves out a price not checked in 14 days (the basket names them).'],
+    limits: '60 calls a minute and 10 000 a calendar month on the free plan; the quick list prices every matched item in one bulk call (≤ 100 EANs).',
+    caveats: [
+      'REMA 1000 and Coop have no current prices, Kiwi only for about 170 products: old ones still come back, often from 2024, and the quick list leaves out a price not checked in 14 days (the basket names them).',
+      'From 01.01.2027 a used-up month is refused until the 1st of the next: the app says so and asks again only every six hours.',
+    ],
     since: '19.07.2026', sinceFrom: 'supabase/functions/food-search/index.ts',
   },
   {
@@ -310,7 +320,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
   },
   {
     id: 'norges-bank', name: 'Norges Bank exchange rates', provider: 'Norges Bank', category: 'Platform', official: true,
-    docsUrl: 'https://app.norges-bank.no/query/index.html#/en/',
+    docsUrl: 'https://query.norges-bank.no/en/',
     purpose: 'The NOK rate of the day for TRY, EUR and USD, frozen on each Shop purchase, sale and extra cost — so a lira price keeps its worth from back then.',
     transports: ['edge'],
     connection: 'The shop-price function fetches the days that rows wait for — and the days a chain being built needs (day_rates) — (SDMX-JSON, no key) into fx_rates_nok; the database fills each row from there.',
@@ -347,7 +357,10 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     direction: 'read', cadence: 'On open; discovery lists refresh manually (24 h)',
     usedIn: [{ label: 'Media', path: '/media' }, { label: 'Daily — watch next', path: '/daily' }],
     tables: ['movies', 'tv_series', 'user_movie_entries', 'user_tv_entries', 'user_tv_episodes', 'media_watches'],
-    cost: 'free', caveats: ['Attribution to TMDB is required by its terms.'],
+    cost: 'free', caveats: ['TMDB\'s API terms ask for its logo and the notice on this card.'],
+    // The terms' own sentence, with "application" from its list of words ("[website, program, service, application, product]").
+    notice: 'This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+    noticeLogo: 'tmdb',
     since: H0, sinceFrom: 'src/integrations/tmdb/client.ts', sinceIsHistoryStart: true,
   },
   {
@@ -521,7 +534,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     direction: 'read', cadence: 'On open and on each search',
     usedIn: [{ label: 'Home — transit', path: '/home' }, { label: 'Places', path: '/settings?tab=places' }, { label: 'Add sheet — Place', path: '/daily' }],
     tables: ['user_transit_stops', 'transit_recent_searches', 'time_blocks', 'schedule_blocks'], migrations: ['049', '186'],
-    cost: 'free', caveats: ['New GraphQL fields are verified live by introspection before use.', 'Norway only.', 'Place search uses geocoder v3 since 26.10.2026 (v1/v2 deprecated 12.06.2026) — docs/integrations/entur.md.'],
+    cost: 'free', caveats: ['New GraphQL fields are verified live by introspection before use.', 'Norway only.', 'Place search uses geocoder v3 since 26.10.2026 (v1/v2 deprecated 12.06.2026) — docs/integrations/entur.md.', 'Open data under NLOD: the transit popup credits Entur.'],
     since: '05.06.2026', sinceFrom: 'src/features/home/api/ruterApi.ts',
   },
 
@@ -535,7 +548,8 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     endpoints: ['api.met.no/weatherapi/locationforecast/2.0/compact'],
     auth: 'none', direction: 'read', cadence: 'On open (cached)',
     usedIn: [{ label: 'Home — weather', path: '/home' }, { label: 'Daily brief', path: '/home' }],
-    cost: 'free', caveats: ['MET\'s terms ask for an identifying User-Agent and caching.'],
+    cost: 'free', limits: 'The same position at most every 30 minutes in the Nordic region, every 3 hours elsewhere (MET\'s terms, 05.11.2026).',
+    caveats: ['MET\'s terms ask for an identifying User-Agent and caching.', 'CC BY 4.0: the forecast credits MET Norway.'],
     since: '05.06.2026', sinceFrom: 'src/features/home/api/weatherApi.ts',
   },
   {

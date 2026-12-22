@@ -123,7 +123,7 @@ function live() {
     ['Tek.no', firstLink('https://www.tek.no/api/rss/rss2/medium/collections')],
     ['BBC', firstLink('https://feeds.bbci.co.uk/news/world/rss.xml')],
     ['Ars Technica', firstLink('https://feeds.arstechnica.com/arstechnica/index')],
-    ['VG', firstLink('https://www.vg.no/rss/feed/?categories=1')],
+    ['VG', firstLink('https://www.vg.no/rss/feed?categories=1')],
     ['CNN Türk', firstLink('https://www.cnnturk.com/feed/rss/all/news')],
   ]
   for (const [name, url] of urls) {

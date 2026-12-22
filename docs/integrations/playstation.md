@@ -1,7 +1,9 @@
 # PlayStation Network
 
-Checked: 27.11.2026 against the source of the community `psn-api` package 2.18.1 (`src/authenticate/*.ts`, from its
-published source map). Sony publishes no API documentation at all; the wider PlayStation notes (the npsso flow, the
+Checked: 22.12.2026 that `psn-api` 2.18.1 — the version `psn-api` (edge function) pins — is still the newest release
+(the npm registry and the project's releases page), with its documented functions and open issues read the same day
+(Log). The sign-in code itself was last read 27.11.2026, in the source of that same 2.18.1 (`src/authenticate/*.ts`,
+from its published source map). Sony publishes no API documentation at all; the wider PlayStation notes (the npsso flow, the
 two id systems, the playtime library) are in `docs/features/games.md`. This file starts with the 214 change
 (notifications: "PlayStation needs you to sign in again").
 
@@ -38,8 +40,33 @@ nowhere, so the function can't tell one refusal from another.
   next refresh that works writes a refresh token, and 214's trigger on `psn_tokens` reads the notice. A network failure
   or an answer that isn't JSON throws and makes no notice. At most one notice per Oslo day (212's dedupe).
 - Before 214 a refused refresh was written back: the dead access token kept and its expiry moved an hour on.
+- **If Sony stops taking the package's client id, a new npsso won't help (a risk, not seen here).** One developer
+  reported on 30.09.2026 (psn-api issue #245, open, no answer from the maintainers, nobody else confirming): the
+  authorize step still returns a code, but the token step answers HTTP 401 `invalid_client`, `error_code` 4102, "Bad
+  client credentials" — from their own client, which they say uses the same endpoints, scopes and client constants as
+  2.18.1, tested from China only. Such an answer has no access token, so by the rule above `psn-api` would say "PlayStation needs you to sign in again", and
+  pasting a fresh npsso would fail the same way until the package ships new constants. If the owner ever sees that
+  notice come back right after signing in, look at that issue first.
 
 ## Log
+### 22.12.2026 — re-checked against the provider
+No code changed; no call to Sony (no PlayStation sign-in in a development session). Sony still publishes no
+documentation, so "the provider" is the community package.
+- **Confirmed:** `psn-api` 2.18.1 (published 15.08.2026: only a build fix so the package's ESM entry resolves) is the
+  newest on npm, the version the function imports (https://registry.npmjs.org/psn-api,
+  https://github.com/achievements-app/psn-api/releases). No breaking change in the release notes from 2.11.1 to
+  2.18.1.
+- **Changed:** nothing we call. 2.18.0 (04.03.2026) added `getUserBlockedAccountIds`, 2.17.0 (01.12.2025)
+  `getUserFriendsRequests`; both unused.
+- **Watch:** issue #245 (above, Traps) — https://github.com/achievements-app/psn-api/issues/245. Not verified
+  against the owner's account.
+- **New to us, unused** (https://psn-api.achievements.app/api-docs/users): `getRecentlyPlayedGames` (the account's
+  recently played games, 50 by default), `getBasicPresence` (online status and the game being played now),
+  `getAccountDevices` (the consoles the account is signed in on), `getUserFriendsAccountIds`,
+  `getProfileShareableLink`. The Games page already reads play counts, play time and first and last played from
+  `getUserPlayedGames`, so none adds a fact it lacks except "playing now".
+- **Not re-read:** the authenticate source (last 27.11.2026) and the trophy calls' answer shapes.
+
 ### 27.11.2026 — the refused sign-in tells the bell (migration 214)
 The refresh point checks the access token, tells the bell through `notify_service_problem` (best effort, in try/catch:
 a failed notice never changes the answer) and writes nothing on a refusal; a fresh sign-in written to `psn_tokens`

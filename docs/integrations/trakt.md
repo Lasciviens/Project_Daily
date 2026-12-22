@@ -1,8 +1,12 @@
 # Trakt
 
-Checked: 14.10.2026 against Trakt's own API blueprint (https://trakt.docs.apiary.io, raw
+Checked: 22.12.2026 against Trakt's developer portal (https://developer.trakt.tv: its OpenAPI spec `openapi.json` and
+the guides Authentication, Required Headers, Pagination, Rate Limits, Premium, VIP Methods, User Account Limits, Create
+an App and API Use Policy) and Trakt's announcements (https://github.com/trakt/trakt-api/discussions #655, #681, #694,
+#775, #808, #943, #1031, #1116) — what was confirmed, what changed and what is new is in the Log's 22.12.2026 entry.
+The per-play history below was checked 14.10.2026 against Trakt's own API blueprint (https://trakt.docs.apiary.io, raw
 https://jsapi.apiary.io/apis/trakt.apib — marked deprecated since 11.06.2026 but still the detailed reference
-with request/response examples) and the current contract behind https://docs.trakt.tv in
+with request/response examples) and the current contract behind https://docs.trakt.tv (now https://developer.trakt.tv) in
 https://github.com/trakt/trakt-api (`projects/api/src/contracts/sync/index.ts` — the `history` router —,
 `sync/schema/request/historyRemoveRequestSchema.ts`, `historyIdsRequestSchema.ts`,
 `sync/schema/response/historyResponseSchema.ts`, `historyRemoveResponseSchema.ts`,
@@ -41,7 +45,7 @@ older endpoints for completeness. How the feature works: `docs/features/media.md
 | `GET /search/tmdb/{tmdb id}?type=movie\|show` | `traktIdOf` | a title the catalogue has no Trakt id for, before a lookup in its history | |
 | `GET /sync/watched/movies`, `/sync/watched/shows?extended=progress` | `snapshot` | every pull (the watched summary: plays and last date per item) | paginated since 03.07.2026 |
 | `GET /sync/last_activities` | `runSync` | every sync | |
-| ratings, watchlist, favorites, hidden/dropped, playback, calendar, lists, notes | `trakt-api` | see `docs/trakt/REFERENCE.md` §2 and §12 | |
+| ratings, watchlist, favorites, hidden/dropped, playback, calendar, lists, notes | `trakt-api` | see `docs/trakt/REFERENCE.md` §2 and §12 | **after 01.02.2027 ratings and playback are always paged** (100 without a `limit`, 250 at most; Traps) |
 | `GET /users/me/lists`; `GET /users/me/lists/{id}/items/movie` (paged; items `{rank, id, listed_at, type, movie: {ids}}`); `POST /users/me/lists/{id}/items/remove` `{movies: [{ids: {tmdb}}]}` → `{deleted, not_found}` | `sweepQueue` (207) | every sync: every film Completed in the library leaves the Queue (reads `movie.ids.tmdb`; `listed_at`, `notes` and `rank` unused here) | checked against the API blueprint ("List Items", "Remove List Items") on 24.11.2026 |
 | `POST /users/me/lists/{id}/items/reorder` `{rank: [list item id, …]}` → `{updated, skipped_ids, list}` | `list_reorder` | the Queue's new order — the whole order every time, one call at a time: a move made while one is on its way waits, and only the newest order is sent next (reads `skipped_ids`, said as "Trakt skipped N titles"; `updated` passed on unused; `list` unused). A refused call puts back the last order Trakt took on screen | blueprint ("Reorder List Items") checked 25.11.2026 |
 | `DELETE /users/me/lists/{id}` → 204 | `list_delete` | never for the Queue or any marked id (207: 403 `queue_protected`). Trakt itself has no way to lock a list: deleting it on trakt.tv can't be stopped from here — the app then makes a new Queue on the next "+ Queue" and marks it too | blueprint, 24.11.2026 |
@@ -55,10 +59,10 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 | Field | Shape (Trakt's example / contract) | Where it goes |
 |---|---|---|
 | history row `id` | 64-bit integer, one play ("can be used to remove individual events") | `media_watches.trakt_history_id` (unique per user; only the sync writes it) |
-| history row `watched_at` | ISO datetime with `.000Z` (to the second); the epoch = "unknown date" | `media_watches.watched_at` (an unknown movie date = NULL, an unknown episode date = the epoch) |
+| history row `watched_at` | ISO datetime with `.000Z`; **whole minutes since 01.03.2026** — Trakt zeroes the seconds and milliseconds of stored and of newly sent plays (announcement #694; not seen live); the epoch = "unknown date" | `media_watches.watched_at` (an unknown movie date = NULL, an unknown episode date = the epoch) |
 | history row `type` | `movie` \| `episode` | which item the play belongs to |
 | history row `movie.ids.tmdb` / `show.ids.tmdb` + `episode.season` + `episode.number` | integers | the item key (`movie:<tmdb>`, `ep:<show tmdb>:<season>:<episode>`); a row without a TMDB id, a valid id or date is counted and skipped, never guessed |
-| `POST /sync/history` item `watched_at` | UTC datetime, `unknown` or the epoch for no date | each watch's own date (truncated to the second) |
+| `POST /sync/history` item `watched_at` | UTC datetime, `unknown` or the epoch for no date | each watch's own date (truncated to the second here; Trakt keeps it at the whole minute, #694) |
 | `POST /sync/history/remove` `ids` | array of 64-bit integers | the removed watches' plays |
 | remove/add answer `deleted` / `added` / `not_found` (incl. `not_found.ids`) | counts and arrays | counted in the sync result (`notFound`) |
 | `/search/tmdb` row `{type, movie \| show: {ids: {trakt}}}` | | `movies.trakt_id` / `tv_series.trakt_id` (kept for next time) |
@@ -81,6 +85,34 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 
 ## Traps
 
+- **Trakt keeps whole minutes; this code matches by the second (found 22.12.2026, not fixed, not seen live).** Trakt
+  announced on 29.01.2026 (#694, complete by 01.03.2026) that every `watched_at` — stored and newly sent — has its seconds
+  and milliseconds set to zero: a play sent as `09:28:53` is kept as `09:28:00`. The rules below were written on
+  14.10.2026 from the blueprint and the contract, without a live sample. As the code reads today (`traktWatchPlan.ts`):
+  `matchItem`'s "same second" step can only match a watch whose seconds are `:00`; any other watch added here is linked
+  by the pull's last step (date order) and its date becomes Trakt's whole minute, and in `linkOnly` mode (a title whose
+  single-play remove waits for its ids) it is not linked at all. `playToRemove` looks for a play "at that exact second":
+  for a watch added here with seconds and removed before a pull linked it, it finds none, answers "gone already" and
+  sends nothing — the play stays on Trakt and the next pull brings it back. Every rule below that says "same second"
+  or "that exact second" (the 216 ones too) is affected the same way. Needs one live history row to confirm, then
+  comparing by the minute.
+- **Does Trakt check duplicates now? Not settled.** Trakt's reference still says (22.12.2026, `POST /sync/history`):
+  "We don't verify the `item` + `watched_at` to ensure it's unique". In #694 the maintainer wrote (06.02.2026) that the
+  point of the whole-minute change is "to be able to naturally deduplicate `item` + `watched_at`", and another developer
+  reported that a second add of the same item at the same minute was refused. Two watches of one item inside the same
+  minute may therefore arrive as one play. Not seen live.
+- **Ratings and playback are paged for everyone after 01.02.2027** (#1116, 14.12.2026): `GET /sync/ratings/{type}`,
+  `/users/{id}/ratings/{type}` and `/sync/playback/{type}` answer only the first page (100 items) when no `page` /
+  `limit` is sent; `limit` is clamped to 250. Today (22.12.2026) paging is optional there and an unpaged call returns
+  everything with no `X-Pagination-*` headers. `trakt-api` already read ratings page by page (`getAll`); until
+  22.12.2026 it read `/sync/playback`, `/sync/playback/movies` and `/sync/playback/episodes` with one unpaged `get` —
+  more than 100 paused items would have been cut after that date. `GET /users/me/lists` was also one unpaged `get`, and
+  Trakt's reference lists `page` and `limit` for it ("a low default limit is applied (often 10)" in the shared
+  parameter text; whether this address really pages was not seen live). **Since 22.12.2026 all four go through
+  `getAll`** (`page=1&limit=250`, then every further page `X-Pagination-Page-Count` names; an answer without that
+  header is one page, all of it, so the read is whole whether the address pages or not; more than 200 pages or a
+  failed page is an error, never a part of the list). `scripts/verify-trakt-paging.cjs` runs the function's own `get`
+  and `getAll` against a stand-in Trakt, paged and unpaged. Not seen live: a paged playback answer.
 - **An add returns no play ids.** A watch added here is linked to its Trakt play by the next pull (same item,
   same second). Until then its removal can only be matched by that exact second.
 - **Never guess a play to remove.** A remove without a play id removes a play at that exact second only when
@@ -130,6 +162,58 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 - **429 / 5xx**: one retry (a 5xx after 1.5 s, a 429 after `Retry-After`); writes are paced at one per second.
 
 ## Log
+
+### 22.12.2026 — re-checked against the provider
+
+No live call (no Trakt token in a development session). One finding was fixed in code the same day (the playback and
+lists reads page now); the rest is a check with no code change. Read: the developer portal's OpenAPI spec and
+guides, and the announcements, all on 22.12.2026.
+
+- **Confirmed — headers:** `trakt-api-version: 2`, `trakt-api-key`, `Content-Type` and a `User-Agent` naming the app and
+  version (we send `LascisBoard/1.0`); Trakt may block requests without a proper one
+  (https://developer.trakt.tv/docs/required-headers, https://github.com/trakt/trakt-api/discussions/655).
+- **Confirmed — sign-in:** every OAuth route is on `https://auth.trakt.tv`; access tokens last 7 days; refresh tokens
+  are single-use (https://developer.trakt.tv/docs/authentication-oauth, updated 27.11.2026). Discussion #1031 could be
+  opened this time: from **01.02.2027** apps that still sign in through `api.trakt.tv` or `trakt.tv` may no longer be
+  able to sign users in — ours moved on 26.10.2026 (https://github.com/trakt/trakt-api/discussions/1031).
+- **Confirmed — limits:** 500 GET calls per 5 minutes and 1 POST/PUT/DELETE per second per signed-in user; a 429 may come
+  without `Retry-After` or `X-Ratelimit` (https://developer.trakt.tv/docs/rate-limiting, updated 13.10.2026).
+- **Confirmed — paging:** `/sync/watched/*` is paged since 03.07.2026, 100 without a `limit`, `extended=progress` at most
+  100 a page (https://github.com/trakt/trakt-api/discussions/775); for lists, watchlist, favorites and collection the
+  250-a-page maximum was announced for 15.06.2026 (https://github.com/trakt/trakt-api/discussions/681); a `limit`
+  above the maximum is clamped, not refused (https://developer.trakt.tv/docs/pagination, updated 18.11.2026). Only
+  `/sync/progress/up_next` and `/sync/progress/up_next_nitro` report placeholder page counts — none of the addresses
+  `getAll` reads.
+- **Confirmed:** `POST` / `DELETE /shows/{id}/progress/watched/reset` is still VIP Only (426); the blueprint at
+  apiary is deprecated since 11.06.2026 with no removal date (https://github.com/trakt/trakt-api/discussions/808).
+  `docs.trakt.tv` did not resolve from the development session (the host, or the session's network — not known).
+- **Changed, owner step — GitHub verification by 01.01.2027:** an app whose owner has not linked a GitHub account on
+  My Apps becomes unapproved and its users are signed out (#1031, 19.10.2026). The step is in
+  `docs/deploy-checklist.md` ("Trakt, before 01.01.2027"). **Done (22.12.2026):** the owner's My Apps page (https://developer.trakt.tv/apps) shows the developer as Verified, with GitHub linked since 30.09.2026, so the checklist row is deleted.
+- **Changed, done the same day — ratings and playback paged after 01.02.2027**
+  (https://github.com/trakt/trakt-api/discussions/1116, 14.12.2026): see Traps; the three `/sync/playback` reads and
+  `/users/me/lists` were single unpaged calls and now read every page (`getAll`).
+- **Changed, was missed on 14.10.2026 — whole-minute `watched_at` since 01.03.2026**
+  (https://github.com/trakt/trakt-api/discussions/694): see Traps and the fields table; the same-second matching needs a
+  look with a live history row. Trakt's Dates guide still shows seconds (https://developer.trakt.tv/docs/dates, last
+  updated 22.05.2025), so the announcement is the only source.
+- **New, read only:** Trakt deletes an API app after 30 days in a row without use; "a personal tool in regular use
+  counts as an active app, even if it serves only one person" — the cron calls it twice an hour
+  (https://developer.trakt.tv/docs/api-use-policy, updated 20.10.2026). Apps are now Development (the owner and up to
+  16 invited people, any redirect address) or Production (reviewed; no `localhost` redirect; "Apps get no Client Secret
+  by default") — "Apps for yourself or a few people stay on Development"
+  (https://developer.trakt.tv/docs/create-an-app). How Trakt classed our existing app, and whether it keeps its
+  Client Secret, was not verified: only the owner's My Apps page shows it.
+- **New, unused — Developer Premium:** 149 USD a month (#1031), host `apiz.trakt.tv`, higher limits and the Limited
+  Access addresses (for example `/movies/{id}/watchnow/{country}`); separate from a user's VIP
+  (https://developer.trakt.tv/docs/premium). Not needed here.
+- **New, unused — data:** `GET /sync/progress/up_next` (the next episode of every show in progress, paged until an
+  empty page — its page counts are placeholders); `GET /sync/progress/watched`; calendars beside the one we call:
+  `/calendars/my/movies|streaming|dvd|media/{start_date}/{days}` (at most 33 days, UTC). The app works out the next
+  episode itself and reads release dates from TMDB, so none is called.
+- **No webhooks:** the OpenAPI spec (309 paths) has none; changes are still found by polling `last_activities`.
+
+### Earlier entries
 
 - 28.11.2026 — no new endpoint: a done movie or episode plan's watch (216) goes through `POST /sync/history` like any
   watch added here; the drain's same-day check reuses `GET /sync/history/movies|shows/{trakt id}` and the row shape above

@@ -7,6 +7,31 @@ const BASE = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
  */
 export const weatherCoord = (n: number): number => Math.round(n * 1000) / 1000
 
+/**
+ * How long the same position waits before MET is asked again. MET's Locationforecast documentation and its Terms of
+ * Service (revised 05.11.2026): "Identical requests should not be repeated more often than every 30 mins for the
+ * Nordic region, or every 3rd hour for the rest of the world."
+ */
+export const WEATHER_WAIT_MS = { nordic: 30 * 60_000, elsewhere: 3 * 60 * 60_000 } as const
+
+/**
+ * Whether a position is inside the Nordic region, for that rule. MET's pages do not draw the region's border, so this
+ * box is the app's own approximation, kept inside it on purpose: the mainland of Norway, Sweden, Finland and Denmark
+ * (54.5°N–71.5°N, 4°E–31.5°E). A position outside the box — Iceland, Svalbard and the Faroe Islands too — waits the
+ * longer time, which the rule always allows.
+ */
+export function inNordicBox(lat: number, lon: number): boolean {
+  return lat >= 54.5 && lat <= 71.5 && lon >= 4 && lon <= 31.5
+}
+
+/** The wait for one position: 30 minutes inside the Nordic box, 3 hours anywhere else (an unreadable position too). */
+export function weatherWaitMs(lat: number, lon: number): number {
+  return inNordicBox(lat, lon) ? WEATHER_WAIT_MS.nordic : WEATHER_WAIT_MS.elsewhere
+}
+
+/** The credit MET's licence asks for (api.met.no/doc/License: credit to "MET Norway", CC BY 4.0, a link to the licence). */
+export const MET_CREDIT = { what: 'Weather data', source: 'MET Norway', licence: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' } as const
+
 export interface WeatherCurrent {
   temp:          number
   symbol:        string
@@ -155,6 +180,58 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherDat
   const today = todayTemps.length ? { min: Math.round(Math.min(...todayTemps)), max: Math.round(Math.max(...todayTemps)) } : null
 
   return { current, hours, daily, today, fetchedAt: new Date().toISOString() }
+}
+
+/** How many positions' last answers are remembered (a phone on the move asks for a new one about every 100 m). */
+const REMEMBERED_POSITIONS = 20
+
+/** `weatherReader`'s read, with what a screen and sign-out need of its memory. */
+export interface WeatherReader {
+  (lat: number, lon: number): Promise<WeatherData>
+  /** The position's last answer while its wait still runs — a read now would ask nothing — else null. */
+  kept(lat: number, lon: number): WeatherData | null
+  /** Sign-out: drops every stored answer and every read under way (an answer that lands afterwards is not stored). */
+  forget(): void
+}
+
+/**
+ * A weather read that never repeats a position's request sooner than MET allows (`weatherWaitMs`, counted from when
+ * the request was sent): inside the wait it gives the last answer back and asks nothing, whoever asked — the timer, the
+ * app coming to the front, Refresh, a second screen. The answers are kept in memory only: where the phone is never
+ * goes to the device (`shared/query/persistRules.ts`), and `forget` empties the memory when the account signs out. A
+ * request that failed is not remembered, so it may be tried again as before. `ask` and `now` are arguments so
+ * scripts/verify-weather-wait.cjs can run it.
+ */
+export function weatherReader(ask: (lat: number, lon: number) => Promise<WeatherData> = fetchWeather, now: () => number = Date.now): WeatherReader {
+  const last = new Map<string, { askedAt: number; answer: WeatherData }>()
+  const underway = new Map<string, Promise<WeatherData>>()
+  // Counts the forgets: a read that began before one does not store its answer after it.
+  let forgets = 0
+  const keyOf = (lat: number, lon: number) => `${lat},${lon}`
+  const kept = (lat: number, lon: number): WeatherData | null => {
+    const held = last.get(keyOf(lat, lon))
+    return held && now() - held.askedAt < weatherWaitMs(lat, lon) ? held.answer : null
+  }
+  const read = (lat: number, lon: number): Promise<WeatherData> => {
+    const key = keyOf(lat, lon)
+    const held = kept(lat, lon)
+    if (held) return Promise.resolve(held)
+    // Two reads at the same moment share the one request.
+    const running = underway.get(key)
+    if (running) return running
+    const askedAt = now()
+    const began = forgets
+    const request: Promise<WeatherData> = ask(lat, lon).then(answer => {
+      if (began !== forgets) return answer
+      last.delete(key)
+      last.set(key, { askedAt, answer })
+      if (last.size > REMEMBERED_POSITIONS) last.delete(last.keys().next().value as string)
+      return answer
+    }).finally(() => { if (underway.get(key) === request) underway.delete(key) })
+    underway.set(key, request)
+    return request
+  }
+  return Object.assign(read, { kept, forget: () => { forgets++; last.clear(); underway.clear() } })
 }
 
 /** The hourly points from the current hour on: the list was made when the

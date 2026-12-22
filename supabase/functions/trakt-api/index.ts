@@ -149,7 +149,7 @@ async function get(path: string, token: string): Promise<{ data: unknown; pages:
   return { data: await res.json(), pages }
 }
 
-/** Every page of a (possibly) paginated endpoint. */
+/** Every page of a (possibly) paginated endpoint. An answer with no X-Pagination-Page-Count header is one page: all of it. */
 async function getAll(path: string, token: string, limit = 250): Promise<AnyRec[]> {
   const sep = path.includes('?') ? '&' : '?'
   const first = await get(`${path}${sep}page=1&limit=${limit}`, token)
@@ -318,8 +318,11 @@ async function snapshot(token: string, username: string | null) {
     optional('favorites', getAll('/sync/favorites/movies', token)),
     optional('favorites', getAll('/sync/favorites/shows', token)),
     getAll('/users/hidden/dropped?type=show', token, 100),
-    optional('Continue watching', get('/sync/playback/movies', token).then(r => r.data as AnyRec[])),
-    optional('Continue watching', get('/sync/playback/episodes', token).then(r => r.data as AnyRec[])),
+    // Playback is paged for everyone after 01.02.2027 (100 items without a
+    // limit, 250 at most; trakt/trakt-api discussion #1116): read page by
+    // page, like the ratings above.
+    optional('Continue watching', getAll('/sync/playback/movies', token)),
+    optional('Continue watching', getAll('/sync/playback/episodes', token)),
   ])
 
   return {
@@ -3395,7 +3398,8 @@ async function refreshLibraryScores(db: Db, userId: string) {
 const tmdbOfItem = (r: AnyRec, type: string) => Number(((r[type] as AnyRec)?.ids as AnyRec)?.tmdb) || null
 
 async function readPlayback(token: string) {
-  const rows = (await get('/sync/playback', token)).data as AnyRec[]
+  // Every page (paged for everyone after 01.02.2027: discussion #1116).
+  const rows = await getAll('/sync/playback', token)
   return (rows ?? []).map(r => {
     const isMovie = r.type === 'movie'
     const ep = (r.episode ?? {}) as AnyRec
@@ -3476,7 +3480,9 @@ async function markedQueueIds(db: Db, userId: string): Promise<Set<number>> {
 }
 
 async function readMyLists(token: string) {
-  return ((await get('/users/me/lists', token)).data as AnyRec[] ?? []).map(mapList)
+  // Every page: Trakt's reference lists `page` and `limit` for this address, and an answer without paging headers is
+  // one page (getAll), so the read is whole either way.
+  return (await getAll('/users/me/lists', token)).map(mapList)
 }
 
 /** The account's Queue among `lists` and every list id ever marked as one; a "Queue" with no mark yet is marked now. Throws when the mark can't be read or written. */

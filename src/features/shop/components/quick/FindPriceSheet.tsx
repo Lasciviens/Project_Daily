@@ -6,6 +6,7 @@ import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useUpdateShopItem } from '../../hooks/useShop'
 import { SEARCH_MIN_CHARS, useGrocerySearch, useScanLookup } from '../../hooks/useGrocery'
+import { KassalQuotaError } from '../../kassalQuota'
 import { chainName, matchPatch, scanMatch, unmatchPatch, type GroceryHit, type GroceryPrice } from '../../groceryModel'
 import { ItemThumb } from '../shopKit'
 import type { ShopItem, UpdateShopItemInput } from '../../types'
@@ -70,7 +71,7 @@ function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: Gr
     : search.isError ? (
       <div className="flex flex-col items-start gap-2">
         <p className="text-body text-danger">{search.error.message || 'The search failed.'}</p>
-        <Button size="sm" onClick={() => void search.refetch()}>Try again</Button>
+        {!(search.error instanceof KassalQuotaError) && <Button size="sm" onClick={() => void search.refetch()}>Try again</Button>}
       </div>
     )
     : search.isPending ? (
