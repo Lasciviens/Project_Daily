@@ -4,7 +4,7 @@ import { Card, EmptyState, PageBoard, Skeleton } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useBuyNow } from '../hooks/useShop'
-import { useGroceryPrices } from '../hooks/useGrocery'
+import { useQuickPrices } from '../hooks/useGrocery'
 import { priceToday } from '../groceryModel'
 import { boughtBefore, dueAgain } from '../buyAgainModel'
 import { listOf, pickedUpOn, quickGroups, quickOpen, storeNames } from '../shopModel'
@@ -37,10 +37,9 @@ export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoadi
   const [find, setFind] = useState<{ id: string; open: boolean } | null>(null)
   const findRow = find ? items.find(i => i.id === find.id) ?? null : null
 
-  // One bulk call prices the rows and the basket. Rows picked up today stay in
-  // it, so ticking milk off in the shop doesn't ask for a new one.
-  const eans = useMemo(() => [...open, ...picked].map(i => i.ean).filter((e): e is string => !!e), [open, picked])
-  const pricesQuery = useGroceryPrices(eans)
+  // One bulk call prices the rows and the basket, with each product's last 90 days. Rows picked up today stay in
+  // it, so ticking milk off in the shop doesn't ask for a new one; a row's own sheet reads the same answer.
+  const pricesQuery = useQuickPrices(items, today)
   const prices = useMemo(() => new Map((pricesQuery.data ?? []).map(p => [p.ean, p])), [pricesQuery.data])
   // Old prices stop counting by Oslo's calendar, not the phone's.
   const priceDay = priceToday()

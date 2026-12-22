@@ -8,6 +8,7 @@ import { useQuietCheck } from '../hooks/useShopPrices'
 import { useResolveCategory } from '../hooks/useCategorySuggestions'
 import { categoryIdOf, currencyOf, isSuggested, listOf } from '../shopModel'
 import { NEW_CATEGORY, ShopItemForm, type ShopDraft } from './ShopItemForm'
+import { QuickPriceLines } from './quick/QuickPriceLines'
 import type { ShopCategory, ShopItem, ShopList } from '../types'
 
 export interface ShopItemDefaults { list?: ShopList; title?: string; categoryId?: string; platform?: string; general?: boolean }
@@ -184,13 +185,17 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
         </div>
       }
     >
-      <ShopItemForm
-        draft={draft}
-        onChange={patch => setDraft(d => ({ ...d, ...patch }))}
-        categories={categories}
-        editing={editing}
-        onWish={asWish}
-      />
+      <div className="flex flex-col gap-3">
+        {/* A row matched to a product: its price now and its last 90 days, from the list's own price read. */}
+        {item?.ean && <QuickPriceLines item={item} />}
+        <ShopItemForm
+          draft={draft}
+          onChange={patch => setDraft(d => ({ ...d, ...patch }))}
+          categories={categories}
+          editing={editing}
+          onWish={asWish}
+        />
+      </div>
     </ModalShell>
   )
 }

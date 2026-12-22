@@ -1,13 +1,14 @@
 import { supabase } from '../../../integrations/supabase/client'
-import { groceryHitOf, scanEan, type GroceryHit, type GroceryPrice } from '../groceryModel'
+import { groceryHistoryOf, groceryHitOf, scanEan, type GroceryHit, type GroceryPrice } from '../groceryModel'
 import { KassalQuotaError, noteQuotaAnswer, quotaStoppedUntil } from '../kassalQuota'
 
 // Kassalapp through the `food-search` edge function (the personal key stays
 // server-side). Three Shop modes: find a product to match a quick-list row,
 // look a scanned barcode up, and price every matched row at each chain in ONE
-// call (Kassalapp's bulk prices, ≤ 100 EANs) — its free plan allows 60 calls
-// a minute and 10 000 a calendar month. Every product is checked where it
-// enters (`groceryHitOf`).
+// call (Kassalapp's bulk prices, ≤ 100 EANs, with 90 days of price history in
+// the same call) — its free plan allows 60 calls a minute and 10 000 a
+// calendar month. Every product is checked where it enters (`groceryHitOf`),
+// and so is each price's history (`groceryHistoryOf`).
 
 const NOT_CONFIGURED = 'Grocery prices need the Kassalapp key on the server (KASSALAPP_API_KEY).'
 const NO_ANSWER = 'Kassalapp did not answer — try again in a moment.'
@@ -51,11 +52,15 @@ export async function lookUpGroceryEan(code: string): Promise<GroceryHit | null>
   return rows.map(groceryHitOf).find((h): h is GroceryHit => h != null) ?? null
 }
 
-/** Each EAN's last price at every chain that lists it, old ones too (groceryModel leaves those out). An older function without the mode answers nothing. */
+/**
+ * Each EAN's last price at every chain that lists it, old ones too (groceryModel leaves those out), and its last 90
+ * days summed up — one call for the whole list. A history that does not hold (or a function deployed before it had
+ * one) is null: the row then shows its price as before. An older function without the mode answers nothing.
+ */
 export async function fetchGroceryPrices(eans: readonly string[]): Promise<GroceryPrice[]> {
   const list = [...new Set(eans)].filter(Boolean).slice(0, 100)
   if (!list.length) return []
   const data = await askFoodSearch({ mode: 'grocery_prices', eans: list })
   if (!Array.isArray(data?.prices)) throw new Error('Redeploy the food-search function to get grocery prices.')
-  return data.prices as GroceryPrice[]
+  return (data.prices as GroceryPrice[]).map(p => (p && typeof p === 'object' ? { ...p, history: groceryHistoryOf(p.history) } : p))
 }

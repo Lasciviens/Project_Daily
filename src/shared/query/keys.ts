@@ -434,17 +434,22 @@ export const qk = {
   },
   external: {
     weather: (lat: number, lon: number) => ['weather', lat.toFixed(2), lon.toFixed(2)] as const,
+    /** MET's rain radar, warnings and air quality for a position. The `weather` root: never kept on the device. */
+    weatherExtras: (lat: number, lon: number) => ['weather', 'extras', lat, lon] as const,
     currency: () => ['currency'] as const,
     news: (source: string) => ['news', source] as const,
     newsArticle: (url: string) => ['news-article', url] as const,
     geolocation: () => ['geolocation'] as const,
     nearbyStops: (lat: number, lon: number) => ['nearby-stops', lat, lon] as const,
     departures: (stopId: string) => ['departures', stopId] as const,
-    stopSearch: (query: string) => ['stopSearch', query] as const,
+    /** `near`: the coarse position the search ranks from ("59.91,10.75"), or '' without one. */
+    stopSearch: (query: string, near = '') => ['stopSearch', query, near] as const,
     stopDirections: (stopId: string) => ['stop-directions', stopId] as const,
     stopPosition: (stopId: string) => ['stop-position', stopId] as const,
     trip: (parts: readonly unknown[]) => ['trip', ...parts] as const,
     tripVia: (parts: readonly unknown[]) => ['trip-via', ...parts] as const,
+    /** Where the vehicles of these runs are now (Entur's Vehicle Positions); `runs` is the sorted list of "id|date". */
+    vehicles: (runs: string) => ['vehicles', runs] as const,
   },
   // The user's own saved transit data (user_transit_stops / _routes / recent searches).
   transit: {

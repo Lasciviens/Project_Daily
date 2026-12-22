@@ -9,8 +9,9 @@ import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTra
 import { Button, IconButton, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
+import { VehicleSlot } from './VehicleSlot'
 import { fmtLastUpdated, fmtTime, stopChipLine } from './transitUtils'
-import { groupTripsByRoute, tripKey, tripStep } from './tripRoutes'
+import { firstRideCall, groupTripsByRoute, tripKey, tripStep } from './tripRoutes'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { toast } from '../../../../app/store'
 import { DateInput } from '../../../../shared/components/DateInput'
@@ -802,12 +803,19 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
             )}
           </div>
         )
-        const bestShown = groups.best.slice(0, bestSteps * step)
-          .map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Best' : undefined} action={workAction(trip)} />)
+        // Where each shown trip's first ride is now (Entur's Vehicle Positions): one question for the trips on screen.
+        const best = groups.best.slice(0, bestSteps * step)
+        const other = groups.other.slice(0, otherSteps * step)
+        const rideCalls = [...best, ...other].sort((a, b) => a.departure.localeCompare(b.departure)).map(firstRideCall)
+        const rideNote = (trip: TripPattern) => <VehicleSlot calls={rideCalls} call={firstRideCall(trip)} now={now} />
+        const reader = <VehicleSlot calls={rideCalls} active={active} />
+        const bestShown = best
+          .map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Best' : undefined} action={workAction(trip)} note={rideNote(trip)} />)
         const bestMore = <ShowMore total={groups.best.length} shown={bestSteps * step} step={step} onMore={() => setBestSteps(n => n + 1)} />
 
         if (!hasOther) return (
           <div className="space-y-2">
+            {reader}
             {head}
             {groups.best.length === 0
               ? <p className="text-body text-fg-muted">{search.via ? 'No trips found via that stop' : 'No trips found'}</p>
@@ -817,14 +825,14 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
         )
         return (
           <div className={twoColumns}>
-            <div className="@[44rem]:col-start-1 @[44rem]:row-start-1">{head}</div>
+            <div className="@[44rem]:col-start-1 @[44rem]:row-start-1">{reader}{head}</div>
             <section aria-label="Fastest trips" className="min-w-0 space-y-2 @[44rem]:col-start-1 @[44rem]:row-start-2">
               {bestShown}
               {bestMore}
             </section>
             {/* The first Alternative tag is the column's label (owner). */}
             <section aria-label="Other routes" className="min-w-0 space-y-2 @[44rem]:col-start-2 @[44rem]:row-start-2">
-              {groups.other.slice(0, otherSteps * step).map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Alternative' : undefined} action={workAction(trip)} />)}
+              {other.map((trip, i) => <TripCard key={tripKey(trip)} trip={trip} now={now} tag={i === 0 ? 'Alternative' : undefined} action={workAction(trip)} note={rideNote(trip)} />)}
               <ShowMore total={groups.other.length} shown={otherSteps * step} step={step} onMore={() => setOtherSteps(n => n + 1)} />
             </section>
           </div>

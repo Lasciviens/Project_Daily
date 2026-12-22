@@ -1,0 +1,98 @@
+{
+ "note": "Journey Planner v3, live 22.12.2026: the fields the vehicle lookup reads. calls = four runs at a stop ahead of their vehicle (vehicleOrderThere: that stop's order in the vehicle service's own numbering); departure = one estimatedCalls entry at Jernbanetorget; leg = one trip leg.",
+ "calls": [
+  {
+   "quay": {
+    "id": "NSR:Quay:11144",
+    "name": "Helsfyr T"
+   },
+   "date": "2026-12-22",
+   "stopPositionInPattern": 17,
+   "serviceJourney": {
+    "id": "NBU:ServiceJourney:b99eb57a-6b91-4b42-8ced-9b834c70b5af"
+   },
+   "vehicleOrderThere": 18
+  },
+  {
+   "quay": {
+    "id": "NSR:Quay:7242",
+    "name": "Bærum rådhus"
+   },
+   "date": "2026-12-22",
+   "stopPositionInPattern": 7,
+   "serviceJourney": {
+    "id": "BRA:ServiceJourney:6169_260630061450255_1012"
+   },
+   "vehicleOrderThere": 8
+  },
+  {
+   "quay": {
+    "id": "NSR:Quay:11548",
+    "name": "Alexander Kiellands plass"
+   },
+   "date": "2026-12-22",
+   "stopPositionInPattern": 7,
+   "serviceJourney": {
+    "id": "NBU:ServiceJourney:d93e7855-e88a-459b-93c8-a37806ac30e7"
+   },
+   "vehicleOrderThere": 8
+  },
+  {
+   "quay": {
+    "id": "NSR:Quay:26453",
+    "name": "Homledal"
+   },
+   "date": "2026-12-22",
+   "stopPositionInPattern": 9,
+   "serviceJourney": {
+    "id": "BRA:ServiceJourney:6200_260630061452638_1040"
+   },
+   "vehicleOrderThere": 10
+  }
+ ],
+ "departure": {
+  "realtime": true,
+  "date": "2026-12-22",
+  "stopPositionInPattern": 17,
+  "aimedDepartureTime": "2026-12-22T17:27:00+01:00",
+  "expectedDepartureTime": "2026-12-22T17:28:57+01:00",
+  "destinationDisplay": {
+   "frontText": "Grorud T"
+  },
+  "quay": {
+   "id": "NSR:Quay:7202",
+   "publicCode": "D"
+  },
+  "serviceJourney": {
+   "id": "RUT:ServiceJourney:c03eaff14a1a54649ecd78d9309ade22",
+   "line": {
+    "publicCode": "31",
+    "transportMode": "bus"
+   }
+  }
+ },
+ "leg": {
+  "mode": "metro",
+  "line": {
+   "publicCode": "4"
+  },
+  "fromPlace": {
+   "name": "Jernbanetorget"
+  },
+  "fromEstimatedCall": {
+   "date": "2026-12-22",
+   "stopPositionInPattern": 13,
+   "serviceJourney": {
+    "id": "RUT:ServiceJourney:286a6a1253127b277e65eb2ec7309bb0"
+   },
+   "quay": {
+    "id": "NSR:Quay:7184",
+    "publicCode": "2",
+    "name": "Jernbanetorget"
+   },
+   "aimedDepartureTime": "2026-12-22T17:30:00+01:00",
+   "expectedDepartureTime": "2026-12-22T17:30:00+01:00",
+   "realtime": true
+  }
+ }
+}

@@ -1,12 +1,15 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { fetchGroceryPrices, lookUpGroceryEan, searchGroceries } from '../api/groceryApi'
 import { scanEan, type GroceryHit } from '../groceryModel'
+import { pickedUpOn, quickOpen } from '../shopModel'
+import type { ShopItem } from '../types'
 
 // Grocery prices for the quick list (Kassalapp through `food-search`), and a
-// barcode's grocery for the add sheet's autofill. Only those two lazy parts use
-// these, so they never join the Shop page's first download.
+// barcode's grocery for the add sheet's autofill. Only lazy parts use these
+// (the quick list, the errand sheet, the add sheet), so they never join the
+// Shop page's first download.
 
 /** Kassalapp's search takes at least 3 characters (its spec's `minLength: 3`; shorter is a 422). */
 export const SEARCH_MIN_CHARS = 3
@@ -23,8 +26,11 @@ export function useGrocerySearch(query: string) {
   })
 }
 
-/** Today's price of every matched product at each chain (one bulk call). */
-export function useGroceryPrices(eans: readonly string[]) {
+/**
+ * Today's price of every matched product at each chain, and its last 90 days (one bulk call). `reader` is a screen
+ * that only shows what the list asked for (a row's sheet): it never asks a failed read again by opening.
+ */
+export function useGroceryPrices(eans: readonly string[], { reader = false }: { reader?: boolean } = {}) {
   const key = [...new Set(eans)].filter(Boolean).sort().join(',')
   return useQuery({
     queryKey: qk.shop.grocery(key),
@@ -32,7 +38,22 @@ export function useGroceryPrices(eans: readonly string[]) {
     enabled: key.length > 0,
     staleTime: STALE.hour,
     retry: false,
+    ...(reader ? { retryOnMount: false } : {}),
   })
+}
+
+/** The products the quick list prices: every open row's, and the rows picked up on `today` (ticking milk off in the shop asks for no new call). */
+export function quickPriceEans(items: readonly ShopItem[], today: string): string[] {
+  return [...quickOpen(items), ...pickedUpOn(items, today)].map(i => i.ean).filter((e): e is string => !!e)
+}
+
+/**
+ * The quick list's one bulk price read, for the list and for a row's own sheet: the same rows give the same cache
+ * entry, so opening a row asks Kassalapp nothing the list has not asked already (and the other way round).
+ */
+export function useQuickPrices(items: readonly ShopItem[], today: string, opts?: { reader?: boolean }) {
+  const eans = useMemo(() => quickPriceEans(items, today), [items, today])
+  return useGroceryPrices(eans, opts)
 }
 
 /**

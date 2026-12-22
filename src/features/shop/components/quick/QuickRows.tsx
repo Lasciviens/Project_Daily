@@ -6,7 +6,7 @@ import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useDeleteShopItems, useUpdateShopItem } from '../../hooks/useShop'
-import { chainName, chainPrices, cheapestStore, webPicture, type GroceryPrice } from '../../groceryModel'
+import { chainName, chainPrices, cheapestStore, priceStory, storyMark, webPicture, type GroceryPrice } from '../../groceryModel'
 import { currencyOf, isNoRush, priceLabel } from '../../shopModel'
 import type { ShopItem } from '../../types'
 import { Tick } from './Tick'
@@ -43,14 +43,29 @@ export function RowPicture({ src, className }: { src: string | null | undefined;
   )
 }
 
-/** The cheapest chain's price as a quiet chip; every chain on hover. */
+/**
+ * The cheapest chain's price as a quiet chip; every chain on hover. After it, at most one small mark from the last
+ * 90 days (`priceStory`): "90-day low", "Below usual" or "Above usual" — its meaning and the usual price in its
+ * tooltip (a long press on touch), the figures in the row's own sheet. No mark for a usual or unmoved price.
+ */
 function PriceFact({ price }: { price: RowPrice }) {
   if (price.state === 'loading') return <Skeleton rounded="rounded-full" className="h-[18px] w-28" />
   if (price.state === 'error') return null
   const best = cheapestStore(price.price, price.today)
   if (!best) return <span className="text-meta text-fg-muted" title="No chain Kassalapp follows has a price for this product now">No chain price</span>
   const all = chainPrices(price.price, price.today).map(c => `${c.chain} ${formatMoney(c.price, 'NOK')}`).join(' · ')
-  return <span className="chip tabular-nums" title={`Cheapest now — ${all}`}>{formatMoney(best.price, 'NOK')} · {chainName(best)}</span>
+  const story = priceStory(price.price, price.today)
+  const mark = story && storyMark(story)
+  return (
+    <>
+      <span className="chip tabular-nums" title={`Cheapest now — ${all}`}>{formatMoney(best.price, 'NOK')} · {chainName(best)}</span>
+      {story && mark && (
+        <span className="inline-flex shrink-0" title={`${mark.tip} — usually ${formatMoney(story.usual, 'NOK')}`}>
+          <TonePill tone={mark.tone}>{mark.label}</TonePill>
+        </span>
+      )}
+    </>
+  )
 }
 
 /** A quick-list row: tick it off in the shop; ⋯ holds No rush, the price lookup, Edit and Delete. */

@@ -31,6 +31,11 @@ export function groupTripsByRoute<T extends Trip>(trips: readonly T[]): TripGrou
   return { best, other }
 }
 
+/** The trip's first ride, at the stop where you get on: the vehicle the planner looks up (undefined for a walk). */
+export function firstRideCall(trip: Trip): TripPattern['legs'][number]['journey'] {
+  return trip.legs.find(leg => leg.mode !== 'foot')?.journey
+}
+
 /** A trip's React key: when it leaves and arrives, and its route — never its place in a list. */
 export function tripKey(trip: Pick<TripPattern, 'departure' | 'arrival' | 'legs'>): string {
   return `${trip.departure}-${trip.arrival}-${routeSignature(trip)}`

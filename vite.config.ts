@@ -113,6 +113,13 @@ export default defineConfig({
             },
           },
           {
+            // MET's radar nowcast, warnings and air quality (Home, features/home/api/metExtras.ts): straight from the
+            // network, never kept. A copy half an hour old is no use for the next minutes' rain, and their answers
+            // name the neighbourhood the phone is in. Listed before the forecast's rule below, which would catch them.
+            urlPattern: /^https:\/\/api\.met\.no\/weatherapi\/(?:nowcast|metalerts|airqualityforecast)\//i,
+            handler: 'NetworkOnly',
+          },
+          {
             // Yr.no weather API
             urlPattern: /^https:\/\/api\.met\.no\/.*/i,
             handler: 'NetworkFirst',
@@ -121,6 +128,13 @@ export default defineConfig({
               networkTimeoutSeconds: 5,
               expiration: { maxEntries: 5, maxAgeSeconds: 30 * 60 },
             },
+          },
+          {
+            // EnTur's place search (features/home/api/enturGeocoder.ts): straight from the network, never kept. With
+            // the phone's position known, its address carries that position as a ranking hint (two decimals).
+            // Listed before the Entur rule below, which would catch it.
+            urlPattern: /^https:\/\/api\.entur\.io\/geocoder\//i,
+            handler: 'NetworkOnly',
           },
           {
             // EnTur transit API
