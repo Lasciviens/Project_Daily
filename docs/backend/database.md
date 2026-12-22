@@ -430,12 +430,16 @@ which door the write came through.
   plan-closing rules ("not from before the plan was made": 211's
   `close_linked_plans` for a movie only — a book's reading and a game's play
   keep their exact times — and 216's `media_watch_closes_show_plans`). 241
-  changed no row: re-dating a watch drops its Trakt link. The function keeps
-  `search_path = public`, unlike the rule for new SECURITY DEFINER functions:
-  it inserts an episode's first `user_tv_episodes` row, and 050's
-  `sync_tv_entry_progress()` — no `search_path` of its own, unqualified table
-  names — runs under it (pin 050's function first if this one is ever moved
-  to `''`). `verify-db-watch-minute` shows the trap on 216 alone, runs 241
+  changed no row: re-dating a watch drops its Trakt link. The function has
+  `search_path = ''` since 241 (149 gave it `public`). What stood in the way
+  was 050's `sync_tv_entry_progress()`: SECURITY DEFINER, no `search_path` of
+  its own, unqualified table names — it fires when `media_watch_before`
+  inserts an episode's first `user_tv_episodes` row and ran under THAT
+  function's search_path. 241 fixes the root: the progress function is
+  re-created with `search_path = ''` and its two tables qualified (the same
+  body) and revoked as an RPC. A trigger function never relies on its
+  caller's search_path. `verify-db-watch-minute` refuses any of 241's five
+  functions without `''`, shows the trap on 216 alone, runs 241
   twice, and re-runs 149's, 161's, 211's, 216's and 219's scenarios after it.
 - **When adding a new "plannable" entity** (something else that can get a
   `time_blocks` row via `UnifiedPlanModal`'s `source` prop): decide whether it

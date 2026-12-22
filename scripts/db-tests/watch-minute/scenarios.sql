@@ -8,8 +8,9 @@ select wm_ok((select jsonb_agg(to_jsonb(w) order by w.id) from public.media_watc
   'M1 241 ran twice and changed no watch: every row is exactly as before it (no re-date, so no Trakt link dropped)');
 select wm_ok((select watched_at = wm_at() and extract(second from watched_at) = 37 from wm_watches('d1000000-0000-0000-0000-000000000002')),
   'M1 a watch written before 241 still carries its seconds');
-select wm_ok((select proconfig is null from pg_proc where oid = 'public.sync_tv_entry_progress()'::regprocedure),
-  'M2 setup: 050''s real progress function is in place — no search_path of its own, so it runs under media_watch_before''s');
+select wm_ok((select v ->> 'pinned' = 'false' from public.wm_keep where k = 'progress_before')
+        and (select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.sync_tv_entry_progress()'::regprocedure),
+  'M2 050''s show-progress function had no search_path of its own before 241 (it ran under its caller''s); 241 pinned it: SECURITY DEFINER, search_path ''''');
 
 -- ═══ S. Every writer's watch is stored at its whole minute ════════════════════
 -- The Media page: a movie's watch, written "now" with seconds and milliseconds.
@@ -25,7 +26,7 @@ select wm_ok((select (payload ->> 'watched_at')::timestamptz from wm_outbox('his
         and (wm_film('d1000000-0000-0000-0000-000000000006')).status = 'completed',
   'S1 Trakt is sent that minute, and the film''s own date (the cache) holds it too');
 -- An episode with no row yet (Watched again on an unwatched episode, a plan's tick, the pull): the before trigger
--- makes its episode row — with 050's real progress function running under it.
+-- makes its episode row, and the show-progress function fires on that insert — both with search_path '' (G below).
 set role authenticated;
 insert into public.media_watches (user_id, kind, tv_series_id, season_number, episode_number, watched_at) values
   ('00000000-0000-0000-0000-000000000001', 'episode', 'd2000000-0000-0000-0000-000000000003', 1, 1, '2026-12-01 20:15:59.999+00');
@@ -251,15 +252,77 @@ reset role;
 select wm_ok((wm_task(wm_id('p_book'))).status = 'done' and (wm_task(wm_id('p_book'))).completed_at = '2026-11-28 10:00:40+01',
   'P5 read 10 seconds after: closed, at the reading''s own second');
 
+-- ═══ G. An episode's first watch through the trigger chain, with search_path '' on every link ═══
+-- media_watch_before ('') inserts the episode's row; the show-progress function ('') fires on that insert and moves
+-- the show's pointer (current_season / current_episode = the latest watched episode) and stamps the show, as 050 did.
+insert into public.tv_series (id, tmdb_id, title) values ('d2000000-0000-0000-0000-000000000004', 9754, 'Fourth Show');
+insert into public.user_tv_entries (id, user_id, title, tv_series_id, status, updated_at) values
+  ('d3000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'Fourth Show', 'd2000000-0000-0000-0000-000000000004', 'watching', '2026-01-01 00:00+00');
+select wm_ok((select current_season = 1 and current_episode = 0 from wm_show('d3000000-0000-0000-0000-000000000004'))
+        and not exists (select 1 from public.user_tv_episodes where tv_series_id = 'd2000000-0000-0000-0000-000000000004'),
+  'G setup: a show with no watched episode: the pointer is at season 1, episode 0, and it has no episode row');
+-- The Media page (the browser's insert of a watch naming show + season + episode).
+set role authenticated;
+insert into public.media_watches (user_id, kind, tv_series_id, season_number, episode_number, watched_at) values
+  ('00000000-0000-0000-0000-000000000001', 'episode', 'd2000000-0000-0000-0000-000000000004', 2, 3, '2026-12-06 20:15:10+00');
+reset role;
+select wm_ok((select count(*) = 1 and bool_and(e.tv_entry_id = 'd3000000-0000-0000-0000-000000000004' and e.watched_at = '2026-12-06 20:15:00+00'
+                and e.id = (select w.episode_id from wm_ep_watches('d2000000-0000-0000-0000-000000000004', 2, 3) w))
+                from public.user_tv_episodes e where e.tv_series_id = 'd2000000-0000-0000-0000-000000000004')
+        and (select current_season = 2 and current_episode = 3 and updated_at > timestamptz '2026-12-01 00:00+00' from wm_show('d3000000-0000-0000-0000-000000000004')),
+  'G1 an episode''s first watch from the Media page: the watch, its episode row (made by the trigger, linked to the watch) and the show''s pointer S2E3 — written and stamped as before');
+-- A done plan of an episode (216's effect, itself search_path '').
+set role authenticated;
+select wm_plan('g_ep', 'Watch S2E5', '{"kind":"tv","id":"d3000000-0000-0000-0000-000000000004","season":2,"episode":5}');
+select wm_tick(wm_id('g_ep'), wm_at());
+reset role;
+select wm_ok((select count(*) = 1 from wm_ep_watches('d2000000-0000-0000-0000-000000000004', 2, 5))
+        and (select current_season = 2 and current_episode = 5 from wm_show('d3000000-0000-0000-0000-000000000004')),
+  'G2 a ticked plan''s first watch of S2E5 (the tick → the watch → its episode row → the pointer): S2E5');
+-- The pull's insert of a play (the service role's write).
+select wm_clear();
+begin;
+set local app.trakt_sync = 'on';
+insert into public.media_watches (user_id, kind, tv_series_id, season_number, episode_number, watched_at, trakt_history_id, source) values
+  ('00000000-0000-0000-0000-000000000001', 'episode', 'd2000000-0000-0000-0000-000000000004', 3, 1, '2026-12-07 21:00:00+00', 8401, 'trakt');
+commit;
+select wm_ok((select current_season = 3 and current_episode = 1 from wm_show('d3000000-0000-0000-0000-000000000004')) and not exists (select 1 from public.trakt_outbox),
+  'G3 a play pulled from Trakt for an episode with no row: its row is made and the pointer follows (S3E1), nothing queued back');
+-- The episode checkbox (the browser writes the episode row itself): the function fires for the browser's own write too.
+set role authenticated;
+insert into public.user_tv_episodes (user_id, tv_entry_id, tv_series_id, season_number, episode_number, watched_at) values
+  ('00000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000004', 'd2000000-0000-0000-0000-000000000004', 3, 2, '2026-12-08 21:00:30+00');
+reset role;
+select wm_ok((select current_season = 3 and current_episode = 2 from wm_show('d3000000-0000-0000-0000-000000000004')),
+  'G4 the browser''s own insert of an episode row (the checkbox) moves the pointer too (S3E2) — the function is revoked as an RPC, not as a trigger');
+-- Back down: an episode row removed (Not watched), a last watch removed (the row stays, not watched), a tick undone.
+set role authenticated;
+delete from public.user_tv_episodes where tv_series_id = 'd2000000-0000-0000-0000-000000000004' and season_number = 3 and episode_number = 2;
+reset role;
+select wm_ok((select current_season = 3 and current_episode = 1 from wm_show('d3000000-0000-0000-0000-000000000004')), 'G5 an episode row removed (Not watched): the pointer steps back to S3E1');
+set role authenticated;
+delete from public.media_watches where kind = 'episode' and tv_series_id = 'd2000000-0000-0000-0000-000000000004' and season_number = 3 and episode_number = 1;
+reset role;
+select wm_ok((select current_season = 2 and current_episode = 5 from wm_show('d3000000-0000-0000-0000-000000000004'))
+        and (select count(*) = 1 and bool_and(watched_at is null) from public.user_tv_episodes where tv_series_id = 'd2000000-0000-0000-0000-000000000004' and season_number = 3 and episode_number = 1),
+  'G5 an episode''s last watch removed: its row stays, not watched (149), and the pointer steps back to S2E5');
+set role authenticated;
+select wm_set(wm_id('g_ep'), 'open');
+delete from public.media_watches where kind = 'episode' and tv_series_id = 'd2000000-0000-0000-0000-000000000004';
+reset role;
+select wm_ok((select current_season = 1 and current_episode = 0 from wm_show('d3000000-0000-0000-0000-000000000004'))
+        and not exists (select 1 from public.media_watches where tv_series_id = 'd2000000-0000-0000-0000-000000000004'),
+  'G6 the tick undone and the last watch removed: no episode watched, the pointer is back at season 1, episode 0');
+
 -- ═══ X. Rights ═══════════════════════════════════════════════════════════════
-select wm_ok((select bool_and(p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
-                from pg_proc p where p.oid in ('public.media_watch_before()'::regprocedure, 'public.tasks_link_effects()'::regprocedure,
+select wm_ok((select count(*) = 5 and bool_and(p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+                from pg_proc p where p.oid in ('public.sync_tv_entry_progress()'::regprocedure, 'public.media_watch_before()'::regprocedure, 'public.tasks_link_effects()'::regprocedure,
                   'public.close_linked_plans(uuid, text, uuid, date, timestamptz, boolean)'::regprocedure, 'public.media_watch_closes_show_plans()'::regprocedure)),
-  'X1 the four functions 241 replaced: SECURITY DEFINER, not callable by the browser or by anyone signed out');
-select wm_ok((select bool_and(p.proconfig @> array['search_path=""']) from pg_proc p where p.oid in ('public.tasks_link_effects()'::regprocedure,
-                  'public.close_linked_plans(uuid, text, uuid, date, timestamptz, boolean)'::regprocedure, 'public.media_watch_closes_show_plans()'::regprocedure))
-        and (select p.proconfig @> array['search_path=public'] from pg_proc p where p.oid = 'public.media_watch_before()'::regprocedure),
-  'X2 search_path: '''' on 211''s and 216''s functions as before; media_watch_before keeps 149''s (050''s progress function runs under it — S2)');
+  'X1 the five functions 241 replaced: SECURITY DEFINER, not callable by the browser or by anyone signed out');
+select wm_ok((select count(*) = 5 and bool_and(p.proconfig @> array['search_path=""'] and array_length(p.proconfig, 1) = 1)
+                from pg_proc p where p.oid in ('public.sync_tv_entry_progress()'::regprocedure, 'public.media_watch_before()'::regprocedure, 'public.tasks_link_effects()'::regprocedure,
+                  'public.close_linked_plans(uuid, text, uuid, date, timestamptz, boolean)'::regprocedure, 'public.media_watch_closes_show_plans()'::regprocedure)),
+  'X2 search_path '''' on all five — media_watch_before no longer keeps 149''s public, and 050''s progress function no longer runs under its caller''s');
 select wm_ok((select count(*) from pg_trigger t where t.tgrelid = 'public.media_watches'::regclass and not t.tgisinternal and t.tgtype & 2 = 2
                 and t.tgfoid in ('public.media_watch_before()'::regprocedure, 'public.media_watch_placeholder_lock()'::regprocedure)) = 2
         and (select count(*) from pg_trigger t where t.tgrelid = 'public.media_watches'::regclass and not t.tgisinternal and t.tgfoid = 'public.media_watch_before()'::regprocedure) = 1,

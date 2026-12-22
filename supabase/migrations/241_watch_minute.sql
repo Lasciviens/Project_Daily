@@ -22,10 +22,16 @@
 --    stored — date, Trakt link and source — so nothing is queued for Trakt (before: a re-date inside one minute
 --    removed the play on Trakt and added it again at the same minute). A new date in another minute drops the link as
 --    before. The sync's own write always holds the minute.
---    It keeps 149's search_path (public), on purpose: it inserts an episode's first user_tv_episodes row, and 050's
---    sync_tv_entry_progress() — which fires on that insert, has no search_path of its own and names its tables
---    unqualified — runs under this function's. With '' here every first watch of an episode would fail. Every name
---    in this function is schema-qualified, as in 149.
+--    Its search_path is '' from here on (149 gave it public; AGENTS.md → Security: a SECURITY DEFINER function runs
+--    with search_path ''). Every name in it is schema-qualified, as in 149. One thing stood in the way and is fixed
+--    at its root here: this function inserts an episode's first user_tv_episodes row, and 050's
+--    sync_tv_entry_progress() — SECURITY DEFINER, no search_path of its own, its tables named unqualified — fires on
+--    that insert and ran under THIS function's search_path (with '' it failed: relation "user_tv_episodes" does not
+--    exist). So 050's function is re-created first with search_path '' and its two tables qualified — the same body,
+--    nothing else — and revoked from every caller (a trigger function is never an RPC). Nothing else runs under
+--    either: the other triggers on those writes have their own search_path (043/216's slot rule, the audit) or use no
+--    name at all (update_updated_at), the triggers bound to status, rating, favorite, note or rewatch columns do not
+--    fire for the progress pointer, and 149's reconcile is deferred to the end of the transaction with its own.
 -- B. tasks_link_effects (216's function, every effect carried over). The tick dates its watch at the minute, and the
 --    untick finds "the watch the tick wrote, still at its date" by the minute — also for a ledger row written before
 --    this migration, which holds a second-precise date, and for a watch the pull has moved to Trakt's minute since.
@@ -57,14 +63,44 @@
 --     nothing; to another minute it makes the untick leave the watch, as before.
 --   · tasks.created_at in C: only decides whether the user's own open plan of that same item is closed by the user's
 --     own watch — a status the browser can set itself.
--- SECURITY DEFINER functions keep the search_path they had ('' for B and C; A as said above), every query stays scoped
--- to the row's own user exactly as it was (A still refuses a movie entry that is someone else's), nothing is granted
--- to a caller, nothing calls outside the database. No table, no column. Re-runnable: CREATE OR REPLACE only.
+-- Every SECURITY DEFINER function here has search_path '' (B and C as before; A and 050's progress function from this
+-- migration on), every query stays scoped to the row's own user exactly as it was (A still refuses a movie entry
+-- that is someone else's), nothing is granted to a caller, nothing calls outside the database. No table, no column.
+-- Re-runnable: CREATE OR REPLACE only.
 
 -- ── A. Before a watch is written: its whole minute, its shape, its parent, its Trakt link ──
 -- <media-watch-before>
+-- 050's show-progress pointer (current_season / current_episode follow the watched episodes), word for word, with its
+-- own search_path and its two tables qualified — so it no longer depends on the search_path of whoever wrote the row.
+CREATE OR REPLACE FUNCTION public.sync_tv_entry_progress() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_entry_id uuid;
+  v_season   int;
+  v_episode  int;
+BEGIN
+  v_entry_id := COALESCE(NEW.tv_entry_id, OLD.tv_entry_id);
+
+  SELECT season_number, episode_number
+    INTO v_season, v_episode
+    FROM public.user_tv_episodes
+   WHERE tv_entry_id = v_entry_id AND watched_at IS NOT NULL
+   ORDER BY season_number DESC, episode_number DESC
+   LIMIT 1;
+
+  UPDATE public.user_tv_entries
+     SET current_season  = COALESCE(v_season, 1),
+         current_episode = COALESCE(v_episode, 0),
+         updated_at      = now()
+   WHERE id = v_entry_id;
+
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sync_tv_entry_progress() FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.media_watch_before() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_sync  boolean := public.trakt_sync_writing();
   v_entry uuid;

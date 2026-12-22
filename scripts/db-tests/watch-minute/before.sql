@@ -86,6 +86,10 @@ begin
 end $$;
 revoke all on function public.wm_pull(uuid, timestamptz, bigint) from public;
 
+-- How the live database holds 050's show-progress function before 241: SECURITY DEFINER, no search_path of its own.
+insert into public.wm_keep values ('progress_before', (select jsonb_build_object('definer', prosecdef, 'pinned', proconfig is not null)
+  from pg_proc where oid = 'public.sync_tv_entry_progress()'::regprocedure));
+
 -- ── The library: the owner's films and one show (Trakt connected, its whole history read) ──
 update public.trakt_sync_state set history_synced_at = now() where user_id = '00000000-0000-0000-0000-000000000001';
 insert into public.movies (id, tmdb_id, title) values

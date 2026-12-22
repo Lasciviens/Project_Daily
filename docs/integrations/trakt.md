@@ -146,7 +146,9 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 - **An add returns no play ids.** A watch added here is linked to its Trakt play by the next pull (same item,
   same minute). Until then its removal can only be matched by that minute.
 - **Never guess a play to remove.** A remove without a play id removes a play in that same minute only when
-  Trakt has more plays there than the watches left here account for; with no play there at all it is gone
+  Trakt has more plays there than the watches left here account for (until 241 the rule said "at that exact second";
+  the plays it can reach are the same, because Trakt keeps every play at `:00` — the exact second of a play and its
+  minute are one thing — what changed is that a watch written here with seconds now finds its own play); with no play there at all it is gone
   already (nothing sent). Otherwise it waits ("waiting for Trakt's play ids", retried every 30 minutes): the
   next pull still reads that title and links its watches by id and same minute (no date moved, nothing added
   or removed), so the remove can then name its play; one that still can't is dropped after 7 days with a
@@ -176,14 +178,20 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   The drain reads each title's history once per run, counts those reads in its call budget, checks nothing after the
   run's deadline (those adds wait in the outbox for the next run), and sends an add as before when its title's read
   fails (only a dead sign-in stops the run).
-- **Two same-minute edges of a held-back add (216).** (1) The owner's own Trakt play is in the very minute of the tick:
-  the pull links the tick's watch to it without moving its date, so the ledger still sees "the tick's watch" and an
-  untick removes it — and with it the owner's Trakt play (by its id). (2) Unticked before any pull: the held-back add
-  was never sent, so the untick's single-play remove has no id; the drain removes a play only in that same minute when
-  no watch here accounts for it — the owner's play in another minute is "gone already" and stays, one in the same
-  minute would go. Both need the owner's mark on Trakt and the tick in the same clock minute. Until 241 the tick also
-  had to fall on second `:00` for either, so the window is wider than it was — the whole minute, which is all Trakt
-  keeps of a play; the rest of the time Trakt keeps the owner's play.
+- **New with 241 — marked on Trakt and ticked in the same minute, then unticked: the owner's own Trakt play goes.**
+  The case: the owner marks a film or episode watched on Trakt, and ticks its plan here in the same clock minute,
+  before a pull has brought that play in. The tick's add is not sent (Trakt already has a play of it that day), and
+  the next pull links the tick's watch to the owner's own Trakt play — the same minute, so its date does not move.
+  The ledger therefore still sees "the watch the tick wrote", and an untick deletes it and removes that play on Trakt
+  by its id. **Before 241 that play stayed** (unless the tick happened to fall on second `:00`): the watch carried the
+  tick's seconds, the pull moved it to Trakt's minute, and the untick no longer recognised it — the same miss that
+  left a tick's own play on Trakt (the trap above) also protected the owner's. Now the two cannot be told apart: a
+  tick and a Trakt play in one minute are one watch, and unticking it removes it. In any other minute Trakt's date
+  wins, the watch is the owner's, and an untick keeps it and its play (`verify-db-watch-minute` T7).
+  The second edge of a held-back add is the same minute: unticked before any pull, the add was never sent, so the
+  untick's single-play remove has no id; the drain removes a play only in that same minute when no watch here
+  accounts for it — the owner's play in another minute is "gone already" and stays, one in the tick's minute would
+  go (until 241 only when the tick fell on second `:00`).
 - **A Trakt play in the minute a rewatch round starts (known limit; not new with 241, not changed by it).** A round
   starts to the second (149, 161) and counts a watch that is dated since then — or, for a watch added in the app,
   added since then. Trakt keeps a play at the start of its minute, so a play scrobbled seconds after a round began is

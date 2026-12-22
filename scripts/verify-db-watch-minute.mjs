@@ -3,13 +3,13 @@
 // Trakt pull moved it to Trakt's minute (also for ledger rows from before 241), and a watch still closes its plan.
 // Three throwaway databases:
 //   · the live item chain as verify-db-done-on builds it (135–193, 210, 211, the real 149 / 161 / 184, 216, 129's
-//     stamp, 219), with 050's real progress function, then scripts/db-tests/watch-minute/before.sql — it shows the
+//     stamp, 219), with 050's real progress function as it is live, then scripts/db-tests/watch-minute/before.sql — it shows the
 //     trap on 216 alone and leaves second-precise ledger rows behind — then 241 twice and
 //     scripts/db-tests/watch-minute/scenarios.sql;
 //   · the same chain with 241 twice, then 211's, 216's and 219's own scenarios (216's with its two "dated to the
 //     second" checks read as "to the minute" — nothing else is touched);
 //   · 149's own base (verify-db-media-watches' and verify-db-rewatch-start's), 149 twice, 161 twice, then 241's
-//     media_watch_before twice, 149's own scenarios (one fixture adapted: a Trakt play dated with seconds, which Trakt
+//     show-progress function and media_watch_before twice, 149's own scenarios (one fixture adapted: a Trakt play dated with seconds, which Trakt
 //     no longer keeps) and 161's own (rewatch rounds), unchanged.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-watch-minute.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
@@ -25,19 +25,31 @@ const read = f => readFileSync(mig(f), 'utf8')
 const mig241 = mig('241_watch_minute.sql')
 const fail = msg => { console.error(`verify-db-watch-minute: ${msg}`); process.exit(1) }
 const norm = s => s.replace(/\s+/g, ' ').trim()
-const fnText = (sql, start) => {
+const fnText = (sql, start, end = '\n$$;') => {
   const i = sql.indexOf(start)
-  if (i < 0) return null
-  return sql.slice(i, sql.indexOf('\n$$;', i) + 4)
+  const j = i < 0 ? -1 : sql.indexOf(end, i)
+  return j < 0 ? null : sql.slice(i, j + end.length)
 }
 
-// The four functions 241 replaces: each is its live definition with ONLY these lines changed — so every other effect,
-// guard and user scope of 149, 211 and 216 is carried over word for word (a later copy that lost one would be a
+// The five functions 241 replaces: each is its live definition with ONLY these lines changed — so every other effect,
+// guard and user scope of 050, 149, 211 and 216 is carried over word for word (a later copy that lost one would be a
 // silent regression).
 const COPIES = [
   {
+    // 050 wrote it unqualified, with no search_path, and with its language after the body: the body is compared.
+    name: 'sync_tv_entry_progress (050)', from: '050_tv_progress_unification.sql', start: 'CREATE OR REPLACE FUNCTION sync_tv_entry_progress() RETURNS trigger AS $$',
+    end: '$$ LANGUAGE plpgsql SECURITY DEFINER;', startNow: 'CREATE OR REPLACE FUNCTION public.sync_tv_entry_progress() RETURNS trigger',
+    changes: [
+      ['CREATE OR REPLACE FUNCTION sync_tv_entry_progress() RETURNS trigger AS $$', "CREATE OR REPLACE FUNCTION public.sync_tv_entry_progress() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$", 1],
+      ['FROM user_tv_episodes', 'FROM public.user_tv_episodes', 1],
+      ['UPDATE user_tv_entries', 'UPDATE public.user_tv_entries', 1],
+      ['$$ LANGUAGE plpgsql SECURITY DEFINER;', '$$;', 1],
+    ],
+  },
+  {
     name: 'media_watch_before (149)', from: '149_media_watches.sql', start: 'CREATE OR REPLACE FUNCTION public.media_watch_before() RETURNS trigger',
     changes: [
+      ['LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$', "LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$", 1],
       ["NEW.watched_at := date_trunc('second', NEW.watched_at);", "NEW.watched_at := date_trunc('minute', NEW.watched_at, 'UTC');", 1],
       [`IF NEW.watched_at IS DISTINCT FROM OLD.watched_at THEN
         NEW.trakt_history_id := NULL; NEW.source := 'app';
@@ -86,13 +98,13 @@ const COPIES = [
   const top = sql.replace(/\$\$[\s\S]*?\$\$/g, '$$ $$')
   if (/\b(update|insert\s+into|delete\s+from|truncate)\b/i.test(top)) problems.push('a write outside a function body (no existing row may be changed)')
   const made = [...sql.matchAll(/create or replace function (public\.\w+)\(([^)]*)\)/gi)].map(m => m[1])
-  if (made.join() !== 'public.media_watch_before,public.tasks_link_effects,public.close_linked_plans,public.media_watch_closes_show_plans') problems.push(`unexpected functions: ${made.join(', ')}`)
-  for (const sig of ['public.media_watch_before()', 'public.tasks_link_effects()', 'public.close_linked_plans(uuid, text, uuid, date, timestamptz, boolean)', 'public.media_watch_closes_show_plans()']) {
+  if (made.join() !== 'public.sync_tv_entry_progress,public.media_watch_before,public.tasks_link_effects,public.close_linked_plans,public.media_watch_closes_show_plans') problems.push(`unexpected functions: ${made.join(', ')}`)
+  for (const sig of ['public.sync_tv_entry_progress()', 'public.media_watch_before()', 'public.tasks_link_effects()', 'public.close_linked_plans(uuid, text, uuid, date, timestamptz, boolean)', 'public.media_watch_closes_show_plans()']) {
     if (!new RegExp(`revoke all on function ${sig.replace(/[.()]/g, '\\$&')} from public, anon, authenticated;`, 'i').test(sql)) problems.push(`no revoke for ${sig}`)
   }
   for (const c of COPIES) {
-    const was = fnText(read(c.from), c.start)
-    const is = fnText(raw, c.start)
+    const was = fnText(read(c.from), c.start, c.end)
+    const is = fnText(raw, c.startNow ?? c.start)
     if (!was || !is) { problems.push(`${c.name}: not found`); continue }
     // Comments inside the copy may differ (241 explains its lines); the code may not.
     const code = s => norm(s.replace(/--.*$/gm, ''))
@@ -102,17 +114,22 @@ const COPIES = [
       if (parts.length - 1 !== n) { problems.push(`${c.name}: its source no longer has "${a.slice(0, 50)}…" ${n} time(s)`); continue }
       want = parts.join(norm(b))
     }
-    if (want !== code(is)) problems.push(`${c.name} differs from its source beyond the whole-minute lines`)
+    if (want !== code(is)) problems.push(`${c.name} differs from its source beyond the listed lines`)
   }
-  const before = fnText(sql, 'CREATE OR REPLACE FUNCTION public.media_watch_before()') ?? ''
-  // 149's search_path stays (050's unpinned sync_tv_entry_progress runs under it); so every name it uses is qualified.
-  if (!/SECURITY DEFINER SET search_path = public AS/.test(before)) problems.push('media_watch_before must keep 149\'s search_path (050\'s progress function runs under it)')
-  for (const m of before.matchAll(/\b(?:(?<!DISTINCT )FROM|INTO|UPDATE|JOIN)\s+([a-z_][\w.]*)/g)) {
-    if (!/^(public\.|v_|NEW\b|OLD\b)/.test(m[1])) problems.push(`media_watch_before names ${m[1]} without its schema`)
+  // Every function 241 makes is SECURITY DEFINER with search_path '' (AGENTS.md → Security) — none may keep or get
+  // another one. media_watch_before inserts an episode's first row, and the progress function fires on it: with '' on
+  // both, every table either of them names must carry its schema.
+  for (const f of made) {
+    const body = fnText(sql, `create or replace function ${f}(`) ?? fnText(sql, `CREATE OR REPLACE FUNCTION ${f}(`) ?? ''
+    if (!/security definer\s+set search_path = ''/i.test(body)) problems.push(`${f} must be SECURITY DEFINER with search_path ''`)
   }
-  for (const f of ['tasks_link_effects()', 'close_linked_plans(', 'media_watch_closes_show_plans()']) {
-    const body = fnText(sql, `create or replace function public.${f}`) ?? ''
-    if (!/security definer\s+set search_path = ''/.test(body)) problems.push(`${f} must stay SECURITY DEFINER with search_path ''`)
+  if (/search_path\s*(=|to)\s*'?public/i.test(sql)) problems.push('a function with search_path public')
+  for (const f of ['sync_tv_entry_progress', 'media_watch_before']) {
+    const body = fnText(sql, `CREATE OR REPLACE FUNCTION public.${f}()`) ?? ''
+    if (!body) problems.push(`${f}: not found`)
+    for (const m of body.matchAll(/\b(?:(?<!DISTINCT )FROM|INTO|UPDATE|JOIN)\s+([a-z_][\w.]*)/g)) {
+      if (!/^(public\.|v_|NEW\b|OLD\b)/.test(m[1])) problems.push(`${f} names ${m[1]} without its schema`)
+    }
   }
   // Every query on a user table in the effect function names the task's own user (verify-db-media-tick's check, on the newest copy).
   const fn = fnText(sql, 'create or replace function public.tasks_link_effects()') ?? ''
@@ -180,10 +197,10 @@ $$;`,
 const bookkeeping160 = section('160_supplement_schedules.sql', /create or replace function public\.app_undo_bookkeeping\(p_table text\)[\s\S]*?\n\$\$;/, 'app_undo_bookkeeping')
 const stamp129 = `drop trigger if exists trg_tasks_closed_at on public.tasks;
 ${section('129_tasks_closed_at.sql', /CREATE OR REPLACE FUNCTION public\.stamp_task_closed_at\(\)[\s\S]*?FOR EACH ROW EXECUTE FUNCTION public\.stamp_task_closed_at\(\);/, '129\'s stamp')}`
-// 050's real show-progress function in place of the seed's stand-in: it has NO search_path of its own and names its
-// tables unqualified, so it runs under media_watch_before's when that inserts an episode's first row.
+// 050's real show-progress function in place of the seed's stand-in, as the live database has it BEFORE 241: no
+// search_path of its own, its tables unqualified (it ran under media_watch_before's). 241 replaces it.
 const progress050 = section('050_tv_progress_unification.sql', /CREATE OR REPLACE FUNCTION sync_tv_entry_progress\(\) RETURNS trigger AS \$\$[\s\S]*?\$\$ LANGUAGE plpgsql SECURITY DEFINER;/, 'sync_tv_entry_progress')
-// 241's media_watch_before alone (149's own base has no tasks or ledger for the rest).
+// 241's show-progress function and media_watch_before alone (149's own base has no tasks or ledger for the rest).
 const beforeOnly = section('241_watch_minute.sql', /-- <media-watch-before>\n([\s\S]*?)-- <\/media-watch-before>/, '<media-watch-before> section')
 
 function buildChain(a) {
@@ -209,6 +226,9 @@ function buildChain(a) {
   step('snapshot before 211', () => psql(a, ['-c', 'create table public.t_before211 as select id, status, title from public.tasks']))
   step('211', () => psql(a, ['-f', mig('211_linked_plans.sql')]))
   step('216 seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/media-tick/seed.sql')]))
+  // The live user_tv_entries has updated_at, which the show-progress function stamps (050's, and 241's copy of it);
+  // the media stand-ins don't — and 241 puts the real function in place in every database built from this chain.
+  step('user_tv_entries.updated_at', () => psql(a, ['-c', 'alter table public.user_tv_entries add column if not exists updated_at timestamptz default now()']))
   for (const f of ['184_trakt_sync_writer_check.sql', '149_media_watches.sql', '161_rewatch_from_watching.sql', '211_linked_plans.sql',
     '216_media_plan_watched.sql']) step(f, () => psql(a, ['-f', mig(f)]))
   step('129 stamp', () => psql(a, ['-c', stamp129]))
@@ -227,8 +247,7 @@ try {
 
   // 1. The trap on 216 alone, rows from before 241, then 241 twice and its scenarios.
   const own = withDb(url, dbs.own)
-  // (The live user_tv_entries has updated_at, which 050's function stamps; the media stand-ins don't.)
-  step('050 progress function', () => psql(own, ['-c', `alter table public.user_tv_entries add column if not exists updated_at timestamptz default now();\n${progress050}`]))
+  step('050 progress function', () => psql(own, ['-c', progress050]))
   step('before 241 (the trap on 216 alone)', () => { passed.before = runScenarios(own, join(root, 'scripts/db-tests/watch-minute/before.sql')) })
   step('241 first run', () => psql(own, ['-f', mig241]))
   step('241 second run', () => psql(own, ['-f', mig241]))
