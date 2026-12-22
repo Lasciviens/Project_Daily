@@ -1,7 +1,8 @@
 // EnTur JourneyPlanner v3 GraphQL + the geocoder v3 (enturGeocoder.ts)
 // Docs: docs/integrations/entur.md
 // ET-Client-Name is required — anonymous clients get aggressive rate limits.
-import { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces } from './enturGeocoder'
+import { ENTUR_CLIENT, EnturBusy } from './enturClient'
+import { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces, type GeoFocus } from './enturGeocoder'
 
 const JOURNEY  = 'https://api.entur.io/journey-planner/v3/graphql'
 
@@ -10,7 +11,6 @@ const JOURNEY  = 'https://api.entur.io/journey-planner/v3/graphql'
  * and its use states that it comes from Entur, with a link to the licence.
  */
 export const ENTUR_CREDIT = { what: 'Transit data', source: 'Entur', licence: 'NLOD', href: 'https://data.norge.no/nlod/en/2.0' } as const
-const CLIENT   = 'lasciviens-project-daily'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,6 +52,17 @@ function mapSituations(raw?: RawSituation[] | null): Situation[] {
     .filter((s): s is Situation => !!s.summary)
 }
 
+/**
+ * One call of a vehicle's run, as the Journey Planner names it: what Entur's Vehicle Positions is asked with
+ * (docs/integrations/entur.md → Vehicle Positions). Passed on as Entur sent it; api/vehicleRules.ts checks it.
+ */
+export interface JourneyCall {
+  id?:       unknown   // serviceJourney.id
+  date?:     unknown   // the call's operating day, YYYY-MM-DD
+  position?: unknown   // stopPositionInPattern: 0 for the run's first stop
+  quayId?:   unknown   // the quay this call is at
+}
+
 export interface Departure {
   line:              string
   transport:         string
@@ -66,6 +77,7 @@ export interface Departure {
   lineColour?:       string          // hex without #, from line.presentation.colour
   lineTextColour?:   string          // hex without #, from line.presentation.textColour
   situations:        Situation[]     // active disruptions/alerts on this line, if any
+  journey?:          JourneyCall     // which vehicle run this is, for the popup's vehicle lookup
 }
 
 export interface TripLeg {
@@ -88,6 +100,7 @@ export interface TripLeg {
   lineColour?:      string          // hex without #, from line.presentation.colour
   lineTextColour?:  string          // hex without #, from line.presentation.textColour
   situations?:      Situation[]     // active disruptions/alerts on this line, if any
+  journey?:         JourneyCall     // which vehicle run this ride is, at the stop where you get on
 }
 
 export interface TripPattern {
@@ -116,11 +129,11 @@ export const TRANSPORT_ICON: Record<string, string> = {
 async function gql(query: string): Promise<unknown> {
   const res = await fetch(JOURNEY, {
     method:  'POST',
-    headers: { 'Content-Type': 'application/json', 'ET-Client-Name': CLIENT },
+    headers: { 'Content-Type': 'application/json', 'ET-Client-Name': ENTUR_CLIENT },
     body:    JSON.stringify({ query }),
   })
 
-  if (res.status === 429) throw new Error('Rate limited — wait a moment and try again')
+  if (res.status === 429) throw new EnturBusy()
   if (!res.ok) throw new Error(`EnTur ${res.status}`)
 
   const json = await res.json() as { data?: unknown; errors?: { message: string }[] }
@@ -138,10 +151,10 @@ async function gql(query: string): Promise<unknown> {
 
 // Stops and places in Norway; a place that isn't a stop is kept only with
 // coordinates (a trip can start or end there).
-export async function searchStops(query: string): Promise<StopResult[]> {
-  const res = await fetch(`${GEOCODER_V3}?${geocoderQuery(query, 15)}`, { headers: { 'ET-Client-Name': CLIENT } })
+export async function searchStops(query: string, focus?: GeoFocus): Promise<StopResult[]> {
+  const res = await fetch(`${GEOCODER_V3}?${geocoderQuery(query, 15, focus)}`, { headers: { 'ET-Client-Name': ENTUR_CLIENT } })
 
-  if (res.status === 429) throw new Error('Rate limited — wait a moment and try again')
+  if (res.status === 429) throw new EnturBusy()
   if (!res.ok) throw new Error(`Geocoder ${res.status}`)
 
   return parseGeocoderPlaces(await res.json())
@@ -298,11 +311,14 @@ export async function fetchDepartures(
       name
       estimatedCalls(timeRange: 72100, numberOfDepartures: ${n}) {
         realtime
+        date
+        stopPositionInPattern
         aimedDepartureTime
         expectedDepartureTime
         destinationDisplay { frontText }
         quay { id publicCode name description }
         serviceJourney {
+          id
           line {
             publicCode
             transportMode
@@ -317,11 +333,14 @@ export async function fetchDepartures(
       name: string
       estimatedCalls: {
         realtime:              boolean
+        date?:                 unknown
+        stopPositionInPattern?: unknown
         aimedDepartureTime:    string
         expectedDepartureTime: string
         destinationDisplay:    { frontText: string }
         quay?: { id?: string; publicCode?: string; name?: string; description?: string }
         serviceJourney:        {
+          id?: unknown
           line: {
             publicCode: string
             transportMode: string
@@ -355,6 +374,7 @@ export async function fetchDepartures(
       lineColour:        c.serviceJourney.line.presentation?.colour,
       lineTextColour:    c.serviceJourney.line.presentation?.textColour,
       situations:        mapSituations(c.serviceJourney.line.situations),
+      journey:           { id: c.serviceJourney.id, date: c.date, position: c.stopPositionInPattern, quayId: c.quay?.id },
     }))
 
   return { stopName: data.stopPlace.name, departures }
@@ -430,7 +450,10 @@ export async function fetchTrips(
             situations { summary { value language } severity }
           }
           fromEstimatedCall {
-            quay { publicCode name description }
+            date
+            stopPositionInPattern
+            serviceJourney { id }
+            quay { id publicCode name description }
             aimedDepartureTime
             expectedDepartureTime
             realtime
@@ -458,7 +481,10 @@ export async function fetchTrips(
           toPlace:   { name: string }
           line?: { publicCode: string; name: string; transportMode: string; presentation?: { colour?: string; textColour?: string } | null; situations?: RawSituation[] | null } | null
           fromEstimatedCall?: {
-            quay?: { publicCode?: string; name?: string; description?: string } | null
+            date?: unknown
+            stopPositionInPattern?: unknown
+            serviceJourney?: { id?: unknown } | null
+            quay?: { id?: unknown; publicCode?: string; name?: string; description?: string } | null
             aimedDepartureTime:    string
             expectedDepartureTime: string
             realtime:              boolean
@@ -504,6 +530,8 @@ export async function fetchTrips(
         leg.quayCode         = l.fromEstimatedCall.quay?.publicCode
         leg.quayName         = l.fromEstimatedCall.quay?.name
         leg.quayDescription  = l.fromEstimatedCall.quay?.description
+        const call = l.fromEstimatedCall
+        leg.journey = { id: call.serviceJourney?.id, date: call.date, position: call.stopPositionInPattern, quayId: call.quay?.id }
       }
       if (l.toEstimatedCall) {
         leg.arrivalTime = l.toEstimatedCall.expectedArrivalTime

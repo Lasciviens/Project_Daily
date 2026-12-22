@@ -1,9 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import {
   fetchDepartures, fetchNearestStops, fetchStopDirections, fetchStopPosition, fetchTrips, searchStops,
   type TransitPlace,
 } from '../api/ruterApi'
+import { enturPace, enturRetry } from '../api/enturClient'
+import { searchFocus } from '../api/enturGeocoder'
 import { useGeolocation } from './useGeolocation'
 import { useTravelProfile, WALK_SPEED_MPS } from './useTravelProfile'
 
@@ -17,7 +19,9 @@ export function useDepartures(stopId: string | null | undefined, { enabled = tru
     queryKey: qk.external.departures(stopId ?? ''),
     queryFn:  () => fetchDepartures(stopId!, DEPARTURE_POOL),
     staleTime: STALE.short,
-    refetchInterval: enabled && live ? DEPARTURES_INTERVAL_MS : false,
+    // After a 429 the board waits a whole quota window, and no read is retried (Entur's rule: enturClient.EnturBusy).
+    refetchInterval: enabled && live ? enturPace(DEPARTURES_INTERVAL_MS) : false,
+    retry:    enturRetry,
     enabled:  enabled && !!stopId && stopId.startsWith('NSR:'),
   })
 }
@@ -37,10 +41,16 @@ export function useNearbyStops({ enabled = true }: { enabled?: boolean } = {}) {
   })
 }
 
+/**
+ * Stops and places by name. When this session already has the phone's own position (Near me / Use my location, or a
+ * phone that allows it), places near it rank first: the position goes to Entur as its ranking hint, cut to about a
+ * kilometre (`searchFocus`). It is read from the cache — a search never asks the phone and never uses a fallback place.
+ */
 export function useStopSearch(query: string) {
+  const focus = searchFocus(useQueryClient().getQueryData<{ lat?: unknown; lon?: unknown } | null>(qk.external.geolocation()))
   return useQuery({
-    queryKey: qk.external.stopSearch(query),
-    queryFn:  () => searchStops(query),
+    queryKey: qk.external.stopSearch(query, focus ? `${focus.lat},${focus.lon}` : ''),
+    queryFn:  () => searchStops(query, focus),
     enabled:  query.length >= 2,
     staleTime: STALE.default,
     retry:    false,
@@ -100,6 +110,7 @@ export function useTrips(search: TripSearch | null, { enabled = true }: { enable
       wheelchairAccessible: profile.wheelchairAccessible,
     }, via ? [via] : undefined),
     staleTime: STALE.never,
+    retry:    enturRetry,
     enabled:  enabled && !!search,
   })
 }
