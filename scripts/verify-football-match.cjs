@@ -119,6 +119,13 @@ const pre = D.parseMatchDetail(fx('summary-pre'))
   eq(stat('possessionPct', '0', '0').length, 5, 'the five counts stay')
   eq(row(stat('possessionPct', '100', '0')[0]), ['possession', 'Possession', 100, 0], 'all of the ball')
   eq(row(stat('possessionPct', '50.5', '49.5')[0]), ['possession', 'Possession', 51, 49], 'rounded, still 100 together')
+  eq(stat('possessionPct', '100.6', '0').some(s => s.key === 'possession'), false, 'a share above 100 isn\'t a possession (it would draw a 101 % bar beside −1 %)')
+  eq(stat('possessionPct', '0', '100.9').some(s => s.key === 'possession'), false, 'the same for the away side')
+  eq(row(stat('possessionPct', '99.6', '0.2')[0]), ['possession', 'Possession', 100, 0], 'rounding up never passes 100')
+  for (const [h, a] of [['100', '0.9'], ['0.4', '100'], ['99.5', '1.4'], ['0', '99.2'], ['-0.4', '100']]) {
+    const p = stat('possessionPct', h, a).find(s => s.key === 'possession')
+    eq(!p || (p.home >= 0 && p.home <= 100 && p.away >= 0 && p.away <= 100 && p.home + p.away === 100), true, `possession ${h} / ${a}: left out, or two shares of 0–100 that make 100`)
+  }
   eq(stat('totalShots', '', '20').some(s => s.key === 'shots'), false, 'an empty number: that line is left out')
   eq(stat('totalShots', '-3', '20').some(s => s.key === 'shots'), false, 'a negative count')
   eq(stat('totalShots', '14.5', '20').some(s => s.key === 'shots'), false, 'half a shot')
@@ -179,6 +186,9 @@ const pre = D.parseMatchDetail(fx('summary-pre'))
   eq([d.events[1].kind, d.events[1].player], ['own goal', ''], 'an own goal with no player')
   eq([d.events[2].kind, d.events[2].minute, d.events[2].teamId], ['penalty', '120\'+3\'', '438'], 'a penalty in added time of extra time')
   eq(d.attendance, null, 'a crowd no stadium holds is unknown')
+  const place = copy(fx('summary'))
+  place.gameInfo.venue = { fullName: 'S'.repeat(300), address: { city: 'C'.repeat(300) } }
+  eq([D.parseMatchDetail(place).match.venue.length, D.parseMatchDetail(place).match.city.length], [80, 80], 'a stadium\'s and a city\'s name are cut to 80 characters')
   const crowd = copy(fx('summary')); crowd.gameInfo.attendance = 21166
   eq(D.parseMatchDetail(crowd).attendance, 21166, 'a real crowd')
 }

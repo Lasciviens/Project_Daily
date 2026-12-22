@@ -120,6 +120,10 @@ export const num = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
 }
+/** A text no longer than `max` characters: ESPN's texts are input, each drawn in a box of its own. */
+export const cut = (v: string | null, max: number): string | null => (v != null && v.length > max ? v.slice(0, max) : v)
+/** A stadium's or a city's name is at most this long. */
+export const MAX_PLACE = 80
 const https = (v: unknown): string | null => {
   const s = str(v)
   return s && /^https:\/\//i.test(s) ? s : null
@@ -202,8 +206,8 @@ export function matchOf(rawEvent: unknown, leagueHint: { slug: string; name: str
     clock: state === 'pre' ? '' : state === 'in' ? (str(obj(status?.type)?.shortDetail) === 'HT' ? 'HT' : str(status?.displayClock) ?? '') : str(obj(status?.type)?.shortDetail) ?? '',
     home,
     away,
-    venue: str(venue?.fullName),
-    city: str(obj(venue?.address)?.city),
+    venue: cut(str(venue?.fullName), MAX_PLACE),
+    city: cut(str(obj(venue?.address)?.city), MAX_PLACE),
     round: str(obj(e.seasonType)?.name),
     goals: goalsOf(c.details),
   }

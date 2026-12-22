@@ -326,9 +326,13 @@ function TeamSide({ side, league }: { side: FbSide; league: string | undefined }
   )
 }
 
+/** A card's colours: the theme's yellow (the `star` tone) or red, with the ink that reads on each in both themes. */
+const CARD_FILL = { yellow: 'bg-star text-ink-950', red: 'bg-danger text-on-danger' } as const
+const CARD_NAME = { yellow: 'Yellow card', red: 'Red card' } as const
+
 /** A booking as the card itself: a small yellow or red rectangle, named for a screen reader. */
-function CardMark({ card }: { card: 'yellow' | 'red' }) {
-  return <span role="img" aria-label={card === 'red' ? 'Red card' : 'Yellow card'} className={cx('h-3 w-2 shrink-0 self-center rounded-[2px]', card === 'red' ? 'bg-danger' : 'bg-warn')} />
+function CardMark({ card, className }: { card: 'yellow' | 'red'; className?: string }) {
+  return <span role="img" aria-label={CARD_NAME[card]} data-card={card} className={cx('h-3 w-2 shrink-0 rounded-[2px]', CARD_FILL[card], className)} />
 }
 
 /** Goals and red cards by minute: the home side's from the left, the away side's from the right. */
@@ -340,7 +344,7 @@ function Events({ events, homeId }: { events: readonly FbMatchEvent[]; homeId: s
         return (
           <li key={i} className={cx('flex items-baseline gap-2 text-body', e.teamId === homeId ? 'justify-start' : 'flex-row-reverse text-right')}>
             <span className="min-w-[3.25em] shrink-0 tabular-nums text-fg-muted">{e.minute}</span>
-            {red && <CardMark card="red" />}
+            {red && <CardMark card="red" className="self-center" />}
             <Truncate className="min-w-0 text-fg">
               {e.player || (red ? 'Red card' : 'Goal')}{e.kind === 'penalty' ? ' (pen)' : e.kind === 'own goal' ? ' (own goal)' : ''}
             </Truncate>
@@ -352,23 +356,31 @@ function Events({ events, homeId }: { events: readonly FbMatchEvent[]; homeId: s
 }
 
 function Lineup({ lineup }: { lineup: FbLineup }) {
+  // A name keeps the whole width it had before the marks existed (owner review, 22.12.2026: a name that could
+  // be read must stay readable). So the marks sit in the shirt number's own box: a booked player's number is
+  // drawn on his card, and a substitution's arrow stands in the box's free left end — down for a starter who
+  // went off, up for a substitute who came on. The minute shares the name's line only in a wide column, and
+  // only when both fit: the two wrap, the line is one row high, so a minute that doesn't fit is out of sight.
   const person = (p: FbLineupPlayer, i: number) => {
-    // A starter's arrow points down (went off), a substitute's up (came on). Its minute shows where the column
-    // has the room: on the phone the name keeps it (the minute is in the arrow's name either way).
     const minute = p.off ?? p.on
+    const Arrow = p.off != null ? ArrowDown : ArrowUp
     return (
       <li key={i} className="flex items-baseline gap-2 text-body">
-        <span className="w-6 shrink-0 text-right tabular-nums text-fg-muted">{p.number ?? ''}</span>
-        <Truncate className="min-w-0 text-fg">{p.name}</Truncate>
-        {p.card && <CardMark card={p.card} />}
-        {minute != null && (
-          <span className="flex shrink-0 items-center self-center text-meta tabular-nums text-fg-muted">
-            {p.off != null
-              ? <ArrowDown role="img" aria-label={`Went off ${minute}`.trim()} className="h-3 w-3 text-danger" />
-              : <ArrowUp role="img" aria-label={`Came on ${minute}`.trim()} className="h-3 w-3 text-success" />}
-            <span aria-hidden className="hidden @[13rem]:inline">{minute}</span>
+        <span className="relative w-6 shrink-0 text-right tabular-nums text-fg-muted">
+          {minute != null && (
+            <Arrow role="img" aria-label={`${p.off != null ? 'Went off' : 'Came on'} ${minute}`.trim()}
+              className={cx('absolute -left-1.5 top-1/2 h-3 w-3 -translate-y-1/2', p.off != null ? 'text-danger' : 'text-success')} />
+          )}
+          {!p.card ? p.number ?? ''
+            : p.number ? <span data-card={p.card} className={cx('rounded-[3px] px-0.5', CARD_FILL[p.card])}>{p.number}<span className="sr-only">, {CARD_NAME[p.card]}</span></span>
+            : <CardMark card={p.card} className="inline-block align-middle" />}
+        </span>
+        {minute ? (
+          <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+            <Truncate className="min-w-0 max-w-full text-fg">{p.name}</Truncate>
+            <span aria-hidden className="hidden text-meta tabular-nums text-fg-muted @[13rem]:inline">{minute}</span>
           </span>
-        )}
+        ) : <Truncate className="min-w-0 text-fg">{p.name}</Truncate>}
       </li>
     )
   }

@@ -76,6 +76,9 @@ eq(M.scoreOf(undefined), null, 'no score')
   const http = JSON.parse(JSON.stringify(raw))
   http.competitions[0].competitors[0].team.logos = [{ href: 'http://x/y.png' }]
   eq(M.matchOf(http).home.team.logo, null, 'only https logos')
+  const place = JSON.parse(JSON.stringify(raw))
+  place.competitions[0].venue = { fullName: 'S'.repeat(300), address: { city: 'C'.repeat(300) } }
+  eq([M.matchOf(place).venue.length, M.matchOf(place).city.length], [80, 80], 'a stadium\'s and a city\'s name are cut to 80 characters')
 }
 
 // ── Tables ──
