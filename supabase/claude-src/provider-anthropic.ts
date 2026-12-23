@@ -25,7 +25,7 @@ import {
   RateLimitError,
   UnprocessableEntityError,
   type ClientOptions,
-} from 'npm:@anthropic-ai/sdk@1.5.0'
+} from 'npm:@anthropic-ai/sdk@1.21.0'
 import type {
   AnswerEnding, BatchLine, BatchResults, BatchStatus, BatchSubmitted, Block, CacheMiss, ChatAnswer, ChatDelta, ChatRequest, ModelAnswer, ModelFailure, ModelList, ModelRequest, Provider,
   ProviderInfo, SentRequest, TokenCount, TokenUsage, WebSearchHit,
@@ -35,7 +35,7 @@ import { searchResultBlock } from './search-results.ts'
 /** What the "How it works" page shows. The verify script compares each line with what the SDK really sends. */
 export const ANTHROPIC_INFO: ProviderInfo = {
   name: 'anthropic',
-  sdk: '@anthropic-ai/sdk@1.5.0',
+  sdk: '@anthropic-ai/sdk@1.21.0',
   apiVersion: '2026-10-21',
   endpoint: 'https://api.anthropic.com/v1/messages',
 }
@@ -183,7 +183,7 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
       try {
         const deleted = await client.messages.batches.delete(batchId, {}, { timeout })
         // The answer names the batch in `message_batch_id`; `id` is deprecated ("always has the same value") and read
-        // only when the new field is not there. SDK 1.5.0 types `id` alone, so the new field is read as unknown.
+        // only when the new field is not there. The SDK types both from 1.21.0; the new field is still read as unknown.
         const named = (deleted as { message_batch_id?: unknown } | null)?.message_batch_id
         return (typeof named === 'string' ? named : deleted?.id) === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
       } catch (error) {
