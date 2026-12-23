@@ -17,6 +17,7 @@ const assert = require('assert')
 const Module = require('module')
 const { createClient } = require('@supabase/supabase-js')
 const { Store, handleRest } = require('./harness/postgrest.cjs')
+const { RPCS } = require('./harness/rpc.cjs')
 const { localDayOf } = require('../src/shared/utils/dateUtils.ts')
 
 let passed = 0
@@ -36,7 +37,8 @@ function setWorld(w) {
 }
 async function mockFetch(input, init = {}) {
   const url = new URL(typeof input === 'string' ? input : input.url)
-  const table = url.pathname.replace('/rest/v1/', '')
+  // The scale's rows of a span of days come through health_metric_points (245): the same table to these checks.
+  const table = url.pathname.replace('/rest/v1/', '').replace('rpc/health_metric_points', 'health_metrics')
   // A request that starts after an answer has come back belongs to the next round trip.
   if (delivered) { round++; delivered = false }
   log.push({ table, round })
@@ -46,7 +48,7 @@ async function mockFetch(input, init = {}) {
   if (world.failing === table) return new Response(JSON.stringify({ code: '57014', message: 'canceling statement due to statement timeout' }), { status: 500, headers: head })
   if (world.missingReports && table === 'body_composition_reports') return new Response(JSON.stringify({ code: 'PGRST205', message: "Could not find the table 'public.body_composition_reports' in the schema cache" }), { status: 404, headers: head })
   const headers = Object.fromEntries([...new Headers(init.headers || {}).entries()].map(([k, v]) => [k.toLowerCase(), v]))
-  const res = handleRest(store, { method: init.method || 'GET', url, headers, body: init.body ? JSON.parse(init.body) : null }, {})
+  const res = handleRest(store, { method: init.method || 'GET', url, headers, body: init.body ? JSON.parse(init.body) : null }, RPCS)
   return new Response(res.status === 204 ? null : res.body, { status: res.status, headers: res.headers })
 }
 const supabase = createClient('https://mock.supabase.co', 'mock', { global: { fetch: mockFetch }, auth: { persistSession: false, autoRefreshToken: false } })

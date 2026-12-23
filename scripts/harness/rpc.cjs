@@ -43,6 +43,23 @@ function resetToSource(store, table, id) {
 }
 
 const RPCS = {
+  // 245: some health metrics over some days, whole, as columns (unpacked by health/api/metricPoints.ts). Asked with
+  // GET, so the list arrives as {a,b}.
+  health_metric_points: (a, store) => {
+    const names = Array.isArray(a.p_metrics) ? a.p_metrics : String(a.p_metrics ?? '').replace(/^\{|\}$/g, '').split(',').filter(Boolean)
+    const out = {}
+    for (const name of new Set(names)) {
+      const rows = store.rows('health_metrics').filter(r => r.metric_name === name && r.date >= a.p_from && r.date <= a.p_to)
+        .sort((x, y) => Date.parse(x.recorded_at) - Date.parse(y.recorded_at) || (x.id < y.id ? -1 : 1))
+      if (!rows.length) continue
+      const units = [...new Set(rows.map(r => r.unit ?? null))], sources = [...new Set(rows.map(r => r.source))]
+      out[name] = {
+        id: rows.map(r => r.id), day: rows.map(r => Math.round((Date.parse(r.date) - Date.parse(a.p_from)) / DAY_MS)), at: rows.map(r => r.recorded_at),
+        units, unit: rows.map(r => units.indexOf(r.unit ?? null)), sources, source: rows.map(r => sources.indexOf(r.source)), value: rows.map(r => r.value),
+      }
+    }
+    return out
+  },
   // 190: Needs a look's price figures from the clean reads (condition new or unknown), as shop_price_stats answers.
   shop_price_stats: (args, store) => {
     const ids = new Set(args.p_item_ids || [])

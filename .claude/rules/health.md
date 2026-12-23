@@ -8,6 +8,7 @@ paths:
 Background: `docs/features/health.md`.
 
 - Apple Health (through Health Auto Export) is the only health source. Every point is stored as its own row; aggregation happens at query time per `METRIC_AGGREGATION`.
+- Raw points are read whole through `health_metric_points` (245; `healthApi.ts` only), by pages when it can't answer. It returns the table's rows as they are: never add counting or duplicate rules to it — `healthAggregate.ts` is their one place. A column the app starts reading joins the function, `metricPoints.ts` and `METRIC_COLUMNS` together (`verify-db-health-points`).
 - Summed metrics (steps, energy, exercise time) collapse to one reading per hour before summing — the export re-reports the same hour. Any new consumer of `health_metrics` sums needs the same collapse (the client's `healthAggregate.ts` and the `claude` function's `week-facts.ts` each have one).
 - The three sleep merges (client, `claude`'s `week-facts`, `phone-gateway`) follow one contract — change them together.
 - "Last night" is only the night filed under the selected day; never show an older night as last night.

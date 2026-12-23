@@ -1,5 +1,6 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
+import { unpackMetricPoints } from './metricPoints'
 
 /** A workout row without `raw` — what the list needs. */
 export interface HealthWorkoutSummary {
@@ -99,30 +100,56 @@ export async function fetchAllPages<T>(page: PageQuery): Promise<T[]> {
   return rows
 }
 
+/** Set once the database answered that it has no health_metric_points: this session then reads by pages. */
+let pointsFunctionMissing = false
+
+/** One answer can't hold the read: past 245's bounds (54000), or it ran out of time (57014) where a page may not. */
+const POINTS_TOO_MANY = ['54000', '57014']
+
+/**
+ * Raw points of some metrics over [fromDate, toDate], whole, in ONE request (health_metric_points, 245): paging them
+ * took 5–14 requests in two rounds for a half-year of one hourly metric. Null when this read can't be answered that
+ * way — the function isn't there (a page opened during a deploy), the read is too big for one answer, or the answer
+ * has another shape: the caller then reads by pages. Any other failure is the read's own error.
+ * Asked with GET, like the paged read: supabase-js tries a GET again after a lost connection, never a POST.
+ */
+async function fetchPointsWhole(metricNames: readonly string[], fromDate: string, toDate: string): Promise<Record<string, HealthMetric[]> | null> {
+  if (pointsFunctionMissing) return null
+  const { data, error } = await supabase.rpc('health_metric_points', { p_metrics: [...metricNames], p_from: fromDate, p_to: toDate }, { get: true })
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') { pointsFunctionMissing = true; return null }
+    if (POINTS_TOO_MANY.includes(error.code)) return null
+    throw error
+  }
+  return unpackMetricPoints(data, metricNames, fromDate)
+}
+
+/** The same points page by page (PostgREST answers at most 1,000 rows a request; a cut answer used to lose the most
+ *  recent days). Only when fetchPointsWhole can't: a database before 245, or a read past its bounds. */
+function fetchPointsPaged(metricNames: readonly string[], fromDate: string, toDate: string): Promise<HealthMetric[]> {
+  return fetchAllPages<HealthMetric>((from, to, withCount) => {
+    const read = supabase
+      .from('health_metrics')
+      .select(METRIC_COLUMNS, withCount ? { count: 'exact' } : undefined)
+    return (metricNames.length === 1 ? read.eq('metric_name', metricNames[0]) : read.in('metric_name', [...metricNames]))
+      .gte('date', fromDate)
+      .lte('date', toDate)
+      .order('recorded_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to)
+  })
+}
+
 // All points (any source) for one metric within a date range — the input of
 // every daily/hourly series. Ordered ascending so callers can group by day
 // without re-sorting.
-//
-// Paginates past the server's row cap (real bug, fixed): high-frequency
-// metrics like active_energy/heart_rate arrive roughly once a minute from
-// Apple Watch, so a week (let alone a month) can easily exceed 1000 rows.
-// Without pagination, ascending order + the silent cap cut off the most
-// recent days ("Day view has data, Week view doesn't").
 export async function fetchHealthMetricSeries(
   metricName: string,
   fromDate: string,
   toDate: string,
 ): Promise<HealthMetric[]> {
-  return fetchAllPages<HealthMetric>((from, to, withCount) =>
-    supabase
-      .from('health_metrics')
-      .select(METRIC_COLUMNS, withCount ? { count: 'exact' } : undefined)
-      .eq('metric_name', metricName)
-      .gte('date', fromDate)
-      .lte('date', toDate)
-      .order('recorded_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to))
+  const whole = await fetchPointsWhole([metricName], fromDate, toDate)
+  return whole ? whole[metricName] : fetchPointsPaged([metricName], fromDate, toDate)
 }
 
 /** Several metrics in one request — the mini-card grids used to fire one
@@ -132,20 +159,12 @@ export async function fetchHealthMetricsBatch(
   fromDate: string,
   toDate: string,
 ): Promise<Record<string, HealthMetric[]>> {
+  if (!metricNames.length) return {}
+  const whole = await fetchPointsWhole(metricNames, fromDate, toDate)
+  if (whole) return whole
   const out: Record<string, HealthMetric[]> = {}
   for (const m of metricNames) out[m] = []
-  if (!metricNames.length) return out
-  const rows = await fetchAllPages<HealthMetric>((from, to, withCount) =>
-    supabase
-      .from('health_metrics')
-      .select(METRIC_COLUMNS, withCount ? { count: 'exact' } : undefined)
-      .in('metric_name', [...metricNames])
-      .gte('date', fromDate)
-      .lte('date', toDate)
-      .order('recorded_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to))
-  for (const r of rows) (out[r.metric_name] ??= []).push(r)
+  for (const r of await fetchPointsPaged(metricNames, fromDate, toDate)) (out[r.metric_name] ??= []).push(r)
   return out
 }
 
