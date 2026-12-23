@@ -4,7 +4,8 @@ import { Button } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
 import { estimateSleepStageProportions, manualNightKeys } from '../healthAggregate'
-import { useAddManualSleep, useSleepData } from '../hooks/useHealthExport'
+import { useAddManualSleep } from '../hooks/useAddManualSleep'
+import { useSleepData } from '../hooks/useHealthExport'
 
 // Log (or correct) a night as source "Manual". The Deep/Core/REM split for
 // the entered total comes from the last 30 nights, read only while this form

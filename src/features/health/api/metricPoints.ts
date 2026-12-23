@@ -5,41 +5,26 @@ import { shiftDateStr } from '../../../shared/utils/dateUtils'
 // the same HealthMetric rows, in the same order, as the table's own read gives (scripts/verify-health-points.cjs
 // compares the two field for field).
 
-const isList = (v: unknown): v is unknown[] => Array.isArray(v)
-
-/** One metric's rows, or null when its columns don't fit together. */
-function rowsOf(metric: string, answer: unknown, dayOf: (offset: number) => string): HealthMetric[] | null {
-  if (!answer || typeof answer !== 'object') return null
-  const { id, day, at, units, unit, sources, source, value } = answer as Record<string, unknown>
-  if (![id, day, at, units, unit, sources, source, value].every(isList)) return null
-  const ids = id as string[], days = day as number[], ats = at as string[], values = value as HealthMetric['value'][]
-  const unitTexts = units as (string | null)[], unitAt = unit as number[], sourceTexts = sources as string[], sourceAt = source as number[]
-  if ([days, ats, unitAt, sourceAt, values].some(c => c.length !== ids.length)) return null
-  const rows: HealthMetric[] = []
-  for (let i = 0; i < ids.length; i++) {
-    const rowUnit = unitTexts[unitAt[i]], rowSource = sourceTexts[sourceAt[i]]
-    if (!Number.isInteger(days[i]) || rowUnit === undefined || rowSource === undefined) return null
-    rows.push({ id: ids[i], metric_name: metric, date: dayOf(days[i]), recorded_at: ats[i], unit: rowUnit, source: rowSource, value: values[i] })
-  }
-  return rows
-}
+type Texts = (string | null)[]
+interface Columns { id: string[]; day: number[]; at: string[]; units: Texts; unit: number[]; sources: Texts; source: number[]; value: HealthMetric['value'][] }
 
 /** The answer's rows for each metric asked (a metric without rows: an empty list), or null when the answer is not
  *  the shape 245 gives — the caller then reads the table itself, never a guessed list. */
 export function unpackMetricPoints(answer: unknown, metricNames: readonly string[], fromDate: string): Record<string, HealthMetric[]> | null {
-  if (!answer || typeof answer !== 'object' || isList(answer)) return null
-  const byMetric = answer as Record<string, unknown>
-  const days = new Map<number, string>()
-  const dayOf = (offset: number) => {
-    let d = days.get(offset)
-    if (d === undefined) days.set(offset, d = shiftDateStr(fromDate, offset))
-    return d
-  }
+  // A list or a text would read as "no metric has rows".
+  if (answer?.constructor !== Object) return null
+  const days: string[] = []
   const out: Record<string, HealthMetric[]> = {}
-  for (const metric of metricNames) {
-    const rows = metric in byMetric ? rowsOf(metric, byMetric[metric], dayOf) : []
-    if (!rows) return null
-    out[metric] = rows
-  }
+  try {
+    for (const metric_name of metricNames) {
+      const c = (answer as Record<string, Columns | undefined>)[metric_name]
+      out[metric_name] = c ? c.id.map((id, i) => {
+        const offset = c.day[i], recorded_at = c.at[i], unit = c.units[c.unit[i]], source = c.sources[c.source[i]], value = c.value[i]
+        // JSON holds no undefined: one here is a column too short, or a place outside its texts.
+        if (offset == null || recorded_at === undefined || unit === undefined || source == null || value === undefined) throw answer
+        return { id, metric_name, date: days[offset] ??= shiftDateStr(fromDate, offset), recorded_at, unit, source, value }
+      }) : []
+    }
+  } catch { return null }
   return out
 }

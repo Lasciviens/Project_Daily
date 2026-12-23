@@ -1,5 +1,4 @@
 import { supabase } from '../../../integrations/supabase/client'
-import { requireUser } from '../../../shared/utils/requireUser'
 import { unpackMetricPoints } from './metricPoints'
 
 /** A workout row without `raw` — what the list needs. */
@@ -102,7 +101,7 @@ export async function fetchAllPages<T>(page: PageQuery): Promise<T[]> {
 
 /** Set once the database answered that it has no health_metric_points: this session then reads by pages. */
 let pointsFunctionMissing = false
-
+const MISSING_FUNCTION = ['PGRST202', '42883']
 /** One answer can't hold the read: past 245's bounds (54000), or it ran out of time (57014) where a page may not. */
 const POINTS_TOO_MANY = ['54000', '57014']
 
@@ -117,55 +116,48 @@ async function fetchPointsWhole(metricNames: readonly string[], fromDate: string
   if (pointsFunctionMissing) return null
   const { data, error } = await supabase.rpc('health_metric_points', { p_metrics: [...metricNames], p_from: fromDate, p_to: toDate }, { get: true })
   if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') { pointsFunctionMissing = true; return null }
-    if (POINTS_TOO_MANY.includes(error.code)) return null
+    pointsFunctionMissing ||= MISSING_FUNCTION.includes(error.code)
+    if (pointsFunctionMissing || POINTS_TOO_MANY.includes(error.code)) return null
     throw error
   }
   return unpackMetricPoints(data, metricNames, fromDate)
 }
 
-/** The same points page by page (PostgREST answers at most 1,000 rows a request; a cut answer used to lose the most
- *  recent days). Only when fetchPointsWhole can't: a database before 245, or a read past its bounds. */
-function fetchPointsPaged(metricNames: readonly string[], fromDate: string, toDate: string): Promise<HealthMetric[]> {
-  return fetchAllPages<HealthMetric>((from, to, withCount) => {
-    const read = supabase
-      .from('health_metrics')
-      .select(METRIC_COLUMNS, withCount ? { count: 'exact' } : undefined)
-    return (metricNames.length === 1 ? read.eq('metric_name', metricNames[0]) : read.in('metric_name', [...metricNames]))
-      .gte('date', fromDate)
-      .lte('date', toDate)
-      .order('recorded_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to)
-  })
-}
-
-// All points (any source) for one metric within a date range — the input of
-// every daily/hourly series. Ordered ascending so callers can group by day
-// without re-sorting.
-export async function fetchHealthMetricSeries(
-  metricName: string,
-  fromDate: string,
-  toDate: string,
-): Promise<HealthMetric[]> {
-  const whole = await fetchPointsWhole([metricName], fromDate, toDate)
-  return whole ? whole[metricName] : fetchPointsPaged([metricName], fromDate, toDate)
-}
-
-/** Several metrics in one request — the mini-card grids used to fire one
- *  paginated query per card (~21 for the Steps view). Grouped by metric. */
+/** Raw points (any source) of several metrics over [fromDate, toDate], grouped by metric, oldest first. Page by page
+ *  (PostgREST answers at most 1,000 rows a request; a cut answer used to lose the most recent days) only when
+ *  fetchPointsWhole can't: a database before 245, or a read past its bounds. */
 export async function fetchHealthMetricsBatch(
   metricNames: readonly string[],
   fromDate: string,
   toDate: string,
 ): Promise<Record<string, HealthMetric[]>> {
-  if (!metricNames.length) return {}
+  const out: Record<string, HealthMetric[]> = {}
+  if (!metricNames.length) return out
   const whole = await fetchPointsWhole(metricNames, fromDate, toDate)
   if (whole) return whole
-  const out: Record<string, HealthMetric[]> = {}
   for (const m of metricNames) out[m] = []
-  for (const r of await fetchPointsPaged(metricNames, fromDate, toDate)) (out[r.metric_name] ??= []).push(r)
+  const rows = await fetchAllPages<HealthMetric>((from, to, withCount) =>
+    supabase
+      .from('health_metrics')
+      .select(METRIC_COLUMNS, withCount ? { count: 'exact' } : undefined)
+      .in('metric_name', [...metricNames])
+      .gte('date', fromDate)
+      .lte('date', toDate)
+      .order('recorded_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
+  for (const r of rows) (out[r.metric_name] ??= []).push(r)
   return out
+}
+
+/** One metric's raw points within a date range — the input of every daily/hourly series, oldest first, so callers can
+ *  group by day without sorting again. */
+export async function fetchHealthMetricSeries(
+  metricName: string,
+  fromDate: string,
+  toDate: string,
+): Promise<HealthMetric[]> {
+  return (await fetchHealthMetricsBatch([metricName], fromDate, toDate))[metricName]
 }
 
 /** The newest rows of several metrics on or before `onOrBefore` (default: ever), at most `limit`: the newest DAY
@@ -274,57 +266,4 @@ export async function fetchHealthWorkout(id: string): Promise<HealthWorkout | nu
   }
   if (error) throw error
   return (data as HealthWorkout | null) ?? null
-}
-
-export interface ManualSleepInput {
-  date:             string // the night this sleep is attributed to
-  totalHours:       number
-  stageProportions: { deep: number; core: number; rem: number } | null // null → use DEFAULT_STAGE_SPLIT
-}
-
-// Typical adult sleep-stage split (Apple's own published averages) — used
-// only when there's no real Watch-tracked history yet to estimate from.
-const DEFAULT_STAGE_SPLIT = { deep: 0.15, core: 0.60, rem: 0.25 }
-
-// Logs (or corrects) a night as source: 'manual', as separate Deep/Core/REM
-// rows — matching the same raw per-segment shape real Watch data arrives
-// in, so every existing aggregation/render path (stage bar, totals, trend
-// chart) handles it identically without special-casing. Stage hours are
-// the entered total split by `stageProportions` (the user's own historical
-// average, computed by the caller) rather than one undifferentiated
-// "Asleep" bucket.
-//
-// Upsert, not insert: `recorded_at` is deterministic per (date, stage), so
-// re-submitting a correction for a night lands on the exact same 3 rows and
-// overwrites them. Apple's own rows for that date have a different `source`
-// and different real `recorded_at` timestamps, so they're never touched.
-//
-// source_family: 'manual' is written explicitly — the column defaults to
-// 'apple', so every manual correction used to be labelled Apple (H-19).
-export async function upsertManualSleepEntry(input: ManualSleepInput): Promise<void> {
-  const user = await requireUser()
-  const split = input.stageProportions ?? DEFAULT_STAGE_SPLIT
-  const baseMs = new Date(`${input.date}T08:00:00`).getTime()
-
-  const rows = (['Deep', 'Core', 'REM'] as const).map((stage, i) => ({
-    user_id:       user.id,
-    metric_name:   'sleep_analysis',
-    date:          input.date,
-    // Staggered by a second each so the (user_id, metric_name, recorded_at,
-    // source) unique index doesn't collide across the 3 stage rows.
-    recorded_at:   new Date(baseMs + i * 1000).toISOString(),
-    unit:          'hr',
-    source:        'manual',
-    source_family: 'manual',
-    value: {
-      value:  stage,
-      qty:    input.totalHours * (stage === 'Deep' ? split.deep : stage === 'Core' ? split.core : split.rem),
-      source: 'manual',
-    },
-  }))
-
-  const { error } = await supabase
-    .from('health_metrics')
-    .upsert(rows, { onConflict: 'user_id,metric_name,recorded_at,source' })
-  if (error) throw error
 }

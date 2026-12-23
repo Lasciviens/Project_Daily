@@ -2,15 +2,14 @@ import { useCallback } from 'react'
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import {
   fetchHealthMetricSeries, fetchHealthMetricsBatch, fetchLatestHealthValue, fetchLatestHealthValues,
-  fetchHealthWorkoutSummaries, fetchHealthWorkout, upsertManualSleepEntry,
-  type HealthMetric, type ManualSleepInput,
+  fetchHealthWorkoutSummaries, fetchHealthWorkout,
+  type HealthMetric,
 } from '../api/healthApi'
 import {
   computeDailySeries, computeHourlyBuckets, computeHeartRateDailySeries, computeHeartRateHourlySeries,
   computeSleepSummary, sleepNightKey,
   type DailyValue, type HourlyValue, type DailyRange, type HourlyRange, type SleepSummary,
 } from '../healthAggregate'
-import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { qk, STALE } from '../../../shared/query'
 
@@ -171,17 +170,5 @@ export function useHealthWorkout(id: string | null) {
     queryFn:  () => fetchHealthWorkout(id as string),
     staleTime: STALE.long,
     enabled: !!id,
-  })
-}
-
-// Logs a night the Watch wasn't worn for (or corrects an existing manual
-// entry) as source: 'manual' — see upsertManualSleepEntry for the
-// Deep/Core/REM split + upsert-not-insert logic.
-export function useAddManualSleep() {
-  return useMutationWithFeedback({
-    action:         'add_manual_sleep',
-    successMessage: 'Sleep entry saved',
-    mutationFn:     (input: ManualSleepInput) => upsertManualSleepEntry(input),
-    invalidates:    [qk.health.metricSeriesAll('sleep_analysis')],
   })
 }
