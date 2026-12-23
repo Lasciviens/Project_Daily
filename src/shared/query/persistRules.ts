@@ -73,6 +73,11 @@ export function keptData(queryKey: readonly unknown[], data: unknown): unknown {
   })
 }
 
+/** Health's raw points (qk.health.metricSeries / metricBatch): thousands of rows an answer, kept packed (packedAnswers.ts). */
+export function packsAnswer(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === 'health' && (queryKey[1] === 'metric-series' || queryKey[1] === 'metric-batch')
+}
+
 export interface KeptCopyFacts {
   /** The app build that wrote the copy (kept for the record; a copy outlives an update — see persist.ts). */
   build: string
