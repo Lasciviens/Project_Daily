@@ -81,7 +81,7 @@ for (const [kind, text, tokens] of [['photo', 'Read the photo.', 46 * 46], ['pdf
     check(`${kind}${withCats ? ' with the owner\'s categories' : ''}: equal to the function's own worstCostOf (${want})`, near(got, want), { want, got })
   }
 }
-check('the other models are never lower than the function\'s reservation (it applies the long-prompt price to one model only)', ['claude-sonnet-5-5', 'claude-opus-5-5'].every(model => {
+check('the other models are never lower than the function\'s reservation (it applies the long-prompt price to one model only): Sonnet 5.6, and the two past models whose rows stay', ['claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-opus-5-5'].every(model => {
   const p = F.MODEL_PRICES.find(x => x.model === model)
   return ['photo', 'pdf'].every(kind => B.receiptWorstCost({ ...real, model: p }, job, kind) + 1e-9 >= F.worstCostOf(model, JOB.instructions.length + 15, JOB.defaults.maxOutputTokens, 'live', { imageTokens: kind === 'photo' ? 46 * 46 : F.pdfTokensHeld(32_000), webSearches: 2 }))
 }))

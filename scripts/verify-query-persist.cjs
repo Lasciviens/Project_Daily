@@ -92,8 +92,8 @@ check('sign-out (clearAccountState) forgets the kept answers first and waits for
   /export async function clearAccountState\(\): Promise<void> \{\s+(\/\/[^\n]*\n\s+)+let answersGone: Promise<void> = Promise\.resolve\(\)\s+try \{ answersGone = forgetKeptAnswers\(\) \}/.test(account)
   && /try \{ await answersGone \} catch/.test(account))
 const signOut = src('src/security/supabaseClient.ts')
-check('sign-out removes the stored session itself (offline with an expired token supabase-js leaves it)',
-  /const result = await supabase\.auth\.signOut\(\)\s+await clearAccountState\(\)\s+\/\/[^\n]*\n\s+removeStoredSession\(\)/.test(signOut))
+check('sign-out removes the stored session itself, whatever supabase-js did or threw (since 2.120 a failed server call leaves it): in a finally, after the account state, and a failed call also ends the session locally',
+  /try \{\s+result = await supabase\.auth\.signOut\(\)[\s\S]*?if \(result\.error\) await supabase\.auth\.signOut\(\{ scope: 'local' \}\)[\s\S]*?\} finally \{[\s\S]*?try \{\s+await clearAccountState\(\)\s+\} finally \{\s+removeStoredSession\(\)/.test(signOut))
 const auth = src('src/shared/hooks/useAuth.ts')
 check('the real session names the owner, and SIGNED_OUT elsewhere clears the account state',
   (auth.match(/if \(session\) confirmAnswersOwner\(session\.user\.id\)/g) || []).length === 2 && /if \(event === 'SIGNED_OUT'\) void clearAccountState\(\)/.test(auth))

@@ -44,7 +44,7 @@
 // Kassalapp says the month's quota is used up (the <kassal-quota> block): the
 // app then says so, with the day it starts again, and stops asking.
 
-import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.120.1'
 
 // <supabase-keys>
 // Supabase's new API keys (sb_secret_… / sb_publishable_…) arrive as JSON

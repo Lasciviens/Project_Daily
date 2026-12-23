@@ -25,7 +25,7 @@ import {
   RateLimitError,
   UnprocessableEntityError,
   type ClientOptions,
-} from 'npm:@anthropic-ai/sdk@1.5.0'
+} from 'npm:@anthropic-ai/sdk@1.21.0'
 import type {
   AnswerEnding, BatchLine, BatchResults, BatchStatus, BatchSubmitted, Block, CacheMiss, ChatAnswer, ChatDelta, ChatRequest, ModelAnswer, ModelFailure, ModelList, ModelRequest, Provider,
   ProviderInfo, SentRequest, TokenCount, TokenUsage, WebSearchHit,
@@ -35,7 +35,7 @@ import { searchResultBlock } from './search-results.ts'
 /** What the "How it works" page shows. The verify script compares each line with what the SDK really sends. */
 export const ANTHROPIC_INFO: ProviderInfo = {
   name: 'anthropic',
-  sdk: '@anthropic-ai/sdk@1.5.0',
+  sdk: '@anthropic-ai/sdk@1.21.0',
   apiVersion: '2026-10-21',
   endpoint: 'https://api.anthropic.com/v1/messages',
 }
@@ -90,7 +90,7 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
     // The SDK can print requests to the server log and send them to a tracing service. Both are off:
     // the owner's text goes to Anthropic and to the owner's own ledger, nowhere else.
     logLevel: 'off',
-    openTelemetry: false,
+    openTelemetry: { traces: false, propagation: false },
     ...(fetchWith ? { fetch: fetchWith } : {}),
   })
 
@@ -183,7 +183,7 @@ export function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fet
       try {
         const deleted = await client.messages.batches.delete(batchId, {}, { timeout })
         // The answer names the batch in `message_batch_id`; `id` is deprecated ("always has the same value") and read
-        // only when the new field is not there. SDK 1.5.0 types `id` alone, so the new field is read as unknown.
+        // only when the new field is not there. The SDK types both from 1.21.0; the new field is still read as unknown.
         const named = (deleted as { message_batch_id?: unknown } | null)?.message_batch_id
         return (typeof named === 'string' ? named : deleted?.id) === batchId ? { ok: true } : { ...anthropicOddAnswer(), sent: null }
       } catch (error) {
@@ -287,19 +287,17 @@ function anthropicTimeout(timeoutMs: number | undefined): number {
 }
 
 /**
- * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table and "Turn off thinking" page,
- * read 22.12.2026; docs/integrations/anthropic.md, trap 32):
- *  · Haiku 5.5 takes `disabled`: no reasoning at any point;
- *  · Sonnet 5.5 answers 400 to `disabled` and takes `between_tools`: no reasoning up front, while progress updates
- *    between tool calls still come back as thinking blocks;
- *  · Opus 5.5 answers 400 to both, so it has no value here.
- * Both values are accepted only at `high` effort or lower, which is every effort this app has, and neither takes
- * another field. For a model without a value the answer is null and the request goes out adaptive: the guard has
- * already turned such a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
+ * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table, read 22.12.2026 and again
+ * 23.12.2026; docs/integrations/anthropic.md, traps 32 and 33):
+ *  · Haiku 5.5 takes `disabled`: no reasoning at any point, at `high` effort or lower (every effort this app has), with
+ *    no other field beside it;
+ *  · Sonnet 5.6 answers 400 to `disabled` and to `between_tools` (Sonnet 5.5's own value, which only that model takes):
+ *    it always reasons, so it has no value here, and `between_tools` is sent to no model now.
+ * For a model without a value the answer is null and the request goes out adaptive: the guard has already turned such
+ * a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
  */
-function anthropicThinkingOff(model: string): { type: 'disabled' } | { type: 'between_tools' } | null {
+function anthropicThinkingOff(model: string): { type: 'disabled' } | null {
   if (model === 'claude-haiku-5-5') return { type: 'disabled' }
-  if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
   return null
 }
 

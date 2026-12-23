@@ -45,12 +45,22 @@ function realFindJob(name) {
 
 const MODELS = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', note: 'Stronger, at 20 times the price of Haiku. It always thinks: thinking cannot be switched off.', thinkingOff: 'never' },
 ]
 
+// The models the app offered once (guard.ts PAST_MODELS): a stored setting that names one runs as `runsAs`.
+const PAST_MODELS = [
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', runsAs: 'claude-sonnet-5-6' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', runsAs: 'claude-sonnet-5-6' },
+]
+
+/** A stored model as the model that runs, like the function's `offeredModel`: itself, its replacement, or null. */
+const offeredModel = stored => MODELS.some(m => m.id === stored) ? stored : PAST_MODELS.find(m => m.id === stored)?.runsAs ?? null
+
+// The dearest row last: `costOf` prices an unknown model as it.
 const PRICES = [
   { model: 'claude-haiku-5-5', inputPerMTok: 0.10, outputPerMTok: 0.50, cacheReadPerMTok: 0.01, cacheWrite5mPerMTok: 0.125, cacheWrite1hPerMTok: 0.20 },
+  { model: 'claude-sonnet-5-6', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4 },
   { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4 },
   { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.20, cacheWrite5mPerMTok: 5, cacheWrite1hPerMTok: 8 },
 ]
@@ -357,7 +367,7 @@ const DESCRIBE_STEPS = [
   {
     "title": "Your settings",
     "part": "guard",
-    "text": "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits."
+    "text": "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default (a model this app offered before runs as the one that took its place), a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits."
   },
   {
     "title": "Switch and key",
@@ -517,7 +527,7 @@ const DESCRIBE_SAFETY_RULES = [
   "The account the function acts for is always the one it verified (the app) or the owner account of its own environment (a device). A user id sent in a request is never read.",
   "The Kobo and the phone reach this function only through their own server functions, with a value derived from the server key (an HMAC) in a header, checked in constant time. That path can only run a job named for that device: the phone cannot start the item fill, the app cannot start the Kobo's question. A device has its own daily limit.",
   "The API key lives only in the server's secrets. It travels to Anthropic in a header, never in an address, and it is taken out of every error before the error is sent back or written down.",
-  "Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored, a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.",
+  "Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored (a model this app offered before runs as the one that took its place, never as a job's default), a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.",
   "A monthly budget is a wall, not a warning: the worst case of each call is reserved before it is sent, and when it does not fit, nothing is sent. It can be at most $50.",
   "The prices are part of the code, not a setting, so the budget wall cannot be switched off by changing a price.",
   "At most 20 calls in a minute and 600 in a day.",
@@ -543,14 +553,15 @@ const CHAT_TOOLS = [
 function about(configured) {
   return {
     configured,
-    provider: { name: 'anthropic', sdk: '@anthropic-ai/sdk@1.5.0', apiVersion: '2026-10-21', endpoint: 'https://api.anthropic.com/v1/messages' },
+    provider: { name: 'anthropic', sdk: '@anthropic-ai/sdk@1.21.0', apiVersion: '2026-10-21', endpoint: 'https://api.anthropic.com/v1/messages' },
     models: MODELS,
+    pastModels: PAST_MODELS,
     efforts: ['low', 'medium', 'high'],
     limits: LIMITS,
     defaults: DEFAULTS,
     chat: { tools: CHAT_TOOLS, limits: { ownerInstructionsMax: 1000, imagesPerMessage: 2, imagesPerChat: 4, imageBase64Max: 450000, photoLongSide: 1280 } },
     prices: {
-      checkedOn: '2026-12-22', source: 'https://platform.claude.com/docs/en/about-claude/pricing',
+      checkedOn: '2026-12-23', source: 'https://platform.claude.com/docs/en/about-claude/pricing',
       longPromptOverTokens: 100000, longPromptMultiplier: 5, batchMultiplier: 0.5, webSearchUsdEach: 0.01, webSearchMaxUses: 3, models: PRICES,
     },
     jobs: [ITEM_FILL, ...PHASE_2A_JOBS, DIAGNOSE, CHAT_JOB_ABOUT].map(j => ({ mode: 'live', ...j })),
@@ -770,7 +781,7 @@ function claudeMock(opts = {}) {
     const sentence = typeof body.input?.text === 'string' ? body.input.text.trim() : ''
     const own = (store.tables.ai_job_settings ?? []).find(r => r.job === body.job) ?? {}
     const account = (store.tables.ai_settings ?? [])[0] ?? {}
-    const model = MODELS.some(m => m.id === own.model) ? own.model : 'claude-haiku-5-5'
+    const model = offeredModel(own.model) ?? 'claude-haiku-5-5'
     const effort = ['low', 'medium', 'high'].includes(own.effort) ? own.effort : 'low'
     const budget = account.monthly_budget_usd == null ? DEFAULTS.monthlyBudgetUsd : Number(account.monthly_budget_usd)
     const month = osloDay(now).slice(0, 7)

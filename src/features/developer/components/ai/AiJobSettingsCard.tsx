@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Card, Switch, cx } from '../../../../shared/ui'
 import { useSaveAiJobSettings } from '../../../ai/claude/hooks/useClaude'
-import { formatCount, formatUsd, modelNameOf, readIntInput, readUsdInput, thinkingOffOn, usedModelOf } from '../../../ai/claude/ledgerRules'
+import { formatCount, formatUsd, modelNameOf, offeredModelOf, readIntInput, readUsdInput, thinkingOffOn, usedModelOf } from '../../../ai/claude/ledgerRules'
 import type { AiJobSettings, Describe, DescribeJob } from '../../../ai/claude/types'
 import { Term } from './aiBits'
 
@@ -25,7 +25,11 @@ function Field({ label, error, hint, className, children }: { label: ReactNode; 
 export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; stored: AiJobSettings; about: Describe }) {
   const save = useSaveAiJobSettings()
   const [enabled, setEnabled] = useState(stored.enabled)
-  const [model, setModel] = useState(stored.model ?? '')
+  // A stored model the app offered once shows as the model that took its place: the function runs the job on that one.
+  // Nothing is written by showing it; the next Save stores the offered model. Any other unlisted value shows as it is.
+  const storedModel = offeredModelOf(about, stored.model) ?? stored.model
+  const movedFrom = stored.model !== null && storedModel !== stored.model ? stored.model : null
+  const [model, setModel] = useState(storedModel ?? '')
   const [effort, setEffort] = useState(stored.effort ?? '')
   const [thinking, setThinking] = useState<string>(stored.thinking ?? '')
   const [longest, setLongest] = useState(stored.max_output_tokens == null ? '' : String(stored.max_output_tokens))
@@ -42,7 +46,7 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
     thinking: thinking === 'off' ? 'off' : thinking === 'adaptive' ? 'adaptive' : null,
     max_output_tokens: longestValue ?? null, monthly_budget_usd: budgetValue ?? null,
   }
-  const dirty = next.enabled !== stored.enabled || next.model !== stored.model || next.effort !== stored.effort || next.thinking !== stored.thinking
+  const dirty = next.enabled !== stored.enabled || next.model !== storedModel || next.effort !== stored.effort || next.thinking !== stored.thinking
     || next.max_output_tokens !== stored.max_output_tokens || next.monthly_budget_usd !== stored.monthly_budget_usd
   const changed = model !== '' || effort !== '' || thinking !== '' || longest.trim() !== '' || budget.trim() !== ''
   // Thinking can be off only on a model that can answer without it (the function says which, and checks again): the
@@ -80,7 +84,10 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
         </span>
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-2.5">
-        <Field className="min-w-[13rem] flex-[2]" label={<Term term="Model">Model</Term>}>
+        <Field
+          className="min-w-[13rem] flex-[2]" label={<Term term="Model">Model</Term>}
+          hint={movedFrom && model === storedModel ? `Was ${modelNameOf(about.models, movedFrom, about.pastModels)}.` : null}
+        >
           <select value={model} onChange={e => pickModel(e.target.value)} aria-label={`${job.title}: model`} className="select">
             <option value="">Default ({modelNameOf(about.models, job.defaults.model)})</option>
             {about.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
