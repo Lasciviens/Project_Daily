@@ -28,7 +28,7 @@
 // The database compares, writes the events and their notices (218; 242: a film's digital release in Norway);
 // `lascis-notifications-push` (212) delivers the Now ones within 15 minutes, so this function never calls push-send.
 // TMDB facts this relies on: docs/integrations/tmdb.md → "Media alerts (media-watch)" and "Digital release notices".
-import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.120.1'
 
 // <supabase-keys>
 // Supabase's new API keys (sb_secret_… / sb_publishable_…) arrive as JSON

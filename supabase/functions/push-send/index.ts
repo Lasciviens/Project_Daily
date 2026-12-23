@@ -28,7 +28,7 @@
 // guessed, and never stops the push.
 // Every push goes in the Declarative Web Push format (pushPayload, below; docs/iphone-web-integration.md → Declarative
 // Web Push): the browser itself can show it when the service worker can't run. It never carries `app_badge`.
-import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.120.1'
 import webpush from 'npm:web-push@3.6.7'
 
 // <supabase-keys>
