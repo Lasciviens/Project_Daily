@@ -87,7 +87,7 @@ Reviewed after 2b–2d; every item below is in the same PR.
 
 ### The model list (23.12.2026, no migration)
 
-**What the owner asked.** On 23.12.2026 the owner wrote "Change to sonnet 5.6 rest ok" and picked "Replace Sonnet 5.5 (Recommended)", then wrote "Change others to sonnet 5.6 as well" and "Not haiku one. I am a bit confused :S" and picked "Replace Opus with Sonnet 5.6" (the option texts are the lead's; `docs/integrations/anthropic.md`, Log 23.12.2026, has them whole).
+**What the owner asked.** On 23.12.2026 the owner wrote "Change to sonnet 5.6 rest ok" and picked "Replace Sonnet 5.5 (Recommended)", then wrote "Change others to sonnet 5.6 as well" and "Not haiku one. I am a bit confused :S" and picked "Replace Opus with Sonnet 5.6" (the option texts are the lead's; `docs/integrations/anthropic.md`, Log 23.12.2026, has them whole). The owner's last word on it the same day: "Only haiku and sonnet 5.6 , no sonnet 5.5".
 
 **What it is.** A job runs on one of two models: **Claude Haiku 5.5**, the default of every job, and **Claude Sonnet 5.6**, stronger, at 20 times Haiku's price per token. Sonnet 5.5 and Opus 5.5 can no longer be picked. Sonnet 5.6 costs what Sonnet 5.5 cost and half of what Opus 5.5 cost per token, and it **always thinks**: Thinking → Off cannot be picked with it (Sonnet 5.5 could skip the thinking before an answer). So a job that had Sonnet 5.5 with Thinking Off thinks now, which is billed as output and counts toward its Longest answer; a job that was on Opus 5.5 runs on a cheaper model from a less strong line.
 

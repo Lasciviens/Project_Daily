@@ -3190,7 +3190,7 @@ function anthropicProvider(apiKey: string, fetchWith?: ClientOptions['fetch']): 
     // The SDK can print requests to the server log and send them to a tracing service. Both are off:
     // the owner's text goes to Anthropic and to the owner's own ledger, nowhere else.
     logLevel: 'off',
-    openTelemetry: false,
+    openTelemetry: { traces: false, propagation: false },
     ...(fetchWith ? { fetch: fetchWith } : {}),
   })
 
