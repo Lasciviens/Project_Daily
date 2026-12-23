@@ -150,6 +150,7 @@ async function main() {
   for (const [name, body] of [
     ['a list', []], ['null', null], ['text', 'x'], ['a column missing', bent(c => { delete c.unit })], ['a column one short', bent(c => { c.value.pop() })],
     ['a place outside its texts', bent(c => { c.source[3] = 9 })], ['a day that is no number', bent(c => { c.day[0] = null })],
+    ['the ids one short', bent(c => { c.id.pop() })], ['a day sent as text', bent(c => { c.day[0] = '0' })], ['the metric null', { step_count: null }], ['an error\'s text', { message: 'x' }],
   ]) {
     answer = { status: 200, body }
     check(`an answer of another shape (${name}): read by pages, never a guessed list`, same(await steps(freshApi()), right))

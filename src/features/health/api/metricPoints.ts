@@ -16,12 +16,16 @@ export function unpackMetricPoints(answer: unknown, metricNames: readonly string
   const days: string[] = []
   const out: Record<string, HealthMetric[]> = {}
   try {
+    // A key nobody asked for is some other answer (an error's text), not "no rows".
+    if (Object.keys(answer).some(k => !metricNames.includes(k))) return null
     for (const metric_name of metricNames) {
       const c = (answer as Record<string, Columns | undefined>)[metric_name]
+      // Every column as long as the ids: a short id list would drop points without a word.
+      if (c !== undefined && [c.day, c.at, c.unit, c.source, c.value].some(x => x.length !== c.id.length)) return null
       out[metric_name] = c ? c.id.map((id, i) => {
         const offset = c.day[i], recorded_at = c.at[i], unit = c.units[c.unit[i]], source = c.sources[c.source[i]], value = c.value[i]
         // JSON holds no undefined: one here is a column too short, or a place outside its texts.
-        if (offset == null || recorded_at === undefined || unit === undefined || source == null || value === undefined) throw answer
+        if (!Number.isInteger(offset) || recorded_at === undefined || unit === undefined || source == null || value === undefined) throw answer
         return { id, metric_name, date: days[offset] ??= shiftDateStr(fromDate, offset), recorded_at, unit, source, value }
       }) : []
     }

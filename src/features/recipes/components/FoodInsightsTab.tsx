@@ -25,6 +25,7 @@ type Window = '7' | '30' | '90'
 // Stable empty lists, so the memo below doesn't rerun on every render while a read is pending.
 const EMPTY_RECIPES: RecipeWithIngredients[] = []
 const EMPTY_FOODS: IngredientLibraryItem[] = []
+const EMPTY_ROWS: never[] = []
 const WINDOWS: SegmentedOption<Window>[] = [
   { value: '7', label: '7 days' },
   { value: '30', label: '30 days' },
@@ -53,7 +54,8 @@ export function FoodInsightsTab() {
   const days = Number(win)
   const today = todayStr()
   const from = shiftDateStr(today, -(days - 1))
-  const { data: rows = [], isLoading, isSuccess } = useFoodLogRange(from, today)
+  const { data, isLoading, isSuccess, isError, refetch } = useFoodLogRange(from, today)
+  const rows = data ?? EMPTY_ROWS
   // The longest window comes in behind the open one, so switching to it doesn't wait.
   const qc = useQueryClient()
   useEffect(() => {
@@ -80,6 +82,18 @@ export function FoodInsightsTab() {
   )
 
   if (isLoading) return <div className="flex flex-col gap-3">{header}<Card><SkeletonText lines={6} /></Card></div>
+  // A failed read is never "Nothing logged".
+  if (isError && !data) {
+    return (
+      <div className="flex flex-col gap-3">{header}
+        <Card>
+          <p className="text-meta text-fg-muted">
+            Couldn't load the food diary. <button type="button" onClick={() => void refetch()} className="font-semibold text-accent-600">Try again</button>
+          </p>
+        </Card>
+      </div>
+    )
+  }
   if (ins.daysLogged === 0) {
     return <div className="flex flex-col gap-3">{header}<EmptyState bordered icon={<BarChart3 />} title="Nothing logged in this window" description="Log a few days and this page shows your average day and the foods you use most." /></div>
   }
