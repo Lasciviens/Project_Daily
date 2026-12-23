@@ -124,6 +124,18 @@ console.log('The layout memory: a part keeps the room it took last time')
   store.set('lasci.layoutMemory', JSON.stringify([['short', 1], [`k${'y'.repeat(150)}`, 2], ['', 3]]))
   M = fresh()
   check('…nor read back from storage (nor an empty one)', M.rememberedLayout('short') === 1 && M.rememberedLayout(`k${'y'.repeat(150)}`) === undefined && M.rememberedLayout('') === undefined)
+  // A family of day keys is held to a fixed share (the Diary's kept lines: one number a day).
+  M = fresh()
+  for (let i = 0; i < 20; i++) { M.rememberLayout(`fam:${i}`, i); M.rememberLayout('other', i); M.boundLayouts('fam:', 5) }
+  const fam = JSON.parse(store.get('lasci.layoutMemory')).map(e => e[0])
+  check('boundLayouts keeps a family of keys to its last few remembered and touches no other key',
+    fam.filter(k => k.startsWith('fam:')).join() === 'fam:15,fam:16,fam:17,fam:18,fam:19' && M.rememberedLayout('other') === 19 && M.rememberedLayout('short') === 1, fam.join())
+  M.rememberLayout('fam:15', 15); M.rememberLayout('fam:20', 20); M.boundLayouts('fam:', 5)
+  check('…the least recently remembered of the family goes first (one remembered again stays)', M.rememberedLayout('fam:15') === 15 && M.rememberedLayout('fam:16') === undefined)
+  M = fresh()
+  check('…and the cut is on the device too (the next visit reads the same five)', ['fam:15', 'fam:17', 'fam:18', 'fam:19', 'fam:20'].every(k => M.rememberedLayout(k) !== undefined) && M.rememberedLayout('fam:16') === undefined)
+  M.boundLayouts('', 0); M.boundLayouts('fam:', -1); M.boundLayouts('fam:', 2.5)
+  check('…a bound that is not one (no prefix, a negative or broken number) drops nothing', M.rememberedLayout('fam:20') === 20 && M.rememberedLayout('other') === 19)
   M.forgetLayouts()
   check('forgetLayouts empties the memory and the storage', M.rememberedLayout('short') === undefined && !store.has('lasci.layoutMemory'))
   check('sign-out forgets it (the counts belong to the account)', /forgetLayouts\(\)/.test(code('src/security/accountState.ts')))
@@ -149,6 +161,8 @@ console.log('A failed read is never learned as "nothing there"')
     ['Training\'s recovery line', 'src/features/training/components/next/NextTab.tsx', /ids="training:recovery" loading=\{isLoading\} remember=\{!isError\}/],
     ['Training\'s This week strip', 'src/features/training/components/week/ThisWeekStrip.tsx', /ids=\{`training:week:\$\{where\}`\} loading=\{isLoading\} remember=\{!isError\}/],
     ['the muscle-watch line', 'src/features/health/goal/MuscleWatchCard.tsx', /ids="muscleWatch:line" loading=\{isLoading\} remember=\{!isError\}/],
+    ['the Diary list\'s height (nor from a read paused offline: `landed` needs every comparison answered)', 'src/features/diary/components/DiaryView.tsx',
+      /const landed = !loading && waiting\.length === 0 && answered\n[\s\S]*first=\{33\} remember=\{landed && !failed\.length\}/],
   ]
   for (const [name, file, re] of sites) check(`${name}: learned only from an answered read`, re.test(code(file)))
   check('Health passes each tile whether its reads failed (hero.failed)',

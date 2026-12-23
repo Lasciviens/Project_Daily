@@ -129,3 +129,9 @@ export const isFollowed = (follows: readonly FootballFollow[], kind: 'team' | 'l
 export function scoreText(m: Pick<FbMatch, 'home' | 'away'>): string | null {
   return m.home.score == null || m.away.score == null ? null : `${m.home.score}–${m.away.score}`
 }
+
+/**
+ * A shirt number the line-up's number box cannot hold: the box is two digits wide and the summary's parser lets a
+ * third through (footballMatchDetail: 1–3 digits). Its row sizes the box to the number instead (the match popup).
+ */
+export const isWideNumber = (number: string | null | undefined): boolean => (number?.length ?? 0) > 2

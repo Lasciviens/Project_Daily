@@ -217,4 +217,30 @@ const pre = D.parseMatchDetail(fx('summary-pre'))
   eq(/href=\{(?!espnUrl)/.test(popup), false, 'no link is built from the answer (the club\'s checked ESPN page aside)')
 }
 
+// ── The line-up's number box: a three-digit number, and a browser without the `lh` unit ──
+{
+  const { isWideNumber } = require('../src/features/football/footballView.ts')
+  const src = fs.readFileSync(path.join(__dirname, '../src/features/football/modals/FootballEntityModals.tsx'), 'utf8')
+  // Every number the parser lets through, by length: the box (two digits wide) holds it, or its row sizes the box to it.
+  const c = copy(fx('summary'))
+  const people = c.rosters[0].roster
+  ;['7', '87', '100', '999', '1000'].forEach((jersey, i) => { people[i].jersey = jersey })
+  const parsed = D.parseMatchDetail(c).lineups[0].starters.slice(0, 5).map(p => p.number)
+  eq(parsed, ['7', '87', '100', '999', null], 'the parser lets one to three digits through')
+  eq(parsed.map(isWideNumber), [false, false, true, true, false], 'one and two digits fit the box; a three-digit number is wider than it (no number: the box as it is)')
+  eq(/const wide = isWideNumber\(p\.number\)/.test(src)
+    && /className=\{cx\('relative shrink-0 text-right tabular-nums text-fg-muted', wide \? cx\('whitespace-nowrap', minute != null && 'pl-2'\) : 'w-6'\)\}/.test(src), true,
+  'the fixed box is for a number that fits it; a wider one takes its own width on one line (a card never breaks onto a second) — with the arrow\'s room beside it when there is an arrow')
+  // The arrow hangs half out of the box's left end; the room beside a wide number must be more than its inner half.
+  const hang = /'absolute -left-(\d+(?:\.\d+)?) top-1\/2 h-3 w-(\d+(?:\.\d+)?) -translate-y-1\/2'/.exec(src)
+  const arrow = { out: Number(hang?.[1]), width: Number(hang?.[2]), room: Number(/minute != null && 'pl-(\d+(?:\.\d+)?)'/.exec(src)?.[1]) }
+  eq([arrow.out, arrow.width, arrow.room, arrow.room > arrow.width - arrow.out], [1.5, 3, 2, true], 'the arrow reaches 6 px into the box (12 px wide, 6 px out); a wide number starts 8 px in — they never touch')
+  // The minute beside the name needs `lh` (one line's height, Safari 16.4): without it the minute is not shown at all.
+  eq(/className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden supports-\[height:1lh\]:h-\[1lh\]"/.test(src)
+    && /className="hidden text-meta tabular-nums text-fg-muted supports-\[height:1lh\]:@\[13rem\]:inline"/.test(src), true,
+  'the name\'s line is one row high and the minute shown only where the browser knows `lh`; elsewhere the minute stays hidden, so it can never wrap onto a second, visible line')
+  eq(/(?<!supports-\[height:1lh\]:)h-\[1lh\]|(?<!supports-\[height:1lh\]:)@\[13rem\]:inline/.test(src), false, '…neither is used outside that test')
+  eq(/aria-label=\{`\$\{p\.off != null \? 'Went off' : 'Came on'\} \$\{minute\}`\.trim\(\)\}/.test(src), true, '…and the arrow still says the minute aloud everywhere')
+}
+
 console.log(`verify-football-match: ${n} checks passed`)
