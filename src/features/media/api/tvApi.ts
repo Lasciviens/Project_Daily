@@ -1,17 +1,19 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
-import type { TVSeries, UserTVEntry, TMDBTVSeries } from '../types'
+import type { UserTVEntry, TMDBTVSeries } from '../types'
+import { TV_ENTRY_COLUMNS, tvEntry } from './libraryColumns'
 
 export async function fetchUserTVEntries(): Promise<UserTVEntry[]> {
   const { data, error } = await supabase
     .from('user_tv_entries')
-    .select('*, tv_series:tv_series(*)')
+    .select(TV_ENTRY_COLUMNS)
     .order('created_at', { ascending: false })
   if (error) throw error
-  return data ?? []
+  return ((data ?? []) as unknown[]).map(tvEntry<UserTVEntry>)
 }
 
-export async function upsertTVSeries(tmdb: TMDBTVSeries): Promise<TVSeries> {
+/** Stores TMDB's whole answer; only the row's id comes back. */
+export async function upsertTVSeries(tmdb: TMDBTVSeries): Promise<{ id: string }> {
   const { data, error } = await supabase
     .from('tv_series')
     .upsert(
@@ -35,7 +37,7 @@ export async function upsertTVSeries(tmdb: TMDBTVSeries): Promise<TVSeries> {
       },
       { onConflict: 'tmdb_id' }
     )
-    .select()
+    .select('id')
     .single()
   if (error) throw error
   return data
@@ -52,10 +54,10 @@ export async function addTVEntry(
   const { data, error } = await supabase
     .from('user_tv_entries')
     .insert({ user_id: user.id, tv_series_id: tvSeriesId, status, priority, ...extra })
-    .select('*, tv_series:tv_series(*)')
+    .select(TV_ENTRY_COLUMNS)
     .single()
   if (error) throw error
-  return data
+  return tvEntry(data)
 }
 
 export async function updateTVEntry(
@@ -66,10 +68,10 @@ export async function updateTVEntry(
     .from('user_tv_entries')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .select('*, tv_series:tv_series(*)')
+    .select(TV_ENTRY_COLUMNS)
     .single()
   if (error) throw error
-  return data
+  return tvEntry(data)
 }
 
 

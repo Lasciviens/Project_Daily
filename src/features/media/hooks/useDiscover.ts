@@ -21,9 +21,13 @@ export function useDiscoverList(tab: DiscoverTab, type: 'movie' | 'tv', filters:
     queryKey: qk.media.tmdbQuery('discover', tab, type, discoverKey(tab, type, filters, today, providers), today),
     queryFn: async ({ pageParam }) => {
       const first = (pageParam - 1) * TMDB_PAGES_PER_STEP + 1
+      // The step's pages are asked together; one past the list's end (only the first page says where that is) is dropped, its error too.
+      const asked = Array.from({ length: TMDB_PAGES_PER_STEP - 1 }, (_, i) => first + 1 + i).filter(n => n <= MAX_TMDB_PAGES)
+        .map(n => ({ n, page: fetchDiscoverPage(...args(n)) }))
+      for (const a of asked) a.page.catch(() => undefined)
       const head = await fetchDiscoverPage(...args(first))
-      const rest = Array.from({ length: TMDB_PAGES_PER_STEP - 1 }, (_, i) => first + 1 + i).filter(n => n <= Math.min(head.total_pages, MAX_TMDB_PAGES))
-      const more = await Promise.all(rest.map(n => fetchDiscoverPage(...args(n))))
+      const rest = asked.filter(a => a.n <= head.total_pages)
+      const more = await Promise.all(rest.map(a => a.page))
       return { ...head, page: pageParam, lastTmdbPage: first + rest.length, results: [head, ...more].flatMap(p => p.results) }
     },
     initialPageParam: 1,

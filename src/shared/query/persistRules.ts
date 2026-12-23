@@ -41,7 +41,7 @@ export function keepsQuery(q: KeptQueryFacts, now: number): boolean {
   return q.dataUpdatedAt > 0 && now - q.dataUpdatedAt <= KEEP_MS
 }
 
-/** The film and series library's keys (qk.media.movies / qk.media.tv): the rows carry TMDB's whole answer. */
+/** The film and series library's keys (qk.media.movies / qk.media.tv): a title's row can carry TMDB's stored answer. */
 const LIBRARY_ROOTS: ReadonlySet<string> = new Set(['movies', 'tv'])
 
 /** TMDB's whole answer (credits, providers, videos — tens of KB a title) narrowed to what the app reads of it. */
@@ -56,7 +56,8 @@ function narrowTmdb(row: unknown): unknown {
 /**
  * What one kept answer holds on the device: the library's rows keep of `metadata_json` only the original language
  * (the one field the app reads, libraryModel) — the whole TMDB answer made the copy megabytes, written again after
- * every change. Its own read (every kept answer is read again at start) brings the rest back. Anything else as it is.
+ * every change. Since 23.12.2026 the reads themselves ask for no more than that (media/api/libraryColumns.ts); this
+ * stays the copy's own guard. Anything else as it is.
  */
 export function keptData(queryKey: readonly unknown[], data: unknown): unknown {
   const root = queryKey[0]
