@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { qk } from '../../../shared/query'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { whenSettled } from '../../../shared/utils/whenIdle'
+import { logError } from '../../../shared/utils/logError'
 import { inNordicBox, weatherCoord } from '../api/weatherApi'
 import { onForgetWeather } from '../api/weatherMemory'
 import type { WeatherExtras } from '../api/metExtras'
@@ -31,11 +32,15 @@ function watchDrawn(qc: QueryClient, onChange: () => void): () => void {
 let forgetExtras: (() => void) | undefined
 onForgetWeather(() => forgetExtras?.())
 
-/** Loads the products' code (a chunk of its own) and reads them. Never throws: a lost chunk is "nothing to show". */
+/**
+ * Loads the products' code (a chunk of its own) and reads them. Never throws: a lost chunk is "nothing to show". The
+ * app's error log goes along for one thing only: a product MET marks as retiring (status 203) gets one line there,
+ * with the product's name and never a position (api/metNotice.ts).
+ */
 function readExtras(lat: number, lon: number): Promise<WeatherExtras | null> {
   return import('../api/metExtras').then(m => {
     forgetExtras = m.forgetWeatherExtras
-    return m.readWeatherExtras(lat, lon)
+    return m.readWeatherExtras(lat, lon, logError)
   }).catch(() => null)
 }
 
@@ -89,5 +94,7 @@ export function useWeatherExtras() {
     airPlace,
     /** Still to come: the position is not known yet, or it is covered and the first answer is not in. */
     pending,
+    /** MET has marked a product version the app reads as retiring (status 203): the weather details say so. */
+    retiring: data?.retiring ?? false,
   }
 }

@@ -17,6 +17,8 @@
  *    the query is the one above. The search never asks the phone and never
  *    uses a fallback place; the position is in no log and no device copy, the
  *    service worker's included (NetworkOnly).
+ *    Since 23.12.2026 (cleanup): the app's own lookup of a saved stop's map pin goes without the hint; a search
+ *    someone types keeps it. And a layer that only looks like one of the parser's ("constructor") is skipped.
  *
  *   Run:  node scripts/verify-entur-geocoder.cjs
  */
@@ -78,6 +80,14 @@ console.log('\n3 · odd answers are skipped, never thrown')
   check('only the stop and the street with a point survive', out.map(p => p.id).join() === 'NSR:StopPlace:1,KVE:5', out)
   check('a stop without a point is still a stop (its id is what counts)', out[0]?.layer === 'venue' && out[0]?.lat === undefined && out[0]?.name === 'Stop, Town')
   check('the county stands in for a missing town', out[1]?.locality === 'Oslo' && out[1]?.layer === 'street')
+  // The layer is outside text: a name every object has ("constructor", "__proto__") must not pass for one of the parser's.
+  const place = (layer) => ({ properties: { id: 'KVE:9', names: { default: 'Somewhere' }, layer }, geometry: { coordinates: [10.7, 59.9] } })
+  const inherited = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'prototype']
+  const sneaked = inherited.map(layer => P({ features: [place(layer)] }))
+  check('a layer named like something every object has is no layer: skipped', sneaked.every(list => list.length === 0), sneaked)
+  check('…and a layer that is no text (a list, a number, nothing) is skipped too', [['street'], 7, null, undefined, {}, true].every(layer => P({ features: [place(layer)] }).length === 0))
+  check('every place read has one of the three layers the screens know', ['street', 'address', 'poi', 'place', 'groupOfStopPlaces'].map(layer => P({ features: [place(layer)] })[0]?.layer).join() === 'street,address,address,address,address')
+  check('the lookup asks for an own key', /Object\.hasOwn\(PLACE_LAYER, p\.layer\)/.test(fs.readFileSync(path.join(ROOT, 'src/features/home/api/enturGeocoder.ts'), 'utf8')))
 }
 
 console.log('\n4 · stop kinds in words (docs/integrations/entur.md is the source)')
@@ -146,7 +156,18 @@ console.log('\n6 · nearby places first (the focus point)')
   const search = hooks.split('export function useStopSearch(')[1]?.split('\nexport ')[0] ?? ''
   check('the search passes the hint on to the one query builder', /searchStops\(query: string, focus\?: GeoFocus\)/.test(api) && /geocoderQuery\(query, 15, focus\)/.test(api))
   check('the position is read from the session\'s cache: a search never asks the phone and never takes a fallback place',
-    /searchFocus\(useQueryClient\(\)\.getQueryData<[^>]+>\(qk\.external\.geolocation\(\)\)\)/.test(search) && !/useGeolocation\(|useAskLocation\(/.test(search))
+    /const here = useQueryClient\(\)\.getQueryData<[^>]+>\(qk\.external\.geolocation\(\)\)\n  const focus = near \? searchFocus\(here\) : undefined/.test(search) && !/useGeolocation\(|useAskLocation\(/.test(search))
+  // A saved stop's map pin is looked up by the app, by the stop's name: where the phone is says nothing about where
+  // that stop is, and nearer namesakes could push it out of the 15 results (cleanup, 23.12.2026).
+  const placeRow = fs.readFileSync(path.join(ROOT, 'src/shared/components/plan-modal/PlaceRow.tsx'), 'utf8')
+  const pinLookup = placeRow.split('function PinLookup(')[1] ?? ''
+  const typedSearch = placeRow.split('function PlaceSearch(')[1]?.split('function PinLookup(')[0] ?? ''
+  check('one search hook, with a switch: the hint is on unless a caller turns it off', /export function useStopSearch\(query: string, \{ near = true \}: \{ near\?: boolean \} = \{\}\) \{/.test(hooks) && (hooks.match(/searchStops\(/g) || []).length === 1)
+  check('the automatic pin lookup of a saved stop searches without the position hint', /const found = useStopSearch\(place\.name, \{ near: false \}\)/.test(pinLookup))
+  check('a search someone types keeps the hint: the Add sheet\'s Location and the transit card\'s stop fields', /const found = useStopSearch\(debounced\)/.test(typedSearch) && /useStopSearch\(debounced\)/.test(fs.readFileSync(path.join(ROOT, 'src/features/home/components/ruter/StopSearchInput.tsx'), 'utf8')))
+  const users = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).filter(f => /\.tsx?$/.test(f)).flatMap(f => [...fs.readFileSync(path.join(ROOT, 'src', f), 'utf8').matchAll(/useStopSearch\([^)]*\)/g)].map(m => m[0])).filter(call => !/query: string/.test(call)).sort()
+  check('no other caller: two typed searches, one automatic lookup', users.join(' | ') === 'useStopSearch(debounced) | useStopSearch(debounced) | useStopSearch(place.name, { near: false })', users)
+  check('without the hint the lookup\'s key is the plain search\'s (one cached answer, no position in it)', /qk\.external\.stopSearch\(query, focus \? `\$\{focus\.lat\},\$\{focus\.lon\}` : ''\)/.test(search) && /queryFn:\s+\(\) => searchStops\(query, focus\)/.test(search))
   check('what the cache holds is the phone\'s own position or nothing (Home and Oslo are worked out outside it)', /queryFn:\s+requestPosition/.test(fs.readFileSync(path.join(ROOT, 'src/features/home/hooks/useGeolocation.ts'), 'utf8')) && /resolve\(\{ lat: pos\.coords\.latitude, lon: pos\.coords\.longitude, source: 'gps' \}\)/.test(fs.readFileSync(path.join(ROOT, 'src/features/home/hooks/useGeolocation.ts'), 'utf8')))
   check('a search near another place is another answer (the key holds the coarse hint)', /qk\.external\.stopSearch\(query, focus \? `\$\{focus\.lat\},\$\{focus\.lon\}` : ''\)/.test(search))
   const persist = require('../src/shared/query/persistRules.ts')

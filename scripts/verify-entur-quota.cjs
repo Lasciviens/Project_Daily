@@ -14,6 +14,9 @@
  *    vehicle line wait a window after a 429.
  * 4. The wait is kept outside the queries, one per Entur service (security review, 22.12.2026): a new key, a
  *    reopened popup and a tap on Retry make no request inside it; another service is not held back.
+ * 5. A stop's id (cleanup, 23.12.2026): the three questions about a stop are constants and the id travels as a
+ *    GraphQL variable; only an exact NSR stop place id is sent at all; one request each, the same fields, the
+ *    same answers.
  *
  *   Run:  node scripts/verify-entur-quota.cjs
  */
@@ -149,6 +152,87 @@ async function main() {
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : [])
     const others = walk(path.join(__dirname, '..', 'src')).filter(f => /api\.entur\.io/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)).sort()
     check('no other file in the app talks to Entur', others.join() === 'apiRegistry.ts,enturGeocoder.ts,ruterApi.ts,vehicleApi.ts', others)
+  }
+  console.log('\n5 · a stop\'s id travels as a variable, never in the question\'s text (cleanup, 23.12.2026)')
+  {
+    later()
+    const sent = []
+    const capture = (body) => { sent.length = 0; global.fetch = async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return { status: 200, ok: true, json: async () => body } } }
+    const ID = 'NSR:StopPlace:58366'
+    const OTHER = 'NSR:StopPlace:58381'
+    const flat = (text) => text.replace(/\s+/g, ' ').trim()
+    // The questions as they were sent until 23.12.2026, the id (and the count) written into the text.
+    const was = {
+      position: id => `{ stopPlace(id: "${id}") { latitude longitude } }`,
+      directions: id => `{ stopPlace(id: "${id}") { estimatedCalls( timeRange: 86400 numberOfDepartures: 20 ) { quay { id publicCode description } destinationDisplay { frontText } serviceJourney { line { publicCode } } } } }`,
+      departures: (id, n) => `{ stopPlace(id: "${id}") { name estimatedCalls(timeRange: 72100, numberOfDepartures: ${n}) { realtime date stopPositionInPattern aimedDepartureTime expectedDepartureTime destinationDisplay { frontText } quay { id publicCode name description } serviceJourney { id line { publicCode transportMode presentation { colour textColour } situations { summary { value language } severity } } } } } }`,
+    }
+    /** The question sent, with its variables put back where they were written: must be the old text. */
+    const filled = (body) => flat(body.query).replace(/^query\([^)]*\) /, '').replace(/\$id\b/g, JSON.stringify(body.variables.id)).replace(/\$n\b/g, String(body.variables.n))
+    const texts = {}
+
+    capture({ data: { stopPlace: { latitude: 59.911898, longitude: 10.75038 } } })
+    const at = await A.fetchStopPosition(ID)
+    texts.position = sent[0]?.body.query
+    check('a stop\'s position: one request, a constant question, the id as its variable', sent.length === 1 && sent[0].body.query === 'query($id: String!) { stopPlace(id: $id) { latitude longitude } }' && JSON.stringify(sent[0].body.variables) === `{"id":"${ID}"}`, sent[0]?.body)
+    check('…the same question as before, and the same answer', filled(sent[0].body) === was.position(ID) && JSON.stringify(at) === '{"lat":59.911898,"lon":10.75038}', [filled(sent[0].body), at])
+
+    capture({ data: { stopPlace: { estimatedCalls: [
+      { quay: { id: 'NSR:Quay:7203', publicCode: 'A', description: null }, destinationDisplay: { frontText: 'Nydalen T' }, serviceJourney: { line: { publicCode: '37' } } },
+      { quay: { id: 'NSR:Quay:7203', publicCode: 'A', description: null }, destinationDisplay: { frontText: 'Helsfyr' }, serviceJourney: { line: { publicCode: '21' } } },
+      { quay: { id: 'NSR:Quay:7159', publicCode: '', description: 'i Tollbugata' }, destinationDisplay: { frontText: 'Nationaltheatret' }, serviceJourney: { line: { publicCode: '70' } } },
+    ] } } })
+    const hints = await A.fetchStopDirections(ID)
+    texts.directions = sent[0]?.body.query
+    check('a stop\'s directions: one request, a constant question, the id as its variable', sent.length === 1 && /^query\(\$id: String!\) \{\s+stopPlace\(id: \$id\) \{/.test(sent[0].body.query) && JSON.stringify(sent[0].body.variables) === `{"id":"${ID}"}`, sent[0]?.body)
+    check('…the same question as before, and the same answer (two quays, every destination and line of each)', filled(sent[0].body) === was.directions(ID)
+      && JSON.stringify(hints) === '[{"quayId":"NSR:Quay:7203","publicCode":"A","description":null,"destinations":["Nydalen T","Helsfyr"],"lines":["37","21"]},{"quayId":"NSR:Quay:7159","publicCode":null,"description":"i Tollbugata","destinations":["Nationaltheatret"],"lines":["70"]}]', [filled(sent[0].body), hints])
+
+    const live = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/entur/journey-departures.json'), 'utf8'))
+    capture(live)
+    const shown = await A.fetchDepartures(ID, 24)
+    texts.departures = sent[0]?.body.query
+    check('the departures board: one request, a constant question, the id and the count as its variables', sent.length === 1 && /^query\(\$id: String!, \$n: Int!\) \{\s+stopPlace\(id: \$id\) \{\s+name\s+estimatedCalls\(timeRange: 72100, numberOfDepartures: \$n\) \{/.test(sent[0].body.query) && JSON.stringify(sent[0].body.variables) === `{"id":"${ID}","n":24}`, sent[0]?.body)
+    check('…the same question as before, and a live answer is read as before', filled(sent[0].body) === was.departures(ID, 24) && shown.stopName === 'Jernbanetorget' && shown.departures.length === live.data.stopPlace.estimatedCalls.length && shown.departures[0].line === '3' && shown.departures[0].destination === 'Kolsås' && shown.departures[0].quayId === 'NSR:Quay:7184', [filled(sent[0].body), shown.departures[0]])
+    capture(live)
+    await A.fetchDepartures(ID)
+    check('twelve departures when no count is given, as before', sent.length === 1 && sent[0].body.variables.n === 12 && filled(sent[0].body) === was.departures(ID, 12), sent[0]?.body.variables)
+
+    // Another stop: the very same texts.
+    capture({ data: { stopPlace: null } })
+    await A.fetchStopPosition(OTHER)
+    const samePosition = sent[0].body.query === texts.position && sent[0].body.variables.id === OTHER
+    capture({ data: { stopPlace: null } })
+    await A.fetchStopDirections(OTHER)
+    const sameDirections = sent[0].body.query === texts.directions && sent[0].body.variables.id === OTHER
+    capture({ data: { stopPlace: { name: 'Majorstuen', estimatedCalls: [] } } })
+    await A.fetchDepartures(OTHER, 24)
+    check('another stop gets the very same three texts: no id is ever part of one', samePosition && sameDirections && sent[0].body.query === texts.departures && sent[0].body.variables.id === OTHER && Object.values(texts).every(text => !/NSR:|\$\{/.test(text)), texts)
+    const api = src('src/features/home/api/ruterApi.ts')
+    check('…in the code too: no stop id is written into a stopPlace question', !/stopPlace\(id: "/.test(api) && (api.match(/stopPlace\(id: \$id\)/g) || []).length === 3 && /body:\s+JSON\.stringify\(\{ query, variables \}\)/.test(api))
+
+    // Only an exact NSR stop place id is sent. Anything else — also text made to close the quotes — asks nothing.
+    capture({ data: { stopPlace: { name: 'x', latitude: 1, longitude: 2, estimatedCalls: [] } } })
+    const odd = ['', 'x', 'NSR:StopPlace:', 'NSR:StopPlace:58366") { name } other: stopPlace(id: "NSR:StopPlace:1', 'NSR:Quay:7202', 'NSR:GroupOfStopPlaces:1', 'KVE:TopographicPlace:0301', 'nsr:stopplace:58366', ' NSR:StopPlace:58366', 'NSR:StopPlace:58366 ', 'NSR:StopPlace:58366\n', 'NSR:StopPlace:58366\n") {']
+    const answers = []
+    for (const id of odd) {
+      const where = await A.fetchStopPosition(id)
+      const hintsFor = await A.fetchStopDirections(id)
+      const board = await A.fetchDepartures(id, 24).then(() => 'answered', e => e.message)
+      answers.push({ id, where, hints: hintsFor.length, board })
+    }
+    check('an id in any other shape (a quay, a group, an address, quotes, a line break): no request at all', sent.length === 0, sent.length)
+    check('…and each read answers what such an id always got: no position, no directions, "Stop not found: …"', answers.every(a => a.where === null && a.hints === 0 && a.board === `Stop not found: ${a.id}`), answers)
+    capture({ data: { stopPlace: null } })
+    const unknown = await A.fetchDepartures('NSR:StopPlace:999999999', 24).then(() => 'answered', e => e.message)
+    check('a well-formed id Entur does not know is asked, and says the same', sent.length === 1 && unknown === 'Stop not found: NSR:StopPlace:999999999', [sent.length, unknown])
+
+    // The reads that take no id are as they were: their bodies have a question and nothing else.
+    capture({ data: { nearest: { edges: [] }, trip: { tripPatterns: [] } } })
+    await A.fetchNearestStops(59.91, 10.75)
+    await A.fetchTrips(from, to, 8)
+    check('nearby stops and trips send their question alone, as before', sent.length === 2 && sent.every(r => Object.keys(r.body).join() === 'query'), sent.map(r => Object.keys(r.body)))
+    check('every request is still one POST to the Journey Planner under the app\'s name', sent.every(r => r.url === 'https://api.entur.io/journey-planner/v3/graphql' && r.init.method === 'POST' && r.init.headers['ET-Client-Name'] === C.ENTUR_CLIENT))
   }
   qc.clear()
   global.fetch = realFetch

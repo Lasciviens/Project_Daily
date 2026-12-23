@@ -106,10 +106,11 @@ export function FallbackLocationNote() {
  * have something to say (useWeatherExtras): a weather warning first, the radar's rain line under the temperature, the
  * air quality line under pressure and cloud cover. One component, two modes: `widget` hides the warnings' list — on a
  * monitor it stood a second time under Home's banner and pushed the forecast far down; the banner opens the popup,
- * which lists every warning in full.
+ * which lists every warning in full. When MET marks a product version as retiring (status 203; its terms ask that
+ * this is "logged and/or shown as a warning"), one quiet line above the credit says so.
  */
 export function WeatherDetails({ data, fallbackLocation, mode = 'popup' }: { data: WeatherData; fallbackLocation?: boolean; mode?: 'popup' | 'widget' }) {
-  const { rain, air, airPlace } = useWeatherExtras()
+  const { rain, air, airPlace, retiring } = useWeatherExtras()
   return (
     <div className="space-y-4">
       {fallbackLocation && <FallbackLocationNote />}
@@ -119,7 +120,10 @@ export function WeatherDetails({ data, fallbackLocation, mode = 'popup' }: { dat
       <WeatherExtras data={data} air={air} airPlace={airPlace} />
       <WeatherHours data={data} />
       <WeatherDays data={data} />
-      <DataCredit credit={MET_CREDIT} />
+      <div className="space-y-1">
+        {(retiring || data.retiring) && <p data-met-retiring className="text-micro text-fg-muted">MET is retiring this data version</p>}
+        <DataCredit credit={MET_CREDIT} />
+      </div>
     </div>
   )
 }
