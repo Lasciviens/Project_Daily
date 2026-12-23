@@ -299,12 +299,15 @@ async function kassal(path: string, key: string, limits: KassalLimits, init?: Re
     const r = await fetch(`${KASSAL}${path}`, {
       ...init,
       signal,
+      redirect: 'error',
       headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
     })
     if (r.status === 429 && saysQuota(await textUpTo(r, QUOTA_BODY_BYTES).catch(() => ''), quotaAsked(path, init?.body))) {
       quotaStopUntil = quotaAskAgainAt(r.headers.get('retry-after'), Date.now())
       throw quotaError()
     }
+    // A refused answer's body is closed here, not left open until the time limit.
+    if (!r.ok) { try { await r.body?.cancel() } catch { /* already closed */ } }
     if (!r.ok) throw Object.assign(new Error(`kassalapp ${r.status}`), { status: r.status })
     text = await textUpTo(r, limits.bytes)
   } catch (e) {
@@ -619,7 +622,7 @@ Deno.serve(async (req: Request) => {
   if (!(await isAppUser(user.id))) return json({ error: 'forbidden' }, 403)
   const key = Deno.env.get('KASSALAPP_API_KEY')
   let body: Body = {}
-  try { body = await req.json() } catch { /* empty */ }
+  try { body = (asObject(await req.json()) ?? {}) as Body } catch { /* empty */ }
 
   if (body.mode === 'grocery_search') {
     if (!key) return json({ products: [], error: 'not_configured' })

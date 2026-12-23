@@ -14,6 +14,7 @@ import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
 // typed is ever lost, and a session that expires lands here too.
 // This install's push id (shared/push/pushApi.ts, 'lasci.push.deviceId', 223) stays too: it names the install, not the
 // account — every row it marks is the signed-in account's own, and the next account here saves and lists its own.
+// 'lasci.met.retiring' (home/api/metNotice.ts) stays as well: MET's product names and the day each was logged, nothing of the account.
 
 // Kept here as text so the shell doesn't load the Games code; the verify script
 // checks the stores still use these names.

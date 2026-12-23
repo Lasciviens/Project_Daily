@@ -251,6 +251,35 @@ async function main() {
     check('the screens\' own wording is unchanged', /Rate limited — wait a moment and retry\./.test(src('src/features/home/components/ruter/DeparturesTab.tsx')) && /Rate limited — wait a moment/.test(src('src/features/home/components/ruter/StopSearchInput.tsx')))
   }
 
+  console.log('\n6 · the trip question still writes its places into the text, so each value is checked at the last line (security review, 23.12.2026)')
+  {
+    // Past any wait an earlier section left behind.
+    Date.now = () => realNow() + 10 * C.ENTUR_QUOTA_WAIT_MS
+    const sent = []
+    global.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { status: 200, ok: true, json: async () => ({ data: { trip: { tripPatterns: [] } } }) } }
+    const stop = (id) => ({ kind: 'stop', id, name: 'x' })
+    const point = (lat, lon) => ({ kind: 'place', id: 'p', name: 'x', lat, lon })
+    const refused = async (...args) => { sent.length = 0; try { await A.fetchTrips(...args); return false } catch (e) { return sent.length === 0 && /cannot be used for a trip search/.test(String(e.message)) } }
+    const A1 = stop('NSR:StopPlace:58366'), B1 = stop('NSR:StopPlace:58381')
+    sent.length = 0
+    await A.fetchTrips(A1, stop('NSR:GroupOfStopPlaces:1'), 5, '2026-12-23T12:00:00.000Z', false, { walkSpeed: 1.3, maximumTransfers: 2 }, [stop('NSR:Quay:7203'), point(59.91, 10.75)])
+    const text = sent[0]?.query ?? ''
+    check('a well-formed trip (a stop place, a group of stop places, a quay and a coordinate) is asked, with every value in the text as before',
+      sent.length === 1 && text.includes('{ place: "NSR:StopPlace:58366" }') && text.includes('{ place: "NSR:GroupOfStopPlaces:1" }') && text.includes('stopLocationIds: ["NSR:Quay:7203"]')
+        && text.includes('latitude: 59.91, longitude: 10.75') && text.includes('dateTime: "2026-12-23T12:00:00.000Z"') && text.includes('walkSpeed: 1.3') && text.includes('maximumTransfers: 2'), text.slice(0, 400))
+    const hostile = ['NSR:StopPlace:1" } to: { place: "NSR:StopPlace:2', 'NSR:StopPlace:1\n', 'nsr:StopPlace:1', 'NSR:StopPlace:', 'NSR:Stop Place:1', 'NSR:StopPlace:1}', '', 'NSR:StopPlace:1 ', 'XNSR:StopPlace:1']
+    const ids = []
+    for (const id of hostile) ids.push(await refused(stop(id), B1), await refused(A1, stop(id)), await refused(A1, B1, 5, undefined, false, undefined, [stop(id)]))
+    check('an id in any other shape (quotes, braces, a line break, a space, another prefix, no digits) is refused as from, to or via: the app\'s own words, nothing asked', ids.every(Boolean), ids)
+    const nums = [
+      await refused(point(NaN, 10), B1), await refused(point(59, Infinity), B1), await refused(point('59 } }', 10), B1), await refused(point(91, 10), B1),
+      await refused(A1, B1, 5, '2026-12-23" arriveBy: true', false), await refused(A1, B1, 5, 'now', false),
+      await refused(A1, B1, 5, undefined, false, { walkSpeed: '1 } {' }), await refused(A1, B1, 5, undefined, false, { walkSpeed: 1.3, maximumTransfers: NaN }), await refused(A1, B1, 1e9),
+    ]
+    check('a coordinate, a time, a walking speed, a transfer limit or a count that is not a plain value in range is refused the same way', nums.every(Boolean), nums)
+    Date.now = realNow
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }

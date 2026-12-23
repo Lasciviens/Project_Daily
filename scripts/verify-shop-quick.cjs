@@ -502,7 +502,7 @@ async function main() {
     const Food0 = require('../src/features/recipes/api/kassalappApi')
     invoked.length = 0
     const own = await Food0.searchBrandedFoods('monthly quota exceeded').then(r => r.length, e => e.message)
-    check('…in Food\'s search too: the search comes back empty and nothing is remembered', own === 0 && Q.quotaStoppedUntil() === null && invoked.length === 1, own)
+    check('…in Food\'s search too: nothing is remembered, and the failed answer is said, not shown as "no results" (owner-critic, 23.12.2026)', own === 'Kassalapp did not answer — try again in a moment.' && Q.quotaStoppedUntil() === null && invoked.length === 1, own)
   }
   check('…and what was asked must be known: without it nothing is remembered', [undefined, null, 5, {}].every(a => Q.noteQuotaAnswer(QUOTA, a) === null) && Q.quotaStoppedUntil() === null)
 
@@ -894,8 +894,8 @@ async function wholeFunction() {
       const a1 = await said(API.searchGroceries('pepsi max')), a2 = await said(API.lookUpGroceryEan(EAN)), a3 = await said(API.fetchGroceryPrices([EAN]))
       const a4 = await said(require('../src/features/recipes/api/kassalappApi').searchBrandedFoods('pepsi max'))
       const NO_ANSWER = 'Kassalapp did not answer — try again in a moment.'
-      check('the owner reads "Kassalapp did not answer — try again in a moment." in Find a price, at a scan and for the chain prices; Food\'s search goes on with Open Food Facts (an empty Kassalapp list)',
-        a1.error === NO_ANSWER && a2.error === NO_ANSWER && a3.error === NO_ANSWER && eq(a4.value, []) && f.seen.length === 4 && Q.quotaStoppedUntil() === null, JSON.stringify([a1, a2, a3, a4]))
+      check('the owner reads "Kassalapp did not answer — try again in a moment." in Find a price, at a scan, for the chain prices and in Food\'s search (which still goes on with Open Food Facts; never a silent empty list)',
+        a1.error === NO_ANSWER && a2.error === NO_ANSWER && a3.error === NO_ANSWER && a4.error === NO_ANSWER && f.seen.length === 4 && Q.quotaStoppedUntil() === null, JSON.stringify([a1, a2, a3, a4]))
       answer = () => ({ data: null, error: null })
     }
     {

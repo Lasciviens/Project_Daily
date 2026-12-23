@@ -398,9 +398,24 @@ export async function fetchDepartures(
 // ─── Trip planner ─────────────────────────────────────────────────────────────
 
 // Builds the GraphQL `from`/`to` input depending on whether it's a stop or coords.
+// These two write a place into the question's text (variables need Entur's input types checked live first), so
+// each value is checked here, at the last line before it becomes GraphQL: an id only in the exact shape of an NSR
+// id (`NSR:<Type>:<digits>` — a stop place, a quay, a group of stop places), a coordinate only as a finite number.
+// Anything else is refused with the app's own words and nothing is asked.
+const TRIP_PLACE_ID = /^NSR:[A-Za-z]+:\d+$/
+const TRIP_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/
+const tripRefused = () => new Error('This place cannot be used for a trip search')
+function tripId(id: unknown): string {
+  if (typeof id !== 'string' || !TRIP_PLACE_ID.test(id)) throw tripRefused()
+  return id
+}
+function tripNumber(n: unknown, min: number, max: number): number {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) throw tripRefused()
+  return n
+}
 function gqlPlace(p: TransitPlace): string {
-  if (p.kind === 'stop') return `{ place: "${p.id}" }`
-  return `{ coordinates: { latitude: ${p.lat}, longitude: ${p.lon} } }`
+  if (p.kind === 'stop') return `{ place: "${tripId(p.id)}" }`
+  return `{ coordinates: { latitude: ${tripNumber(p.lat, -90, 90)}, longitude: ${tripNumber(p.lon, -180, 180)} } }`
 }
 
 // Builds one `TripViaLocationInput` entry — verified live against EnTur's schema
@@ -409,9 +424,9 @@ function gqlPlace(p: TransitPlace): string {
 // input shape rather than reusing gqlPlace's `{place}`/`{coordinates}` wrapper.
 function gqlViaLocation(p: TransitPlace): string {
   if (p.kind === 'stop') {
-    return `{ visit: { stopLocationIds: ["${p.id}"] } }`
+    return `{ visit: { stopLocationIds: ["${tripId(p.id)}"] } }`
   }
-  return `{ visit: { coordinate: { latitude: ${p.lat}, longitude: ${p.lon} } } }`
+  return `{ visit: { coordinate: { latitude: ${tripNumber(p.lat, -90, 90)}, longitude: ${tripNumber(p.lon, -180, 180)} } } }`
 }
 
 // Personal trip-planning preferences (see useTravelProfile) — all optional so
@@ -431,11 +446,12 @@ export async function fetchTrips(
   prefs?:     TripPreferences,
   via?:       TransitPlace[],  // optional intermediate waypoint(s) — Via tab
 ): Promise<TripPattern[]> {
-  const n    = count ?? 5
+  const n    = Math.trunc(tripNumber(count ?? 5, 1, 50))
+  if (dateTime && !TRIP_TIME.test(dateTime)) throw tripRefused()
   const dtArg = dateTime ? `\n      dateTime: "${dateTime}"` : ''
   const abArg = arriveBy  ? `\n      arriveBy: true`         : ''
-  const wsArg = prefs?.walkSpeed != null ? `\n      walkSpeed: ${prefs.walkSpeed}` : ''
-  const mtArg = prefs?.maximumTransfers != null ? `\n      maximumTransfers: ${prefs.maximumTransfers}` : ''
+  const wsArg = prefs?.walkSpeed != null ? `\n      walkSpeed: ${tripNumber(prefs.walkSpeed, 0.1, 10)}` : ''
+  const mtArg = prefs?.maximumTransfers != null ? `\n      maximumTransfers: ${Math.trunc(tripNumber(prefs.maximumTransfers, 0, 20))}` : ''
   const waArg = prefs?.wheelchairAccessible ? `\n      wheelchairAccessible: true` : ''
   const viaArg = via && via.length > 0
     ? `\n      via: [${via.map(gqlViaLocation).join(', ')}]`
