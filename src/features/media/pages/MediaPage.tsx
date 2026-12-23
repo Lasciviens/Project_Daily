@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { preconnect } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { MediaHeroArt } from '../components/MediaHeroArt'
 import { MediaSearch } from '../components/MediaSearch'
@@ -26,6 +27,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { PageBoard, PageContainer, PageHeader, SegmentedControl } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
+import { IMAGE_HOST } from '../../../integrations/tmdb/client'
 import { MEDIA_BOARD, type MediaSection } from '../mediaBoard'
 import type { MediaType, OpenMediaDetail } from '../types'
 
@@ -39,6 +41,8 @@ const isBucket = (v: string | null): v is LibraryBucket => !!v && (BUCKET_ORDER 
  * each width). Only the sections a step places are mounted.
  */
 export function MediaPage() {
+  // The posters' host is known before the lists that name them: its connection opens while they load.
+  preconnect(IMAGE_HOST)
   const [tab, setTab] = useState<Tab>('movies')
   const [params, setParams] = useSearchParams()
   const viewParam = params.get('view')
