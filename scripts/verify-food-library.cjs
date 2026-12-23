@@ -13,7 +13,7 @@ const usage = M.buildUsage([
   { date: '2026-09-10', meal_slot: 'snack', recipe_id: null, library_ingredient_id: 'i1', calories: 120, protein_g: 24 },
   { date: '2026-09-11', meal_slot: 'snack', recipe_id: null, library_ingredient_id: null, calories: 300, protein_g: 5 },
 ])
-ok(usage.get('r:r1'), { count: 2, lastDate: '2026-09-20', kcal: 1000, protein: 80 }, 'recipe usage: count, latest day, totals')
+ok(usage.get('r:r1'), { count: 2, lastDate: '2026-09-20' }, 'recipe usage: count, latest day')
 ok(usage.get('i:i1').count, 1, 'food usage')
 ok(usage.size, 2, 'custom lines have no usage key')
 

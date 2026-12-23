@@ -13,7 +13,7 @@ import { DateNav } from '../../../shared/components/DateNav'
 import { Button, Card, IconButton, Truncate, cx } from '../../../shared/ui'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot, MealPlanEntry } from '../types'
-import type { LoggedFood } from '../api/foodLogApi'
+import type { RangeFood } from '../api/foodLogApi'
 import type { PlannedMeal } from '../api/mealPlanApi'
 
 // The week's plan beside what was eaten (the Today diary). Each item reads the
@@ -69,7 +69,7 @@ export function MealPlanWeek() {
   // Eaten kcal per day — the week's real intake at a glance.
   const kcalByDay = new Map<string, number>()
   for (const l of logged) kcalByDay.set(l.date, (kcalByDay.get(l.date) ?? 0) + (l.calories ?? 0))
-  const eatenBy = new Map<string, LoggedFood[]>()
+  const eatenBy = new Map<string, RangeFood[]>()
   for (const l of logged) {
     const k = `${l.date}|${l.meal_slot}`
     const arr = eatenBy.get(k) ?? []
@@ -80,7 +80,7 @@ export function MealPlanWeek() {
   // "Add" always CREATES — editing the existing row would overwrite it, and
   // several planned rows per slot are legal (post-061).
   const openAdd = (date: string, slot: MealSlot) => modal.open({ kind: 'meal-plan', date, slot })
-  const openEaten = (l: LoggedFood) => modal.open({ kind: 'food-log-edit', entryId: l.id, date: l.date })
+  const openEaten = (l: RangeFood) => modal.open({ kind: 'food-log-edit', entryId: l.id, date: l.date })
 
   const markEaten = (p: Planned, size: 'md' | 'sm') => (
     <IconButton label={`Mark ${p.label} eaten`} onClick={() => eat.mutate(p.entry)} disabled={eat.isPending}

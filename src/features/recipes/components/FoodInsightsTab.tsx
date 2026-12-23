@@ -1,11 +1,12 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { BarChart3, Beef, Carrot, Clock, Repeat } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { Card, CardHeader, EmptyState, MetaLine, PageBoard, SegmentedControl, SkeletonText, Truncate, cx, type SegmentedOption } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
-import { useFoodLogRange } from '../hooks/useFoodLog'
+import { foodLogRangeQuery, useFoodLogRange } from '../hooks/useFoodLog'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { buildFoodInsights, type FoodInsights, type FoodSource } from '../foodInsights'
@@ -29,6 +30,7 @@ const WINDOWS: SegmentedOption<Window>[] = [
   { value: '30', label: '30 days' },
   { value: '90', label: '90 days' },
 ]
+const LONGEST = 90
 
 // Every nutrient a diary line stores (food_log_entries), in the order the
 // day's totals on Food · Today show them.
@@ -51,7 +53,12 @@ export function FoodInsightsTab() {
   const days = Number(win)
   const today = todayStr()
   const from = shiftDateStr(today, -(days - 1))
-  const { data: rows = [], isLoading } = useFoodLogRange(from, today)
+  const { data: rows = [], isLoading, isSuccess } = useFoodLogRange(from, today)
+  // The longest window comes in behind the open one, so switching to it doesn't wait.
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (isSuccess) void qc.prefetchQuery(foodLogRangeQuery(shiftDateStr(today, -(LONGEST - 1)), today))
+  }, [qc, isSuccess, today])
   const recipesQ = useRecipes()
   const libraryQ = useIngredientLibrary()
   const recipes = recipesQ.data ?? EMPTY_RECIPES
