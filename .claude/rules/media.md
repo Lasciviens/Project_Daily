@@ -7,6 +7,7 @@ paths:
 
 Trakt is the online service that keeps the owner's film and series history; the app syncs with it both ways. Background: `docs/features/media.md`, API facts: `docs/trakt/REFERENCE.md`.
 
+- A library read or write names its title columns through `api/libraryColumns.ts` (the type in `types.ts` and that list match, or it doesn't compile) — never `movies(*)`, `tv_series(*)` or the whole `metadata_json` (tens of KB a title); what is stored stays whole, the database's rewatch rules read it (`verify-media-reads`).
 - TV progress has one source: `user_tv_episodes`. The `current_season`/`current_episode` cache columns are written only by their trigger (050).
 - Marking an episode watched has one app write path (`useMarkEpisodeWatched`, `again` = one more watch) and never overwrites an existing watch date; the database's 216 tick effect is the only other writer.
 - Every watch is a `media_watches` row with its own date (149). `watched_at`/`repeat_count` on episodes and movies are a cache the database keeps — new code writes watches, never the cache; a date change names the one watch it moves (`WatchPickSheet` when there are several); only the sync sets `trakt_history_id`/`source`.

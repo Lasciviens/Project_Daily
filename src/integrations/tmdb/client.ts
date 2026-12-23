@@ -3,7 +3,9 @@
 const READ_TOKEN = (import.meta.env.VITE_TMDB_READ_TOKEN as string | undefined)?.trim()
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const BASE_URL = 'https://api.themoviedb.org/3'
-const IMAGE_BASE = 'https://image.tmdb.org/t/p'
+/** Where every poster comes from. */
+export const IMAGE_HOST = 'https://image.tmdb.org'
+const IMAGE_BASE = `${IMAGE_HOST}/t/p`
 
 export async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   if (!READ_TOKEN || !TOKEN_SHAPE.test(READ_TOKEN)) throw new Error('VITE_TMDB_READ_TOKEN is not set (or is not TMDB\'s "API Read Access Token") — see docs/deploy-checklist.md, "TMDB read token"')
