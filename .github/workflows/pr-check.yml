@@ -740,6 +740,18 @@ jobs:
         run: node scripts/verify-db-watch-minute.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 244 (no SECURITY DEFINER function with a plain search_path = public), on one database built from
+      # EVERY migration in order: pg_proc and the files name the same functions; 244 lists exactly the ones without ''
+      # and runs twice changing only their search_path (and media_watch_reconcile's body: a cache-column write is read
+      # by the minute — before 244 it left seconds behind); no function that then runs with '' names anything outside
+      # pg_catalog without its schema; the scenarios run each of them, and fail for every copy with one name
+      # unqualified; 149's and 161's own scenarios still pass with the new media_watch_reconcile; 244 refuses while
+      # anon or authenticated may CREATE in public. At the newest migration every
+      # SECURITY DEFINER function has '' or is on verify-definer-path's short list.
+      - name: SECURITY DEFINER search_path database checks
+        run: node scripts/verify-db-definer-path.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
