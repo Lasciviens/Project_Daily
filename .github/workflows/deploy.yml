@@ -164,10 +164,13 @@ jobs:
       # up Node only when the job has none ≥ 20 (this job has 24). Moved from
       # v1.7.3, a Node 20 action that warned on every deploy, on 09.11.2026
       # (owner) once the first automatic deploys had run.
+      # The CLI: 2.122.1 (02.11.2026), the newest release of the 2.x line
+      # (npm's `v2.stable` tag), set on 23.12.2026 from 2.118.0. 3.x is a new
+      # major version and is not taken here.
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         if: steps.gate.outputs.backend == 'true'
         with:
-          version: 2.118.0
+          version: 2.122.1
 
       # The token is tried BEFORE any migration runs (a read-only call), so a
       # wrong or expired token never leaves the database migrated with the
