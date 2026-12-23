@@ -740,6 +740,13 @@ jobs:
         run: node scripts/verify-db-watch-minute.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 245 (Health's raw points in one answer): another account's rows never come back, neither anon nor the
+      # service role can call it, the bounds (40 metrics, 1,100 days, 100,000 points) refuse instead of cutting, and the
+      # answer unpacked by the app's own code equals the paged read's rows field for field. 245 runs twice.
+      - name: Health points database scenarios
+        run: node scripts/verify-db-health-points.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
       # Migration 244 (no SECURITY DEFINER function with a plain search_path = public), on one database built from
       # EVERY migration in order: pg_proc and the files name the same functions; 244 lists exactly the ones without ''
       # and runs twice changing only their search_path (and media_watch_reconcile's body: a cache-column write is read
