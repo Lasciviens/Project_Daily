@@ -200,6 +200,11 @@ check('the backend connection opens with the page (preconnect, without cookies)'
   const pending = new QueryObserver(broken, { queryKey: saved.packed[0].queryKey, queryFn: () => rows, enabled: false }).getCurrentResult()
   check('bytes that can\'t be read are an answer the device doesn\'t have: the screen reads it', pending.isPending && !P.holdsPacked(saved.packed[0].queryKey))
   P.dropPacked()
+  const open = make()
+  P.holdPacked(open, saved.packed.map(p => ({ ...p, state: { ...p.state, dataUpdatedAt: Date.now() - R.KEEP_MS - 1000 } })), T)
+  check('an app left open past the week shows no packed answer older than that, and does not count it as held',
+    new QueryObserver(open, { queryKey: SERIES, queryFn: () => rows, enabled: false }).getCurrentResult().isPending && !P.holdsPacked(BATCH) && pack(open, Date.now()).packed.length === 0)
+  P.dropPacked()
   check('a copy from before the packing opens as it did: its points sit with the rest, and none is packed',
     /hydrate\(qc, copy\.state\)\s+holdPacked\(qc, copy\.packed \?\? \[\], copy\.savedAt\)/.test(persist) && /packed\?: PackedAnswer\[\]/.test(persist))
   const A = require('../src/features/diary/readAheadRules.ts')

@@ -40,6 +40,14 @@ export function packAnswers(queries: readonly KeptQuery[], now: number): { queri
   return { queries: plain, packed }
 }
 
+/** An answer still packed, at most a week old — also in an app left open that long: an older one is gone. */
+function waiting(queryHash: string): Held | undefined {
+  const h = held.get(queryHash)
+  if (!h || h.inCache) return undefined
+  if (Date.now() - h.answer.state.dataUpdatedAt <= KEEP_MS) return h
+  held.delete(queryHash)
+}
+
 /** Puts one packed answer into the query cache, marked out of date, as persist.ts puts back every other. */
 function unpack(qc: QueryClient, h: Held): void {
   const { bytes, ...answer } = h.answer
@@ -63,15 +71,15 @@ export function holdPacked(qc: QueryClient, packed: readonly PackedAnswer[], sav
 export function watchPacked(qc: QueryClient): void {
   qc.getQueryCache().subscribe(event => {
     if (event.type === 'added') {
-      const h = held.get(event.query.queryHash)
-      if (h && !h.inCache) unpack(qc, h)
+      const h = waiting(event.query.queryHash)
+      if (h) unpack(qc, h)
     } else if (event.type === 'removed') held.delete(event.query.queryHash)
   })
 }
 
 /** Whether the device holds this answer packed, not asked for yet (the query cache alone does not know of it). */
 export function holdsPacked(queryKey: readonly unknown[]): boolean {
-  return held.get(hashKey(queryKey))?.inCache === false
+  return waiting(hashKey(queryKey)) !== undefined
 }
 
 /** Sign-out, or kept answers that can't be drawn: nothing packed is left in memory. */
