@@ -21,6 +21,8 @@ const PRICE_ROWS: readonly (readonly [string, keyof Omit<DescribeModelPrice, 'mo
 function PriceTable({ about }: { about: Describe }) {
   const { prices } = about
   const source = priceSourceUrl(prices.source)
+  // A model the app offered once keeps its prices here: a past call's cost is worked out from them.
+  const past = about.pastModels.filter(p => prices.models.some(m => m.model === p.id))
   return (
     <Card>
       <CardHeader variant="label" title={<Term term="MTok">Dollars per million tokens</Term>} />
@@ -29,9 +31,9 @@ function PriceTable({ about }: { about: Describe }) {
         : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-x-6 gap-y-4">
             {prices.models.map(m => (
-              <section key={m.model} aria-label={modelNameOf(about.models, m.model)}>
-                <h4 className="text-body font-semibold text-fg">{modelNameOf(about.models, m.model)}</h4>
-                <p className="font-mono text-meta text-fg-muted">{m.model}</p>
+              <section key={m.model} aria-label={modelNameOf(about.models, m.model, about.pastModels)}>
+                <h4 className="text-body font-semibold text-fg">{modelNameOf(about.models, m.model, about.pastModels)}</h4>
+                <p className="text-meta text-fg-muted"><span className="font-mono">{m.model}</span>{past.some(p => p.id === m.model) && ' · past calls only'}</p>
                 <dl className="mt-1.5 divide-y divide-line text-body">
                   {PRICE_ROWS.map(([label, key]) => (
                     <div key={key} className="flex items-baseline justify-between gap-3 py-1">
@@ -53,6 +55,9 @@ function PriceTable({ about }: { about: Describe }) {
         )}
         {prices.batchMultiplier > 0 && (
           <li>A batch job (one that can wait a few hours) costs {prices.batchMultiplier}× the price.</li>
+        )}
+        {past.length > 0 && (
+          <li>{past.map(p => p.name).join(' and ')} can no longer be picked. {past.length === 1 ? 'Its price stays' : 'Their prices stay'} so a past call keeps its cost.</li>
         )}
         <li className="text-fg-muted">
           Checked {prices.checkedOn ? `on ${formatDate(prices.checkedOn)}` : 'on an unknown day'} against{' '}

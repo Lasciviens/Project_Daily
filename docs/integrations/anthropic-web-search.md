@@ -35,7 +35,7 @@ The same as every Claude call: the `claude` function's `ANTHROPIC_API_KEY` secre
 
 | Field | Value | Why |
 |---|---|---|
-| `model` | the `web_lookup` job's setting, default `claude-haiku-5-5` (Sonnet 5.5 and Opus 5.5 are the other choices) | all three are on the tool page's supported-model list (checked 21.12.2026) |
+| `model` | the `web_lookup` job's setting, default `claude-haiku-5-5` (Sonnet 5.6 is the other choice since 23.12.2026) | both are on the tool page's supported-model list (Haiku 5.5 checked 21.12.2026, Sonnet 5.6 on 23.12.2026: "Web search tool is available on every model"; no Sonnet 5.6 search has run live) |
 | `max_tokens` | the job's setting, default 3000 (thinking counts) | room for a short answer after the results |
 | `system` | the job's fixed instructions, one block with `cache_control: {type: 'ephemeral'}` | |
 | `messages` | one user message: `<question>…</question>`, the checked query with `&`, `<`, `>` escaped | the only thing the search model knows |

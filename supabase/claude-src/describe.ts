@@ -11,7 +11,7 @@ import type { Describe, JobDefinition, ProviderInfo } from './types.ts'
 import {
   BATCH_MULTIPLIER, LONG_PROMPT_MULTIPLIER, WEB_SEARCH_MAX_USES, WEB_SEARCH_USD_EACH, LONG_PROMPT_OVER_TOKENS, MODEL_PRICES, PRICES_CHECKED_ON, PRICES_SOURCE,
 } from './prices.ts'
-import { DEFAULTS, EFFORTS, LIMITS, MODELS } from './guard.ts'
+import { DEFAULTS, EFFORTS, LIMITS, MODELS, PAST_MODELS } from './guard.ts'
 import { JOB_LIST } from './jobs.ts'
 import { describeChatTools, describePhoneTools } from './chat-tools.ts'
 import { CHAT_JOB_NAME, CHAT_LIMITS } from './chat-rules.ts'
@@ -92,7 +92,7 @@ const DESCRIBE_STEPS: Describe['steps'] = [
   { title: 'What is asked', part: 'main', text: `The request must be a small piece of JSON (at most ${LIMITS.requestMaxBytes / 1024} KB; a request to a job that reads a photo may be up to ${LIMITS.imageRequestMaxBytes / 1024 / 1024} MB, the photo checked by the photos part) that names an action: "describe" answers with what this page shows, "run" runs a job, "count" gives the Test bench's token count for free, "diagnose" runs the four checks of the Diagnose button.` },
   { title: 'Rate limits', part: 'guard', text: `The function asks the ledger how many calls you made in the last minute and today. At ${LIMITS.callsPerMinute} in a minute or ${LIMITS.callsPerDay} in a day it answers "busy" and writes nothing.` },
   { title: 'Which job', part: 'jobs', text: 'The job is looked up by its name in a fixed list in the code, and the job checks what you sent. A request cannot add a job or change one.' },
-  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits." },
+  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default (a model this app offered before runs as the one that took its place), a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits." },
   { title: 'Switch and key', part: 'run', text: "The master switch (all AI off), a job that is switched off, and a server with no API key each stop the request here, the devices' requests too. Each is written to the ledger with zero tokens." },
   { title: 'Reserving the cost', part: 'ledger', text: "Before anything is sent, the most this call could cost (a generous guess of its prompt, plus its whole answer limit) is held against your monthly budget and the job's budget, in one step in the database under a lock. Calls that arrive at the same moment each hold their own share, so none can slip past the wall. If what is left cannot cover it, nothing is sent." },
   { title: 'Code before the model', part: 'run', text: 'AI last: a job may have work that code does better, and it is done before anything is reserved or sent. Reading a recipe link is one: the page is fetched by code and, when it carries its recipe as structured data, code alone answers. That is not an AI call: nothing is reserved and no model is asked, but a finished zero-cost ledger row (\'Read by code, no AI\') is written so the rate caps count it; the reply says it came from the page.' },
@@ -111,7 +111,7 @@ const DESCRIBE_SAFETY_RULES: string[] = [
   'The account the function acts for is always the one it verified (the app) or the owner account of its own environment (a device). A user id sent in a request is never read.',
   "The Kobo and the phone reach this function only through their own server functions, with a value derived from the server key (an HMAC) in a header, checked in constant time. That path can only run a job named for that device: the phone cannot start the item fill, the app cannot start the Kobo's question. A device has its own daily limit.",
   "The API key lives only in the server's secrets. It travels to Anthropic in a header, never in an address, and it is taken out of every error before the error is sent back or written down.",
-  'Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored, a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.',
+  'Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored (a model this app offered before runs as the one that took its place, never as a job\'s default), a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.',
   `A monthly budget is a wall, not a warning: the worst case of each call is reserved before it is sent, and when it does not fit, nothing is sent. It can be at most $${LIMITS.monthlyBudgetMaxUsd}.`,
   'The prices are part of the code, not a setting, so the budget wall cannot be switched off by changing a price.',
   `At most ${LIMITS.callsPerMinute} calls in a minute and ${LIMITS.callsPerDay} in a day.`,
@@ -167,6 +167,7 @@ export function describeFunction(configured: boolean, provider: ProviderInfo): D
     configured,
     provider,
     models: MODELS.map(m => ({ ...m })),
+    pastModels: PAST_MODELS.map(m => ({ ...m })),
     efforts: [...EFFORTS],
     limits: {
       monthlyBudgetMaxUsd: LIMITS.monthlyBudgetMaxUsd,

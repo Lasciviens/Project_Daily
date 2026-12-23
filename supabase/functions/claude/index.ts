@@ -523,6 +523,8 @@ interface Describe {
   provider: ProviderInfo
   /** The models a job may use, the default first. */
   models: { id: string; name: string; note: string }[]
+  /** The models the app offered once: the name a past call keeps, and the listed model a stored setting naming one runs as today. */
+  pastModels: { id: string; name: string; runsAs: string }[]
   efforts: Effort[]
   limits: {
     monthlyBudgetMaxUsd: number
@@ -682,7 +684,7 @@ interface ModelPrice {
 }
 
 /** The day these numbers were read from Anthropic's pricing page. */
-const PRICES_CHECKED_ON = '2026-12-22'
+const PRICES_CHECKED_ON = '2026-12-23'
 const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing'
 
 /**
@@ -707,8 +709,15 @@ const WEB_SEARCH_MAX_USES = 3
 /** A batch call (phase 3) costs half. */
 const BATCH_MULTIPLIER = 0.5
 
+/**
+ * A price row for every model a call may have run on: the two the app offers (guard.ts MODELS), then the two it offered
+ * until 23.12.2026 (guard.ts PAST_MODELS). The past rows stay for good: a batch queued on one of them is priced when it
+ * is read back, and the app works out a past call's cost breakdown from its row. Sonnet 5.6's numbers are Sonnet 5.5's,
+ * each read from the pricing page on 23.12.2026, and half of Opus 5.5's in every column.
+ */
 const MODEL_PRICES: readonly ModelPrice[] = [
   { model: 'claude-haiku-5-5', inputPerMTok: 0.10, outputPerMTok: 0.50, cacheReadPerMTok: 0.01, cacheWrite5mPerMTok: 0.125, cacheWrite1hPerMTok: 0.20, longPromptPricing: true },
+  { model: 'claude-sonnet-5-6', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4, longPromptPricing: false },
   { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4, longPromptPricing: false },
   { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.20, cacheWrite5mPerMTok: 5, cacheWrite1hPerMTok: 8, longPromptPricing: false },
 ]
@@ -777,21 +786,51 @@ function costOf(usage: TokenUsage, model: string, mode: CallMode, webSearches = 
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * What switching thinking off does on a model (docs/integrations/anthropic.md, trap 32):
- *  · `all`: the model does not reason at any point;
+ * What switching thinking off does on a model (docs/integrations/anthropic.md, traps 32 and 33):
+ *  · `all`: the model does not reason at any point (Haiku 5.5);
  *  · `upfront`: it does not reason before it answers, but between tool calls it may still write short progress notes,
- *    which are billed as thinking;
- *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent.
+ *    which are billed as thinking. No model on the list has it now: it was Sonnet 5.5's, and the kind stays for a
+ *    model that takes it;
+ *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent
+ *    (Sonnet 5.6).
  * The provider part holds what each one is sent as; `verify-claude-function` compares the two, model by model.
  */
 type ThinkingOff = 'all' | 'upfront' | 'never'
 
-/** The models a job may run on, the default first. A stored model that is not here is ignored. */
+/**
+ * The models a job may run on, the default first: two since 23.12.2026 (docs/integrations/anthropic.md, Log). A stored
+ * model that is neither here nor in PAST_MODELS is ignored.
+ */
 const MODELS: readonly { id: string; name: string; note: string; thinkingOff: ThinkingOff }[] = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', note: 'Stronger, at 20 times the price of Haiku. It always thinks: thinking cannot be switched off.', thinkingOff: 'never' },
 ]
+
+/**
+ * The models this app offered once and no longer does, each with the listed model that answers in its place. A stored
+ * id from this list (a job's setting in ai_job_settings, a chat's model in ai_conversations) is READ as `runsAs`, here,
+ * every time; the stored value is never rewritten by a migration. A merge runs migrations before it deploys this
+ * function, so a rewritten row would name a model the function still running did not know, and that function ignores
+ * an unknown model (the job would run on its default with no word about it). Read here, there is no such moment: the
+ * old function knows the old id, this one knows both. The names stay for the ledger, where a past call keeps the model
+ * it really ran on (its price row stays in prices.ts for the same reason).
+ */
+const PAST_MODELS: readonly { id: string; name: string; runsAs: string }[] = [
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', runsAs: 'claude-sonnet-5-6' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', runsAs: 'claude-sonnet-5-6' },
+]
+
+/**
+ * A stored model id as the model that runs today: itself when it is on the list, its replacement when the app offered
+ * it once, else null (the caller then uses its default, or refuses). The value is input (a settings row or a chat row
+ * the browser could write): anything that is not exactly one of the ids above is null.
+ */
+function offeredModel(stored: unknown): string | null {
+  if (typeof stored !== 'string') return null
+  if (MODELS.some(m => m.id === stored)) return stored
+  const runsAs = PAST_MODELS.find(m => m.id === stored)?.runsAs
+  return runsAs !== undefined && MODELS.some(m => m.id === runsAs) ? runsAs : null
+}
 
 // Thinking can be off only at `high` effort or lower on the models that allow it: every effort here is. An effort
 // above `high` added to this list must also stop Off for it (`thinkingFor`), or the provider refuses the request.
@@ -951,7 +990,8 @@ function settingsFor(job: JobDefinition, accountRow: unknown, jobRow: unknown): 
   const logText = ownValue(accountRow, 'log_text')
   const aiEnabled = ownValue(accountRow, 'ai_enabled')
   const thinking = ownValue(jobRow, 'thinking')
-  const usedModel = MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model
+  // A model the app offered once runs as its replacement (PAST_MODELS); any other stored value is the job's default.
+  const usedModel = offeredModel(model) ?? job.defaults.model
   return {
     // A stored value that is neither true nor false switches the job off and the text log off: the careful side.
     // A value that is missing altogether (no row yet, or a schema from before migration 195) is the default: on.
@@ -3347,19 +3387,17 @@ function anthropicTimeout(timeoutMs: number | undefined): number {
 }
 
 /**
- * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table and "Turn off thinking" page,
- * read 22.12.2026; docs/integrations/anthropic.md, trap 32):
- *  · Haiku 5.5 takes `disabled`: no reasoning at any point;
- *  · Sonnet 5.5 answers 400 to `disabled` and takes `between_tools`: no reasoning up front, while progress updates
- *    between tool calls still come back as thinking blocks;
- *  · Opus 5.5 answers 400 to both, so it has no value here.
- * Both values are accepted only at `high` effort or lower, which is every effort this app has, and neither takes
- * another field. For a model without a value the answer is null and the request goes out adaptive: the guard has
- * already turned such a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
+ * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table, read 22.12.2026 and again
+ * 23.12.2026; docs/integrations/anthropic.md, traps 32 and 33):
+ *  · Haiku 5.5 takes `disabled`: no reasoning at any point, at `high` effort or lower (every effort this app has), with
+ *    no other field beside it;
+ *  · Sonnet 5.6 answers 400 to `disabled` and to `between_tools` (Sonnet 5.5's own value, which only that model takes):
+ *    it always reasons, so it has no value here, and `between_tools` is sent to no model now.
+ * For a model without a value the answer is null and the request goes out adaptive: the guard has already turned such
+ * a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
  */
-function anthropicThinkingOff(model: string): { type: 'disabled' } | { type: 'between_tools' } | null {
+function anthropicThinkingOff(model: string): { type: 'disabled' } | null {
   if (model === 'claude-haiku-5-5') return { type: 'disabled' }
-  if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
   return null
 }
 
@@ -16801,7 +16839,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
     if (!found.conversation || found.conversation.deleted_at) return errorEvent('not_found', 'That chat was not found. Start a new one.')
     conversation = found.conversation
     if (conversation.status !== 'open') return errorEvent('wall', 'This chat is full. Start a new chat: it keeps working at its best when it is short.', conversation.id)
-    if (!MODELS.some(m => m.id === conversation?.model)) return errorEvent('changed', 'This chat uses a model this app no longer offers. Start a new chat.', conversation.id)
+    // A chat started on a model the app offered once goes on with the model that took its place (guard.ts PAST_MODELS):
+    // the history is sent whole and unchanged, and Anthropic says which earlier thinking the new model reads.
+    if (!offeredModel(conversation.model)) return errorEvent('changed', 'This chat uses a model this app no longer offers. Start a new chat.', conversation.id)
     const messages = await readMessages(ctx.adminDb, ctx.userId, conversation.id)
     if (!messages) return errorEvent('error', 'The chat could not be read, so nothing was sent. Try again in a moment.')
     // The history is replayed byte for byte, so it is checked first: a changed or damaged history is never sent.
@@ -16830,7 +16870,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   if (conversation && (conversation.tools_hash !== hashes.tools || conversation.system_hash !== hashes.system)) {
     return errorEvent('stale', 'This chat was started before an update changed the assistant. Start a new chat.', conversation.id)
   }
-  const model = conversation ? conversation.model : settings.model
+  const model = (conversation ? offeredModel(conversation.model) : null) ?? settings.model
   const effort = conversation ? conversation.effort : settings.effort
   // A chat keeps the setting it started with, as far as its model can: a chat frozen with thinking off on a model that
   // always thinks is asked adaptively (the provider refuses the other), and one on a model that takes Off keeps it.
@@ -17891,7 +17931,7 @@ const DESCRIBE_STEPS: Describe['steps'] = [
   { title: 'What is asked', part: 'main', text: `The request must be a small piece of JSON (at most ${LIMITS.requestMaxBytes / 1024} KB; a request to a job that reads a photo may be up to ${LIMITS.imageRequestMaxBytes / 1024 / 1024} MB, the photo checked by the photos part) that names an action: "describe" answers with what this page shows, "run" runs a job, "count" gives the Test bench's token count for free, "diagnose" runs the four checks of the Diagnose button.` },
   { title: 'Rate limits', part: 'guard', text: `The function asks the ledger how many calls you made in the last minute and today. At ${LIMITS.callsPerMinute} in a minute or ${LIMITS.callsPerDay} in a day it answers "busy" and writes nothing.` },
   { title: 'Which job', part: 'jobs', text: 'The job is looked up by its name in a fixed list in the code, and the job checks what you sent. A request cannot add a job or change one.' },
-  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default, a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits." },
+  { title: 'Your settings', part: 'guard', text: "Your settings for the job are read with your own database rights, and every value is checked again: a model or an effort that is not on the list becomes the job's default (a model this app offered before runs as the one that took its place), a thinking setting that is not \"adaptive\" or \"off\" becomes adaptive, so does \"off\" beside a model that always thinks, and a number is held inside the limits." },
   { title: 'Switch and key', part: 'run', text: "The master switch (all AI off), a job that is switched off, and a server with no API key each stop the request here, the devices' requests too. Each is written to the ledger with zero tokens." },
   { title: 'Reserving the cost', part: 'ledger', text: "Before anything is sent, the most this call could cost (a generous guess of its prompt, plus its whole answer limit) is held against your monthly budget and the job's budget, in one step in the database under a lock. Calls that arrive at the same moment each hold their own share, so none can slip past the wall. If what is left cannot cover it, nothing is sent." },
   { title: 'Code before the model', part: 'run', text: 'AI last: a job may have work that code does better, and it is done before anything is reserved or sent. Reading a recipe link is one: the page is fetched by code and, when it carries its recipe as structured data, code alone answers. That is not an AI call: nothing is reserved and no model is asked, but a finished zero-cost ledger row (\'Read by code, no AI\') is written so the rate caps count it; the reply says it came from the page.' },
@@ -17910,7 +17950,7 @@ const DESCRIBE_SAFETY_RULES: string[] = [
   'The account the function acts for is always the one it verified (the app) or the owner account of its own environment (a device). A user id sent in a request is never read.',
   "The Kobo and the phone reach this function only through their own server functions, with a value derived from the server key (an HMAC) in a header, checked in constant time. That path can only run a job named for that device: the phone cannot start the item fill, the app cannot start the Kobo's question. A device has its own daily limit.",
   "The API key lives only in the server's secrets. It travels to Anthropic in a header, never in an address, and it is taken out of every error before the error is sent back or written down.",
-  'Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored, a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.',
+  'Your settings are treated as input, because the browser can write them: a model or effort that is not on the list is ignored (a model this app offered before runs as the one that took its place, never as a job\'s default), a thinking setting is one of two words, a switch that is neither true nor false means off, and every number is held inside the limits in the code.',
   `A monthly budget is a wall, not a warning: the worst case of each call is reserved before it is sent, and when it does not fit, nothing is sent. It can be at most $${LIMITS.monthlyBudgetMaxUsd}.`,
   'The prices are part of the code, not a setting, so the budget wall cannot be switched off by changing a price.',
   `At most ${LIMITS.callsPerMinute} calls in a minute and ${LIMITS.callsPerDay} in a day.`,
@@ -17966,6 +18006,7 @@ function describeFunction(configured: boolean, provider: ProviderInfo): Describe
     configured,
     provider,
     models: MODELS.map(m => ({ ...m })),
+    pastModels: PAST_MODELS.map(m => ({ ...m })),
     efforts: [...EFFORTS],
     limits: {
       monthlyBudgetMaxUsd: LIMITS.monthlyBudgetMaxUsd,

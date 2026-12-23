@@ -287,19 +287,17 @@ function anthropicTimeout(timeoutMs: number | undefined): number {
 }
 
 /**
- * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table and "Turn off thinking" page,
- * read 22.12.2026; docs/integrations/anthropic.md, trap 32):
- *  · Haiku 5.5 takes `disabled`: no reasoning at any point;
- *  · Sonnet 5.5 answers 400 to `disabled` and takes `between_tools`: no reasoning up front, while progress updates
- *    between tool calls still come back as thinking blocks;
- *  · Opus 5.5 answers 400 to both, so it has no value here.
- * Both values are accepted only at `high` effort or lower, which is every effort this app has, and neither takes
- * another field. For a model without a value the answer is null and the request goes out adaptive: the guard has
- * already turned such a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
+ * Thinking off in Anthropic's words, model by model (its "Thinking types by model" table, read 22.12.2026 and again
+ * 23.12.2026; docs/integrations/anthropic.md, traps 32 and 33):
+ *  · Haiku 5.5 takes `disabled`: no reasoning at any point, at `high` effort or lower (every effort this app has), with
+ *    no other field beside it;
+ *  · Sonnet 5.6 answers 400 to `disabled` and to `between_tools` (Sonnet 5.5's own value, which only that model takes):
+ *    it always reasons, so it has no value here, and `between_tools` is sent to no model now.
+ * For a model without a value the answer is null and the request goes out adaptive: the guard has already turned such
+ * a setting into `adaptive`, and this is the last line, so a pair Anthropic refuses never leaves.
  */
-function anthropicThinkingOff(model: string): { type: 'disabled' } | { type: 'between_tools' } | null {
+function anthropicThinkingOff(model: string): { type: 'disabled' } | null {
   if (model === 'claude-haiku-5-5') return { type: 'disabled' }
-  if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
   return null
 }
 

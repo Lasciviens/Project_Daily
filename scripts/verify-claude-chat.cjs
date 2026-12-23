@@ -396,14 +396,20 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
   check('over the per-minute cap: busy, nothing sent, nothing written', final(r).reason === 'busy' && nothingSent(r))
   r = await chat({ conversation_id: null, text: 'hi' }, { world: { gate: [{ ...GATE, month_cost: 4.999 }] } })
   check('the budget cannot cover the worst case of the round: budget, nothing sent, no chat or message left behind', final(r).reason === 'budget' && r.net.seen.length === 0 && rowsOf(r.world, 'ai_messages').length === 0 && rowsOf(r.world, 'ai_conversations').length === 0 && callsOf(r.world).length === 1 && callsOf(r.world)[0].outcome === 'budget' && callsOf(r.world)[0].job === 'chat', final(r))
-  r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model: 'claude-opus-5-5', effort: 'high', max_output_tokens: 99999 } } })
-  check('a stored model, effort and token count pass through the code\'s lists and limits (opus allowed, 99999 clamped to 16000, never under 6000)', r.net.seen[0]?.body.model === 'claude-opus-5-5' && r.net.seen[0].body.max_tokens === 16000 && r.net.seen[0].body.output_config.effort === 'high', r.net.seen[0]?.body.max_tokens)
+  r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model: 'claude-sonnet-5-6', effort: 'high', max_output_tokens: 99999 } } })
+  check('a stored model, effort and token count pass through the code\'s lists and limits (Sonnet 5.6 allowed, 99999 clamped to 16000, never under 6000)', r.net.seen[0]?.body.model === 'claude-sonnet-5-6' && r.net.seen[0].body.max_tokens === 16000 && r.net.seen[0].body.output_config.effort === 'high', r.net.seen[0]?.body.max_tokens)
+  // 23.12.2026: Sonnet 5.6 took the place of Sonnet 5.5 and Opus 5.5 (guard.ts PAST_MODELS). The chat job's setting may still
+  // name the old id: a NEW chat then starts on Sonnet 5.6, and is frozen as Sonnet 5.6.
+  for (const was of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
+    r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model: was, effort: 'high' } } })
+    check(`a new chat with ${was} stored for the chat job asks claude-sonnet-5-6 and is saved as a Sonnet 5.6 chat; the round is reserved and logged as Sonnet 5.6`, final(r).event === 'done' && r.net.seen[0]?.body.model === 'claude-sonnet-5-6' && r.net.seen[0].body.output_config.effort === 'high' && rowsOf(r.world, 'ai_conversations')[0]?.model === 'claude-sonnet-5-6' && r.world.reserves[0].p_model === 'claude-sonnet-5-6' && callsOf(r.world).every(c => c.model === 'claude-sonnet-5-6'), [r.net.seen[0]?.body.model, rowsOf(r.world, 'ai_conversations')[0]?.model])
+  }
   r = await chat({ conversation_id: null, text: 'hi' }, { world: { jobRow: { max_output_tokens: 300, model: 'gpt-evil' } } })
   check('a token setting under 6000 is raised to 6000, and a model that is not on the list is the default', r.net.seen[0].body.max_tokens === 6000 && r.net.seen[0].body.model === 'claude-haiku-5-5')
-  // Thinking off, model by model (Anthropic's "Thinking types by model" table, read 22.12.2026; anthropic.md trap 32):
-  // Haiku 5.5 takes `disabled`, Sonnet 5.5 only `between_tools`, Opus 5.5 neither; none of them with another field.
+  // Thinking off, model by model (Anthropic's "Thinking types by model" table, read 22.12.2026 and 23.12.2026; anthropic.md
+  // traps 32 and 33): Haiku 5.5 takes `disabled` with no other field; Sonnet 5.6 takes neither Off value (it always thinks).
   const CHAT_ADAPTIVE = { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } }
-  for (const [model, sent, frozen] of [['claude-haiku-5-5', { type: 'disabled' }, 'off'], ['claude-sonnet-5-5', { type: 'between_tools' }, 'off'], ['claude-opus-5-5', CHAT_ADAPTIVE, 'adaptive']]) {
+  for (const [model, sent, frozen] of [['claude-haiku-5-5', { type: 'disabled' }, 'off'], ['claude-sonnet-5-6', CHAT_ADAPTIVE, 'adaptive']]) {
     r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model, thinking: 'off' } } })
     const kept = rowsOf(r.world, 'ai_conversations')[0]
     check(`a new chat with a stored Thinking Off on ${model} sends ${JSON.stringify(sent)} and nothing Anthropic refuses; the chat keeps "${frozen}"`, final(r).event === 'done' && same(r.net.seen[0]?.body.thinking, sent) && kept?.thinking === frozen && kept.model === model, [r.net.seen[0]?.body.thinking, kept?.thinking])
@@ -413,6 +419,29 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     check(`…and a chat already frozen with Off on ${model} is asked the same way on its next message`, final(next).event === 'done' && same(next.net.seen[0]?.body.thinking, sent), next.net.seen[0]?.body.thinking)
     r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 }, jobRow: { model, thinking: 'adaptive' } } })
     check(`a new chat with adaptive thinking on ${model} is adaptive with the binding control`, same(r.net.seen[0]?.body.thinking, CHAT_ADAPTIVE))
+  }
+  // A chat that was STARTED on Sonnet 5.5 or Opus 5.5 before 23.12.2026 (its row still names that model, and may be frozen with
+  // Thinking Off, which Sonnet 5.5 took as `between_tools`): its next message goes to Sonnet 5.6. Anthropic's rule for a model
+  // switch is to send the whole history unchanged (it drops what the new model cannot read, and Sonnet 5.6 reads the blocks of
+  // both); the instructions and tools are the chat's own, so the prefix check has nothing new to find.
+  for (const [was, frozen] of [['claude-sonnet-5-5', 'off'], ['claude-sonnet-5-5', 'adaptive'], ['claude-opus-5-5', 'adaptive'], ['claude-opus-5-5', 'off']]) {
+    r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 } } })
+    const old = rowsOf(r.world, 'ai_conversations')[0]
+    old.model = was; old.thinking = frozen
+    const before = structuredClone(rowsOf(r.world, 'ai_messages'))
+    const firstBody = r.net.seen[0].body
+    const next = await chat({ conversation_id: old.id, text: 'and again' }, { world: r.world })
+    const body = next.net.seen[0]?.body
+    check(`a chat started on ${was} (thinking ${frozen}) goes on with claude-sonnet-5-6: adaptive with the binding control, never an Off value, the chat's own instructions and tools`, final(next).event === 'done' && body?.model === 'claude-sonnet-5-6' && same(body.thinking, CHAT_ADAPTIVE) && same(body.system, firstBody.system) && same(body.tools, firstBody.tools), [body?.model, body?.thinking])
+    check(`…its history is sent as it was stored (nothing edited, dropped or reordered), the new round is reserved and logged as Sonnet 5.6, and the chat's row is not rewritten`,
+      same(body.messages.slice(0, before.length).map(m => m.role), before.map(m => m.role)) && same(rowsOf(next.world, 'ai_messages').slice(0, before.length).map(m => m.content), before.map(m => m.content)) && last(next.world.reserves).p_model === 'claude-sonnet-5-6' && last(callsOf(next.world)).model === 'claude-sonnet-5-6' && rowsOf(next.world, 'ai_conversations')[0].model === was, [last(next.world.reserves).p_model, rowsOf(next.world, 'ai_conversations')[0].model])
+  }
+  for (const odd of ['claude-opus-5-6', 'claude-sonnet-5', 'gpt-evil', 'CLAUDE-SONNET-5-5', '']) {
+    r = await chat({ conversation_id: null, text: 'hi' }, { world: { account: { monthly_budget_usd: 50 } } })
+    rowsOf(r.world, 'ai_conversations')[0].model = odd
+    const sentBefore = r.net.seen.length
+    const next = await chat({ conversation_id: rowsOf(r.world, 'ai_conversations')[0].id, text: 'and again' }, { world: r.world })
+    check(`a chat whose stored model (${JSON.stringify(odd)}) the app never offered is not sent on another model: "changed", start a new chat`, final(next).event === 'error' && final(next).reason === 'changed' && /no longer offers/.test(final(next).message) && next.net.seen.length === (next.net === r.net ? sentBefore : 0), final(next))
   }
 
   // ═══ 4 · an answer ═══════════════════════════════════════════════════════
@@ -1351,10 +1380,12 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
   check('the master switch stops the phone too: off, nothing sent', pOff.json.ok === false && pOff.json.reason === 'off' && pOff.net.seen.length === 0)
   const pBad = await phoneRun({ question: '' }, { network: pretend(textMsg('x')) })
   check('a bad question is refused before anything is sent or reserved', pBad.json.reason === 'bad_input' && pBad.net.seen.length === 0 && pBad.world.reserves.length === 0)
-  // The phone always asks for thinking off: on each model that is what the model takes for it, never a refused pair.
-  for (const [model, sent] of [['claude-haiku-5-5', { type: 'disabled' }], ['claude-sonnet-5-5', { type: 'between_tools' }], ['claude-opus-5-5', { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } }]]) {
-    const pm = await phoneRun({ question: 'What is on today?' }, { worldOver: { ...phoneWorld(), account: { monthly_budget_usd: 50 }, jobRow: { model } }, network: pretend(toolMsg([['toolu_pm', 'get_day_plan', { date: '' }]]), textMsg('The dentist.')) })
-    check(`phone_ask on ${model}: both rounds send ${JSON.stringify(sent)}, and the answer comes`, pm.json.ok === true && pm.net.seen.length === 2 && pm.net.seen.every(q => q.body.model === model && same(q.body.thinking, sent)), pm.net.seen.map(q => q.body.thinking))
+  // The phone always asks for thinking off: on each model that is what the model takes for it, never a refused pair. A
+  // setting that still names Sonnet 5.5 or Opus 5.5 asks Sonnet 5.6 (guard.ts PAST_MODELS), which always thinks.
+  const PHONE_ADAPTIVE = { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'error' } }
+  for (const [stored, model, sent] of [['claude-haiku-5-5', 'claude-haiku-5-5', { type: 'disabled' }], ['claude-sonnet-5-6', 'claude-sonnet-5-6', PHONE_ADAPTIVE], ['claude-sonnet-5-5', 'claude-sonnet-5-6', PHONE_ADAPTIVE], ['claude-opus-5-5', 'claude-sonnet-5-6', PHONE_ADAPTIVE]]) {
+    const pm = await phoneRun({ question: 'What is on today?' }, { worldOver: { ...phoneWorld(), account: { monthly_budget_usd: 50 }, jobRow: { model: stored } }, network: pretend(toolMsg([['toolu_pm', 'get_day_plan', { date: '' }]]), textMsg('The dentist.')) })
+    check(`phone_ask with ${stored} stored: both rounds ask ${model} with ${JSON.stringify(sent)}, and the answer comes`, pm.json.ok === true && pm.net.seen.length === 2 && pm.net.seen.every(q => q.body.model === model && same(q.body.thinking, sent)) && callsOf(pm.world).every(c => c.model === model), pm.net.seen.map(q => [q.body.model, q.body.thinking]))
   }
   const pDirect = await phoneRun({ question: 'No tools needed' }, { network: pretend(textMsg('Plain answer.')) })
   check('when the model needs no tool the phone answer is one request', pDirect.json.ok === true && pDirect.json.result.text === 'Plain answer.' && pDirect.net.seen.length === 1 && callsOf(pDirect.world).length === 1)

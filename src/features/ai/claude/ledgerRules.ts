@@ -290,13 +290,18 @@ export function readDescribe(raw: unknown): Describe {
   const a = rec(raw)
   const provider = rec(a.provider), limits = rec(a.limits), defaults = rec(a.defaults)
   const range = (v: unknown) => { const r = rec(v); return { min: int(r.min), max: int(r.max) } }
+  const models: Describe['models'] = list(a.models).map(rec).filter(m => typeof m.id === 'string' && m.id).map(m => ({
+    id: text(m.id, 80), name: text(m.name, 80) || text(m.id, 80), note: text(m.note, 300),
+    // Anything but the function's two words means Off cannot be picked (the careful side: the function decides anyway).
+    thinkingOff: m.thinkingOff === 'all' || m.thinkingOff === 'upfront' ? m.thinkingOff : 'never' as const,
+  }))
   return {
     configured: a.configured === true,
     provider: { name: text(provider.name, 40), sdk: text(provider.sdk, 80), apiVersion: text(provider.apiVersion, 40), endpoint: text(provider.endpoint, 200) },
-    models: list(a.models).map(rec).filter(m => typeof m.id === 'string' && m.id).map(m => ({
-      id: text(m.id, 80), name: text(m.name, 80) || text(m.id, 80), note: text(m.note, 300),
-      // Anything but the function's two words means Off cannot be picked (the careful side: the function decides anyway).
-      thinkingOff: m.thinkingOff === 'all' || m.thinkingOff === 'upfront' ? m.thinkingOff : 'never' as const,
+    models,
+    // A past model counts only when it is off the list and what it runs as is on it; a function from before 23.12.2026 sends none.
+    pastModels: list(a.pastModels).map(rec).filter(m => typeof m.id === 'string' && m.id && !models.some(o => o.id === m.id) && models.some(o => o.id === m.runsAs)).slice(0, 20).map(m => ({
+      id: text(m.id, 80), name: text(m.name, 80) || text(m.id, 80), runsAs: text(m.runsAs, 80),
     })),
     efforts: list(a.efforts).map(e => text(e, 20)).filter(Boolean),
     limits: {
@@ -324,15 +329,27 @@ export function callModelLabel(call: { provider: string; model: string }): strin
   return call.provider === 'page' ? 'Read by code, no AI' : call.model
 }
 
-/** A model's name from the function's own list; one it no longer lists shows its id. */
-export function modelNameOf(models: Describe['models'] | undefined, id: string): string {
-  return models?.find(m => m.id === id)?.name || id
+/**
+ * A model's name from the function's own lists: the models it offers, then (`past`) the ones it offered once, so a past
+ * call keeps the name of the model it ran on. One on neither list shows its id.
+ */
+export function modelNameOf(models: Describe['models'] | undefined, id: string, past?: Describe['pastModels']): string {
+  return models?.find(m => m.id === id)?.name || past?.find(m => m.id === id)?.name || id
 }
 
-/** The model a job really runs on, as the function decides it: the stored one when it is on the list, else the job's default. */
-export function usedModelOf(about: Pick<Describe, 'models' | 'jobs'> | undefined, job: string, stored: string | null): string {
-  if (stored && about?.models.some(m => m.id === stored)) return stored
-  return about?.jobs.find(j => j.name === job)?.defaults.model ?? ''
+/**
+ * A stored model as the offered model it runs on, as the function decides it: itself when it is on the list, the model
+ * that took its place when the app offered it once, else null.
+ */
+export function offeredModelOf(about: Pick<Describe, 'models' | 'pastModels'> | undefined, stored: string | null): string | null {
+  if (!stored || !about) return null
+  if (about.models.some(m => m.id === stored)) return stored
+  return about.pastModels.find(m => m.id === stored)?.runsAs ?? null
+}
+
+/** The model a job really runs on, as the function decides it: the stored one when it is offered (or the one that took its place), else the job's default. */
+export function usedModelOf(about: Pick<Describe, 'models' | 'pastModels' | 'jobs'> | undefined, job: string, stored: string | null): string {
+  return offeredModelOf(about, stored) ?? about?.jobs.find(j => j.name === job)?.defaults.model ?? ''
 }
 
 /**
@@ -565,7 +582,7 @@ export function totalsByJob(rows: readonly AiUsageRow[]): Array<UsageTotals & { 
   return [...by].map(([job, t]) => ({ job, ...t })).sort((a, b) => b.cost_usd - a.cost_usd || b.calls - a.calls || a.job.localeCompare(b.job))
 }
 
-/** One total per model, the most used first: the split of a job's (or the month's) calls between Haiku, Sonnet and Opus. */
+/** One total per model, the most used first: the split of a job's (or the month's) calls between the models they ran on. */
 export function totalsByModel(rows: readonly AiUsageRow[], job?: string): Array<UsageTotals & { model: string }> {
   const by = new Map<string, UsageTotals>()
   for (const r of rows) if (job === undefined || r.job === job) by.set(r.model, add(by.get(r.model) ?? NO_USAGE, totalsOfRow(r)))

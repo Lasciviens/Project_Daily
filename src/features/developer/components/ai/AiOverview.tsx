@@ -203,7 +203,7 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
                             <MetaLine className="text-meta tabular-nums text-fg-muted" items={[
                               cacheHitPercent(r) !== null && `cache ${cacheHitPercent(r)}%`,
                               r.thinking_tokens > 0 && `${formatTokens(r.thinking_tokens)} thinking`,
-                              ...r.models.filter(m => m.model !== 'none').map(m => `${modelNameOf(about.data?.models, m.model).replace(/^Claude /, '')} ×${formatCount(m.calls)}`),
+                              ...r.models.filter(m => m.model !== 'none').map(m => `${modelNameOf(about.data?.models, m.model, about.data?.pastModels).replace(/^Claude /, '')} ×${formatCount(m.calls)}`),
                             ]} />
                           </>
                         )}
