@@ -45,9 +45,13 @@ export function useNearbyStops({ enabled = true }: { enabled?: boolean } = {}) {
  * Stops and places by name. When this session already has the phone's own position (Near me / Use my location, or a
  * phone that allows it), places near it rank first: the position goes to Entur as its ranking hint, cut to about a
  * kilometre (`searchFocus`). It is read from the cache — a search never asks the phone and never uses a fallback place.
+ * `near: false` is for a lookup the app makes by itself (a saved stop's map pin, by the stop's name): no hint — where
+ * the phone is says nothing about where a saved stop is, and with it a far stop with a common name could miss the
+ * 15 results.
  */
-export function useStopSearch(query: string) {
-  const focus = searchFocus(useQueryClient().getQueryData<{ lat?: unknown; lon?: unknown } | null>(qk.external.geolocation()))
+export function useStopSearch(query: string, { near = true }: { near?: boolean } = {}) {
+  const here = useQueryClient().getQueryData<{ lat?: unknown; lon?: unknown } | null>(qk.external.geolocation())
+  const focus = near ? searchFocus(here) : undefined
   return useQuery({
     queryKey: qk.external.stopSearch(query, focus ? `${focus.lat},${focus.lon}` : ''),
     queryFn:  () => searchStops(query, focus),

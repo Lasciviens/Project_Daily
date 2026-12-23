@@ -126,12 +126,13 @@ export const TRANSPORT_ICON: Record<string, string> = {
 
 // ─── GraphQL helper ───────────────────────────────────────────────────────────
 
-async function gql(query: string): Promise<unknown> {
+/** `variables`: values that are input (a saved stop's id) travel here, never inside the query's text. */
+async function gql(query: string, variables?: Record<string, unknown>): Promise<unknown> {
   enturGate('journey')
   const res = await fetch(JOURNEY, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json', 'ET-Client-Name': ENTUR_CLIENT },
-    body:    JSON.stringify({ query }),
+    body:    JSON.stringify({ query, variables }),
   })
 
   if (res.status === 429) throw enturBusy('journey')
@@ -202,14 +203,19 @@ export async function fetchNearestStops(lat: number, lon: number, maxDistanceM =
 
 // ─── A stop's position ────────────────────────────────────────────────────────
 
+// A stop's id is input (a saved row, a search result): only an exact NSR stop place id is ever sent, and it travels
+// as a GraphQL variable — the three questions below are constants (`$id: String!`, checked live 23.12.2026: the same
+// answers as with the id written into the text).
 const STOP_PLACE_ID = /^NSR:StopPlace:\d+$/
 
+const STOP_POSITION_QUERY = 'query($id: String!) { stopPlace(id: $id) { latitude longitude } }'
+
 // A saved stop keeps only its NSR id, so "a trip starting within 300 m of Work" asks EnTur where the stop is
-// (`stopPlace(id) { latitude longitude }`, checked live 07.12.2026). The id is a saved row (input): only an exact
-// NSR:StopPlace id goes into the query. The answer is input too: a real latitude and longitude, else null.
+// (`stopPlace(id) { latitude longitude }`, checked live 07.12.2026). The answer is input too: a real latitude and
+// longitude, else null.
 export async function fetchStopPosition(stopId: string): Promise<{ lat: number; lon: number } | null> {
   if (!STOP_PLACE_ID.test(stopId)) return null
-  const data = await gql(`{ stopPlace(id: "${stopId}") { latitude longitude } }`) as {
+  const data = await gql(STOP_POSITION_QUERY, { id: stopId }) as {
     stopPlace?: { latitude?: unknown; longitude?: unknown } | null
   }
   const lat = data?.stopPlace?.latitude
@@ -247,12 +253,8 @@ export function quayLabel(hint: Pick<QuayDirectionHint, 'description' | 'destina
   return hint.publicCode ? `Platform ${hint.publicCode}` : 'This platform'
 }
 
-// Fetches direction hints for a stop without loading full departure times.
-// Uses numberOfDeparturesPerLineAndDestinationDisplay:1 to get one call per
-// unique line+direction combo — much lighter than fetching all departures.
-export async function fetchStopDirections(stopId: string): Promise<QuayDirectionHint[]> {
-  const data = await gql(`{
-    stopPlace(id: "${stopId}") {
+const STOP_DIRECTIONS_QUERY = `query($id: String!) {
+    stopPlace(id: $id) {
       estimatedCalls(
         timeRange: 86400
         numberOfDepartures: 20
@@ -262,7 +264,15 @@ export async function fetchStopDirections(stopId: string): Promise<QuayDirection
         serviceJourney { line { publicCode } }
       }
     }
-  }`) as {
+  }`
+
+// Fetches direction hints for a stop without loading full departure times.
+// Uses numberOfDeparturesPerLineAndDestinationDisplay:1 to get one call per
+// unique line+direction combo — much lighter than fetching all departures.
+// An id that is no NSR stop place (an address favourite) has no directions: nothing is asked.
+export async function fetchStopDirections(stopId: string): Promise<QuayDirectionHint[]> {
+  if (!STOP_PLACE_ID.test(stopId)) return []
+  const data = await gql(STOP_DIRECTIONS_QUERY, { id: stopId }) as {
     stopPlace: {
       estimatedCalls: {
         quay?: { id?: string; publicCode?: string; description?: string } | null
@@ -303,15 +313,10 @@ export async function fetchStopDirections(stopId: string): Promise<QuayDirection
 
 // ─── Departures ───────────────────────────────────────────────────────────────
 
-export async function fetchDepartures(
-  stopId: string,
-  count?: number,
-): Promise<{ stopName: string; departures: Departure[] }> {
-  const n = count ?? 12
-  const data = await gql(`{
-    stopPlace(id: "${stopId}") {
+const DEPARTURES_QUERY = `query($id: String!, $n: Int!) {
+    stopPlace(id: $id) {
       name
-      estimatedCalls(timeRange: 72100, numberOfDepartures: ${n}) {
+      estimatedCalls(timeRange: 72100, numberOfDepartures: $n) {
         realtime
         date
         stopPositionInPattern
@@ -330,7 +335,15 @@ export async function fetchDepartures(
         }
       }
     }
-  }`) as {
+  }`
+
+export async function fetchDepartures(
+  stopId: string,
+  count?: number,
+): Promise<{ stopName: string; departures: Departure[] }> {
+  // The answer an id that is no stop always got — now without asking.
+  if (!STOP_PLACE_ID.test(stopId)) throw new Error(`Stop not found: ${stopId}`)
+  const data = await gql(DEPARTURES_QUERY, { id: stopId, n: count ?? 12 }) as {
     stopPlace: {
       name: string
       estimatedCalls: {

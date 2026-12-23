@@ -14,6 +14,9 @@
  *    with the time, only while the run still reports (60 s), only the soonest six, never for a run with a vehicle.
  * 5. The wiring: the code loads with the popup only, one reader per list, only while the popup is open,
  *    twice a minute, never kept on the device, no WebSocket, and the service worker never answers it.
+ * 7. The cleanup (23.12.2026): what the line is and when the run reported is a peek that opens on a tap, not a
+ *    hover-only title; the line leaves its delay out where the row above already shows it; its times come from
+ *    the app's one date format.
  *
  *   Run:  node scripts/verify-entur-vehicles.cjs
  */
@@ -226,7 +229,7 @@ console.log('\n6 · the second source: recorded stops (live, 22.12.2026)')
   check('the second question goes out only when a run lacks a vehicle, after the first, in the same refresh', /const without = recordRunsAsked\(runs, byRun\)/.test(api) && /if \(without\.length > 0\)/.test(api) && /ask\(RECORDS_QUERY, without, signal\)/.test(api))
   check('if it fails the vehicles still count; a 429 stops the refresh', /catch \(error\) \{ if \(error instanceof EnturBusy\) throw error \}/.test(api))
   check('a run with a live vehicle never shows a record', /const words = run && data && !vehicle \? recordWords\(run, data\.records\[runKey\(run\)\], now, data\.readAt\) : live/.test(note))
-  check('the line says what it is: its own icon and "not a live position" in its tooltip', /not a live position/.test(note) && /const Icon = live \? LocateFixed : History/.test(note))
+  check('the line says what it is: its own icon and "not a live position" in its tip', /not a live position/.test(note) && /const Icon = live \? LocateFixed : History/.test(note))
 }
 
 console.log('\n5 · the wiring')
@@ -249,7 +252,7 @@ console.log('\n5 · the wiring')
   })
   check('no other file imports the vehicle code (only a type, and the one lazy import)', leaks.length === 0, leaks)
   check('Home\'s card shows no vehicle line and loads none of it', !/VehicleSlot|note=/.test(card) && /<DepartureRow key=/.test(card))
-  check('the popup\'s board: one reader, on only while the tab is open; a line per row', /<VehicleSlot calls=\{shownCalls\} active=\{active\} \/>/.test(board) && /note=\{<VehicleSlot calls=\{shownCalls\} call=\{lg\.departures\[0\]\.journey\} now=\{now\} \/>\}/.test(board))
+  check('the popup\'s board: one reader, on only while the tab is open; a line per row', /<VehicleSlot calls=\{shownCalls\} active=\{active\} \/>/.test(board) && /note=\{delayShown => <VehicleSlot calls=\{shownCalls\} call=\{lg\.departures\[0\]\.journey\} now=\{now\} delayShown=\{delayShown\} \/>\}/.test(board))
   check('the planner: one reader, on only while the tab is open; a line per trip, for its first ride', /<VehicleSlot calls=\{rideCalls\} active=\{active\} \/>/.test(routes) && /<VehicleSlot calls=\{rideCalls\} call=\{firstRideCall\(trip\)\} now=\{now\} \/>/.test(routes))
   const T = require('../src/features/home/components/ruter/tripRoutes.ts')
   const ride = { id: RUN, date: DAY, position: 3, quayId: 'NSR:Quay:7202' }
@@ -266,6 +269,52 @@ console.log('\n5 · the wiring')
   check('the service worker\'s Entur rule is GET-only: the vehicle answer (a POST) is never served from its cache', /urlPattern: \/\^https:\\\/\\\/api\\\.entur\\\.io/.test(rule) && !/method:/.test(rule), rule.slice(0, 200))
   check('the one Entur GET, the place search, is never kept by the service worker either (NetworkOnly, listed before the Entur rule)', /urlPattern: \/\^https:\\\/\\\/api\\\.entur\\\.io\\\/geocoder\\\/\/i,\s+handler: 'NetworkOnly'/.test(src('vite.config.ts')) && src('vite.config.ts').indexOf('api\\.entur\\.io\\/geocoder') < src('vite.config.ts').indexOf('// EnTur transit API'))
   check('the line is the rules\' own words as plain text, each part whole (nothing of Entur\'s is drawn, nothing is cut mid-word)', /\{words\.parts\.map\(/.test(note) && /whitespace-nowrap/.test(note) && /flex-wrap/.test(note) && !/dangerouslySetInnerHTML/.test(note))
+}
+
+console.log('\n7 · the cleanup: a tip that opens on touch, no delay said twice, the one time format')
+{
+  const note = src('src/features/home/components/ruter/VehicleNote.tsx')
+  const board = src('src/features/home/components/ruter/DeparturesTab.tsx')
+  const card = src('src/features/home/components/ruter/TripCard.tsx')
+  const rules = src('src/features/home/api/vehicleRules.ts')
+
+  // The tip (AGENTS.md: "Hover-only actions get a touch fallback").
+  check('the line is the app\'s own peek — a tap, hover or Enter opens it — and no longer a hover-only title', /import \{ HoverPeek \} from '\.\.\/\.\.\/\.\.\/\.\.\/shared\/components\/HoverPeek'/.test(note) && /<HoverPeek\s/.test(note) && !/\btitle=/.test(note))
+  check('the peek says what the line is and when the run reported — the title\'s facts, the rules\' own time', /const what = live \? 'From the vehicle' : 'Its last recorded stop, not a live position'/.test(note) && /<p className="font-semibold text-fg">\{what\}<\/p>\s+<p className="text-fg-muted">\{live \? 'Reported' : 'The run reported'\} \{words\.reported\}<\/p>/.test(note))
+  check('a screen reader hears the line and what it is in the button\'s name', /label=\{`\$\{words\.text\}: \$\{what\.toLowerCase\(\)\}`\}/.test(note))
+  // The trigger is the line itself — its icon and its parts — so the line gains no element, and the peek's words are
+  // drawn only while it is open (HoverPeek renders its panel in a portal).
+  const trigger = note.split('trigger={(')[1]?.split('\n        )}')[0] ?? ''
+  check('the line gains nothing beside its words: the button holds the icon and the parts, the peek opens outside the row', (trigger.match(/<Icon /g) || []).length === 1 && /\{words\.parts\.map\(/.test(trigger) && !/words\.reported|what\b/.test(trigger) && /\{open && \(\s+<Portal>/.test(src('src/shared/components/HoverPeek.tsx')))
+  check('a line that opens a peek wears the dotted underline (THEME §5)', /<span className="underline decoration-line-strong decoration-dotted underline-offset-2">\{part\}<\/span>/.test(trigger))
+  check('a trip\'s line stands under the card\'s expand button, never inside it (a button in a button)', /<JourneySummaryStrip legs=\{trip\.legs\} \/>\s+<\/button>\s+\{note\}/.test(card) && (card.match(/\{note\}/g) || []).length === 1)
+  check('…and the whole summary is still one tap to expand (the button\'s ::after covers it)', /<div className="relative min-h-\[52px\] min-w-0 flex-1 px-3 pb-2\.5 pt-3">\s+<button\s+type="button"\s+onClick=\{\(\) => setExpanded\(v => !v\)\}\s+aria-expanded=\{expanded\}\s+className="block w-full text-left after:absolute after:inset-0 after:content-\[''\]"/.test(card))
+  check('a departure row is not a button: its line can be one', !/<button[^>]*>\s*(?:<[^>]+>\s*)*\{note\?\.\(delayed\)\}/.test(board) && /<div className="flex-1 min-w-0">\s+<Truncate as="div" [^>]+>\{group\.destination\}<\/Truncate>\s+\{note\?\.\(delayed\)\}/.test(board))
+
+  // The delay, once.
+  const run = { id: RUN, date: DAY, order: 20, quayId: 'NSR:Quay:7202' }
+  const now = Date.parse('2026-12-22T16:30:30Z')
+  const veh = (over) => ({ at: now - 20_000, status: 'IN_PROGRESS', delaySec: 215, occupancy: 'fewSeatsAvailable', call: { order: 18, atStop: true, quayId: 'NSR:Quay:18' }, ...over })
+  const said = (over, delayShown) => R.vehicleWords(run, veh(over), now, now - 5_000, delayShown)
+  check('the row above shows the delay: the line leaves it out — "2 stops away · Few seats"', said({}, true)?.text === '2 stops away · Few seats' && said({}, true).parts.join('|') === '2 stops away|Few seats', said({}, true))
+  check('the row shows no delay: the line keeps it — "2 stops away · 3 min late · Few seats" (also when nothing is passed)', said({}, false)?.text === '2 stops away · 3 min late · Few seats' && said({})?.text === '2 stops away · 3 min late · Few seats')
+  check('a train whose only word was its delay has no line under a row that shows it', said({ call: null, occupancy: 'noData' }, true) === null && said({ call: null, occupancy: 'noData' }, false)?.text === '3 min late')
+  check('early counts as the row\'s delay too', said({ delaySec: -150 }, true)?.text === '2 stops away · Few seats' && said({ delaySec: -150 }, false)?.text === '2 stops away · 2 min early · Few seats')
+  check('the board\'s row tells its line what it shows: the same flag that draws the struck-through time', /const delayed\s+= Math\.abs\(new Date\(first\.expected\)\.getTime\(\) - new Date\(first\.aimed\)\.getTime\(\)\) > 60_000/.test(board) && /\{note\?\.\(delayed\)\}/.test(board) && /\{delayed && \(\s+<span className="[^"]*line-through[^"]*">\{fmtTime\(first\.aimed\)\}<\/span>/.test(board) && /note\?: \(delayShown: boolean\) => ReactNode/.test(board))
+  check('…and the line hands it to the rules', /vehicleWords\(run, vehicle, now, data\.readAt, delayShown\)/.test(note) && /delayShown\?: boolean/.test(note))
+  // A trip's summary row shows no delay (only its opened legs do), so the planner's line keeps its own.
+  const summary = card.split('export function TripCard(')[1]?.split('{/* Expandable leg details */}')[0] ?? ''
+  check('a trip\'s row shows no delay itself, so its line keeps saying it', summary.length > 500 && !/line-through|aimed|isDelayed/.test(summary) && /<VehicleSlot calls=\{rideCalls\} call=\{firstRideCall\(trip\)\} now=\{now\} \/>/.test(src('src/features/home/components/ruter/RoutesTab.tsx')))
+
+  // One time format.
+  const D = require('../src/shared/utils/dateFormat.ts')
+  check('the rules format no time themselves: the app\'s formatTime, nothing of their own', /^import \{ formatTime \} from '\.\.\/\.\.\/\.\.\/shared\/utils\/dateFormat'$/m.test(rules) && !/padStart|getHours|getMinutes|toLocaleTimeString|\bclock\(/.test(rules) && (rules.match(/formatTime\(/g) || []).length === 4)
+  const times = [new Date(2026, 11, 22, 0, 5, 59), new Date(2026, 11, 22, 7, 5, 9), new Date(2026, 11, 22, 23, 59, 0)].map(d => d.getTime())
+  const reported = times.map(at => R.vehicleWords(run, veh({ at }), at + 10_000, at + 9_000)?.reported)
+  check('a vehicle\'s report is still HH:MM, 24 hours ("00:05", "07:05", "23:59")', reported.join() === '00:05,07:05,23:59' && times.every((at, i) => reported[i] === D.formatTime(at)), reported)
+  const rec = (leftAt, at) => ({ at, calls: [{ order: 19, quayId: 'NSR:Quay:19', leftAt }, { order: 20, quayId: 'NSR:Quay:7202', leftAt: null }] })
+  const lines = times.map(at => R.recordWords(run, rec(at, at + 30_000), at + 40_000, at + 35_000))
+  check('a record\'s line and its report too ("1 stop away at 00:05")', lines.map(l => l?.text).join() === '1 stop away at 00:05,1 stop away at 07:05,1 stop away at 23:59' && lines.every((l, i) => l.reported === D.formatTime(times[i] + 30_000)), lines.map(l => l?.text))
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)
