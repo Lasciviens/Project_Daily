@@ -16,7 +16,7 @@ import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { isLeagueSlug, isTeamId } from '../api/espnApi'
 import { osloParts, outcomeFor, squadGroups, type FbSearchHit, type FbSide } from '../footballModel'
 import type { FbLineup, FbLineupPlayer, FbMatchEvent } from '../footballMatchDetail'
-import { isFollowed, scoreText, SUGGESTIONS } from '../footballView'
+import { isFollowed, isWideNumber, scoreText, SUGGESTIONS } from '../footballView'
 import {
   useFollow, useFollows, useFootballSearch, useMatchDetail, usePlanIt, usePlannedTasks, usePlans, useRoster,
   useTeamInfo, useTeamResults,
@@ -361,12 +361,18 @@ function Lineup({ lineup }: { lineup: FbLineup }) {
   // drawn on his card, and a substitution's arrow stands in the box's free left end — down for a starter who
   // went off, up for a substitute who came on. The minute shares the name's line only in a wide column, and
   // only when both fit: the two wrap, the line is one row high, so a minute that doesn't fit is out of sight.
+  // That needs the `lh` unit (Safari 16.4); a browser without it never shows the minute (the arrow still says
+  // it aloud), so the name is one line there too — never a minute wrapped onto a second, visible one.
+  // The box holds two digits. A three-digit number (rare; the parser lets it through) gets a box of its own
+  // width in its row — with the arrow's room beside it — so the arrow, the card and the name never touch and
+  // the card never breaks onto a second line; only that row's name starts further right.
   const person = (p: FbLineupPlayer, i: number) => {
     const minute = p.off ?? p.on
     const Arrow = p.off != null ? ArrowDown : ArrowUp
+    const wide = isWideNumber(p.number)
     return (
       <li key={i} className="flex items-baseline gap-2 text-body">
-        <span className="relative w-6 shrink-0 text-right tabular-nums text-fg-muted">
+        <span className={cx('relative shrink-0 text-right tabular-nums text-fg-muted', wide ? cx('whitespace-nowrap', minute != null && 'pl-2') : 'w-6')}>
           {minute != null && (
             <Arrow role="img" aria-label={`${p.off != null ? 'Went off' : 'Came on'} ${minute}`.trim()}
               className={cx('absolute -left-1.5 top-1/2 h-3 w-3 -translate-y-1/2', p.off != null ? 'text-danger' : 'text-success')} />
@@ -376,9 +382,9 @@ function Lineup({ lineup }: { lineup: FbLineup }) {
             : <CardMark card={p.card} className="inline-block align-middle" />}
         </span>
         {minute ? (
-          <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden supports-[height:1lh]:h-[1lh]">
             <Truncate className="min-w-0 max-w-full text-fg">{p.name}</Truncate>
-            <span aria-hidden className="hidden text-meta tabular-nums text-fg-muted @[13rem]:inline">{minute}</span>
+            <span aria-hidden className="hidden text-meta tabular-nums text-fg-muted supports-[height:1lh]:@[13rem]:inline">{minute}</span>
           </span>
         ) : <Truncate className="min-w-0 text-fg">{p.name}</Truncate>}
       </li>

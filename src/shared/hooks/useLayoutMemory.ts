@@ -62,6 +62,20 @@ export function rememberLayout(key: string, value: Remembered): void {
   try { localStorage.setItem(STORE_KEY, JSON.stringify([...m])) } catch { /* full or blocked: kept for this visit only */ }
 }
 
+/**
+ * Keeps a family of keys — those that start with `prefix`, one per day — to the `keep` last remembered, so the family
+ * stays a small, fixed share of MAX_ENTRIES instead of pushing other pages' entries out day by day. The ones dropped
+ * are the family's least recently remembered; no other key is touched. Call it after remembering a key of the family.
+ */
+export function boundLayouts(prefix: string, keep: number): void {
+  if (!prefix || !Number.isInteger(keep) || keep < 0) return
+  const m = load()
+  const family = [...m.keys()].filter(k => k.startsWith(prefix))
+  if (family.length <= keep) return
+  for (const k of family.slice(0, family.length - keep)) m.delete(k)
+  try { localStorage.setItem(STORE_KEY, JSON.stringify([...m])) } catch { /* full or blocked: kept for this visit only */ }
+}
+
 /** Sign-out: the counts belong to the account. */
 export function forgetLayouts(): void {
   memory = new Map()
