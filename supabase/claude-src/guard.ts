@@ -13,21 +13,51 @@
 import type { Caller, Effort, JobDefinition, RunChoice } from './types.ts'
 
 /**
- * What switching thinking off does on a model (docs/integrations/anthropic.md, trap 32):
- *  · `all`: the model does not reason at any point;
+ * What switching thinking off does on a model (docs/integrations/anthropic.md, traps 32 and 33):
+ *  · `all`: the model does not reason at any point (Haiku 5.5);
  *  · `upfront`: it does not reason before it answers, but between tool calls it may still write short progress notes,
- *    which are billed as thinking;
- *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent.
+ *    which are billed as thinking. No model on the list has it now: it was Sonnet 5.5's, and the kind stays for a
+ *    model that takes it;
+ *  · `never`: the model always reasons, so Off is not offered for it and a stored or asked-for `off` is never sent
+ *    (Sonnet 5.6).
  * The provider part holds what each one is sent as; `verify-claude-function` compares the two, model by model.
  */
 export type ThinkingOff = 'all' | 'upfront' | 'never'
 
-/** The models a job may run on, the default first. A stored model that is not here is ignored. */
+/**
+ * The models a job may run on, the default first: two since 23.12.2026 (docs/integrations/anthropic.md, Log). A stored
+ * model that is neither here nor in PAST_MODELS is ignored.
+ */
 export const MODELS: readonly { id: string; name: string; note: string; thinkingOff: ThinkingOff }[] = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'The default: the fastest and cheapest. A prompt over 100,000 tokens costs five times as much.', thinkingOff: 'all' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'Stronger, at 20 times the price of Haiku.', thinkingOff: 'upfront' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'The strongest here, at 40 times the price of Haiku.', thinkingOff: 'never' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', note: 'Stronger, at 20 times the price of Haiku. It always thinks: thinking cannot be switched off.', thinkingOff: 'never' },
 ]
+
+/**
+ * The models this app offered once and no longer does, each with the listed model that answers in its place. A stored
+ * id from this list (a job's setting in ai_job_settings, a chat's model in ai_conversations) is READ as `runsAs`, here,
+ * every time; the stored value is never rewritten by a migration. A merge runs migrations before it deploys this
+ * function, so a rewritten row would name a model the function still running did not know, and that function ignores
+ * an unknown model (the job would run on its default with no word about it). Read here, there is no such moment: the
+ * old function knows the old id, this one knows both. The names stay for the ledger, where a past call keeps the model
+ * it really ran on (its price row stays in prices.ts for the same reason).
+ */
+export const PAST_MODELS: readonly { id: string; name: string; runsAs: string }[] = [
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', runsAs: 'claude-sonnet-5-6' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', runsAs: 'claude-sonnet-5-6' },
+]
+
+/**
+ * A stored model id as the model that runs today: itself when it is on the list, its replacement when the app offered
+ * it once, else null (the caller then uses its default, or refuses). The value is input (a settings row or a chat row
+ * the browser could write): anything that is not exactly one of the ids above is null.
+ */
+export function offeredModel(stored: unknown): string | null {
+  if (typeof stored !== 'string') return null
+  if (MODELS.some(m => m.id === stored)) return stored
+  const runsAs = PAST_MODELS.find(m => m.id === stored)?.runsAs
+  return runsAs !== undefined && MODELS.some(m => m.id === runsAs) ? runsAs : null
+}
 
 // Thinking can be off only at `high` effort or lower on the models that allow it: every effort here is. An effort
 // above `high` added to this list must also stop Off for it (`thinkingFor`), or the provider refuses the request.
@@ -187,7 +217,8 @@ export function settingsFor(job: JobDefinition, accountRow: unknown, jobRow: unk
   const logText = ownValue(accountRow, 'log_text')
   const aiEnabled = ownValue(accountRow, 'ai_enabled')
   const thinking = ownValue(jobRow, 'thinking')
-  const usedModel = MODELS.some(m => m.id === model) ? (model as string) : job.defaults.model
+  // A model the app offered once runs as its replacement (PAST_MODELS); any other stored value is the job's default.
+  const usedModel = offeredModel(model) ?? job.defaults.model
   return {
     // A stored value that is neither true nor false switches the job off and the text log off: the careful side.
     // A value that is missing altogether (no row yet, or a schema from before migration 195) is the default: on.

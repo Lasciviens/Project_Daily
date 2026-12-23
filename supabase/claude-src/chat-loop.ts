@@ -26,7 +26,7 @@
 import type { Block, ChatMessage, ChatRequest, ChatTool, ModelFailure, TokenUsage } from './types.ts'
 import { costOf, worstCostOf } from './prices.ts'
 import {
-  cutChars, hideSecrets, LIMITS, MODELS, ownValue, rateCapProblem, reservationBudgetProblem, settingsFor, thinkingFor, trimForLog, trimText, TEXT_LOG_MAX_BYTES,
+  cutChars, hideSecrets, LIMITS, offeredModel, ownValue, rateCapProblem, reservationBudgetProblem, settingsFor, thinkingFor, trimForLog, trimText, TEXT_LOG_MAX_BYTES,
 } from './guard.ts'
 import { finishCall, readGate, readSettingRows, reserveCall, type CallRow } from './ledger.ts'
 import { gateScopeOf, newRow, runJob, RUN_ERROR_MAX, RUN_MAY_BE_BILLED, RUN_NO_TOKENS, type RunContext } from './run.ts'
@@ -292,7 +292,9 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
     if (!found.conversation || found.conversation.deleted_at) return errorEvent('not_found', 'That chat was not found. Start a new one.')
     conversation = found.conversation
     if (conversation.status !== 'open') return errorEvent('wall', 'This chat is full. Start a new chat: it keeps working at its best when it is short.', conversation.id)
-    if (!MODELS.some(m => m.id === conversation?.model)) return errorEvent('changed', 'This chat uses a model this app no longer offers. Start a new chat.', conversation.id)
+    // A chat started on a model the app offered once goes on with the model that took its place (guard.ts PAST_MODELS):
+    // the history is sent whole and unchanged, and Anthropic says which earlier thinking the new model reads.
+    if (!offeredModel(conversation.model)) return errorEvent('changed', 'This chat uses a model this app no longer offers. Start a new chat.', conversation.id)
     const messages = await readMessages(ctx.adminDb, ctx.userId, conversation.id)
     if (!messages) return errorEvent('error', 'The chat could not be read, so nothing was sent. Try again in a moment.')
     // The history is replayed byte for byte, so it is checked first: a changed or damaged history is never sent.
@@ -321,7 +323,7 @@ async function chatAnswer(ctx: RunContext, input: unknown, emit: (event: ChatEve
   if (conversation && (conversation.tools_hash !== hashes.tools || conversation.system_hash !== hashes.system)) {
     return errorEvent('stale', 'This chat was started before an update changed the assistant. Start a new chat.', conversation.id)
   }
-  const model = conversation ? conversation.model : settings.model
+  const model = (conversation ? offeredModel(conversation.model) : null) ?? settings.model
   const effort = conversation ? conversation.effort : settings.effort
   // A chat keeps the setting it started with, as far as its model can: a chat frozen with thinking off on a model that
   // always thinks is asked adaptively (the provider refuses the other), and one on a model that takes Off keeps it.

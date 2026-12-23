@@ -51,7 +51,7 @@ const ENV = { SUPABASE_URL: SUPA, SUPABASE_SERVICE_ROLE_KEY: 'service-key', HEVY
 
 // ── The function, as it ships ───────────────────────────────────────────────────────────────────────────────
 const src = fs.readFileSync(path.join(__dirname, '../supabase/functions/icloud-calendar/index.ts'), 'utf8')
-const IMPORT_LINE = "import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0'\n"
+const IMPORT_LINE = "import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.1'\n"
 if (!src.startsWith(IMPORT_LINE)) throw new Error('the function\'s first line changed: update this loader')
 const js = transform(src.slice(IMPORT_LINE.length).replace(/^export /gm, ''), { transforms: ['typescript'] }).code
 let handler = null

@@ -24,7 +24,7 @@ export interface ModelPrice {
 }
 
 /** The day these numbers were read from Anthropic's pricing page. */
-export const PRICES_CHECKED_ON = '2026-12-22'
+export const PRICES_CHECKED_ON = '2026-12-23'
 export const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing'
 
 /**
@@ -49,8 +49,15 @@ export const WEB_SEARCH_MAX_USES = 3
 /** A batch call (phase 3) costs half. */
 export const BATCH_MULTIPLIER = 0.5
 
+/**
+ * A price row for every model a call may have run on: the two the app offers (guard.ts MODELS), then the two it offered
+ * until 23.12.2026 (guard.ts PAST_MODELS). The past rows stay for good: a batch queued on one of them is priced when it
+ * is read back, and the app works out a past call's cost breakdown from its row. Sonnet 5.6's numbers are Sonnet 5.5's,
+ * each read from the pricing page on 23.12.2026, and half of Opus 5.5's in every column.
+ */
 export const MODEL_PRICES: readonly ModelPrice[] = [
   { model: 'claude-haiku-5-5', inputPerMTok: 0.10, outputPerMTok: 0.50, cacheReadPerMTok: 0.01, cacheWrite5mPerMTok: 0.125, cacheWrite1hPerMTok: 0.20, longPromptPricing: true },
+  { model: 'claude-sonnet-5-6', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4, longPromptPricing: false },
   { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.50, cacheWrite1hPerMTok: 4, longPromptPricing: false },
   { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.20, cacheWrite5mPerMTok: 5, cacheWrite1hPerMTok: 8, longPromptPricing: false },
 ]

@@ -15,13 +15,23 @@ export async function signIn(email: string, password: string) {
 
 export async function signOut() {
   await forgetThisDevicePush()   // while the session still works
-  const result = await supabase.auth.signOut()
-  await clearAccountState()
-  // Offline with an expired token, supabase-js leaves the session in place: sign-out removes it regardless.
-  removeStoredSession()
-  // A fresh page drops every answer cached in memory for the signed-out account.
-  window.location.replace(`${window.location.pathname}#/login`)
-  window.location.reload()
+  let result: Awaited<ReturnType<typeof supabase.auth.signOut>> | undefined
+  try {
+    result = await supabase.auth.signOut()
+    // A server call that fails (offline, an expired token) leaves the session in place since supabase-js 2.120:
+    // end it on this device, which also tells the other open tabs.
+    if (result.error) await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  } finally {
+    // Whatever the library did or threw, this device forgets the account.
+    try {
+      await clearAccountState()
+    } finally {
+      removeStoredSession()
+      // A fresh page drops every answer cached in memory for the signed-out account.
+      window.location.replace(`${window.location.pathname}#/login`)
+      window.location.reload()
+    }
+  }
   return result
 }
 
