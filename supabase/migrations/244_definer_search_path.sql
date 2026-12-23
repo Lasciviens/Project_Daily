@@ -11,7 +11,14 @@
 -- unqualified table or type name in it is looked up in the caller's temporary schema first (Postgres searches pg_temp
 -- first unless the path names it), then in public — so a caller who can make a temporary table could put its own in
 -- front of the real one. Nothing reaches that through the app today (the browser can create neither a temporary table
--- nor anything in public through PostgREST); this closes it in the database itself.
+-- nor anything in public through PostgREST).
+--
+-- What 244 covers, exactly: the SECURITY DEFINER functions in public that these migration files define. After it none
+-- of them has a plain `search_path = public`. Left for later, and not touched here: 49 SECURITY INVOKER functions
+-- that still have a plain `public` (they run with the caller's own rights, so the rule quoted above does not name
+-- them) — 8 of those are called by a SECURITY DEFINER function and still look names up their own way when they are:
+-- item_occurrence, link_rule_enabled, media_all_aired_watched, media_rewatch_finished, media_watch_plan_day,
+-- repeat_day_task, repeat_days_follow_rule, repeat_days_for_user. And whatever only the live database has.
 --
 -- The inventory. Built from a database with every migration 001–243 applied in order (scripts/db-tests/definer-path/
 -- base.sql + scripts/verify-db-definer-path.mjs; pg_proc is read, not the files): 109 SECURITY DEFINER functions in
@@ -36,6 +43,8 @@
 --
 --   B. `search_path = public, pg_temp` — not yet `''`, and why. Naming pg_temp last puts temporary objects behind
 --      public's instead of in front; every other name resolves exactly as before, so it cannot break the function.
+--      That holds only for a function whose setting is exactly `public` today, so only such a function gets it: one
+--      found with any other setting, or with none, is named in a warning and left as it is.
 --      It relies on one thing, asserted below as a hard stop: neither anon nor authenticated may CREATE in public.
 --        · training_move_past_week(uuid, date, time, time) (169) — tables and four helper functions named without a
 --          schema, in five branches; qualifying them needs a scenario for each branch that this PR does not have.
@@ -44,8 +53,8 @@
 --      Not changed: ai_run_read_query(text) (185/189) is `public, extensions, pg_temp` on purpose — it runs the
 --      assistant's own SELECT, whose unqualified table names must resolve as PostgREST's do; pg_temp is already last.
 --
--- C. media_watch_reconcile (149's function; the same PR's owner review, "149's cache translation still compares by the
---    second"). Since 241 a watch is kept at its whole minute, but the translation of a cache-column write
+-- C. media_watch_reconcile (149's function; the owner-critic review of PR #693: "149's cache translation still
+--    compares by the second"). Since 241 a watch is kept at its whole minute, but the translation of a cache-column write
 --    (user_tv_episodes / user_movie_entries .watched_at, .repeat_count) into watches still read the written date by
 --    the second. A write that changed only the seconds, with the same play count, asked the latest watch to take that
 --    date; 241's before trigger answered "the same minute is no new date" and kept the watch — and the cache column
@@ -69,7 +78,7 @@
 do $$
 begin
   if has_schema_privilege('anon', 'public', 'CREATE') or has_schema_privilege('authenticated', 'public', 'CREATE') then
-    raise exception '244: anon or authenticated may CREATE in schema public. Nothing was changed. A function with search_path "public, pg_temp" is only safe while they cannot. Take that right away first (from public, anon and authenticated on schema public), then merge again.'
+    raise exception '244: anon or authenticated may CREATE in schema public. Nothing was changed. Take that right away (docs/deploy-checklist.md), then run the deploy again.'
       using errcode = '42501';
   end if;
 end $$;
@@ -264,11 +273,15 @@ begin
     if r.body is not null
        and (select md5(regexp_replace(p.prosrc, '\s+', ' ', 'g')) from pg_proc p where p.oid = v_fn) = r.body then
       execute format('alter function %s set search_path = ''''', r.fn);
-    else
+    elsif v_now = 'search_path=public' then
+      -- Exactly `public` today: pg_temp named last changes how no other name resolves.
       if r.body is not null then
         raise warning '244: % is not the body these migrations define, so it gets "public, pg_temp" and not ''''', r.fn;
       end if;
       execute format('alter function %s set search_path = public, pg_temp', r.fn);
+    elsif v_now is distinct from 'search_path=public, pg_temp' then
+      -- Any other setting, or none: another path would change how its names resolve. Left as it is.
+      raise warning '244: % has % and not a plain "public", so it is left as it is', r.fn, coalesce(v_now, 'no search_path');
     end if;
   end loop;
 end $$;

@@ -1,5 +1,5 @@
 -- Run on the database as migrations 001–243 leave it, BEFORE 244 (scripts/verify-db-definer-path.mjs, in one
--- transaction that is rolled back): it shows what PR #693's owner review read from the code — "A cache-column write
+-- transaction that is rolled back): it shows what the owner-critic review of PR #693 read from the code — "A cache-column write
 -- that only changes seconds, with the same play count, leaves seconds in `watched_at` on the episode or movie row while
 -- the watch stays on the minute." 244's scenarios.sql has the same writes with the opposite outcome.
 \set u1 '00000000-0000-0000-0000-000000000001'

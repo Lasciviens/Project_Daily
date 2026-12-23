@@ -7,7 +7,8 @@
 //      signature, SECURITY DEFINER flag, search_path and language), and 244 lists exactly the functions that were not
 //      '' — each with the md5 of the body it has here;
 //   2. before 244: before.sql shows the seconds left in the cache column; 244 refuses to run while authenticated may
-//      CREATE in public; a function whose body is not the proven one gets `public, pg_temp`, a missing one is skipped;
+//      CREATE in public; a function whose body is not the proven one gets `public, pg_temp` — only from a plain
+//      `public`; with any other setting, or none, it is left with a warning — and a missing one is skipped;
 //   3. 244 twice: the catalogue is the same after the second run, and against 243 ONLY the search_path of the listed
 //      functions changed (and media_watch_reconcile's body) — owner, rights, volatility and result type of every
 //      function in public are as they were;
@@ -330,16 +331,25 @@ try {
   {
     const run = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-q'], { encoding: 'utf8', input: `begin;\ngrant create on schema public to authenticated;\n\\i ${join(migDir, NAME_244)}\nrollback;\n` })
     if (run.status === 0 || !/244: anon or authenticated may CREATE in schema public\. Nothing was changed/.test(run.stderr)) throw new Error('244 ran although authenticated may CREATE in schema public')
-    // A body that is not the proven one (one more statement), a function that is not there, one that is '' already.
-    const drifted = `create or replace function public.item_conversions_keep() returns trigger language plpgsql security definer set search_path = public as $f$
+    // What 244 meets on a database that is not the migrations': a body that is not the proven one, with a plain `public`
+    // (→ public, pg_temp) and with no search_path at all (→ left, with a warning); a listed function with another
+    // setting (→ left, with a warning); one that is not there (→ skipped); one that is '' already (→ left).
+    const drifted = `create or replace function public.repeat_google_connected(p_user uuid) returns boolean language plpgsql stable security definer set search_path = public as $f$
+      begin perform 1; return false; end $f$;
+      create or replace function public.item_conversions_keep() returns trigger language plpgsql security definer as $f$
       begin perform 1; if not exists (select 1 from auth.users where id = old.user_id) then return old; end if; raise exception 'kept' using errcode = 'IT020'; end $f$;
-      drop function public.repeat_google_connected(uuid);
-      alter function public.training_first_plan_backfill() set search_path = '';`
-    const out = psql(db, ['-At'], `begin;\n${drifted}\n\\i ${join(migDir, NAME_244)}\nselect 'GUARD ' || p.proname || ' ' || ${PATH_OF} from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('item_conversions_keep', 'repeat_google_connected', 'training_first_plan_backfill', 'log_audit') order by 1;\nrollback;\n`)
-    const got = out.split('\n').filter(l => l.startsWith('GUARD ')).join('; ')
-    if (got !== 'GUARD item_conversions_keep public, pg_temp; GUARD log_audit ""; GUARD training_first_plan_backfill ""') throw new Error(`244's guards: a body that differs must get public, pg_temp, a missing function be skipped, one already '' be left — got: ${got}`)
+      alter function public.training_first_plan_backfill() set search_path = public, extensions;
+      alter function public.training_move_past_week(uuid, date, time, time) set search_path = '';
+      drop function public.set_task_parent_from_google(uuid, uuid, uuid);`
+    const guard = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-q', '-At'], { encoding: 'utf8', input: `begin;\n${drifted}\n\\i ${join(migDir, NAME_244)}\nselect 'GUARD ' || p.proname || ' ' || coalesce(${PATH_OF}, '(none)') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('repeat_google_connected', 'item_conversions_keep', 'training_first_plan_backfill', 'training_move_past_week', 'set_task_parent_from_google', 'log_audit') order by 1;\nrollback;\n` })
+    if (guard.status !== 0) throw Object.assign(new Error('failed'), { stderr: guard.stderr })
+    const got = guard.stdout.split('\n').filter(l => l.startsWith('GUARD ')).join('; ')
+    if (got !== 'GUARD item_conversions_keep (none); GUARD log_audit ""; GUARD repeat_google_connected public, pg_temp; GUARD training_first_plan_backfill public, extensions; GUARD training_move_past_week ""') throw new Error(`244's guards — a body that differs gets public, pg_temp only from a plain public; any other setting, or none, is left; a missing function is skipped; one already '' is left — got: ${got}`)
+    for (const text of ['public.item_conversions_keep() has no search_path and not a plain "public", so it is left as it is', 'public.training_first_plan_backfill() has search_path=public, extensions and not a plain "public", so it is left as it is', 'public.repeat_google_connected(uuid) is not the body these migrations define']) {
+      if (!guard.stderr.includes(`WARNING:  244: ${text}`)) throw new Error(`244 did not warn: ${text}`)
+    }
   }
-  said.push("before 244 the cache column keeps the seconds (2 checks); 244 refuses while authenticated may CREATE in public; a body that differs gets public, pg_temp, a missing function is skipped, one already '' is left")
+  said.push("before 244 the cache column keeps the seconds (2 checks); 244 refuses while authenticated may CREATE in public; a body that differs gets public, pg_temp only from a plain public (any other setting, or none, is left with a warning), a missing function is skipped, one already '' is left")
 
   // 3. 244 twice; only what it names changed.
   step('244 first run', () => psql(db, ['--single-transaction', '-f', join(migDir, NAME_244)]))
