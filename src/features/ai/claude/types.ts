@@ -47,6 +47,9 @@ export interface DiagnoseStep {
  */
 export interface DescribeModel { id: string; name: string; note: string; thinkingOff: 'all' | 'upfront' | 'never' }
 
+/** A model the function offered once: the name a past call keeps, and the offered model a setting that still names it runs as. */
+export interface DescribePastModel { id: string; name: string; runsAs: string }
+
 export interface DescribeLimits {
   monthlyBudgetMaxUsd: number
   callsPerMinute: number
@@ -108,6 +111,7 @@ export interface Describe {
   configured: boolean
   provider: { name: string; sdk: string; apiVersion: string; endpoint: string }
   models: DescribeModel[]
+  pastModels: DescribePastModel[]
   efforts: string[]
   limits: DescribeLimits
   defaults: { monthlyBudgetUsd: number; logText: boolean; logDays: number }

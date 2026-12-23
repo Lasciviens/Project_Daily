@@ -32,7 +32,7 @@
 // ONE game lazily when its detail modal opens rather than mapping a whole
 // library up front.
 
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.1'
 import {
   exchangeNpssoForAccessCode,
   exchangeAccessCodeForAuthTokens,

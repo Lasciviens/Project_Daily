@@ -137,6 +137,21 @@ console.log('\nvalues as they enter')
   check('usedModelOf: the stored model when the function offers it, else the job\'s default (as the function decides)', R.usedModelOf(td, 'a', 's') === 's' && R.usedModelOf(td, 'a', null) === 'h' && R.usedModelOf(td, 'a', 'gpt-x') === 'h' && R.usedModelOf(td, 'b', '') === 'o' && R.usedModelOf(undefined, 'a', 's') === '' && R.usedModelOf(td, 'none', null) === '')
   check('a row for work code did alone (provider page) is labelled "Read by code, no AI"; any other shows its model id', R.callModelLabel({ provider: 'page', model: 'none' }) === 'Read by code, no AI' && R.callModelLabel({ provider: 'anthropic', model: 'claude-haiku-5-5' }) === 'claude-haiku-5-5')
   check('titles and names fall back to the id', R.jobTitleOf([{ name: 'a', title: 'A job' }], 'a') === 'A job' && R.jobTitleOf([], 'gone') === 'gone' && R.jobTitleOf(undefined, 'z') === 'z' && R.modelNameOf([{ id: 'm', name: 'Model' }], 'm') === 'Model' && R.modelNameOf(undefined, 'q') === 'q')
+  // 23.12.2026: Sonnet 5.6 took the place of Sonnet 5.5 and Opus 5.5. The function says which models it offered once
+  // (`pastModels`): a stored setting that names one runs as its replacement, and a past call keeps the old model's name.
+  const now = R.readDescribe({
+    models: [{ id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', thinkingOff: 'all' }, { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', thinkingOff: 'never' }],
+    pastModels: [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', runsAs: 'claude-sonnet-5-6' }, { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', runsAs: 'claude-sonnet-5-6' },
+      // Input like any answer: a past model that is still offered, one that runs as nothing offered, one with no id, and a non-row are all dropped.
+      { id: 'claude-haiku-5-5', name: 'Forged', runsAs: 'claude-sonnet-5-6' }, { id: 'claude-old-1', name: 'Old', runsAs: 'claude-gone-9' }, { name: 'no id', runsAs: 'claude-sonnet-5-6' }, 'x', null],
+    jobs: [{ name: 'a', defaults: { model: 'claude-haiku-5-5' } }],
+  })
+  check('describe: the past models are read with their names and what they run as; one that is offered, runs as nothing offered or has no id is dropped', J(now.pastModels) === J([{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', runsAs: 'claude-sonnet-5-6' }, { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', runsAs: 'claude-sonnet-5-6' }]), J(now.pastModels))
+  check('describe: a function from before the change sends no past models: an empty list, never a crash', J(td.pastModels) === '[]' && J(R.readDescribe(undefined).pastModels) === '[]' && J(R.readDescribe({ pastModels: 'x' }).pastModels) === '[]')
+  check('offeredModelOf: a stored Sonnet 5.5 or Opus 5.5 is Sonnet 5.6, an offered model is itself, anything else is nothing', R.offeredModelOf(now, 'claude-sonnet-5-5') === 'claude-sonnet-5-6' && R.offeredModelOf(now, 'claude-opus-5-5') === 'claude-sonnet-5-6' && R.offeredModelOf(now, 'claude-sonnet-5-6') === 'claude-sonnet-5-6' && R.offeredModelOf(now, 'claude-haiku-5-5') === 'claude-haiku-5-5' && R.offeredModelOf(now, 'gpt-x') === null && R.offeredModelOf(now, null) === null && R.offeredModelOf(now, '') === null && R.offeredModelOf(undefined, 'claude-sonnet-5-5') === null)
+  check('usedModelOf: a job stored as Sonnet 5.5 or Opus 5.5 really runs on Sonnet 5.6 (never shown as "the default is used")', R.usedModelOf(now, 'a', 'claude-sonnet-5-5') === 'claude-sonnet-5-6' && R.usedModelOf(now, 'a', 'claude-opus-5-5') === 'claude-sonnet-5-6' && R.usedModelOf(now, 'a', 'gpt-x') === 'claude-haiku-5-5')
+  check('…so Thinking → Off cannot be picked for it, and the line says why: Claude Sonnet 5.6 always thinks', R.thinkingOffOn(now.models, R.usedModelOf(now, 'a', 'claude-sonnet-5-5')).can === false && R.thinkingOffOn(now.models, R.usedModelOf(now, 'a', 'claude-opus-5-5')).note === 'Claude Sonnet 5.6 always thinks, so adaptive is used.' && R.thinkingOffOn(now.models, 'claude-haiku-5-5').can === true)
+  check('modelNameOf: a past call keeps its model\'s name (Claude Sonnet 5.5, Claude Opus 5.5) when the past list is given; without it, or for a model on neither list, the id', R.modelNameOf(now.models, 'claude-sonnet-5-5', now.pastModels) === 'Claude Sonnet 5.5' && R.modelNameOf(now.models, 'claude-opus-5-5', now.pastModels) === 'Claude Opus 5.5' && R.modelNameOf(now.models, 'claude-sonnet-5-6', now.pastModels) === 'Claude Sonnet 5.6' && R.modelNameOf(now.models, 'claude-opus-5-5') === 'claude-opus-5-5' && R.modelNameOf(now.models, 'claude-x', now.pastModels) === 'claude-x' && R.modelNameOf(undefined, 'claude-opus-5-5', undefined) === 'claude-opus-5-5')
 }
 
 console.log('\nreadRunAnswer')
@@ -294,7 +309,10 @@ console.log('\nthe cost of one call: each kind of token times its price')
 {
   const prices = { checkedOn: '2026-11-20', source: '', longPromptOverTokens: 100000, longPromptMultiplier: 5, batchMultiplier: 0.5, models: [
     { model: 'claude-haiku-5-5', inputPerMTok: 0.10, outputPerMTok: 0.50, cacheReadPerMTok: 0.01, cacheWrite5mPerMTok: 0.125, cacheWrite1hPerMTok: 0.20 },
+    { model: 'claude-sonnet-5-6', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.5, cacheWrite1hPerMTok: 4 },
+    // The models the app offered until 23.12.2026: their rows stay, so a past call's cost can still be worked out line by line.
     { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.10, cacheWrite5mPerMTok: 2.5, cacheWrite1hPerMTok: 4 },
+    { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.20, cacheWrite5mPerMTok: 5, cacheWrite1hPerMTok: 8 },
   ] }
   const call = (o) => ({ id: 'c', created_at: '2026-11-22T10:00:00Z', run_id: 'r', step: 1, job: 'item_fill', caller: 'app', mode: 'live', provider: 'anthropic', model: 'claude-haiku-5-5', served_model: null, effort: 'low', outcome: 'ok', stop_reason: 'end_turn', error: null, request_id: null, input_tokens: 0, cache_read_tokens: 0, cache_write_5m_tokens: 0, cache_write_1h_tokens: 0, output_tokens: 0, thinking_tokens: 0, long_prompt: false, cost_usd: 0, duration_ms: 1000, instructions_version: 'v', tools: [], ...o })
   // 120 input, 1500 cached, 300 output (100 of it thinking) on Haiku, the numbers of the function's own test.
@@ -315,6 +333,11 @@ console.log('\nthe cost of one call: each kind of token times its price')
   check('a failed call with a cost and no token is held at worst case: no lines, the stored amount is the reservation', R.heldAtWorstCase(held) && R.costBreakdown(held, prices).held && R.costBreakdown(held, prices).lines.length === 0 && R.costBreakdown(held, prices).stored === 0.00191)
   check('a pending call with a reservation is held too', R.heldAtWorstCase(call({ outcome: 'pending', cost_usd: 0.002 })))
   check('a failure with tokens is a real bill, not held; a failure that cost nothing (a refused key) is not held; an answered call never', !R.heldAtWorstCase(call({ outcome: 'error', cost_usd: 0.0001, input_tokens: 10 })) && !R.heldAtWorstCase(call({ outcome: 'error', cost_usd: 0 })) && !R.heldAtWorstCase(call({ outcome: 'ok', cost_usd: 0.001 })) && !R.heldAtWorstCase(call({ outcome: 'budget', cost_usd: 0 })))
+  // The past stays true: a call logged on Sonnet 5.5 or Opus 5.5 is still worked out at that model's own prices.
+  const pastSonnet = R.costBreakdown(call({ model: 'claude-sonnet-5-5', input_tokens: 1000, cache_read_tokens: 2000, output_tokens: 500, cost_usd: 0.0072 }), prices)
+  check('a past Sonnet 5.5 call: 1 000 × $2 + 2 000 × $0.10 + 500 × $10 per million = $0.0072, priced (not "no price in the table")', pastSonnet.worked === 0.0072 && pastSonnet.unpriced === false && pastSonnet.lines.map(l => `${l.key}:${l.usd}`).join() === 'input:0.002,cacheRead:0.0002,output:0.005', J(pastSonnet))
+  const pastOpus = R.costBreakdown(call({ model: 'claude-opus-5-5', input_tokens: 1000, cache_read_tokens: 2000, output_tokens: 500, cost_usd: 0.0144 }), prices)
+  check('a past Opus 5.5 call: 1 000 × $4 + 2 000 × $0.20 + 500 × $20 per million = $0.0144, twice what the same call costs on Sonnet 5.6', pastOpus.worked === 0.0144 && pastOpus.unpriced === false && R.costBreakdown(call({ model: 'claude-sonnet-5-6', input_tokens: 1000, cache_read_tokens: 2000, output_tokens: 500, cost_usd: 0.0072 }), prices).worked === 0.0072, J(pastOpus))
   const un = R.costBreakdown(call({ model: 'claude-unknown-9', input_tokens: 10, cost_usd: 0.5 }), prices)
   check('a model with no price in the table shows the stored cost and says it is unpriced', un.unpriced && un.lines.length === 0 && un.stored === 0.5)
   check('prices not loaded yet: the stored cost, no crash', R.costBreakdown(c, undefined).lines.length === 0 && R.costBreakdown(c, undefined).stored === 0.000177)

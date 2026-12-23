@@ -11,7 +11,7 @@
 //  Both clients are arguments: main.ts creates them, and a test passes fakes.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.120.1'
 import type { CallMode, CallSummary, Caller, Effort, Outcome } from './types.ts'
 import { gateOf, ownValue, type Gate } from './guard.ts'
 

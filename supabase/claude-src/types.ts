@@ -517,6 +517,8 @@ export interface Describe {
   provider: ProviderInfo
   /** The models a job may use, the default first. */
   models: { id: string; name: string; note: string }[]
+  /** The models the app offered once: the name a past call keeps, and the listed model a stored setting naming one runs as today. */
+  pastModels: { id: string; name: string; runsAs: string }[]
   efforts: Effort[]
   limits: {
     monthlyBudgetMaxUsd: number

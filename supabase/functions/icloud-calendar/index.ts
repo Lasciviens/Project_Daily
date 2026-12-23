@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.1'
 
 // iCloud Calendar over CalDAV — Phase 1, the "Apple check" (owner, 29.10.2026:
 // "I have to be sure that iCloud Calendar would work as good as Google

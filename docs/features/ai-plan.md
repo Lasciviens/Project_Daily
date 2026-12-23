@@ -156,7 +156,7 @@ Each job has its own settings and its own log:
 
 - **Per job:**
   - on or off;
-  - the model: Haiku 5.5 by default, Sonnet 5.5 or Opus 5.5 as options;
+  - the model: Haiku 5.5 by default, Sonnet 5.6 as the option (it took the place of Sonnet 5.5 and Opus 5.5 on 23.12.2026: `docs/features/ai.md` → The model list);
   - effort: low, medium or high;
   - the longest answer;
   - a monthly budget in dollars. When it's reached, the job stops and says so.
