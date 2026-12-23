@@ -108,7 +108,7 @@ function DiaryEntryCard({ day }: { day: string }) {
 }
 
 function DiaryTimelineCard({ day }: { day: string }) {
-  const { rows, highlights, summary, sources, waiting } = useDiaryDay(day)
+  const { rows, highlights, summary, sources, waiting, answered } = useDiaryDay(day)
   // The list shows once the day's own reads have answered — never held by the comparisons' reads (the weeks before):
   // their "than usual" lines and highlights fill in when they land, in the room this device remembers they took
   // (useUsualRoom), so no row moves (owner, 22.12.2026: "Diary still takes long time to load."; the lead's fix A, which
@@ -116,8 +116,9 @@ function DiaryTimelineCard({ day }: { day: string }) {
   // own (`key`), so a glide never runs from another day's places.
   const loading = sources.some(x => x.loading)
   const failed = sources.filter(x => x.failed).map(x => x.name)
-  // The whole day is in: its rows and every comparison.
-  const landed = !loading && waiting.length === 0
+  // The whole day is in: its rows and every comparison — each one really answered (offline a read is paused: neither
+  // loading nor failed, its lines just missing; a day like that is never learned as the day's room or height).
+  const landed = !loading && waiting.length === 0 && answered
   const room = useUsualRoom(day, rows, highlights, waiting, landed && !failed.length)
   useDiaryReadAhead(day, landed)
 

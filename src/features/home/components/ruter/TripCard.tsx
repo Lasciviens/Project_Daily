@@ -11,7 +11,7 @@ interface TripCardProps {
   tag?: 'Best' | 'Alternative'
   /** A short action beside the summary (a trip to or from work: Going / Leaving, 222). */
   action?: ReactNode
-  /** A line about the first ride's vehicle, under the journey strip (the planner popup). */
+  /** A line about the first ride's vehicle, under the journey strip (the planner popup). It has a tip of its own. */
   note?: ReactNode
 }
 
@@ -174,13 +174,16 @@ export function TripCard({ trip, now, tag, action, note }: TripCardProps) {
       'overflow-hidden rounded-row border transition-shadow duration-150',
       isPast ? 'border-line opacity-40' : tag === 'Best' ? 'border-accent-500/40' : 'border-line',
     )}>
-      {/* Summary row — tap to expand; an action (Going / Leaving) beside it, never inside the button */}
+      {/* Summary row — tap to expand; an action (Going / Leaving) beside it, never inside the button. The vehicle
+          line is a control too (its tip), so it stands under the button, not in it; the button's ::after still makes
+          the whole summary one tap to expand. */}
       <div className="flex items-center bg-surface">
+      <div className="relative min-h-[52px] min-w-0 flex-1 px-3 pb-2.5 pt-3">
       <button
         type="button"
         onClick={() => setExpanded(v => !v)}
         aria-expanded={expanded}
-        className="min-h-[52px] min-w-0 flex-1 bg-surface px-3 pb-2.5 pt-3 text-left"
+        className="block w-full text-left after:absolute after:inset-0 after:content-['']"
       >
         {/* "Leave in X" is the one number a user glances at first — a bare bold
             time (no label) read ambiguously as duration/arrival/etc, so it's
@@ -213,8 +216,9 @@ export function TripCard({ trip, now, tag, action, note }: TripCardProps) {
 
         {/* Journey strip: line badges + walk chips */}
         <JourneySummaryStrip legs={trip.legs} />
-        {note}
       </button>
+      {note}
+      </div>
       {action && <div className="shrink-0 pr-3">{action}</div>}
       </div>
 

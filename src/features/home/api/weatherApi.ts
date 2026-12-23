@@ -73,6 +73,8 @@ export interface WeatherData {
   today:   { min: number; max: number } | null
   /** When MET's forecast was fetched (ISO), so a card can say how fresh it is. */
   fetchedAt: string
+  /** MET answered 203: this version of the forecast is being retired (the answer is still good). The details say so. */
+  retiring?: boolean
 }
 
 type Timeseries = {
@@ -183,7 +185,9 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherDat
   const todayTemps = future.filter(s => localDateStr(new Date(s.time)) === todayKey).map(s => s.data.instant.details.air_temperature)
   const today = todayTemps.length ? { min: Math.round(Math.min(...todayTemps)), max: Math.round(Math.max(...todayTemps)) } : null
 
-  return { current, hours, daily, today, fetchedAt: new Date().toISOString() }
+  // 203: MET's notice that this version of the forecast is being retired — its terms: "this should be logged and/or
+  // shown as a warning". The answer is still good; useWeather logs the notice once and the weather details say so.
+  return { current, hours, daily, today, fetchedAt: new Date().toISOString(), retiring: res.status === 203 }
 }
 
 /** How many positions' last answers are remembered (a phone on the move asks for a new one about every 100 m). */

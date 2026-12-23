@@ -163,9 +163,12 @@ function PlaceSearch({ onPick, onClose, autoFocus, label, earlier }: {
   )
 }
 
-/** A saved stop has no coordinates of its own: EnTur's search by its name finds the same stop (by id) with them. */
+/**
+ * A saved stop has no coordinates of its own: EnTur's search by its name finds the same stop (by id) with them. The
+ * app's own lookup, not a search someone typed: it goes without the phone's position as a ranking hint (`near: false`).
+ */
 function PinLookup({ place, onFound }: { place: ItemPlace; onFound: (p: ItemPlace) => void }) {
-  const found = useStopSearch(place.name)
+  const found = useStopSearch(place.name, { near: false })
   useEffect(() => {
     const hit = found.data?.find(g => g.id === place.id)
     const pinned = hit ? placeFromGeo({ ...hit, name: place.name, locality: place.locality }) : null

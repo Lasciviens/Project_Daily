@@ -93,7 +93,8 @@ function parseGeocoderPlaces(json: unknown): GeoPlace[] {
     const point = Array.isArray(coords) && coords.length === 2 && coords.every(n => typeof n === 'number')
       ? coords as [number, number] : null
     const isStop = /^NSR:StopPlace:\d+$/.test(p.id)
-    const layer = isStop ? 'venue' : PLACE_LAYER[String(p.layer)]
+    // An own key only: Entur's layer is outside text, and "constructor" or "__proto__" would find Object's.
+    const layer = isStop ? 'venue' : typeof p.layer === 'string' && Object.hasOwn(PLACE_LAYER, p.layer) ? PLACE_LAYER[p.layer] : undefined
     if (!layer || (!isStop && !point)) continue
     const types = Array.isArray(p.stopPlaceTypes) ? p.stopPlaceTypes.filter((t): t is string => typeof t === 'string') : []
     out.push({

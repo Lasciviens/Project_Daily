@@ -6,6 +6,11 @@
  * the air quality line, each product's wait, and how the screens reach them. The real modules through sucrase, with a
  * stand-in for the request and the clock; MET's own answers are in scripts/fixtures/met/ (docs/integrations/met.md).
  *
+ * 8 (23.12.2026, the cleanup of the Home features PR): MET's 203 — a product version being retired, which its terms
+ * say "should be logged and/or shown as a warning" — is made known for the forecast and the three products: the
+ * answer is still used, one line a product goes to the app's error log (a stand-in here), never one a read, and the
+ * weather details say so.
+ *
  * Run: node scripts/verify-weather-extras.cjs
  */
 process.env.TZ = 'Europe/Oslo' // the lines name local times
@@ -289,7 +294,7 @@ async function main() {
 
   console.log('\n6 · Home never waits for them')
   const hook = read('src/features/home/hooks/useWeatherExtras.ts')
-  check('one read for every screen, and its code is loaded only when it is asked', /return import\('\.\.\/api\/metExtras'\)\.then\(m => \{\s+forgetExtras = m\.forgetWeatherExtras\s+return m\.readWeatherExtras\(lat, lon\)\s+\}\)\.catch\(\(\) => null\)/.test(hook) && /queryFn: \(\) => readExtras\(lat, lon\),/.test(hook) && !/^import (?!type )[^\n]*metExtras/m.test(hook))
+  check('one read for every screen, and its code is loaded only when it is asked', /return import\('\.\.\/api\/metExtras'\)\.then\(m => \{\s+forgetExtras = m\.forgetWeatherExtras\s+return m\.readWeatherExtras\(lat, lon, logError\)\s+\}\)\.catch\(\(\) => null\)/.test(hook) && /queryFn: \(\) => readExtras\(lat, lon\),/.test(hook) && !/^import (?!type )[^\n]*metExtras/m.test(hook))
   check('nothing is asked before Home has drawn with its own data (whenSettled), nor outside the Nordic box, nor without a position', /whenSettled\(qc, /.test(hook) && /const covered = !!geo && inNordicBox\(lat, lon\)/.test(hook) && /enabled: ready && covered,/.test(hook))
   check('it is looked at every 5 minutes while a screen shows it; never retried, never an error', /const TICK_MS = 5 \* 60_000/.test(hook) && /staleTime: TICK_MS,/.test(hook) && /refetchInterval: TICK_MS \+ 15_000,/.test(hook) && /retry: false,/.test(hook) && !/refetchIntervalInBackground/.test(hook))
   check('a rain line whose time has passed is dropped', /select: extras => extras && \{ \.\.\.extras, rain: extras\.rain && Date\.now\(\) < extras\.rain\.until \? extras\.rain\.line : null \},/.test(hook))
@@ -341,6 +346,131 @@ async function main() {
   const briefHook = read('src/features/home/hooks/useDailyBrief.ts'), briefCard = read('src/features/home/components/DailyBrief.tsx')
   check('the brief hook hands the line to the rules', /const \{ rain: rainSoon, pending: radarPending \} = useWeatherExtras\(\)/.test(briefHook) && /weather: weatherInput\(weather, rainSoon\),/.test(briefHook))
   check('the weather line shows at once and keeps the room it took last time while the radar\'s line is on its way (a longer line moves nothing)', /new Set<BriefSectionId>\(radarPending && weather \? \['day'\] : \[\]\)/.test(briefHook) && /const holds = late\.has\(id\) && typeof rememberedLayout\(`brief:\$\{id\}`\) === 'number'/.test(briefCard) && /loading=\{pending\.has\(id\) \|\| holds\}/.test(briefCard) && /skeleton=\{pending\.has\(id\) \? <SectionSkeleton \/> : undefined\}/.test(briefCard))
+
+  console.log('\n8 · MET\'s 203 — a product version being retired — is made known, once a product')
+  {
+    const noticePath = require.resolve('../src/features/home/api/metNotice')
+    const extrasPath = require.resolve('../src/features/home/api/metExtras')
+    /** A page load: the notice's memory and the three readers start empty; what the device keeps stays. */
+    const reload = () => { delete require.cache[noticePath]; delete require.cache[extrasPath]; return { N: require(noticePath), X: require(extrasPath) } }
+    const device = (start = {}) => { const kept = { ...start }; global.localStorage = { getItem: k => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = String(v) } }; return kept }
+    /** The app's error log, as a stand-in that keeps what would be written. */
+    const logged = []
+    const log = (message, context) => { logged.push({ message, context }) }
+    const realFetch = global.fetch
+    const t0 = T('2026-12-23T08:00:00Z')
+
+    let got = await M.askMet('https://api.met.no/weatherapi/nowcast/2.0/complete', '', 59.914, 10.752, R.parseNowcast, reply(203, fixture('nowcast-oslo.json')))
+    check('a 203 is still read as the answer it is, and is marked: this version is being retired', got.retiring === true && got.value && got.value.points.length === 23)
+    got = await M.askMet('https://api.met.no/weatherapi/nowcast/2.0/complete', '', 59.914, 10.752, R.parseNowcast, reply(200, fixture('nowcast-oslo.json')))
+    check('a 200 is not', got.retiring === false && got.value.points.length === 23)
+    const unmarked = []
+    for (const status of [400, 403, 429, 503]) unmarked.push((await M.askMet('https://x/', '', 1, 2, R.parseNowcast, reply(status, ''))).retiring)
+    check('…nor a refusal or a failure', unmarked.every(mark => mark === undefined), unmarked)
+
+    // The notice itself: one line a product a page, at most one a day on a device.
+    let kept = device()
+    let { N } = reload()
+    /** One read that came back 203 for `product` at `now`: remembered, then the log is looked at (as the hooks do). */
+    const read203 = (product, now) => { N.noteMetRetiring(product); N.logMetRetiring(log, now) }
+    check('the four products the app reads, by name and version', N.MET_PRODUCTS.join() === 'locationforecast/2.0,nowcast/2.0,metalerts/2.0,airqualityforecast/0.1')
+    N.logMetRetiring(log, t0)
+    check('nothing is retiring until MET says so: nothing logged, nothing said', N.metRetiring() === false && logged.length === 0)
+    read203('nowcast/2.0', t0)
+    check('the first 203 of a product writes one line to the app\'s error log, naming the product', logged.length === 1 && logged[0].message === 'MET is retiring nowcast/2.0: its answer came with status 203 (deprecated)', logged)
+    check('…with its action and product, and nothing else (no address, no position)', JSON.stringify(logged[0].context) === '{"action":"met_retiring","product":"nowcast/2.0"}', logged[0].context)
+    check('…and the weather details are told', N.metRetiring() === true)
+    for (let i = 1; i <= 50; i++) read203('nowcast/2.0', t0 + i * 5 * MIN)
+    check('fifty more reads of the same product: no more lines — once a product, never once a read', logged.length === 1, logged.length)
+    read203('airqualityforecast/0.1', t0)
+    check('another product has its own line', logged.length === 2 && logged[1].context.product === 'airqualityforecast/0.1', logged)
+    ;({ N } = reload())
+    read203('nowcast/2.0', t0 + 3 * HOUR)
+    check('the app opened again three hours later: this device has logged it today, so no new line — the details still say it', logged.length === 2 && N.metRetiring() === true, logged.length)
+    ;({ N } = reload())
+    read203('nowcast/2.0', t0 + N.MET_NOTICE_EVERY_MS - 1)
+    const before = logged.length
+    ;({ N } = reload())
+    read203('nowcast/2.0', t0 + N.MET_NOTICE_EVERY_MS)
+    check('a day after the last line it is logged again (the log keeps two days): at most one line a product a day on a device', N.MET_NOTICE_EVERY_MS === 24 * HOUR && before === 2 && logged.length === 3, [before, logged.length])
+    check('what the device keeps: a time under each product\'s name, nothing else', N.MET_NOTICE_KEY === 'lasci.met.retiring' && JSON.stringify(Object.keys(JSON.parse(kept[N.MET_NOTICE_KEY])).sort()) === '["airqualityforecast/0.1","nowcast/2.0"]' && Object.keys(kept).length === 1, kept)
+
+    // Whatever else is passed is dropped: nothing but one of four constant names can reach the log.
+    kept = device()
+    ;({ N } = reload())
+    logged.length = 0
+    for (const odd of ['https://api.met.no/weatherapi/nowcast/2.0/complete?lat=59.914&lon=10.752', 'nowcast/2.0?lat=59.914', '', 'constructor', '__proto__', null, undefined, 59.914, { product: 'nowcast/2.0' }]) read203(odd, t0)
+    check('an address, a position, another name or no name is not a product: nothing logged, nothing kept, nothing marked', logged.length === 0 && Object.keys(kept).length === 0 && N.metRetiring() === false, logged)
+    const noticeText = read('src/features/home/api/metNotice.ts')
+    const noticeCode = noticeText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+    check('the notice is pure — no import, no request — and sees a product\'s name only: never an answer or a position', !/^import /m.test(noticeText) && !/fetch|https?:|\blat\b|\blon\b|geolocation|console\./.test(noticeCode) && /export function noteMetRetiring\(product: MetProduct\): void \{\s+if \(MET_PRODUCTS\.includes\(product\)\) seen\.add\(product\)\s+\}/.test(noticeCode) && (noticeCode.match(/\blog\(/g) || []).length === 1)
+
+    // The device's note is input too, and may be missing.
+    for (const [name, start] of [['broken text', '{'], ['a list', '[1,2]'], ['a word', '"x"'], ['null', 'null'], ['a time that is no number', '{"nowcast/2.0":"today"}'], ['a time from the future', `{"nowcast/2.0":${t0 + 400 * 24 * HOUR}}`], ['only inherited names', '{"__proto__":{"nowcast/2.0":1}}']]) {
+      device({ 'lasci.met.retiring': start })
+      ;({ N } = reload())
+      logged.length = 0
+      const threw = safe(() => read203('nowcast/2.0', t0))
+      if (threw !== undefined || logged.length !== 1) check(`the device's note holds ${name}: logged once, nothing thrown`, false, [threw, logged.length])
+    }
+    check('a device note in another form (broken, a list, a time from the future) is not believed: logged once, nothing thrown', true)
+    delete global.localStorage
+    ;({ N } = reload())
+    logged.length = 0
+    read203('metalerts/2.0', t0)
+    read203('metalerts/2.0', t0 + 1)
+    check('storage blocked (a private window): still one line a product a page', logged.length === 1, logged.length)
+
+    // End to end, the three smaller products: a 203 from each.
+    kept = device()
+    let { X } = reload()
+    logged.length = 0
+    const asked = []
+    const body = { nowcast: fixture('nowcast-oslo.json'), metalerts: fixture('metalerts-current-oslo.json'), airqualityforecast: fixture('airquality-oslo-aqi.json') }
+    const met = status => async url => { asked.push(url); const name = /weatherapi\/(\w+)\//.exec(url)[1]; return { status, headers: { get: () => null }, text: async () => JSON.stringify(body[name]) } }
+    global.fetch = met(203)
+    let extras = await X.readWeatherExtras(59.914, 10.752, log)
+    check('each of the three answers 203: three requests, the answers are used, and three lines — one a product', asked.length === 3 && Array.isArray(extras.alerts) && logged.map(l => l.context.product).sort().join() === 'airqualityforecast/0.1,metalerts/2.0,nowcast/2.0', logged)
+    check('…and the read tells the screens', extras.retiring === true)
+    extras = await X.readWeatherExtras(59.914, 10.752, log)
+    extras = await X.readWeatherExtras(59.915, 10.752, log)
+    check('more reads — the same position inside its waits (no request), then another position (three more): no line more', asked.length === 6 && logged.length === 3 && extras.retiring === true, [asked.length, logged.length])
+    check('no line holds an address or a position', logged.every(l => !/lat|lon|59\.9|10\.7|https?:/.test(JSON.stringify(l))), logged)
+    ;({ X } = reload())
+    device()
+    logged.length = 0
+    asked.length = 0
+    global.fetch = met(200)
+    extras = await X.readWeatherExtras(59.914, 10.752, log)
+    check('answers of 200: nothing logged, nothing said', asked.length === 3 && logged.length === 0 && extras.retiring === false, [asked.length, logged.length, extras.retiring])
+    const api = read('src/features/home/api/metExtras.ts')
+    check('each product\'s reader names its own product', /askMet\(NOWCAST, '', lat, lon, parseNowcast\)\.then\(known\('nowcast\/2\.0'\)\)/.test(api) && /askMet\(ALERTS, '&lang=en', lat, lon, parseAlerts\)\.then\(known\('metalerts\/2\.0'\)\)/.test(api) && /askMet\(AIR, '&areaclass=grunnkrets&filter_vars=AQI', lat, lon, parseAirQuality\)\.then\(known\('airqualityforecast\/0\.1'\)\)/.test(api))
+    check('the logger reaches one place in the products\' file: the notice, after the three reads', (api.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').match(/\blog\b/g) || []).length === 3 && /if \(log\) logMetRetiring\(log\)/.test(api))
+
+    // The forecast: the fact comes with the answer; the one reader's hook makes it known with the same notice.
+    const W = require('../src/features/home/api/weatherApi')
+    const forecast = status => async () => ({ ok: status >= 200 && status < 300, status, json: async () => fixture('locationforecast-oslo.json') })
+    global.fetch = forecast(203)
+    let data = await W.fetchWeather(59.914, 10.752)
+    check('the forecast answers 203: it is used (the hours and the temperature are read) and marked', data.retiring === true && data.hours.length > 0 && typeof data.current.temp === 'number', data.retiring)
+    global.fetch = forecast(200)
+    data = await W.fetchWeather(59.914, 10.752)
+    check('a forecast of 200 is not marked', data.retiring === false)
+    global.fetch = realFetch
+    delete global.localStorage
+
+    const weatherHook = read('src/features/home/hooks/useWeather.ts'), hookText = read('src/features/home/hooks/useWeatherExtras.ts')
+    check('the one forecast reader hands a 203 to the notice — its code loaded only then (Home\'s first download holds none of it)',
+      /function knownRetiring\(answer: WeatherData\): WeatherData \{\s+if \(answer\.retiring\) void import\('\.\.\/api\/metNotice'\)\.then\(m => \{ m\.noteMetRetiring\('locationforecast\/2\.0'\); m\.logMetRetiring\(logError\) \}, \(\) => undefined\)\s+return answer\s+\}/.test(weatherHook) && /queryFn:\s+\(\) => readWeather\(lat, lon\)\.then\(knownRetiring\),/.test(weatherHook))
+    check('the three products\' read is handed the app\'s error log by its hook', /return m\.readWeatherExtras\(lat, lon, logError\)/.test(hookText))
+    check('both hooks log through the app\'s own logError (Developer → Errors)', [weatherHook, hookText].every(text => /^import \{ logError \} from '\.\.\/\.\.\/\.\.\/shared\/utils\/logError'$/m.test(text)))
+    const importers = fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter(f => /\.(ts|tsx)$/.test(f)).map(f => path.join('src', f).split(path.sep).join('/'))
+      .filter(f => /^import (?!type )[^\n]*from '[^']*\/metNotice'/m.test(read(f)))
+    check('only the on-demand products\' file imports the notice outright', importers.join() === 'src/features/home/api/metExtras.ts', importers)
+    const details = read('src/features/home/components/WeatherDetails.tsx')
+    check('the weather details say it in one quiet line above the credit — the popup and the widget are the one component — whichever product it was',
+      /const \{ rain, air, airPlace, retiring \} = useWeatherExtras\(\)/.test(details) && /\{\(retiring \|\| data\.retiring\) && <p data-met-retiring className="text-micro text-fg-muted">MET is retiring this data version<\/p>\}\s+<DataCredit credit=\{MET_CREDIT\} \/>/.test(details) && /retiring: data\?\.retiring \?\? false,/.test(hookText) && /retiring: metRetiring\(\),/.test(api))
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

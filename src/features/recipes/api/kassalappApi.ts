@@ -28,5 +28,7 @@ export async function searchBrandedFoods(query: string): Promise<BarcodeProduct[
   if (error) throw error
   const reset = noteQuotaAnswer(data, q)
   if (reset) throw new KassalQuotaError(reset)
+  // A failed or timed-out Kassalapp call is said, never shown as "no results": the caller goes on with Open Food Facts.
+  if (typeof data?.error === 'string' && data.error !== 'not_configured') throw new Error('Kassalapp did not answer — try again in a moment.')
   return (data?.products ?? []) as BarcodeProduct[]
 }
