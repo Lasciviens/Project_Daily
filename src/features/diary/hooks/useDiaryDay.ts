@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { onlineManager, useQuery } from '@tanstack/react-query'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
@@ -53,8 +53,11 @@ export interface DiarySource { name: string; loading: boolean; failed: boolean }
  * names the comparisons' reads still on their way: the rows don't wait for those (owner, 22.12.2026: "Diary still
  * takes long time to load."; the owner picked the lead's fix "A + B + C" — A: "Rows show as soon as the day's own data
  * is in (the 'than usual' lines fill in a moment later, in space kept for them)"); a failed one is named too.
+ * `answered`: every one of them has really answered for this day, and the device is online. A read that is paused
+ * (offline) is neither loading nor failed, so it is not `waiting` and its lines are simply not there — a day like
+ * that is shown, but never one to learn from (the kept room, the card's height) or to read ahead from.
  */
-export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHighlight[]; summary: string[]; sources: DiarySource[]; waiting: UsualRead[] } {
+export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHighlight[]; summary: string[]; sources: DiarySource[]; waiting: UsualRead[]; answered: boolean } {
   const today = todayStr()
   const r = useMemo(() => diaryDayRanges(day, today), [day, today])
   const daysAgo = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${day}T12:00:00`)) / 86_400_000)
@@ -201,5 +204,9 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
     if (workWait) out.push('workDays')
     return out
   }, [nightsWait, stepsWait, workoutsWait, workWait])
-  return { rows, highlights, summary, sources, waiting }
+  // Really answered: its own answer for this day is in hand — never a paused read, a failed one, or the last range's.
+  // Offline, a read of the day's own may be paused the same way (its row is then missing), so no day is answered.
+  const has = (q: { isSuccess: boolean; isPlaceholderData: boolean }) => q.isSuccess && !q.isPlaceholderData
+  const answered = has(nightsQ) && has(stepsQ) && has(pastWorkouts) && has(pastTasks) && onlineManager.isOnline()
+  return { rows, highlights, summary, sources, waiting, answered }
 }

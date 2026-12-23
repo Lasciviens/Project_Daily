@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { qk } from '../../../shared/query'
 import { formatTime } from '../../../shared/utils/dateFormat'
-import { weatherCoord, weatherReader, weatherWaitMs } from '../api/weatherApi'
+import { logError } from '../../../shared/utils/logError'
+import { weatherCoord, weatherReader, weatherWaitMs, type WeatherData } from '../api/weatherApi'
 import { onForgetWeather } from '../api/weatherMemory'
 import { useGeolocation } from './useGeolocation'
 
@@ -14,6 +15,17 @@ onForgetWeather(readWeather.forget)
 
 /** The timer runs a little longer than the wait, so a tick never lands just inside it and is skipped. */
 const TICK_MARGIN_MS = 15_000
+
+/**
+ * MET's 203 — this version of the forecast is being retired; its terms: "this should be logged and/or shown as a
+ * warning". The answer is used as ever. The notice's code loads only then and writes one line to the app's error log —
+ * the product's name, never the position — once a page and at most once a day on a device (api/metNotice.ts); the
+ * weather details show their quiet line from `retiring`.
+ */
+function knownRetiring(answer: WeatherData): WeatherData {
+  if (answer.retiring) void import('../api/metNotice').then(m => { m.noteMetRetiring('locationforecast/2.0'); m.logMetRetiring(logError) }, () => undefined)
+  return answer
+}
 
 /**
  * The ONE weather read. Keyed by the real (or Oslo-fallback) coordinates from
@@ -37,7 +49,7 @@ export function useWeather({ enabled = true, refetchInterval = false }: { enable
   const wait = weatherWaitMs(lat, lon)
   const query = useQuery({
     queryKey: qk.external.weather(lat, lon),
-    queryFn:  () => readWeather(lat, lon),
+    queryFn:  () => readWeather(lat, lon).then(knownRetiring),
     staleTime: wait,
     // An open app (the installed PWA stays open for days) reads again when it comes back to the front and on a
     // timer while visible, so the brief and the tiles never show a morning forecast at night; both wait out

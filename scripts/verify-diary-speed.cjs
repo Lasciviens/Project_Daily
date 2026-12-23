@@ -131,7 +131,11 @@ async function main() {
       && /const story = useDayStory\(day, day < today\)/.test(hook) && !/namesQ\.isError|story\.isError/.test(hook),
       'the meals\' names and the placed notes are waited for (their lines never land under drawn rows) but never needed: a failed one is not a failed source, the list shows without it')
     ok(/const nightsWait = held\(nightsQ\), stepsWait = held\(stepsQ\), workoutsWait = held\(pastWorkouts\), workWait = pastTasks\.isLoading/.test(hook)
-      && /return \{ rows, highlights, summary, sources, waiting \}/.test(hook), 'the comparisons\' reads still on their way are named apart (`waiting`)')
+      && /return \{ rows, highlights, summary, sources, waiting, answered \}/.test(hook), 'the comparisons\' reads still on their way are named apart (`waiting`)')
+    // Offline a read is paused: not loading, not failed — so not `waiting` either, and its lines are just missing.
+    ok(/const has = \(q: \{ isSuccess: boolean; isPlaceholderData: boolean \}\) => q\.isSuccess && !q\.isPlaceholderData/.test(hook)
+      && /const answered = has\(nightsQ\) && has\(stepsQ\) && has\(pastWorkouts\) && has\(pastTasks\) && onlineManager\.isOnline\(\)/.test(hook),
+      'a day is `answered` only when each comparison\'s read has its own answer for this day in hand (success — never a paused read, a failed one or the last range\'s), and never while the device is offline (a paused read of the day\'s own leaves a row out the same way)')
     ok(/nights: nightsQ\.data && !nightsQ\.isPlaceholderData \? nightsQ\.data\.nights : null/.test(hook) && /steps: stepsQ\.data && !stepsQ\.isPlaceholderData \? stepsQ\.data : null/.test(hook)
       && /workouts: pastWorkouts\.data && !pastWorkouts\.isPlaceholderData/.test(hook) && /workDays: pastTasks\.data \?\? null/.test(hook),
       'a comparison\'s read that has not answered for this day is passed as null: its rule says nothing (never the day before\'s)')
@@ -143,10 +147,12 @@ async function main() {
       && /useHevyWorkoutsRange\(r\.workoutsFrom, r\.workoutsTo, \{ enabled: past \}\)/.test(checks) && /useStravaActivities\(r\.activities, \{ enabled: past \}\)/.test(checks), '…and so does Check your day')
 
     const view = code('src/features/diary/components/DiaryView.tsx')
-    ok(/const \{ rows, highlights, summary, sources, waiting \} = useDiaryDay\(day\)\s+const loading = sources\.some\(x => x\.loading\)/.test(view), 'the card\'s loading is its sources\' alone')
+    ok(/const \{ rows, highlights, summary, sources, waiting, answered \} = useDiaryDay\(day\)\s+const loading = sources\.some\(x => x\.loading\)/.test(view), 'the card\'s loading is its sources\' alone')
     ok(/\{loading \? \(\s*<div className="flex flex-col gap-2">/.test(view) && !/waiting\.length[^\n]*\? \(\s*<div/.test(view), '…and only that shows the loading bars: the rows are drawn while comparisons are still coming')
-    ok(/const landed = !loading && waiting\.length === 0/.test(view) && /const room = useUsualRoom\(day, rows, highlights, waiting, landed && !failed\.length\)/.test(view),
-      'the day\'s late lines are learned only once the whole day has landed and nothing failed')
+    ok(/const landed = !loading && waiting\.length === 0 && answered\n/.test(view) && /const room = useUsualRoom\(day, rows, highlights, waiting, landed && !failed\.length\)/.test(view),
+      'the day\'s late lines are learned only once the whole day has landed — really answered, not paused offline — and nothing failed')
+    ok(/useDiaryReadAhead\(day, landed\)/.test(view) && (view.match(/\blanded\b/g) || []).length === 4,
+      '…and the same `landed` is the card\'s height\'s and the read-ahead\'s: an offline day teaches nothing and reads nothing ahead')
     ok(/<KeepRoom ids=\{\[`diary-timeline:\$\{day\}`, 'diary-timeline'\]\} loading=\{loading\} first=\{33\} remember=\{landed && !failed\.length\}>/.test(view),
       'the card keeps its last height while the day\'s reads come, and learns it only with the comparisons in')
     ok(/compareRoom: room\.rows\.has\(r\.key\)/.test(view) && /highlights=\{highlightLines\(highlights, room\.highlights\)\}/.test(view), 'the kept lines go to the one list')
@@ -165,7 +171,21 @@ async function main() {
     ok(/if \(!was \|\| !motion\) return/.test(glide) && /const motion = useMotion\(\)/.test(glide), 'the glide runs only with motion on: with Reduce Motion the parts take their place at once')
     eq([...glide.matchAll(/\.animate\(\[\{ (\w+):/g)].map(m => m[1]).sort(), ['clipPath', 'transform'], '…and only as a transform and a clip: the layout is final at once (nothing delayed, nothing hidden, no layout shift)')
     ok(!/setTimeout|requestAnimationFrame|opacity|visibility|display/.test(glide), '…with no timer and nothing made invisible')
-    ok(/noted\.current = null\s+if \(!el \|\| \(!armed && !was\)\) return/.test(glide) && /if \(armed\) noted\.current = now/.test(glide), 'places are noted only while late parts may land, and compared once more in the draw that ends it')
+    ok(/noted\.current = null\s+if \(!el \|\| \(!armed && !was\)\) return/.test(glide) && /if \(armed\) noted\.current = \{ parts: now, height, under \}/.test(glide), 'places are noted only while late parts may land, and compared once more in the draw that ends it')
+    // What sits under the list (on a phone, Your day) goes with it.
+    const { carriedBy } = require('../src/features/diary/hooks/useLateGlide')
+    eq([carriedBy(-64, 64), carriedBy(24, -24), carriedBy(-16.4, 16)], [-64, 24, -16.4],
+      'a box under the list starts as far from its new place as the list\'s own change pushed it: a highlight and its line opened (64 px down), kept room closed (24 px up)')
+    eq([carriedBy(-64, 0), carriedBy(-90, 64), carriedBy(-30, -30), carriedBy(0.4, -0.4), carriedBy(0, 64)], [0, 0, 0, 0, 0],
+      '…and is left alone when it moved for another reason (the list did not change, something else grew too, a sticking column), by less than a pixel, or not at all')
+    ok(/const under = new Map\(boxesUnder\(el\)\.map\(b => \[b, topIn\(document\.documentElement, b\) - top\]\)\)/.test(glide)
+      && /for \(const \[box, below\] of under\) \{\s+const before = was\.under\.get\(box\)\s+if \(before != null\) slide\(box, carriedBy\(before - below, height - was\.height\)\)/.test(glide),
+      'each box under the list is noted by how far below the list\'s top it stands, and glides only by what the list\'s own height changed')
+    ok(/if \(!root\.closest\('\[data-app-scroller\]'\)\) return out/.test(glide) && /n && !n\.hasAttribute\('data-app-scroller'\); n = n\.parentElement/.test(glide)
+      && /next instanceof HTMLElement && next\.offsetParent/.test(glide),
+      '…they are what is laid out after the list up to the page\'s scroller — never the shell around it, never a hidden or fixed box')
+    ok(/const slide = \(p: HTMLElement, from: number\) => \{\s+if \(Math\.abs\(from\) >= 1\) p\.animate\(\[\{ transform: `translateY\(\$\{from\}px\)` \}, \{ transform: 'none' \}\], GLIDE\)/.test(glide)
+      && (glide.match(/\.animate\(/g) || []).length === 2, '…on the rows\' own curve and time (one slide for both), still behind the Reduce Motion gate')
     const month = code('src/features/daily/components/MonthDayHappened.tsx')
     ok(!/compareRoom|highlightLines|useUsualRoom|\blate=/.test(month), 'the Month\'s picked day keeps no such room and glides nothing (it has no comparisons)')
     const hookRoom = code('src/features/diary/hooks/useUsualRoom.ts')
@@ -174,6 +194,39 @@ async function main() {
     ok(/const own = rememberedLayout\(key\)\s+const last = typeof own === 'number' \? own : rememberedLayout\(ANY_DAY\)/.test(hookRoom) && /usualRoom\(typeof last === 'number' \? last : undefined, rows, highlights, waiting, \{ day, today: todayStr\(\) \}\)/.test(hookRoom),
       'a day seen for the first time goes by the day that landed last (KeepRoom\'s way: the day\'s, else any day\'s) — less what it cannot get')
     ok(/forgetLayouts/.test(src('src/security/accountState.ts')), '…and it goes at sign-out with the rest of the layout memory')
+    // The Diary's share of the layout memory: the days that landed last keep a number of their own, no more.
+    ok(/export const USUAL_DAYS_KEPT = 8\n/.test(hookRoom) && /rememberLayout\(ANY_DAY, shown\)\s+boundLayouts\(`\$\{ANY_DAY\}:`, USUAL_DAYS_KEPT\)/.test(hookRoom),
+      'after a day is learned, the days with a number of their own are cut to the 8 that landed last')
+    {
+      const store = new Map()
+      const had = globalThis.localStorage
+      globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)) }, removeItem: k => { store.delete(k) } }
+      const file = require.resolve('../src/shared/hooks/useLayoutMemory.ts')
+      delete require.cache[file]
+      const M = require(file)
+      const { USUAL_DAYS_KEPT } = require('../src/features/diary/hooks/useUsualRoom')
+      M.rememberLayout('football:filter', true)
+      M.rememberLayout('diary-timeline:2026-12-01', 30)
+      // What the hook does when a day lands, for 30 days in turn (each with the night's and the health row's line).
+      const land = (day, shown) => { M.rememberLayout(`diary-usual:${day}`, shown); M.rememberLayout('diary-usual', shown); M.boundLayouts('diary-usual:', USUAL_DAYS_KEPT) }
+      const days = [...Array(30).keys()].map(i => `2026-11-${String(i + 1).padStart(2, '0')}`)
+      for (const d of days) land(d, 3)
+      land('2026-12-01', 0)
+      const keys = JSON.parse(store.get('lasci.layoutMemory')).map(e => e[0])
+      eq(keys.filter(k => k.startsWith('diary-usual')).sort(), ['diary-usual', 'diary-usual:2026-12-01', ...days.slice(-7).map(d => `diary-usual:${d}`)].sort(),
+        '31 landed days leave 9 entries of the 120: the last 8 days\' own numbers and the last landed day')
+      ok(keys.includes('football:filter') && keys.includes('diary-timeline:2026-12-01'), '…and no other page\'s entry (nor the card\'s own height) is touched by it')
+      land('2026-11-24', 3)
+      land('2026-11-02', 3)
+      ok(M.rememberedLayout('diary-usual:2026-11-24') === 3 && M.rememberedLayout('diary-usual:2026-11-25') === undefined && M.rememberedLayout('diary-usual:2026-11-02') === 3,
+        'a day opened again stays: the one that landed longest ago makes room for the next day')
+      // A dropped day is a day seen for the first time again: it goes by the last landed day — less what it cannot get.
+      const own = M.rememberedLayout('diary-usual:2026-11-03'), last = M.rememberedLayout('diary-usual')
+      eq([own, last], [undefined, 3], 'a day no longer among them has no number of its own; the last landed day\'s is there')
+      eq(R.usualRoom(typeof own === 'number' ? own : last, bare, [], ALL, PAST), { rows: ['sleep', 'health'], highlights: [] }, '…so it keeps the last landed day\'s lines, as on a first visit — a guess the glide covers, nothing else changes for it')
+      delete require.cache[file]
+      globalThis.localStorage = had
+    }
   }
 
   // ── B. A day's dose facts: two reads side by side; only an account with schedules asks ──────────────────────────

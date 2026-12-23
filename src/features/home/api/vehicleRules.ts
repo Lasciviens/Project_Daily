@@ -1,6 +1,8 @@
-// Where a departure's vehicle is, in a rider's words — the rules, pure and import-free
-// (scripts/verify-entur-vehicles.cjs). The service, its fields and what was seen live:
+// Where a departure's vehicle is, in a rider's words — the rules, pure; the one import is the app's date format,
+// itself import-free (scripts/verify-entur-vehicles.cjs). The service, its fields and what was seen live:
 // docs/integrations/entur.md → Vehicle Positions.
+
+import { formatTime } from '../../../shared/utils/dateFormat'
 
 /** One call of a run as the Journey Planner sent it (ruterApi.JourneyCall): unchecked. */
 export interface RawCall { id?: unknown; date?: unknown; position?: unknown; quayId?: unknown }
@@ -251,25 +253,23 @@ export function recordAt(run: RunAt, record: StopRecord): { left: number; at: nu
 /** An answer read longer ago than this is no longer shown: the reads stopped (no network, a 429's wait). */
 export const READ_MAX_AGE_MS = 90_000
 
-const two = (n: number): string => String(n).padStart(2, '0')
-/** A moment as HH:MM on the device's clock. */
-const clock = (ms: number): string => { const at = new Date(ms); return `${two(at.getHours())}:${two(at.getMinutes())}` }
-
 /**
  * The line under a departure: where its vehicle is, its delay from a minute up, how full it is — each only when
  * the vehicle said so. Null when no vehicle is known for the run, when nothing is worth saying, or when what is
  * known is too old (`readAt`: when the answer was read; the vehicle's own report: VEHICLE_MAX_AGE_MS).
+ * `delayShown`: the row above already shows the delay (the board's struck-through time), so the line leaves its
+ * own out instead of saying it twice. Times are HH:MM on the device's clock (`formatTime`).
  */
-export function vehicleWords(run: RunAt, v: Vehicle | undefined, now: number, readAt: number): { parts: string[]; text: string; reported: string } | null {
+export function vehicleWords(run: RunAt, v: Vehicle | undefined, now: number, readAt: number, delayShown = false): { parts: string[]; text: string; reported: string } | null {
   if (!v || now - readAt > READ_MAX_AGE_MS || now - v.at > VEHICLE_MAX_AGE_MS + READ_MAX_AGE_MS) return null
   const left = stopsToGo(run, v)
   const place = placeWords(left)
   // A vehicle that has left needs no more words; one still waiting at its first stop has no delay yet.
-  const delay = v.status === 'AT_ORIGIN' || v.status === 'ASSIGNED' ? undefined : delayWords(v.delaySec)
+  const delay = delayShown || v.status === 'AT_ORIGIN' || v.status === 'ASSIGNED' ? undefined : delayWords(v.delaySec)
   const said = left != null && left < 0 ? [place] : [place, delay, seatsWords(v.occupancy)]
   const parts = said.filter((p): p is string => !!p)
   if (parts.length === 0) return null
-  return { parts, text: parts.join(' · '), reported: clock(v.at) }
+  return { parts, text: parts.join(' · '), reported: formatTime(v.at) }
 }
 
 /**
@@ -283,6 +283,6 @@ export function recordWords(run: RunAt, record: StopRecord | undefined, now: num
   const seen = recordAt(run, record)
   // A record from the future, or an hour old on a run that still reports, is not a record to repeat.
   if (!seen || seen.left > 200 || seen.at - readAt > 60_000 || readAt - seen.at > 3600_000) return null
-  const text = seen.left < 1 ? `Left the stop at ${clock(seen.at)}` : `${seen.left} stop${seen.left === 1 ? '' : 's'} away at ${clock(seen.at)}`
-  return { parts: [text], text, reported: clock(record.at) }
+  const text = seen.left < 1 ? `Left the stop at ${formatTime(seen.at)}` : `${seen.left} stop${seen.left === 1 ? '' : 's'} away at ${formatTime(seen.at)}`
+  return { parts: [text], text, reported: formatTime(record.at) }
 }

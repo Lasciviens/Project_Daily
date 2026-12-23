@@ -20,8 +20,11 @@ interface DeparturesTabProps {
 
 // ─── DepartureRow ─────────────────────────────────────────────────────────────
 
-/** `note`: a line about the first departure's vehicle (the popup's board only; Home's card has none). */
-export function DepartureRow({ group, now, note }: { group: LineGroup; now: number; note?: ReactNode }) {
+/**
+ * `note`: a line about the first departure's vehicle (the popup's board only; Home's card has none). The row tells it
+ * whether it shows the delay itself (the struck-through time), so the line never says the delay a second time.
+ */
+export function DepartureRow({ group, now, note }: { group: LineGroup; now: number; note?: (delayShown: boolean) => ReactNode }) {
   const first    = group.departures[0]
   const mins     = minsUntil(first.expected, now)
   const isNow    = mins <= 0
@@ -40,7 +43,7 @@ export function DepartureRow({ group, now, note }: { group: LineGroup; now: numb
 
       <div className="flex-1 min-w-0">
         <Truncate as="div" className="text-body font-medium text-fg leading-snug">{group.destination}</Truncate>
-        {note}
+        {note?.(delayed)}
         {nextTimes.length > 0 && (
           <Truncate as="div" fullText={`Next: ${nextTimes.join(', ')}`} className="text-micro text-fg-muted leading-tight mt-0.5">
             Next: {nextTimes.join(', ')}
@@ -383,7 +386,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
               <div className="divide-y divide-line">
                 {group.lineGroups.slice(0, visibleCount).map((lg, j) => (
                   <DepartureRow key={j} group={lg} now={now}
-                    note={<VehicleSlot calls={shownCalls} call={lg.departures[0].journey} now={now} />} />
+                    note={delayShown => <VehicleSlot calls={shownCalls} call={lg.departures[0].journey} now={now} delayShown={delayShown} />} />
                 ))}
               </div>
               {group.lineGroups.length > visibleCount && (

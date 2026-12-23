@@ -3,6 +3,7 @@
 // (useWeatherExtras.ts); the forecast itself is weatherApi.ts. Requests, fields and traps: docs/integrations/met.md.
 
 import { weatherCoord } from './weatherApi'
+import { logMetRetiring, metRetiring, noteMetRetiring, type MetLog, type MetProduct } from './metNotice'
 import { parseNowcast, rainSoonLine, type Nowcast, type RainSoon } from './rainSoon'
 import { alertsToShow, parseAlerts, type WeatherAlert } from './weatherAlerts'
 import { airNow, parseAirQuality, type AirHour, type AirQuality } from './airQuality'
@@ -42,6 +43,8 @@ export interface MetAnswer<T> {
   expires?: number | null
   /** Wait at least this long whatever `Expires` says (not covered, refused). */
   hold?: number
+  /** MET answered 203: this version of the product is being retired. The answer is still good. */
+  retiring?: boolean
 }
 
 export interface MetReader<T> {
@@ -107,19 +110,27 @@ export async function askMet<T>(base: string, query: string, lat: number, lon: n
   const timing = { expires: Number.isFinite(expires) ? expires : null }
   if (res.status === 400 || res.status === 404 || res.status === 422) return { ...timing, value: null, hold: NOT_COVERED_WAIT_MS }
   if (res.status === 403 || res.status === 429) return { ...timing, value: null, hold: REFUSED_WAIT_MS }
-  // 203: MET's notice that this version of the product is deprecated; the answer is still good.
   if (res.status !== 200 && res.status !== 203) return { ...timing, value: null }
+  // 203: MET's notice that this version of the product is being retired — its terms: "this should be logged and/or
+  // shown as a warning". The answer is still good; `known` below makes the notice known.
+  const retiring = res.status === 203
   try {
     const text = await res.text()
-    return { ...timing, value: text.length > MAX_ANSWER_CHARS ? null : parse(JSON.parse(text)) }
+    return { ...timing, retiring, value: text.length > MAX_ANSWER_CHARS ? null : parse(JSON.parse(text)) }
   } catch {
-    return { ...timing, value: null }
+    return { ...timing, retiring, value: null }
   }
 }
 
-const readNowcast = metReader<Nowcast>((lat, lon) => askMet(NOWCAST, '', lat, lon, parseNowcast), MET_WAIT_MS.nowcast)
-const readAlerts = metReader<WeatherAlert[]>((lat, lon) => askMet(ALERTS, '&lang=en', lat, lon, parseAlerts), MET_WAIT_MS.alerts)
-const readAir = metReader<AirHour[]>((lat, lon) => askMet(AIR, '&areaclass=grunnkrets&filter_vars=AQI', lat, lon, parseAirQuality), MET_WAIT_MS.air)
+/** Remembers a product's 203 (metNotice.ts) and passes the answer on; `readWeatherExtras` makes it known. */
+const known = (product: MetProduct) => <T>(answer: MetAnswer<T>): MetAnswer<T> => {
+  if (answer.retiring) noteMetRetiring(product)
+  return answer
+}
+
+const readNowcast = metReader<Nowcast>((lat, lon) => askMet(NOWCAST, '', lat, lon, parseNowcast).then(known('nowcast/2.0')), MET_WAIT_MS.nowcast)
+const readAlerts = metReader<WeatherAlert[]>((lat, lon) => askMet(ALERTS, '&lang=en', lat, lon, parseAlerts).then(known('metalerts/2.0')), MET_WAIT_MS.alerts)
+const readAir = metReader<AirHour[]>((lat, lon) => askMet(AIR, '&areaclass=grunnkrets&filter_vars=AQI', lat, lon, parseAirQuality).then(known('airqualityforecast/0.1')), MET_WAIT_MS.air)
 
 /**
  * Their memory holds where the phone was: signing out empties it with the forecast's (security/accountState.ts →
@@ -139,18 +150,24 @@ export interface WeatherExtras {
   /** The warnings for now and the next day, most severe first; null when the read failed (not the same as none). */
   alerts: WeatherAlert[] | null
   air: AirQuality | null
+  /** MET has marked a product version the app reads as retiring (a 203), since the page loaded: the details say so. */
+  retiring: boolean
 }
 
 /**
  * The three products for one position, each through its own reader — so a call every 5 minutes asks the nowcast, every
  * second one the warnings and the air forecast once an hour (or less often, by each answer's `Expires`). Never throws.
+ * `log` is the app's error record: a product that answered 203 gets one line there — its name, never the position —
+ * once a product, never once a read (metNotice.ts).
  */
-export async function readWeatherExtras(lat: number, lon: number): Promise<WeatherExtras> {
+export async function readWeatherExtras(lat: number, lon: number, log?: MetLog): Promise<WeatherExtras> {
   const [nowcast, alerts, air] = await Promise.all([readNowcast(lat, lon), readAlerts(lat, lon), readAir(lat, lon)])
+  if (log) logMetRetiring(log)
   const now = Date.now()
   return {
     rain: nowcast ? rainSoonLine(nowcast, now) : null,
     alerts: alerts ? alertsToShow(alerts, now) : null,
     air: air ? airNow(air, now) : null,
+    retiring: metRetiring(),
   }
 }

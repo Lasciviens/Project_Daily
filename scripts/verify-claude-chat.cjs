@@ -1832,6 +1832,21 @@ const leaks = (...t) => SECRETS.filter(s => t.some(x => String(x).includes(s)))
     })
     out = await tool(fw(), hostile, 'find_food', { query: 'cottage cheese' })
     check('F2: a busy or failing outside source is one sentence of ours; nothing the service or the network said is passed on; the owner\'s own food still comes back', out.ok && /Kassalapp busy right now\./.test(out.text) && /Open Food Facts could not be read\./.test(out.text) && !out.text.includes('html') && !out.text.includes(KEY) && out.text.includes(`food:${OWN_FOOD}`), out.ok ? out.text : out)
+    // The limits every outside request of find_food has had since it was written — a time limit, a size, and (22.12.2026) a
+    // 429's body read only as far as the quota test can use it. food-search's kassal() got the same three on 23.12.2026
+    // (cleanup); find_food's needed no change, and here they are checked.
+    {
+      const flowing = (piece) => { const read = { bytes: 0, cancelled: false }; return { read, answer: (status) => new Response(new ReadableStream({ pull(c) { read.bytes += piece.byteLength; c.enqueue(piece) }, cancel() { read.cancelled = true } }, { highWaterMark: 0 }), { status }) } }
+      const never = foodNet({ 'https://kassal.app/api/v1/products': (u, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error(`aborted ${KEY}`), { name: 'AbortError' })))) })
+      out = await tool(fw(), never, 'find_food', { query: 'cottage cheese' })
+      check('F2b: a Kassalapp request that never answers is cut at its time limit (4 s): one sentence of ours, and the owner\'s own food still comes back', out.ok && /Kassalapp did not answer in time\./.test(out.text) && !out.text.includes(KEY) && out.text.includes(`food:${OWN_FOOD}`) && never.calls.find(c => c.url.startsWith('https://kassal.app/')).init.signal.aborted, out.ok ? out.text : out)
+      const endless = flowing(new Uint8Array(100_000).fill(32))
+      out = await tool(fw(), foodNet({ 'https://kassal.app/api/v1/products': () => endless.answer(200) }), 'find_food', { query: 'cottage cheese' })
+      check('F2b: a Kassalapp answer that never ends is read as a stream and given up past 2 MB: the rest is never read, the stream is cancelled', out.ok && /Kassalapp could not be read\./.test(out.text) && endless.read.cancelled && endless.read.bytes > 2_000_000 && endless.read.bytes <= 2_100_000, endless.read)
+      const busy = flowing(new TextEncoder().encode('{"error":"monthly_quota_exceeded",'.padEnd(1000, ' ')))
+      out = await tool(fw(), foodNet({ 'https://kassal.app/api/v1/products': () => busy.answer(429) }), 'find_food', { query: 'cottage cheese' })
+      check('F2b: a 429 whose body never ends is read only as far as the quota test can use it (4 000 characters), then dropped: "busy right now"', out.ok && /Kassalapp busy right now\./.test(out.text) && !/quota/.test(out.text) && busy.read.cancelled && busy.read.bytes > 4000 && busy.read.bytes <= 5000, busy.read)
+    }
     // The month's quota (kassal.app/api/faq, read 22.12.2026; enforced from 01.01.2027): a 429 whose JSON has the code
     // `monthly_quota_exceeded` as a text value is not a busy minute. Where the value sits is not documented, so every place counts.
     const QCODE = 'monthly_quota_exceeded'
