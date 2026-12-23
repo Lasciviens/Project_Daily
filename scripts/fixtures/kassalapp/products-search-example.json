@@ -1,0 +1,1366 @@
+{
+  "data": [
+    {
+      "id": 1,
+      "name": "Pepsi Max 1,5lx4 flaske",
+      "brand": "Pepsi",
+      "vendor": "Ringnes as",
+      "ean": "7044618874687",
+      "url": "https://spar.no/nettbutikk/varer/drikke/brus/pepsi-max-7044618874687",
+      "image": "https://bilder.ngdata.no/7044618874687/kmh/large.jpg",
+      "description": "Pepsi MAX er en forfriskende cola med maksimal smak - uten sukker. Pepsi MAX er overlegen på smak, og for mange er Pepsi MAX til den udiskutable eneren blant brus",
+      "ingredients": "Kullsyreholdig vann,farge (karamell e150d), søtstoffer (aspartam, acesulfam k), syrer (fosforsyre, sitronsyre), surhetsregulerende middel (natriumcitrat), aromaer (bl.a. koffein). inneholder en fenylalaninkilde",
+      "current_price": 89.9,
+      "current_unit_price": 14.98,
+      "weight": 6000,
+      "weight_unit": "ml",
+      "store": {
+        "name": "SPAR",
+        "code": "SPAR_NO",
+        "url": "https://spar.no/nettbutikk/varer",
+        "logo": "http://localhost/logos/Spar.svg"
+      },
+      "price_history": [
+        {
+          "price": 89.9,
+          "date": "2023-09-06T00:56:48.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "NO"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "NO"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "NO"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1.3,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 0.3,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 2,
+      "name": "Pepsi Max 4 x 1,5l, 6 l",
+      "brand": "Pepsi Max",
+      "vendor": "Ringnes AS",
+      "ean": null,
+      "url": "https://oda.com/no/products/12592-pepsi-max-pepsi-max-4-x-15l/",
+      "image": "https://bilder.kolonial.no/local_products/3fd83f00-e2d3-4422-a795-ea9881601b38.jpg?auto=format&fit=max&w=611&s=46a11b2fd55137b1f84045600251acaf",
+      "description": "",
+      "ingredients": "Kullsyreholdig vann,farge (karamell E150d), søtstoffer (aspartam, acesulfam K), syrer (fosforsyre, sitronsyre), surhetsregulerende middel (natriumcitrat), aromaer (bl.a. koffein). Inneholder en fenylalaninkilde",
+      "current_price": 74.9,
+      "current_unit_price": 12.48,
+      "weight": 6,
+      "weight_unit": "l",
+      "store": {
+        "name": "Oda",
+        "code": "ODA_NO",
+        "url": "https://oda.com/no/",
+        "logo": "http://localhost/logos/Oda.svg"
+      },
+      "price_history": [
+        {
+          "price": 74.9,
+          "date": "2023-09-06T00:56:49.000000Z"
+        }
+      ],
+      "allergens": [],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1.3,
+          "unit": "kj"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 0.3,
+          "unit": "kcal"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 3,
+      "name": "Pepsi Max 1,5lx4 flaske",
+      "brand": "Pepsi",
+      "vendor": "Ringnes as",
+      "ean": "7044618874687",
+      "url": "https://joker.no/nettbutikk/varer/drikkevarer/brus/pepsi-max-7044618874687",
+      "image": "https://bilder.ngdata.no/7044618874687/kmh/large.jpg",
+      "description": "Pepsi MAX er en forfriskende cola med maksimal smak - uten sukker. Pepsi MAX er overlegen på smak, og for mange er Pepsi MAX til den udiskutable eneren blant brus",
+      "ingredients": "Kullsyreholdig vann,farge (karamell e150d), søtstoffer (aspartam, acesulfam k), syrer (fosforsyre, sitronsyre), surhetsregulerende middel (natriumcitrat), aromaer (bl.a. koffein). inneholder en fenylalaninkilde",
+      "current_price": 99,
+      "current_unit_price": 16.5,
+      "weight": 6000,
+      "weight_unit": "ml",
+      "store": {
+        "name": "Joker",
+        "code": "JOKER_NO",
+        "url": "https://joker.no/nettbutikk/varer",
+        "logo": "http://localhost/logos/Joker.svg"
+      },
+      "price_history": [
+        {
+          "price": 99,
+          "date": "2023-09-06T00:56:49.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "NO"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "NO"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "NO"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1.3,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 0.3,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 4,
+      "name": "PEPSI MAX 4 x 1.5 l",
+      "brand": null,
+      "vendor": null,
+      "ean": "7044618874687",
+      "url": "https://nettbutikk.bunnpris.no/itemdetail.aspx?itemno=7044618874687&itemgrpno=&grpnm=&deptno=",
+      "image": "https://nettbutikk.bunnpris.no/itemImages/7044618874687_0_f.png",
+      "description": null,
+      "ingredients": null,
+      "current_price": 84.9,
+      "current_unit_price": null,
+      "weight": null,
+      "weight_unit": null,
+      "store": {
+        "name": "Bunnpris",
+        "code": "BUNNPRIS",
+        "url": "https://bunnpris.no/",
+        "logo": "http://localhost/logos/Bunnpris.svg"
+      },
+      "price_history": [
+        {
+          "price": 84.9,
+          "date": "2023-09-06T00:56:50.000000Z"
+        }
+      ],
+      "allergens": [],
+      "nutrition": [],
+      "created_at": "2023-09-06T00:56:50.000000Z",
+      "updated_at": "2023-09-06T00:56:50.000000Z"
+    },
+    {
+      "id": 5,
+      "name": "Pepsi Max 1,5lx4 flaske",
+      "brand": "Pepsi",
+      "vendor": "Ringnes as",
+      "ean": "7044618874687",
+      "url": "https://meny.no/Varer/drikke/brus/pepsi-max-7044618874687",
+      "image": "https://bilder.ngdata.no/7044618874687/meny/large.jpg",
+      "description": "Pepsi MAX er en forfriskende cola med maksimal smak - uten sukker. Pepsi MAX er overlegen på smak, og for mange er Pepsi MAX til den udiskutable eneren blant brus",
+      "ingredients": "Kullsyreholdig vann,farge (karamell e150d), søtstoffer (aspartam, acesulfam k), syrer (fosforsyre, sitronsyre), surhetsregulerende middel (natriumcitrat), aromaer (bl.a. koffein). inneholder en fenylalaninkilde",
+      "current_price": 59.9,
+      "current_unit_price": 9.98,
+      "weight": 6000,
+      "weight_unit": "ml",
+      "store": {
+        "name": "Meny",
+        "code": "MENY_NO",
+        "url": "https://meny.no/Varer",
+        "logo": "http://localhost/logos/Meny.svg"
+      },
+      "price_history": [
+        {
+          "price": 59.9,
+          "date": "2023-09-06T00:56:51.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "NO"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "NO"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "NO"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1.3,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 0.3,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 6,
+      "name": "Grandiosa Pizza u/Paprika 575g",
+      "brand": "Grandiosa",
+      "vendor": "Orkla foods norge as",
+      "ean": "7039010019743",
+      "url": "https://spar.no/nettbutikk/varer/middag/pizza/pizza/grandiosa-pizza-7039010019743",
+      "image": "https://bilder.ngdata.no/7039010019743/kmh/large.jpg",
+      "description": null,
+      "ingredients": "Hvetemel, ost 23% (jarlsberg), vann, pizzakjøtt 15%(storfekjøtt, vann, soyaprotein, hvetestivelse, stivelse, salt krydder, konserveringsmiddelmiddel(e250)), tomatpuré,  gjær, rapsolje, sukker,  krydder, salt.",
+      "current_price": 51.9,
+      "current_unit_price": 90.26,
+      "weight": 575,
+      "weight_unit": "g",
+      "store": {
+        "name": "SPAR",
+        "code": "SPAR_NO",
+        "url": "https://spar.no/nettbutikk/varer",
+        "logo": "http://localhost/logos/Spar.svg"
+      },
+      "price_history": [
+        {
+          "price": 51.9,
+          "date": "2023-09-06T00:56:51.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "YES"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "YES"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "YES"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 968,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 231,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 8.7,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 4.9,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 26,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 2.5,
+          "unit": "g"
+        },
+        {
+          "code": "kostfiber",
+          "display_name": "Kostfiber",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 12,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 1,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 7,
+      "name": "Grandiosa Pizza u/Paprika 575g",
+      "brand": "Grandiosa",
+      "vendor": "Orkla foods norge as",
+      "ean": "7039010019743",
+      "url": "https://meny.no/Varer/middag/pizza/pizza/grandiosa-pizza-7039010019743",
+      "image": "https://bilder.ngdata.no/7039010019743/meny/large.jpg",
+      "description": null,
+      "ingredients": "Hvetemel, ost 23% (jarlsberg), vann, pizzakjøtt 15%(storfekjøtt, vann, soyaprotein, hvetestivelse, stivelse, salt krydder, konserveringsmiddelmiddel(e250)), tomatpuré,  gjær, rapsolje, sukker,  krydder, salt.",
+      "current_price": 49.9,
+      "current_unit_price": 86.78,
+      "weight": 575,
+      "weight_unit": "g",
+      "store": {
+        "name": "Meny",
+        "code": "MENY_NO",
+        "url": "https://meny.no/Varer",
+        "logo": "http://localhost/logos/Meny.svg"
+      },
+      "price_history": [
+        {
+          "price": 49.9,
+          "date": "2023-09-06T00:56:51.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "YES"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "YES"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "YES"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 968,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 231,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 8.7,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 4.9,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 26,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 2.5,
+          "unit": "g"
+        },
+        {
+          "code": "kostfiber",
+          "display_name": "Kostfiber",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 12,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 1,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 8,
+      "name": "Grandiosa Pizza u/Paprika 575g",
+      "brand": "Grandiosa",
+      "vendor": "Orkla foods norge as",
+      "ean": "7039010019743",
+      "url": "https://joker.no/nettbutikk/varer/middag/pizza/pizza/grandiosa-pizza-7039010019743",
+      "image": "https://bilder.ngdata.no/7039010019743/kmh/large.jpg",
+      "description": null,
+      "ingredients": "Hvetemel, ost 23% (jarlsberg), vann, pizzakjøtt 15%(storfekjøtt, vann, soyaprotein, hvetestivelse, stivelse, salt krydder, konserveringsmiddelmiddel(e250)), tomatpuré,  gjær, rapsolje, sukker,  krydder, salt.",
+      "current_price": 54.9,
+      "current_unit_price": 95.48,
+      "weight": 575,
+      "weight_unit": "g",
+      "store": {
+        "name": "Joker",
+        "code": "JOKER_NO",
+        "url": "https://joker.no/nettbutikk/varer",
+        "logo": "http://localhost/logos/Joker.svg"
+      },
+      "price_history": [
+        {
+          "price": 54.9,
+          "date": "2023-09-06T00:56:52.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "YES"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "YES"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "YES"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 968,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 231,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 8.7,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 4.9,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 26,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 2.5,
+          "unit": "g"
+        },
+        {
+          "code": "kostfiber",
+          "display_name": "Kostfiber",
+          "amount": 0,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 12,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 1,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 9,
+      "name": "Oregano 9g Santa-Maria",
+      "brand": "Santa maria",
+      "vendor": "Santa maria norge as",
+      "ean": "7311311014048",
+      "url": "https://meny.no/Varer/middagstilbehor/krydder/oregano-torket/oregano-7311311014048",
+      "image": "https://bilder.ngdata.no/7311311014048/meny/large.jpg",
+      "description": null,
+      "ingredients": "Oregano",
+      "current_price": 46.9,
+      "current_unit_price": 5211.11,
+      "weight": 9,
+      "weight_unit": "g",
+      "store": {
+        "name": "Meny",
+        "code": "MENY_NO",
+        "url": "https://meny.no/Varer",
+        "logo": "http://localhost/logos/Meny.svg"
+      },
+      "price_history": [
+        {
+          "price": 46.9,
+          "date": "2023-09-06T00:56:54.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "NO"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "NO"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "NO"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1101,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 265,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 4.3,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 1.6,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 26.4,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 4.1,
+          "unit": "g"
+        },
+        {
+          "code": "kostfiber",
+          "display_name": "Kostfiber",
+          "amount": 42.5,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 9,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0.06,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    },
+    {
+      "id": 10,
+      "name": "Oregano 9g Santa-Maria",
+      "brand": "Santa maria",
+      "vendor": "Santa maria norge as",
+      "ean": "7311311014048",
+      "url": "https://spar.no/nettbutikk/varer/middagstilbehor/krydder/oregano-torket/oregano-7311311014048",
+      "image": "https://bilder.ngdata.no/7311311014048/kmh/large.jpg",
+      "description": null,
+      "ingredients": "Oregano",
+      "current_price": 46.9,
+      "current_unit_price": 5211.11,
+      "weight": 9,
+      "weight_unit": "g",
+      "store": {
+        "name": "SPAR",
+        "code": "SPAR_NO",
+        "url": "https://spar.no/nettbutikk/varer",
+        "logo": "http://localhost/logos/Spar.svg"
+      },
+      "price_history": [
+        {
+          "price": 46.9,
+          "date": "2023-09-06T00:56:54.000000Z"
+        }
+      ],
+      "allergens": [
+        {
+          "code": "egg",
+          "display_name": "Egg",
+          "contains": "NO"
+        },
+        {
+          "code": "fisk",
+          "display_name": "Fisk",
+          "contains": "NO"
+        },
+        {
+          "code": "gluten",
+          "display_name": "Gluten",
+          "contains": "NO"
+        },
+        {
+          "code": "melk",
+          "display_name": "Melk",
+          "contains": "NO"
+        },
+        {
+          "code": "notter",
+          "display_name": "Nøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "peanotter",
+          "display_name": "Peanøtter",
+          "contains": "NO"
+        },
+        {
+          "code": "selleri",
+          "display_name": "Selleri",
+          "contains": "NO"
+        },
+        {
+          "code": "sennep",
+          "display_name": "Sennep",
+          "contains": "NO"
+        },
+        {
+          "code": "sesam",
+          "display_name": "Sesam",
+          "contains": "NO"
+        },
+        {
+          "code": "skalldyr",
+          "display_name": "Skalldyr",
+          "contains": "NO"
+        },
+        {
+          "code": "soya",
+          "display_name": "Soya",
+          "contains": "NO"
+        },
+        {
+          "code": "sulfitt",
+          "display_name": "Sulfitt",
+          "contains": "NO"
+        },
+        {
+          "code": "blotdyr",
+          "display_name": "Bløtdyr",
+          "contains": "NO"
+        },
+        {
+          "code": "lupiner",
+          "display_name": "Lupiner",
+          "contains": "NO"
+        }
+      ],
+      "nutrition": [
+        {
+          "code": "energi_kj",
+          "display_name": "Energi",
+          "amount": 1101,
+          "unit": "kj"
+        },
+        {
+          "code": "energi_kcal",
+          "display_name": "Kalorier",
+          "amount": 265,
+          "unit": "kcal"
+        },
+        {
+          "code": "fett_totalt",
+          "display_name": "Fett",
+          "amount": 4.3,
+          "unit": "g"
+        },
+        {
+          "code": "mettet_fett",
+          "display_name": "Mettet fett",
+          "amount": 1.6,
+          "unit": "g"
+        },
+        {
+          "code": "karbohydrater",
+          "display_name": "Karbohydrater",
+          "amount": 26.4,
+          "unit": "g"
+        },
+        {
+          "code": "sukkerarter",
+          "display_name": "Sukkerarter",
+          "amount": 4.1,
+          "unit": "g"
+        },
+        {
+          "code": "kostfiber",
+          "display_name": "Kostfiber",
+          "amount": 42.5,
+          "unit": "g"
+        },
+        {
+          "code": "protein",
+          "display_name": "Protein",
+          "amount": 9,
+          "unit": "g"
+        },
+        {
+          "code": "salt",
+          "display_name": "Salt",
+          "amount": 0.06,
+          "unit": "g"
+        }
+      ],
+      "created_at": "2023-09-07T02:51:38.000000Z",
+      "updated_at": "2023-09-07T02:51:38.000000Z"
+    }
+  ],
+  "links": {
+    "first": "http://localhost/api/v1/products?page=1",
+    "last": null,
+    "prev": null,
+    "next": "http://localhost/api/v1/products?page=2"
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "path": "http://localhost/api/v1/products",
+    "per_page": 10,
+    "to": 10
+  }
+}

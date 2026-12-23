@@ -40,6 +40,13 @@
 //     only). The EAN must be 8–14 digits as sent, else 400 `bad_ean`; an
 //     unknown one (404) is an empty list. Not tried live (no key).
 //
+// Every call to Kassalapp has a time limit and a size (23.12.2026; KASSAL_LIMITS,
+// above the handler): 8 s for a search or a barcode, 30 s for the bulk prices,
+// and every answer is read as a stream up to its mode's size, then given up. A
+// failed call answers one of the function's own words (`errorWords`) — never
+// the runtime's or Kassalapp's text. Every mode checks each row and field it
+// passes on where it enters; a row that is no object is skipped.
+//
 // Every mode answers `error: 'monthly_quota_exceeded'` (22.12.2026) when
 // Kassalapp says the month's quota is used up (the <kassal-quota> block): the
 // app then says so, with the day it starts again, and stops asking.
@@ -84,11 +91,27 @@ const CORS: Record<string, string> = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-function toNum(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 10) / 10 : null
-  if (typeof v === 'string') { const n = Number(v.replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null }
-  return null
+// ── Food's product: a search row or a barcode's answer, per 100 g ────────────
+// Every field is checked here, where it enters (23.12.2026), with the readers of
+// the <grocery-ean> block below (`shortText`, `webPicture`, `objectRows`,
+// `EAN_RE`): Food saves the code and the picture's link with a food it adds.
+// Kassalapp's own examples come through exactly as before (verify-shop-quick §12).
+// <food-product>
+
+/** Nutrition rows read per product: Kassalapp has about a dozen codes (eight or nine in its examples). The rest is not read. */
+const NUTRITION_ROWS_MAX = 60
+/** The most 100 g of a food can hold — the bounds Ask AI's find_food reads the same rows with (`checkedPer100`). */
+const KCAL_MAX = 950
+const GRAMS_MAX = 100
+
+/** A per-100 g figure: a number, or one written as text ("8.3", "8,3"), from 0 up to `max`, rounded to one decimal; else null. */
+function per100(v: unknown, max: number): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+([.,]\d+)?\s*$/.test(v) ? Number(v.replace(',', '.')) : NaN
+  return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 10) / 10 : null
 }
+
+/** A row's code, name or unit for matching: text in lower case, its first 100 characters; anything else is ''. */
+const lower = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 100).toLowerCase() : '')
 
 // nutrition[] = { code, display_name, amount, unit } (verified live, per 100g).
 // Real codes: energi_kcal, energi_kj, protein, karbohydrater, fett_totalt,
@@ -96,34 +119,37 @@ function toNum(v: unknown): number | null {
 // Match by EXACT code first (so fett_totalt ≠ mettet_fett), display-name
 // substring as a resilient fallback (with an exclude list).
 type NRow = Record<string, unknown>
-function pick(nutrition: unknown, codes: string[], subs: string[], exclude: string[] = []): number | null {
-  if (!Array.isArray(nutrition)) return null
-  let row = (nutrition as NRow[]).find(n => codes.includes(String(n?.code ?? '').toLowerCase()))
-  if (!row) row = (nutrition as NRow[]).find(n => {
-    const label = String(n?.display_name ?? n?.code ?? '').toLowerCase()
+function pick(rows: NRow[], codes: string[], subs: string[], exclude: string[] = []): number | null {
+  let row = rows.find(n => codes.includes(lower(n.code)))
+  if (!row) row = rows.find(n => {
+    const label = lower(n.display_name ?? n.code)
     return subs.some(s => label.includes(s)) && !exclude.some(x => label.includes(x))
   })
-  return row ? toNum(row.amount) : null
+  return row ? per100(row.amount, GRAMS_MAX) : null
 }
 
 // Energy → kcal. Prefer the energi_kcal / kcal-unit row; convert a kJ row only
 // if that's all there is.
-function energyKcal(nutrition: unknown): number | null {
-  if (!Array.isArray(nutrition)) return null
-  const rows = nutrition as NRow[]
-  const kcal = rows.find(n => String(n?.code ?? '').toLowerCase() === 'energi_kcal' || /kcal/i.test(String(n?.unit ?? '')))
-  if (kcal) return toNum(kcal.amount)
-  const kj = rows.find(n => String(n?.code ?? '').toLowerCase() === 'energi_kj' || /kj/i.test(String(n?.unit ?? '')))
-  const v = kj ? toNum(kj.amount) : null
+function energyKcal(rows: NRow[]): number | null {
+  const kcal = rows.find(n => lower(n.code) === 'energi_kcal' || lower(n.unit).includes('kcal'))
+  if (kcal) return per100(kcal.amount, KCAL_MAX)
+  const kj = rows.find(n => lower(n.code) === 'energi_kj' || lower(n.unit).includes('kj'))
+  const v = kj ? per100(kj.amount, KCAL_MAX * 4.184) : null
   return v == null ? null : Math.round((v / 4.184) * 10) / 10
 }
 
+/**
+ * One product as Food gets it: the code only as an EAN of 8–14 digits of text (else ''), the name and the brand (the
+ * vendor when it has none) as short text, each per-100 g figure only as an amount a food can hold (else null: the
+ * owner fills it in), the picture only as a web link on a public host (`webPicture`).
+ */
 function normalize(item: Record<string, unknown>) {
-  const nutr = item.nutrition
+  const nutr = objectRows(item.nutrition, NUTRITION_ROWS_MAX)
+  const code = item.ean ?? item.gtin
   return {
-    code: String(item.ean ?? item.gtin ?? '') || '',
-    name: String(item.name ?? '').trim(),
-    brand: (item.brand as string) ?? (item.vendor as string) ?? null,
+    code: typeof code === 'string' && EAN_RE.test(code) ? code : '',
+    name: shortText(item.name) ?? '',
+    brand: shortText(item.brand ?? item.vendor),
     calories:  energyKcal(nutr),
     protein_g: pick(nutr, ['protein'], ['protein']),
     carbs_g:   pick(nutr, ['karbohydrater'], ['karbohydr', 'carbohydr']),
@@ -132,10 +158,11 @@ function normalize(item: Record<string, unknown>) {
     fiber_g:   pick(nutr, ['kostfiber', 'fiber'], ['fiber', 'kostfiber']),
     serving_label: null,
     serving_grams: null,
-    image_url: (item.image as string) ?? null,
+    image_url: webPicture(item.image),
     source: 'kassalapp',
   }
 }
+// </food-product>
 
 type Body = { search?: string; ean?: string; mode?: string; eans?: unknown }
 
@@ -151,6 +178,11 @@ type Body = { search?: string; ean?: string; mode?: string; eans?: unknown }
 // wrong conclusion can never hold the lookups until the month's end.
 const QUOTA_CODE = 'monthly_quota_exceeded'
 const QUOTA_BODY_MAX = 4000
+/**
+ * A 429's body is read up to this many bytes, then given up (23.12.2026: it was read whole before its length was
+ * looked at). A text of 4 000 characters is at most 12 000 bytes of UTF-8, so a longer body could never pass `saysQuota`.
+ */
+const QUOTA_BODY_BYTES = QUOTA_BODY_MAX * 3
 /** A stop lasts at most this long (6 hours), then Kassalapp is asked once more: one refused call in a truly used-up month. */
 const QUOTA_RECHECK_MS = 6 * 3_600_000
 
@@ -239,20 +271,47 @@ async function textUpTo(r: Response, max: number): Promise<string> {
   return new TextDecoder().decode(all)
 }
 
-/** One call to Kassalapp. With `maxBytes` the answer is read up to that size only (the bulk prices: 90 days of history). */
-async function kassal(path: string, key: string, init?: RequestInit, maxBytes?: number): Promise<Record<string, unknown>> {
+/** What one call to Kassalapp may take: the bytes its answer is read up to, and the time for the whole call — the wait for the answer and the reading of it. */
+type KassalLimits = { bytes: number; ms: number }
+
+/** A failure in the function's own words — `kassalapp <status>`, `kassalapp too_large` and the like, or the quota's code — else null. */
+function ownWords(e: unknown): string | null {
+  const said = e instanceof Error ? e.message : ''
+  return said === QUOTA_CODE || /^kassalapp [a-z0-9_]{1,20}$/.test(said) ? said : null
+}
+
+/** What a failed mode answers as its `error`: only our own words — never a runtime's or a parser's text, which can quote the address or the answer. */
+const errorWords = (e: unknown): string => ownWords(e) ?? 'kassalapp failed'
+
+/**
+ * One call to Kassalapp, within its mode's limits (KASSAL_LIMITS). The time limit covers the whole call: ending a
+ * fetch also ends the reading of its answer. A signal the caller passes is kept, beside the limit. Every answer is
+ * read through `textUpTo`, a 429's only as far as the quota test can use it. What it throws is always our own words:
+ * the quota's code, `kassalapp <status>`, `too_large`, `bad_answer`, `timeout` (the time limit was hit) or
+ * `unreachable` (the request or the reading failed in any other way).
+ */
+async function kassal(path: string, key: string, limits: KassalLimits, init?: RequestInit): Promise<Record<string, unknown>> {
   if (Date.now() < quotaStopUntil) throw quotaError()
-  const r = await fetch(`${KASSAL}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
-  })
-  if (r.status === 429 && saysQuota(await r.text().catch(() => ''), quotaAsked(path, init?.body))) {
-    quotaStopUntil = quotaAskAgainAt(r.headers.get('retry-after'), Date.now())
-    throw quotaError()
+  const limit = AbortSignal.timeout(limits.ms)
+  const signal = init?.signal ? AbortSignal.any([init.signal, limit]) : limit
+  let text: string
+  try {
+    const r = await fetch(`${KASSAL}${path}`, {
+      ...init,
+      signal,
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    })
+    if (r.status === 429 && saysQuota(await textUpTo(r, QUOTA_BODY_BYTES).catch(() => ''), quotaAsked(path, init?.body))) {
+      quotaStopUntil = quotaAskAgainAt(r.headers.get('retry-after'), Date.now())
+      throw quotaError()
+    }
+    if (!r.ok) throw Object.assign(new Error(`kassalapp ${r.status}`), { status: r.status })
+    text = await textUpTo(r, limits.bytes)
+  } catch (e) {
+    if (ownWords(e)) throw e
+    // The runtime's error (Deno's quotes the address): our own words for it. The cause stays on the error, never in an answer.
+    throw new Error(limit.aborted ? 'kassalapp timeout' : 'kassalapp unreachable', { cause: e })
   }
-  if (!r.ok) throw Object.assign(new Error(`kassalapp ${r.status}`), { status: r.status })
-  if (maxBytes === undefined) return await r.json()
-  const text = await textUpTo(r, maxBytes)
   // Our own words for an answer that is no JSON object: a parser's message can quote the answer.
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { throw new Error('kassalapp bad_answer') }
@@ -260,24 +319,21 @@ async function kassal(path: string, key: string, init?: RequestInit, maxBytes?: 
   return parsed as Record<string, unknown>
 }
 
-const num = (v: unknown): number | null => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN
-  return Number.isFinite(n) ? n : null
-}
-
-/** One grocery search hit: the EAN, a picture and one store's price (the chain comparison comes from `grocery_prices`). */
+/**
+ * One grocery search hit: the EAN, a picture and one store's price (the chain comparison comes from `grocery_prices`).
+ * Checked where it enters (23.12.2026), as a barcode's hit is (`eanHit`): the EAN as digits (the handler keeps a hit
+ * only with 8–14 of them), the name, brand and store as short text, the picture only as a web link on a public host,
+ * the price only as an amount from 0 up to below PRICE_MAX.
+ */
 function groceryHit(item: Record<string, unknown>) {
-  const store = (item.store ?? {}) as Record<string, unknown>
-  const price = typeof item.current_price === 'object' && item.current_price !== null
-    ? num((item.current_price as Record<string, unknown>).price)
-    : num(item.current_price)
+  const priced = asObject(item.current_price)
   return {
-    ean: String(item.ean ?? '').replace(/\D/g, ''),
-    name: String(item.name ?? '').trim(),
-    brand: (item.brand as string) ?? null,
-    image: (item.image as string) ?? null,
-    price,
-    store: (store.name as string) ?? null,
+    ean: typeof item.ean === 'string' || typeof item.ean === 'number' ? String(item.ean).replace(/\D/g, '') : '',
+    name: shortText(item.name) ?? '',
+    brand: shortText(item.brand),
+    image: webPicture(item.image),
+    price: amount(priced ? priced.price : item.current_price),
+    store: shortText(asObject(item.store)?.name, 100),
   }
 }
 
@@ -291,7 +347,9 @@ function groceryHit(item: Record<string, unknown>) {
 // One product row per chain. The spec types `store` and `current_price` as a
 // list of those objects (or null) where the example shows one object: both are
 // read. Every field is checked here, where it enters. The block runs in
-// scripts/verify-shop-quick.cjs against that example.
+// scripts/verify-shop-quick.cjs against that example. Its readers (`shortText`,
+// `webPicture`, `amount`, `asObject`, `objectRows`) also check the search's
+// hits and Food's products (23.12.2026).
 // <grocery-ean>
 
 /** An EAN as it may go into Kassalapp's address: digits only, 8 to 14 of them (EAN-8, UPC-A, EAN-13, GTIN-14). */
@@ -332,6 +390,13 @@ const asObject = (v: unknown): Record<string, unknown> | null =>
 /** An object, or the first object of a list (the spec's shape for `store` and `current_price`), else null. */
 const oneObject = (v: unknown) => asObject(Array.isArray(v) ? v[0] : v)
 
+/** A list's first `max` rows, those that are objects: text, a number, null or a list for a row is skipped, and what is no list has no rows. */
+const objectRows = (v: unknown, max: number): Record<string, unknown>[] =>
+  (Array.isArray(v) ? v.slice(0, max) : []).map(asObject).filter((r): r is Record<string, unknown> => r != null)
+
+/** Product rows read from one barcode's answer — one per chain that lists it: more chains than Kassalapp follows. The rest is not read. */
+const EAN_ROWS_MAX = 100
+
 /** The most a grocery price may be (the app's `PRICE_MAX`): from 10 000 000 up it is a misread or hostile answer. */
 const PRICE_MAX = 1e7
 
@@ -361,9 +426,7 @@ function eanHit(data: unknown, asked: string) {
   const key = (s: string) => s.replace(/^0+/, '')
   const given = typeof d.ean === 'string' && EAN_RE.test(d.ean) ? d.ean : null
   if (d.ean != null && (!given || key(given) !== key(asked))) return null
-  const rows = (Array.isArray(d.products) ? d.products : [])
-    .map(asObject)
-    .filter((p): p is Record<string, unknown> => p != null && shortText(p.name) != null)
+  const rows = objectRows(d.products, EAN_ROWS_MAX).filter(p => shortText(p.name) != null)
   if (!rows.length) return null
   const priced = rows.map(p => ({ p, ...eanPrice(p.current_price) }))
   const best = priced.reduce((a, b) => ((b.date ?? '') > (a.date ?? '') ? b : a), priced[0])
@@ -511,6 +574,39 @@ async function bulkWithFallback(ask: (days: number) => Promise<Record<string, un
 }
 // </grocery-history>
 
+// ── What each call to Kassalapp may take (23.12.2026) ──────────────────────
+// Until this day only the bulk prices had a size, and no call had a time limit:
+// a request Kassalapp never answered held the function until the platform
+// ended it. No live sample (no key in development): the sizes come from
+// Kassalapp's own examples (kassal.app/api, read 23.12.2026), where a search
+// row is 2.1 kB and a barcode's chain row 1.2 kB, and from what a row can grow
+// to — about 10 kB with 25 price records, long descriptions and labels.
+//   search  GET /products — Shop's 12 rows, Food's 20: about 45 kB as the
+//           example's rows, 200 kB at the most → read up to 1 MB. 8 s: a person
+//           waits at the search box, and a hit later than that is no longer
+//           the search being typed.
+//   ean     GET /products/ean/{ean} — a scanned barcode, Food's { ean }: one
+//           row per chain listing, 3.8 kB in the example with two chains,
+//           about 0.5 MB if sixty listed it → read up to 2 MB. 8 s, as above.
+//   bulk    POST /products/prices-bulk — up to 100 products × 90 days × every
+//           chain, about 6 MB → read up to 8 MB (BULK_BYTES_MAX, as before).
+//           30 s: megabytes to put together and send, for prices that arrive
+//           behind a list already on screen. Each ask has its own 30 s (the
+//           one-day ask after an answer too big to read, too).
+// A call that hits its time limit answers `kassalapp timeout` and is NOT asked
+// again — the bulk prices' one-day ask stays for an answer too big to read
+// only (`bulkWithFallback`): size is the 90 days' doing and one day cures it,
+// but a call that ran out of time looks the same whether the history or
+// Kassalapp itself was slow, and asking a service that is not answering once
+// more costs the owner more waiting and another call on the month's 10 000.
+const KASSAL_LIMITS = {
+  search: { bytes: 1_000_000, ms: 8_000 },
+  ean: { bytes: 2_000_000, ms: 8_000 },
+  bulk: { bytes: BULK_BYTES_MAX, ms: 30_000 },
+} as const
+/** Rows read from one search answer: the most a page of Kassalapp's search can hold (`size` is 100 at the most; 12 and 20 are asked for). */
+const SEARCH_ROWS_MAX = 100
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
@@ -530,11 +626,10 @@ Deno.serve(async (req: Request) => {
     const q = String(body.search ?? '').trim()
     if (!q) return json({ products: [] })
     try {
-      const j = await kassal(`/products?search=${encodeURIComponent(q)}&size=12&unique=true&exclude_without_ean=true`, key)
-      const rows = Array.isArray(j.data) ? j.data as Record<string, unknown>[] : []
-      return json({ products: rows.map(groceryHit).filter(p => p.name && p.ean) })
+      const j = await kassal(`/products?search=${encodeURIComponent(q)}&size=12&unique=true&exclude_without_ean=true`, key, KASSAL_LIMITS.search)
+      return json({ products: objectRows(j.data, SEARCH_ROWS_MAX).map(groceryHit).filter(p => p.name && EAN_RE.test(p.ean)) })
     } catch (e) {
-      return json({ products: [], error: String((e as Error).message ?? e) })
+      return json({ products: [], error: errorWords(e) })
     }
   }
 
@@ -545,13 +640,13 @@ Deno.serve(async (req: Request) => {
     const ean = typeof body.ean === 'string' ? body.ean : ''
     if (!EAN_RE.test(ean)) return json({ mode: 'grocery_ean', products: [], error: 'bad_ean' }, 400)
     try {
-      const j = await kassal(`/products/ean/${ean}`, key)
+      const j = await kassal(`/products/ean/${ean}`, key, KASSAL_LIMITS.ean)
       const hit = eanHit(j.data, ean)
       return json({ mode: 'grocery_ean', products: hit ? [hit] : [] })
     } catch (e) {
       // An EAN Kassalapp doesn't know is "no product", not a failure.
       if ((e as { status?: number }).status === 404) return json({ mode: 'grocery_ean', products: [] })
-      return json({ mode: 'grocery_ean', products: [], error: String((e as Error).message ?? e) })
+      return json({ mode: 'grocery_ean', products: [], error: errorWords(e) })
     }
   }
 
@@ -561,30 +656,31 @@ Deno.serve(async (req: Request) => {
     if (!eans.length) return json({ prices: [] })
     try {
       // One call, as before: today's price per chain, and 90 days of history with it (it was `days: 1`). Each ask goes
-      // through kassal(), so the month's quota stop holds for the one-day ask of an answer too big to read as well.
-      const ask = (days: number) => kassal('/products/prices-bulk', key, { method: 'POST', body: JSON.stringify({ eans, days, aggregation: 'min' }) }, BULK_BYTES_MAX)
+      // through kassal(), so the month's quota stop holds for the one-day ask of an answer too big to read as well —
+      // and each has the bulk call's size and time. An ask that hits its time limit is final: no one-day ask after it.
+      const ask = (days: number) => kassal('/products/prices-bulk', key, KASSAL_LIMITS.bulk, { method: 'POST', body: JSON.stringify({ eans, days, aggregation: 'min' }) })
       const prices = await bulkWithFallback(ask, osloToday(Date.now()))
       return json({ prices })
     } catch (e) {
-      return json({ prices: [], error: String((e as Error).message ?? e) })
+      return json({ prices: [], error: errorWords(e) })
     }
   }
 
   if (!key) return json({ products: [], note: 'KASSALAPP_API_KEY not set' })
   try {
     if (body.ean) {
-      const j = await kassal(`/products/ean/${encodeURIComponent(String(body.ean).replace(/\D/g, ''))}`, key)
-      const data = (j.data ?? {}) as Record<string, unknown>
-      const rows = Array.isArray(data.products) ? data.products as Record<string, unknown>[] : []
-      const first = rows[0] ?? data
+      const j = await kassal(`/products/ean/${encodeURIComponent(String(body.ean).replace(/\D/g, ''))}`, key, KASSAL_LIMITS.ean)
+      // The product fields come from the first chain row, the EAN and the nutrition from `data` (the header's note).
+      const data = asObject(j.data) ?? {}
+      const first = objectRows(data.products, 1)[0] ?? data
       const product = normalize({ ...first, ean: data.ean ?? first.ean, nutrition: data.nutrition ?? first.nutrition })
       return json({ products: product.name ? [product] : [] })
     }
-    const j = await kassal(`/products?search=${encodeURIComponent(body.search ?? '')}&size=20`, key)
-    const items = Array.isArray(j.data) ? j.data as Record<string, unknown>[] : (j.data ? [j.data as Record<string, unknown>] : [])
-    const products = items.map(normalize).filter((p: { name: string }) => p.name)
+    const j = await kassal(`/products?search=${encodeURIComponent(body.search ?? '')}&size=20`, key, KASSAL_LIMITS.search)
+    const items = Array.isArray(j.data) ? j.data : (j.data ? [j.data] : [])
+    const products = objectRows(items, SEARCH_ROWS_MAX).map(normalize).filter(p => p.name)
     return json({ products })
   } catch (e) {
-    return json({ products: [], error: String((e as Error).message ?? e) })
+    return json({ products: [], error: errorWords(e) })
   }
 })

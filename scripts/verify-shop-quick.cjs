@@ -16,6 +16,13 @@
  *      sample), every row checked where it enters, the one bulk call and its size cap;
  *      then the app — the history where it enters (groceryHistoryOf), what a row may
  *      say (priceStory, storyMark), and that the list and a row's sheet share one call.
+ *   6. `food-search` as a whole (cleanup, 23.12.2026): the real function run under Node
+ *      with stand-ins for Deno, the Supabase client, fetch and the clock — every call's
+ *      time limit and size, a 429's body read only as far as the quota test needs, the
+ *      function's own words for every failure, every row and field of the search's hits
+ *      and Food's products checked where it enters, and Kassalapp's own examples
+ *      (scripts/fixtures/kassalapp/, the search example read 23.12.2026) answered exactly
+ *      as before.
  * Run: node scripts/verify-shop-quick.cjs */
 require('sucrase/register')
 const fs = require('fs')
@@ -205,6 +212,9 @@ const a = fnSrc.indexOf('// <grocery-ean>'), z = fnSrc.indexOf('// </grocery-ean
 const block = a >= 0 && z > a ? fnSrc.slice(a, z) : ''
 const F = block ? new Function(`${transform(block, { transforms: ['typescript'] }).code}\nreturn { eanHit, webPicture, EAN_RE }`)() : null
 const example = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp/products-ean-example.json'), 'utf8'))
+// kassal() itself — the one place the function asks Kassalapp — from its first line to its closing brace.
+const kassalAt = fnSrc.indexOf('async function kassal(')
+const kassalFn = kassalAt >= 0 ? fnSrc.slice(kassalAt, fnSrc.indexOf('\n}\n', kassalAt) + 2) : ''
 
 console.log('\n5 · food-search grocery_ean: Kassalapp\'s own example (kassal.app/api, 10.11.2026) and its spec\'s shape')
 check('the function has its <grocery-ean> block', !!F)
@@ -247,13 +257,13 @@ console.log('\n6 · food-search: the mode, its guard, and what stays as it was')
   const firstMode = serve.indexOf("body.mode ===")
   check('the caller is checked first: auth.getUser, then isAppUser, before any mode', /auth\.getUser\(/.test(serve.slice(0, firstMode)) && /isAppUser\(user\.id\)/.test(serve.slice(0, firstMode)))
   const m = serve.slice(serve.indexOf("body.mode === 'grocery_ean'"), serve.indexOf("body.mode === 'grocery_prices'"))
-  check('grocery_ean exists and calls GET /products/ean/{ean}', m.length > 0 && /kassal\(`\/products\/ean\/\$\{ean\}`, key\)/.test(m))
+  check('grocery_ean exists and calls GET /products/ean/{ean}', m.length > 0 && /kassal\(`\/products\/ean\/\$\{ean\}`, key, KASSAL_LIMITS\.ean\)/.test(m))
   check('…the EAN is tested as sent (8–14 digits) before it goes into the address — never cleaned into shape',
     m.indexOf('EAN_RE.test(ean)') > 0 && m.indexOf('EAN_RE.test(ean)') < m.indexOf('/products/ean/') && !/replace\(/.test(m.slice(0, m.indexOf('/products/ean/'))))
   check('…no key: not_configured; an unknown EAN (404): no product, not a failure; every answer names the mode',
     /if \(!key\) return json\(\{ mode: 'grocery_ean', products: \[\], error: 'not_configured' \}\)/.test(m) && /status === 404\) return json\(\{ mode: 'grocery_ean', products: \[\] \}\)/.test(m))
   check('the key travels only as a Bearer header, never in the address', /Authorization: `Bearer \$\{key\}`/.test(fnSrc) && !/[?&](api_?key|token|key)=/i.test(fnSrc))
-  check('Food\'s own { ean } lookup is still there, unchanged in shape', /if \(body\.ean\) \{\s*const j = await kassal\(`\/products\/ean\/\$\{encodeURIComponent\(String\(body\.ean\)\.replace\(\/\\D\/g, ''\)\)\}`, key\)/.test(serve))
+  check('Food\'s own { ean } lookup is still there, unchanged in shape', /if \(body\.ean\) \{\s*const j = await kassal\(`\/products\/ean\/\$\{encodeURIComponent\(String\(body\.ean\)\.replace\(\/\\D\/g, ''\)\)\}`, key, KASSAL_LIMITS\.ean\)/.test(serve))
   const hook = fs.readFileSync(path.join(__dirname, '..', 'src/features/shop/hooks/useGrocery.ts'), 'utf8')
   const scan = hook.slice(hook.indexOf('export function useScanLookup'))
   check('useScanLookup asks by EAN (lookUpGroceryEan), never the name search', /lookUpGroceryEan\(ean\)/.test(scan) && !/searchGroceries/.test(scan) && /scanEan\(code\)/.test(scan))
@@ -263,7 +273,7 @@ console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq
 {
   const qa = fnSrc.indexOf('// <kassal-quota>'), qz = fnSrc.indexOf('// </kassal-quota>')
   const qBlock = qa >= 0 && qz > qa ? fnSrc.slice(qa, qz) : ''
-  const K = qBlock ? new Function(`${transform(qBlock, { transforms: ['typescript'] }).code}\nreturn { saysQuota, quotaAsked, quotaResetAt, quotaAskAgainAt, QUOTA_CODE, QUOTA_RECHECK_MS }`)() : null
+  const K = qBlock ? new Function(`${transform(qBlock, { transforms: ['typescript'] }).code}\nreturn { saysQuota, quotaAsked, quotaResetAt, quotaAskAgainAt, QUOTA_CODE, QUOTA_RECHECK_MS, QUOTA_BODY_MAX, QUOTA_BODY_BYTES }`)() : null
   check('the function has its <kassal-quota> block', !!K)
   if (K) {
     const CODE = 'monthly_quota_exceeded'
@@ -300,12 +310,17 @@ console.log('\n6b · food-search: Kassalapp\'s monthly quota (kassal.app/api/faq
     check('…sooner when Retry-After names a readable time inside those six hours (seconds, or an HTTP date)', K.quotaAskAgainAt('3600', now) === now + 3_600_000 && K.quotaAskAgainAt(' 60 ', now) === now + 60_000 && K.quotaAskAgainAt('21600', now) === now + SIX_H && K.quotaAskAgainAt('Tue, 22 Dec 2026 12:00:00 GMT', now) === at('2026-12-22T12:00:00Z'))
     const lastEvening = at('2026-12-31T20:00:00Z')
     check('…and never past the reset: at 21:00 Oslo time on the last day it is midnight, three hours on', K.quotaAskAgainAt(null, lastEvening) === at('2026-12-31T23:00:00Z') && K.quotaAskAgainAt('18000', lastEvening) === at('2026-12-31T23:00:00Z'))
+    // A 429's body is read only as far as the test can use it (cleanup, 23.12.2026). The bytes read are enough for every
+    // text the test could pass: the longest one (4 000 characters, three bytes each) still fits.
+    const longest = '\u20ac'.repeat(K.QUOTA_BODY_MAX)
+    check('a 429\'s body is read up to 12 000 bytes: 4 000 characters are never more bytes than that, so no body the test could pass is cut',
+      K.QUOTA_BODY_MAX === 4000 && K.QUOTA_BODY_BYTES === 12000 && longest.length === K.QUOTA_BODY_MAX && new TextEncoder().encode(longest).byteLength === K.QUOTA_BODY_BYTES
+      && new TextEncoder().encode('\u{1F600}'.repeat(K.QUOTA_BODY_MAX / 2)).byteLength <= K.QUOTA_BODY_BYTES)
   }
-  const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
   check('kassal() asks nothing while a stop holds, concludes the quota only from a 429 through saysQuota with the request\'s own text, and answers with the code as its error',
     /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
-    && /r\.status === 429 && saysQuota\(await r\.text\(\)\.catch\(\(\) => ''\), quotaAsked\(path, init\?\.body\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
-    && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: String\(\(e as Error\)\.message \?\? e\)/g) || []).length === 4 && !/\.includes\(QUOTA_CODE\)/.test(fnSrc))
+    && /r\.status === 429 && saysQuota\(await textUpTo\(r, QUOTA_BODY_BYTES\)\.catch\(\(\) => ''\), quotaAsked\(path, init\?\.body\)\)/.test(kassalFn) && /quotaStopUntil = quotaAskAgainAt\(r\.headers\.get\('retry-after'\), Date\.now\(\)\)/.test(kassalFn)
+    && /const quotaError = \(\) => Object\.assign\(new Error\(QUOTA_CODE\)/.test(fnSrc) && (fnSrc.match(/error: errorWords\(e\)/g) || []).length === 4 && !/\.includes\(QUOTA_CODE\)/.test(fnSrc))
   check('…any other failure keeps its words (kassalapp <status>)', /if \(!r\.ok\) throw Object\.assign\(new Error\(`kassalapp \$\{r\.status\}`\), \{ status: r\.status \}\)/.test(kassalFn))
 }
 
@@ -414,7 +429,7 @@ console.log('\n6c · food-search: 90 days of price history — Kassalapp\'s own 
   const codeOf = src => src.replace(/\/\/.*$/gm, '')
   const kassalCalls = src => (codeOf(src).match(/\bkassal\(/g) || []).length
   check('grocery_prices has ONE Kassalapp call in it — the bulk call, its days decided by bulkWithFallback (90, and 1 only for an answer too big to read): never a call per product or per day',
-    kassalCalls(m) === 1 && /const ask = \(days: number\) => kassal\('\/products\/prices-bulk', key, \{ method: 'POST', body: JSON\.stringify\(\{ eans, days, aggregation: 'min' \}\) \}, BULK_BYTES_MAX\)/.test(m)
+    kassalCalls(m) === 1 && /const ask = \(days: number\) => kassal\('\/products\/prices-bulk', key, KASSAL_LIMITS\.bulk, \{ method: 'POST', body: JSON\.stringify\(\{ eans, days, aggregation: 'min' \}\) \}\)/.test(m)
     && /const prices = await bulkWithFallback\(ask, osloToday\(Date\.now\(\)\)\)/.test(m) && (codeOf(m).match(/\bask\b/g) || []).length === 2 && !/days: 1,/.test(fnSrc))
   check('…and the function as a whole has the five calls it had before (search, scan, bulk, Food\'s EAN, Food\'s search): no /physical-stores, no call for the history',
     kassalCalls(serve) === 5 && calls(serve) === 4 && kassalCalls(fnSrc) === 6 /* + its own definition */ && !/physical-stores/.test(codeOf(fnSrc)) && (fnSrc.match(/\$\{KASSAL\}/g) || []).length === 1)
@@ -422,11 +437,15 @@ console.log('\n6c · food-search: 90 days of price history — Kassalapp\'s own 
     /\.slice\(0, 100\)\s*\n\s*if \(!eans\.length\)/.test(m) && !/price_history|r\.stores|s\.store|last_checked/.test(m) && /return json\(\{ prices \}\)/.test(m))
   check('the caller is still checked before the mode, and Food\'s own search and { ean } lookup are as they were',
     serve.indexOf('isAppUser(user.id)') > 0 && serve.indexOf('isAppUser(user.id)') < serve.indexOf("body.mode === 'grocery_prices'")
-    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(body\.search \?\? ''\)\}&size=20`, key\)/.test(serve)
-    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(q\)\}&size=12&unique=true&exclude_without_ean=true`, key\)/.test(serve))
-  const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
-  check('only a call that names a size is read with the cap: every other mode reads its answer as before',
-    /if \(maxBytes === undefined\) return await r\.json\(\)/.test(kassalFn) && /await textUpTo\(r, maxBytes\)/.test(kassalFn) && (fnSrc.match(/BULK_BYTES_MAX\)/g) || []).length === 1)
+    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(body\.search \?\? ''\)\}&size=20`, key, KASSAL_LIMITS\.search\)/.test(serve)
+    && /const j = await kassal\(`\/products\?search=\$\{encodeURIComponent\(q\)\}&size=12&unique=true&exclude_without_ean=true`, key, KASSAL_LIMITS\.search\)/.test(serve))
+  // Until 23.12.2026 only the bulk call named a size and the other modes read their answers whole (`r.json()`).
+  check('every call names its mode\'s limits and every answer is read with its cap: nothing of Kassalapp\'s is read whole (no r.json(), no r.text())',
+    /text = await textUpTo\(r, limits\.bytes\)/.test(kassalFn) && !/\.json\(\)|\.text\(\)/.test(kassalFn) && (codeOf(serve).match(/\bkassal\([^\n]*KASSAL_LIMITS\.(search|ean|bulk)\b/g) || []).length === 5
+    && /bulk: \{ bytes: BULK_BYTES_MAX, ms: 30_000 \}/.test(fnSrc) && /search: \{ bytes: 1_000_000, ms: 8_000 \}/.test(fnSrc) && /ean: \{ bytes: 2_000_000, ms: 8_000 \}/.test(fnSrc))
+  check('…and has a time limit that covers the whole call, beside any signal the caller passes',
+    /const limit = AbortSignal\.timeout\(limits\.ms\)/.test(kassalFn) && /const signal = init\?\.signal \? AbortSignal\.any\(\[init\.signal, limit\]\) : limit/.test(kassalFn)
+    && /\.\.\.init,\s*signal,/.test(kassalFn) && kassalFn.indexOf('AbortSignal.timeout(') < kassalFn.indexOf('await fetch('))
   check('…an answer that is no JSON object gets our own words, never the parser\'s (which can quote the answer)',
     /try \{ parsed = JSON\.parse\(text\) \} catch \{ throw new Error\('kassalapp bad_answer'\) \}/.test(kassalFn))
 }
@@ -565,7 +584,6 @@ async function main() {
       const twice = await run([tooLarge(), tooLarge(), bulk])
       check('the one-day call\'s own failure is final: too big again, or the quota used up by then — two calls at most, and the quota\'s own word comes through',
         eq(twice.asked, [90, 1]) && twice.error === 'kassalapp too_large' && eq(await run([tooLarge(), quota()]), { asked: [90, 1], error: 'monthly_quota_exceeded' }))
-      const kassalFn = fnSrc.slice(fnSrc.indexOf('async function kassal('), fnSrc.indexOf('const num = '))
       check('both asks go through kassal(), which refuses before any fetch while the quota stop holds — so the one-day call is never made in a stopped month',
         /if \(Date\.now\(\) < quotaStopUntil\) throw quotaError\(\)/.test(kassalFn) && kassalFn.indexOf('quotaStopUntil) throw') < kassalFn.indexOf('await fetch(')
         && /const ask = \(days: number\) => kassal\(/.test(fnSrc) && !/fetch\(/.test(fnSrc.slice(fa, fz)))
@@ -667,9 +685,438 @@ async function main() {
       (rows.match(/storyMark\(/g) || []).length === 1 && rows.indexOf("price.state === 'error') return null") < rows.indexOf('priceStory(price.price, price.today)')
       && /\{story && mark && \(/.test(rows))
   }
+
+  await wholeFunction()
 }
 
+// ── 12 · food-search as a whole ───────────────────────────────────────────────
+// The real function (TypeScript stripped, its one import taken out) with stand-ins for Deno, the Supabase client,
+// fetch, the clock and the console — the way verify-secret-errors runs the other functions. A stand-in time limit
+// fires after a thousandth of its time (30 s → 30 ms), so a call that never answers ends at once; `limits` lists
+// what each call asked for. Kassalapp is never called: no test here leaves the machine.
+const KASSAL_KEY = 'kassal_TESTKEY_0123456789'
+const enc = new TextEncoder()
+
+function loadFunction(fetchImpl, { key = KASSAL_KEY, now = '2026-10-23T12:00:00Z' } = {}) {
+  const clock = { at: Date.parse(now) }
+  class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.at) } static now() { return clock.at } }
+  const limits = [], logged = [], seen = []
+  // A real timer (AbortSignal.timeout's own does not keep Node running while nothing else is pending).
+  const Signal = {
+    timeout: ms => { limits.push(ms); const c = new AbortController(); setTimeout(() => c.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms / 1000); return c.signal },
+    any: list => AbortSignal.any(list),
+  }
+  const said = (...a) => { logged.push(a.join(' ')) }
+  const quiet = { log: said, error: said, warn: said, info: said, debug: said }
+  const env = { HEVY_USER_ID: 'owner', SUPABASE_URL: 'u', SUPABASE_SERVICE_ROLE_KEY: 'service', KASSALAPP_API_KEY: key }
+  const users = { 'owner-jwt': 'owner', 'guest-jwt': 'guest' }
+  const createClient = () => ({
+    auth: { getUser: async tok => ({ data: { user: users[tok] ? { id: users[tok] } : null }, error: null }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+  })
+  const spy = async (url, init = {}) => { seen.push({ url: String(url), init, body: typeof init.body === 'string' ? JSON.parse(init.body) : null }); return fetchImpl(String(url), init, seen.length) }
+  let handler
+  const Deno = { env: { get: k => env[k] }, serve: f => { handler = f } }
+  const code = transform(fnSrc.replace(/^import .*createClient.*$/m, ''), { transforms: ['typescript'] }).code
+  const inner = new Function('Deno', 'createClient', 'fetch', 'AbortSignal', 'Date', 'console', `${code}\nreturn { kassal, KASSAL_LIMITS }`)(Deno, createClient, spy, Signal, Clock, quiet)
+  const texts = []
+  /** One request to the function: its status, its answer as text and as JSON. */
+  const ask = async (body, token = 'owner-jwt') => {
+    const res = await handler(new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }))
+    const text = await res.text()
+    texts.push(text)
+    return { status: res.status, text, json: JSON.parse(text) }
+  }
+  return { ask, seen, limits, logged, texts, clock, ...inner }
+}
+
+/** An answer whose body is handed out piece by piece, only when asked for: `read` counts what was really read. `parts` is a list, or a function of the piece's number (undefined ends the body). */
+function streamed(status, parts, headers = {}) {
+  const read = { bytes: 0, pieces: 0, cancelled: false, ended: false }
+  const body = new ReadableStream({
+    pull(c) {
+      const part = typeof parts === 'function' ? parts(read.pieces) : parts[read.pieces]
+      if (part === undefined) { read.ended = true; c.close(); return }
+      const bytes = typeof part === 'string' ? enc.encode(part) : part
+      read.pieces++; read.bytes += bytes.byteLength
+      c.enqueue(bytes)
+    },
+    cancel() { read.cancelled = true },
+  }, { highWaterMark: 0 })
+  return { res: new Response(body, { status, headers }), read }
+}
+const answered = (status, body, headers) => streamed(status, [typeof body === 'string' ? body : JSON.stringify(body)], headers).res
+/** A request that never answers: it ends only when its signal does, the way a real fetch then rejects. */
+const hung = (_url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }))
+/** An answer that begins (status and headers) and whose body then stalls; ending the request ends the reading, as a real fetch does. */
+const stalled = (_url, init) => {
+  const body = new ReadableStream({ start(c) { c.enqueue(enc.encode('{"data":[')); init.signal.addEventListener('abort', () => c.error(init.signal.reason), { once: true }) } })
+  return new Response(body, { status: 200 })
+}
+
+// What the function answered before 23.12.2026 for a search (Shop's and Food's) and for Food's { ean } — the old
+// mapping, kept here to compare with.
+const before = (() => {
+  const num = v => { const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN; return Number.isFinite(n) ? n : null }
+  const groceryHit = item => {
+    const store = item.store ?? {}
+    const price = typeof item.current_price === 'object' && item.current_price !== null ? num(item.current_price.price) : num(item.current_price)
+    return { ean: String(item.ean ?? '').replace(/\D/g, ''), name: String(item.name ?? '').trim(), brand: item.brand ?? null, image: item.image ?? null, price, store: store.name ?? null }
+  }
+  const toNum = v => {
+    if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 10) / 10 : null
+    if (typeof v === 'string') { const n = Number(v.replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null }
+    return null
+  }
+  const pick = (nutrition, codes, subs, exclude = []) => {
+    if (!Array.isArray(nutrition)) return null
+    let row = nutrition.find(n => codes.includes(String(n?.code ?? '').toLowerCase()))
+    if (!row) row = nutrition.find(n => { const label = String(n?.display_name ?? n?.code ?? '').toLowerCase(); return subs.some(x => label.includes(x)) && !exclude.some(x => label.includes(x)) })
+    return row ? toNum(row.amount) : null
+  }
+  const energyKcal = nutrition => {
+    if (!Array.isArray(nutrition)) return null
+    const kcal = nutrition.find(n => String(n?.code ?? '').toLowerCase() === 'energi_kcal' || /kcal/i.test(String(n?.unit ?? '')))
+    if (kcal) return toNum(kcal.amount)
+    const kj = nutrition.find(n => String(n?.code ?? '').toLowerCase() === 'energi_kj' || /kj/i.test(String(n?.unit ?? '')))
+    const v = kj ? toNum(kj.amount) : null
+    return v == null ? null : Math.round((v / 4.184) * 10) / 10
+  }
+  const normalize = item => {
+    const nutr = item.nutrition
+    return {
+      code: String(item.ean ?? item.gtin ?? '') || '', name: String(item.name ?? '').trim(), brand: item.brand ?? item.vendor ?? null,
+      calories: energyKcal(nutr), protein_g: pick(nutr, ['protein'], ['protein']), carbs_g: pick(nutr, ['karbohydrater'], ['karbohydr', 'carbohydr']),
+      fat_g: pick(nutr, ['fett_totalt'], ['fett', 'fat'], ['mettet', 'umettet', 'saturat']), sugar_g: pick(nutr, ['sukkerarter'], ['sukker', 'sugar']),
+      fiber_g: pick(nutr, ['kostfiber', 'fiber'], ['fiber', 'kostfiber']), serving_label: null, serving_grams: null, image_url: item.image ?? null, source: 'kassalapp',
+    }
+  }
+  return {
+    grocerySearch: j => ({ products: (Array.isArray(j.data) ? j.data : []).map(groceryHit).filter(p => p.name && p.ean) }),
+    foodSearch: j => ({ products: (Array.isArray(j.data) ? j.data : (j.data ? [j.data] : [])).map(normalize).filter(p => p.name) }),
+    foodEan: j => {
+      const data = j.data ?? {}
+      const first = (Array.isArray(data.products) ? data.products : [])[0] ?? data
+      const product = normalize({ ...first, ean: data.ean ?? first.ean, nutrition: data.nutrition ?? first.nutrition })
+      return { products: product.name ? [product] : [] }
+    },
+  }
+})()
+
+async function wholeFunction() {
+  const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/kassalapp', name), 'utf8'))
+  const searchExample = fixture('products-search-example.json'), bulkExample = fixture('prices-bulk-example.json')
+  /** Kassalapp's own example for whatever is asked: the search's, the barcode's, the bulk prices'. */
+  const kassalapp = url => answered(200, url.includes('prices-bulk') ? bulkExample : url.includes('/products/ean/') ? example : searchExample)
+  const EAN = '7039010019828'
+  // Every way into the function, with the list its answer carries and the limits its call must name.
+  const WAYS = [
+    { name: 'grocery_search', body: { mode: 'grocery_search', search: 'pepsi max' }, list: 'products', ms: 8000, bytes: 1_000_000 },
+    { name: 'grocery_ean', body: { mode: 'grocery_ean', ean: EAN }, list: 'products', ms: 8000, bytes: 2_000_000 },
+    { name: 'grocery_prices', body: { mode: 'grocery_prices', eans: [EAN, '7044610874685'] }, list: 'prices', ms: 30000, bytes: 8_000_000 },
+    { name: 'Food\'s search', body: { search: 'pepsi max' }, list: 'products', ms: 8000, bytes: 1_000_000 },
+    { name: 'Food\'s { ean }', body: { ean: EAN }, list: 'products', ms: 8000, bytes: 2_000_000 },
+  ]
+  const way = name => WAYS.find(w => w.name === name)
+  const everyText = [], everyLog = [], everyCall = []
+  const load = (fetchImpl, opts) => { const f = loadFunction(fetchImpl, opts); everyText.push(f.texts); everyLog.push(f.logged); everyCall.push(f.seen); return f }
+  const failedAs = (r, w, words) => r.status === 200 && r.json.error === words && eq(r.json[w.list], [])
+
+  console.log('\n12 · food-search as a whole: Kassalapp\'s own examples are answered exactly as before (kassal.app/api — the search example read 23.12.2026; no live sample)')
+  {
+    check('the search example has the documented shape: ten rows with a name, an EAN as text or null, a number for a price, a store object, nutrition rows of { code, display_name, amount, unit }',
+      searchExample.data.length === 10 && searchExample.data.every(r => typeof r.name === 'string' && (r.ean === null || /^\d{8,14}$/.test(r.ean)) && typeof r.current_price === 'number' && typeof r.store?.name === 'string'
+        && Array.isArray(r.nutrition) && r.nutrition.every(n => eq(Object.keys(n).sort(), ['amount', 'code', 'display_name', 'unit']) && typeof n.amount === 'number'))
+      && searchExample.data.some(r => r.ean === null) && searchExample.data.some(r => r.nutrition.length === 0))
+    const f = load(kassalapp)
+    const got = {}
+    for (const w of WAYS) got[w.name] = await f.ask(w.body)
+    check('grocery_search: the answer is byte for byte the old mapping\'s (nine hits — the row without an EAN left out, as before)',
+      got.grocery_search.text === JSON.stringify(before.grocerySearch(searchExample)) && got.grocery_search.json.products.length === 9, got.grocery_search.text.slice(0, 300))
+    check('…and the app takes every hit whole: the function sends exactly what the app keeps', got.grocery_search.json.products.every(p => eq(G.groceryHitOf(p), p)))
+    check('Food\'s search: byte for byte the old mapping\'s (ten products, per 100 g; the one without an EAN keeps an empty code, the one without nutrition has no figures)',
+      got['Food\'s search'].text === JSON.stringify(before.foodSearch(searchExample)) && got['Food\'s search'].json.products.length === 10
+      && got['Food\'s search'].json.products[1].code === '' && got['Food\'s search'].json.products[3].calories === null, got['Food\'s search'].text.slice(0, 300))
+    check('Food\'s { ean }: byte for byte the old mapping\'s (the first chain row\'s product, the EAN and the nutrition of the answer: 233 kcal, 11 g protein)',
+      got['Food\'s { ean }'].text === JSON.stringify(before.foodEan(example)) && got['Food\'s { ean }'].json.products[0].calories === 233 && got['Food\'s { ean }'].json.products[0].protein_g === 11, got['Food\'s { ean }'].text)
+    check('grocery_ean: the one hit it answered before (its mapping is the <grocery-ean> block of §5)',
+      got.grocery_ean.text === JSON.stringify({ mode: 'grocery_ean', products: [{ ean: EAN, name: 'Grandiosa Pizza Pepperoni 500g Stabburet', brand: 'Grandiosa', image: 'https://res.cloudinary.com/norgesgruppen/image/upload/v1642055086/Product/7039010019828.jpg', price: 69.9, store: 'SPAR' }] }), got.grocery_ean.text)
+    const pizzaHistory = { from: '2026-10-22', days: 2, low: { price: 79.9, day: '2026-10-23', store: 'SPAR_NO' }, high: 79.9, usual: 79.9 }
+    const pepsiHistory = { from: '2026-10-22', days: 2, low: { price: 41.9, day: '2026-10-23', store: 'JOKER_NO' }, high: 41.9, usual: 41.9 }
+    check('grocery_prices: the prices and the history it answered before (§6c\'s rows), in one call with 90 days',
+      got.grocery_prices.text === JSON.stringify({ prices: [
+        { ean: EAN, name: 'Grandiosa Pizza Pepperoni 500g', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 89.9, checked: '2026-10-23T07:00:40.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 79.9, checked: '2026-10-23T07:01:21.000000Z' }], history: pizzaHistory },
+        { ean: '7044610874685', name: 'Pepsi Max 1,5l flaske', stores: [{ code: 'JOKER_NO', name: 'Joker', price: 41.9, checked: '2026-10-23T07:00:20.000000Z' }, { code: 'SPAR_NO', name: 'SPAR', price: 43.9, checked: '2026-10-23T07:00:58.000000Z' }], history: pepsiHistory },
+      ] }) && eq(f.seen[2].body, { eans: [EAN, '7044610874685'], days: 90, aggregation: 'min' }), got.grocery_prices.text.slice(0, 300))
+    check('one call to Kassalapp per request, at the addresses it asked before',
+      eq(f.seen.map(c => `${c.init.method ?? 'GET'} ${c.url}`), [
+        'GET https://kassal.app/api/v1/products?search=pepsi%20max&size=12&unique=true&exclude_without_ean=true', `GET https://kassal.app/api/v1/products/ean/${EAN}`,
+        'POST https://kassal.app/api/v1/products/prices-bulk', 'GET https://kassal.app/api/v1/products?search=pepsi%20max&size=20', `GET https://kassal.app/api/v1/products/ean/${EAN}`]), f.seen.map(c => c.url).join(' '))
+    check('…each within its mode\'s limits: 8 s for a search or a barcode, 30 s for the bulk prices; 1 MB for a search, 2 MB for a barcode, 8 MB for the bulk prices',
+      eq(f.limits, WAYS.map(w => w.ms)) && eq(f.KASSAL_LIMITS, { search: { bytes: 1_000_000, ms: 8000 }, ean: { bytes: 2_000_000, ms: 8000 }, bulk: { bytes: 8_000_000, ms: 30000 } }), JSON.stringify(f.limits))
+    check('…the key only as a Bearer header, never in an address, and every request carries the time limit\'s signal',
+      f.seen.every(c => c.init.headers.Authorization === `Bearer ${KASSAL_KEY}` && !c.url.includes(KASSAL_KEY) && c.init.signal instanceof AbortSignal))
+
+    // A well-formed answer in the other shapes Kassalapp documents: a price as text or null, no brand, no picture, no store, the spec's list for `store`.
+    const [first] = searchExample.data
+    const shapes = { data: [
+      { ...first, current_price: '89.90' }, { ...first, ean: '7044618874688', current_price: null, brand: null, image: null, store: null },
+      { ...first, ean: '7044618874689', current_price: { price: 89.9, unit_price: 14.98, date: '2023-09-06T00:56:48.000000Z' }, store: [first.store] }, { ...first, ean: '7044618874690', vendor: null, brand: null, nutrition: [] },
+    ] }
+    const fs2 = load(url => answered(200, url.includes('/products/ean/') ? { data: { ean: EAN, products: [{ ...example.data.products[0], brand: null }], nutrition: [{ code: 'energi_kj', display_name: 'Energi', amount: 975, unit: 'kj' }, { code: 'fett_totalt', display_name: 'Fett', amount: '8,3', unit: 'g' }] } } : shapes))
+    const s1 = await fs2.ask(way('grocery_search').body), s2 = await fs2.ask(way('Food\'s search').body), s3 = await fs2.ask(way('Food\'s { ean }').body)
+    check('…and so are the other documented shapes: a price as text ("89.90"), as null or as an object, no brand, picture or store, the spec\'s list for a store, no nutrition, a kJ-only energy row, a figure written "8,3"',
+      s1.text === JSON.stringify(before.grocerySearch(shapes)) && s2.text === JSON.stringify(before.foodSearch(shapes)) && s3.json.products[0].calories === 233 && s3.json.products[0].fat_g === 8.3 && s3.json.products[0].brand === 'Orkla foods norge as'
+      && s3.text === JSON.stringify(before.foodEan({ data: { ean: EAN, products: [{ ...example.data.products[0], brand: null }], nutrition: [{ code: 'energi_kj', display_name: 'Energi', amount: 975, unit: 'kj' }, { code: 'fett_totalt', display_name: 'Fett', amount: '8,3', unit: 'g' }] } })), [s1.text.slice(0, 200), s3.text].join(' | '))
+    check('an answer with nothing in it is an empty list, not a failure, in every mode', await (async () => {
+      const fe = load(() => answered(200, {}))
+      for (const w of WAYS) { const r = await fe.ask(w.body); if (r.status !== 200 || r.json.error !== undefined || !eq(r.json[w.list], [])) return false }
+      return true
+    })())
+  }
+
+  console.log('\n12b · food-search: a call that does not answer ends at its time limit, in the function\'s own words')
+  {
+    for (const [label, impl] of [['never answers', hung], ['begins to answer and then stalls', stalled]]) {
+      const f = load(impl)
+      const out = []
+      for (const w of WAYS) out.push(await f.ask(w.body))
+      check(`a request that ${label}: every mode answers its empty list with "kassalapp timeout" — never the runtime's error`,
+        WAYS.every((w, i) => failedAs(out[i], w, 'kassalapp timeout')) && out.every(r => !/timed out|TimeoutError|abort/i.test(r.text)), out.map(r => r.text).join(' '))
+      check(`…after its own limit (8 s, 8 s, 30 s, 8 s, 8 s), and a 90-day call that ran out of time is NOT asked again with one day: one call each (${label})`,
+        eq(f.limits, WAYS.map(w => w.ms)) && f.seen.length === WAYS.length && f.seen.every(c => c.init.signal.aborted) && eq(f.seen[2].body.days, 90), `${JSON.stringify(f.limits)} ${f.seen.length}`)
+    }
+    {
+      // The app's own words, end to end: groceryApi and Food's kassalappApi against the real function.
+      const f = load(hung)
+      answer = async (_name, body) => ({ data: (await f.ask(body)).json, error: null })
+      const said = p => p.then(v => ({ value: v }), e => ({ error: e.message }))
+      const a1 = await said(API.searchGroceries('pepsi max')), a2 = await said(API.lookUpGroceryEan(EAN)), a3 = await said(API.fetchGroceryPrices([EAN]))
+      const a4 = await said(require('../src/features/recipes/api/kassalappApi').searchBrandedFoods('pepsi max'))
+      const NO_ANSWER = 'Kassalapp did not answer — try again in a moment.'
+      check('the owner reads "Kassalapp did not answer — try again in a moment." in Find a price, at a scan and for the chain prices; Food\'s search goes on with Open Food Facts (an empty Kassalapp list)',
+        a1.error === NO_ANSWER && a2.error === NO_ANSWER && a3.error === NO_ANSWER && eq(a4.value, []) && f.seen.length === 4 && Q.quotaStoppedUntil() === null, JSON.stringify([a1, a2, a3, a4]))
+      answer = () => ({ data: null, error: null })
+    }
+    {
+      // A signal a caller passes is kept, beside the limit (no caller passes one today).
+      const f = load(hung)
+      const mine = new AbortController()
+      const pending = f.kassal('/products?search=melk', KASSAL_KEY, { bytes: 1000, ms: 8000 }, { signal: mine.signal }).then(() => null, e => e.message)
+      await new Promise(r => setTimeout(r, 2))
+      const sent = f.seen[0].init.signal
+      mine.abort()
+      const cancelled = await pending
+      const late = await load(hung).kassal('/products?search=melk', KASSAL_KEY, { bytes: 1000, ms: 8000 }, { signal: new AbortController().signal }).then(() => null, e => e.message)
+      check('kassal() keeps a signal the caller passes beside its own limit: the caller\'s ends the call at once ("kassalapp unreachable"), and the limit still holds ("kassalapp timeout")',
+        sent !== mine.signal && sent.aborted && cancelled === 'kassalapp unreachable' && late === 'kassalapp timeout', [cancelled, late].join(' '))
+    }
+    for (const [label, impl] of [
+      ['a failed request, whose error quotes the address and the key as Deno\'s does', async (url, init) => { throw new TypeError(`error sending request for url (${url}): client error (Connect) ${init.headers.Authorization}`) }],
+      ['a connection lost while the answer is read', () => new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode('{"data":[')); c.error(new TypeError(`connection reset by kassal.app ${KASSAL_KEY}`)) } }), { status: 200 })],
+      ['something thrown that is no error', async () => { throw 'boom' }],
+    ]) {
+      const f = load(impl)
+      const out = []
+      for (const w of WAYS) out.push(await f.ask(w.body))
+      check(`${label}: "kassalapp unreachable" in every mode — nothing of the error's own text, the address or the key`,
+        WAYS.every((w, i) => failedAs(out[i], w, 'kassalapp unreachable')) && out.every(r => !/kassal\.app|sending request|reset|boom|Bearer/.test(r.text) && !r.text.includes(KASSAL_KEY)) && f.seen.length === WAYS.length, out[0].text)
+    }
+    {
+      const f = load(url => answered(url.includes('/products/ean/') ? 404 : 500, '<html>Server Error SECRET-MARKER</html>'))
+      const out = []
+      for (const w of WAYS) out.push(await f.ask(w.body))
+      check('another status keeps its words (kassalapp 500); an unknown barcode (404) is still "no product" for a scan and "kassalapp 404" for Food — the answer\'s own text is never passed on',
+        failedAs(out[0], WAYS[0], 'kassalapp 500') && eq(out[1].json, { mode: 'grocery_ean', products: [] }) && failedAs(out[2], WAYS[2], 'kassalapp 500') && failedAs(out[3], WAYS[3], 'kassalapp 500') && failedAs(out[4], WAYS[4], 'kassalapp 404')
+        && out.every(r => !/SECRET-MARKER|html/.test(r.text)), out.map(r => r.text).join(' '))
+    }
+  }
+
+  console.log('\n12c · food-search: every answer is read up to its mode\'s size, then given up')
+  {
+    const PIECE = 65536
+    /** A body of exactly `size` bytes that is JSON when `valid`: an empty data list, padded with spaces. */
+    const sized = (size, valid = true) => {
+      const head = enc.encode(valid ? '{"data":[]}' : '{"data":[')
+      return streamed(200, i => { const from = i * PIECE; if (from >= size) return undefined; const piece = new Uint8Array(Math.min(PIECE, size - from)).fill(32); if (i === 0) piece.set(head); return piece })
+    }
+    for (const w of WAYS.filter(x => x.name !== 'grocery_prices')) {
+      let big
+      const f = load(() => (big = sized(w.bytes + 1, false)).res)
+      const r = await f.ask(w.body)
+      check(`${w.name}: an answer one byte over its ${w.bytes / 1_000_000} MB is "kassalapp too_large" — the reading stops there and the rest is dropped`,
+        failedAs(r, w, 'kassalapp too_large') && big.read.cancelled && !big.read.ended && big.read.bytes <= w.bytes + PIECE && f.seen.length === 1, `${r.text} read ${big.read.bytes}`)
+      let fits
+      const r2 = await load(() => (fits = sized(w.bytes)).res).ask(w.body)
+      check(`…and one of exactly that size is still read whole (${w.name})`, r2.status === 200 && r2.json.error === undefined && eq(r2.json[w.list], []) && fits.read.bytes === w.bytes && fits.read.ended, r2.text)
+    }
+    {
+      // The bulk prices, end to end: the 90-day answer over 8 MB, then the one-day call (§9b has the rule itself).
+      const w = way('grocery_prices')
+      let big
+      const f = load((_url, _init, n) => (n === 1 ? (big = sized(w.bytes + 1, false)).res : answered(200, bulkExample)))
+      const r = await f.ask(w.body)
+      check('grocery_prices: a 90-day answer over 8 MB is given up and asked once more with one day — the prices come without a history, each ask with its own 30 s',
+        r.status === 200 && r.json.error === undefined && r.json.prices.length === 2 && r.json.prices.every(p => p.history === null && p.stores.length === 2) && big.read.cancelled
+        && eq(f.seen.map(c => c.body.days), [90, 1]) && eq(f.limits, [30000, 30000]), r.text.slice(0, 200))
+      const twice = await load(() => sized(w.bytes + 1, false).res).ask(w.body)
+      check('…and a one-day answer that is too big as well is final: "kassalapp too_large"', failedAs(twice, w, 'kassalapp too_large'))
+    }
+    for (const [label, body] of [['a web page', '<html><body>Maintenance SECRET-MARKER</body></html>'], ['JSON cut short', '{"data":[{"name":"SECRET-MARKER"'], ['a list', '[{"name":"SECRET-MARKER"}]'], ['null', 'null'], ['a text', '"SECRET-MARKER"'], ['a number', '5'], ['nothing', '']]) {
+      const f = load(() => answered(200, body))
+      const out = []
+      for (const w of WAYS) out.push(await f.ask(w.body))
+      check(`an answer that is no JSON object (${label}) is "kassalapp bad_answer" in every mode — never the parser's words, which can quote the answer`,
+        WAYS.every((w, i) => failedAs(out[i], w, 'kassalapp bad_answer')) && out.every(r => !/SECRET-MARKER|Unexpected|JSON|html/.test(r.text)) && f.seen.length === WAYS.length, out[0].text)
+    }
+  }
+
+  console.log('\n12d · food-search: a 429\'s body is read only as far as the quota test can use it')
+  {
+    const CODE = 'monthly_quota_exceeded'
+    for (const w of WAYS) {
+      // A body of 40 MB, in 4 kB pieces: before 23.12.2026 it was read whole before its length was looked at.
+      let huge
+      const f = load((_url, _init, n) => (n === 1 ? (huge = streamed(429, i => (i < 10000 ? enc.encode(`{"error":"${CODE}",`.padEnd(4096, ' ')) : undefined), { 'retry-after': '30' })).res : kassalapp(_url)))
+      const r = await f.ask(w.body)
+      const next = await f.ask(w.body)
+      check(`${w.name}: a 429 with a body of 40 MB is read for 12 000 bytes at the most, then dropped — "kassalapp 429" (busy), no stop, and the next call asks again`,
+        failedAs(r, w, 'kassalapp 429') && huge.read.cancelled && !huge.read.ended && huge.read.bytes > 12000 && huge.read.bytes <= 12000 + 4096 && next.json.error === undefined && f.seen.length === 2, `${r.text} read ${huge.read.bytes}`)
+    }
+    {
+      // The decision itself is what it was: the same bodies count, and do not count, as before the read was bounded.
+      const euro = '\u20ac'
+      const cases = [
+        ['the code as a value', { error: CODE }, true], ['the code beside 3 900 three-byte characters (11.7 kB, under 4 000 characters)', { error: CODE, pad: euro.repeat(3900) }, true],
+        ['the code in a body over 4 000 characters', { error: CODE, pad: 'x'.repeat(4000) }, false], ['the code in a body over 12 000 bytes', { error: CODE, pad: euro.repeat(4000) }, false],
+        ['no code (a busy minute)', { message: 'Too Many Attempts.' }, false], ['the code inside a longer text', { message: `No results for "${CODE}"` }, false],
+      ]
+      const results = []
+      for (const [, body, quota] of cases) {
+        const f = load((_url, _init, n) => (n === 1 ? answered(429, body, { 'retry-after': '30' }) : kassalapp(_url)))
+        const r = await f.ask(way('grocery_search').body), next = await f.ask(way('grocery_search').body)
+        results.push(quota ? r.json.error === CODE && next.json.error === CODE && f.seen.length === 1 : r.json.error === 'kassalapp 429' && next.json.error === undefined && f.seen.length === 2)
+      }
+      check(`the quota is concluded exactly as before: ${cases.map(c => `${c[0]} ${c[2] ? 'counts' : 'does not'}`).join('; ')}`, results.every(Boolean), JSON.stringify(results))
+    }
+    {
+      // A month whose quota is used up: one refused call, then every way in answers the code without asking — for six hours.
+      const f = load((_url, _init, n) => (n === 1 || n === 2 ? answered(429, { error: CODE }) : kassalapp(_url)))
+      const first = await f.ask(way('grocery_ean').body)
+      const out = []
+      for (const w of WAYS) out.push(await f.ask(w.body))
+      check('a quota-stopped month: after the one refused call every mode answers "monthly_quota_exceeded" with its empty list and asks Kassalapp nothing',
+        first.json.error === CODE && WAYS.every((w, i) => failedAs(out[i], w, CODE)) && f.seen.length === 1 && f.limits.length === 1, out.map(r => r.text).join(' '))
+      f.clock.at += 6 * 3_600_000
+      const again = await f.ask(way('grocery_prices').body)
+      check('…the bulk prices included, with no one-day call while it holds; six hours on Kassalapp is asked once more, and a second refusal is again the code and one call',
+        again.json.error === CODE && f.seen.length === 2 && eq(f.seen[1].body.days, 90), again.text)
+    }
+  }
+
+  console.log('\n12e · food-search: every row and field of the search\'s hits and Food\'s products is checked where it enters')
+  {
+    const [good] = searchExample.data
+    const hitOf = p => ({ ean: '7044618874687', name: 'Pepsi Max 1,5lx4 flaske', brand: 'Pepsi', image: 'https://bilder.ngdata.no/7044618874687/kmh/large.jpg', price: 89.9, store: 'SPAR', ...p })
+    const hostile = { data: [
+      null, 'x', 5, [good], good,
+      { ...good, ean: '7044618874688', name: 'n'.repeat(900), brand: { x: 1 }, image: 'javascript:alert(1)', current_price: -5, store: { name: 42 } },
+      { ...good, ean: '7044618874689', brand: `  ${'b'.repeat(900)}`, image: 'http://192.168.1.1/a.png', current_price: '1e309', store: { name: 's'.repeat(500) } },
+      { ...good, ean: '7044618874690', image: 'http://bilder.ngdata.no/1/a.jpg', current_price: 1e7, store: 'SPAR' },
+      { ...good, ean: '7044618874691', image: `https://x.example/${'a'.repeat(2048)}`, current_price: { price: '72,90' }, store: [{ name: 'Meny' }] },
+      { ...good, ean: 7044618874692 }, { ...good, ean: '70446 18874-693' },
+      { ...good, ean: '123' }, { ...good, ean: '1'.repeat(15) }, { ...good, ean: { a: 1 } }, { ...good, ean: ['7044618874694'] }, { ...good, ean: true }, { ...good, name: 7 }, { ...good, name: '   ' }, { ...good, name: { text: 'x' } },
+    ] }
+    const f = load(() => answered(200, hostile))
+    const r = await f.ask(way('grocery_search').body)
+    check('grocery_search: a row that is no object (null, a text, a number, a list) is skipped, never an error; the good row beside them comes through',
+      r.status === 200 && r.json.error === undefined && eq(r.json.products[0], hitOf({})) && r.json.products.length === 7, r.text.slice(0, 400))
+    check('…its text is capped (a name and a brand 300 characters, a store 100) and only text counts; a price only from 0 up to below 10 000 000 (a number, or digits as text); a picture only as a web link on a public host, made https',
+      eq(r.json.products.slice(1, 5), [
+        hitOf({ ean: '7044618874688', name: 'n'.repeat(300), brand: null, image: null, price: null, store: null }),
+        hitOf({ ean: '7044618874689', brand: 'b'.repeat(300), image: null, price: null, store: 's'.repeat(100) }),
+        hitOf({ ean: '7044618874690', image: 'https://bilder.ngdata.no/1/a.jpg', price: null, store: null }),
+        hitOf({ ean: '7044618874691', image: null, price: 72.9, store: null }),
+      ]), JSON.stringify(r.json.products.slice(1, 5)).slice(0, 600))
+    check('…an EAN is read as its digits, as before (a number, or text with spaces), and a hit is passed on only with 8–14 of them and a name — what the app keeps (groceryHitOf) is exactly what it gets',
+      eq(r.json.products.slice(5).map(p => p.ean), ['7044618874692', '7044618874693']) && r.json.products.every(p => eq(G.groceryHitOf(p), p)))
+    const many = await load(() => answered(200, { data: Array.from({ length: 150 }, () => good) })).ask(way('grocery_search').body)
+    check('…and at most 100 rows of a search are read (a page of Kassalapp\'s search holds no more)', many.json.products.length === 100)
+
+    const nutrition = rows => ({ ...good, nutrition: rows })
+    const foodOf = p => ({ code: '7044618874687', name: 'Pepsi Max 1,5lx4 flaske', brand: 'Pepsi', calories: 0.3, protein_g: 0, carbs_g: 0, fat_g: 0, sugar_g: 0, fiber_g: null, serving_label: null, serving_grams: null, image_url: 'https://bilder.ngdata.no/7044618874687/kmh/large.jpg', source: 'kassalapp', ...p })
+    const none = { calories: null, protein_g: null, carbs_g: null, fat_g: null, sugar_g: null, fiber_g: null }
+    const hostileFood = { data: [
+      null, 'x', 5, [good], good,
+      { ...good, ean: 'ABC<script>', name: 'n'.repeat(900), brand: 7, image: 'data:image/png;base64,AAAA' },
+      { ...good, ean: 7044618874687, brand: null, vendor: `  ${'v'.repeat(900)}`, image: 'http://192.168.1.1/a.png' },
+      nutrition([null, 'x', 7, [{ code: 'protein', amount: 5 }], { code: 'energi_kcal', amount: 2000 }, { code: 'protein', amount: -1 }, { code: 'karbohydrater', amount: '1e3' }, { code: 'fett_totalt', amount: 100 }, { code: 'sukkerarter', amount: '12,56' }, { code: 'kostfiber', amount: 1e308 }]),
+      nutrition([{ code: 'energi_kcal', amount: 950 }, { code: 'protein', amount: 100.01 }, { code: 'karbohydrater', amount: { x: 1 } }, { code: 'fett_totalt', amount: '' }, { code: 'sukkerarter', amount: ' 3.14 ' }, { code: 'kostfiber', amount: 0 }]),
+      nutrition([{ code: 'energi_kj', amount: 975, unit: 'kj' }]), nutrition([{ code: 'energi_kj', amount: 5000, unit: 'kj' }]), nutrition([{ code: 'x'.repeat(5000), display_name: { a: 1 }, amount: 5, unit: ['kcal'] }]),
+      nutrition([...Array.from({ length: 60 }, () => ({ code: 'salt', amount: 1 })), { code: 'protein', amount: 20 }]), nutrition('rows'), nutrition({ 0: { code: 'protein', amount: 20 } }),
+      { ...good, name: 7 }, { ...good, name: '  ' },
+    ] }
+    const rf = await load(() => answered(200, hostileFood)).ask(way('Food\'s search').body)
+    check('Food\'s search: a row that is no object is skipped, never an error; the good row comes through as before',
+      rf.status === 200 && rf.json.error === undefined && eq(rf.json.products[0], foodOf({})) && rf.json.products.length === 11, rf.text.slice(0, 400))
+    check('…the code only as an EAN of 8–14 digits of text (else empty — Food saves it with the food), the name and brand as short text (the vendor when there is no brand), the picture only as a web link on a public host',
+      eq(rf.json.products.slice(1, 3), [foodOf({ code: '', name: 'n'.repeat(300), brand: null, image_url: null }), foodOf({ code: '', brand: 'v'.repeat(300), image_url: null })]), JSON.stringify(rf.json.products.slice(1, 3)).slice(0, 500))
+    check('…each per-100 g figure only as an amount a food can hold — 0 to 950 kcal, 0 to 100 g, a number or digits as text — else none (the owner fills it in); a nutrition row that is no object is skipped',
+      eq(rf.json.products.slice(3, 5), [foodOf({ ...none, fat_g: 100, sugar_g: 12.6 }), foodOf({ ...none, calories: 950, sugar_g: 3.1, fiber_g: 0 })]), JSON.stringify(rf.json.products.slice(3, 5)))
+    check('…a kJ-only row is turned into kcal as before (975 kJ → 233), not when it is more than a food can hold; a row whose code, name or unit is no text matches nothing',
+      eq(rf.json.products.slice(5, 8), [foodOf({ ...none, calories: 233 }), foodOf(none), foodOf(none)]), JSON.stringify(rf.json.products.slice(5, 8)))
+    check('…and at most 60 nutrition rows a product and 100 products are read; nutrition that is no list is none',
+      eq(rf.json.products.slice(8, 11), [foodOf(none), foodOf(none), foodOf(none)])
+      && (await load(() => answered(200, { data: Array.from({ length: 150 }, () => good) })).ask(way('Food\'s search').body)).json.products.length === 100)
+
+    const eanAnswer = data => load(() => answered(200, { data }))
+    const odd = []
+    for (const data of [null, 'x', 5, [], { products: 'x' }, { products: [null, 'x'] }, { products: [{ name: 7 }] }, { ean: EAN, products: [] }]) {
+      const fo = eanAnswer(data)
+      odd.push(await fo.ask(way('Food\'s { ean }').body), await fo.ask(way('grocery_ean').body))
+    }
+    check('a barcode\'s answer that holds no product row (no object, no list, rows that are no objects, a name that is no text) is "no product" for Food and for a scan — never an error',
+      odd.every(o => o.status === 200 && o.json.error === undefined && eq(o.json.products, [])), odd.map(o => o.text).join(' '))
+    const fe = await eanAnswer({ ean: `${EAN}<script>`, products: [{ name: 'Pizza', brand: ['x'], vendor: 'Orkla', image: 'javascript:alert(1)' }], nutrition: [{ code: 'energi_kcal', amount: 233 }, { code: 'protein', amount: 1e9 }] }).ask(way('Food\'s { ean }').body)
+    check('Food\'s { ean }: the same checks — an EAN that is not 8–14 digits is an empty code, a brand that is no text is none, a javascript: picture is none, a figure out of range is none',
+      eq(fe.json.products, [foodOf({ ...none, code: '', name: 'Pizza', brand: null, calories: 233, image_url: null })]), fe.text)
+    const listed = Array.from({ length: 150 }, (_, i) => ({ name: i < 100 ? 'Old listing' : 'Newest listing', current_price: { price: 10, date: i < 100 ? '2026-01-01T00:00:00Z' : '2026-12-01T00:00:00Z' } }))
+    const fl = await eanAnswer({ ean: EAN, products: listed }).ask(way('grocery_ean').body)
+    check('grocery_ean: at most 100 product rows of a barcode\'s answer are read (one per chain listing): a newer price past them is not seen', fl.json.products.length === 1 && fl.json.products[0].name === 'Old listing', fl.text)
+  }
+
+  console.log('\n12f · food-search: who may ask, the key, and nothing written to the log')
+  {
+    const f = load(kassalapp)
+    const none = await f.ask(way('grocery_search').body, null), stranger = await f.ask(way('grocery_search').body, 'nobody-jwt'), guest = await f.ask(way('grocery_search').body, 'guest-jwt')
+    check('the caller is checked before anything else, as before: no sign-in or an unknown one is 401, a signed-in account that is not the app\'s is 403 — and Kassalapp is not asked',
+      none.status === 401 && stranger.status === 401 && guest.status === 403 && eq(guest.json, { error: 'forbidden' }) && f.seen.length === 0)
+    const fk = load(kassalapp, { key: '' })
+    const out = []
+    for (const w of WAYS) out.push(await fk.ask(w.body))
+    check('without the key nothing is asked: the Shop modes say not_configured, Food\'s an empty list with its note (as before)',
+      fk.seen.length === 0 && [0, 1, 2].every(i => out[i].json.error === 'not_configured') && eq(out[3].json, { products: [], note: 'KASSALAPP_API_KEY not set' }) && eq(out[4].json, { products: [], note: 'KASSALAPP_API_KEY not set' }))
+    const bad = await f.ask({ mode: 'grocery_ean', ean: '7039010019828/../x' })
+    check('…and a barcode that is not 8–14 digits is still refused (400 bad_ean) before any call', bad.status === 400 && bad.json.error === 'bad_ean' && f.seen.length === 0)
+    const calls = everyCall.flat()
+    check(`in all of §12 (${calls.length} stand-in calls): the key went out only as the Bearer header, no answer of the function holds it, and the function wrote nothing to the log`,
+      calls.length > 100 && calls.every(c => c.url.startsWith('https://kassal.app/api/v1/products') && c.init.headers.Authorization === `Bearer ${KASSAL_KEY}` && !c.url.includes(KASSAL_KEY))
+      && everyText.flat().every(t => !t.includes(KASSAL_KEY)) && everyLog.flat().length === 0 && !/\bconsole\./.test(fnSrc), everyLog.flat().slice(0, 3).join(' | '))
+    check('every failure the function can answer is one of its own words: errorWords lets through "kassalapp <word>" and the quota\'s code, and makes anything else "kassalapp failed"',
+      /const errorWords = \(e: unknown\): string => ownWords\(e\) \?\? 'kassalapp failed'/.test(fnSrc) && /return said === QUOTA_CODE \|\| \/\^kassalapp \[a-z0-9_\]\{1,20\}\$\/\.test\(said\) \? said : null/.test(fnSrc)
+      && !/String\(\(e as Error\)\.message/.test(fnSrc) && everyText.flat().map(t => JSON.parse(t).error).filter(e => e !== undefined).every(e => /^(kassalapp ([0-9]{3}|too_large|bad_answer|timeout|unreachable)|monthly_quota_exceeded|not_configured|bad_ean|forbidden|Unauthorized)$/.test(e)))
+  }
+}
+
+// An await that never settles empties the event loop, and Node would end the script with 0 (a call that should
+// have hit its time limit and never did): a run that stops before the last line fails.
+let finished = false
+process.on('exit', () => {
+  if (!finished) { console.log('  ✗ the script ended before every check ran (an await never settled)'); process.exitCode = 1 }
+})
+
 main().then(() => {
+  finished = true
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
-}, e => { console.error(e); process.exit(1) })
+}, e => { finished = true; console.error(e); process.exit(1) })
