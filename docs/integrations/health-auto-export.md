@@ -116,6 +116,9 @@ invented derived metric", and which HRV the reading should use is a separate dec
 
 ## State of Mind and Medications — documented shapes, nothing built (22.12.2026)
 
+**Not built.** Offered a plan for these two, the owner answered (23.12.2026): "Skip Apple Health. Not interested in
+medications". The lead reads that as: don't offer them again. The shapes below stay only as a record of what was found.
+
 Both are their own arrays in the body, not metrics, so neither fits `health_metrics`. Each needs a table (owner-locked),
 its own automation on the iPhone (one Data Type per automation) and a place on a screen. Neither has been seen from a real
 phone.

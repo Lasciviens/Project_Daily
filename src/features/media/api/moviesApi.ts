@@ -1,6 +1,7 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
-import type { Movie, UserMovieEntry, TMDBMovie } from '../types'
+import type { UserMovieEntry, TMDBMovie } from '../types'
+import { MOVIE_ENTRY_COLUMNS, movieEntry } from './libraryColumns'
 import { isBefore149, WATCH_COLUMNS } from './watchesApi'
 
 /** The library's movies, each with its watches (migration 149; without them before it), paged past 1,000 rows. */
@@ -8,19 +9,20 @@ export async function fetchUserMovieEntries(): Promise<UserMovieEntry[]> {
   const page = (cols: string, from: number) => supabase.from('user_movie_entries').select(cols)
     .order('created_at', { ascending: false }).order('id').range(from, from + 999)
   // Fallback (remove once 149 has run everywhere).
-  let cols = `*, movie:movies(*), watches:media_watches(${WATCH_COLUMNS})`
+  let cols = `${MOVIE_ENTRY_COLUMNS}, watches:media_watches(${WATCH_COLUMNS})`
   const out: UserMovieEntry[] = []
   for (let from = 0; ; from += 1000) {
     let { data, error } = await page(cols, from)
-    if (error && isBefore149(error) && cols.includes('watches')) { cols = '*, movie:movies(*)'; ({ data, error } = await page(cols, from)) }
+    if (error && isBefore149(error) && cols.includes('watches')) { cols = MOVIE_ENTRY_COLUMNS; ({ data, error } = await page(cols, from)) }
     if (error) throw error
-    const rows = (data ?? []) as unknown as UserMovieEntry[]
-    out.push(...rows)
+    const rows = (data ?? []) as unknown[]
+    out.push(...rows.map(movieEntry<UserMovieEntry>))
     if (rows.length < 1000) return out
   }
 }
 
-export async function upsertMovie(tmdb: TMDBMovie): Promise<Movie> {
+/** Stores TMDB's whole answer; only the row's id comes back. */
+export async function upsertMovie(tmdb: TMDBMovie): Promise<{ id: string }> {
   const { data, error } = await supabase
     .from('movies')
     .upsert(
@@ -41,7 +43,7 @@ export async function upsertMovie(tmdb: TMDBMovie): Promise<Movie> {
       },
       { onConflict: 'tmdb_id' }
     )
-    .select()
+    .select('id')
     .single()
   if (error) throw error
   return data
@@ -59,10 +61,10 @@ export async function addMovieEntry(
   const { data, error } = await supabase
     .from('user_movie_entries')
     .insert({ user_id: user.id, movie_id: movieId, status, priority, ...extra })
-    .select('*, movie:movies(*)')
+    .select(MOVIE_ENTRY_COLUMNS)
     .single()
   if (error) throw error
-  return data
+  return movieEntry(data)
 }
 
 export async function updateMovieEntry(
@@ -73,9 +75,9 @@ export async function updateMovieEntry(
     .from('user_movie_entries')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .select('*, movie:movies(*)')
+    .select(MOVIE_ENTRY_COLUMNS)
     .single()
   if (error) throw error
-  return data
+  return movieEntry(data)
 }
 

@@ -3,6 +3,7 @@ import { requireUser } from '../../../shared/utils/requireUser'
 import type { FoodLogEntry, FoodLogEntryInput, IngredientLibraryItem, MealSlot, Recipe } from '../types'
 import { WEIGHT_UNITS } from './recipesApi'
 import { ingredientSnapshot, recipeSnapshot } from '../foodBasket'
+import { fetchAllPages } from '../../health/api/healthApi'
 
 // The food DIARY (food_log_entries, migration 053) — what was actually eaten.
 // Distinct from recipe_meal_plans (the plan). Macros are snapshotted here at
@@ -131,37 +132,40 @@ export async function undoFoodEntrySave(u: EntryUndo): Promise<void> {
 // A diary row with its display title resolved (library/recipe/custom).
 export type LoggedFood = FoodLogEntry & { title: string }
 
+/** A range row: a diary row without the columns no range reader uses (a popup reads its row by id). */
+export type RangeFood = Pick<LoggedFood, 'id' | 'date' | 'meal_slot' | 'library_ingredient_id' | 'recipe_id' | 'custom_title' | 'quantity' | 'unit' |
+  'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sugar_g' | 'created_at' | 'title'>
+
+const RANGE_COLS = 'id, date, meal_slot, library_ingredient_id, recipe_id, custom_title, quantity, unit, calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, created_at, ' +
+  'ingredient:recipe_ingredient_library(name), recipe:recipes(title)'
+
+/** A read of the diary's rows and their exact count; readEatenPages adds the days' filter, "eaten" and the order. */
+const diaryRows = (cols: string, withCount: boolean) =>
+  supabase.from('food_log_entries').select(cols, withCount ? { count: 'exact' } : undefined)
+
+/**
+ * Every page of an eaten-rows read, the pages after the first asked at once
+ * (fetchAllPages; the exact count comes with the first). `narrow` puts on the
+ * other filters and any order that goes before created_at; the order always
+ * ends with `id`, or a row could come twice or not at all.
+ */
+export function readEatenPages<T>(cols: string, narrow: (q: ReturnType<typeof diaryRows>) => ReturnType<typeof diaryRows>, ascending = true): Promise<T[]> {
+  const read = (withStatus: boolean) => fetchAllPages<T>((first, last, withCount) => {
+    const q = narrow(diaryRows(cols, withCount))
+    return (withStatus ? q.eq('status', 'eaten') : q)
+      .order('created_at', { ascending })
+      .order('id', { ascending })
+      .range(first, last)
+  })
+  return read(true).catch(e => { if (isMissingStatus(e)) return read(false); throw e })
+}
+
 // The DIARY over a date range — feeds the Meal Plan week view so a day you
 // actually LOGGED (food_log_entries) shows up next to what you PLANNED
 // (recipe_meal_plans), instead of the grid looking empty. Same name-joins as
 // fetchFoodLog so titles resolve without a second round-trip.
-const RANGE_PAGE = 1000
-
-// Paged: PostgREST answers at most 1,000 rows, and a detailed diary passes
-// that within a few weeks (the Library's 90-day usage read, the 28-day
-// "Last N days" card) — an unpaged read silently lost the newest days.
-export async function fetchFoodLogRange(fromDate: string, toDate: string): Promise<LoggedFood[]> {
-  const q = (offset: number, withStatus: boolean) => {
-    const base = supabase
-      .from('food_log_entries')
-      .select('*, ingredient:recipe_ingredient_library(name), recipe:recipes(title)')
-      .gte('date', fromDate)
-      .lte('date', toDate)
-    return (withStatus ? base.eq('status', 'eaten') : base)
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(offset, offset + RANGE_PAGE - 1)
-  }
-  const data: unknown[] = []
-  let withStatus = true
-  for (let offset = 0; ; offset += RANGE_PAGE) {
-    let page = await q(offset, withStatus)
-    if (page.error && withStatus && isMissingStatus(page.error)) { withStatus = false; page = await q(offset, false) }
-    if (page.error) throw page.error
-    data.push(...(page.data ?? []))
-    if ((page.data?.length ?? 0) < RANGE_PAGE) break
-  }
-  const rows = data as (FoodLogEntry & { ingredient: { name: string } | null; recipe: { title: string } | null })[]
+export async function fetchFoodLogRange(fromDate: string, toDate: string): Promise<RangeFood[]> {
+  const rows = await readEatenPages<RangeFood & { ingredient: { name: string } | null; recipe: { title: string } | null }>(RANGE_COLS, q => q.gte('date', fromDate).lte('date', toDate))
   return rows.map(({ ingredient, recipe, ...row }) => ({
     ...row,
     title: ingredient?.name ?? recipe?.title ?? row.custom_title ?? '—',
@@ -220,34 +224,19 @@ const RECENT_COLS = 'meal_slot, library_ingredient_id, recipe_id, custom_title, 
 
 export async function fetchRecentFoods(fromDate: string, slot?: string): Promise<RecentFood[]> {
   // Recents = what was actually EATEN (status='eaten'), never planned rows.
-  // Paged like fetchFoodLogRange: 30 days of a detailed diary pass PostgREST's
-  // 1,000 rows, and the cut dropped the oldest days from the counts.
-  const build = (offset: number, withStatus: boolean) => {
-    let q = supabase
-      .from('food_log_entries')
-      .select(RECENT_COLS)
-      .gte('date', fromDate)
-    if (slot) q = q.eq('meal_slot', slot)
-    if (withStatus) q = q.eq('status', 'eaten')
-    return q
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(offset, offset + RANGE_PAGE - 1)
-  }
-  const data: unknown[] = []
-  let withStatus = true
-  for (let offset = 0; ; offset += RANGE_PAGE) {
-    let page = await build(offset, withStatus)
-    if (page.error && withStatus && isMissingStatus(page.error)) { withStatus = false; page = await build(offset, false) }
-    if (page.error) throw page.error
-    data.push(...(page.data ?? []))
-    if ((page.data?.length ?? 0) < RANGE_PAGE) break
-  }
-  const hidden = await fetchHiddenRecentKeys()
+  // Every page: 30 days of a detailed diary pass PostgREST's 1,000 rows, and a
+  // cut dropped the oldest days from the counts. The hidden ones are asked beside it.
+  const [data, hidden] = await Promise.all([
+    readEatenPages<FoodLogEntry & { ingredient: { name: string } | null; recipe: { title: string } | null }>(RECENT_COLS, q => {
+      const since = q.gte('date', fromDate)
+      return slot ? since.eq('meal_slot', slot) : since
+    }, false),
+    fetchHiddenRecentKeys(),
+  ])
   // Ordered newest-first, so the FIRST row seen per key is the most recent
   // snapshot — that's the one we keep (re-log the way you last ate it).
   const byKey = new Map<string, RecentFood>()
-  for (const row of data as (FoodLogEntry & { ingredient: { name: string } | null; recipe: { title: string } | null })[]) {
+  for (const row of data) {
     const title = row.ingredient?.name ?? row.recipe?.title ?? row.custom_title ?? '—'
     const key = row.library_ingredient_id ?? row.recipe_id ?? `c:${title.toLowerCase()}`
     if (hidden.has(key)) continue

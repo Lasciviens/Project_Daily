@@ -1,17 +1,13 @@
+/** What the library reads of a film (api/libraryColumns.ts asks for exactly these columns; the table holds more). */
 export interface Movie {
   id: string
   tmdb_id: number
   title: string
-  original_title: string | null
-  overview: string | null
   release_date: string | null
   runtime: number | null
-  status: string | null
   poster_path: string | null
-  backdrop_path: string | null
   genres: { id: number; name: string }[]
   tmdb_rating: number | null
-  tmdb_vote_count: number | null
   /** MDBList scores (migrations 116/118); null until fetched. */
   rt_critics?: number | null
   rt_audience?: number | null
@@ -20,28 +16,21 @@ export interface Movie {
   letterboxd_rating?: number | null
   rt_url?: string | null
   ratings_fetched_at?: string | null
-  /** TMDB's whole answer as stored on upsert; only the original language is read. */
+  /** Of TMDB's whole stored answer, the one field read (api/libraryColumns.ts). */
   metadata_json?: { original_language?: string | null } | null
-  created_at: string
 }
 
+/** What the library reads of a series (see Movie). */
 export interface TVSeries {
   id: string
   tmdb_id: number
   title: string
-  original_title: string | null
-  overview: string | null
   first_air_date: string | null
-  last_air_date: string | null
-  status: string | null
   episode_run_time: number | null
-  number_of_seasons: number | null
   number_of_episodes: number | null
   poster_path: string | null
-  backdrop_path: string | null
   genres: { id: number; name: string }[]
   tmdb_rating: number | null
-  tmdb_vote_count: number | null
   /** MDBList scores (migrations 116/118); null until fetched. */
   rt_critics?: number | null
   rt_audience?: number | null
@@ -50,9 +39,8 @@ export interface TVSeries {
   letterboxd_rating?: number | null
   rt_url?: string | null
   ratings_fetched_at?: string | null
-  /** TMDB's whole answer as stored on upsert; only the original language is read. */
+  /** Of TMDB's whole stored answer, the one field read (api/libraryColumns.ts). */
   metadata_json?: { original_language?: string | null } | null
-  created_at: string
 }
 
 export interface UserMovieEntry {

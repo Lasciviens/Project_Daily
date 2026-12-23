@@ -115,6 +115,9 @@ export const qk = {
     all: ['food-log'] as const,
     day: (date: string) => ['food-log', date] as const,
     range: (from: string, to: string) => ['food-log', 'range', from, to] as const,
+    /** Only what each eaten row added up to ("Last N days") / which food it was (the 90-day usage counts). */
+    macros: (from: string, to: string) => ['food-log', 'macros', from, to] as const,
+    usage: (from: string, to: string) => ['food-log', 'usage', from, to] as const,
     recents: () => ['food-log', 'recent-foods'] as const,
     recentSupplements: () => ['food-log', 'recent-supplements'] as const,
     favorites: () => ['food-log', 'favorites'] as const,
