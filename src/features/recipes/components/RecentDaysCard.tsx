@@ -3,7 +3,7 @@ import { CalendarRange } from 'lucide-react'
 import { Card, CardHeader, MetaLine, SegmentedControl, ToneDot, cx } from '../../../shared/ui'
 import { formatDateRange, formatDayMonth, formatWeekday, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
-import { useFoodLogRange } from '../hooks/useFoodLog'
+import { useEatenMacros } from '../hooks/useEatenMacros'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { MACRO_COLOR } from '../macroColors'
 import { periodEnd, PERIOD_DAYS, summarizePeriod, ON_TARGET_SHARE, type Macros, type PeriodDay, type PeriodDays } from '../weeklyNutrition'
@@ -130,7 +130,7 @@ export function RecentDaysCard({ date, weightKg }: { date: string; weightKg: num
   const [selected, setSelected] = useState<string | null>(null)
   const end = periodEnd(date, todayStr())
   // One read covers every period, so the switch never waits on the network.
-  const { data: rows = [], isLoading } = useFoodLogRange(shiftDateStr(end, -27), end)
+  const { data: rows = [], isLoading } = useEatenMacros(shiftDateStr(end, -27), end)
   const { targets } = useDayTargets()
   const n = Number(period) as PeriodDays
   const s = useMemo(() => summarizePeriod(rows, end, n, targets), [rows, end, n, targets])

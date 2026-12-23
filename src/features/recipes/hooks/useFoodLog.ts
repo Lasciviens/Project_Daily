@@ -23,12 +23,14 @@ export function useFoodLog(date: string) {
 
 // The diary over a date range (Meal Plan week view). Same ['food-log'] key
 // prefix so the existing invalidation refreshes it after any log/edit/delete.
+export const foodLogRangeQuery = (from: string, to: string) => queryOptions({
+  queryKey: qk.foodLog.range(from, to),
+  queryFn:  () => fetchFoodLogRange(from, to),
+  staleTime: STALE.live,
+})
+
 export function useFoodLogRange(from: string, to: string) {
-  return useQuery({
-    queryKey: qk.foodLog.range(from, to),
-    queryFn:  () => fetchFoodLogRange(from, to),
-    staleTime: STALE.live,
-  })
+  return useQuery(foodLogRangeQuery(from, to))
 }
 
 // Most-eaten distinct foods over the last 30 days (from the DIARY), each ready

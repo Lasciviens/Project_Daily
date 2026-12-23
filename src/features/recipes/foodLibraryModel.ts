@@ -2,17 +2,14 @@
 // density, filters and sorts. Pure (scripts/verify-food-library.cjs).
 import { foldText, rankMatches } from './foodSearch'
 import { AZ } from './foodAmount'
-import { FOOD_GROUPS, type FoodCategory, type IngredientLibraryItem, type MealSlot, type RecipeWithIngredients } from './types'
+import { FOOD_GROUPS, type FoodCategory, type IngredientLibraryItem, type RecipeWithIngredients } from './types'
 
 // ── Usage from the diary ────────────────────────────────────────────────────
 /** One eaten diary row, as much as usage needs. */
 export interface UsageRow {
   date: string
-  meal_slot: MealSlot
   library_ingredient_id: string | null
   recipe_id: string | null
-  calories: number | null
-  protein_g: number | null
 }
 
 export interface Usage {
@@ -20,8 +17,6 @@ export interface Usage {
   count: number
   /** Latest day it was eaten (yyyy-MM-dd). */
   lastDate: string
-  kcal: number
-  protein: number
 }
 
 export const usageKey = {
@@ -29,17 +24,15 @@ export const usageKey = {
   ingredient: (id: string) => `i:${id}`,
 }
 
-/** Times eaten, last day and totals per recipe and per library food. */
+/** Times eaten and the last day per recipe and per library food. */
 export function buildUsage(rows: readonly UsageRow[]): Map<string, Usage> {
   const out = new Map<string, Usage>()
   for (const r of rows) {
     const key = r.recipe_id ? usageKey.recipe(r.recipe_id) : r.library_ingredient_id ? usageKey.ingredient(r.library_ingredient_id) : null
     if (!key) continue
-    const u = out.get(key) ?? { count: 0, lastDate: r.date, kcal: 0, protein: 0 }
+    const u = out.get(key) ?? { count: 0, lastDate: r.date }
     u.count++
     if (r.date > u.lastDate) u.lastDate = r.date
-    u.kcal += r.calories ?? 0
-    u.protein += r.protein_g ?? 0
     out.set(key, u)
   }
   return out
