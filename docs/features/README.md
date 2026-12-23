@@ -21,7 +21,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | Media (films, TV, Trakt sync, lists) | `/#/media` | [media.md](media.md) | `media.md` |
 | Media alerts (new seasons, start days, trailers, Norwegian cinema dates, streaming in Norway, a film's digital release in Norway; the bookmark) | `/#/notifications`, `/#/media` | [media-alerts.md](media-alerts.md) | `media.md`, `notifications.md`, `database.md` |
 | Football (ESPN fixtures, results, tables, clubs; subscribe and Plan it) | `/#/football` | [football.md](football.md) | `football.md` |
-| Games (library, Analytics, ScreenScraper, IGDB, Steam, PlayStation) | `/#/games` | [games.md](games.md) | `games.md` |
+| Games (library, Analytics, ScreenScraper, IGDB, Steam, PlayStation) | `/#/games` | [games.md](games.md) · next round: [games-plan.md](games-plan.md) | `games.md` |
 | Books and Kobo | `/#/books` | [books.md](books.md) | `books.md` |
 | Training (Hevy, Strava, progress engine, coach) | `/#/training` | [training.md](training.md) | `training.md` |
 | Health (Apple Health, scale, goal progress) | `/#/health` | [health.md](health.md) | `health.md` |

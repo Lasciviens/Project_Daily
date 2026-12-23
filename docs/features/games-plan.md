@@ -1,0 +1,157 @@
+# Games — plan for the next round (written 23.12.2026, nothing built yet)
+
+A plan, not a description: `docs/features/games.md` says how the page works today. Delete this file when its last
+part has shipped.
+
+## What the owner asked (23.12.2026)
+
+> "Gaming Page has issues as well. Especially fixing scrapping is not easy. If a game is not scrapped it's not easy to
+> just quick button and fix them all by queue. If there is a duplicate it should match and merge with the one comes
+> from Odin syncs. See that page and do a performance fix also general experience should be better . Visual as well
+> seems like a legacy system"
+
+The owner's answers to the lead's four questions, the same day (the option texts are the lead's):
+
+| Question | The owner picked |
+|---|---|
+| What may the "fix all" queue save without asking? | "Sure matches only (Recommended)" — a game is saved by itself when ScreenScraper matches its exact file; a name-only match waits in a short list for one tap |
+| Where does the queue run? | "In the app (Recommended)" — while the Games page is open, with its progress shown; it pauses when the page is left |
+| The same game twice on one platform (one from the Odin sync, one older)? | "List, then one button" — the sure duplicates in a list, one "Merge all" button; the sync stops making new copies |
+| The new look? | "Pictures first (Recommended)" — two or three pictures at phone size, the owner picks before anything is built |
+
+Then: "Only easy jobs now. We will continue later" and "Just make a deep plan". So nothing below is started. It is
+big work: each part still needs the owner's go (AGENTS.md → The owner's rules).
+
+## What the lead checked in the code (main b939ec76) — check again before building
+
+- **Scraping many games today** (`TgScrapeBatch`, `screenscraper-sync`): "Find matches for the next 10" (`find_batch`,
+  at most 10), tick, "Save N ticked" (`apply_batch`, at most 5 a call, 95 s deadline). A library is worked through ten
+  at a time by hand. A lookup's order is previous id → file name (verified) → name; `EXACT_BASES` in `ssPlan.ts` are
+  hash, file name, serial and id. Lookups stop below 300 requests or 50 misses left for the day (the account's
+  allowance is shared with the handheld's own scraper). A game ScreenScraper does not know is remembered in the
+  journal (`scrape_decisions`, decision `no_match`). Every save has Undo, per game and per run.
+- **Why duplicates appear** (`supabase/functions/esde-sync/index.ts`): the sync finds a game only by its variant's key
+  (system + path). Anything else is created as a new game. So a game that is already in the library without that
+  exact file — added by hand, kept from the old handheld under another path, a renamed ROM — becomes a second copy.
+- **Merging today:** Advanced → Duplicates lists games that share a title or a cover (`tgDuplicates.ts`,
+  `normalizeTitle`); Compare & merge merges one pair at a time (`merge_games(keep, drop)`, migration 131, the same
+  rules in `tgMergeModel.ts`). Only retro games merge. Every variant of the removed copy moves to the kept game, so
+  the handheld keeps matching it. The dialog says "This can't be undone."
+- **What the library list downloads** (`GAME_LIST_COLUMNS` in `gamesApi.ts`): for every game also `description`,
+  `storyline`, `play_notes`, `game_log` and the `media` list — the long texts of the whole library on every start.
+  The model's search does not read them. The same pattern as Media's library before PR #701 (2,144 kB → 18 kB there,
+  on test data). A start sends three `games` reads (retro, Steam, PlayStation) and the whole `game_platforms` table.
+- **The look:** the page has its own design (`testGame.css`, 571 lines; `Tg*` dialogs, the one written exception to
+  "every popup renders `ModalShell`"). On a phone the header is two rows of small unlabelled icon buttons and a row of
+  section pills that scrolls sideways; Needs review and Duplicates sit under "Advanced"; the Scrape form opens on
+  technical words (ROM, hash).
+- **Not known** (the live database was not read): how many games are unscraped, how many sure duplicates there are,
+  the account's daily ScreenScraper allowance, and what exactly feels slow to the owner.
+
+## Before building: two things from the owner
+
+1. **What feels slow?** Opening the page, scrolling the shelf, opening a game, searching, or Analytics. The fix
+   differs, and the test copy has 8 games, so it shows none of them.
+2. **Counts**, from this read-only query in the Supabase SQL editor (the title rule is a rough copy of the app's, so
+   the duplicate count is approximate):
+
+```sql
+with g as (
+  select g.id, g.ss_jeu_id, p.system,
+         trim(regexp_replace(lower(regexp_replace(g.title, '[\(\[\{][^\)\]\}]*[\)\]\}]', ' ', 'g')), '[^a-z0-9]+', ' ', 'g')) as name
+    from public.games g
+    left join public.game_platforms p on p.game_id = g.id and p.is_primary_variant
+   where g.library = 'retro' and g.play_status <> 'hidden'
+)
+select 'retro games' as what, count(*) as n from g
+union all select 'not scraped yet', count(*) from g where ss_jeu_id is null
+union all select 'games in a same-title same-platform group', coalesce(sum(c), 0)
+  from (select count(*) as c from g where name <> '' group by name, system having count(*) > 1) d;
+```
+
+## The parts — four PRs, in this order (the lead's proposal)
+
+A request this size "may be offered as two PRs" (AGENTS.md); the lead proposes four, because each can be tried on its
+own and the look needs the owner's pick first. Parts 1 and 2 share no files and can be built side by side.
+
+### 1. Speed (the safest; the same kind of change as PR #701)
+
+- Measure first with a made-up library of the real size (about 1,500 games with real-length texts and media lists), a
+  phone-sized screen, the processor slowed four times: bytes downloaded, time to the first shelf, long tasks while
+  scrolling, time to open a game, the size of the device's kept copy.
+- The list reads name only what the shelf, the filters, the sorts and Analytics use. The long texts and the full media
+  list are read when a game is opened (the detail already reads its game by id). A column the list uses but does not
+  read must fail to compile (as `libraryColumns.ts` does for Media).
+- Then, by what the measurement shows: covers (size, lazy loading), the shelf's drawing, the page's reads started
+  with the app's first reads, the kept copy.
+- Nothing on screen changes; no stored data changes; no migration expected.
+- Checks: a verify script that the list never asks for the long columns again; the visible text of every section
+  identical before and after.
+
+### 2. "Fix all" — the scrape queue
+
+- **One button** where unscraped games are counted: Scrape → Many games, and the hand-off from Analytics → Data
+  health (every way in).
+- **What it does, in the app:** takes the games of the chosen filter in rounds (find 10 → save the sure ones, at most
+  5 a call → next), until the list is done, the owner pauses, or the day's allowance is down to the floor.
+  - Sure = the exact file was matched (a hash that was asked for, or a verified file name). Saved with the owner's
+    "What to save" settings, as "Save N ticked" does today.
+  - Not sure = found by name only. It waits in **Needs your pick**: the best candidate with its cover, one tap to
+    accept, the other candidates one tap away, "None of these".
+  - Not found = remembered (the journal does this already) and not asked again by the next run.
+- **What the owner sees:** done / total, saved, waiting for a pick, not found, failed with the reason; Pause and
+  Resume; where it stopped and why ("today's ScreenScraper allowance is used — continue tomorrow"); the run's Undo.
+- **Leaving the page** pauses it; coming back offers Resume from the same place (the batch state already lives in the
+  page's store; the queue's place has to survive a reload).
+- **Limits that stay:** the request and miss floor, the 850 MB storage wall (a copy that does not fit is shown online
+  and the result says so), owner-only on the server, no credential or ScreenScraper address in the browser.
+- **To decide while building** (ask the owner if it changes what is saved): whether a game's previous match counts as
+  sure in the "Old matches" filter; how many rounds may run at once (the account has 7 threads).
+- No model is needed anywhere (AI last).
+- Reviews: `guardian` if `screenscraper-sync` changes; `owner-critic`.
+
+### 3. Duplicates — stop making them, and merge the ones that exist
+
+- **The sync stops making copies** (`esde-sync`): before it creates a game, it looks for an existing retro game with
+  the same title (the app's `normalizeTitle` rule, generated into the function from one source, with a check that the
+  two stay the same) on the same system. Exactly one found: the new file becomes a variant of that game, and nothing
+  else of the game is written (today's rule for a game that exists: play figures, favourite and broken only). None or
+  several: as today, and several are flagged for the Duplicates list.
+- **The sure duplicates in one list** (Advanced → Duplicates): the same title on the same platform, retro only. Each
+  row says which copy is kept and why; the owner can flip a row or take it out. One **Merge all (N)** button, one
+  question that names the count, then `merge_games` for each.
+- **Which copy is kept** (the lead's proposal, to confirm with the owner — the owner did not pick "Odin copy always
+  wins"): the copy holding the owner's own work (a status other than Backlog, a rating, notes, a ScreenScraper match);
+  if neither or both, the older one. The Odin's file and play figures are attached to it either way.
+- **A merge cannot be undone today.** Before a button merges many at once, either build its Undo, or the question
+  says so plainly and the list can be saved first. The lead proposes to try the Undo and report what it costs.
+- Different platforms (a PS4 and a Steam copy) are never merged, as today.
+- Security: a title coming from the device is input. It may only choose which of the owner's own games gets the
+  variant; it never writes a title, a description or a picture. `guardian` review (edge function, database).
+- Checks: database scenarios for the sync's matching (one candidate, none, several, a hidden game, another system),
+  the title rule compared between app and function, the merge list equal to the single merge's preview.
+
+### 4. The look and the everyday use (after the owner picks from pictures)
+
+- **Pictures first:** two or three drawings of the Library, a game's page and the Fix screen at 402×874 (and one at
+  laptop width). The directions to draw:
+  - **A — the app's own look:** the same cards, buttons and popups as Media and Home; the Games-only design and its
+    `Tg*` dialogs go away (ends the written exception).
+  - **B — covers first, renewed:** keeps a page of its own built around the covers, with less chrome and labelled
+    controls.
+  - **C — between the two:** a cover grid like Media's library inside the app's standard header, tabs and popups.
+- **Whatever look is picked, the use changes too** (the lead's findings from today's pictures):
+  - one **Fix** place with three counters and their buttons: Not scraped → Fix all; Duplicates → Merge all; Needs
+    review. Today they are spread over Scrape, Advanced and Analytics → Data health;
+  - the phone header: one row, every control with a name;
+  - Scrape opens on "Pick a game" and "Fix all"; the ROM and hash fields move under "More ways to search".
+- Split by screen if it is large (the owner merges one PR per request; a redesign may be offered in steps).
+- Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
+  changes.
+
+## Cost and order
+
+- Parts 1 and 2 first, side by side, then 3, then 4 after the pictures. Each part is about one of the 23.12.2026
+  speed PR's parts in size, except the look, which is several.
+- Use a fresh session (this plan and the two docs named at the top are all it needs), builders on the session's
+  model, one `owner-critic` per PR, `guardian` for parts 2 and 3.
