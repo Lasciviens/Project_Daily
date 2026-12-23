@@ -543,7 +543,7 @@ const CHAT_TOOLS = [
 function about(configured) {
   return {
     configured,
-    provider: { name: 'anthropic', sdk: '@anthropic-ai/sdk@1.5.0', apiVersion: '2026-10-21', endpoint: 'https://api.anthropic.com/v1/messages' },
+    provider: { name: 'anthropic', sdk: '@anthropic-ai/sdk@1.21.0', apiVersion: '2026-10-21', endpoint: 'https://api.anthropic.com/v1/messages' },
     models: MODELS,
     efforts: ['low', 'medium', 'high'],
     limits: LIMITS,
