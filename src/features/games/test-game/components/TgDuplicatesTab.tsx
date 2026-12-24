@@ -48,7 +48,7 @@ function Group({ group, onOpenDetail, onMerge }: { group: DupGroup<TgGame>; onOp
 }
 
 /**
- * Advanced → Duplicates. On top the sure duplicates (the same game twice on one platform) with one Merge all; then
+ * Fix → Duplicates. On top the sure duplicates (the same game twice on one platform) with one Merge all; then
  * the merges that can still be undone; then every other group that shares a title or a cover, one pair at a time —
  * "Compare & merge" opens a side-by-side preview. Only the owner's Merge writes anything.
  */

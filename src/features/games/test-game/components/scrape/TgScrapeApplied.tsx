@@ -24,7 +24,7 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
 }) {
   const undo = useUndoScrape()
   const bp = useBreakpoint()
-  const setSection = useTestGameStore(s => s.setSection)
+  const openWholeLibrary = useTestGameStore(s => s.openWholeLibrary)
   const openDetail = useTestGameStore(s => s.openDetail)
   const activateGame = useTestGameStore(s => s.activateGame)
   const ok = result.outcome === 'applied'
@@ -33,7 +33,7 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
   const failed = (result.media ?? []).filter(m => !m.ok)
 
   const openGame = () => {
-    setSection('library')
+    openWholeLibrary()
     if (bp === 'phone') openDetail(game.id)
     else activateGame(game.id)
   }

@@ -42,7 +42,6 @@ function Dialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => v
     <ModalShell
       onClose={onClose}
       size="sm"
-      panelClassName="tg-portal tg-legacy"
       title="Platforms left out of stats"
       subtitle="Their games stay in your Library"
       footer={
@@ -58,7 +57,7 @@ function Dialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => v
       }
     >
       <p className="mb-3 text-meta text-fg-muted">
-        Left out of game counts, Analytics, Needs review, Duplicates, the ScreenScraper and IGDB batches, the random pick and the Home tile — on every device. You can still open and edit them.
+        Left out of game counts, Stats, Needs review, Duplicates, the ScreenScraper and IGDB batches, the random pick and the Home tile — on every device. You can still open and edit them.
       </p>
       <div className="flex flex-col gap-3">
         {groups.map(g => (

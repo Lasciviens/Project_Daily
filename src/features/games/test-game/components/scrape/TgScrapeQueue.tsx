@@ -221,7 +221,7 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
       <TgConfirmDialog
         open={confirm === 'close'}
         title="End this Fix all run?"
-        message={`${c.left > 0 ? `${plural(c.left, 'game')} ${c.left === 1 ? 'is' : 'are'} not finished` : 'Every game was looked up'}${c.waiting > 0 ? `, and ${plural(c.waiting, 'pick')} ${c.waiting === 1 ? 'waits' : 'wait'} for you` : ''}. What was saved stays — its Undo is under One game → Recent saves.`}
+        message={`${c.left > 0 ? `${plural(c.left, 'game')} ${c.left === 1 ? 'is' : 'are'} not finished` : 'Every game was looked up'}${c.waiting > 0 ? `, and ${plural(c.waiting, 'pick')} ${c.waiting === 1 ? 'waits' : 'wait'} for you` : ''}. What was saved stays — its Undo is under ⋯ → Scrape one → Recent saves.`}
         confirmLabel="End run"
         onConfirm={close}
         onClose={() => setConfirm(null)}
@@ -294,7 +294,7 @@ function Row({ title, note, tone, onOpen }: { title: string; note: string; tone?
         <Truncate as="p" className="text-[13px] font-medium">{title}</Truncate>
         <Truncate as="p" lines={2} className={`text-[11.5px] leading-snug ${tone === 'bad' ? 'text-[var(--tg-red)]' : 'tg-muted'}`}>{note}</Truncate>
       </div>
-      {onOpen && <button type="button" onClick={onOpen} title={`Open ${title} in One game`} className={SMALL}>Open</button>}
+      {onOpen && <button type="button" onClick={onOpen} title={`Open ${title} — scrape it by hand`} className={SMALL}>Open</button>}
     </li>
   )
 }

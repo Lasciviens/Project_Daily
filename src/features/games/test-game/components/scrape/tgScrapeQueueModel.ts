@@ -38,7 +38,7 @@ export const BUDGET_REASON = 'over your storage budget'
 
 // ─── Which games ─────────────────────────────────────────────────────────────
 
-/** Does a game belong to a Many games filter? (The list and the queue ask the same question.) */
+/** Does a game belong to one of Not scraped's filters? (The list and the queue ask the same question.) */
 export function batchMatches(g: TgGame, f: BatchFilter): boolean {
   if (f === 'todo') return !isScraped(g)
   // Matched by the old scraper: an id, but never saved by this version.
@@ -575,7 +575,7 @@ export function stopLine(q: ScrapeQueue): string | null {
 export const AWAY = {
   games: 'Paused while you are away from Games — it goes on when you are back.',
   hidden: 'Paused while the app is in the background — it goes on when you are back.',
-  oneGame: 'Paused while One game is open — it goes on when you leave it.',
+  oneGame: 'Paused while you scrape one game — it goes on when you leave that.',
 } as const
 
 export const MISS_LABEL: Record<MissWhy, string> = {

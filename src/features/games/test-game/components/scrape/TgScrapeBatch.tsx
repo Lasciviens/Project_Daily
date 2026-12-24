@@ -36,7 +36,7 @@ const safeToTick = (f: FindResult) => {
 }
 
 /**
- * Many games at once: find the best match for each (their previous match,
+ * Fix → Not scraped, many games at once: find the best match for each (their previous match,
  * else the ROM file, else the title), tick the right ones, save them with your
  * defaults. Nothing is written before Save; only exact matches without a
  * hack/beta/demo marker start ticked. The whole session lives in the page

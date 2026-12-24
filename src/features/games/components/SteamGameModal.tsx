@@ -55,11 +55,9 @@ function PlatformSplit({ game }: { game: SteamGame }) {
   )
 }
 
-export function SteamGameModal({ game, onClose, className }: {
+export function SteamGameModal({ game, onClose }: {
   game: SteamGame
   onClose: () => void
-  /** Extra classes on the panel — the Games page passes its own theme scope. */
-  className?: string
 }) {
   const details = useSteamAppDetails(game.appid)
   const reviews = useSteamAppReviews(game.appid)
@@ -78,7 +76,6 @@ export function SteamGameModal({ game, onClose, className }: {
       onClose={onClose}
       size="lg"
       ariaLabel={game.name}
-      panelClassName={className}
       bodyClassName="p-0"
       // Deliberately painted from data already in hand (the CDN header URL is
       // derivable from the appid, the title comes from the owned-games row),

@@ -171,7 +171,7 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
         </div>
       </Section>
 
-      <Section title="Fields" note="What a save does with each field by default — and what Many games uses. Every review can still change it for that game.">
+      <Section title="Fields" note="What a save does with each field by default — and what Fix → Not scraped uses. Every review can still change it for that game.">
         <ul className="flex flex-col">
           {ALL_FIELDS.map((f: SsField) => (
             <li key={f} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">

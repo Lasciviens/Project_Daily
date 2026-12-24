@@ -1,22 +1,19 @@
-import { useCallback, useReducer, useState, useSyncExternalStore, type CSSProperties, type SyntheticEvent } from 'react'
+import { useCallback, useReducer, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { coverCandidates, type TgGame } from '../testGameModel'
 import { firstLiveCover, isCoverLoaded, markCoverFailed, markCoverLoaded, reportCoverError, subscribeCoverUrls } from './coverCache'
 import { TgCaseArt } from './TgCaseArt'
 
-type CoverMode = 'natural' | 'contain' | 'cover'
+type CoverMode = 'natural' | 'contain' | 'cover' | 'tile'
 
 interface Props {
   game: TgGame
   mode: CoverMode
   eager?: boolean
   className?: string
-  /**
-   * natural only: where art that doesn't fill the box sits. `center` (phone
-   * grid, cover wall) keeps every cover's middle on one line, so a wide or
-   * small cover never drops to the foot of its cell; `bottom` (the shelf) keeps
-   * a case standing on its plank.
-   */
+  /** natural only: where art that doesn't fill the box sits. */
   align?: 'center' | 'bottom'
+  /** tile only: what stands in the box while the game has no picture. */
+  empty?: ReactNode
 }
 
 // Each URL's width/height ratio, learned on load. A natural-mode image is then
@@ -24,6 +21,9 @@ interface Props {
 // sits there at its own tiny size), and an image seen before fits on its first
 // frame instead of growing once it loads again.
 const ratios = new Map<string, number>()
+
+/** A box of 3:4 is filled by art close to its shape (at most a fifth is cut off); a square or wide box stands whole in it. */
+const fillsTile = (ratio: number | undefined) => ratio != null && ratio >= 0.6 && ratio <= 0.95
 
 // Anything smaller is a tracking pixel or a "no image" placeholder, not box art.
 const MIN_EDGE = 16
@@ -44,8 +44,10 @@ const MIN_EDGE = 16
  *   contain  fills the box, no crop; the letterbox is left empty, so whatever
  *            surface the box sits on shows through (never a blurred copy)
  *   cover    fills the box, cropped (tiny thumbnails)
+ *   tile     the Library's grid (GameTile): fills its 3:4 box when the art is
+ *            about that shape, else stands whole in it on the box's own surface
  */
-export function TgCover({ game, mode, eager = false, className = '', align = 'bottom' }: Props) {
+export function TgCover({ game, mode, eager = false, className = '', align = 'bottom', empty }: Props) {
   const [attempt, bump] = useReducer((n: number) => n + 1, 0)
   const [, remeasured] = useReducer((n: number) => n + 1, 0)
   const [fadeSrc, setFadeSrc] = useState<string | null>(null)
@@ -101,6 +103,19 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     loading: eager ? ('eager' as const) : ('lazy' as const),
     onLoad,
     onError,
+  }
+
+  if (mode === 'tile') {
+    if (!src) return <>{empty}</>
+    // Whole art stands above the platform's band (1.5rem), never under it.
+    const fit = fillsTile(ratios.get(src)) ? 'object-cover' : 'object-contain pb-6'
+    return (
+      <img
+        key={imgKey}
+        {...imgProps}
+        className={`absolute inset-0 h-full w-full ${fit} transition-[opacity,filter] duration-150 group-hover:brightness-90 ${visible ? '' : 'opacity-0'}`}
+      />
+    )
   }
 
   if (mode === 'natural') {

@@ -13,13 +13,11 @@ interface Props {
   ranks: ReadonlyMap<string, number>
   selectedId: string | null
   onSelect: (id: string) => void
-  /** Tablet/desktop: fill the column and scroll inside it. The phone lets the page scroll. */
-  fill: boolean
   /** Plan a session in the calendar (the shell's planner). */
   onPlan?: (game: TgGame) => void
 }
 
-export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }: Props) {
+export function TgQueueView({ games, ranks, selectedId, onSelect, onPlan }: Props) {
   const qc = useQueryClient()
   const { mutateAsync: reorder } = useReorderQueue()
   const { mutate: removeFromQueue } = useRemoveFromQueue()
@@ -78,12 +76,8 @@ export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }
   const play = useCallback((id: string) => setPlayStatus({ id, status: 'playing' }), [setPlayStatus])
 
   return (
-    // The wrapper holds the scroll and the Tg panel; the list inside is the shared drag's.
-    <div
-      ref={listRef}
-      // Capped: on a monitor a full-width row put a title ~1400px from its own buttons.
-      className={`tg-queue tg-panel w-full max-w-[72rem] p-1.5 sm:p-2 ${fill ? 'tg-scroll-y h-full' : ''}`}
-    >
+    // The rows keep the page's older look (`.tg-root`) for now; the list inside is the shared drag's.
+    <div ref={listRef} className="tg-root tg-queue -mx-1.5">
       <DragReorderList ids={ordered.map(g => g.id)} onMove={reorderTo} label="Play queue" className="space-y-1"
         nameOf={id => ordered.find(g => g.id === id)?.title ?? 'The game'}>
         {ordered.map(g => (

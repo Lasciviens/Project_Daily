@@ -50,9 +50,8 @@ export const EMPTY_FORM: SearchForm = {
 export const primaryVariant = (g: Pick<Game, 'platforms'> | null | undefined): GamePlatform | null =>
   g?.platforms?.find(p => p.is_primary_variant) ?? g?.platforms?.[0] ?? null
 
-/** Matched on ScreenScraper — by this version (`ss_jeu_id`) or the old one. */
-export const isScraped = (g: Pick<Game, 'external_source'> & { ss_jeu_id?: string | null }) =>
-  !!g.ss_jeu_id || g.external_source === 'screenscraper'
+// The one rule for "scraped" is the Fix tab's too (its number is this list's length).
+export { isScraped } from '../../tgFixCounts'
 /** The ScreenScraper id a game was matched to, if any. */
 export const scrapedId = (g: Pick<Game, 'external_source' | 'external_ref'> & { ss_jeu_id?: string | null }) =>
   g.ss_jeu_id ?? (g.external_source === 'screenscraper' ? g.external_ref : null) ?? null

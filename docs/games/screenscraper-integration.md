@@ -1,7 +1,7 @@
 # ScreenScraper and ES-DE — integration reference
 
 The durable reference for two integrations of the Games page: **ScreenScraper**
-(metadata and artwork for retro games, Games → Scrape) and the **ES-DE import**
+(metadata and artwork for retro games, Games → Fix → Not scraped and ⋯ → Scrape one) and the **ES-DE import**
 from the RP6 handheld (the `esde-sync` contract). The feature itself is
 described in [`docs/features/games.md`](../features/games.md); the device side
 (Termux on the Odin 3) in [`docs/esde-sync.md`](../esde-sync.md).
@@ -597,7 +597,7 @@ among the account's own games for the same game:
 |---|---|
 | exactly one | the file becomes one more **variant** of that game (never its primary one). The game itself gets only what an updated game gets: the play-figure roll-up, favorite, the sync time and the Backlog → Playing move after 30 minutes. Its title, texts, pictures, status and rating are not written |
 | none | a new game, as before. A second new file of the same title and system **in the same batch** becomes a variant of that new game |
-| several | a new game, as before — the copies are in Advanced → Duplicates and the owner decides |
+| several | a new game, as before — the copies are in Fix → Duplicates and the owner decides |
 
 The device's title only **chooses** which of the account's own games receives the variant: it is never written to a
 game that exists, and every read is scoped to the configured account. The answer keeps `created` as the number of
@@ -724,7 +724,7 @@ describe the whole game. On every update the server **sums** play count and
 play time and takes the **latest** last-played across the game's variants (null
 when no variant reported anything — "never launched" is not "0 launches").
 Summing is the only rule that cannot discard a real play session. This matters
-for games merged in Games → Advanced → Duplicates (migration 131 moves the
+for games merged in Games → Fix → Duplicates (migration 131 moves the
 other copy's variants over); a single-variant game's roll-up is just its own row.
 
 **Backlog → Playing.** When a game's play time reaches **30 minutes** and its

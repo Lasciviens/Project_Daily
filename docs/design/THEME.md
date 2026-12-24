@@ -284,6 +284,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Need | Use |
 |---|---|
 | A panel | `<Card>` (`.card`, renders a `<section>`, `p-4 sm:p-5` unless `padded={false}`), interactive `<Card as="button" interactive>` (`.card-interactive`; an entity popup opened by pressing it grows out of it, §7) |
+| A cover in a grid | `<CoverTile title line cover aspect coverTip>` + `<CoverBand>` (`shared/ui/CoverTile.tsx`, imported by its path) — a rounded box with the picture and what sits on it, the title and one line under it: Media's posters (`PosterTile`, 2:3) and the Games library (`GameTile`, 3:4). Its cover is a popup's origin (§7) unless `popupOrigin={false}` |
 | Card heading | `<CardHeader title icon subtitle action />`, dense: `variant="label"`; `wrap` lets a long title/subtitle wrap (and the action drop below it on a phone) instead of being cut off — use it wherever the text is user data (a routine name) or a sentence that must be read |
 | Eyebrow label | `<SectionLabel>` (`.section-label`) |
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
@@ -449,8 +450,8 @@ icon, group, `tab` slot or `more`; optional `parent` for a sub-page with no row 
 
 **The document never scrolls.** `<main>` is the one scroll container (pull-to-refresh, scroll
 restore and the glass chrome depend on it). Pages must not create their own full-height scroller;
-the exception is a page flagged `fullHeight` in the registry (Shop's two panes, Games), whose wrapper
-gets `h-full`. Header height `--app-header-h`, tab bar `--app-tabbar-h`, sidebar `--app-sidebar-w`
+the exception would be a page flagged `fullHeight` in the registry, whose wrapper gets `h-full` — none is
+today (Games was until 24.12.2026). Header height `--app-header-h`, tab bar `--app-tabbar-h`, sidebar `--app-sidebar-w`
 (also Tailwind spacing names: `h-header`, `h-tabbar`, `w-sidebar`) — offsets use the variables, with
 safe areas composed in `calc()` (e.g. `pb-[calc(var(--app-tabbar-h)+env(safe-area-inset-bottom)+16px)]`
 on `<main>`), never magic numbers. `--ios-viewport-gap` (`app/iosViewportFix.ts`) corrects the
@@ -459,8 +460,9 @@ Back restores a page's scroll offset once the page is tall enough (`restoreScrol
 PageBoard lays out in a second pass, so one `scrollTo` was clamped to the top), and a page that folds
 the sidebar is drawn folded from its first frame (`selectSidebarCollapsed(routeFolds)`).
 
-Games is a `fullHeight` page with its own token set (`testGame.css`, `.tg-root` / `.tg-portal`) and
-its own left navigation panel; it uses the shell's `ModalHost` and `Toaster`. See `docs/features/games.md`.
+Games is in the app's own look since 24.12.2026 (the owner's pick "C"): frame, tabs and Library are these
+primitives. Its parts not rebuilt yet (queue rows, the opened game, Stats, Scrape, IGDB, Duplicates) still wear
+`testGame.css` inside `.tg-root` / `.tg-portal`, with the app's tokens as its colours. See `docs/features/games.md`.
 
 ### 6.2 Page anatomy
 
@@ -954,7 +956,9 @@ classes (and, on `/games`, the `tg-portal` class).
 "İ loved the dropdown from "Show"/"Movie" selecting... I almodt want everything to use that type dropdown.."
 — "Also make sure it is on design md so this is our default from now on"). Every dropdown or choice list in new or changed UI uses it: `FieldOptions`
 (`shared/components/FieldOptions.tsx`) for a search, `FieldSelect` (`shared/components/FieldSelect.tsx`) for plain
-choices. One look and one behaviour (`useOptionsRoom.ts`): anchored under its row or field, the menu card
+choices. Several choices at once (a filter: Games' statuses) are its `FieldMultiSelect` — the list stays open while you
+tick, its first line clears them; a choice may carry a `count` and stand under a `group` heading (platforms by maker),
+and a list of many (`long`) scrolls instead of moving the page up to fit. One look and one behaviour (`useOptionsRoom.ts`): anchored under its row or field, the menu card
 (`FIELD_LIST`), one line per choice — its words, a short hint line when it needs one (or why it can't be picked),
 an icon before, ✓ after the one chosen; sized to what the keyboard leaves of the screen (`visualViewport`) — a
 search's list up to 18rem, a plain choice's to all the room there is, cut in the middle of a row where even that is
@@ -971,7 +975,7 @@ time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
   `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`; the
-  Games page's own `TgDropdown` / `TgMultiDropdown` (its look, `docs/features/games.md`) when Games moves;
+  Games page's own `TgDropdown` (Stats, Scrape, IGDB — the parts still in its older look);
 - native `<select>`: about 70 files (`grep -rl '<select' src`) — Books' Kobo settings, Developer's filters and AI
   settings, Games, Media's filters and sheets, Projects' modals, Recipes, Settings, Shop's forms and filters,
   Training's forms, Work's toolbar, and `plan-modal/fields.tsx`'s `ChipSelect` for the sheets outside the item

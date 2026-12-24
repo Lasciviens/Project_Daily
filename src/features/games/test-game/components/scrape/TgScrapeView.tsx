@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import type { TgGame } from '../../testGameModel'
 import { useTestGameStore } from '../../testGameStore'
 import { useBreakpoint } from '../../../../../shared/hooks/useBreakpoint'
@@ -14,13 +14,12 @@ import { TgScrapeTarget } from './TgScrapeTarget'
 import { TgScrapeSearchForm } from './TgScrapeSearchForm'
 import { TgScrapeResults } from './TgScrapeResults'
 import { TgScrapeReview } from './TgScrapeReview'
-import { TgScrapeSettings } from './TgScrapeSettings'
 import { TgScrapeBatch } from './TgScrapeBatch'
 import { TgScrapeRecent } from './TgScrapeRecent'
 import { TgScrapeEmpty } from './TgScrapeParts'
 
 /**
- * The Scrape page: pick a game, search ScreenScraper by name and/or ROM, read
+ * Scrape, one game (More) or many (Fix → Not scraped): pick a game, search ScreenScraper by name and/or ROM, read
  * the results, open one, choose field by field and file by file what to save.
  * The detail's Scrape button lands here with the game already picked and the
  * search already running — one search, everywhere.
@@ -28,7 +27,7 @@ import { TgScrapeEmpty } from './TgScrapeParts'
  * The last search (with the game and the exact form that made it) and the
  * batch session live in the page store, so switching modes or leaving the
  * page never throws away lookups that cost ScreenScraper requests.
- * Phone: steps (search → review; Back returns). Tablet and wider: side by side.
+ * Phone and tablet: steps (search → review; Back returns). Desktop: side by side.
  */
 export function TgScrapeView({ games, counted, loading, layout }: {
   games: TgGame[]
@@ -44,19 +43,19 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   const wide = layout === 'desktop' && bp === 'desktop'
   const targetId = useTestGameStore(s => s.scrapeTargetId)
   const setTarget = useTestGameStore(s => s.setScrapeTarget)
-  const mode = useTestGameStore(s => s.scrapeMode)
-  const setMode = useTestGameStore(s => s.setScrapeMode)
+  // One game (More → Scrape one) or many (Fix → Not scraped): the open screen says which.
+  const one = useTestGameStore(s => s.section === 'scrape')
+  const setSection = useTestGameStore(s => s.setSection)
   const search = useTestGameStore(s => s.scrapeSearch)
   const setSearch = useTestGameStore(s => s.setScrapeSearch)
   const review = useTestGameStore(s => s.scrapeReview)
   const setReview = useTestGameStore(s => s.setScrapeReview)
-  const settingsOpen = useTestGameStore(s => s.scrapeSettingsOpen)
   const setSettingsOpen = useTestGameStore(s => s.setScrapeSettingsOpen)
   const { prefs } = useScrapePrefs()
-  // A review opened from Many games returns there (its button and Back),
-  // instead of dropping the batch and leaving the page.
+  // A review opened from Not scraped returns there (the bar's button and Back).
   const fromBatch = useTestGameStore(s => s.scrapeFromBatch)
   const setFromBatch = useTestGameStore(s => s.setScrapeFromBatch)
+  const setFromList = useTestGameStore(s => s.setScrapeFromList)
 
   const retro = useMemo(() => games.filter(g => g.library === 'retro'), [games])
   // Lists and batches skip left-out platforms; a game opened by id (from its
@@ -103,37 +102,39 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   // or a return to the page when the stored results are already for it.
   const autoFor = useRef<string | null>(search?.targetId ?? null)
   useEffect(() => {
-    if (!target || mode !== 'search' || autoFor.current === target.id) return
+    if (!target || !one || autoFor.current === target.id) return
     autoFor.current = target.id
     seq.current += 1 // anything in flight for the previous game is now stale
     if (search?.targetId === target.id) return
     const f = formForGame(target)
     if (!formProblem(f)) runSearchMut.mutate({ f, targetId: target.id, id: seq.current })
-  }, [target, mode, search?.targetId, runSearchMut])
+  }, [target, one, search?.targetId, runSearchMut])
 
   const results = search && search.targetId === targetId ? search.response : null
   const searchForm = search && search.targetId === targetId ? search.form : form
   const picked: SsCandidate | null = review ? results?.candidates.find(c => c.jeu_id === review.jeuId) ?? null : null
 
   // Phone/tablet: a review is a step of its own — it opens at the top, Back
-  // (hardware, edge swipe, the Results link) returns to the results at the
+  // (hardware, edge swipe, the bar's Results) returns to the results at the
   // spot you left them, instead of leaving Games.
   const topRef = useRef<HTMLDivElement>(null)
   const resultsTop = useRef(0)
-  const scroller = () => topRef.current?.closest('.tg-scroll-y') as HTMLElement | null
+  const scroller = () => topRef.current?.closest<HTMLElement>('[data-app-scroller]') ?? null
   const pick = (c: SsCandidate | null) => {
     if (c && !wide) resultsTop.current = scroller()?.scrollTop ?? 0
     setReview(c ? { jeuId: c.jeu_id, title: String(c.values.title ?? `#${c.jeu_id}`) } : null)
   }
   const reviewId = picked?.jeu_id ?? null
+  const seenReview = useRef(reviewId)
   useLayoutEffect(() => {
-    if (wide) return
+    if (wide || seenReview.current === reviewId) return
+    seenReview.current = reviewId
     scroller()?.scrollTo({ top: reviewId ? 0 : resultsTop.current })
   }, [reviewId, wide])
   useHistoryDismiss(!wide && !!picked && !fromBatch, () => setReview(null))
-  // Opened from Many games: Back (browser, the button, the phone header) goes
-  // back there — setScrapeReview(null) switches the mode (testGameStore).
-  useHistoryDismiss(fromBatch && mode === 'search', () => setReview(null))
+  // Opened from Not scraped: Back (the browser's, the bar's button) goes back
+  // there — setScrapeReview(null) opens that screen (testGameStore).
+  useHistoryDismiss(fromBatch && one, () => setReview(null))
 
   const counts = modeCounts(prefs)
   const toolbar = (
@@ -150,7 +151,7 @@ export function TgScrapeView({ games, counted, loading, layout }: {
     </div>
   )
 
-  // From Many games: a game with a found match opens straight into its review
+  // From Not scraped: a game with a found match opens straight into its review
   // (the lookup is reused as a one-result search — no new request).
   const openFromBatch = (id: string, found: FindResult | null) => {
     const game = retro.find(g => g.id === id) ?? null
@@ -162,28 +163,19 @@ export function TgScrapeView({ games, counted, loading, layout }: {
       })
     }
     setTarget(id)
-    setMode('search')
+    setSection('scrape')
+    setFromList(true)
     if (found?.candidate) { setFromBatch(true); pick(found.candidate) }
   }
 
-  const settings = <TgScrapeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+  // Kept mounted (a batch in progress survives a switch to one game) but
+  // really hidden — a bare `hidden` attribute would lose to `flex`.
   const batch = (
-    // Kept mounted (a batch in progress survives a switch to One game) but
-    // really hidden — a bare `hidden` attribute would lose to `flex`.
-    <div hidden={mode !== 'batch'} className={`${mode === 'batch' ? 'flex' : 'hidden'} min-h-0 flex-col gap-4 ${wide ? 'flex-1' : 'pb-6'}`}>
+    <div hidden={one} className={one ? 'hidden' : 'flex flex-col gap-4'}>
       {wide && toolbar}
-      <div className={wide ? 'tg-scroll-y min-h-0 flex-1 pb-6 pr-1' : ''}>
-        <TgScrapeBatch games={retroCounted} loading={loading} onOpenGame={openFromBatch} />
-      </div>
+      <TgScrapeBatch games={retroCounted} loading={loading} onOpenGame={openFromBatch} />
     </div>
   )
-
-  const batchBack = fromBatch && mode === 'search' ? (
-    <button title="Back to Many games" type="button" onClick={() => window.history.back()} className="tg-btn tg-btn-secondary self-start !px-3 !text-[13px]">
-      <ArrowLeft aria-hidden className="h-4 w-4" strokeWidth={2} />
-      Back
-    </button>
-  ) : null
 
   const reviewEl = picked ? (
     <TgScrapeReview
@@ -194,7 +186,6 @@ export function TgScrapeView({ games, counted, loading, layout }: {
       searchForm={searchForm}
       wide={wide}
       onBack={fromBatch ? () => window.history.back() : wide ? undefined : () => setReview(null)}
-      backInline={!fromBatch && !wide && bp !== 'phone'}
     />
   ) : null
 
@@ -221,30 +212,30 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   )
 
   if (wide) {
+    // One game on a wide screen is two panes side by side, each with its own scroll and the review's Save bar in
+    // reach: the one screen of the page that sizes itself to the window (its top bar, the tabs and the bar above it).
     return (
-      <div ref={topRef} className="flex h-full min-h-0 flex-col gap-4">
-        {mode === 'search' && toolbar}
-        {batchBack}
+      <div ref={topRef}>
         {batch}
-        {mode === 'search' && (
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)]">
-            <div className="tg-scroll-y min-h-0 pb-6 pr-1">{left}</div>
-            <div className="flex min-h-0 flex-col">
-              {reviewEl ?? <div className="tg-scroll-y min-h-0 pb-6"><TgScrapeEmpty hasTarget={!!target} hasResults={!!results?.candidates.length} /></div>}
+        {one && (
+          <div className="flex h-[calc(100dvh-12.5rem)] min-h-[26rem] flex-col gap-4">
+            {toolbar}
+            <div className="grid min-h-0 flex-1 grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)]">
+              <div className="tg-scroll-y min-h-0 pb-6 pr-1">{left}</div>
+              <div className="flex min-h-0 flex-col">
+                {reviewEl ?? <div className="tg-scroll-y min-h-0 pb-6"><TgScrapeEmpty hasTarget={!!target} hasResults={!!results?.candidates.length} /></div>}
+              </div>
             </div>
           </div>
         )}
-        {settings}
       </div>
     )
   }
 
   return (
-    <div ref={topRef} className="flex flex-col gap-4 pb-6">
-      {batchBack}
+    <div ref={topRef} className="flex flex-col gap-4">
       {batch}
-      {mode === 'search' && (reviewEl ?? left)}
-      {settings}
+      {one && (reviewEl ?? left)}
     </div>
   )
 }

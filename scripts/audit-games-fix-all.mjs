@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Games → Scrape → Many games → "Fix all" in the real app on the mock harness, at 402×874, the phone sideways
+// Games → Fix → Not scraped → "Fix all" in the real app on the mock harness, at 402×874, the phone sideways
 // 874×402 and 1469×680: a run with sure, unsure, not-found, unmatchable and failing games; Pause; a reload (Resume
 // from the same place, nothing written by opening the page); the day's allowance at its floor; a save call that
 // breaks off (nothing lost, no game sent twice); the storage budget; Accept / Others / None of these; the run's Undo;
 // lookups made by hand joining a run; the Old matches filter (a previous match waits for a tap); where the run lives
-// (it goes on in another Games section, pauses by itself when Games is left, the app is hidden or One game is open,
-// continues by itself on return — but not after a reload — with its badge on the Scrape entry and the screen kept awake);
-// and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged).
+// (it goes on on another Games tab, pauses by itself when Games is left, the app is hidden or Scrape one game is open,
+// continues by itself on return — but not after a reload — with its badge on the Fix tab and the screen kept awake);
+// and every way in (the Fix tab, Data health's hand-off, Needs review, the detail's own Scrape button unchanged).
 //
 //   node scripts/audit-games-fix-all.mjs --harness scripts/harness [--base http://127.0.0.1:5371/Project_Daily] [--shots <dir>] [--sizes phone,laptop]
 //
@@ -152,11 +152,17 @@ async function pressStart(phone, page, name) {
 const card = page => page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).first()
 const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('lasci.games.scrapeQueue') ?? 'null'))
 
+const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).first()
+/** ⋯ → a line of the page's More menu. */
+async function more(page, phone, name) {
+  await press(phone, page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).first())
+  await press(phone, page.getByRole('menuitem', { name }))
+}
 async function toManyGames(page, phone) {
-  await page.goto(`${BASE}/#/games?section=scrape`)
-  const many = page.getByRole('button', { name: 'Many games' }).first()
-  await many.waitFor({ timeout: 20_000 })
-  await press(phone, many)
+  await page.goto(`${BASE}/#/games?section=fix`)
+  const list = page.getByRole('button', { name: /^Not scraped/ }).first()
+  await list.waitFor({ timeout: 20_000 })
+  await press(phone, list)
   await card(page).waitFor({ timeout: 10_000 })
   await page.getByText(/^\d+ games?\b/).first().waitFor({ timeout: 10_000 })
 }
@@ -211,9 +217,9 @@ async function runFlow(browser, size) {
   const first = await fix.evaluate(el => {
     const r = el.getBoundingClientRect()
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return { onScreen: r.top >= 0 && r.bottom <= window.innerHeight && !!at && (at === el || el.contains(at)), scrolled: el.closest('.tg-scroll-y')?.scrollTop ?? 0, top: Math.round(r.top) }
+    return { onScreen: r.top >= 0 && r.bottom <= window.innerHeight && !!at && (at === el || el.contains(at)), scrolled: el.closest('[data-app-scroller]')?.scrollTop ?? 0, top: Math.round(r.top) }
   })
-  note(first.onScreen && first.scrolled === 0, `the quick button is first: Fix all is on screen when Many games opens, without scrolling (its top at ${first.top}px of ${size.h})`)
+  note(first.onScreen && first.scrolled === 0, `the quick button is first: Fix all is on screen when Not scraped opens, without scrolling (its top at ${first.top}px of ${size.h})`)
   const order = await page.evaluate(() => [...document.querySelectorAll('h2')].filter(h => h.offsetParent).map(h => h.textContent.trim().toLowerCase()).filter(t => t === 'fix all' || t === 'which games'))
   note(same(order, ['fix all', 'which games']), 'Fix all is above the by-hand Find and Save, which stay below it')
   note((await fix.innerText()).trim() === 'Fix all · 25', `one button: "${(await fix.innerText()).trim()}" (26 unscraped, 1 had no match last time)`)
@@ -245,9 +251,7 @@ async function runFlow(browser, size) {
   const keptBefore = await kept(page)
   hold.gen++ // the lookup that is out is lost with the page
   await page.reload()
-  const many = page.getByRole('button', { name: 'Many games' }).first()
-  await many.waitFor({ timeout: 20_000 })
-  await press(phone, many)
+  await card(page).waitFor({ timeout: 20_000 })
   await settled(page, 'Paused: the app was closed or reloaded.')
   await page.waitForTimeout(1200)
   c = await counters(page)
@@ -338,12 +342,12 @@ async function runFlow(browser, size) {
   await layout(page, 'the lists')
   await shot(page, `${name}-9-failed-and-no-match`, failed)
 
-  // Others: the other candidates are one tap away, in One game.
+  // Others: the other candidates are one tap away, on Scrape one game.
   await press(phone, row(14).getByRole('button', { name: /^Others/ }))
   await page.getByText(`${NAMES[13]} II`).first().waitFor({ timeout: 10_000 })
-  note((await page.getByText(/\(Prototype\)/).count()) > 0, 'Others: one tap opens One game on that game, with ScreenScraper\'s other results')
+  note((await page.getByText(/\(Prototype\)/).count()) > 0, 'Others: one tap opens Scrape on that game, with ScreenScraper\'s other results')
   await shot(page, `${name}-10-others`)
-  await press(phone, page.getByRole('button', { name: 'Many games' }).first())
+  await press(phone, page.getByRole('button', { name: /^Not scraped — back/ }))
   await card(page).waitFor()
 
   // The run's Undo.
@@ -452,8 +456,7 @@ async function awayFlow(browser, size) {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
     document.dispatchEvent(new Event('visibilitychange'))
   }, hidden)
-  const scrapeEntry = what => page.getByRole('button', { name: new RegExp(`^Scrape · Fix all is ${what}`) }).filter({ visible: true }).first()
-  const section = label => page.getByRole('button', { name: new RegExp(`^${label}`) }).filter({ visible: true }).first()
+  const fixTab = what => page.getByRole('tab', { name: new RegExp(`^Fix · Fix all is ${what}`) }).first()
 
   await toManyGames(page, phone)
   hold.ms = 900
@@ -461,14 +464,14 @@ async function awayFlow(browser, size) {
   await settled(page, /Looking up 10…|Saving \d+…/)
   await shot(page, `${name}-20-card-first-running`, card(page))
 
-  // Another section of Games: the run goes on, and the Scrape entry shows it.
-  await press(phone, section('Library'))
-  note(await goesOn() && await goesOn(), 'in another Games section (Library) the run goes on')
-  await scrapeEntry('running: \\d+ of 85').waitFor({ timeout: 5000 }).catch(() => {})
-  const badge = await scrapeEntry('running').innerText().catch(() => '')
-  note(/\d+\/85/.test(badge), `…and the Scrape entry shows it: "${badge.replace(/\s+/g, ' ').trim()}"`)
+  // Another tab of Games: the run goes on, and the Fix tab shows it.
+  await press(phone, tab(page, 'Library'))
+  note(await goesOn() && await goesOn(), 'on another Games tab (Library) the run goes on')
+  await fixTab('running: \\d+ of 85').waitFor({ timeout: 5000 }).catch(() => {})
+  const badge = await fixTab('running').innerText().catch(() => '')
+  note(/\d+\/85/.test(badge), `…and the Fix tab shows it: "${badge.replace(/\s+/g, ' ').trim()}"`)
   note((await wake()).held === 1, 'the screen is kept awake while it runs')
-  await shot(page, `${name}-21-badge-running`, scrapeEntry('running'))
+  await shot(page, `${name}-21-badge-running`, fixTab('running'))
 
   // The app goes to the background (another app, the screen locks).
   await setHidden(true)
@@ -480,43 +483,43 @@ async function awayFlow(browser, size) {
 
   // Another page of the app.
   await page.evaluate(() => { window.location.hash = '#/media' })
-  await page.locator('.tg-root').first().waitFor({ state: 'detached', timeout: 10_000 })
+  await page.locator('[data-games-heading]').waitFor({ state: 'detached', timeout: 10_000 })
   note(await still() && (await state()) === 'paused/away', `Games left for another page: the run pauses (${await state()})`)
   await page.evaluate(() => { window.location.hash = '#/games' })
-  await page.locator('.tg-root').first().waitFor({ timeout: 10_000 })
+  await page.locator('[data-games-heading]').waitFor({ state: 'attached', timeout: 10_000 })
   note(await goesOn() && (await state()) === 'running/null', 'back on Games: it continues by itself')
 
-  // The badge is the way to the card; One game beside a run.
-  await press(phone, scrapeEntry('running'))
+  // The badge is the way to the card; Scrape one game beside a run.
+  await press(phone, fixTab('running'))
   await card(page).getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }).catch(() => {})
-  note(await card(page).getByRole('button', { name: 'Pause' }).isVisible(), 'a tap on the Scrape entry\'s badge opens Many games on the run\'s card')
-  await press(phone, page.getByRole('button', { name: 'One game' }).first())
-  note(await still() && (await state()) === 'paused/away', `One game open: the run pauses, so its search and save have the account\'s parallel requests (${await state()})`)
-  await press(phone, page.getByRole('button', { name: 'Many games' }).first())
-  note(await goesOn() && (await state()) === 'running/null', 'One game closed: it continues by itself')
+  note(await card(page).getByRole('button', { name: 'Pause' }).isVisible(), 'a tap on the Fix tab with its badge opens the run\'s card')
+  await more(page, phone, /^Scrape one/)
+  note(await still() && (await state()) === 'paused/away', `Scrape one game open: the run pauses, so its search and save have the account\'s parallel requests (${await state()})`)
+  await press(phone, tab(page, 'Fix'))
+  note(await goesOn() && (await state()) === 'running/null', 'Scrape one game closed: it continues by itself')
 
   // A press on Pause is not undone by coming back.
   await press(phone, card(page).getByRole('button', { name: 'Pause' }))
   await settled(page, 'Paused.')
-  await press(phone, section('Library'))
+  await press(phone, tab(page, 'Library'))
   await setHidden(true); await setHidden(false)
   note(await still() && (await state()) === 'paused/owner', 'paused by the owner: leaving and coming back does not start it')
-  await scrapeEntry('paused at').waitFor({ timeout: 5000 }).catch(() => {})
-  const pausedBadge = await scrapeEntry('paused at').innerText().catch(() => '')
+  await fixTab('paused at').waitFor({ timeout: 5000 }).catch(() => {})
+  const pausedBadge = await fixTab('paused at').innerText().catch(() => '')
   note(/‖ \d+\/85/.test(pausedBadge), `the badge with its paused mark: "${pausedBadge.replace(/\s+/g, ' ').trim()}"`)
-  await shot(page, `${name}-22-badge-paused`, scrapeEntry('paused at'))
+  await shot(page, `${name}-22-badge-paused`, fixTab('paused at'))
 
   // A reload while it runs: it comes back paused and waits for Resume.
-  await press(phone, scrapeEntry('paused at'))
+  await press(phone, fixTab('paused at'))
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
   await settled(page, /Saving \d+…/)
   hold.gen++ // the save that is out never reaches the function
   await page.reload()
-  await page.locator('.tg-root').first().waitFor({ timeout: 20_000 })
-  await press(phone, section('Library'))
+  await page.locator('[data-games-heading]').waitFor({ state: 'attached', timeout: 20_000 })
+  await press(phone, tab(page, 'Library'))
   note(await still(), 'after a reload it does not continue by itself')
-  note((await scrapeEntry('paused at').count()) === 1, '…and the Scrape entry shows it paused, also outside Scrape')
-  await press(phone, scrapeEntry('paused at'))
+  note((await fixTab('paused at').count()) === 1, '…and the Fix tab shows it paused, also from the Library')
+  await press(phone, fixTab('paused at'))
   await settled(page, 'Paused: the app was closed or reloaded.')
   hold.ms = 100
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
@@ -538,7 +541,7 @@ async function awayFlow(browser, size) {
 // ── The run never puts its entry over one the owner saved by hand ────────────────────────────────────────────────
 async function handOverFlow(browser, size) {
   const { name, phone } = size
-  console.log(`\n── ${name}: a save made by hand in One game while the run is paused`)
+  console.log(`\n── ${name}: a save made by hand on Scrape one game while the run is paused`)
   const { context, page, store, ss, hold, errors } = await open(browser, size)
   await toManyGames(page, phone)
   hold.ms = 4000
@@ -547,7 +550,7 @@ async function handOverFlow(browser, size) {
   await press(phone, card(page).getByRole('button', { name: 'Pause' }))
   await settled(page, 'Paused.')
   hold.ms = 100
-  // Ten sure matches wait unsaved. The owner opens the first game in One game and saves ANOTHER entry for it.
+  // Ten sure matches wait unsaved. The owner opens the first game and saves ANOTHER entry for it.
   await press(phone, page.locator('li', { hasText: `${NAMES[0]} (Europe)` }).getByRole('button', { name: 'Open' }).first())
   const other = page.getByRole('button', { name: new RegExp(`${NAMES[0]} II`) }).filter({ visible: true }).first()
   await other.waitFor({ timeout: 10_000 })
@@ -558,8 +561,8 @@ async function handOverFlow(browser, size) {
   for (let i = 0; i < 50 && !store.rows('games').find(g => g.id === uid(1)).ss_jeu_id; i++) await page.waitForTimeout(200)
   const byOwner = store.rows('games').find(g => g.id === uid(1)).ss_jeu_id
   note(!!byOwner && ss.calls.some(x => x.action === 'apply'), `the owner saved another entry for ${NAMES[0]} by hand (entry ${byOwner})`)
-  // Back to the card through the run's badge on the Scrape entry (on the phone the review hides the mode tabs).
-  await press(phone, page.getByRole('button', { name: /^Scrape · Fix all is paused/ }).filter({ visible: true }).first())
+  // Back to the card through the run's badge on the Fix tab.
+  await press(phone, page.getByRole('tab', { name: /^Fix · Fix all is paused/ }).first())
   await settled(page, 'Paused.')
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
   await settled(page, /Finished/, 60_000)
@@ -580,7 +583,7 @@ async function waysIn(browser, size) {
   const active = async label => page.getByRole('button', { name: label, exact: true }).first().getAttribute('aria-pressed')
 
   // Analytics → Data health → the Cover art row.
-  await page.goto(`${BASE}/#/games?section=analytics`)
+  await page.goto(`${BASE}/#/games?section=analytics`) // the old address: Stats
   const health = page.getByRole('tab', { name: /Data health/ }).or(page.getByRole('button', { name: /Data health/ })).first()
   await health.waitFor({ timeout: 20_000 })
   await press(phone, health)
@@ -589,11 +592,14 @@ async function waysIn(browser, size) {
   await shot(page, `${name}-14-data-health`, coverRow)
   await press(phone, coverRow)
   await card(page).waitFor({ timeout: 10_000 })
-  note((await active('No cover')) === 'true' && (await card(page).getByRole('button', { name: /^Fix all · \d+/ }).count()) === 1, 'Data health\'s Cover art row lands on Many games → No cover, with Fix all on it')
+  note((await active('No cover')) === 'true' && (await card(page).getByRole('button', { name: /^Fix all · \d+/ }).count()) === 1, 'Data health\'s Cover art row lands on Not scraped → No cover, with Fix all on it')
   await shot(page, `${name}-15-from-data-health`, card(page))
 
-  // Advanced → Needs review → Fix covers.
+  // The Fix tab → Needs review → Fix covers (the old address of Advanced opens the Fix tab).
   await page.goto(`${BASE}/#/games?section=advanced`)
+  const review = page.getByRole('button', { name: /^Needs review/ }).first()
+  await review.waitFor({ timeout: 20_000 })
+  await press(phone, review)
   const fixCovers = page.getByRole('button', { name: 'Fix covers' })
   await fixCovers.waitFor({ timeout: 20_000 })
   await shot(page, `${name}-16-needs-review`, fixCovers)
@@ -604,16 +610,16 @@ async function waysIn(browser, size) {
   note((await active('No cover')) === 'true' && (await card(page).getByRole('button', { name: /^Fix all · \d+/ }).count()) === 1, 'Needs review\'s "Fix covers" lands on the same screen, on No cover')
   note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch'), 'neither hand-off starts a run by itself: nothing is looked up until Fix all is pressed')
 
-  // The detail's own Scrape button: One game, its search running — as before.
-  await press(phone, page.getByRole('button', { name: /^Library/ }).filter({ visible: true }).first())
-  const first = page.getByRole('button', { name: new RegExp(`^${NAMES[0]} `) }).first()
+  // The detail's own Scrape button: Scrape one game, its search running — as before.
+  await press(phone, tab(page, 'Library'))
+  const first = page.locator('[data-game-id]').filter({ hasText: NAMES[0] }).first()
   await first.waitFor({ timeout: 20_000 })
   await press(phone, first)
   const scrape = page.getByRole('button', { name: `Scrape ${NAMES[0]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
   await scrape.waitFor({ timeout: 10_000 })
   await press(phone, scrape)
   await page.getByText(`${NAMES[0]} II`).first().waitFor({ timeout: 10_000 }).catch(() => {})
-  note(ss.calls.some(c => c.action === 'search') && (await page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).filter({ visible: true }).count()) === 0, 'the detail\'s Scrape button still opens One game with its search running (no queue there)')
+  note(ss.calls.some(c => c.action === 'search') && (await page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).filter({ visible: true }).count()) === 0, 'the detail\'s Scrape button still opens Scrape one game with its search running (no queue there)')
 
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()

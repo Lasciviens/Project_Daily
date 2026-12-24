@@ -1,4 +1,4 @@
-# Games — plan for the next round (written 23.12.2026, nothing built yet)
+# Games — plan for the next round (written 23.12.2026; parts 1, 2 and 3 and step 1 of part 4 are built)
 
 A plan, not a description: `docs/features/games.md` says how the page works today. Delete this file when its last
 part has shipped.
@@ -170,6 +170,12 @@ older one") was replaced by the owner's rule above. What was built, and where it
   - the phone header: one row, every control with a name;
   - Scrape opens on "Pick a game" and "Fix all"; the ROM and hash fields move under "More ways to search".
 - Split by screen if it is large (the owner merges one PR per request; a redesign may be offered in steps).
+- **The owner picked C** (24.12.2026), built in three steps, one PR:
+  - **Step 1 — the frame and the Library: built 24.12.2026** (`games.md` → "The page"): the app's header with Library ·
+    Queue · Fix · Stats, ⋯ More, Media's cover grid with one bar of filters, only the rows around the screen in the
+    page, the app's own scroller, the old addresses and saved state carried over. Fix is a plain list of three for now.
+  - **Step 2 — the opened game** as a popup like Media's (today's overlay and phone sheet still open from the grid).
+  - **Step 3 — the inside of the Fix tab** as in `C-phone-fix.png`, and Scrape one opening on "Pick a game".
 - Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
   changes.
 

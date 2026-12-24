@@ -23,11 +23,11 @@ interface Props {
 // Slides in from the right edge and fades; eases out on the way in, quicker on
 // the way out. The page's reduced-motion rule turns every transition off.
 const MOTION = 'transition ease-[cubic-bezier(0.22,1,0.36,1)] duration-300 data-[leave]:duration-200 data-[leave]:ease-in data-[closed]:translate-x-full data-[closed]:opacity-0'
-// Flush with the right edge (rounded on the left only), from just under the
-// top bar down to where the games end. The panel is 380px on a tablet (more of
-// a narrow column stays visible), 400 on a laptop, 420 on a monitor — set as
-// --tg-ov on TgDetailOverlayHost, which also reserves it for the queue.
-const FRAME = 'absolute right-0 top-0 z-20 border border-r-0 border-[var(--tg-border-strong)] bg-[var(--tg-panel)] pr-[env(safe-area-inset-right)] shadow-[shadow:var(--tg-menu-shadow)]'
+// Flush with the right edge (rounded on the left only), from under the top bar
+// and the page's tabs (7.5rem and the status bar) down. The panel is 380px on
+// a tablet (more of a narrow column stays visible), 400 on a laptop, 420 on a
+// monitor.
+const FRAME = 'fixed right-0 top-[calc(7.5rem+env(safe-area-inset-top))] z-20 border border-r-0 border-[var(--tg-border-strong)] bg-[var(--tg-panel)] pr-[env(safe-area-inset-right)] shadow-[shadow:var(--tg-menu-shadow)]'
 
 /** Whether keyboard focus is inside one of `els` — closing it would strand focus on the page body. */
 function holdsFocus(...els: (HTMLElement | null)[]): boolean {
@@ -42,10 +42,8 @@ function holdsFocus(...els: (HTMLElement | null)[]): boolean {
  * be tucked into a slim tab at the right edge (which follows the selection
  * without opening) or closed; Escape inside it closes it.
  *
- * Rendered inside the content row: while tucked, it reserves a narrow rail
- * there so the tab never covers a cover or the shelf's scrollbar. The rail
- * stays through a later expand (the shelf does not reflow under the panel)
- * and goes when the overlay closes — so opening never moves the games.
+ * Fixed beside the page, which scrolls under it: opening it never moves the
+ * games (the page makes room for it beside the queue only).
  */
 export function TgDetailOverlay({ game, collapsed, actions, onCollapse, onExpand, onClose, panelRef }: Props) {
   const tabRef = useRef<HTMLElement>(null)
@@ -60,20 +58,15 @@ export function TgDetailOverlay({ game, collapsed, actions, onCollapse, onExpand
   const [large, setLarge] = useState(false)
   if (!game && large) setLarge(false)
 
-  const [rail, setRail] = useState(false)
-  if (game && collapsed && !rail) setRail(true)
-  if (!game && rail) setRail(false)
-
   function close() {
     const id = shown?.id
-    const scope = (panelRef.current ?? tabRef.current)?.closest('.tg-root')
     const refocus = holdsFocus(panelRef.current, tabRef.current)
     onClose()
-    // Focus goes back to the game on the shelf rather than to the page body.
-    if (!refocus || !id || !scope) return
+    // Focus goes back to the game in the list rather than to the page body.
+    if (!refocus || !id) return
     const sel = CSS.escape(id)
     requestAnimationFrame(() => {
-      scope.querySelector<HTMLElement>(`main [data-game-id="${sel}"], main [data-queue-id="${sel}"] button`)?.focus()
+      document.querySelector<HTMLElement>(`main [data-game-id="${sel}"], main [data-queue-id="${sel}"] button`)?.focus()
     })
   }
 
@@ -97,8 +90,7 @@ export function TgDetailOverlay({ game, collapsed, actions, onCollapse, onExpand
 
   const label = shown ? `${shown.title} details` : 'Game details'
   return (
-    <>
-      {rail && <div aria-hidden className="w-6 shrink-0" />}
+    <div className="tg-root contents [--tg-ov:380px] xl:[--tg-ov:400px] 2xl:[--tg-ov:420px]">
       <Transition show={game != null && !collapsed}>
         <aside
           ref={panelRef}
@@ -129,6 +121,6 @@ export function TgDetailOverlay({ game, collapsed, actions, onCollapse, onExpand
         </aside>
       </Transition>
       <TgDetailLarge game={large ? game : null} actions={actions} onClose={() => setLarge(false)} />
-    </>
+    </div>
   )
 }

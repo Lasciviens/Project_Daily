@@ -4,9 +4,10 @@
 // an icon before, a ✓ after the one chosen. Owner, 28.11.2026: "İ loved the dropdown from "Show"/"Movie" selecting... I
 // almodt want everything to use that type dropdown.." — every choice on the item screen uses it (THEME §8).
 // The button is the caller's (a whole row, a chip): FieldSelect gives it the Listbox's keys and ARIA; `children`
-// draws its inside from the choice shown.
+// draws its inside from the choice shown. FieldMultiSelect is the same list with several choices ticked at once (a
+// filter: the Games library's statuses): it stays open while you tick, its first line clears them all.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
 import { Check } from 'lucide-react'
 import { cx, Truncate } from '../ui'
@@ -19,10 +20,14 @@ export interface FieldChoice<T extends string> {
   /** A short line under the words (what it does), or why it can't be picked when `disabled`. */
   hint?: string
   icon?: ReactNode
+  /** How many things the choice leaves (a filter), at the line's end. */
+  count?: number
+  /** The heading the choice stands under (a console's maker), written once above the first of its group. */
+  group?: string
   disabled?: boolean
 }
 
-export function FieldSelect<T extends string>({ value, options, onChange, label, spoken, buttonClassName, align = 'end', footer, listClassName, disabled, openOnMount = false, children }: {
+export function FieldSelect<T extends string>({ value, options, onChange, label, spoken, buttonClassName, align = 'end', footer, listClassName, disabled, openOnMount = false, long = false, children }: {
   value: T
   options: readonly FieldChoice<T>[]
   onChange: (value: T) => void
@@ -38,6 +43,8 @@ export function FieldSelect<T extends string>({ value, options, onChange, label,
   disabled?: boolean
   /** Opened as it shows (a menu's "Move to list…" opens the screen at that row), once the sheet has come in. */
   openOnMount?: boolean
+  /** Many choices (every console): the list takes the room it finds and scrolls, instead of moving the page up to fit whole. */
+  long?: boolean
   /** The button's inside, from the choice shown and whether the list is open. */
   children: (shown: FieldChoice<T> | undefined, open: boolean) => ReactNode
 }) {
@@ -55,7 +62,49 @@ export function FieldSelect<T extends string>({ value, options, onChange, label,
           <ListboxButton ref={button} aria-label={`${label}: ${spoken ?? shown?.label ?? value}`} className={buttonClassName}>
             {children(shown, open)}
           </ListboxButton>
-          {open && <FieldSelectList button={button} label={label} options={options} align={align} footer={footer} className={listClassName} />}
+          {open && <FieldSelectList button={button} label={label} options={options} align={align} footer={footer} className={listClassName} long={long} />}
+        </>
+      )}
+    </Listbox>
+  )
+}
+
+/** The room a `long` list asks for, in px: about seven choices and the start of the next. */
+const LONG_LIST = 320
+
+/** The value of a multi list's first line ("All"): ticked while nothing else is, and it clears the others. */
+const NONE = ''
+
+/** Several choices at once: `values` are the ticked ones, none = all of them. */
+export function FieldMultiSelect<T extends string>({ values, options, onChange, all, label, spoken, buttonClassName, align = 'start', listClassName, children }: {
+  values: readonly T[]
+  options: readonly FieldChoice<T>[]
+  onChange: (values: T[]) => void
+  /** The first line, ticked while nothing is picked ("All statuses"). */
+  all: Omit<FieldChoice<T>, 'value'>
+  /** What it picks ("Status"): the button's accessible name starts with it, the list's name is it. */
+  label: string
+  /** The picks as they are spoken ("Playing, Backlog"). */
+  spoken: string
+  buttonClassName: string
+  align?: 'start' | 'end'
+  listClassName?: string
+  /** The button's inside. */
+  children: ReactNode
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const pick = (next: string[]) => onChange(next.includes(NONE) ? [] : next as T[])
+  return (
+    <Listbox multiple value={[...values] as string[]} onChange={pick}>
+      {({ open }) => (
+        <>
+          <ListboxButton ref={button} aria-label={`${label}: ${spoken}`} className={buttonClassName}>{children}</ListboxButton>
+          {open && (
+            <FieldSelectList
+              button={button} label={label} options={[{ ...all, value: NONE }, ...options] as FieldChoice<string>[]} align={align} className={listClassName}
+              ticked={v => (v === NONE ? values.length === 0 : (values as readonly string[]).includes(v))}
+            />
+          )}
         </>
       )}
     </Listbox>
@@ -63,18 +112,23 @@ export function FieldSelect<T extends string>({ value, options, onChange, label,
 }
 
 /** The open list: mounted only while open, so its room is measured when it opens (and kept while it shows). */
-function FieldSelectList<T extends string>({ button, label, options, align, footer, className }: {
+function FieldSelectList<T extends string>({ button, label, options, align, footer, className, ticked, long = false }: {
   button: RefObject<HTMLButtonElement | null>
   label: string
   options: readonly FieldChoice<T>[]
   align: 'start' | 'end'
   footer?: ReactNode
   className?: string
+  /** Which lines carry the ✓, when the list's own value doesn't say it (several choices, "All"). */
+  ticked?: (value: T) => boolean
+  long?: boolean
 }) {
   // A choice is a .menu-item (44px on touch, its px type; 60 with a hint line): the height the list wants, so a row low
   // on the screen moves up enough to show it. A plain choice's list grows to the room on the screen (no 18rem cap: its
   // choices are few), and where even that is too little it is cut in the middle of a row, so it shows it scrolls.
-  const want = options.reduce((h, o) => h + (o.hint ? 60 : 44), 14) + (footer ? 40 : 0)
+  const headed = options.map((o, i) => !!o.group && o.group !== options[i - 1]?.group)
+  const all = options.reduce((h, o, i) => h + (o.hint ? 60 : 44) + (headed[i] ? 26 : 0), 14) + (footer ? 40 : 0)
+  const want = long ? Math.min(all, LONG_LIST) : all
   const room = useOptionsRoom(button, 6, want, Number.POSITIVE_INFINITY)
   const list = useRef<HTMLDivElement>(null)
   const [drawn, setDrawn] = useState<{ rows: ListRow[]; full: number } | null>(null)
@@ -88,20 +142,24 @@ function FieldSelectList<T extends string>({ button, label, options, align, foot
   return (
     <ListboxOptions static modal={false} aria-label={label} anchor={{ to: `bottom ${align}`, gap: 6, padding: OPTIONS_MARGIN }}
       ref={list} data-field-list="" style={roomStyle(height)} className={cx(FIELD_LIST, 'min-w-[15rem] max-w-[min(22rem,calc(100vw-1.5rem))]', className)}>
-      {options.map(o => (
-        <ListboxOption key={o.value} value={o.value} disabled={o.disabled}
-          className="menu-item cursor-pointer data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[focus]:bg-surface-hover">
-          {({ selected }) => (
-            <>
-              {o.icon}
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="min-w-0"><Truncate>{o.label}</Truncate></span>
-                {o.hint && <span className="text-meta text-fg-muted">{o.hint}</span>}
-              </span>
-              <Check aria-hidden className={cx('h-4 w-4 shrink-0 text-accent-600', selected ? 'visible' : 'invisible')} />
-            </>
-          )}
-        </ListboxOption>
+      {options.map((o, i) => (
+        <Fragment key={o.value}>
+          {headed[i] && <p role="presentation" className="menu-label">{o.group}</p>}
+          <ListboxOption value={o.value} disabled={o.disabled}
+            className="menu-item cursor-pointer data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[focus]:bg-surface-hover">
+            {({ selected }) => (
+              <>
+                {o.icon}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="min-w-0"><Truncate>{o.label}</Truncate></span>
+                  {o.hint && <span className="text-meta text-fg-muted">{o.hint}</span>}
+                </span>
+                {o.count != null && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{o.count.toLocaleString('en-GB')}</span>}
+                <Check aria-hidden className={cx('h-4 w-4 shrink-0 text-accent-600', (ticked ? ticked(o.value) : selected) ? 'visible' : 'invisible')} />
+              </>
+            )}
+          </ListboxOption>
+        </Fragment>
       ))}
       {footer && <p className="px-3 pb-1.5 pt-1 text-meta text-fg-muted">{footer}</p>}
     </ListboxOptions>

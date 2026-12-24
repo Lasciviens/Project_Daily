@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-// What the owner chose in Advanced → Duplicates, per duplicate group, on this device: the copy to keep instead of
+// What the owner chose in Fix → Duplicates, per duplicate group, on this device: the copy to keep instead of
 // the rule's ("Keep") and whether the group is left out of Merge all ("Take out"). Remembered until the group is
 // merged or is no longer a duplicate (the list drops what it no longer shows).
 //

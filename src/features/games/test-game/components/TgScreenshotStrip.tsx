@@ -2,7 +2,6 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { TgLightbox } from './TgLightbox'
 import { isCoverFailed, reportCoverError } from './coverCache'
-import { smoothScroll } from './useShelfLayout'
 
 interface Props {
   images: string[]
@@ -14,6 +13,9 @@ interface Props {
 }
 
 const RETRY_MS = 1200
+
+/** 'smooth', unless the viewer asked for reduced motion (CSS can't reach JS scrolls). */
+const smoothScroll = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
 
 /** Three 16:9 thumbnails with a chevron, as drawn; a click opens the lightbox. */
 export function TgScreenshotStrip({ images, title, fullSize, defer = false }: Props) {

@@ -105,7 +105,7 @@ ok(C.sourceTone(by.playstation), 'bad', 'no stamp → red')
 ok(C.sourceTone({ stale: true, lastSync: at(1, 12), days: 31 }), 'bad', 'over a month → red')
 ok(C.syncAgo(by.retro.lastSync, today), 'Last sync yesterday', 'a sync last night the model counts as 0 days reads as yesterday')
 ok(C.sourceFix('retro').kind, 'hint', 'retro → handheld hint')
-ok(C.sourceFix('steam'), { kind: 'shelf', label: 'Sync from the shelf', name: 'Open the Steam shelf to sync it' }, 'steam → shelf')
+ok(C.sourceFix('steam'), { kind: 'shelf', label: 'Sync', name: 'Sync — open your Steam games to sync them' }, 'steam → shelf')
 ok(C.sourceFix('playstation').kind, 'shelf', 'playstation → shelf')
 
 console.log(`verify-tg-analytics-health: ${n} assertions passed`)

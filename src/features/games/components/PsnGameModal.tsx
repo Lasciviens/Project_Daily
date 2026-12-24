@@ -40,11 +40,9 @@ interface Props {
    *  bought AND in the catalogue, and showing one of those hides the other. */
   ownership?: Ownership
   onClose: () => void
-  /** Extra classes on the panel — the Games page passes its own theme scope. */
-  className?: string
 }
 
-export function PsnGameModal({ game, title, purchased, ownership, onClose, className }: Props) {
+export function PsnGameModal({ game, title, purchased, ownership, onClose }: Props) {
   const [imgOk, setImgOk] = useState(true)
   // Keyed by the store SKU, which is what the import writes as external_ref.
   // A trophy-only entry has no npTitleId, so it simply has no library row.
@@ -79,7 +77,6 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose, class
       onClose={onClose}
       size="lg"
       ariaLabel={name || 'PlayStation game'}
-      panelClassName={className}
       bodyClassName="p-0"
       // Painted entirely from data already in hand — no network on open.
       hero={(

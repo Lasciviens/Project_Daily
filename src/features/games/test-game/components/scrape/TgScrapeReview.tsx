@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ExternalLink, TriangleAlert, Wand2 } from 'lucide-react'
+import { ExternalLink, TriangleAlert, Wand2 } from 'lucide-react'
 import type { TgGame } from '../../testGameModel'
 import type { SsCandidate, SsField, SsMediaChoice, SsPrefs } from '../../../scraper/ssTypes'
 import type { MediaMode } from '../../../scraper/ssMediaCatalog'
@@ -29,10 +29,8 @@ const MEDIA_FIELD: Record<string, SsField> = Object.fromEntries(Object.entries(F
  * The save uses the SEARCH that found the result (its system and ROM info),
  * never a later edit of the form.
  */
-export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBack, backInline = false }: {
+export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBack }: {
   game: TgGame | null
-  /** Show a Back link at the top (tablet — the phone has Back in its header). */
-  backInline?: boolean
   candidate: SsCandidate
   prefs: SsPrefs
   searchForm: SearchForm
@@ -141,7 +139,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
       onSuccess: (r) => {
         setApplied({ runId: r.run_id, result: r.result, rows })
         // The Saved screen starts at its heading, not at the old scroll depth.
-        requestAnimationFrame(() => (rootRef.current?.closest('.tg-scroll-y') as HTMLElement | null)?.scrollTo({ top: 0 }))
+        requestAnimationFrame(() => rootRef.current?.closest<HTMLElement>('.tg-scroll-y, [data-app-scroller]')?.scrollTo({ top: 0 }))
       },
     })
   }
@@ -179,11 +177,6 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
 
   const body = (
     <div ref={rootRef} className="flex flex-col gap-4">
-      {backInline && onBack && (
-        <button type="button" onClick={onBack} className="inline-flex min-h-[44px] items-center gap-1.5 self-start text-[13.5px] font-semibold text-[var(--tg-accent)]">
-          <ArrowLeft className="h-4 w-4" strokeWidth={2.2} aria-hidden /> Results
-        </button>
-      )}
       <section className="tg-panel flex gap-4 p-4">
         {/* Compact on wide screens: a laptop's short review pane shows the fields, not a big cover. */}
         <TgCandidateCover candidate={candidate} regions={prefs.regions} width={360} className={`shrink-0 overflow-hidden rounded-lg ${wide ? 'h-[112px] w-[80px]' : 'h-[150px] w-[108px] sm:h-[190px] sm:w-[136px]'}`} />
@@ -247,9 +240,10 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
     <div className="flex flex-col gap-4">
       {body}
       {saveBar && (
-        // Full-bleed and opaque, its background reaching down over the
-        // scroller's bottom padding, so nothing scrolls visibly beneath it.
-        <div className="sticky bottom-0 z-[2] -mx-5 border-t border-[var(--tg-border)] bg-[var(--tg-bg)] px-5 py-2.5 shadow-[0_40px_0_0_var(--tg-bg)]">
+        // Full-bleed and opaque. <main> keeps the tab bar's room and 16px more
+        // as its own padding, which a sticky box stops at: on a phone the bar
+        // goes down those 16px and stands on the tab bar.
+        <div className="sticky bottom-0 z-[2] -mx-4 border-t border-line bg-canvas px-4 py-2.5 shadow-[0_40px_0_0_rgb(var(--canvas))] max-md:-bottom-4 sm:-mx-6 sm:px-6 [@media(pointer:coarse)_and_(max-height:499px)]:-bottom-4">
           {saveBar}
         </div>
       )}

@@ -117,7 +117,7 @@ on the same system, among the retro games that are not hidden:
   its title, texts, pictures, status and rating; it gets the play figures, favorite and "Last
   synced" like any game the sync updates.
 - **none found** — a new game, as before.
-- **several found** — a new game, as before; they are listed in Games → Advanced → Duplicates.
+- **several found** — a new game, as before; they are listed in Games → Fix → Duplicates.
 - **never matched:** a hack, homebrew, prototype, beta, demo or the like (by the tags in its name),
   and a title in letters the rule cannot read as a–z (Japanese, for one). Those come in as their own
   game.

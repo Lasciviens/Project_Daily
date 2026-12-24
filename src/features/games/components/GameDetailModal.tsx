@@ -403,11 +403,9 @@ interface Props {
   onClose: () => void
   /** Open straight into the edit form (the Test-Game page's "Edit" button). */
   initialEditing?: boolean
-  /** Extra classes on the panel — the Games page passes its own theme scope. */
-  className?: string
 }
 
-export function GameDetailModal({ gameId, onClose, initialEditing = false, className = '' }: Props) {
+export function GameDetailModal({ gameId, onClose, initialEditing = false }: Props) {
   // Opened straight into the form, it waits for a fresh read: a cached detail
   // can predate a status/rating/scrape write made on the page since.
   const { data: game, isLoading, isFetchedAfterMount } = useGameDetail(gameId, initialEditing ? { refetchOnMount: 'always' } : undefined)
@@ -459,7 +457,6 @@ export function GameDetailModal({ gameId, onClose, initialEditing = false, class
       open
       onClose={onClose}
       size="lg"
-      panelClassName={className}
       bodyClassName="p-0"
       title={game?.title ?? 'Game'}
       subtitle={game?.series_name ? `⛓ ${game.series_name}` : undefined}

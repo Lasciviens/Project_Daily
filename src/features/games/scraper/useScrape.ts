@@ -165,7 +165,7 @@ export function useApplyBatch() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'screenscraper_apply_batch',
-    silent: 'Many games reports each save in its list',
+    silent: 'Not scraped reports each save in its list',
     mutationFn: ({ items, runId }: { items: BatchItem[]; runId?: string }) => applyBatch(items, runId),
     onSuccess: (_d, v) => { for (const i of v.items) qc.invalidateQueries({ queryKey: SS_KEYS.game(i.game_id) }) },
   })

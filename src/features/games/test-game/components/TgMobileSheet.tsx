@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/re
 import { useHistoryDismiss } from '../../../../shared/hooks/useHistoryDismiss'
 import { useSheetDrag } from '../../../../shared/hooks/useSheetDrag'
 
-// The phone's bottom sheet (filters, More). `tg-portal` sits on the Dialog
+// The phone's bottom sheet of the screens in the page's older look (a Stats drill, the Scrape dialog). `tg-portal` sits on the Dialog
 // root because Headless UI mounts it on <body>, outside `.tg-root`, where the
 // design tokens would otherwise not resolve.
 export function TgMobileSheet({

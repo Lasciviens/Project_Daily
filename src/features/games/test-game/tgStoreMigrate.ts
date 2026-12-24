@@ -1,16 +1,20 @@
 // The Games page store's persisted-state upgrades, kept import-free (type
-// imports only) so scripts/verify-test-game-model.cjs can run them through
-// sucrase without zustand or a browser.
+// imports and tgPlaces.ts, itself import-free) so the verify scripts can run
+// them through sucrase without zustand or a browser.
 
-export const TG_STORE_VERSION = 5
+import { ALL_PLATFORMS, parseSection, parseStatuses } from './tgPlaces'
 
-const ADVANCED_KEYS = ['review', 'steam', 'playstation']
+export const TG_STORE_VERSION = 6
+
+const ADVANCED_KEYS = ['review', 'duplicates', 'steam', 'playstation']
 
 /** The persisted fields a migration may touch. */
 export interface TgPersisted {
   section?: string
   platform?: string
+  statuses?: string[]
   sort?: string
+  view?: string
   advancedTab?: string
   [key: string]: unknown
 }
@@ -25,6 +29,11 @@ export interface TgPersisted {
  * Others shelf opens All Games.
  * v5: the Backlog section left the navigation (the Backlog status filter
  * covers it), so a saved Backlog view opens the Library.
+ * v6 (the owner's look C, 24.12.2026): Wishlist and Completed are choices of
+ * the Library's status filter — a saved one opens the Library with it chosen,
+ * on every platform, as that view showed it; Analytics is Stats; a saved
+ * Advanced tab opens its own screen; the bookshelf gave way to the cover grid
+ * (a saved List stays); the side panel's fold is forgotten with the panel.
  */
 export function migrateTgPersisted(persisted: unknown, version: number): TgPersisted {
   const p = { ...((persisted ?? {}) as TgPersisted) }
@@ -36,5 +45,27 @@ export function migrateTgPersisted(persisted: unknown, version: number): TgPersi
   }
   if (version < 4 && p.platform === 'others') p.platform = 'all'
   if (version < 5 && p.section === 'backlog') p.section = 'library'
+  if (version < 6) {
+    if (p.section === 'wishlist' || p.section === 'completed') {
+      p.statuses = [p.section]
+      p.platform = ALL_PLATFORMS
+      p.section = 'library'
+    } else if (p.section === 'analytics') p.section = 'stats'
+    else if (p.section === 'advanced') p.section = ADVANCED_KEYS.includes(p.advancedTab as string) ? p.advancedTab : 'fix'
+    if (p.view !== 'list') p.view = 'grid'
+    delete p.advancedTab
+    delete p.navCollapsed
+  }
   return p
+}
+
+/** What was read back from the device, checked: a section or a status this version does not know is dropped, never opened. */
+export function cleanPersisted(p: TgPersisted | null | undefined): TgPersisted {
+  const { section, statuses, view, ...rest } = p ?? {}
+  return {
+    ...rest,
+    section: parseSection(section) ?? 'library',
+    statuses: parseStatuses(statuses),
+    view: view === 'list' ? 'list' : 'grid',
+  }
 }

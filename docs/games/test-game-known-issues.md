@@ -54,8 +54,8 @@ Plan a session, status/rating/notes/edit/delete/hide, the review flag, platform
 CRUD via Manage platforms, the Steam / PlayStation / Needs review tabs, stats and
 drill-downs).
 
-- **Poster view** — replaced by the bookcase.
-- **Compact view** — the bookcase, grid and list cover it. An app-wide density
+- **Poster view** — the Library's covers (since 24.12.2026).
+- **Compact view** — the covers and List cover it. An app-wide density
   toggle was tried and rejected before. A cover-size step can come if the owner
   asks.
 - **Series grouped view and series filter** — only about 4 % of games had a
@@ -64,7 +64,7 @@ drill-downs).
   save can fill `series_name`).
 - **Platform filter that matches any variant** and **"By system" counting every
   variant** — the page files each game under its primary variant. When the old
-  page was deleted every game had one variant; merging duplicates (Advanced →
+  page was deleted every game had one variant; merging duplicates (Fix →
   Duplicates → Compare & merge, migration 131) now gives some games several, so
   revisit if that becomes common.
 - **Picking several libraries at once in the stats** — replaced by the
@@ -74,7 +74,7 @@ drill-downs).
   playing button; the ranks stay one list so drag and keyboard moves keep
   working.
 - **Gamepad navigation from the demo pages** — a possible follow-up (drive the
-  bookcase's arrow-key moves from the Gamepad API). The demo pages' smart
+  covers' arrow-key moves from the Gamepad API). The demo pages' smart
   collections are the Analytics drill-downs and filter chips now.
 - **Already dropped by the owner:** tiers, Classic library, Queue editor,
   Add & random, the blurred cover backdrop.
