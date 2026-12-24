@@ -281,8 +281,10 @@ check('on the phone the range starts at the tab bar\'s top edge, for the page\'s
     && /--scroll-rise-edge:\s*calc\(var\(--app-tabbar-h\) \+ env\(safe-area-inset-bottom\)\)/.test(edge.body)
     && edge.around.some(a => /^@supports \(animation-timeline: view\(\)\)$/.test(a)))
 const lists = using(/scroll-rise/)
-check('the long lists use the one class: media covers, the Games library, Shop\'s pictures, the Books grids, the notification center',
-  ['src/features/media/components/PosterTile.tsx', 'src/features/games/test-game/page/GameGrid.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
+check('a list that keeps only the rows around the screen in the page (Games) goes without it: its first 48 children are always those rows, so all of them would animate all the time (measured 24.12.2026)',
+  !/scroll-rise(?!`)/.test(code('src/features/games/test-game/page/GameGrid.tsx').replace(/\/\*[\s\S]*?\*\//g, '')) && /useGridWindow\(/.test(code('src/features/games/test-game/page/GameGrid.tsx')))
+check('the long lists use the one class: media covers, Shop\'s pictures, the Books grids, the notification center',
+  ['src/features/media/components/PosterTile.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
     'src/features/books/components/library/FacetView.tsx', 'src/features/notifications/components/NotificationList.tsx'].every(f => lists.includes(f)), lists.join(', '))
 // Both classes set the children's `animation`: on one list the cascade would be lost. A list can get the class
 // through a shared constant (POSTER_GRID), so those names count as the class too.

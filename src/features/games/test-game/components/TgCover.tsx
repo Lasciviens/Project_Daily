@@ -45,7 +45,9 @@ const MIN_EDGE = 16
  *            surface the box sits on shows through (never a blurred copy)
  *   cover    fills the box, cropped (tiny thumbnails)
  *   tile     the Library's grid (GameTile): fills its 3:4 box when the art is
- *            about that shape, else stands whole in it on the box's own surface
+ *            about that shape, else stands whole in it on the box's own surface.
+ *            Shown at once when it lands: a fade makes each cover a layer of its
+ *            own, and dozens land while the list is scrolled
  */
 export function TgCover({ game, mode, eager = false, className = '', align = 'bottom', empty }: Props) {
   const [attempt, bump] = useReducer((n: number) => n + 1, 0)
@@ -113,7 +115,7 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
       <img
         key={imgKey}
         {...imgProps}
-        className={`absolute inset-0 h-full w-full ${fit} transition-[opacity,filter] duration-150 group-hover:brightness-90 ${visible ? '' : 'opacity-0'}`}
+        className={`absolute inset-0 h-full w-full ${fit} transition-[filter] duration-150 group-hover:brightness-90 ${visible ? '' : 'opacity-0'}`}
       />
     )
   }

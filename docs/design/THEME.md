@@ -767,7 +767,9 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
 
 **4. Rows rise in as they scroll onto the screen** — the class `.scroll-rise` on a long list or grid
 (`index.css`): each child fades in and rises 12px while it crosses the bottom edge. Today: every poster
-grid, Shop's picture tiles, the Books grids, the notification center's rows.
+grid, Shop's picture tiles, the Books grids, the notification center's rows. Not the Games library: it keeps
+only the rows around the screen in the page, so the class's "first 48 children" would be every row, all the
+time (at a quarter of the processor's speed it cost a fifth of the frames).
 
 - The scroll drives it (`animation-timeline: view()`), so it runs on no timer and nothing on screen at
   first paint moves; only transform and opacity. Inside `@supports`: a browser without scroll-driven

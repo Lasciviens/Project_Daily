@@ -3,8 +3,11 @@ import { GameTile } from './GameTile'
 import { useArrowWalk, useRevealSelected } from './useGameWalk'
 import { useGridWindow } from './useGridWindow'
 
-/** Media's grid at a game box's size: three across a phone, nine on a laptop; covers rise in as they scroll onto the screen (THEME §7). */
-const COVERS = 'scroll-rise grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-2.5 gap-y-3 @[40rem]:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] @[40rem]:gap-x-3 @[40rem]:gap-y-4'
+/**
+ * Media's grid at a game box's size: three across a phone, nine on a laptop. Without `.scroll-rise` (THEME §7): the rows
+ * around the screen are always the grid's first children, so every one would carry that animation all the time.
+ */
+const COVERS = 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-2.5 gap-y-3 @[40rem]:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] @[40rem]:gap-x-3 @[40rem]:gap-y-4'
 
 interface Props {
   games: TgGame[]
@@ -39,7 +42,7 @@ export function GameGrid({ games, sort, selectedId, listKey, onSelect }: Props) 
 /** The same grid while the library loads: as many boxes as a screen holds. */
 export function GameGridSkeleton() {
   return (
-    <div role="status" aria-label="Loading your library" className={COVERS.replace('scroll-rise ', '')}>
+    <div role="status" aria-label="Loading your library" className={COVERS}>
       {Array.from({ length: 27 }, (_, i) => (
         <span key={i} aria-hidden className="flex flex-col gap-1">
           <span className="skeleton block aspect-[3/4] w-full" />
