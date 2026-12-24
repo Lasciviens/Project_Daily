@@ -771,6 +771,14 @@ jobs:
         run: node scripts/verify-db-game-merge-undo.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 247 (a ROM file's size and hashes, sent by the Odin): the column takes exactly the shape the esde-sync
+      # function lets in and nothing else (a missing key, a JSON null, a scalar, an unknown key), for every role; the
+      # sync's write of it touches no other column, records no play session and moves no baseline; the browser reads
+      # and writes its own rows only; Delete's Undo brings it back. 247 runs twice.
+      - name: ROM hashes database scenarios
+        run: node scripts/verify-db-esde-rom-hashes.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

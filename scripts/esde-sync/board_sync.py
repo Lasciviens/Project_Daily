@@ -12,8 +12,8 @@ What it does, in order: take the run lock, find the card and read the game
 lists, back the game lists up to the internal Saves folder (only when they
 changed), resend a batch a failed run left unacknowledged, send new games
 (text only) and games whose play statistics, favorite or broken flag changed,
-write the board's Play Queue as the ES-DE "Play Queue" collection, and report
-the run. It never uploads an image, never deletes a game, and never writes
+write the board's Play Queue as the ES-DE "Play Queue" collection, report the
+run, and last spend up to a minute on the ROM files' hashes. It never uploads an image, never deletes a game, and never writes
 any ES-DE file except collections/custom-Play Queue.cfg.
 """
 
@@ -35,12 +35,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backups  # noqa: E402
 from board_client import Client, Refused, TooManyRuns, Transport  # noqa: E402
 from esde_reader import (MOUNTS_FILE, STORAGE_ROOT, Card, Scan, Stop, collection_enabled, detect_card,  # noqa: E402
-                         fingerprint, full_payload, key, read_settings, scan, update_payload)
+                         fingerprint, full_payload, hash_payload, key, read_settings, scan, update_payload)
 import health  # noqa: E402
 import play_queue  # noqa: E402
+import rom_hashes  # noqa: E402
 import sync_state as st  # noqa: E402
 
-SCRIPT_VERSION = "2.0.0"
+SCRIPT_VERSION = "2.1.0"
 BATCH = 150
 TIMEZONE = "Europe/Oslo"
 INVENTORY_PAGES = 1000
@@ -56,6 +57,7 @@ class Env:
     transport: Optional[Transport] = None
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], datetime] = lambda: datetime.now().astimezone()
+    clock: Callable[[], float] = time.monotonic
     storage_root: Path = STORAGE_ROOT
     mounts: Path = MOUNTS_FILE
     probe: Optional[Callable[[str], bool]] = None
@@ -176,8 +178,8 @@ def backup(run: Run, card: Card) -> None:
         run.say("Game lists unchanged since the last backup.")
 
 
-def inventory(client: Client) -> set:
-    """(system, path) keys of every ES-DE game already on the board."""
+def inventory(client: Client) -> Tuple[set, bool]:
+    """(system, path) keys of every ES-DE game already on the board, and whether it takes ROM hashes."""
     keys = set()
     for page in range(INVENTORY_PAGES):
         answer = client.call("inventory", {"page": page})
@@ -188,7 +190,7 @@ def inventory(client: Client) -> set:
             if isinstance(row, dict) and isinstance(row.get("esde_system"), str) and isinstance(row.get("esde_path"), str):
                 keys.add(key({"system": row["esde_system"], "path": row["esde_path"]}))
         if not more:
-            return keys
+            return keys, answer.get("rom_hashes") is True
     raise Stop("The board's game list is too long.", "board game list too long")
 
 
@@ -288,6 +290,49 @@ def send_games(run: Run, new: List[dict], changed: List[dict], state: dict) -> N
         st.remove(paths.state("pending.json"))
 
 
+def send_hashes(run: Run, card: Card, result: Scan, on_board: set, created: set, takes_hashes: bool) -> None:
+    """The ROM files' hashes, once everything else is done and reported.
+
+    It never changes how the run went: whatever fails here is only logged, and
+    the next sync goes on from the files already worked out.
+    """
+    try:
+        _send_hashes(run, card, result, on_board, created, takes_hashes)
+    except Exception as error:  # noqa: BLE001 — the sync itself went through
+        run.say(f"ROM hashes stopped ({getattr(error, 'short', None) or type(error).__name__}); the next sync goes on")
+
+
+def _send_hashes(run: Run, card: Card, result: Scan, on_board: set, created: set, takes_hashes: bool) -> None:
+    assert run.client is not None
+    known = rom_hashes.Known(run.env.paths, run.client.base)
+    if run.options.full:
+        known.sent = {}
+    for name in created:  # a game the board made just now (again) has none yet
+        known.sent.pop(name, None)
+    try:
+        ready, done, left = rom_hashes.collect(card, result.games, created, known, run.env.clock)
+    finally:
+        known.save()
+    if done or left:
+        run.say(f"ROM hashes: {done} files worked out" + (f", {left} left for the next syncs" if left else ""))
+    if not takes_hashes:
+        return
+    work = [g for g in result.games if key(g) in on_board and key(g) in ready
+            and known.sent.get(key(g)) != rom_hashes.mark(ready[key(g)])]
+    total = (len(work) + BATCH - 1) // BATCH
+    for offset in range(0, len(work), BATCH):
+        batch = work[offset:offset + BATCH]
+        answer = run.client.call("import_esde_games", {
+            "timezone": TIMEZONE, "batch": offset // BATCH + 1, "batches": total,
+            "games": [hash_payload(g, ready[key(g)]) for g in batch]}, attempts=1)
+        if answer.get("received") != len(batch):
+            raise Stop("The board's answer did not add up.", "board answer did not add up", retry=True)
+        known.sent.update({key(g): rom_hashes.mark(ready[key(g)]) for g in batch})
+        known.save()
+    if work:
+        run.say(f"ROM hashes sent for {len(work)} games")
+
+
 def fetch_queue(run: Run, card: Card) -> Tuple[List[str], int]:
     run.stage = "play queue"
     assert run.client is not None
@@ -365,7 +410,7 @@ def _sync(run: Run) -> Tuple[int, str]:
         replay_pending(run, card, result, state)
         run.stage = "inventory"
         assert run.client is not None
-        known = inventory(run.client)
+        known, takes_hashes = inventory(run.client)
         new, changed = plan(run, result, known, state)
         send_games(run, new, changed, state)
         entries, left_out = fetch_queue(run, card)
@@ -385,6 +430,8 @@ def _sync(run: Run) -> Tuple[int, str]:
         except Stop as stop:
             return failed(run, stop, "Synced, but the run log could not be saved")
         st.remove(paths.state("failures.json"))
+        created = {key(g) for g in new}
+        send_hashes(run, card, result, known | created, created, takes_hashes)
         summary = ok_summary(run)
         finish(run, "ok", summary, None)
         return 0, summary
@@ -458,7 +505,7 @@ def dry_run(run: Run) -> Tuple[int, str]:
         if client is None:
             return 0, clip(f"Dry run · {len(result.games)} games on the card · no secret, card only")
         run.stage = "inventory"
-        known = inventory(client)
+        known, _ = inventory(client)
         state = _fingerprints(run, card)
         new, changed = plan(run, result, known, state)
         entries, _ = fetch_queue(run, card)

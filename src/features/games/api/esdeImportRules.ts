@@ -175,6 +175,28 @@ export function esdeEntryProblem(g: Record<string, unknown>): string | null {
   return null
 }
 
+/** What the device worked out about a ROM file: the file as it is and, for a ZIP holding one file, that file. */
+export type EsdeRomHashes = { size: number; crc32: string; md5: string; sha1: string; content_size?: number; content_crc32?: string }
+export const ESDE_HASH_KEYS = ['size', 'crc32', 'md5', 'sha1', 'content_size', 'content_crc32']
+
+/**
+ * An entry's optional `rom_hashes`, checked to the letter: whole sizes of zero or more, lower-case hex of the exact
+ * length, both facts about a ZIP's content or neither, and no other key. null = not sent (the stored value stays);
+ * anything else is refused, as a bad favorite is. The answer is built anew from the checked fields.
+ */
+export function esdeRomHashes(v: unknown): EsdeRomHashes | null | 'invalid' {
+  if (v === undefined || v === null) return null
+  if (typeof v !== 'object' || Array.isArray(v)) return 'invalid'
+  const h = v as Record<string, unknown>
+  if (Object.keys(h).some(k => !ESDE_HASH_KEYS.includes(k))) return 'invalid'
+  const size = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
+  const hex = (x: unknown, length: number): x is string => typeof x === 'string' && x.length === length && /^[0-9a-f]+$/.test(x)
+  if (!size(h.size) || !hex(h.crc32, 8) || !hex(h.md5, 32) || !hex(h.sha1, 40)) return 'invalid'
+  const own: EsdeRomHashes = { size: h.size, crc32: h.crc32, md5: h.md5, sha1: h.sha1 }
+  if (h.content_size === undefined && h.content_crc32 === undefined) return own
+  return size(h.content_size) && hex(h.content_crc32, 8) ? { ...own, content_size: h.content_size, content_crc32: h.content_crc32 } : 'invalid'
+}
+
 /** How far ahead of the server a last-played time may be before it is ignored. */
 export const ESDE_FUTURE_SLACK_MS = 86400000
 

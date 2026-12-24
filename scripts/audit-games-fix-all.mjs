@@ -6,9 +6,13 @@
 // lookups made by hand joining a run; the Old matches filter (a previous match waits for a tap); where the run lives
 // (it goes on in another Games section, pauses by itself when Games is left, the app is hidden or One game is open,
 // continues by itself on return — but not after a reload — with its badge on the Scrape entry and the screen kept awake);
-// and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged).
+// and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged);
+// ScreenScraper refusing in the middle of a lookup round and of a save round (nothing more is sent, nothing failed or
+// skipped, Resume goes on), the same for Find and Save by hand, this app's blocked name; and what the Odin's file
+// hashes bring: One game's form filled in, a match by hash saved without a tap, the RetroAchievements mark, and the
+// one line about ScreenScraper's servers.
 //
-//   node scripts/audit-games-fix-all.mjs --harness scripts/harness [--base http://127.0.0.1:5371/Project_Daily] [--shots <dir>] [--sizes phone,laptop]
+//   node scripts/audit-games-fix-all.mjs --harness scripts/harness [--base http://127.0.0.1:5371/Project_Daily] [--shots <dir>] [--sizes phone,laptop] [--flows run,refusal]
 //
 // The harness (scripts/harness/README.md says how to start the app). ScreenScraper is never asked: the function is
 // played by scripts/harness/screenscraper.cjs.
@@ -27,6 +31,7 @@ if (!harness || !fs.existsSync(path.join(harness, 'mock-server.cjs'))) {
 const BASE = opt('base', 'http://127.0.0.1:5371/Project_Daily')
 const SHOTS = opt('shots', null)
 const SIZES = opt('sizes', 'phone,phone-sideways,laptop').split(',')
+const FLOWS = opt('flows', null)?.split(',') // all of them unless named
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true })
 
 const { chromium } = require(path.resolve('node_modules/playwright'))
@@ -78,10 +83,10 @@ const found = []
 const note = (ok, text) => { if (ok) console.log(`  ✓ ${text}`); else { console.log(`  ✗ ${text}`); found.push(text) } }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-async function open(browser, { w, h, phone }, mockOpts = {}, extra = 0) {
+async function open(browser, { w, h, phone }, mockOpts = {}, extra = 0, tables = fixtures(extra)) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone, timezoneId: 'Europe/Oslo', locale: 'en-GB', serviceWorkers: 'block' })
   const ss = screenScraperMock({ entries: ENTRIES, ...mockOpts })
-  const store = await installMocks(context, { tables: fixtures(extra), functions: { 'screenscraper-sync': ss, 'screenscraper-media': screenScraperMedia } })
+  const store = await installMocks(context, { tables, functions: { 'screenscraper-sync': ss, 'screenscraper-media': screenScraperMedia } })
   // Each lookup and save call takes a moment, so a test can press Pause while one is out.
   // `gen` goes up when the test leaves the page: a call that was out then never reaches the function.
   const hold = { ms: 0, gen: 0 }
@@ -619,6 +624,152 @@ async function waysIn(browser, size) {
   await context.close()
 }
 
+// ── ScreenScraper refuses: the run stops at the first one ────────────────────────────────────────────────────────
+const CLOSED = 'ScreenScraper is closed right now (their servers are overloaded) — try again later.'
+const USED_UP = "Today's ScreenScraper allowance is used up; it resets at midnight CET."
+const BLOCKED = "ScreenScraper has blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the block."
+async function refusalFlow(browser, size) {
+  const { name, phone } = size
+  console.log(`\n── ${name}: ScreenScraper refuses`)
+  const { context, page, store, ss, errors } = await open(browser, size)
+  const rounds = action => ss.calls.filter(x => x.action === action)
+  const saved = () => store.rows('games').filter(g => g.ss_jeu_id).length
+  await toManyGames(page, phone)
+
+  // By hand first: Find looks up ten, the fourth is refused.
+  ss.state.refuse = { kind: 'closed', message: CLOSED, after: 3 }
+  await press(phone, page.locator('button[title^="Find matches"]').first())
+  await page.getByText(CLOSED).first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await page.getByText(CLOSED).count()) > 0, 'Find by hand: the reason is said')
+  await page.waitForTimeout(600)
+  note((await page.locator('li', { hasText: '(ScreenScraper)' }).count()) === 3 && (await page.locator('li', { hasText: 'will retry' }).count()) === 0, '…the three answers are listed, the seven refused stay "not looked up" — none reads as an error')
+  await shot(page, `${name}-23-find-refused`)
+  // …and Save by hand, refused after the first.
+  ss.state.refuse = { kind: 'quota', message: USED_UP, after: 1 }
+  await press(phone, page.getByRole('button', { name: /^Save 3 ticked/ }))
+  await page.getByText(USED_UP).first().waitFor({ timeout: 10_000 }).catch(() => {})
+  await page.getByRole('button', { name: /^Save 2 ticked/ }).waitFor({ timeout: 10_000 }).catch(() => {})
+  note(saved() === 1 && (await page.getByRole('button', { name: /^Save 2 ticked/ }).count()) === 1 && rounds('apply_batch').length === 1, 'Save by hand: one saved, the other two stay ticked, no further call is sent')
+
+  // Fix all: refused in the middle of its first lookup round.
+  ss.state.refuse = { kind: 'closed', message: CLOSED, after: 4 }
+  const before = rounds('find_batch').length
+  await pressStart(phone, page, /^Fix all/)
+  await settled(page, `Stopped: ${CLOSED}`)
+  await page.waitForTimeout(1500)
+  let c = await counters(page)
+  note(rounds('find_batch').length === before + 1 && rounds('apply_batch').length === 1, 'a refusal in the middle of a round: no further lookup and no save is sent')
+  note(c.failed === 0 && !/Skipped/.test(c.text) && c.noMatch === 0 && c.saved === 0, `…and no game failed or was skipped by it (${c.done} / ${c.total})`)
+  const q1 = (await kept(page)).queue
+  note(q1.status === 'stopped' && q1.pending.length + q1.sure.length + q1.picks.length === q1.total && q1.sure.length === 6, `every game waits: ${q1.sure.length} found by file (two of them by hand before), ${q1.pending.length} still to look up`)
+  await layout(page, 'refused in a lookup round')
+  await shot(page, `${name}-24-refused-lookup`, card(page))
+
+  // Resume into a refusal in the middle of the first save round.
+  ss.state.refuse = { kind: 'quota', message: USED_UP, after: 2 }
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, 'Today’s ScreenScraper allowance is used — continue tomorrow.')
+  await page.waitForTimeout(1500)
+  c = await counters(page)
+  note(c.saved === 2 && saved() === 3 && c.failed === 0 && rounds('apply_batch').length === 2 && rounds('find_batch').length === before + 1, `a refusal in the middle of a save round: the two saved count, the others wait, nothing more is sent (saved ${c.saved}, failed ${c.failed})`)
+  note(c.text.includes(USED_UP), '…with ScreenScraper\'s reason under it')
+  await layout(page, 'refused in a save round')
+  await shot(page, `${name}-25-refused-save`, card(page))
+
+  // This app's name is blocked.
+  ss.state.refuse = { kind: 'blocked', message: BLOCKED, after: 0 }
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, `Stopped: ${BLOCKED}`)
+  note((await counters(page)).failed === 0, 'a blocked software name stops the run with a plain message, and fails no game')
+  await layout(page, 'the software name blocked')
+  await shot(page, `${name}-26-blocked`, card(page))
+
+  // All well again: the run finishes from the same place.
+  ss.state.refuse = null
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, /Finished/, 60_000)
+  c = await counters(page)
+  note(c.done === c.total && c.failed === 2 && new Set(ss.state.started).size === ss.state.started.length, `Resume goes on to the end: ${c.done} / ${c.total}, saved ${c.saved}, failed ${c.failed} (the two made-up failures), no game saved twice`)
+  note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
+  await context.close()
+}
+
+// ── What the Odin's file hashes bring ────────────────────────────────────────────────────────────────────────────
+const HASHES = { size: 749652, crc32: '50abc90a', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), content_size: 1048576, content_crc32: '7b905383' }
+async function hashFlow(browser, size) {
+  const { name, phone } = size
+  console.log(`\n── ${name}: found by the file's hash`)
+  // Aurora Quest has hashes and is found by them; Brass Kingdom was saved before, with its record, by its exact file.
+  const tables = fixtures()
+  const variantOf = n => tables.game_platforms.find(p => p.game_id === uid(n))
+  Object.assign(variantOf(1), { esde_path: './Renamed 01.zip', esde_rom_hashes: HASHES })
+  const { context, page, store, ss, errors } = await open(browser, size, { entries: { ...ENTRIES, [uid(1)]: 'hash' }, servers: { state: 'busy', cpu: 87 } }, 0, tables)
+  const record = title => ({ jeu_id: '1002', rom_id: '9001', system: { id: 4, name: 'Super Nintendo' }, publisher_id: null, developer_id: null, matched_by: ['hash'], values: { title }, names: [], synopses: [], dates: [], classifications: [],
+    genres: [], modes: [], families: [], numbers: [], themes: [], styles: [], note20: 15, top_staff: false, not_a_game: false, rotation: null, resolution: null, clone_of: null,
+    rom: { id: '9001', filename: `${title}.sfc`, size: 1048576, crc: '7b905383', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), serial: null, type: 'rom', support_type: null, disc: null, discs: null, regions: ['eu'], languages: ['en'], flags: ['best', 'retroachievement'], clone_of: null },
+    roms: [{ id: '9002', filename: `${title} (Rev 1).sfc`, size: 1048576, crc: null, md5: null, sha1: null, serial: null, type: 'rom', support_type: null, disc: null, discs: null, regions: ['eu'], languages: [], flags: ['retroachievement'], clone_of: null }],
+    roms_total: 1, hacks_total: 0, actions_total: 0, controls: null, colours: null, tips: [], hacks: [], actions: [], flags: ['best dump'], media: [], extra_media: [] })
+  const old = store.rows('games').find(g => g.id === uid(2))
+  Object.assign(old, { ss_jeu_id: '1002', ss_scraped_at: '2026-12-20T12:00:00Z', provider_data: { v: 2, source: 'screenscraper', fetched_at: '2026-12-20T12:00:00Z', jeu_id: '1002', rom_id: '9001', system_id: 4, system_name: 'Super Nintendo', matched_by: ['hash'], verified_rom: true, saved: {}, linked: {} } })
+  store.tables.game_scrape_records = [{ game_id: uid(2), user_id: old.user_id, provider: 'screenscraper', jeu_id: '1002', fetched_at: '2026-12-20T12:00:00Z', summary: record('Brass Kingdom (Europe)'), raw: null }]
+
+  // The detail's own Scrape button → One game, its search with the file's hash.
+  await page.goto(`${BASE}/#/games`)
+  const tile = page.getByRole('button', { name: new RegExp(`^${NAMES[0]} `) }).first()
+  await tile.waitFor({ timeout: 20_000 })
+  await press(phone, tile)
+  const scrape = page.getByRole('button', { name: `Scrape ${NAMES[0]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
+  await scrape.waitFor({ timeout: 10_000 })
+  await press(phone, scrape)
+  await page.getByText('Exact ROM').first().waitFor({ timeout: 10_000 }).catch(() => {})
+  const search = ss.calls.find(x => x.action === 'search')
+  note(same(search?.rom, { filename: 'Renamed 01.zip', size: HASHES.size, crc: HASHES.crc32, md5: HASHES.md5, sha1: HASHES.sha1, serial: null }) && search.game === uid(1), 'One game: its first search already carries the size and hashes the Odin sent, and the game')
+  note(ss.calls.filter(x => x.action === 'search').length === 1, '…in one search, not one before and one after they arrive')
+  const mark = page.getByRole('img', { name: /^RetroAchievements: ScreenScraper lists your exact ROM file as compatible/ })
+  note((await mark.filter({ visible: true }).count()) === 1, 'the result found by hash carries the RetroAchievements mark; the two found by name do not')
+  const busy = page.getByText('ScreenScraper is very busy — lookups are slow.')
+  note((await busy.filter({ visible: true }).count()) === 1, 'one line says that ScreenScraper is very busy')
+  await shot(page, `${name}-27-one-game-hash`)
+  const edit = page.getByRole('button', { name: 'Edit search' }).filter({ visible: true }).first()
+  if (await edit.count()) await press(phone, edit)
+  const rom = page.getByRole('button', { name: /ROM info/ }).filter({ visible: true }).first()
+  await press(phone, rom)
+  const crc = page.getByLabel('CRC32').filter({ visible: true }).first()
+  await crc.waitFor({ timeout: 10_000 })
+  note((await crc.inputValue()) === HASHES.crc32 && (await page.getByLabel(/^Size/).filter({ visible: true }).first().inputValue()) === String(HASHES.size), 'the form shows them')
+  await shot(page, `${name}-28-form-filled`, crc)
+  // Its review: the matched ROM with the mark.
+  await press(phone, page.getByRole('button', { name: new RegExp(`${NAMES[0]} \\(ScreenScraper\\)`) }).filter({ visible: true }).first())
+  const row = page.getByText('Matched ROM').filter({ visible: true }).first()
+  await row.waitFor({ timeout: 10_000 })
+  note((await page.locator('dl', { has: page.getByText('Matched ROM') }).getByRole('img', { name: /^RetroAchievements/ }).filter({ visible: true }).count()) === 1, 'the review shows it at the matched ROM')
+  await shot(page, `${name}-29-review-matched-rom`, row)
+
+  // Fix all saves a match by hash without a tap; nothing is said about servers that are well.
+  ss.state.servers = { state: 'ok', cpu: 12 }
+  await toManyGames(page, phone)
+  await pressStart(phone, page, /^Fix all/)
+  await settled(page, /Finished/, 60_000)
+  note(!!store.rows('games').find(g => g.id === uid(1)).ss_jeu_id && !(await kept(page)).queue.picks.some(p => p.game_id === uid(1)), 'Fix all: the match by hash is saved without a tap')
+  note((await busy.filter({ visible: true }).count()) === 0, 'all well again: no line')
+
+  // The detail of a game saved before.
+  await page.goto(`${BASE}/#/games?section=library`)
+  const other = page.getByRole('button', { name: new RegExp(`^${NAMES[1]} `) }).filter({ visible: true }).first()
+  await other.waitFor({ timeout: 20_000 })
+  await press(phone, other)
+  const block = page.locator('section', { has: page.getByRole('heading', { name: 'ScreenScraper', exact: true }) }).filter({ visible: true }).first()
+  await block.waitFor({ timeout: 15_000 })
+  const inBlock = block.getByRole('img', { name: /^RetroAchievements/ })
+  await inBlock.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await inBlock.count()) === 1 && !/retroachievement\b/.test(await block.innerText()), 'the detail\'s ScreenScraper block shows the mark at the matched ROM, once — not on their other dumps')
+  await shot(page, `${name}-30-detail-mark`, inBlock.first())
+  const l = await laidOut(page)
+  note(!l.wide, 'nothing widens the page')
+  note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
+  await context.close()
+}
+
 const browser = await chromium.launch({ executablePath: chromePath() })
 try {
   for (const size of [
@@ -626,12 +777,8 @@ try {
     { name: 'phone-sideways', w: 874, h: 402, phone: true },
     { name: 'laptop', w: 1469, h: 680, phone: false },
   ].filter(s => SIZES.includes(s.name))) {
-    await runFlow(browser, size)
-    await storageFlow(browser, size)
-    await byHandFlow(browser, size)
-    await handOverFlow(browser, size)
-    await awayFlow(browser, size)
-    await waysIn(browser, size)
+    const flows = { run: runFlow, storage: storageFlow, byhand: byHandFlow, handover: handOverFlow, away: awayFlow, ways: waysIn, refusal: refusalFlow, hash: hashFlow }
+    for (const [flow, run] of Object.entries(flows)) if (!FLOWS || FLOWS.includes(flow)) await run(browser, size)
   }
 } finally { await browser.close() }
 

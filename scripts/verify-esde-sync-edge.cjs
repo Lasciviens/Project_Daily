@@ -110,6 +110,7 @@ const validRun = () => ({
     respond = () => ({ data: [{ esde_system: 'nes', esde_path: './a.nes' }], error: null })
     const s = await call({ action: 'inventory' })
     check('no page means page 0; a short page means more = false', JSON.stringify(s.queries[0].range) === '[0,499]' && s.json.more === false)
+    check('it says that an entry may bring its file\'s hashes (the device sends none to a board that does not)', s.json.rom_hashes === true)
   }
 
   console.log('3. play_queue')
@@ -531,6 +532,55 @@ const validRun = () => ({
     check('when the variant\'s insert fails nothing was written to the game it would have joined (and no game is deleted)', insertFail.status === 500
       && insertFail.json?.error === 'game_platforms_insert' && !writes.some(w => w.table === 'games'))
     failOn = null
+  }
+
+  console.log('10. import_esde_games: a file\'s size and hashes (migration 247)')
+  {
+    const writes = []
+    let existing = []
+    respond = q => {
+      if (q.op !== 'select') { writes.push(q); return { data: null, error: null } }
+      if (q.table === 'game_platforms' && q.cols?.includes('esde_path')) return { data: existing, error: null }
+      if (q.table === 'game_platforms') return { data: [{ game_id: 'g-old', esde_playcount: 2, esde_playtime_seconds: 600, esde_last_played: null, esde_favorite: null }], error: null }
+      if (q.table === 'games') return { data: [{ id: 'g-old', play_status: 'backlog' }], error: null }
+      return { data: [], error: null }
+    }
+    const HASHES = { size: 749652, crc32: '50abc90a', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), content_size: 1048576, content_crc32: '7b905383' }
+    const entry = (over = {}) => ({ system: 'snes', path: './Zelda.zip', name: 'Zelda', ...over })
+    const known = { id: 'p-old', game_id: 'g-old', esde_system: 'snes', esde_path: './Zelda.zip' }
+
+    for (const [label, rom_hashes] of [['text', 'x'], ['an unknown key', { ...HASHES, url: 'https://example.com' }], ['a CRC in capitals', { ...HASHES, crc32: '50ABC90A' }],
+      ['a negative size', { ...HASHES, size: -1 }], ['half of the ZIP\'s facts', { ...HASHES, content_crc32: undefined }]]) {
+      const r = await call({ games: [entry({ path: './Fine.sfc' }), entry({ rom_hashes })] })
+      check(`refused: hashes with ${label} (400 naming the entry, nothing read or written)`, r.status === 400 && /^rom_hashes /.test(r.json?.errors?.[1] ?? '') && r.queries.length === 0)
+    }
+
+    writes.length = 0; existing = [known]
+    const only = await call({ games: [entry({ rom_hashes: HASHES })] })
+    check('a known file that only brings its hashes: they are the ONE thing written (no sync time, no figure, no roll-up, no status)',
+      only.status === 200 && writes.length === 1 && writes[0].table === 'game_platforms' && writes[0].op === 'update'
+      && JSON.stringify(writes[0].patch) === JSON.stringify({ esde_rom_hashes: HASHES }))
+    check('…on that variant of the configured account', has(writes[0], 'eq', 'id', 'p-old') && has(writes[0], 'eq', 'user_id', USER))
+    check('…and the answer still adds up for the device', only.json?.received === 1 && only.json.updated === 1 && only.json.created === 0 && only.json.skipped === 0)
+
+    writes.length = 0; existing = []
+    const stray = await call({ games: [entry({ rom_hashes: HASHES })] })
+    check('hashes of a file the board does not have make no game: skipped', stray.status === 200 && writes.length === 0 && stray.json?.skipped === 1 && stray.json.created === 0)
+
+    writes.length = 0
+    const fresh = await call({ games: [entry({ rom_hashes: HASHES, favorite: false, playcount: 1 }), entry({ path: './Plain.sfc', name: 'Plain', favorite: false })] })
+    const rows = writes.find(w => w.table === 'game_platforms' && w.op === 'insert')?.rows ?? []
+    check('a new game may bring them at once: on its variant, nowhere on the game', fresh.status === 200 && JSON.stringify(rows[0]?.esde_rom_hashes) === JSON.stringify(HASHES)
+      && !('esde_rom_hashes' in (rows[1] ?? {})) && !JSON.stringify(writes.find(w => w.table === 'games').rows).includes('50abc90a'))
+
+    writes.length = 0; existing = [known]
+    await call({ games: [entry({ rom_hashes: HASHES, playcount: 3 })] })
+    const both = writes.find(w => w.table === 'game_platforms')
+    check('with a play figure beside them both are written, and the game rolls up as for any update', both?.patch.esde_playcount === 3 && !!both.patch.synced_at
+      && both.patch.esde_rom_hashes?.crc32 === '50abc90a' && writes.some(w => w.table === 'games' && w.op === 'update'))
+    writes.length = 0
+    await call({ games: [entry({ playcount: 4 })] })
+    check('an entry without them (the older program) leaves the stored ones alone', writes[0] && !('esde_rom_hashes' in writes[0].patch))
   }
 
   console.log(`\n${ok} passed, ${bad} failed`)

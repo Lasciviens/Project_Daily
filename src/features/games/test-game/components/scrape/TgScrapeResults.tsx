@@ -2,8 +2,8 @@ import { ChevronRight, Star } from 'lucide-react'
 import type { SsCandidate, SsQueryOutcome } from '../../../scraper/ssTypes'
 import type { SearchResponse } from '../../../scraper/ssApi'
 import { useScrapePrefs } from '../../../scraper/useScrape'
-import { BASIS_LABEL, mediaCount, playersText } from './tgScrapeModel'
-import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips } from './TgScrapeParts'
+import { BASIS_LABEL, mediaCount, playersText, playsRetroAchievements } from './tgScrapeModel'
+import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips, TgRetroMark } from './TgScrapeParts'
 import { Truncate } from '../../../../../shared/ui/Truncate'
 
 function outcomeText(o: SsQueryOutcome): string {
@@ -46,6 +46,7 @@ function ResultRow({ c, active, onPick, regions, yourSystem }: { c: SsCandidate;
             {c.values.release_year != null && <TgChip>{String(c.values.release_year)}</TgChip>}
             <TgBasisBadges basis={c.matched_by} />
             <TgFlagChips flags={c.flags} />
+            {playsRetroAchievements(c) && <TgRetroMark />}
           </span>
           <Truncate className="mt-1 text-[11.5px] tg-muted">{[c.values.publisher, extras].filter(Boolean).join(' · ')}</Truncate>
         </span>

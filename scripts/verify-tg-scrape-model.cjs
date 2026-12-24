@@ -34,6 +34,28 @@ eq([f.name, f.system, f.filename, f.jeuId], ['Sonic The Hedgehog', 'genesis', 'S
 eq(M.formForGame(game({ external_source: 'screenscraper', external_ref: '5' })).jeuId, '5', 'an old-scraper match prefills its id')
 eq(M.formForGame(game({ ss_jeu_id: '77' })).jeuId, '77', 'the ss_jeu_id marker prefills its id')
 ok(M.isScraped({ external_source: 'esde', ss_jeu_id: '77' }) && !M.isScraped({ external_source: 'esde' }), 'scraped = ss_jeu_id (never external_source, which ES-DE owns)')
+{
+  const hashes = { size: 524288, crc32: 'f9394e97', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), content_size: 9, content_crc32: '00000001' }
+  const h = M.formForGame(game(), hashes)
+  eq([h.size, h.crc, h.md5, h.sha1, h.filename, h.useRom], ['524288', 'f9394e97', 'a'.repeat(32), 'b'.repeat(40), 'Sonic The Hedgehog (USA, Europe).md', true], 'the Odin\'s size and hashes of the file fill the form')
+  eq([M.formProblem(h), M.fieldErrors(h)], [null, {}], '…and it can search at once')
+  eq(M.formToRequest(h).rom, { filename: 'Sonic The Hedgehog (USA, Europe).md', size: 524288, crc: 'f9394e97', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), serial: null }, '…with all of them')
+  eq(M.formForGame(game(), null), M.formForGame(game()), 'none known: the form as it was')
+}
+
+// ── RetroAchievements ──
+{
+  const ra = (by, flags = ['retroachievement']) => ({ matched_by: by, rom: { flags } })
+  eq([M.playsRetroAchievements(ra(['hash'])), M.playsRetroAchievements(ra(['filename', 'name'])), M.playsRetroAchievements(ra(['filename_guess'])), M.playsRetroAchievements(ra(['name'])),
+    M.playsRetroAchievements(ra(['hash'], ['best'])), M.playsRetroAchievements({ matched_by: ['hash'], rom: null })], [true, true, false, false, false, false], 'the mark: only for a dump that is surely the game\'s own file')
+  eq([M.playsRetroAchievements(ra(['name']), true), M.playsRetroAchievements(ra(['hash']), false)], [true, false], 'a saved game goes by what its save proved')
+}
+
+// ── The line about ScreenScraper's servers ──
+eq([M.serversLine(null), M.serversLine({ state: 'ok', cpu: 40 })], [null, null], 'nothing when all is well or nothing is known')
+ok(/very busy/.test(M.serversLine({ state: 'busy', cpu: 87 }).text) && /87 %/.test(M.serversLine({ state: 'busy', cpu: 87 }).title), 'busy, with the figure in the tooltip')
+ok(/closed/.test(M.serversLine({ state: 'closed', cpu: null }).text) && !/null/.test(M.serversLine({ state: 'closed', cpu: null }).title), 'closed, without a figure')
+
 eq(M.formForGame(null), { ...M.EMPTY_FORM, useRom: false }, 'no game → empty form, name search only')
 eq(M.romFilled(f), 1, 'filename counts as ROM info')
 eq(M.formToRom({ ...f, crc: 'F9394E97', size: '524288' }), { filename: 'Sonic The Hedgehog (USA, Europe).md', size: 524288, crc: 'F9394E97', md5: null, sha1: null, serial: null }, 'form → ROM query')

@@ -85,6 +85,7 @@ for (let i = 0; i < RETRO; i++) {
       external_ref: null, external_source: 'esde', cover_url: chance(0.3) ? `${STORE}/covers/${i}-${v}.webp` : null, rating: scraped ? int(40, 98) : null,
       esde_system: 'ps2', esde_path: `./Game ${i}.chd`, esde_playcount: v ? null : g.esde_playcount, esde_playtime_seconds: v ? null : g.esde_playtime_seconds, esde_last_played: v ? null : g.esde_last_played,
       esde_source_hash: 'f'.repeat(64), esde_source: { game: '<game/>', context: {} },
+      esde_rom_hashes: { size: 524288, crc32: 'a'.repeat(8), md5: 'b'.repeat(32), sha1: 'c'.repeat(40) },
       esde_assets: chance(0.3) ? { [`covers/Game ${i}.png`]: { category: 'covers', sha256: 'a'.repeat(64), size: int(20000, 900000), mime: 'image/png', url: `${STORE}/esde/${i}.png` } } : {},
       created_at: g.created_at, updated_at: g.updated_at,
     })
@@ -175,7 +176,7 @@ async function main() {
   gameReads.forEach((r, i) => narrow(r, `retro, page ${i + 1}`))
   for (const r of platformReads) {
     check('the platform rows: columns are named', !columns(r).includes('*') && columns(r).length > 20)
-    for (const c of ['user_id', 'esde_source', 'esde_source_hash']) check(`the platform rows: never ${c}`, !columns(r).includes(c))
+    for (const c of ['user_id', 'esde_source', 'esde_source_hash', 'esde_rom_hashes']) check(`the platform rows: never ${c}`, !columns(r).includes(c))
   }
   asked = []
   const steamRows = await reads.fetchLibraryGames('steam'), psnRows = await reads.fetchLibraryGames('playstation')
@@ -187,7 +188,7 @@ async function main() {
   narrow(asked[0], 'the play queue')
   check('notes and logs arrive whole', [...retro, ...steamRows].filter(g => byId.get(g.id).play_notes || byId.get(g.id).game_log).length > 20 && [...retro, ...steamRows, ...queue].every(g => OWN.every(t => g[t] === byId.get(g.id)[t])))
   check('nothing of a text but its first character arrives', [...retro, ...steamRows, ...psnRows, ...queue].every(g => LONG.every(t => g[t] == null || g[t].length === 1)))
-  check('nothing a list never reads arrives', [...retro, ...queue].every(g => !('user_id' in g) && !('provider_data' in g) && g.platforms.every(p => !('esde_source' in p) && !('esde_source_hash' in p) && !('user_id' in p))))
+  check('nothing a list never reads arrives', [...retro, ...queue].every(g => !('user_id' in g) && !('provider_data' in g) && g.platforms.every(p => !('esde_source' in p) && !('esde_source_hash' in p) && !('esde_rom_hashes' in p) && !('user_id' in p))))
 
   // Every column named is one the database has (a wrong name would refuse the whole library).
   const sql = fs.readdirSync(path.join(root, 'supabase/migrations')).sort().map(f => fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8')).join('\n').replace(/--.*$/gm, '')

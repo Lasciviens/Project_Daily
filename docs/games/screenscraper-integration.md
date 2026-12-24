@@ -122,8 +122,9 @@ as our own request count.
 ### Pacing
 
 - **Skyscraper sleeps ~1.2 s between requests** (`limitTimer.setInterval(1200)`,
-  "set a bit above 1.0 as requested by the good folks at ScreenScraper") — a
-  politeness contract with the service, not just a technical limit.
+  "set a bit above 1.0 as requested by the good folks at ScreenScraper") — its
+  own habit: the official page names no pause between requests, only the thread
+  and per-minute limits (read 24.12.2026).
 - **Never exceed `maxthreads`.** RomM's issue documents
   `maxrequestspermin = threads × 50`; that does not fit this account. The
   formula that does is `1024 × (maxthreads + 1)` (§16.2: 6 threads → 7 168).
@@ -136,7 +137,7 @@ as our own request count.
 **What the current code does** (§16): it does not sleep between requests; it
 bounds concurrency instead. `screenscraper-sync` runs at most **3** lookups at
 once per call (Many games looks up 10 games per call and saves 5), retries once
-after 1.5 s when ScreenScraper says busy, and refuses to start when fewer than
+after 1.5 s when ScreenScraper says busy, stops at the first refusal (below), and refuses to start when fewer than
 **300 requests or 50 misses** are left today — a floor kept for the handheld,
 read from `requeststoday` as a rough ceiling. The browser loads proxied images
 3 at a time (`ssImageQueue.ts`), retrying after a pause on "busy".
@@ -147,6 +148,18 @@ The API signals via **HTTP status** and a failure body is **plain text, not
 JSON** (§4) — and a failed login often comes back as HTTP **200** (§16.2), so
 the body has to be read too (`classifyText` in `scraper/ssRules.ts`). Verified
 headers carry no rate-limit metadata — no `Retry-After`, no `X-RateLimit-*`.
+
+**The first refusal stops the call** (`STOP_KINDS` in `ssRules.ts`, since 24.12.2026; the lead's reading of the
+owner's "Do all that will help"): the day's allowance (430), the misses' own (431), closed (401/423), the login (403)
+and **this app's software name blocked (426)**. The requests already out — at most three — may finish; no lookup or
+save that had not started is sent. The answer says `stopped: { kind, message }`, and every game nothing was decided
+about comes back with `waiting: true` (outcome `error` with the reason, so an app from before this reads it as it
+always did). Fix all keeps those games waiting — not failed, not skipped — says the reason, and Resume goes on; Find
+and Save by hand say it and leave the games as they were. The marker belongs to one request to the function
+(`Call`), never to the module, so the next request starts clean. A 426 is never asked again: "ScreenScraper has
+blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the
+block." (`softname=lascisboard`; the media proxy answers 403 for it, which the image queue does not retry). "Busy"
+(429) keeps its one retry and stops nothing.
 
 Skyscraper additionally matches these strings, which mean *stop*, not *retry*:
 
@@ -274,7 +287,8 @@ mode is `scraper/ssMediaCatalog.ts`. Each entry:
 `jeu.rom` carries `romfilename`, `romcrc`, `rommd5`, `romsha1`, `romsize`,
 `romregions`, plus flags (`beta`, `demo`, `proto`, `hack`, `unl`, `alt`, `best`).
 **Hash matching is far more reliable than filename matching**; the current
-search sends hashes, filename, size and serial when it has them (§16.2).
+search sends hashes, filename, size and serial when it has them (§16.2). Since
+24.12.2026 the Odin sends the hashes of its files, so Fix all has them too (§16.8).
 
 ---
 
@@ -550,9 +564,20 @@ migration 100). Both were retired on 21.12.2026 (no device uploads any more); th
   "lastplayed": "20260519T210643",
   "hidden": false,
   "broken": false,
-  "favorite": true
+  "favorite": true,
+  "rom_hashes": { "size": 749652, "crc32": "50abc90a", "md5": "…32 hex…", "sha1": "…40 hex…",
+                  "content_size": 1048576, "content_crc32": "7b905383" }
 }
 ```
+
+`rom_hashes` (since 24.12.2026, migration 247) is optional: the size and hashes of the file as it lies on the card,
+and — only for a ZIP that holds one file — that file's size and CRC32 as the ZIP lists them. Checked to the letter:
+whole sizes of zero or more, lower-case hex of the exact length, `content_size` and `content_crc32` both or neither,
+no other key; anything else refuses the batch like every other bad value. Absent = the stored ones stay. The device
+sends them on their own, after the play figures: an entry with only `system`, `path`, `name` and `rom_hashes` writes
+that one column of a file the board has (no sync time, no roll-up, no status), and is counted `skipped` for a file it
+does not have — it never makes a game. The device sends none to a board whose `inventory` does not say
+`rom_hashes: true`, so an older function never gets them; an older device program simply never sends any.
 
 `favorite` (since 21.12.2026, migration 240) is the one field the device sends
 as an explicit boolean: ES-DE writes `<favorite>` only when it is true, so a
@@ -610,7 +635,7 @@ Same endpoint, secret and owner; all answer `{"status":"ok", …}` or an error.
 
 | `action` | Request | Answer | Used for |
 |---|---|---|---|
-| `inventory` | `{"page": 0}` (0–9999) | `{"variants":[{"esde_system","esde_path"}], "more": bool}` — 500 per page | Which games the board already has, so the device sends new games in full and known games' play figures only |
+| `inventory` | `{"page": 0}` (0–9999) | `{"variants":[{"esde_system","esde_path"}], "more": bool, "rom_hashes": true}` — 500 per page; the last says that an entry may carry file hashes | Which games the board already has, so the device sends new games in full and known games' play figures only |
 | `play_queue` | — | `{"games":[{"system","path","title","order"}], "skipped": n}` — `order` is the place in the queue (1 = next), in the board's own queue order; hidden games and games without an ES-DE variant are left out (`skipped`) | The ES-DE collection `custom-Play Queue.cfg` |
 | `report_run` | `{"run":{started_at, finished_at, trigger, status, games_on_card, created, updated, queue_games, failures_since_last_ok, error, health, script_version}}` — every field checked (ranges, ISO times, health an object ≤ 16 KB) | `{"duplicate": bool, "pruned": bool}`; a run sent twice is stored once; runs older than 180 days and past the newest 2,000 are removed. **`409 {"status":"error","error":"too_many_runs"}`** when the account already has 100 runs from the last 24 hours (server clock): nothing is stored, and retrying will not help — the device reports it as a plain failure and does not retry | The run log `esde_sync_runs` ("Last synced") |
 
@@ -658,7 +683,7 @@ Cap a request at **150 games**, so 1125 games are 8 requests. One
   "created": 148, "updated": 2, "skipped": 0, "flagged": 1, "ignored_last_played": 0 }
 ```
 
-- `skipped` — entries the server itself declined (`hidden: true`).
+- `skipped` — entries the server itself declined (`hidden: true`, or only the hashes of a file it does not have).
 - `flagged` — written entries with `broken: true` (they are also counted in
   `created` or `updated`).
 - `ignored_last_played` — entries whose `lastplayed` was more than a day ahead
@@ -668,7 +693,7 @@ Cap a request at **150 games**, so 1125 games are 8 requests. One
   — keyed by the entry's index in `games` (or `timezone` / `games` for a
   batch-level problem). **Nothing is written**; the whole batch is rejected, so a
   fixed-and-resent batch cannot double-apply. Besides the required fields, an
-  entry is refused when `favorite` is not a boolean, a text field is not text or
+  entry is refused when `favorite` is not a boolean, `rom_hashes` is not exactly its shape, a text field is not text or
   is longer than its limit (`system` 64 characters, `path` 1,024; `name`,
   `developer`, `publisher`, `genre`, `players` 500; `desc` 20,000 — the device
   cuts text to these and skips a game whose system or path is longer), `playcount` is over 100,000 or `playtime` over
@@ -701,6 +726,7 @@ row:
 | `rating` (0–1) | `game_platforms.rating` **×100**. Never `games.rating` (§5) |
 | `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*`; 30 minutes or more of `playtime` also sets `games.play_status = 'playing'` (see Backlog → Playing) |
 | `favorite` | `game_platforms.esde_favorite`, and the same value on `games.esde_favorite` (a new game's only variant is its roll-up); absent = null (never reported) |
+| `rom_hashes` | `game_platforms.esde_rom_hashes` (jsonb, checked again by the table); nowhere on `games`, and no list reads it |
 | `broken: true` | `needs_review = true` on both rows |
 | `hidden: true` | entry skipped entirely |
 | — | `external_source = 'esde'` on both rows, `synced_at = now()`, `is_primary_variant = true` (a new game's only variant is its primary) |
@@ -819,7 +845,9 @@ Known JSON defects: trailing commas, unescaped backslashes in synopses (parsed l
 Endpoints that do NOT exist (404): `modesListe`, `themesListe`, `stylesListe`,
 `classificationListe` (it has an s), `compagniesListe`, `jeuxListe`.
 
-**jeuInfos parameters.** `crc`, `md5`, `sha1`, `romtaille` (bytes), `systemeid`,
+**jeuInfos parameters.** `crc`, `md5`, `sha1` ("calcul … du fichier rom/iso/dossier existant en local"), `romtaille`
+("Taille en octet du fichier ou du dossier") — at least one of the three hashes, ideally all, goes with the size unless
+an application is exempt (the page, read 24.12.2026) — `systemeid`,
 `romtype` (`rom`/`iso`/`dossier`/`fichier`), `romnom` (a filename, never a path
 — a path is a 400), `serialnum`, `gameid`. A filename needs `systemeid` when no
 CRC is sent; `gameid` alone works and returns `roms[]` but no `rom`/`romid`/`cloneof`.
@@ -846,7 +874,14 @@ hack. The URL's `media` parameter is the **token** the file is asked for by:
 **`rom` / `roms[]`.** `id`, `romfilename`, `romsize`, `romcrc`, `rommd5`,
 `romsha1`, `romserial`, `romtype`, `romsupporttype`, `romnumsupport`,
 `romtotalsupport`, `romcloneof`, flags `beta demo proto trad hack unl alt best
-netplay`, and `regions`/`langues` as parallel arrays (`regions_shortname[]`…).
+netplay`, `retroachievement` ("Compatible Retro Achievement (0=non / 1=oui)", on the page 24.12.2026), and `regions`/`langues` as parallel arrays (`regions_shortname[]`…).
+
+**`response.serveurs`** rides along with every answer. Its fields, from the page's `ssinfraInfos.php` (24.12.2026):
+`cpu1`–`cpu3` (percent, 5-minute average), `threadsmin`, `nbscrapeurs`, `apiacces`, `closefornomember`,
+`closeforleecher` (0 = open, 1 = closed), `maxthreadfornonmember`, `threadfornonmember`, `maxthreadformember`,
+`threadformember`. **No captured answer of the block is kept here**, so `serverStatus` reads it defensively: a missing or
+odd field is unknown, never an error (§16.8). Read: the CPUs, the two `closefor…`, the member threads. Not read:
+the others (they say nothing about our own requests).
 
 **Codes.** Regions (44): ae afr ame asi au bg br ca cl cn cus cz de dk eu fi fr
 gr hu il it jp kr kw mex mor nl no nz oce pe pl pt ru se sk sp ss tr tw uk us
@@ -856,7 +891,7 @@ pl pt ru sk sv tr tw zh — in practice de/en/es/fr/it/pt.
 **Errors** (plain text; a failed login is often HTTP **200**): 400 missing
 fields / bad hash / path in `romnom`; 401 closed to non-members (server CPU >
 60 %); 403 bad developer login; 404 not found; 423 fully closed; 426 software
-blacklisted; 429 thread or per-minute limit; 430 daily quota; 431 too many
+blacklisted ("Le logiciel de scrape utilisé a été blacklisté"); 429 thread or per-minute limit; 430 daily quota; 431 too many
 unrecognised ROMs today.
 
 **Account (measured 25.09.2026).** Level 10, premium, **7 threads**, 100,000
@@ -939,13 +974,16 @@ everything else:
 | `storage` | — | `{ total, groups[], budget_mb, hard_cap_mb }` from `game_media_usage()` — no ScreenScraper request |
 | `refresh_systems` | — | re-reads `systemesListe.php` into `screenscraper_systems` (§6); `{ systems }` |
 | `sign` | `items[{jeu_id, system_id}]` (≤ 60) | fresh `{sig, exp}` per game for the media proxy (never stored) |
-| `search` | `name?`, `system?` (ES-DE folder or id), `rom?` `{filename,size,crc,md5,sha1,serial}`, `jeu_id?`, `previous_id?`, `use_name?`, `use_rom?` | `candidates[]` (normalized, signed), `outcomes[]` per lookup, `system`, `remaining_today` |
+| `search` | `game_id?` (the picked game, §16.8), `name?`, `system?` (ES-DE folder or id), `rom?` `{filename,size,crc,md5,sha1,serial}`, `jeu_id?`, `previous_id?`, `use_name?`, `use_rom?` | `candidates[]` (normalized, signed), `outcomes[]` per lookup, `system`, `remaining_today` |
 | `candidate` | `jeu_id`, `matched_by?` | one candidate (all dumps) + `record` (their answer minus URLs) |
 | `apply` | `game_id`, `jeu_id`, `system?`, `rom?`, `fields{field: fill\|replace\|skip}`, `media[{type, token, mode: store\|on_demand}]`, `overrides{title_region, description_lang}`, `matched_by`, `prefs?`, `run_id?` | `result{outcome, verified_rom, written[], skipped[], media[], bytes_stored, remaining_today}` |
-| `find_batch` | `game_ids` (≤ 10) | per game: best match (previous id → verified filename → name) or why not |
-| `apply_batch` | `items[{game_id, jeu_id, system, rom_filename, matched_by}]` (≤ 5, deadline-bounded) | per game results (+ `not_started`), saved defaults |
+| `find_batch` | `game_ids` (≤ 10) | per game: best match (previous id → the file's hash or verified name → name) or why not; `waiting: true` on a game nothing was decided about (a refusal, or the round passed 60 s) |
+| `apply_batch` | `items[{game_id, jeu_id, system, rom_filename, matched_by}]` (≤ 5, deadline-bounded) | per game results (+ `not_started`; `waiting: true` when ScreenScraper refused before anything was written), saved defaults |
 | `undo` | `run_id`, `game_ids?` | latest apply per game only; restores prior values where unchanged since, removes copies nothing references |
 | `cleanup` | `dry_run` | ScreenScraper copies nothing references: count/bytes, or deleted |
+
+Beside its own fields, an answer that asked ScreenScraper may carry `stopped: { kind, message }` (the refusal that
+ended it, §2b) and `servers: { state: 'closed' | 'busy' | 'ok', cpu }` (§16.8).
 
 The browser never sends a field value — only choices. The function refetches the
 entry (by ROM first when ROM info is known, so the answer carries this dump's
@@ -991,3 +1029,62 @@ the choices against the live row. A save clears `needs_review`; undo restores it
 - **Changing "What to save" during an open review** does not change that
   review's choices (they are seeded when it opens); the next review uses the new
   settings.
+
+### 16.8 Found by the file's hash (24.12.2026)
+
+The owner, 24.12.2026: "Also check screenscrapoer api configuration and the original api documentation / A general
+check to improve the process and additional features", and to the lead's five findings: "Do all that will help".
+Everything below is the lead's and the builder's reading of that. Sending the owner's ratings to ScreenScraper
+(`botNote.php`) is not part of it: it publishes them.
+
+**Where the hashes come from.** The Odin works them out (`docs/esde-sync.md`), `esde-sync` checks and stores them on
+the variant (`game_platforms.esde_rom_hashes`, migration 247). `screenscraper-sync` reads that row itself, by account
+and game, and **checks every field again** (`storedHashes`): the browser can write the table, so what is read back is
+input. A batch never takes a hash from the request, and the row's hashes are used only beside the row's own file name.
+
+**What is asked** (`planRomLookups`), one `jeuInfos` request at a time, until an answer is about this file:
+
+1. the file **as it is**: CRC32, MD5, SHA1, its size, its name and the system. First, because that is what the page
+   defines (the local file's hash and size), what Skyscraper sends unless told to unpack and what ES-DE's hash search
+   sends (their source, read 24.12.2026), and the only set with all three hashes. (The page's own example, `romnom=Sonic The Hedgehog 2 (World).zip&crc=50ABC90A&romtaille=749652`,
+   is smaller than the unpacked cartridge, so it looks like the ZIP itself — an inference, the page does not say.)
+2. for a ZIP that holds one file: that file's CRC32 and size, with the same name and system. The same cartridge has
+   another hash in every ZIP and one inside; whether their database knows it is not documented.
+3. the file name and system alone — word for word the request from before there were hashes.
+
+Most games need one request, as before. A second or third goes out only while no answer is about the file; a request
+that gets no real answer (busy, no connection) ends the row, and a lookup round starts no further game after 60 s.
+**The third exists because of one rule: a hash must never cost a match the name found.** That an unknown hash is
+answered by name is ScreenScraper's known behaviour, but it is not on their page.
+
+**What counts** (`romBasis`):
+
+| The answer | Read as |
+|---|---|
+| its ROM carries any hash of this file | `hash` — the surest: Fix all saves it without a tap, whatever the file is called |
+| its ROM has the file's name, on the game's system | `filename` — sure, also when its size or CRC differ from the Odin's (theirs may be the unzipped dump) |
+| neither | `filename_guess` — waits for a tap |
+
+A hash says nothing about the console: it is sure **on the game's own system only**. Filed under another one — or
+when the game's system is not in their list — the entry is marked "system not confirmed" and waits for a tap. A hash
+typed by hand in One game is asked as typed, and there a different CRC still unmakes a name match, as before.
+A save asks and proves the same way; with a hash match it may fill "ROM verified", as it always could.
+
+**One game** fills its form with the stored size and hashes (the file as it is) when a game is picked, and its search
+sends the game's id, so the function tries the file inside a ZIP too — the same match as Fix all's.
+
+**RetroAchievements** (a service that adds achievements to old games; they work with exact dumps only): the matched
+dump's `retroachievement` flag shows as a small mark on a search result and at "Matched ROM" in the record (the review
+and the detail's ScreenScraper block) — only when that dump is surely the game's file. It is never a warning marker. A
+game saved before 24.12.2026 shows it after its next scrape. No column on `games`, no filter.
+
+**Their servers.** Scrape shows one line only when something is wrong, from the block every answer carries — no
+request is made for it, so there is nothing to say before the first lookup, and it is forgotten after ten minutes:
+"ScreenScraper is partly closed — lookups may be refused." (`closeforleecher = 1`), or "ScreenScraper is very busy —
+lookups are slow." when guests are shut out, a CPU is over **60 %**, or every member thread is taken. 60 % is their own
+line: above it their error 401 calls the servers saturated and shuts guests out (`BUSY_CPU`).
+
+Verified by `scripts/verify-screenscraper-sync-edge.cjs` (the real handler against a made-up ScreenScraper),
+`scripts/verify-screenscraper-v2.cjs`, `scripts/verify-tg-scrape-queue.cjs` and, on the page,
+`scripts/audit-games-fix-all.mjs`. **Not tried against the real ScreenScraper**: which of a ZIP's two hashes they
+know, and the real shape of `serveurs`, will show with the first runs.

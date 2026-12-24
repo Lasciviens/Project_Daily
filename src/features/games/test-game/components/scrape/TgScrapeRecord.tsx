@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { SsCandidate, SsLocalized, SsRomInfo } from '../../../scraper/ssTypes'
 import { fetchCandidate } from '../../../scraper/ssApi'
-import { formatBytes } from './tgScrapeModel'
+import { RETRO_ACHIEVEMENT_FLAG } from '../../../scraper/ssRules'
+import { formatBytes, playsRetroAchievements } from './tgScrapeModel'
+import { TgRetroMark } from './TgScrapeParts'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -46,7 +48,7 @@ const EXTRA_PARENT: Record<string, string> = {
 }
 const parentLabel = (p: string) => EXTRA_PARENT[p.toLowerCase()] ?? p
 
-const romLine = (r: SsRomInfo) => [r.filename, formatBytes(r.size), r.regions.join('/').toUpperCase() || null, r.flags.join(', ') || null].filter(Boolean).join(' · ')
+const romLine = (r: SsRomInfo) => [r.filename, formatBytes(r.size), r.regions.join('/').toUpperCase() || null, r.flags.filter(f => f !== RETRO_ACHIEVEMENT_FLAG).join(', ') || null].filter(Boolean).join(' · ')
 
 /**
  * Everything else ScreenScraper knows about the entry — every regional title
@@ -55,8 +57,10 @@ const romLine = (r: SsRomInfo) => [r.filename, formatBytes(r.size), r.regions.jo
  * pictograms and logos attached to it — and, on request, their whole answer
  * (every URL removed).
  */
-export function TgScrapeRecord({ candidate: c, storedRaw }: {
+export function TgScrapeRecord({ candidate: c, storedRaw, romProven }: {
   candidate: SsCandidate
+  /** A saved game: whether the save proved the matched ROM is the game's own file (a search result says so itself). */
+  romProven?: boolean
   /** The record as saved with the game — shown without asking ScreenScraper again. */
   storedRaw?: unknown
 }) {
@@ -130,6 +134,7 @@ export function TgScrapeRecord({ candidate: c, storedRaw }: {
             {c.rom.languages.length > 0 && <span className="block tg-muted">Languages: {c.rom.languages.join(', ').toUpperCase()}</span>}
             {(c.rom.support_type || c.rom.type) && <span className="block tg-muted">Media: {[c.rom.type, c.rom.support_type].filter(Boolean).join(' · ')}{c.rom.discs ? ` · disc ${c.rom.disc ?? '1'} of ${c.rom.discs}` : ''}</span>}
             {c.rom.clone_of && <span className="block tg-muted">Clone of ROM #{c.rom.clone_of}</span>}
+            {playsRetroAchievements(c, romProven) && <span className="mt-1 block"><TgRetroMark /></span>}
           </Row>
         )}
         {c.roms_total > 0 && (

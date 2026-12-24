@@ -383,6 +383,11 @@ def update_payload(game: dict) -> dict:
     return _fit(result)
 
 
+def hash_payload(game: dict, hashes: dict) -> dict:
+    """The file's hashes and what names the game, nothing else: figures edited on the board stay as they are."""
+    return _fit({"system": game["system"], "path": game["path"], "name": game["name"], "rom_hashes": hashes})
+
+
 def fingerprint(game: dict) -> str:
     # A missing number and an explicit zero stay different facts.
     facts = {k: game[k] for k in FINGERPRINT_FIELDS if k in game}

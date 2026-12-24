@@ -3,7 +3,7 @@
 // writes. Import-free apart from sibling pure modules; copied into the edge
 // function by scripts/sync-screenscraper-shared.mjs. **Edit here, then run it.**
 
-import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsPrefs, SsRomQuery } from './ssTypes'
+import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsPrefs, SsRomQuery } from './ssTypes'
 import { MEDIA_TYPES, mediaInfo, type MediaMode } from './ssMediaCatalog'
 
 // deno-lint-ignore no-explicit-any
@@ -264,6 +264,79 @@ export function verifyHashMatch(
   const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
   return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
 }
+
+// ─── Looking a ROM up by what the Odin knows about its file ──────────────────
+
+/**
+ * `game_platforms.esde_rom_hashes`, checked again at the moment of use: the browser can write that table, so what is
+ * read back is input. Anything odd means "no hashes" and the file name is used alone, as before. An empty file has
+ * hashes too — everybody's — so it has none here.
+ */
+export function storedHashes(raw: unknown): SsFileHashes | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const size = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+  const hex = (v: unknown, kind: 'crc' | 'md5' | 'sha1'): v is string => typeof v === 'string' && HEX[kind].test(v)
+  if (!size(r.size) || !hex(r.crc32, 'crc') || !hex(r.md5, 'md5') || !hex(r.sha1, 'sha1')) return null
+  const own: SsFileHashes = { size: r.size, crc32: r.crc32.toLowerCase(), md5: r.md5.toLowerCase(), sha1: r.sha1.toLowerCase() }
+  return size(r.content_size) && hex(r.content_crc32, 'crc') ? { ...own, content_size: r.content_size, content_crc32: r.content_crc32.toLowerCase() } : own
+}
+
+/** A variant's file and what the Odin worked out about it. */
+export interface StoredFile { filename: string | null; hashes: SsFileHashes }
+
+export interface RomLookups {
+  /** One `jeuInfos` request each, asked in turn until an answer is about this file. */
+  queries: PlannedQuery[]
+  filename: string | null
+  /** Every hash this file is known by: an answer that carries one of them is about this very file. */
+  proofs: SsRomQuery[]
+  /** Hashes typed by hand: the name check compares their size and CRC too (null = the Odin's, or none). */
+  typed: SsRomQuery | null
+}
+
+/**
+ * Which requests find one ROM. With the Odin's hashes: the file as it is first — the page defines crc/md5/sha1 and
+ * romtaille as those of the local file, and it carries all three hashes — then, for a ZIP, the file inside it (the
+ * same cartridge has another hash in every ZIP, and one inside), then the name alone, as it was asked before there
+ * were hashes: a hash must never cost a match the name found. Without them (or with other hashes typed by hand):
+ * the one request it always was.
+ */
+export function planRomLookups(rom: SsRomQuery | null, systemId: number | null, stored: StoredFile | null): RomLookups | null {
+  if (!rom) return null
+  const filename = romFileName(rom.filename)
+  const h = stored?.hashes ?? null
+  const given = ([['crc', h?.crc32], ['md5', h?.md5], ['sha1', h?.sha1]] as const).filter(([k]) => (rom[k] ?? '').trim())
+  const own = !!h && (given.length
+    ? given.every(([k, v]) => (rom[k] ?? '').trim().toLowerCase() === v)
+    : !!filename && filename === romFileName(stored?.filename))
+  const file: SsRomQuery | null = own && h ? { filename, size: h.size, crc: h.crc32, md5: h.md5, sha1: h.sha1 } : null
+  const inside: SsRomQuery | null = own && h?.content_crc32 ? { filename, size: h.content_size, crc: h.content_crc32 } : null
+  const proofs = [file, inside].filter((q): q is SsRomQuery => !!q)
+  const asked = file ? [...proofs, { filename }] : [rom]
+  const queries = asked
+    .map(q => planSearch({ rom: q, systemId, useName: false }).queries.find(x => x.kind === 'hash' || x.kind === 'filename'))
+    .filter((q): q is PlannedQuery => !!q)
+  return { queries, filename, proofs: file ? proofs : [rom], typed: file ? null : rom }
+}
+
+/**
+ * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
+ * ScreenScraper's guess. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
+ */
+export function romBasis(c: Pick<SsCandidate, 'rom' | 'system'>, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+  if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
+  const named = verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  return named ? 'filename' : 'filename_guess'
+}
+
+/** The marker of a hash match that is filed under another system than the game's (or the game's is not known). */
+export const SYSTEM_FLAG = 'system not confirmed'
+
+/** Sure enough to stop asking: the verified name (its check includes the system), or a hash on the game's own system. */
+export const romSettled = (basis: MatchBasis, c: Pick<SsCandidate, 'system'>, systemId: number | null): boolean =>
+  basis === 'filename' || (basis === 'hash' && systemId != null && c.system.id === systemId)
 
 /**
  * The stored-copy decision per media type for one game. A type is copied only

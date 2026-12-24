@@ -159,7 +159,7 @@ function ProviderBlock({ game, data, again }: { game: TgGame; data: GameScrapeDa
         )}
       </div>
 
-      <TgScrapeRecord candidate={candidate} storedRaw={data.raw ?? undefined} />
+      <TgScrapeRecord candidate={candidate} storedRaw={data.raw ?? undefined} romProven={p.verified_rom === true} />
       <div className="flex items-center justify-between gap-3">
         <TgSsAttribution />
         {again}

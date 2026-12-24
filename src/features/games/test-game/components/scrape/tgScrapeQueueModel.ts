@@ -9,8 +9,8 @@
 import { coverCandidates, type TgGame } from '../../testGameModel'
 import type { ScrapeBatchState } from '../../testGameStore'
 import type { ApplyResult, BatchItem, FindResult } from '../../../scraper/ssApi'
-import type { MatchBasis, MediaEndpoint, SsCandidate, SsMediaEntry } from '../../../scraper/ssTypes'
-import { MEDIA_TOKEN, pickMediaEntry } from '../../../scraper/ssRules'
+import type { MatchBasis, MediaEndpoint, SsCandidate, SsMediaEntry, SsStopped } from '../../../scraper/ssTypes'
+import { MEDIA_TOKEN, isStopKind, pickMediaEntry } from '../../../scraper/ssRules'
 import { isScraped, primaryVariant, scrapedId } from './tgScrapeModel'
 
 export type BatchFilter = ScrapeBatchState['filter']
@@ -27,8 +27,8 @@ export const UNDO_CHUNK = 25
 export const REJECTED_MAX = 3000
 
 /**
- * Found by the game's exact FILE: a hash that was asked for, or a file name
- * the function verified. A typed id, a serial and the previous match prove an
+ * Found by the game's exact FILE: a hash of that file, or a file name the
+ * function verified. A typed id, a serial and the previous match prove an
  * entry, not that it is this file — they wait for the owner's tap.
  */
 export const SURE_BASES: readonly MatchBasis[] = ['hash', 'filename']
@@ -78,13 +78,16 @@ export type FindClass = 'sure' | 'pick' | 'no_match' | 'unmatchable' | 'error'
  * Sure = the function found the entry by the game's own file, nothing marks
  * it as the wrong thing (a hack, a beta, a demo, not a game), and the game is
  * not already matched to ANOTHER entry (`current`): the run never replaces a
- * match by itself. Everything else that was found waits for the owner.
+ * match by itself. A hash is the surest proof of the file, but says nothing of
+ * the console: it counts on the game's own system only (a verified name was
+ * checked against it by the function). Everything else that was found waits for the owner.
  */
 export function classifyFind(r: FindResult, current: string | null = null): FindClass {
   if (r.outcome === 'no_match' || r.outcome === 'unmatchable' || r.outcome === 'error') return r.outcome
   const c = r.candidate
   if (!c || !/^\d{1,10}$/.test(String(c.jeu_id ?? ''))) return 'error'
-  const byFile = c.matched_by.some(b => SURE_BASES.includes(b))
+  const ownSystem = r.system?.id != null && c.system?.id === r.system.id
+  const byFile = c.matched_by.some(b => SURE_BASES.includes(b) && (b !== 'hash' || ownSystem))
   const flagged = c.flags.some(f => f !== 'best dump')
   return byFile && !flagged && !replacesMatch(r, current) ? 'sure' : 'pick'
 }
@@ -234,6 +237,22 @@ export function beginStep(q: ScrapeQueue, step: Exclude<QueueStep, { kind: 'done
 const stop = (q: ScrapeQueue, reason: StopReason, message: string | null): ScrapeQueue =>
   ({ ...q, status: 'stopped', reason, message })
 
+/** The function's `stopped`, checked like anything from outside; null = ScreenScraper refused nothing. */
+export function readStopped(raw: unknown): SsStopped | null {
+  if (!isRec(raw) || !isStopKind(raw.kind)) return null
+  return { kind: raw.kind, message: clip(raw.message) || 'ScreenScraper refused the request' }
+}
+
+/**
+ * ScreenScraper refused (the day's allowance, closed, the login, this app's
+ * name): the run stops at once with its words, also one that had paused
+ * itself — what waits stays in its place for Resume. An accepted pick waits
+ * for a new tap, or the stopped run would send it by itself.
+ */
+const refusedBy = (q: ScrapeQueue, s: SsStopped): ScrapeQueue => stop(
+  q.picks.some(p => p.accepted) ? { ...q, picks: q.picks.map(p => (p.accepted ? { ...p, accepted: false } : p)) } : q,
+  s.kind === 'quota' || s.kind === 'ko_quota' ? 'allowance' : 'error', s.message)
+
 /** A slim copy of a found entry for the pick list (no media list, no record). */
 export function slimPick(r: FindResult, regions: readonly string[], current: string | null = null): QueuePick | null {
   const c = r.candidate
@@ -288,24 +307,29 @@ export function absorbFinds(q: ScrapeQueue, results: readonly FindResult[], regi
 
 const clip = (s: unknown) => (typeof s === 'string' ? s.trim().slice(0, 240) : '')
 
-export interface FindAnswer { status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string }
+export interface FindAnswer { status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string; stopped?: unknown }
 
 /**
  * A lookup call answered. At the allowance floor nothing was looked up: the
- * games stay where they were and the run stops for the day. A game the answer
- * does not mention is no longer in the library. A round in which every game
- * failed stops the run — the next one would fail the same way.
+ * games stay where they were and the run stops for the day. The same when
+ * ScreenScraper refused part-way: the games it answered for are filed, the
+ * ones that `waiting` stay waiting. A game the answer does not mention is no
+ * longer in the library. A round in which no game got an answer stops the
+ * run — the next one would fail the same way.
  */
 export function findAnswered(q: ScrapeQueue, ids: readonly string[], r: FindAnswer, regions: readonly string[], matched: ReadonlyMap<string, string> = new Map()): ScrapeQueue {
   const base = { ...q, step: null, remainingToday: typeof r.remaining_today === 'number' ? r.remaining_today : q.remainingToday }
   if (r.status === 'quota_exhausted') return stop(base, 'allowance', clip(r.message) || null)
-  const results = (r.results ?? []).filter(x => ids.includes(x.game_id))
+  const all = (r.results ?? []).filter(x => ids.includes(x.game_id))
+  const results = all.filter(x => x.waiting !== true)
   let next = absorbFinds(base, results, regions, matched)
-  const answered = new Set(results.map(x => x.game_id))
+  const answered = new Set(all.map(x => x.game_id))
   const gone = ids.filter(id => !answered.has(id) && next.pending.includes(id))
   if (gone.length) next = { ...next, pending: next.pending.filter(id => !gone.includes(id)), skipped: next.skipped + gone.length }
-  const errors = results.filter(x => classifyFind(x) === 'error')
-  if (results.length && errors.length === results.length && next.status === 'running') {
+  const stopped = readStopped(r.stopped)
+  if (stopped) return refusedBy(next, stopped)
+  const errors = all.filter(x => x.waiting === true || classifyFind(x) === 'error')
+  if (all.length && errors.length === all.length && next.status === 'running') {
     return stop(next, 'error', clip(errors[0].reason) || 'ScreenScraper did not answer')
   }
   return next
@@ -324,17 +348,18 @@ export function findFailed(q: ScrapeQueue, message: string): ScrapeQueue {
 /** Did a save leave a picture online because the storage budget is full? */
 export const hitBudget = (r: ApplyResult) => (r.media ?? []).some(m => typeof m.reason === 'string' && m.reason.includes(BUDGET_REASON))
 
-export interface SaveAnswer { results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null }
+export interface SaveAnswer { results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; stopped?: unknown }
 
 /**
  * A save call answered. Saved games are counted; a game the function did not
- * reach before its deadline goes back where it came from (it was never
- * started); any other answer is a failure with its reason. A game the answer
- * does not mention at all is a failure too, never a silent retry.
+ * reach before its deadline, or that `waiting` because ScreenScraper refused
+ * (nothing was written), goes back where it came from; any other answer is a
+ * failure with its reason. A game the answer does not mention at all is a
+ * failure too, never a silent retry.
  */
 export function saveAnswered(q: ScrapeQueue, r: SaveAnswer): ScrapeQueue {
   const byId = new Map((r.results ?? []).map(x => [x.game_id, x]))
-  const later = new Set(r.not_started ?? [])
+  const later = new Set([...(r.not_started ?? []), ...(r.results ?? []).filter(x => x.waiting === true).map(x => x.game_id)])
   const savedIds = [...q.savedIds], failed = [...q.failed]
   const backSure: QueueItem[] = [], backPicks: QueuePick[] = []
   let full = false
@@ -342,14 +367,16 @@ export function saveAnswered(q: ScrapeQueue, r: SaveAnswer): ScrapeQueue {
     const id = s.item.game_id
     const res = byId.get(id)
     if (res?.outcome === 'applied') { savedIds.push(id); if (hitBudget(res)) full = true }
-    else if (res) failed.push({ id, step: 'save', reason: clip(res.reason) || (res.outcome === 'stale' ? 'ScreenScraper answered with another entry' : res.outcome === 'no_match' ? 'the entry is gone from ScreenScraper' : 'not saved') })
     else if (later.has(id)) { if (s.pick) backPicks.push({ ...s.pick, accepted: true }); else backSure.push(s.item) }
+    else if (res) failed.push({ id, step: 'save', reason: clip(res.reason) || (res.outcome === 'stale' ? 'ScreenScraper answered with another entry' : res.outcome === 'no_match' ? 'the entry is gone from ScreenScraper' : 'not saved') })
     else failed.push({ id, step: 'save', reason: 'the save did not answer for this game' })
   }
   const next: ScrapeQueue = {
     ...q, savedIds, failed, sure: [...backSure, ...q.sure], picks: [...backPicks, ...q.picks], sending: [], step: null,
     remainingToday: typeof r.remaining_today === 'number' ? r.remaining_today : q.remainingToday,
   }
+  const stopped = readStopped(r.stopped)
+  if (stopped) return refusedBy(next, stopped)
   return full && !q.storageOk && q.status === 'running' ? stop(next, 'storage', null) : next
 }
 

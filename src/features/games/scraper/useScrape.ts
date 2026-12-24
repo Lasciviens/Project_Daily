@@ -3,7 +3,7 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import type { SsPrefs } from './ssTypes'
 import { defaultPrefs } from './ssPlan'
 import {
-  applyBatch, applyScrape, cleanupStorage, fetchGameScrapeData, fetchGameStorage, fetchKnownNoMatches, fetchRecentRuns, fetchScrapePrefs,
+  applyBatch, applyScrape, cleanupStorage, fetchGameScrapeData, fetchGameStorage, fetchKnownNoMatches, fetchRecentRuns, fetchRomHashes, fetchScrapePrefs,
   fetchScraperStatus, fetchSsSystems, fetchStorageUsage, findBatch, refreshSystems, saveScrapePrefs, undoScrape,
   type ApplyRequest, type BatchItem, type UndoResponse,
 } from './ssApi'
@@ -19,6 +19,7 @@ export const SS_KEYS = {
   storage: ['screenscraper', 'storage'] as const,
   systems: ['screenscraper', 'systems'] as const,
   game: (id: string) => ['screenscraper', 'game', id] as const,
+  romHashes: (variantId: string) => ['screenscraper', 'rom-hashes', variantId] as const,
   gameStorage: (id: string) => ['screenscraper', 'game-storage', id] as const,
   runs: ['screenscraper', 'runs'] as const,
   noMatches: ['screenscraper', 'no-matches'] as const,
@@ -81,6 +82,17 @@ export function useGameScrapeData(gameId: string | null) {
     queryFn: () => fetchGameScrapeData(gameId!),
     enabled: !!gameId,
     staleTime: 60_000,
+  })
+}
+
+/** The hashes the Odin sent for the picked game's file (null: none, or the read failed — the search goes by name). */
+export function useRomHashes(variantId: string | null) {
+  return useQuery({
+    queryKey: SS_KEYS.romHashes(variantId ?? ''),
+    queryFn: () => fetchRomHashes(variantId!),
+    enabled: !!variantId,
+    staleTime: 5 * 60_000,
+    retry: false,
   })
 }
 
