@@ -59,7 +59,6 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
   // "Fix all" sends one call at a time: while it runs (or its last call is
   // still out), the buttons here wait — and it waits for theirs.
   const queueBusy = useScrapeQueueStore(s => !!s.queue && (s.queue.status === 'running' || !!s.queue.step))
-  const onScreen = useTestGameStore(s => s.section === 'scrape' && s.scrapeMode === 'batch')
   const { prefs } = useScrapePrefs()
   const counts = modeCounts(prefs)
   const replaceFields = Object.entries(prefs.fields).filter(([, p]) => p === 'replace').length
@@ -144,6 +143,11 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The quick button first (owner, 23.12.2026: "just quick button and fix them all by queue"); the by-hand Find and Save stay below it. */}
+      <TgScrapeQueue
+        games={games} loading={loading} filter={filter} system={system} known={known} handled={savedByHand}
+        manualBusy={finding || saving} onOpenGame={id => onOpenGame(id, null)}
+      />
       <TgScrapeCard title="Which games">
         <PagedStrip look="games" noun="filters" role="group" aria-label="Show" className="-mx-1 flex gap-1.5 px-1">
           {FILTERS.map(f => (
@@ -203,11 +207,6 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
           </button>
         )}
       </TgScrapeCard>
-
-      <TgScrapeQueue
-        games={games} loading={loading} filter={filter} system={system} known={known} handled={savedByHand}
-        manualBusy={finding || saving} active={onScreen} onOpenGame={id => onOpenGame(id, null)}
-      />
 
       <ul className="flex flex-col gap-2">
         {visible.map(g => {

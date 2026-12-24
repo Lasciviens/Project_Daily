@@ -90,7 +90,7 @@ own and the look needs the owner's pick first. Parts 1 and 2 share no files and 
 
 ### 2. "Fix all" — the scrape queue
 
-**Built (24.12.2026)** — how it works is in `games.md` → "Fix all"; the two open points below were decided by the builder (a previous match waits for a tap, and a match is never replaced without one; one call at a time, no rounds side by side) and `screenscraper-sync` did not change.
+**Built (24.12.2026)** — how it works is in `games.md` → "Fix all". It runs for the whole Games page, as the owner picked ("In the app (Recommended) — Runs while the Games page is open, and you see the progress. Simple and quick to build. It pauses when you leave and continues when you come back."): it goes on in every section, pauses by itself when Games is left, the app is hidden or the screen locks, and continues by itself on return; a reload waits for Resume (the lead's reading, 24.12.2026); the screen is kept awake while it runs where the browser can. Decided by the builder: a previous match waits for a tap, a match is never replaced without one, a game the owner saves by hand leaves the run, the run pauses while One game is open, one call at a time. `screenscraper-sync` did not change.
 
 - **One button** where unscraped games are counted: Scrape → Many games, and the hand-off from Analytics → Data
   health (every way in).

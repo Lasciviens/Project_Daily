@@ -6,7 +6,7 @@ import { TgConfirmDialog } from '../TgConfirmDialog'
 import { TgCover } from '../TgCover'
 import { TgBasisBadges, TgChip, TgFlagChips, TgScrapeCard, TgSsMedia } from './TgScrapeParts'
 import { Truncate } from '../../../../../shared/ui/Truncate'
-import { useScrapeQueue } from './useScrapeQueue'
+import { queueActions } from './useScrapeQueue'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
 import {
   MISS_LABEL, PICKS_SHOWN, UNDO_CHUNK, afterUndo, pickCoverRef, queueCounters, queueScope, stepLine, stopLine,
@@ -25,11 +25,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * "Fix all" (owner, 23.12.2026): one button that works through the chosen
  * filter and system by itself. A match by the game's exact file is saved with
  * "What to save"; a name match waits under Needs your pick for one tap; a
- * game ScreenScraper does not know is listed with the reason. The run pauses
- * when this card leaves the screen and offers Resume when it is back — also
- * after a reload. Every rule is tgScrapeQueueModel.ts's.
+ * game ScreenScraper does not know is listed with the reason. This card only
+ * shows the run and takes the owner's taps: the run itself belongs to the
+ * Games page (TgScrapeQueueRunner), and every rule is tgScrapeQueueModel.ts's.
  */
-export function TgScrapeQueue({ games, loading, filter, system, known, handled, manualBusy, active, onOpenGame }: {
+export function TgScrapeQueue({ games, loading, filter, system, known, handled, manualBusy, onOpenGame }: {
   games: TgGame[]
   loading: boolean
   filter: BatchFilter
@@ -40,11 +40,11 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
   handled: ReadonlySet<string>
   /** A lookup or save started by hand is running: one line of calls at a time. */
   manualBusy: boolean
-  /** Many games is on screen. */
-  active: boolean
   onOpenGame: (id: string) => void
 }) {
-  const { queue, rejected, start, pause, resume, close, accept, reject, retry } = useScrapeQueue(games, loading, active)
+  const queue = useScrapeQueueStore(s => s.queue)
+  const rejected = useScrapeQueueStore(s => s.rejected)
+  const { start, pause, resume, close, accept, reject, retry, recheck } = queueActions
   const undo = useUndoScrapeRun()
   const [confirm, setConfirm] = useState<'undo' | 'close' | null>(null)
   const [missesOpen, setMissesOpen] = useState(false)
@@ -63,14 +63,14 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button" onClick={() => start(scope.ids, filter, system)} disabled={loading || manualBusy || !n}
-            title={n ? `Fix all — look up ${plural(n, 'game')} (${FILTER_LABEL[filter]}), save every match found by the game’s exact file, and list the rest for your pick` : 'Nothing to fix in this list'}
+            title={n ? `Fix all — work through ${plural(n, 'game')} (${FILTER_LABEL[filter]}) by itself, 10 at a time: a match by the game’s own file is saved, a name match waits for your tap` : 'Nothing to fix in this list'}
             className="tg-btn tg-btn-primary"
           >
             <ListChecks className="h-4 w-4" aria-hidden />
             Fix all{n ? ` · ${n}` : ''}
           </button>
-          <p className="min-w-[13rem] flex-1 text-[12px] leading-snug tg-muted">
-            Works through this list by itself, 10 at a time. A match by the game’s own file is saved; a name match waits for your tap.
+          <p className="min-w-0 flex-1 text-[12px] leading-snug tg-muted">
+            {FILTER_LABEL[filter]} · {system ? platformInfo(system).name : 'All systems'}
           </p>
         </div>
         {skipped > 0 && (
@@ -142,6 +142,7 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
           {stat('No match', c.noMatch)}
           {stat('Failed', c.failed, c.failed ? 'text-[var(--tg-red)]' : '')}
           {c.skipped > 0 && stat('Skipped', c.skipped)}
+          {c.unconfirmed > 0 && stat('Not confirmed', c.unconfirmed)}
         </p>
         <p role="status" aria-live="polite" className={`mt-2 text-[12.5px] leading-snug ${!working && (queue.reason === 'error' || queue.reason === 'allowance' || queue.reason === 'storage') ? 'font-semibold text-[var(--tg-red)]' : 'tg-muted'}`}>
           {working ?? why}
@@ -152,11 +153,16 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
               ? <span className="block font-normal tg-muted">{queue.remainingToday} ScreenScraper requests left today</span>
               : null}
         </p>
-        {(c.saved > 0 || c.failed > 0) && (
+        {(c.undoable > 0 || c.failed > 0 || c.unconfirmed > 0) && (
           <div className="mt-1 flex flex-wrap gap-x-4">
-            {c.saved > 0 && (
-              <button type="button" onClick={() => ask('undo')} disabled={undo.isPending || inFlight || running} title={`Undo run — put back the ${plural(c.saved, 'game')} this run saved`} className={LINK}>
-                <Undo2 className="h-4 w-4" aria-hidden /> Undo run ({c.saved})
+            {c.undoable > 0 && (
+              <button type="button" onClick={() => ask('undo')} disabled={undo.isPending || inFlight || running} title={`Undo run — put back the ${plural(c.undoable, 'game')} this run saved`} className={LINK}>
+                <Undo2 className="h-4 w-4" aria-hidden /> Undo run ({c.undoable})
+              </button>
+            )}
+            {c.unconfirmed > 0 && (
+              <button type="button" onClick={recheck} disabled={inFlight || manualBusy} title={`Check again — the save of ${plural(c.unconfirmed, 'game')} was cut off and the library does not show it: look ${c.unconfirmed === 1 ? 'it' : 'them'} up afresh`} className={LINK}>
+                <RotateCcw className="h-4 w-4" aria-hidden /> Check again · {c.unconfirmed}
               </button>
             )}
             {c.failed > 0 && (
@@ -203,7 +209,7 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
 
       <TgConfirmDialog
         open={confirm === 'undo'}
-        title={`Undo this run of ${plural(c.saved, 'game')}?`}
+        title={`Undo this run of ${plural(c.undoable, 'game')}?`}
         message="Fields go back to what they were before the save (anything you changed since is kept) and its copies are deleted."
         confirmLabel="Undo"
         onConfirm={() => undo.mutate({ runId: queue.runId, gameIds: queue.savedIds, chunk: UNDO_CHUNK }, {

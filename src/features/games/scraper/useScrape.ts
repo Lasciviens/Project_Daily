@@ -22,6 +22,8 @@ export const SS_KEYS = {
   gameStorage: (id: string) => ['screenscraper', 'game-storage', id] as const,
   runs: ['screenscraper', 'runs'] as const,
   noMatches: ['screenscraper', 'no-matches'] as const,
+  applyByHand: ['screenscraper', 'apply-by-hand'] as const,
+  searchByHand: ['screenscraper', 'search-by-hand'] as const,
 }
 
 export function useScrapePrefs() {
@@ -148,6 +150,8 @@ function undoFeedback(r: UndoResponse) {
 export function useApplyScrape() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
+    // Named, so a Fix all run can tell a save made by hand (it waits for one in flight, and leaves that game alone).
+    mutationKey: SS_KEYS.applyByHand,
     action: 'screenscraper_apply',
     silent: 'the review shows the saved result screen',
     mutationFn: (req: ApplyRequest) => applyScrape(req),

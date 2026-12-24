@@ -189,6 +189,14 @@ function screenScraperMock(opts = {}) {
         if (state.breakNextSave) { state.breakNextSave = false; return reply(504, { error: 'The connection was lost before the save answered' }) }
         return { status: 'ok', run_id: runId, results, not_started: notStarted, requests: results.length * 3, remaining_today: Math.max(0, state.left) }
       }
+      case 'apply': {
+        // One game's own save (the review): one game, the entry the owner chose.
+        calls.push({ action, ids: [String(body.game_id)] })
+        const no = refused()
+        if (no) return no
+        const runId = typeof body.run_id === 'string' ? body.run_id : randomUUID()
+        return { status: 'ok', run_id: runId, result: applyOne(store, { game_id: String(body.game_id), jeu_id: String(body.jeu_id) }, runId), requests: 3 }
+      }
       case 'undo': {
         const gameIds = Array.isArray(body.game_ids) && body.game_ids.length ? body.game_ids.map(String) : null
         calls.push({ action, ids: gameIds ?? [] })

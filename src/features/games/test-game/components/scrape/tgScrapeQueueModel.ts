@@ -134,7 +134,13 @@ export interface QueueFail {
 export interface QueueSending { item: QueueItem; pick: QueuePick | null; at: number }
 
 export type QueueStatus = 'running' | 'paused' | 'stopped' | 'done'
-export type StopReason = 'owner' | 'left' | 'allowance' | 'storage' | 'error'
+/**
+ * Why a run is not running. `away` is the pause the run takes by itself —
+ * Games left, the app in the background, One game open — and ends by itself;
+ * `left` is what a reload or a restart of the app leaves behind, and like
+ * every other reason it waits for a tap on Resume.
+ */
+export type StopReason = 'owner' | 'away' | 'left' | 'allowance' | 'storage' | 'error'
 
 export interface ScrapeQueue {
   v: 1
@@ -152,8 +158,16 @@ export interface ScrapeQueue {
   savedIds: string[]
   misses: QueueMiss[]
   failed: QueueFail[]
-  /** Left the run without an answer: gone from the library, or handled by hand meanwhile. */
+  /** Left the run without an answer: gone from the library, or no longer in the run's filter. */
   skipped: number
+  /** Saved by the owner from One game while the run had them waiting — saved, though not by the run. */
+  savedByHand: number
+  /**
+   * Saves a call was cut off from (the app went to the background, the page
+   * closed): neither failed nor sent again. The library settles them; the
+   * rest wait for the owner's "Check again".
+   */
+  limbo: QueueSending[]
   /** Saved by the run, then undone. */
   undone: number
   status: QueueStatus
@@ -164,14 +178,15 @@ export interface ScrapeQueue {
   storageOk: boolean
   /** Written before a save call leaves, cleared by its answer: after a reload these are the saves nobody heard back from. */
   sending: QueueSending[]
-  /** The call in flight (never kept on the device). */
-  step: { kind: 'find' | 'save'; ids: string[] } | null
+  /** The call in flight (never kept on the device). `away`: the run paused itself while it was out — if the system
+   *  cuts it off, that is part of the pause, not an error (also when the owner is back before it fails). */
+  step: { kind: 'find' | 'save'; ids: string[]; away?: boolean } | null
 }
 
 export function startQueue(ids: readonly string[], o: { runId: string; filter: BatchFilter; system: string; now: number }): ScrapeQueue {
   return {
     v: 1, runId: o.runId, filter: o.filter, system: o.system, startedAt: o.now, total: ids.length,
-    pending: [...ids], sure: [], picks: [], savedIds: [], misses: [], failed: [], skipped: 0, undone: 0,
+    pending: [...ids], sure: [], picks: [], savedIds: [], misses: [], failed: [], skipped: 0, savedByHand: 0, limbo: [], undone: 0,
     status: 'running', reason: null, message: null, remainingToday: null, storageOk: false, sending: [], step: null,
   }
 }
@@ -303,7 +318,7 @@ export function findAnswered(q: ScrapeQueue, ids: readonly string[], r: FindAnsw
  */
 export function findFailed(q: ScrapeQueue, message: string): ScrapeQueue {
   const next = { ...q, step: null }
-  return q.status === 'running' ? stop(next, 'error', clip(message) || 'The lookup did not answer') : next
+  return q.status === 'running' && !q.step?.away ? stop(next, 'error', clip(message) || 'The lookup did not answer') : next
 }
 
 /** Did a save leave a picture online because the storage budget is full? */
@@ -347,14 +362,17 @@ export function saveRefused(q: ScrapeQueue, message: string): ScrapeQueue {
 
 /**
  * The save call broke off without an answer: each of its games may or may not
- * be saved. They are never sent again by the run itself — they stand as
- * failed with what was sent, and the library settles them (`reconcileSaves`).
+ * be saved, and the run never sends them again by itself. While the owner is
+ * watching it is an error: the run stops and they stand as failed with what
+ * was sent. A run already paused — the app went to the background and the
+ * system cut the call — stays paused, with nothing failed: the games wait in
+ * `limbo`. Either way the library settles them (`reconcileSaves`).
  */
 export function saveFailed(q: ScrapeQueue, message: string): ScrapeQueue {
+  if (q.status !== 'running' || q.step?.away) return { ...q, limbo: [...q.limbo, ...q.sending], sending: [], step: null }
   const reason = clip(message) || 'The save did not answer'
   const failed = [...q.failed, ...q.sending.map(s => ({ id: s.item.game_id, step: 'save' as const, reason, unknown: { jeu_id: s.item.jeu_id, at: s.at } }))]
-  const next = { ...q, failed, sending: [], step: null }
-  return q.status === 'running' ? stop(next, 'error', reason) : next
+  return stop({ ...q, failed, sending: [], step: null }, 'error', reason)
 }
 
 /** Clocks differ between the device and the server; a save this much "before" its call still counts as that call's. */
@@ -369,15 +387,27 @@ export function currentMatches(games: readonly TgGame[]): Map<string, string> {
 
 /** A save nobody heard back from did land when the library shows the game on that entry, saved since the call. */
 export function reconcileSaves(q: ScrapeQueue, games: readonly TgGame[]): ScrapeQueue {
-  if (!q.failed.some(f => f.unknown)) return q
+  if (!q.limbo.length && !q.failed.some(f => f.unknown)) return q
   const byId = new Map(games.map(g => [g.id, g]))
-  const landed = q.failed.filter(f => {
-    const g = f.unknown ? byId.get(f.id) : null
+  const landedAs = (id: string, sent: { jeu_id: string; at: number }) => {
+    const g = byId.get(id)
     const at = g?.ss_scraped_at ? Date.parse(g.ss_scraped_at) : NaN
-    return !!g && scrapedId(g) === f.unknown!.jeu_id && Number.isFinite(at) && at >= f.unknown!.at - CLOCK_SKEW_MS
-  }).map(f => f.id)
-  if (!landed.length) return q
-  return { ...q, failed: q.failed.filter(f => !landed.includes(f.id)), savedIds: [...q.savedIds, ...landed] }
+    return !!g && scrapedId(g) === sent.jeu_id && Number.isFinite(at) && at >= sent.at - CLOCK_SKEW_MS
+  }
+  const failed = q.failed.filter(f => f.unknown && landedAs(f.id, f.unknown)).map(f => f.id)
+  const limbo = q.limbo.filter(s => landedAs(s.item.game_id, { jeu_id: s.item.jeu_id, at: s.at })).map(s => s.item.game_id)
+  if (!failed.length && !limbo.length) return q
+  return {
+    ...q, failed: q.failed.filter(f => !failed.includes(f.id)), limbo: q.limbo.filter(s => !limbo.includes(s.item.game_id)),
+    savedIds: [...q.savedIds, ...failed, ...limbo],
+  }
+}
+
+/** The owner's "Check again" for saves that were cut off and the library does not show: looked up afresh, first. */
+export function recheckLimbo(q: ScrapeQueue): ScrapeQueue {
+  if (!q.limbo.length) return q
+  const ids = q.limbo.map(s => s.item.game_id)
+  return { ...q, limbo: [], pending: [...ids, ...q.pending.filter(id => !ids.includes(id))], status: 'running', reason: null, message: null }
 }
 
 /**
@@ -394,26 +424,36 @@ export function dropUnwanted(q: ScrapeQueue, ids: readonly string[], games: read
 }
 
 /**
- * When the library changes: games that are gone leave the run, and a waiting
- * pick whose game was scraped since the run began (by hand, from One game) is
- * no longer a question. Returns the same object when nothing changed.
+ * When the library changes, and before every save: games that are gone leave
+ * the run, and a game scraped since the run began — by hand, from One game —
+ * is no longer the run's to save: neither a waiting pick nor a sure match
+ * found before the owner chose another entry. `byHand` are saves made by hand
+ * the library may not show yet. Those count as saved (by the owner). Returns
+ * the same object when nothing changed.
  */
-export function pruneQueue(q: ScrapeQueue, games: readonly TgGame[]): ScrapeQueue {
+export function pruneQueue(q: ScrapeQueue, games: readonly TgGame[], byHand: ReadonlySet<string> = new Set()): ScrapeQueue {
   if (q.step) return q
   const byId = new Map(games.map(g => [g.id, g]))
-  const settled = (id: string) => { const at = Date.parse(byId.get(id)?.ss_scraped_at ?? ''); return Number.isFinite(at) && at > q.startedAt }
+  const settled = (id: string) => { const at = Date.parse(byId.get(id)?.ss_scraped_at ?? ''); return byHand.has(id) || (Number.isFinite(at) && at > q.startedAt) }
   const pending = q.pending.filter(id => byId.has(id))
-  const sure = q.sure.filter(i => byId.has(i.game_id))
-  const picks = q.picks.filter(p => byId.has(p.game_id) && !settled(p.game_id))
-  const dropped = (q.pending.length - pending.length) + (q.sure.length - sure.length) + (q.picks.length - picks.length)
-  return dropped ? { ...q, pending, sure, picks, skipped: q.skipped + dropped } : q
+  const here = <T extends QueueItem>(list: T[]) => list.filter(i => byId.has(i.game_id))
+  const sureHere = here(q.sure), picksHere = here(q.picks)
+  const sure = sureHere.filter(i => !settled(i.game_id)), picks = picksHere.filter(p => !settled(p.game_id))
+  const gone = (q.pending.length - pending.length) + (q.sure.length - sureHere.length) + (q.picks.length - picksHere.length)
+  const hand = (sureHere.length - sure.length) + (picksHere.length - picks.length)
+  return gone || hand ? { ...q, pending, sure, picks, skipped: q.skipped + gone, savedByHand: q.savedByHand + hand } : q
 }
 
 // ─── The owner's buttons ─────────────────────────────────────────────────────
 
-export function pauseQueue(q: ScrapeQueue, reason: 'owner' | 'left'): ScrapeQueue {
-  return q.status === 'running' ? { ...q, status: 'paused', reason, message: null } : q
+/** `away` (with why, for the card) is the run's own pause; `owner` is a press on Pause, which wins over it. */
+export function pauseQueue(q: ScrapeQueue, reason: 'owner' | 'away', message: string | null = null): ScrapeQueue {
+  if (q.status === 'running') return { ...q, status: 'paused', reason, message, step: q.step && reason === 'away' ? { ...q.step, away: true } : q.step }
+  return reason === 'owner' && q.status === 'paused' && q.reason === 'away' ? { ...q, reason: 'owner', message: null } : q
 }
+
+/** The run paused itself and may go on by itself: back on Games, the app visible again, One game closed. */
+export const canContinue = (q: ScrapeQueue) => q.status === 'paused' && q.reason === 'away'
 
 /** Resume from the same place. Past the storage warning the run goes on with pictures online. */
 export function resumeQueue(q: ScrapeQueue): ScrapeQueue {
@@ -433,6 +473,12 @@ export function acceptPick(q: ScrapeQueue, gameId: string): ScrapeQueue {
 export function rejectPick(q: ScrapeQueue, gameId: string): ScrapeQueue {
   if (!q.picks.some(p => p.game_id === gameId)) return q
   return { ...q, picks: q.picks.filter(p => p.game_id !== gameId), misses: [...q.misses, { id: gameId, why: 'rejected' }] }
+}
+
+/** Undo of "None of these": the pick is a question again. */
+export function restorePick(q: ScrapeQueue, pick: QueuePick): ScrapeQueue {
+  if (!q.misses.some(m => m.id === pick.game_id && m.why === 'rejected')) return q
+  return { ...q, misses: q.misses.filter(m => !(m.id === pick.game_id && m.why === 'rejected')), picks: [{ ...pick, accepted: false }, ...q.picks] }
 }
 
 /** The owner asks again for the failed games: they are looked up afresh, first. */
@@ -458,42 +504,79 @@ export interface QueueCounters {
   total: number
   /** Looked up and settled one way or another. */
   done: number
+  /** Saved by the run or, meanwhile, by the owner. */
   saved: number
+  /** Saved by the run: what its Undo puts back. */
+  undoable: number
   /** Waiting for the owner's pick. */
   waiting: number
   noMatch: number
   failed: number
   skipped: number
+  /** Saves a call was cut off from, not shown by the library yet. */
+  unconfirmed: number
   /** Not settled yet: not looked up, found but not saved, or being saved. */
   left: number
 }
 
 export function queueCounters(q: ScrapeQueue): QueueCounters {
   const waiting = q.picks.filter(p => !p.accepted).length
-  const done = q.savedIds.length + waiting + q.misses.length + q.failed.length + q.skipped + q.undone
+  const saved = q.savedIds.length + q.savedByHand
+  const done = saved + waiting + q.misses.length + q.failed.length + q.skipped + q.undone
   return {
-    total: q.total, done, saved: q.savedIds.length, waiting, noMatch: q.misses.length, failed: q.failed.length,
-    skipped: q.skipped + q.undone, left: Math.max(0, q.total - done),
+    total: q.total, done, saved, undoable: q.savedIds.length, waiting, noMatch: q.misses.length, failed: q.failed.length,
+    skipped: q.skipped + q.undone, unconfirmed: q.limbo.length, left: Math.max(0, q.total - done),
   }
 }
 
 /** Every game of the run is in exactly one place. */
 export function queueAccounted(q: ScrapeQueue): number {
-  return q.pending.length + q.sure.length + q.picks.length + q.sending.length + q.savedIds.length + q.misses.length + q.failed.length + q.skipped + q.undone
+  return q.pending.length + q.sure.length + q.picks.length + q.sending.length + q.limbo.length + q.savedIds.length + q.savedByHand
+    + q.misses.length + q.failed.length + q.skipped + q.undone
+}
+
+/** The run on the Scrape entry of the page's navigation: "86/214" while it runs, the same with a paused mark otherwise; a finished run shows the picks that wait. */
+export function queueBadge(q: ScrapeQueue | null): { text: string; label: string; paused: boolean } | null {
+  if (!q) return null
+  const c = queueCounters(q)
+  if (q.status === 'done') return c.waiting ? { text: String(c.waiting), label: `Fix all finished — ${c.waiting} wait for your pick`, paused: false } : null
+  const at = `${c.done}/${c.total}`
+  return q.status === 'running'
+    ? { text: at, label: `Fix all is running: ${c.done} of ${c.total}`, paused: false }
+    : { text: `‖ ${at}`, label: `Fix all is paused at ${c.done} of ${c.total}`, paused: true }
+}
+
+/** A finished run says what is left for the owner to do. */
+function finishedLine(q: ScrapeQueue): string {
+  const waiting = q.picks.filter(p => !p.accepted).length
+  const parts = [
+    waiting ? `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for your pick` : null,
+    q.failed.length ? `${q.failed.length} failed` : null,
+    q.limbo.length ? `${q.limbo.length} not confirmed` : null,
+  ].filter(Boolean)
+  return parts.length ? `Finished — ${parts.join(', ')} below.` : 'Finished.'
 }
 
 /** Why the run is not running, in the owner's words. */
 export function stopLine(q: ScrapeQueue): string | null {
   if (q.status === 'running') return null
-  if (q.status === 'done') return 'Finished.'
+  if (q.status === 'done') return finishedLine(q)
   // Paused on the very last call: there is nothing left to resume.
-  if (q.status === 'paused' && !q.pending.length && !q.sure.length && !q.sending.length && !q.picks.some(p => p.accepted)) return 'Finished.'
-  if (q.reason === 'left') return 'Paused when you left this page.'
+  if (q.status === 'paused' && !q.pending.length && !q.sure.length && !q.sending.length && !q.picks.some(p => p.accepted)) return finishedLine(q)
+  if (q.reason === 'away') return q.message ?? 'Paused while you are away — it goes on when you are back.'
+  if (q.reason === 'left') return 'Paused: the app was closed or reloaded.'
   if (q.reason === 'allowance') return 'Today’s ScreenScraper allowance is used — continue tomorrow.'
   if (q.reason === 'storage') return 'The storage budget is full — new pictures are shown online only. Free space under “What to save”, or resume without copies.'
   if (q.reason === 'error') return `Stopped: ${q.message ?? 'something went wrong'}`
   return 'Paused.'
 }
+
+/** Why the run pauses itself, as the card says it. */
+export const AWAY = {
+  games: 'Paused while you are away from Games — it goes on when you are back.',
+  hidden: 'Paused while the app is in the background — it goes on when you are back.',
+  oneGame: 'Paused while One game is open — it goes on when you leave it.',
+} as const
 
 export const MISS_LABEL: Record<MissWhy, string> = {
   no_match: 'ScreenScraper does not know this game',
@@ -561,20 +644,21 @@ export function queueToKeep(q: ScrapeQueue | null): ScrapeQueue | null {
 /**
  * Reads a kept queue back — it is input like anything else on the device, so
  * every field is checked and a queue that does not add up is dropped. A run
- * that was running is paused ("you left"); an accepted pick waits for a new
- * tap; a save that was in flight stands as failed with what it sent — never
- * sent again by a reload.
+ * that was running, or had paused itself, comes back paused for good (`left`:
+ * a reload or restart waits for a tap on Resume); an accepted pick waits for
+ * a new tap; a save that was in flight is neither failed nor sent again — it
+ * waits in `limbo` for the library to settle it.
  */
 export function restoreQueue(raw: unknown): ScrapeQueue | null {
   if (!isRec(raw) || raw.v !== 1) return null
   if (typeof raw.runId !== 'string' || !UUID.test(raw.runId) || !FILTERS.includes(raw.filter as string)) return null
   const pending = idList(raw.pending, 20_000), savedIds = idList(raw.savedIds, 20_000)
-  const total = count(raw.total), skipped = count(raw.skipped), undone = count(raw.undone)
-  if (!pending || !savedIds || total == null || skipped == null || undone == null) return null
-  if (![raw.sure, raw.picks, raw.misses, raw.failed, raw.sending].every(Array.isArray)) return null
+  const total = count(raw.total), skipped = count(raw.skipped), undone = count(raw.undone), savedByHand = count(raw.savedByHand)
+  if (!pending || !savedIds || total == null || skipped == null || undone == null || savedByHand == null) return null
+  if (![raw.sure, raw.picks, raw.misses, raw.failed, raw.sending, raw.limbo].every(Array.isArray)) return null
   const sure = (raw.sure as unknown[]).map(readItem)
   const picks = (raw.picks as unknown[]).map(readPick)
-  const sending = (raw.sending as unknown[]).map(s => (isRec(s) ? { item: readItem(s.item), at: typeof s.at === 'number' ? s.at : 0 } : null))
+  const sending = [...(raw.sending as unknown[]), ...(raw.limbo as unknown[])].map(s => (isRec(s) ? { item: readItem(s.item), at: typeof s.at === 'number' ? s.at : 0 } : null))
   const misses = (raw.misses as unknown[]).map(m => (isRec(m) && typeof m.id === 'string' && UUID.test(m.id) && (m.why === 'no_match' || m.why === 'unmatchable' || m.why === 'rejected')
     ? { id: m.id, why: m.why as MissWhy, ...(text(m.reason, 240) ? { reason: text(m.reason, 240)! } : {}) } : null))
   const failed = (raw.failed as unknown[]).map((f): QueueFail | null => {
@@ -584,22 +668,19 @@ export function restoreQueue(raw: unknown): ScrapeQueue | null {
     return { id: f.id, step: f.step, reason: text(f.reason, 240) ?? 'failed', ...(unknown ? { unknown } : {}) }
   })
   if ([...sure, ...picks, ...sending, ...misses, ...failed].some(x => x === null) || sending.some(s => !s?.item)) return null
-  const lost: QueueFail[] = sending.map(s => ({
-    id: s!.item!.game_id, step: 'save', reason: 'The page closed while this game was being saved',
-    unknown: { jeu_id: s!.item!.jeu_id, at: s!.at },
-  }))
+  const limbo: QueueSending[] = sending.map(s => ({ item: s!.item!, pick: null, at: s!.at }))
   const status: QueueStatus = raw.status === 'done' ? 'done' : raw.status === 'stopped' ? 'stopped' : 'paused'
   const reasons: readonly string[] = ['owner', 'left', 'allowance', 'storage', 'error']
   const q: ScrapeQueue = {
     v: 1, runId: raw.runId, filter: raw.filter as BatchFilter, system: text(raw.system, 60) ?? '',
     startedAt: typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : 0,
     total, pending, sure: sure as QueueItem[], picks: (picks as QueuePick[]).map(p => ({ ...p, accepted: false })), savedIds,
-    misses: misses as QueueMiss[], failed: [...(failed as QueueFail[]), ...lost], skipped, undone,
+    misses: misses as QueueMiss[], failed: failed as QueueFail[], skipped, savedByHand, limbo, undone,
     status, reason: raw.status === 'running' ? 'left' : status === 'done' ? null : reasons.includes(raw.reason as string) ? raw.reason as StopReason : 'left',
-    message: text(raw.message, 240), remainingToday: count(raw.remainingToday), storageOk: raw.storageOk === true, sending: [], step: null,
+    message: raw.status === 'stopped' ? text(raw.message, 240) : null, remainingToday: count(raw.remainingToday), storageOk: raw.storageOk === true, sending: [], step: null,
   }
   // A game in two places, or a total that does not add up, is not a queue to resume.
-  const all = [...q.pending, ...q.sure.map(i => i.game_id), ...q.picks.map(p => p.game_id), ...q.savedIds, ...q.misses.map(m => m.id), ...q.failed.map(f => f.id)]
+  const all = [...q.pending, ...q.sure.map(i => i.game_id), ...q.picks.map(p => p.game_id), ...q.limbo.map(s => s.item.game_id), ...q.savedIds, ...q.misses.map(m => m.id), ...q.failed.map(f => f.id)]
   if (new Set(all).size !== all.length || queueAccounted(q) !== q.total) return null
   return q
 }

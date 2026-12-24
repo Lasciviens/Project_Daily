@@ -8,7 +8,7 @@ import { useMutationWithFeedback } from '../../../../../shared/hooks/useMutation
 import { useHistoryDismiss } from '../../../../../shared/hooks/useHistoryDismiss'
 import { searchScreenScraper, type FindResult } from '../../../scraper/ssApi'
 import { modeCounts } from '../../../scraper/ssPlan'
-import { useScrapePrefs } from '../../../scraper/useScrape'
+import { SS_KEYS, useScrapePrefs } from '../../../scraper/useScrape'
 import { formForGame, formProblem, formToRequest, type SearchForm } from './tgScrapeModel'
 import { TgScrapeTarget } from './TgScrapeTarget'
 import { TgScrapeSearchForm } from './TgScrapeSearchForm'
@@ -79,6 +79,7 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   // a slow earlier answer must never fill the list under another game.
   const seq = useRef(0)
   const runSearchMut = useMutationWithFeedback({
+    mutationKey: SS_KEYS.searchByHand,
     action: 'screenscraper_search',
     silent: 'a lookup: the results are the answer',
     mutationFn: async (v: { f: SearchForm; targetId: string | null; id: number }) => ({ ...v, response: await searchScreenScraper(formToRequest(v.f)) }),

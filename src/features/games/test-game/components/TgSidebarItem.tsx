@@ -11,11 +11,13 @@ import { Truncate } from '../../../../shared/ui/Truncate'
  * accessible name and tooltip, and the count as a small badge on the icon.
  */
 export function TgSidebarItem({
-  icon, label, count, accentCount = false, active, onClick, title, pressed, iconOnly = false,
+  icon, label, count, badge, accentCount = false, active, onClick, title, pressed, iconOnly = false,
 }: {
   icon: ReactNode
   label: string
   count?: number
+  /** A badge that is not a count (Scrape's Fix all run: "86/214"), with what it means for the tooltip and the accessible name. */
+  badge?: { text: string; label: string }
   /** The queue badge: tinted like the active row's badge to read as "waiting for you". */
   accentCount?: boolean
   active: boolean
@@ -30,7 +32,7 @@ export function TgSidebarItem({
     'aria-pressed': pressed,
   }
   if (iconOnly) {
-    const tip = count != null ? `${label} · ${count.toLocaleString('en-GB')}` : label
+    const tip = badge ? `${label} · ${badge.label}` : count != null ? `${label} · ${count.toLocaleString('en-GB')}` : label
     return (
       <button
         type="button"
@@ -53,6 +55,11 @@ export function TgSidebarItem({
             {count > 99 ? '99+' : count}
           </span>
         )}
+        {badge && (
+          <span aria-hidden className="absolute -right-0.5 top-0 grid h-4 place-items-center rounded-full bg-[var(--tg-accent)] px-1 text-[9px] font-semibold leading-none tabular-nums text-[var(--tg-on-accent)]">
+            {badge.text}
+          </span>
+        )}
       </button>
     )
   }
@@ -60,7 +67,8 @@ export function TgSidebarItem({
     <button
       type="button"
       onClick={onClick}
-      title={title}
+      title={title ?? (badge ? `${label} · ${badge.label}` : undefined)}
+      aria-label={badge ? `${label} · ${badge.label}` : undefined}
       {...aria}
       className={`tg-nav-item !gap-3.5 !pl-3 !pr-2 [@media(pointer:fine)]:!min-h-[31px] ${active ? 'is-active' : ''}`}
     >
@@ -74,6 +82,7 @@ export function TgSidebarItem({
           {count.toLocaleString('en-GB')}
         </span>
       )}
+      {badge && <span aria-hidden className="tg-count !bg-[var(--tg-nav-active-count-bg)] !text-[var(--tg-nav-active-text)]">{badge.text}</span>}
     </button>
   )
 }

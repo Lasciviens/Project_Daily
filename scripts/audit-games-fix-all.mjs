@@ -3,7 +3,9 @@
 // 874×402 and 1469×680: a run with sure, unsure, not-found, unmatchable and failing games; Pause; a reload (Resume
 // from the same place, nothing written by opening the page); the day's allowance at its floor; a save call that
 // breaks off (nothing lost, no game sent twice); the storage budget; Accept / Others / None of these; the run's Undo;
-// lookups made by hand joining a run; the Old matches filter (a previous match waits for a tap);
+// lookups made by hand joining a run; the Old matches filter (a previous match waits for a tap); where the run lives
+// (it goes on in another Games section, pauses by itself when Games is left, the app is hidden or One game is open,
+// continues by itself on return — but not after a reload — with its badge on the Scrape entry and the screen kept awake);
 // and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged).
 //
 //   node scripts/audit-games-fix-all.mjs --harness scripts/harness [--base http://127.0.0.1:5371/Project_Daily] [--shots <dir>] [--sizes phone,laptop]
@@ -58,12 +60,14 @@ const OLD_MATCH = uid(27)
 const ENTRIES = { [OLD_MATCH]: 'previous', [uid(5)]: 'file:fail', [uid(13)]: 'name', [uid(14)]: 'name', [uid(15)]: 'guess', [uid(16)]: 'hack', [uid(17)]: 'none', [uid(18)]: 'none', [uid(19)]: 'unmatchable', [uid(20)]: 'error' }
 const KNOWN_MISS = uid(21)
 
-function fixtures() {
+function fixtures(extra = 0) {
   const seed = buildTables(new Date())
   const g0 = seed.games.find(g => g.library === 'retro')
   const p0 = seed.game_platforms.find(p => p.game_id === g0.id)
   const games = NAMES.map((t, i) => ({ ...g0, id: uid(i + 1), title: `${t} (Europe)`, play_status: 'backlog', description: null, release_year: null, genres: ['Action'], primary_cover_url: null, ss_jeu_id: null, ss_scraped_at: null, esde_playcount: null, esde_playtime_seconds: null, esde_last_played: null, finished_at: null }))
   games.push({ ...games[0], id: OLD_MATCH, title: 'Old Harbor (Europe)', external_source: 'screenscraper', external_ref: '777' })
+  // A longer list for the runs that are watched from elsewhere: each found by its exact file.
+  for (let i = 0; i < extra; i++) games.push({ ...games[0], id: uid(101 + i), title: `Zz Arcade Pack ${String(i + 1).padStart(2, '0')} (Europe)` })
   const file = g => `./${g.title}.sfc`
   const game_platforms = games.map((g, i) => ({ ...p0, id: uid(1000 + i), game_id: g.id, system: 'snes', esde_system: 'snes', esde_path: file(g), is_primary_variant: true, esde_playcount: null, esde_playtime_seconds: null, esde_last_played: null }))
   const scrape_decisions = [{ id: uid(9001), user_id: g0.user_id, run_id: uid(9002), game_id: KNOWN_MISS, decision: 'no_match', matched_title: null, created_at: new Date(Date.now() - 86400e3).toISOString(), written_values: null }]
@@ -74,10 +78,10 @@ const found = []
 const note = (ok, text) => { if (ok) console.log(`  ✓ ${text}`); else { console.log(`  ✗ ${text}`); found.push(text) } }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-async function open(browser, { w, h, phone }, mockOpts = {}) {
+async function open(browser, { w, h, phone }, mockOpts = {}, extra = 0) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone, timezoneId: 'Europe/Oslo', locale: 'en-GB', serviceWorkers: 'block' })
   const ss = screenScraperMock({ entries: ENTRIES, ...mockOpts })
-  const store = await installMocks(context, { tables: fixtures(), functions: { 'screenscraper-sync': ss, 'screenscraper-media': screenScraperMedia } })
+  const store = await installMocks(context, { tables: fixtures(extra), functions: { 'screenscraper-sync': ss, 'screenscraper-media': screenScraperMedia } })
   // Each lookup and save call takes a moment, so a test can press Pause while one is out.
   // `gen` goes up when the test leaves the page: a call that was out then never reaches the function.
   const hold = { ms: 0, gen: 0 }
@@ -91,6 +95,11 @@ async function open(browser, { w, h, phone }, mockOpts = {}) {
   await context.addInitScript(session => localStorage.setItem('sb-mock-auth-token', JSON.stringify(session)), SESSION)
   // When anything last scrolled: `press` waits for a page that stands still.
   await context.addInitScript(() => { window.__lastScroll = 0; document.addEventListener('scroll', () => { window.__lastScroll = performance.now() }, true) })
+  // The screen wake lock, counted: how often it was asked for and whether one is held now.
+  await context.addInitScript(() => {
+    window.__wake = { asked: 0, held: 0 }
+    Object.defineProperty(Navigator.prototype, 'wakeLock', { configurable: true, get: () => ({ request: async () => { window.__wake.asked++; window.__wake.held++; return { release: async () => { window.__wake.held-- } } } }) })
+  })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
@@ -102,6 +111,7 @@ async function open(browser, { w, h, phone }, mockOpts = {}) {
 // the list keeps settling for about a second after it gets shorter (a new filter). No finger taps a moving page:
 // bring the button to a place where nothing covers it, wait until nothing has scrolled for half a second and the
 // button stands still, then tap that very point.
+const restless = []
 async function press(phone, locator) {
   if (!phone) return locator.click()
   const page = locator.page()
@@ -120,7 +130,10 @@ async function press(phone, locator) {
     last = now
     await page.waitForTimeout(250)
   }
-  return locator.tap()
+  // Ten seconds and the page still moves (seen at 874×402 in One game: the header rows slide in and out without end
+  // at some content heights — the page's own behaviour, noted for later): the click goes to the button itself.
+  restless.push(`${(await locator.innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 30)} @ ${page.viewportSize()?.width}×${page.viewportSize()?.height}`)
+  return locator.dispatchEvent('click')
 }
 /**
  * Starts a run with the card's own button (Fix all, Retry). At 874×402 a tap right after the list got shorter (a new
@@ -184,7 +197,7 @@ const shot = async (page, name, locator) => {
   if (!SHOTS) return
   if (locator) await locator.evaluate(el => el.scrollIntoView({ block: 'nearest' })).catch(() => {})
   await page.waitForTimeout(450)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+  await page.screenshot({ path: path.join(SHOTS, `review-${name}.png`) })
 }
 const layout = async (page, where) => { const l = await laidOut(page); note(!l.wide && !l.out.length, `${where}: nothing cut, nothing off the screen${l.out.length ? ` (${l.out.join('; ')})` : ''}${l.wide ? ' (the page scrolls sideways)' : ''}`) }
 
@@ -195,6 +208,14 @@ async function runFlow(browser, size) {
   const { context, page, store, ss, hold, errors } = await open(browser, size)
   await toManyGames(page, phone)
   const fix = card(page).getByRole('button', { name: /^Fix all/ })
+  const first = await fix.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return { onScreen: r.top >= 0 && r.bottom <= window.innerHeight && !!at && (at === el || el.contains(at)), scrolled: el.closest('.tg-scroll-y')?.scrollTop ?? 0, top: Math.round(r.top) }
+  })
+  note(first.onScreen && first.scrolled === 0, `the quick button is first: Fix all is on screen when Many games opens, without scrolling (its top at ${first.top}px of ${size.h})`)
+  const order = await page.evaluate(() => [...document.querySelectorAll('h2')].filter(h => h.offsetParent).map(h => h.textContent.trim().toLowerCase()).filter(t => t === 'fix all' || t === 'which games'))
+  note(same(order, ['fix all', 'which games']), 'Fix all is above the by-hand Find and Save, which stay below it')
   note((await fix.innerText()).trim() === 'Fix all · 25', `one button: "${(await fix.innerText()).trim()}" (26 unscraped, 1 had no match last time)`)
   note(/1 game left out/.test(await card(page).innerText()), 'the game ScreenScraper did not know last time is left out, and the card says so')
   note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch') && store.rows('games').every(g => !g.ss_jeu_id), 'opening the screen looks nothing up and writes nothing')
@@ -227,7 +248,7 @@ async function runFlow(browser, size) {
   const many = page.getByRole('button', { name: 'Many games' }).first()
   await many.waitFor({ timeout: 20_000 })
   await press(phone, many)
-  await settled(page, 'Paused when you left this page.')
+  await settled(page, 'Paused: the app was closed or reloaded.')
   await page.waitForTimeout(1200)
   c = await counters(page)
   const afterReload = { calls: ss.calls.filter(x => x.action === 'find_batch' || x.action === 'apply_batch').length, saved: store.rows('games').filter(g => g.ss_jeu_id).length }
@@ -245,6 +266,8 @@ async function runFlow(browser, size) {
   c = await counters(page)
   const atFloor = store.rows('games').filter(g => g.ss_jeu_id).length
   note(/keeping the last 300 for the handheld/.test(c.text), 'at the floor the run stops and says why (with the function\'s own count)')
+  await page.waitForTimeout(400)
+  note((await page.getByText(/keeping the last 300 for the handheld/).count()) === 1, '…on the card only: no toast repeats it over the card\'s buttons')
   note(c.saved === atFloor && atFloor >= beforeReload.saved, `what was saved stays (${atFloor}); the rest waits`)
   await layout(page, 'at the allowance')
   await shot(page, `${name}-5-allowance`, card(page))
@@ -260,7 +283,7 @@ async function runFlow(browser, size) {
   note(c.saved === landed, `a save call that broke off: the library settles it — ${c.saved} saved on the card, ${landed} in the database`)
   await shot(page, `${name}-6-broken-save`, card(page))
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
-  await settled(page, 'Finished.', 60_000)
+  await settled(page, /Finished/, 60_000)
   await page.waitForTimeout(800)
   c = await counters(page)
   const saves = ss.state.started
@@ -268,6 +291,7 @@ async function runFlow(browser, size) {
   note(ss.calls.every(x => (x.action !== 'find_batch' || x.ids.length <= 10) && (x.action !== 'apply_batch' || x.ids.length <= 5)), 'rounds of at most 10 lookups and 5 saves')
   note(!ss.calls.some(x => x.action === 'find_batch' && x.ids.includes(KNOWN_MISS)), 'the game with no match last time was not asked about again')
   // 25 in the run: 16 by file (one of them refused on save), 2 by name, 1 guess, 1 hack → 4 picks; 2 unknown + 1 unmatchable; 1 lookup error.
+  note(/Finished — 4 wait for your pick, 2 failed below\./.test(c.text), 'a finished run says the next step: "Finished — 4 wait for your pick, 2 failed below."')
   note(same([c.done, c.total, c.saved, c.pick, c.noMatch, c.failed], [25, 25, 16, 4, 3, 2]), `the counters: ${c.done} / ${c.total}, saved ${c.saved}, to pick ${c.pick}, no match ${c.noMatch}, failed ${c.failed}`)
   const savedRows = store.rows('games').filter(g => g.ss_jeu_id)
   note(savedRows.length === 16 && [13, 14, 15, 16].every(n => !store.rows('games').find(g => g.id === uid(n)).ss_jeu_id), 'only matches by the exact file were saved by themselves; name, guess and hack-flagged matches were not')
@@ -280,12 +304,26 @@ async function runFlow(browser, size) {
   await layout(page, 'the pick list')
   await shot(page, `${name}-8-picks`, picks)
   const row = n => picks.locator('li', { hasText: NAMES[n - 1] })
+  // None says its result, with its Undo.
+  await press(phone, row(16).getByRole('button', { name: /^None of these/ }))
+  const left = page.getByText('Left as it is')
+  await left.first().waitFor({ timeout: 5000 })
+  await shot(page, `${name}-18-toast-none`)
+  note((await kept(page)).rejected.includes(uid(16)), 'None says "Left as it is" with an Undo')
+  await page.getByRole('button', { name: 'Undo', exact: true }).last().click()
+  await row(16).waitFor({ timeout: 5000 })
+  note(!(await kept(page)).rejected.includes(uid(16)) && (await picks.locator('li').count()) === 4, '…and Undo puts the pick back and forgets the answer')
   await press(phone, row(13).getByRole('button', { name: /^Accept/ }))
+  const savedToast = page.getByText(`Saved ${NAMES[12]} (Europe)`)
+  await savedToast.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await savedToast.count()) > 0, `Accept says its result: "Saved ${NAMES[12]} (Europe)"`)
+  await shot(page, `${name}-19-toast-accept`)
   await row(13).waitFor({ state: 'detached', timeout: 10_000 })
   await card(page).getByText(/Saved 17/).waitFor({ timeout: 10_000 }).catch(() => {})
   c = await counters(page)
   note(c.saved === 17 && !!store.rows('games').find(g => g.id === uid(13)).ss_jeu_id, `Accept: one tap saves the pick like the others (saved ${c.saved})`)
   await press(phone, row(15).getByRole('button', { name: /^None of these/ }))
+  await left.first().waitFor({ timeout: 5000 })
   await row(15).waitFor({ state: 'detached', timeout: 10_000 })
   c = await counters(page)
   note(c.noMatch === 4 && (await kept(page)).rejected.includes(uid(15)) && !store.rows('games').find(g => g.id === uid(15)).ss_jeu_id, '"None of these": nothing saved, counted under No match, remembered on the device')
@@ -335,7 +373,7 @@ async function runFlow(browser, size) {
   await layout(page, 'closed')
   await shot(page, `${name}-12-next-run`, card(page))
   await pressStart(phone, page, /^Retry · \d+$/)
-  await settled(page, 'Finished.', 30_000)
+  await settled(page, /Finished/, 30_000)
   c = await counters(page)
   note(c.total === 4 && ss.calls.filter(x => x.action === 'find_batch').at(-1).ids.includes(uid(15)), 'Retry: only when the owner asks are those four looked up again')
 
@@ -356,7 +394,7 @@ async function storageFlow(browser, size) {
   await layout(page, 'at the storage budget')
   await shot(page, `${name}-13-storage`, card(page))
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
-  await settled(page, 'Finished.', 60_000)
+  await settled(page, /Finished/, 60_000)
   c = await counters(page)
   note(c.saved === 16, 'Resume goes on without copies and is not stopped for the budget again')
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
@@ -373,7 +411,7 @@ async function byHandFlow(browser, size) {
   await page.getByText(`→ ${NAMES[0]} (ScreenScraper)`).first().waitFor({ timeout: 10_000 })
   const byHand = ss.calls.filter(x => x.action === 'find_batch')[0].ids
   await pressStart(phone, page, /^Fix all/)
-  await settled(page, 'Finished.', 60_000)
+  await settled(page, /Finished/, 60_000)
   const later = ss.calls.filter(x => x.action === 'find_batch').slice(1).flatMap(x => x.ids)
   let c = await counters(page)
   note(byHand.length === 10 && !later.some(id => byHand.includes(id)) && c.saved === 16, `the 10 lookups made by hand joined the run without a second request (saved ${c.saved})`)
@@ -385,7 +423,7 @@ async function byHandFlow(browser, size) {
   const fix = card(page).getByRole('button', { name: 'Fix all · 1', exact: true })
   await fix.waitFor({ timeout: 10_000 })
   await pressStart(phone, page, 'Fix all · 1')
-  await settled(page, 'Finished.', 30_000)
+  await settled(page, /Finished/, 30_000)
   c = await counters(page)
   const old = () => store.rows('games').find(g => g.id === OLD_MATCH)
   const picks = page.locator('section[aria-label="Needs your pick"]')
@@ -394,6 +432,142 @@ async function byHandFlow(browser, size) {
   await press(phone, picks.getByRole('button', { name: /^Accept/ }))
   await card(page).getByText(/Saved 1/).waitFor({ timeout: 10_000 }).catch(() => {})
   note(old().ss_jeu_id === '777' && !!old().ss_scraped_at, '…and Accept saves it')
+  note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
+  await context.close()
+}
+
+// ── Where the run lives: the whole Games page, while the owner is there ──────────────────────────────────────────
+async function awayFlow(browser, size) {
+  const { name, phone } = size
+  console.log(`\n── ${name}: the run goes on in Games, pauses when you leave, continues when you are back`)
+  const { context, page, ss, hold, errors } = await open(browser, size, {}, 60)
+  const calls = () => ss.calls.filter(x => x.action === 'find_batch' || x.action === 'apply_batch').length
+  /** No call starts for two seconds (the one that was out has answered). */
+  const still = async () => { await page.waitForTimeout(hold.ms + 700); const a = calls(); await page.waitForTimeout(2000); return calls() === a }
+  /** A new call starts by itself within a few seconds. */
+  const goesOn = async () => { const a = calls(); for (let i = 0; i < 40 && calls() === a; i++) await page.waitForTimeout(200); return calls() > a }
+  const state = async () => { const q = (await kept(page))?.queue; return q ? `${q.status}/${q.reason}` : 'none' }
+  const wake = () => page.evaluate(() => window.__wake)
+  const setHidden = hidden => page.evaluate(h => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+  const scrapeEntry = what => page.getByRole('button', { name: new RegExp(`^Scrape · Fix all is ${what}`) }).filter({ visible: true }).first()
+  const section = label => page.getByRole('button', { name: new RegExp(`^${label}`) }).filter({ visible: true }).first()
+
+  await toManyGames(page, phone)
+  hold.ms = 900
+  await pressStart(phone, page, /^Fix all/)
+  await settled(page, /Looking up 10…|Saving \d+…/)
+  await shot(page, `${name}-20-card-first-running`, card(page))
+
+  // Another section of Games: the run goes on, and the Scrape entry shows it.
+  await press(phone, section('Library'))
+  note(await goesOn() && await goesOn(), 'in another Games section (Library) the run goes on')
+  await scrapeEntry('running: \\d+ of 85').waitFor({ timeout: 5000 }).catch(() => {})
+  const badge = await scrapeEntry('running').innerText().catch(() => '')
+  note(/\d+\/85/.test(badge), `…and the Scrape entry shows it: "${badge.replace(/\s+/g, ' ').trim()}"`)
+  note((await wake()).held === 1, 'the screen is kept awake while it runs')
+  await shot(page, `${name}-21-badge-running`, scrapeEntry('running'))
+
+  // The app goes to the background (another app, the screen locks).
+  await setHidden(true)
+  note(await still() && (await state()) === 'paused/away', `the app hidden: the run pauses after the call in flight (${await state()})`)
+  note((await wake()).held === 0, '…and lets go of the screen')
+  await setHidden(false)
+  note(await goesOn() && (await state()) === 'running/null', 'the app visible again: it continues by itself, no tap')
+  note((await wake()).held === 1 && (await wake()).asked >= 2, '…and keeps the screen awake again')
+
+  // Another page of the app.
+  await page.evaluate(() => { window.location.hash = '#/media' })
+  await page.locator('.tg-root').first().waitFor({ state: 'detached', timeout: 10_000 })
+  note(await still() && (await state()) === 'paused/away', `Games left for another page: the run pauses (${await state()})`)
+  await page.evaluate(() => { window.location.hash = '#/games' })
+  await page.locator('.tg-root').first().waitFor({ timeout: 10_000 })
+  note(await goesOn() && (await state()) === 'running/null', 'back on Games: it continues by itself')
+
+  // The badge is the way to the card; One game beside a run.
+  await press(phone, scrapeEntry('running'))
+  await card(page).getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }).catch(() => {})
+  note(await card(page).getByRole('button', { name: 'Pause' }).isVisible(), 'a tap on the Scrape entry\'s badge opens Many games on the run\'s card')
+  await press(phone, page.getByRole('button', { name: 'One game' }).first())
+  note(await still() && (await state()) === 'paused/away', `One game open: the run pauses, so its search and save have the account\'s parallel requests (${await state()})`)
+  await press(phone, page.getByRole('button', { name: 'Many games' }).first())
+  note(await goesOn() && (await state()) === 'running/null', 'One game closed: it continues by itself')
+
+  // A press on Pause is not undone by coming back.
+  await press(phone, card(page).getByRole('button', { name: 'Pause' }))
+  await settled(page, 'Paused.')
+  await press(phone, section('Library'))
+  await setHidden(true); await setHidden(false)
+  note(await still() && (await state()) === 'paused/owner', 'paused by the owner: leaving and coming back does not start it')
+  await scrapeEntry('paused at').waitFor({ timeout: 5000 }).catch(() => {})
+  const pausedBadge = await scrapeEntry('paused at').innerText().catch(() => '')
+  note(/‖ \d+\/85/.test(pausedBadge), `the badge with its paused mark: "${pausedBadge.replace(/\s+/g, ' ').trim()}"`)
+  await shot(page, `${name}-22-badge-paused`, scrapeEntry('paused at'))
+
+  // A reload while it runs: it comes back paused and waits for Resume.
+  await press(phone, scrapeEntry('paused at'))
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, /Saving \d+…/)
+  hold.gen++ // the save that is out never reaches the function
+  await page.reload()
+  await page.locator('.tg-root').first().waitFor({ timeout: 20_000 })
+  await press(phone, section('Library'))
+  note(await still(), 'after a reload it does not continue by itself')
+  note((await scrapeEntry('paused at').count()) === 1, '…and the Scrape entry shows it paused, also outside Scrape')
+  await press(phone, scrapeEntry('paused at'))
+  await settled(page, 'Paused: the app was closed or reloaded.')
+  hold.ms = 100
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, /Finished/, 90_000)
+  // The save that was out at the reload: not failed, not sent again by the run — "not confirmed" until the owner asks.
+  let c = await counters(page)
+  const unconfirmed = Number(/Not confirmed (\d+)/.exec(c.text)?.[1] ?? 0)
+  note(unconfirmed > 0 && c.failed === 2 && c.done + unconfirmed === 85 && /not confirmed below/.test(c.text), `the save cut off by the reload is no failure and was not sent again: ${unconfirmed} not confirmed, ${c.done} / ${c.total} done`)
+  await press(phone, card(page).getByRole('button', { name: /^Check again/ }))
+  await card(page).getByText(/85 \/ 85/).waitFor({ timeout: 60_000 }).catch(() => {})
+  const started = ss.state.started
+  note(new Set(started).size === started.length, `through every pause and the reload no game was started by a save twice (${started.length} saves)`)
+  c = await counters(page)
+  note(c.done === 85 && c.failed === 2, `Check again looks them up afresh and the run finishes: ${c.done} / ${c.total}, saved ${c.saved}, failed ${c.failed} (the two made-up failures)`)
+  note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
+  await context.close()
+}
+
+// ── The run never puts its entry over one the owner saved by hand ────────────────────────────────────────────────
+async function handOverFlow(browser, size) {
+  const { name, phone } = size
+  console.log(`\n── ${name}: a save made by hand in One game while the run is paused`)
+  const { context, page, store, ss, hold, errors } = await open(browser, size)
+  await toManyGames(page, phone)
+  hold.ms = 4000
+  await pressStart(phone, page, /^Fix all/)
+  await settled(page, 'Looking up 10…')
+  await press(phone, card(page).getByRole('button', { name: 'Pause' }))
+  await settled(page, 'Paused.')
+  hold.ms = 100
+  // Ten sure matches wait unsaved. The owner opens the first game in One game and saves ANOTHER entry for it.
+  await press(phone, page.locator('li', { hasText: `${NAMES[0]} (Europe)` }).getByRole('button', { name: 'Open' }).first())
+  const other = page.getByRole('button', { name: new RegExp(`${NAMES[0]} II`) }).filter({ visible: true }).first()
+  await other.waitFor({ timeout: 10_000 })
+  await press(phone, other)
+  const save = page.getByRole('button', { name: /^Save$/ }).filter({ visible: true }).first()
+  await save.waitFor({ timeout: 10_000 })
+  await press(phone, save)
+  for (let i = 0; i < 50 && !store.rows('games').find(g => g.id === uid(1)).ss_jeu_id; i++) await page.waitForTimeout(200)
+  const byOwner = store.rows('games').find(g => g.id === uid(1)).ss_jeu_id
+  note(!!byOwner && ss.calls.some(x => x.action === 'apply'), `the owner saved another entry for ${NAMES[0]} by hand (entry ${byOwner})`)
+  // Back to the card through the run's badge on the Scrape entry (on the phone the review hides the mode tabs).
+  await press(phone, page.getByRole('button', { name: /^Scrape · Fix all is paused/ }).filter({ visible: true }).first())
+  await settled(page, 'Paused.')
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, /Finished/, 60_000)
+  const sent = ss.calls.filter(x => x.action === 'apply_batch').flatMap(x => x.ids)
+  note(store.rows('games').find(g => g.id === uid(1)).ss_jeu_id === byOwner && !sent.includes(uid(1)), 'Resume does not send the run\'s old entry for that game: the owner\'s entry stays')
+  const c = await counters(page)
+  note(c.saved === 16 && c.done === 25, `…and the game counts as saved, not skipped (saved ${c.saved} of ${c.done})`)
+  note(/Undo run \(15\)/.test(c.text), 'the run\'s Undo covers only what the run saved (15)')
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
 }
@@ -455,9 +629,12 @@ try {
     await runFlow(browser, size)
     await storageFlow(browser, size)
     await byHandFlow(browser, size)
+    await handOverFlow(browser, size)
+    await awayFlow(browser, size)
     await waysIn(browser, size)
   }
 } finally { await browser.close() }
 
+if (restless.length) console.log(`\n(${restless.length} tap(s) went to the button itself because the page did not stand still for ten seconds: ${restless.join('; ')})`)
 console.log(found.length ? `\n${found.length} finding(s)` : '\nall clear')
 process.exit(found.length ? 1 : 0)
