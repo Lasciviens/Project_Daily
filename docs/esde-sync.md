@@ -114,18 +114,24 @@ different for any other. ScreenScraper keeps the hashes of the ROMs it knows, so
 itself, even under another name (`docs/games/screenscraper-integration.md` §16.8; the lead's reading of the owner's
 "Do all that will help", 24.12.2026).
 
-- **When:** last of all — after the play figures, the Play Queue and the run log are sent. It can't delay or fail a
-  sync: whatever goes wrong here is one line in `sync.log`, and the next sync goes on.
+- **When:** last of all — after the play figures, the Play Queue and the run log are sent and the run is on record as
+  good (`last-run.json`, `sync.log`), so a run stopped in the middle of this loses nothing. It can't fail a sync:
+  whatever goes wrong here is one line in `sync.log`, and the next sync goes on. What it does delay is the
+  notification and the widget: while files remain, they come up to about a minute later.
 - **What is worked out:** the size, CRC32, MD5 and SHA1 of each game's file as it is; for a ZIP with exactly one file
   inside, also that file's size and CRC32, read from the ZIP's own list (nothing is unpacked).
-- **Skipped:** files over **128 MB** (nearly every disc image and Switch package; cartridges are smaller, all but the
-  biggest DS and 3DS ones), empty files, folders, playlists and shortcuts (`.m3u`, `.cue`, `.desktop` …), and a file that
+- **Skipped:** files over **128 MB** (nearly every disc image and Switch package, most 3DS games and the biggest DS
+  ones; older cartridges are all smaller), empty files, folders, playlists and shortcuts (`.m3u`, `.cue`, `.desktop` …), and a file that
   cannot be read this time.
-- **How long:** at most about **60 seconds** a sync: games that are new on the board first, then the smallest files. The
+- **How long:** at most about **60 seconds** a sync: games that are new on the board first, then files that changed
+  since the board got their hashes, then the smallest ones. The
   rest follows in the next syncs. A file is worked out once and remembered by path, size and date
   (`~/.local/state/esde-sync/rom-hashes.json`); it is read again only when it changes.
 - **What is sent:** each game's hashes once, on their own — never with play figures, so numbers edited on the Games page
   stay. A Full sync sends all known hashes again. The notification does not count them.
+- **A replaced file:** the board never keeps hashes that are no longer the file's. When a file changed and its new
+  hashes can't be worked out in this sync — it is over the limit now, empty, can't be read, or the minute was over —
+  the old ones are cleared on the board; the new ones follow when they are known.
 - **Preview** reads no ROM and writes nothing.
 - A board that does not take hashes yet (the function from before) gets none; they wait on the Odin.
 

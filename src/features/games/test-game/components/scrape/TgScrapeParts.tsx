@@ -1,13 +1,12 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { ImageOff, RotateCcw, Search, TriangleAlert, Trophy, Wand2 } from 'lucide-react'
+import { ImageOff, RotateCcw, Search, Wand2 } from 'lucide-react'
 import type { MatchBasis, SsCandidate, SsMediaEntry } from '../../../scraper/ssTypes'
 import { SsImage } from '../../../scraper/SsImage'
 import { refOf, ssMediaUrl } from '../../../scraper/ssApi'
 import { pickMediaEntry } from '../../../scraper/ssRules'
 import { mediaInfo } from '../../../scraper/ssMediaCatalog'
 import { EXACT_BASES } from '../../../scraper/ssPlan'
-import { useSsServers } from '../../../scraper/ssServers'
-import { BASIS_LABEL, serversLine } from './tgScrapeModel'
+import { BASIS_LABEL } from './tgScrapeModel'
 
 // Small building blocks shared by the Scrape page's pieces.
 
@@ -152,16 +151,6 @@ export function TgFlagChips({ flags }: { flags: string[] }) {
   )
 }
 
-const RETRO_WORDS = 'RetroAchievements: ScreenScraper lists your exact ROM file as compatible with it'
-/** The matched dump works with RetroAchievements (playsRetroAchievements decides). */
-export function TgRetroMark() {
-  return (
-    <span role="img" title={RETRO_WORDS} aria-label={RETRO_WORDS} className={`inline-flex h-[22px] items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold ${EXACT_TONE}`}>
-      <Trophy className="h-3 w-3" strokeWidth={2.2} aria-hidden /> RetroAchievements
-    </span>
-  )
-}
-
 /** One file of a candidate through the proxy, with a drawn placeholder. */
 export function TgSsMedia({ candidate, entry, width, className = '', imgClassName = 'h-full w-full object-contain', alt = '' }: {
   candidate: Pick<SsCandidate, 'jeu_id' | 'system' | 'media_sig' | 'media_exp'>
@@ -231,17 +220,6 @@ export function TgScrapeEmpty({ hasTarget, hasResults }: { hasTarget: boolean; h
         <p className="text-[13.5px] leading-relaxed text-[var(--tg-text-2)]">{text}</p>
       </div>
     </div>
-  )
-}
-
-/** One line only when ScreenScraper's servers say something is wrong; nothing when all is well. */
-export function TgScrapeServers() {
-  const line = serversLine(useSsServers(s => s.servers))
-  if (!line) return null
-  return (
-    <p role="status" title={line.title} className="flex items-start gap-1.5 text-[12px] leading-snug text-[var(--tg-red)]">
-      <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /> {line.text}
-    </p>
   )
 }
 

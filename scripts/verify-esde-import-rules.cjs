@@ -158,9 +158,10 @@ eq(R.esdeFavorite({}), 'invalid', 'an object is refused')
   eq(R.esdeRomHashes(file), file, 'the four facts of a file pass')
   eq(R.esdeRomHashes(zip), zip, 'and the file inside a ZIP beside them')
   eq(R.esdeRomHashes({ ...file, size: 0 }), { ...file, size: 0 }, 'a size of zero is a whole, non-negative size')
+  eq(R.esdeRomHashes('clear'), 'clear', 'the word "clear": the stored ones go')
   const without = k => { const o = { ...zip }; delete o[k]; return o }
   for (const [label, v] of [
-    ['text', 'crc'], ['a list', [file]], ['a number', 5], ['nothing in it', {}], ['true', true],
+    ['text', 'crc'], ['"Clear"', 'Clear'], ['"clear "', 'clear '], ['an empty text', ''], ['false', false], ['"clear" in an object', { clear: true }], ['a list with "clear"', ['clear']], ['a list', [file]], ['a number', 5], ['nothing in it', {}], ['true', true],
     ...['size', 'crc32', 'md5', 'sha1', 'content_size', 'content_crc32'].map(k => [`no ${k}`, without(k)]),
     ['an unknown key', { ...file, note: 'x' }], ['a key every object has', JSON.parse(`{"size":1,"crc32":"50abc90a","md5":"${'a'.repeat(32)}","sha1":"${'b'.repeat(40)}","__proto__":{"x":1}}`)],
     ['a user id', { ...file, user_id: 'someone-else' }],

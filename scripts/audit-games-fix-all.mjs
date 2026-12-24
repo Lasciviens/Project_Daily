@@ -8,7 +8,8 @@
 // continues by itself on return — but not after a reload — with its badge on the Scrape entry and the screen kept awake);
 // and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged);
 // ScreenScraper refusing in the middle of a lookup round and of a save round (nothing more is sent, nothing failed or
-// skipped, Resume goes on), the same for Find and Save by hand, this app's blocked name; and what the Odin's file
+// skipped, Resume goes on, an accepted pick keeps its Accept), the same for Find and Save by hand and for One game, this
+// app's blocked name; and what the Odin's file
 // hashes bring: One game's form filled in, a match by hash saved without a tap, the RetroAchievements mark, and the
 // one line about ScreenScraper's servers.
 //
@@ -689,7 +690,54 @@ async function refusalFlow(browser, size) {
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
   await settled(page, /Finished/, 60_000)
   c = await counters(page)
+  // A pick accepted into a refusal: it keeps its Accept.
+  const picks = page.locator('section[aria-label="Needs your pick"]')
+  ss.state.refuse = { kind: 'quota', message: USED_UP, after: 0 }
+  await press(phone, picks.locator('li', { hasText: NAMES[12] }).getByRole('button', { name: /^Accept/ }))
+  await settled(page, 'Today’s ScreenScraper allowance is used — continue tomorrow.')
+  await page.waitForTimeout(1200)
+  const tried = rounds('apply_batch').length
+  await press(phone, picks.locator('li', { hasText: NAMES[13] }).getByRole('button', { name: /^Accept/ }))
+  await page.waitForTimeout(1200)
+  note((await picks.getByText('Accepted — saved on Resume').count()) === 2 && rounds('apply_batch').length === tried, 'a pick accepted while ScreenScraper refuses keeps its Accept and says so; the second one is not sent into the same refusal')
+  await layout(page, 'accepted, waiting for Resume')
+  await shot(page, `${name}-31-accepted-waits`, picks)
+  ss.state.refuse = null
+  await press(phone, card(page).getByRole('button', { name: 'Resume' }))
+  await settled(page, /Finished/, 30_000)
+  note([13, 14].every(n => !!store.rows('games').find(g => g.id === uid(n)).ss_jeu_id), 'Resume saves both without a second tap')
   note(c.done === c.total && c.failed === 2 && new Set(ss.state.started).size === ss.state.started.length, `Resume goes on to the end: ${c.done} / ${c.total}, saved ${c.saved}, failed ${c.failed} (the two made-up failures), no game saved twice`)
+
+  // One game, refused before a single lookup was sent.
+  const searchButton = () => page.locator('form[aria-label="Search ScreenScraper"] button[type="submit"]').filter({ visible: true }).first()
+  ss.state.refuse = { kind: 'blocked', message: BLOCKED, after: 0 }
+  await page.goto(`${BASE}/#/games?section=library`)
+  const tile = page.getByRole('button', { name: new RegExp(`^${NAMES[16]} `) }).filter({ visible: true }).first()
+  await tile.waitFor({ timeout: 20_000 })
+  await press(phone, tile)
+  const scrape = page.getByRole('button', { name: `Scrape ${NAMES[16]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
+  await scrape.waitFor({ timeout: 10_000 })
+  await press(phone, scrape)
+  const red = page.getByRole('alert').filter({ hasText: BLOCKED }).filter({ visible: true })
+  await red.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  const inView = await red.first().evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight }).catch(() => false)
+  note((await red.count()) === 1 && (await page.getByText(/Nothing found/).filter({ visible: true }).count()) === 0 && (await page.getByText(/0 results/).filter({ visible: true }).count()) === 0,
+    'One game refused: the reason in red, no "Nothing found" and no empty result')
+  if (size.h > 500) note(inView, '…on screen without scrolling')
+  note(rounds('search').length === 1, '…and it is not asked again by itself')
+  await shot(page, `${name}-32-one-game-refused`, red.first())
+  ss.state.refuse = null
+  await press(phone, searchButton())
+  await page.getByText(`${NAMES[16]} (ScreenScraper)`).filter({ visible: true }).first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await red.count()) === 0 && (await page.getByText(`${NAMES[16]} (ScreenScraper)`).filter({ visible: true }).count()) > 0, 'Search again, answered: the line is gone and the results are there')
+  // Refused with results from before on screen: they stay, under the reason.
+  ss.state.refuse = { kind: 'closed', message: CLOSED, after: 0 }
+  const edit = page.getByRole('button', { name: 'Edit search' }).filter({ visible: true }).first()
+  if (await edit.count()) await press(phone, edit)
+  await press(phone, searchButton())
+  await page.getByRole('alert').filter({ hasText: CLOSED }).first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await page.getByRole('alert').filter({ hasText: CLOSED }).filter({ visible: true }).count()) === 1 && (await page.getByText(`${NAMES[16]} (ScreenScraper)`).filter({ visible: true }).count()) > 0, 'refused after an answered search: its results stay, under the reason')
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
 }

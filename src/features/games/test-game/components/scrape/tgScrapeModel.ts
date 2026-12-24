@@ -154,11 +154,15 @@ export const BASIS_LABEL: Record<MatchBasis, string> = {
 export const isExact = (c: Pick<SsCandidate, 'matched_by'>) => c.matched_by.some(b => EXACT_BASES.includes(b))
 
 /**
- * RetroAchievements work with the dump that was matched — said only when that dump is surely the game's own file
- * (`sure`: found by hash or verified name; for a saved game, what the save proved). Their guess says nothing.
+ * RetroAchievements work with the dump that was matched — said only when that dump is the game's own file by its hash
+ * (`byHash`; a saved game: `savedByHash`). RetroAchievements go by the exact file, and another file may carry the name.
  */
-export const playsRetroAchievements = (c: Pick<SsCandidate, 'matched_by' | 'rom'>, sure = c.matched_by.some(b => b === 'hash' || b === 'filename')) =>
-  sure && !!c.rom?.flags.includes(RETRO_ACHIEVEMENT_FLAG)
+export const playsRetroAchievements = (c: Pick<SsCandidate, 'matched_by' | 'rom'>, byHash = c.matched_by.includes('hash')) =>
+  byHash && !!c.rom?.flags.includes(RETRO_ACHIEVEMENT_FLAG)
+
+/** Did a saved game's matched dump prove to be its file by hash? Found so, or "ROM verified" (only a hash writes that) — and proven again by the save. */
+export const savedByHash = (saved: { verified_rom?: boolean; matched_by?: MatchBasis[] }, game: Pick<Game, 'platforms'>): boolean =>
+  saved.verified_rom === true && (!!saved.matched_by?.includes('hash') || primaryVariant(game)?.rom_status === 'verified')
 
 export function candidateLine(c: SsCandidate): string {
   return [c.system.name, c.values.release_year].filter(v => v != null && v !== '').join(' · ')

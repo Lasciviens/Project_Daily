@@ -300,37 +300,58 @@ def send_hashes(run: Run, card: Card, result: Scan, on_board: set, created: set,
         _send_hashes(run, card, result, on_board, created, takes_hashes)
     except Exception as error:  # noqa: BLE001 — the sync itself went through
         run.say(f"ROM hashes stopped ({getattr(error, 'short', None) or type(error).__name__}); the next sync goes on")
+    try:
+        write_log(run)
+    except OSError:
+        pass  # the good run is on record already
 
 
 def _send_hashes(run: Run, card: Card, result: Scan, on_board: set, created: set, takes_hashes: bool) -> None:
     assert run.client is not None
     known = rom_hashes.Known(run.env.paths, run.client.base)
-    if run.options.full:
-        known.sent = {}
     for name in created:  # a game the board made just now (again) has none yet
         known.sent.pop(name, None)
     try:
-        ready, done, left = rom_hashes.collect(card, result.games, created, known, run.env.clock)
+        found = rom_hashes.collect(card, result.games, created, known, run.env.clock)
     finally:
         known.save()
-    if done or left:
-        run.say(f"ROM hashes: {done} files worked out" + (f", {left} left for the next syncs" if left else ""))
+    if found.done or found.left:
+        run.say(f"ROM hashes: {found.done} files worked out"
+                + (f", {found.left} left for the next syncs" if found.left else ""))
     if not takes_hashes:
         return
-    work = [g for g in result.games if key(g) in on_board and key(g) in ready
-            and known.sent.get(key(g)) != rom_hashes.mark(ready[key(g)])]
+    work = []
+    cleared = 0
+    for game in result.games:
+        name = key(game)
+        if name not in on_board or name in found.unsure:
+            continue
+        hashes = found.ready.get(name)
+        if hashes is None:
+            # The board's hashes are another file's now, and this one has none (too big, empty, unreadable) or waits
+            # for its turn: better none than wrong ones.
+            if name in known.sent:
+                work.append((game, rom_hashes.CLEAR))
+                cleared += 1
+        elif run.options.full or known.sent.get(name) != rom_hashes.mark(hashes):
+            work.append((game, hashes))
     total = (len(work) + BATCH - 1) // BATCH
     for offset in range(0, len(work), BATCH):
         batch = work[offset:offset + BATCH]
         answer = run.client.call("import_esde_games", {
             "timezone": TIMEZONE, "batch": offset // BATCH + 1, "batches": total,
-            "games": [hash_payload(g, ready[key(g)]) for g in batch]}, attempts=1)
+            "games": [hash_payload(game, hashes) for game, hashes in batch]}, attempts=1)
         if answer.get("received") != len(batch):
             raise Stop("The board's answer did not add up.", "board answer did not add up", retry=True)
-        known.sent.update({key(g): rom_hashes.mark(ready[key(g)]) for g in batch})
+        for game, hashes in batch:
+            if hashes == rom_hashes.CLEAR:
+                known.sent.pop(key(game), None)
+            else:
+                known.sent[key(game)] = rom_hashes.mark(hashes)
         known.save()
     if work:
-        run.say(f"ROM hashes sent for {len(work)} games")
+        run.say(f"ROM hashes sent for {len(work) - cleared} games"
+                + (f", cleared for {cleared} whose file changed" if cleared else ""))
 
 
 def fetch_queue(run: Run, card: Card) -> Tuple[List[str], int]:
@@ -380,8 +401,13 @@ def finish(run: Run, status: str, summary: str, error: Optional[str]) -> None:
         "queue_games": run.queue_games,
     })
     run.say(f"{run.options.trigger} sync {status}: {summary}")
-    for line in run.lines:
-        st.append_log(paths, line, run.secret)
+    write_log(run)
+
+
+def write_log(run: Run) -> None:
+    lines, run.lines = run.lines, []
+    for line in lines:
+        st.append_log(run.env.paths, line, run.secret)
 
 
 # ─── Commands ────────────────────────────────────────────────────────────────
@@ -430,10 +456,11 @@ def _sync(run: Run) -> Tuple[int, str]:
         except Stop as stop:
             return failed(run, stop, "Synced, but the run log could not be saved")
         st.remove(paths.state("failures.json"))
-        created = {key(g) for g in new}
-        send_hashes(run, card, result, known | created, created, takes_hashes)
         summary = ok_summary(run)
         finish(run, "ok", summary, None)
+        # From here on the sync is done and on record: a run stopped while it reads ROM files loses nothing.
+        created = {key(g) for g in new}
+        send_hashes(run, card, result, known | created, created, takes_hashes)
         return 0, summary
     except Stop as stop:
         return failed(run, stop)

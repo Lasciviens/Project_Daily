@@ -141,9 +141,11 @@ export type QueueStatus = 'running' | 'paused' | 'stopped' | 'done'
  * Why a run is not running. `away` is the pause the run takes by itself —
  * Games left, the app in the background, One game open — and ends by itself;
  * `left` is what a reload or a restart of the app leaves behind, and like
- * every other reason it waits for a tap on Resume.
+ * every other reason it waits for a tap on Resume. `allowance` (the day's
+ * requests or misses) and `refused` (closed, the login, this app's name) are
+ * ScreenScraper's no: nothing at all is sent before Resume (`isHeld`).
  */
-export type StopReason = 'owner' | 'away' | 'left' | 'allowance' | 'storage' | 'error'
+export type StopReason = 'owner' | 'away' | 'left' | 'allowance' | 'refused' | 'storage' | 'error'
 
 export interface ScrapeQueue {
   v: 1
@@ -203,10 +205,10 @@ export type QueueStep =
  * The next call, one at a time. Running: save what is ready (the sure ones,
  * then accepted picks, at most 5), else look up the next 10, else the run is
  * done. Not running: only a pick the owner accepted is saved — a pause starts
- * nothing by itself.
+ * nothing by itself — and not even that while ScreenScraper refuses.
  */
 export function nextStep(q: ScrapeQueue, now = 0): QueueStep | null {
-  if (q.step) return null
+  if (q.step || isHeld(q)) return null
   const accepted = q.picks.filter(p => p.accepted).map(p => ({ item: itemOf(p), pick: p, at: now }))
   if (q.status !== 'running') return accepted.length ? { kind: 'save', items: accepted.slice(0, APPLY_CHUNK) } : null
   const ready = [...q.sure.map(item => ({ item, pick: null, at: now })), ...accepted].slice(0, APPLY_CHUNK)
@@ -237,6 +239,10 @@ export function beginStep(q: ScrapeQueue, step: Exclude<QueueStep, { kind: 'done
 const stop = (q: ScrapeQueue, reason: StopReason, message: string | null): ScrapeQueue =>
   ({ ...q, status: 'stopped', reason, message })
 
+/** ScreenScraper said no: an accepted pick keeps its Accept, and is saved on Resume. */
+export const isHeld = (q: Pick<ScrapeQueue, 'status' | 'reason'>): boolean =>
+  q.status === 'stopped' && (q.reason === 'allowance' || q.reason === 'refused')
+
 /** The function's `stopped`, checked like anything from outside; null = ScreenScraper refused nothing. */
 export function readStopped(raw: unknown): SsStopped | null {
   if (!isRec(raw) || !isStopKind(raw.kind)) return null
@@ -246,12 +252,10 @@ export function readStopped(raw: unknown): SsStopped | null {
 /**
  * ScreenScraper refused (the day's allowance, closed, the login, this app's
  * name): the run stops at once with its words, also one that had paused
- * itself — what waits stays in its place for Resume. An accepted pick waits
- * for a new tap, or the stopped run would send it by itself.
+ * itself — what waits, an accepted pick too, stays in its place for Resume.
  */
-const refusedBy = (q: ScrapeQueue, s: SsStopped): ScrapeQueue => stop(
-  q.picks.some(p => p.accepted) ? { ...q, picks: q.picks.map(p => (p.accepted ? { ...p, accepted: false } : p)) } : q,
-  s.kind === 'quota' || s.kind === 'ko_quota' ? 'allowance' : 'error', s.message)
+const refusedBy = (q: ScrapeQueue, s: SsStopped): ScrapeQueue =>
+  stop(q, s.kind === 'quota' || s.kind === 'ko_quota' ? 'allowance' : 'refused', s.message)
 
 /** A slim copy of a found entry for the pick list (no media list, no record). */
 export function slimPick(r: FindResult, regions: readonly string[], current: string | null = null): QueuePick | null {
@@ -380,10 +384,10 @@ export function saveAnswered(q: ScrapeQueue, r: SaveAnswer): ScrapeQueue {
   return full && !q.storageOk && q.status === 'running' ? stop(next, 'storage', null) : next
 }
 
-/** The function refused the save at the allowance floor: nothing was started. Picks wait for a new tap. */
+/** The function refused the save at the allowance floor: nothing was started, and every game goes back as it was — a pick with its Accept. */
 export function saveRefused(q: ScrapeQueue, message: string): ScrapeQueue {
   const backSure = q.sending.filter(s => !s.pick).map(s => s.item)
-  const backPicks = q.sending.filter(s => s.pick).map(s => ({ ...s.pick!, accepted: false }))
+  const backPicks = q.sending.filter(s => s.pick).map(s => ({ ...s.pick!, accepted: true }))
   return stop({ ...q, sure: [...backSure, ...q.sure], picks: [...backPicks, ...q.picks], sending: [], step: null }, 'allowance', clip(message) || null)
 }
 
@@ -594,7 +598,7 @@ export function stopLine(q: ScrapeQueue): string | null {
   if (q.reason === 'left') return 'Paused: the app was closed or reloaded.'
   if (q.reason === 'allowance') return 'Today’s ScreenScraper allowance is used — continue tomorrow.'
   if (q.reason === 'storage') return 'The storage budget is full — new pictures are shown online only. Free space under “What to save”, or resume without copies.'
-  if (q.reason === 'error') return `Stopped: ${q.message ?? 'something went wrong'}`
+  if (q.reason === 'error' || q.reason === 'refused') return `Stopped: ${q.message ?? 'something went wrong'}`
   return 'Paused.'
 }
 
@@ -660,6 +664,7 @@ function readPick(v: unknown): QueuePick | null {
     sig: typeof v.sig === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(v.sig) ? v.sig : null,
     exp: typeof v.exp === 'number' && Number.isFinite(v.exp) ? v.exp : null,
     replaces: v.replaces === true,
+    accepted: v.accepted === true,
   }
 }
 
@@ -673,7 +678,8 @@ export function queueToKeep(q: ScrapeQueue | null): ScrapeQueue | null {
  * every field is checked and a queue that does not add up is dropped. A run
  * that was running, or had paused itself, comes back paused for good (`left`:
  * a reload or restart waits for a tap on Resume); an accepted pick waits for
- * a new tap; a save that was in flight is neither failed nor sent again — it
+ * a new tap, unless the run is held by a refusal — then it sends nothing
+ * before Resume anyway, and the Accept is kept; a save that was in flight is neither failed nor sent again — it
  * waits in `limbo` for the library to settle it.
  */
 export function restoreQueue(raw: unknown): ScrapeQueue | null {
@@ -697,13 +703,15 @@ export function restoreQueue(raw: unknown): ScrapeQueue | null {
   if ([...sure, ...picks, ...sending, ...misses, ...failed].some(x => x === null) || sending.some(s => !s?.item)) return null
   const limbo: QueueSending[] = sending.map(s => ({ item: s!.item!, pick: null, at: s!.at }))
   const status: QueueStatus = raw.status === 'done' ? 'done' : raw.status === 'stopped' ? 'stopped' : 'paused'
-  const reasons: readonly string[] = ['owner', 'left', 'allowance', 'storage', 'error']
+  const reasons: readonly string[] = ['owner', 'left', 'allowance', 'refused', 'storage', 'error']
+  const reason = raw.status === 'running' ? 'left' : status === 'done' ? null : reasons.includes(raw.reason as string) ? raw.reason as StopReason : 'left'
+  const held = isHeld({ status, reason })
   const q: ScrapeQueue = {
     v: 1, runId: raw.runId, filter: raw.filter as BatchFilter, system: text(raw.system, 60) ?? '',
     startedAt: typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : 0,
-    total, pending, sure: sure as QueueItem[], picks: (picks as QueuePick[]).map(p => ({ ...p, accepted: false })), savedIds,
+    total, pending, sure: sure as QueueItem[], picks: (picks as QueuePick[]).map(p => ({ ...p, accepted: held && p.accepted === true })), savedIds,
     misses: misses as QueueMiss[], failed: failed as QueueFail[], skipped, savedByHand, limbo, undone,
-    status, reason: raw.status === 'running' ? 'left' : status === 'done' ? null : reasons.includes(raw.reason as string) ? raw.reason as StopReason : 'left',
+    status, reason,
     message: raw.status === 'stopped' ? text(raw.message, 240) : null, remainingToday: count(raw.remainingToday), storageOk: raw.storageOk === true, sending: [], step: null,
   }
   // A game in two places, or a total that does not add up, is not a queue to resume.

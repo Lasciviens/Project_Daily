@@ -12,13 +12,14 @@ directory is read only up to a small limit, and nothing in it names a path.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 import hashlib
 import os
 from pathlib import Path
 import stat
 import struct
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 import zlib
 
 import sync_state as st
@@ -32,6 +33,7 @@ CHUNK = 1024 * 1024
 NOT_A_ROM = {".m3u", ".m3u8", ".cue", ".gdi", ".ccd", ".toc", ".txt", ".xml", ".cfg", ".conf", ".ini", ".json",
              ".app", ".desktop", ".lnk", ".url", ".webloc", ".bat", ".cmd", ".sh", ".steam", ".scummvm", ".svm",
              ".psvita", ".ps3", ".ps4"}
+CLEAR = "clear"               # what the board gets instead of hashes that are no longer the file's
 ZIP_END = 22                  # the end record without its comment
 ZIP_COMMENT = 65535
 ZIP_DIRECTORY = 64 * 1024     # a one-file ZIP's directory is about a hundred bytes; a long one is not one file
@@ -143,43 +145,54 @@ class Known:
         st.save_json(self._path, {"version": 1, "url": self.url, "files": self.files, "sent": self.sent})
 
 
-def collect(card: Card, games: List[dict], first: set, known: Known, clock: Callable[[], float] = time.monotonic,
-            budget: float = BUDGET) -> Tuple[Dict[str, dict], int, int]:
-    """(key -> hashes of every file known now, files worked out this time, files left for the next sync).
+@dataclass
+class Found:
+    ready: Dict[str, dict] = field(default_factory=dict)  # key -> the hashes of every file known now
+    unsure: Set[str] = field(default_factory=set)         # files that could not even be looked at: nothing to say
+    done: int = 0                                         # files worked out this time
+    left: int = 0                                         # files left for the next syncs
 
-    The games in `first` (new on the board) come first, then the smallest files, so a minute covers the most games.
-    No new file is started once the budget is spent. A file that cannot be read is left out this time.
+
+def collect(card: Card, games: List[dict], first: set, known: Known, clock: Callable[[], float] = time.monotonic,
+            budget: float = BUDGET) -> Found:
+    """The hashes of the games' files, worked out where they are not known yet.
+
+    The games in `first` (new on the board) come first, then the files that changed since the board got their hashes,
+    then the smallest ones, so a minute covers the most games. No new file is started once the budget is spent. A file
+    that cannot be read is left out this time.
     """
-    ready: Dict[str, dict] = {}
+    out = Found()
     work = []
     for game in games:
         name = key(game)
         try:
             found = rom_file(card, game)
         except (OSError, ValueError):
+            out.unsure.add(name)
             continue
         if found is None:
             continue
         path, facts = found
         hashes = known.hashes(name, facts)
         if hashes is not None:
-            ready[name] = hashes
+            out.ready[name] = hashes
         else:
-            work.append((name not in first, facts.st_size, name, path, facts))
+            turn = 0 if name in first else 1 if name in known.sent else 2
+            work.append((turn, facts.st_size, name, path, facts))
     work.sort(key=lambda item: item[:3])
-    started, done, left = clock(), 0, 0
+    started = clock()
     for _, _, name, path, facts in work:
         if clock() - started >= budget:
-            left += 1
+            out.left += 1
             continue
         try:
             hashes = hash_file(path)
         except (OSError, ValueError):
             continue
         known.remember(name, facts, hashes)
-        ready[name] = hashes
-        done += 1
+        out.ready[name] = hashes
+        out.done += 1
     names = {key(g) for g in games}
+    # `sent` is what the board holds, so a game off the card for a while keeps its line there.
     known.files = {name: entry for name, entry in known.files.items() if name in names}
-    known.sent = {name: value for name, value in known.sent.items() if name in names}
-    return ready, done, left
+    return out

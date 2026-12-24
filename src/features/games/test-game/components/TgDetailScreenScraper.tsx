@@ -14,7 +14,7 @@ import { TgVideoPlayer } from './TgVideoPlayer'
 import { TgConfirmDialog } from './TgConfirmDialog'
 import { TgScrapeRecord } from './scrape/TgScrapeRecord'
 import { TgSsAttribution } from './scrape/TgScrapeParts'
-import { formatBytes } from './scrape/tgScrapeModel'
+import { formatBytes, savedByHash } from './scrape/tgScrapeModel'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
 const PREVIEW = 8
@@ -159,7 +159,7 @@ function ProviderBlock({ game, data, again }: { game: TgGame; data: GameScrapeDa
         )}
       </div>
 
-      <TgScrapeRecord candidate={candidate} storedRaw={data.raw ?? undefined} romProven={p.verified_rom === true} />
+      <TgScrapeRecord candidate={candidate} storedRaw={data.raw ?? undefined} byHash={savedByHash(p, game)} />
       <div className="flex items-center justify-between gap-3">
         <TgSsAttribution />
         {again}

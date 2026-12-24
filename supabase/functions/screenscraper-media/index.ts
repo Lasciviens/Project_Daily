@@ -566,6 +566,12 @@ function ageRating(classifications: SsLocalized[]): string | null {
 const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
 /** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
 const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -679,7 +685,7 @@ interface MapOptions { regions: string[]; languages: string[] }
 function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && f !== RETRO_ACHIEVEMENT_FLAG))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -829,9 +835,12 @@ const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readonly unkn
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'
@@ -1321,17 +1330,32 @@ function verifyFilenameMatch(
 }
 
 /**
- * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it
- * does not know with its best guess by filename, so the answer counts as
- * exact only when its ROM carries one of the hashes asked for.
+ * Is their dump this file? The strongest hash both sides have decides: SHA1, then MD5. A CRC32 is short enough for two
+ * files to share one, so it decides only where neither of those is on both sides, and never against the sizes (or as
+ * all zeros, which is no hash).
  */
-function verifyHashMatch(
-  query: { crc?: string | null; md5?: string | null; sha1?: string | null },
-  c: Pick<SsCandidate, 'rom'>,
-): boolean {
-  if (!c.rom) return false
-  const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
+function sameDump(ours: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, theirs: SsRomInfo): boolean {
+  const hash = (v: string | null | undefined, kind: 'crc' | 'md5' | 'sha1') => { const h = (v ?? '').trim().toLowerCase(); return HEX[kind].test(h) ? h : null }
+  for (const kind of ['sha1', 'md5'] as const) {
+    const a = hash(ours[kind], kind), b = hash(theirs[kind], kind)
+    if (a && b) return a === b
+  }
+  const crc = hash(ours.crc, 'crc')
+  if (!crc || /^0+$/.test(crc) || crc !== hash(theirs.crc, 'crc')) return false
+  return ours.size == null || theirs.size == null || Number(ours.size) === theirs.size
+}
+
+/** An answer as the proofs read it: its matched dump, and EVERY dump they list for the game (no cap). */
+interface RomAnswer { rom: SsRomInfo | null; roms: SsRomInfo[]; system: SsCandidate['system'] }
+
+/**
+ * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it does not know with its best guess by
+ * filename — and whether that guess's `rom` block then repeats the hash it was asked with, nobody here has seen. So
+ * `rom` alone proves nothing: the same hash must also stand in `roms[]`, their own list of the game's known dumps.
+ * No list, no proof; the name decides then.
+ */
+function verifyHashMatch(query: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, c: Pick<RomAnswer, 'rom' | 'roms'>): boolean {
+  return !!c.rom && sameDump(query, c.rom) && c.roms.some(r => sameDump(query, r))
 }
 
 // ─── Looking a ROM up by what the Odin knows about its file ──────────────────
@@ -1391,12 +1415,13 @@ function planRomLookups(rom: SsRomQuery | null, systemId: number | null, stored:
 
 /**
  * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
- * ScreenScraper's guess. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * ScreenScraper's guess. A name is verified on the game's own system only, so not at all when that is unknown: two
+ * consoles have files of one name. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
  * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
  */
-function romBasis(c: Pick<SsCandidate, 'rom' | 'system'>, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+function romBasis(c: RomAnswer, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
   if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
-  const named = verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  const named = systemId != null && verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
   return named ? 'filename' : 'filename_guess'
 }
 

@@ -169,6 +169,12 @@ export function ageRating(classifications: SsLocalized[]): string | null {
 const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
 /** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
 export const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -282,7 +288,7 @@ export interface MapOptions { regions: string[]; languages: string[] }
 export function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && f !== RETRO_ACHIEVEMENT_FLAG))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -432,9 +438,12 @@ export const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readon
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 export function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'

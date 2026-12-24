@@ -3,7 +3,7 @@
 // writes. Import-free apart from sibling pure modules; copied into the edge
 // function by scripts/sync-screenscraper-shared.mjs. **Edit here, then run it.**
 
-import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsPrefs, SsRomQuery } from './ssTypes'
+import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsPrefs, SsRomInfo, SsRomQuery } from './ssTypes'
 import { MEDIA_TYPES, mediaInfo, type MediaMode } from './ssMediaCatalog'
 
 // deno-lint-ignore no-explicit-any
@@ -252,17 +252,32 @@ export function verifyFilenameMatch(
 }
 
 /**
- * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it
- * does not know with its best guess by filename, so the answer counts as
- * exact only when its ROM carries one of the hashes asked for.
+ * Is their dump this file? The strongest hash both sides have decides: SHA1, then MD5. A CRC32 is short enough for two
+ * files to share one, so it decides only where neither of those is on both sides, and never against the sizes (or as
+ * all zeros, which is no hash).
  */
-export function verifyHashMatch(
-  query: { crc?: string | null; md5?: string | null; sha1?: string | null },
-  c: Pick<SsCandidate, 'rom'>,
-): boolean {
-  if (!c.rom) return false
-  const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
+export function sameDump(ours: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, theirs: SsRomInfo): boolean {
+  const hash = (v: string | null | undefined, kind: 'crc' | 'md5' | 'sha1') => { const h = (v ?? '').trim().toLowerCase(); return HEX[kind].test(h) ? h : null }
+  for (const kind of ['sha1', 'md5'] as const) {
+    const a = hash(ours[kind], kind), b = hash(theirs[kind], kind)
+    if (a && b) return a === b
+  }
+  const crc = hash(ours.crc, 'crc')
+  if (!crc || /^0+$/.test(crc) || crc !== hash(theirs.crc, 'crc')) return false
+  return ours.size == null || theirs.size == null || Number(ours.size) === theirs.size
+}
+
+/** An answer as the proofs read it: its matched dump, and EVERY dump they list for the game (no cap). */
+export interface RomAnswer { rom: SsRomInfo | null; roms: SsRomInfo[]; system: SsCandidate['system'] }
+
+/**
+ * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it does not know with its best guess by
+ * filename — and whether that guess's `rom` block then repeats the hash it was asked with, nobody here has seen. So
+ * `rom` alone proves nothing: the same hash must also stand in `roms[]`, their own list of the game's known dumps.
+ * No list, no proof; the name decides then.
+ */
+export function verifyHashMatch(query: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, c: Pick<RomAnswer, 'rom' | 'roms'>): boolean {
+  return !!c.rom && sameDump(query, c.rom) && c.roms.some(r => sameDump(query, r))
 }
 
 // ─── Looking a ROM up by what the Odin knows about its file ──────────────────
@@ -322,12 +337,13 @@ export function planRomLookups(rom: SsRomQuery | null, systemId: number | null, 
 
 /**
  * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
- * ScreenScraper's guess. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * ScreenScraper's guess. A name is verified on the game's own system only, so not at all when that is unknown: two
+ * consoles have files of one name. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
  * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
  */
-export function romBasis(c: Pick<SsCandidate, 'rom' | 'system'>, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+export function romBasis(c: RomAnswer, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
   if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
-  const named = verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  const named = systemId != null && verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
   return named ? 'filename' : 'filename_guess'
 }
 

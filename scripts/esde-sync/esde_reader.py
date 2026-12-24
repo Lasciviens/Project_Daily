@@ -383,8 +383,8 @@ def update_payload(game: dict) -> dict:
     return _fit(result)
 
 
-def hash_payload(game: dict, hashes: dict) -> dict:
-    """The file's hashes and what names the game, nothing else: figures edited on the board stay as they are."""
+def hash_payload(game: dict, hashes) -> dict:
+    """The file's hashes (or "clear") and what names the game, nothing else: figures edited on the board stay as they are."""
     return _fit({"system": game["system"], "path": game["path"], "name": game["name"], "rom_hashes": hashes})
 
 

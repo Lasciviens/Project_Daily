@@ -153,7 +153,10 @@ class FakeBoard:
         for game in games:
             identity = (game["system"], game["path"])
             if self.takes_hashes and "rom_hashes" in game:
-                self.hashes[identity] = game["rom_hashes"]
+                if game["rom_hashes"] == "clear":
+                    self.hashes.pop(identity, None)
+                else:
+                    self.hashes[identity] = game["rom_hashes"]
                 if set(game) == {"system", "path", "name", "rom_hashes"}:
                     updated += 1  # only the hashes: nothing else of the game changes
                     continue
@@ -1102,6 +1105,92 @@ class RomHashes(Base):
         os.mkfifo(self.roms / "snes" / "Pipe.sfc")
         self.assertIsNone(rom_hashes.rom_file(card, {**facts, "path": "./Pipe.sfc"}), "a pipe is never opened")
         self.assertIsNone(rom_hashes.rom_file(card, {**facts, "path": "../gba/Secret.gba"}), "never outside its system")
+
+    def test_hashes_that_are_no_longer_the_files_are_cleared_once(self):
+        self.sync()
+        chrono = ("snes", "./Chrono Quest.sfc")
+        path = self.roms / "snes" / "Chrono Quest.sfc"
+        real = rom_hashes.hash_file
+
+        def unreadable(file):
+            if file == path.resolve():
+                raise OSError(5, "Input/output error")
+            return real(file)
+
+        def too_big():
+            with open(path, "wb") as stream:
+                stream.truncate(rom_hashes.MAX_FILE + 1)
+
+        for label, change, reader_ in (("over the limit", too_big, real), ("empty", lambda: path.write_bytes(b""), real),
+                                       ("unreadable", lambda: path.write_bytes(b"new bytes"), unreadable)):
+            path.write_bytes(b"rom")
+            self.sync()
+            self.assertIn(chrono, self.board.hashes, label)
+            change()
+            with mock.patch.object(rom_hashes, "hash_file", side_effect=reader_):
+                self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"), label)
+                self.assertNotIn(chrono, self.board.hashes, label)
+                self.assertEqual(self.hashed()[-1], [{"system": "snes", "path": "./Chrono Quest.sfc", "name": "Chrono Quest",
+                                                     "rom_hashes": "clear"}], label)
+                before = len(self.board.imports)
+                self.sync()
+                self.assertEqual(len(self.board.imports), before, f"{label}: said once")
+        self.assertIn("cleared for 1 whose file changed", self.err.getvalue())
+        self.assertEqual(len(self.board.hashes), 4)
+
+    def test_a_changed_file_that_waits_for_its_turn_has_no_hash_meanwhile(self):
+        self.sync()
+        for name in ("Chrono Quest.sfc", "Puzzle Town.sfc"):
+            self.rom("snes", name, b"changed " * 9)
+        real, order = rom_hashes.hash_file, []
+
+        def slow(path):
+            order.append(path.name)
+            self.time[0] += 61
+            return real(path)
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=slow):
+            self.sync()
+            self.assertEqual({p: h == self.facts(b"changed " * 9) for (s, p), h in self.board.hashes.items() if s == "snes"},
+                             {"./Chrono Quest.sfc": True}, "one worked out, the other cleared — neither holds the old one")
+            self.sync()
+        self.assertEqual(order, ["Chrono Quest.sfc", "Puzzle Town.sfc"])
+        self.assertEqual(self.board.hashes[("snes", "./Puzzle Town.sfc")], self.facts(b"changed " * 9))
+
+    def test_changed_files_come_before_ones_the_board_never_had(self):
+        self.board.takes_hashes = False
+        self.sync()
+        self.board.takes_hashes = True
+        known = rom_hashes.Known(self.paths, URL)
+        known.files, known.sent = {}, {reader.key({"system": "snes", "path": "./Chrono Quest.sfc"}): "old"}
+        known.save()
+        self.rom("snes", "Chrono Quest.sfc", b"c" * 900)
+        real, order = rom_hashes.hash_file, []
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=lambda path: order.append(path.name) or real(path)):
+            self.sync()
+        self.assertEqual((order[0], len(order)), ("Chrono Quest.sfc", 5))
+
+    def test_a_file_that_cannot_even_be_looked_at_changes_nothing(self):
+        self.sync()
+        with mock.patch.object(rom_hashes, "rom_file", side_effect=OSError(5, "Input/output error")):
+            self.assertEqual(self.sync()[0], 0)
+        self.assertEqual((len(self.board.hashes), len(self.board.imports)), (5, 2))
+
+    def test_a_run_killed_while_it_hashes_is_on_record_as_good(self):
+        class Killed(BaseException):
+            pass
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=Killed):
+            with self.assertRaises(Killed):
+                board_sync.main(["sync"], self.env)
+        last = self.state("last-run.json")
+        self.assertEqual((last["status"], last["summary"]), ("ok", "Synced · 5 new · queue 0"))
+        self.assertIn("manual sync ok: Synced · 5 new · queue 0", self.paths.state("sync.log").read_text())
+        self.assertIsNone(self.state("failures.json"))
+        self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+        self.assertEqual(len(self.board.hashes), 5)
+        log = self.paths.state("sync.log").read_text()
+        self.assertEqual((log.count("Synced · 5 new"), log.count("ROM hashes sent for 5 games")), (1, 1), "each line once")
 
     def test_a_file_that_cannot_be_read_is_skipped_never_a_failed_sync(self):
         real = rom_hashes.hash_file

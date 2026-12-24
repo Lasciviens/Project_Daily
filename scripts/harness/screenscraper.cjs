@@ -224,6 +224,8 @@ function screenScraperMock(opts = {}) {
         calls.push({ action, rom: body.rom ?? null, game: body.game_id ?? null })
         const no = refused()
         if (no) return no
+        // Refused at the status call: no lookup was sent.
+        if (state.refuse && !state.refuse.after) return { status: 'ok', candidates: [], outcomes: ['filename', 'name'].map(kind => ({ kind, status: 'skipped', count: 0, message: 'not asked' })), system: SYSTEM, requests: 1, remaining_today: null, ...said() }
         state.left -= 2
         const g = retro.find(x => cleanTitle(x.title) === String(body.name ?? '')) ?? retro[0]
         const byHash = !!g && kindOf(g.id) === 'hash' && !!body.rom?.crc

@@ -563,7 +563,17 @@ const validRun = () => ({
     check('…on that variant of the configured account', has(writes[0], 'eq', 'id', 'p-old') && has(writes[0], 'eq', 'user_id', USER))
     check('…and the answer still adds up for the device', only.json?.received === 1 && only.json.updated === 1 && only.json.created === 0 && only.json.skipped === 0)
 
+    writes.length = 0
+    const gone = await call({ games: [entry({ rom_hashes: 'clear' })] })
+    check('"clear": the stored hashes go, and nothing else is written', gone.status === 200 && writes.length === 1 && JSON.stringify(writes[0].patch) === '{"esde_rom_hashes":null}'
+      && has(writes[0], 'eq', 'id', 'p-old') && has(writes[0], 'eq', 'user_id', USER) && gone.json?.updated === 1)
+    for (const v of ['CLEAR', '', false, 0, ['clear'], { clear: true }]) {
+      const r = await call({ games: [entry({ rom_hashes: v })] })
+      check(`refused: ${JSON.stringify(v)} is not "clear"`, r.status === 400 && r.queries.length === 0)
+    }
     writes.length = 0; existing = []
+    const none = await call({ games: [entry({ rom_hashes: 'clear' })] })
+    check('"clear" for a file the board does not have: skipped', writes.length === 0 && none.json?.skipped === 1)
     const stray = await call({ games: [entry({ rom_hashes: HASHES })] })
     check('hashes of a file the board does not have make no game: skipped', stray.status === 200 && writes.length === 0 && stray.json?.skipped === 1 && stray.json.created === 0)
 

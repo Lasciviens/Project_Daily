@@ -213,11 +213,13 @@ const ESDE_HASH_KEYS = ['size', 'crc32', 'md5', 'sha1', 'content_size', 'content
 
 /**
  * An entry's optional `rom_hashes`, checked to the letter: whole sizes of zero or more, lower-case hex of the exact
- * length, both facts about a ZIP's content or neither, and no other key. null = not sent (the stored value stays);
+ * length, both facts about a ZIP's content or neither, and no other key. The one other value is the word "clear": the
+ * stored hashes are no longer this file's (it was replaced) and go. null = not sent (the stored value stays);
  * anything else is refused, as a bad favorite is. The answer is built anew from the checked fields.
  */
-function esdeRomHashes(v: unknown): EsdeRomHashes | null | 'invalid' {
+function esdeRomHashes(v: unknown): EsdeRomHashes | 'clear' | null | 'invalid' {
   if (v === undefined || v === null) return null
+  if (v === 'clear') return 'clear'
   if (typeof v !== 'object' || Array.isArray(v)) return 'invalid'
   const h = v as Record<string, unknown>
   if (Object.keys(h).some(k => !ESDE_HASH_KEYS.includes(k))) return 'invalid'
@@ -385,7 +387,7 @@ function planTitleMatches(
 // </esde-title-match>
 
 // favorite, romHashes: null = not reported, so the stored value is left as it is.
-type Entry = { system: string; path: string; name: string; favorite: boolean | null; romHashes: EsdeRomHashes | null; raw: AnyRecord }
+type Entry = { system: string; path: string; name: string; favorite: boolean | null; romHashes: EsdeRomHashes | 'clear' | null; raw: AnyRecord }
 
 // The batch-local identity of an ES-DE entry. JSON, not a delimiter-joined
 // string: a ROM path is arbitrary user text and any separator picked by hand
@@ -416,7 +418,7 @@ function validateBatch(body: AnyRecord): { ok: true; entries: Entry[]; tz: strin
     const favorite = esdeFavorite(g.favorite)
     if (favorite === 'invalid') { errors[i] = 'favorite must be true or false when sent'; return }
     const romHashes = esdeRomHashes(g.rom_hashes)
-    if (romHashes === 'invalid') { errors[i] = 'rom_hashes must hold size, crc32, md5 and sha1 (and content_size with content_crc32), nothing else'; return }
+    if (romHashes === 'invalid') { errors[i] = 'rom_hashes must hold size, crc32, md5 and sha1 (and content_size with content_crc32), nothing else, or be "clear"'; return }
     const problem = esdeEntryProblem(g)
     if (problem) { errors[i] = problem; return }
     // A key repeated inside one batch would make the batch's outcome depend on
@@ -554,7 +556,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
     for (const r of existingRows ?? []) byKey.set(keyOf(r.esde_system, r.esde_path), r)
   }
 
-  // An entry that only brings its file's hashes changes nothing else: no new
+  // An entry that only brings (or clears) its file's hashes changes nothing else: no new
   // game for a file the board does not have, no sync time, no roll-up (the
   // device sends those apart, after the play figures).
   const onlyHashes = (e: Entry) => e.romHashes !== null && e.favorite === null && !isTrue(e.raw.broken)
@@ -634,7 +636,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
         external_source: SOURCE,
         needs_review: broken,
         esde_favorite: e.favorite,
-        ...(e.romHashes ? { esde_rom_hashes: e.romHashes } : {}),
+        ...(e.romHashes && e.romHashes !== 'clear' ? { esde_rom_hashes: e.romHashes } : {}),
         ...stats,
       })
     })
@@ -669,7 +671,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   await inChunks(updates, 10, async (e) => {
     const row = byKey.get(keyOf(e.system, e.path))!
     const patch: AnyRecord = onlyHashes(e) ? {} : { ...played.get(e)!.figures, synced_at: now }
-    if (e.romHashes) patch.esde_rom_hashes = e.romHashes
+    if (e.romHashes) patch.esde_rom_hashes = e.romHashes === 'clear' ? null : e.romHashes
     if (isTrue(e.raw.broken)) patch.needs_review = true
     // Not sent = not reported: the stored flag stays.
     if (e.favorite !== null) patch.esde_favorite = e.favorite

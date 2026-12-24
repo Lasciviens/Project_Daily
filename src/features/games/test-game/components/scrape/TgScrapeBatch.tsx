@@ -8,7 +8,8 @@ import { useAfterScrapeWrite, useApplyBatch, useFindBatch, useKnownNoMatches, us
 import { toast } from '../../../../../app/store'
 import { TgDropdown } from '../TgDropdown'
 import { TgCover } from '../TgCover'
-import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips, TgRetroMark, TgScrapeCard } from './TgScrapeParts'
+import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips, TgScrapeCard } from './TgScrapeParts'
+import { TgRetroMark } from './TgRetroMark'
 import { playsRetroAchievements, primaryVariant } from './tgScrapeModel'
 import { batchMatches as matches, readStopped } from './tgScrapeQueueModel'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
@@ -178,7 +179,6 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
           {loading ? 'Loading…' : `${list.length} game${list.length === 1 ? '' : 's'}${earlierMisses.length ? ` · ${earlierMisses.length} had no match last time (set apart)` : ''}.`}{' '}
           Saves use “What to save”: {counts.store} image types copied, {counts.on_demand} online{prefs.snapshot ? ', raw answer kept' : ''};
           {replaceFields ? <b className="font-semibold text-[var(--tg-red)]"> {replaceFields} field{replaceFields === 1 ? ' is' : 's are'} set to Replace</b> : ' fields only fill empty ones'}.
-          Each lookup is one ScreenScraper request.
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <button title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'} type="button" onClick={() => findNext()} disabled={!next.length || finding || queueBusy} className="tg-btn tg-btn-secondary">

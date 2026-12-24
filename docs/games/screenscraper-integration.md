@@ -159,7 +159,10 @@ and Save by hand say it and leave the games as they were. The marker belongs to 
 (`Call`), never to the module, so the next request starts clean. A 426 is never asked again: "ScreenScraper has
 blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the
 block." (`softname=lascisboard`; the media proxy answers 403 for it, which the image queue does not retry). "Busy"
-(429) keeps its one retry and stops nothing.
+(429) keeps its one retry and stops nothing. An accepted pick keeps its Accept through a refusal and is saved on
+Resume. One game says the reason over its form and keeps no "nothing found" from a search that was never answered.
+A refusal is read from **plain text only**: an answer that is JSON but broken holds a game's own words ("ferme" in a
+synopsis, a game called "Blacklist") and is that one game's error — its status alone counts.
 
 Skyscraper additionally matches these strings, which mean *stop*, not *retry*:
 
@@ -288,7 +291,8 @@ mode is `scraper/ssMediaCatalog.ts`. Each entry:
 `romregions`, plus flags (`beta`, `demo`, `proto`, `hack`, `unl`, `alt`, `best`).
 **Hash matching is far more reliable than filename matching**; the current
 search sends hashes, filename, size and serial when it has them (§16.2). Since
-24.12.2026 the Odin sends the hashes of its files, so Fix all has them too (§16.8).
+24.12.2026 the Odin sends the hashes of its files, so Fix all has them too, and what proves a hash match is stricter
+(§16.8).
 
 ---
 
@@ -573,7 +577,8 @@ migration 100). Both were retired on 21.12.2026 (no device uploads any more); th
 `rom_hashes` (since 24.12.2026, migration 247) is optional: the size and hashes of the file as it lies on the card,
 and — only for a ZIP that holds one file — that file's size and CRC32 as the ZIP lists them. Checked to the letter:
 whole sizes of zero or more, lower-case hex of the exact length, `content_size` and `content_crc32` both or neither,
-no other key; anything else refuses the batch like every other bad value. Absent = the stored ones stay. The device
+no other key; anything else refuses the batch like every other bad value. The one other value is the text `"clear"`:
+the stored hashes are no longer the file's (it was replaced) and go. Absent = the stored ones stay. The device
 sends them on their own, after the play figures: an entry with only `system`, `path`, `name` and `rom_hashes` writes
 that one column of a file the board has (no sync time, no roll-up, no status), and is counted `skipped` for a file it
 does not have — it never makes a game. The device sends none to a board whose `inventory` does not say
@@ -726,7 +731,7 @@ row:
 | `rating` (0–1) | `game_platforms.rating` **×100**. Never `games.rating` (§5) |
 | `playcount`, `playtime`, `lastplayed` | `game_platforms.esde_*` and the same values on `games.esde_*`; 30 minutes or more of `playtime` also sets `games.play_status = 'playing'` (see Backlog → Playing) |
 | `favorite` | `game_platforms.esde_favorite`, and the same value on `games.esde_favorite` (a new game's only variant is its roll-up); absent = null (never reported) |
-| `rom_hashes` | `game_platforms.esde_rom_hashes` (jsonb, checked again by the table); nowhere on `games`, and no list reads it |
+| `rom_hashes` | `game_platforms.esde_rom_hashes` (jsonb, checked again by the table; `"clear"` → null); nowhere on `games`, and no list reads it |
 | `broken: true` | `needs_review = true` on both rows |
 | `hidden: true` | entry skipped entirely |
 | — | `external_source = 'esde'` on both rows, `synced_at = now()`, `is_primary_variant = true` (a new game's only variant is its primary) |
@@ -874,7 +879,9 @@ hack. The URL's `media` parameter is the **token** the file is asked for by:
 **`rom` / `roms[]`.** `id`, `romfilename`, `romsize`, `romcrc`, `rommd5`,
 `romsha1`, `romserial`, `romtype`, `romsupporttype`, `romnumsupport`,
 `romtotalsupport`, `romcloneof`, flags `beta demo proto trad hack unl alt best
-netplay`, `retroachievement` ("Compatible Retro Achievement (0=non / 1=oui)", on the page 24.12.2026), and `regions`/`langues` as parallel arrays (`regions_shortname[]`…).
+netplay` (`netplay` came with a captured answer and is not on the page; "supports play over the internet" is our
+reading of its name, so it is listed and warns of nothing), `retroachievement` ("Compatible Retro Achievement
+(0=non / 1=oui)", on the page 24.12.2026), and `regions`/`langues` as parallel arrays (`regions_shortname[]`…).
 
 **`response.serveurs`** rides along with every answer. Its fields, from the page's `ssinfraInfos.php` (24.12.2026):
 `cpu1`–`cpu3` (percent, 5-minute average), `threadsmin`, `nbscrapeurs`, `apiacces`, `closefornomember`,
@@ -1046,28 +1053,44 @@ input. A batch never takes a hash from the request, and the row's hashes are use
 
 1. the file **as it is**: CRC32, MD5, SHA1, its size, its name and the system. First, because that is what the page
    defines (the local file's hash and size), what Skyscraper sends unless told to unpack and what ES-DE's hash search
-   sends (their source, read 24.12.2026), and the only set with all three hashes. (The page's own example, `romnom=Sonic The Hedgehog 2 (World).zip&crc=50ABC90A&romtaille=749652`,
-   is smaller than the unpacked cartridge, so it looks like the ZIP itself — an inference, the page does not say.)
+   sends (their source, read 24.12.2026), and the only set with all three hashes. (The page's own example,
+   `romnom=Sonic The Hedgehog 2 (World).zip&crc=50ABC90A&romtaille=749652`, is smaller than the unpacked cartridge, so it looks like the ZIP itself — an inference, the page does not say.)
 2. for a ZIP that holds one file: that file's CRC32 and size, with the same name and system. The same cartridge has
    another hash in every ZIP and one inside; whether their database knows it is not documented.
 3. the file name and system alone — word for word the request from before there were hashes.
 
 Most games need one request, as before. A second or third goes out only while no answer is about the file; a request
-that gets no real answer (busy, no connection) ends the row, and a lookup round starts no further game after 60 s.
+that gets no real answer (busy, no connection) ends the row — a file already proven by then stays proven — and
+neither a lookup round nor a save round starts a further game after 60 s.
 **The third exists because of one rule: a hash must never cost a match the name found.** That an unknown hash is
 answered by name is ScreenScraper's known behaviour, but it is not on their page.
+
+What it costs: a game ScreenScraper does not know at all is now up to three misses instead of one, so the separate
+allowance for misses (10,000 a day here) drains up to three times faster for such games. The floor holds: nothing
+starts with fewer than 50 misses left.
 
 **What counts** (`romBasis`):
 
 | The answer | Read as |
 |---|---|
-| its ROM carries any hash of this file | `hash` — the surest: Fix all saves it without a tap, whatever the file is called |
-| its ROM has the file's name, on the game's system | `filename` — sure, also when its size or CRC differ from the Odin's (theirs may be the unzipped dump) |
+| its `rom` carries a hash of this file, **and so does an entry of `roms[]`** | `hash` — the surest: Fix all saves it without a tap, whatever the file is called |
+| its `rom` has the file's name, on the game's own, known system | `filename` — sure, also when its size or CRC differ from the Odin's (theirs may be the unzipped dump) |
 | neither | `filename_guess` — waits for a tap |
 
-A hash says nothing about the console: it is sure **on the game's own system only**. Filed under another one — or
-when the game's system is not in their list — the entry is marked "system not confirmed" and waits for a tap. A hash
-typed by hand in One game is asked as typed, and there a different CRC still unmakes a name match, as before.
+- **Which hash decides** (`sameDump`): the strongest one both sides have — SHA1, then MD5. A CRC32 is short enough for
+  two files to share, so it decides only when neither of those is on both sides, never as all zeros, and only when the
+  sizes agree (where both are known).
+- **Why `roms[]` too** (`verifyHashMatch`): when ScreenScraper does not know a hash it guesses by name, and whether
+  that guess's `rom` block then repeats the hash it was *asked with* is not known. So `rom` alone proves nothing; the
+  hash must also stand in `roms[]`, their own list of the game's known dumps (the raw answer, no cap). No list, no
+  proof: the name decides. **Untried on a live answer** (24.12.2026).
+- **The console:** a hash says nothing about it, so it is sure on the game's own system only. In Find and Fix all, an
+  entry filed under another system — or any, when the game's system is not in their list — is marked "system not
+  confirmed" and waits for a tap. One game marks it when the form names a system and the entry is on another one; with
+  "Any system" there is nothing to confirm. A **name** is never verified without the game's system: two consoles have
+  files of one name.
+- A hash typed by hand in One game is asked as typed, and there a different CRC still unmakes a name match, as before.
+
 A save asks and proves the same way; with a hash match it may fill "ROM verified", as it always could.
 
 **One game** fills its form with the stored size and hashes (the file as it is) when a game is picked, and its search
@@ -1075,7 +1098,8 @@ sends the game's id, so the function tries the file inside a ZIP too — the sam
 
 **RetroAchievements** (a service that adds achievements to old games; they work with exact dumps only): the matched
 dump's `retroachievement` flag shows as a small mark on a search result and at "Matched ROM" in the record (the review
-and the detail's ScreenScraper block) — only when that dump is surely the game's file. It is never a warning marker. A
+and the detail's ScreenScraper block) — only when that dump was matched **by the file's hash** (a saved game: found so,
+or "ROM verified", which only a hash writes); another file may carry the same name. It is never a warning marker. A
 game saved before 24.12.2026 shows it after its next scrape. No column on `games`, no filter.
 
 **Their servers.** Scrape shows one line only when something is wrong, from the block every answer carries — no
@@ -1087,4 +1111,5 @@ line: above it their error 401 calls the servers saturated and shuts guests out 
 Verified by `scripts/verify-screenscraper-sync-edge.cjs` (the real handler against a made-up ScreenScraper),
 `scripts/verify-screenscraper-v2.cjs`, `scripts/verify-tg-scrape-queue.cjs` and, on the page,
 `scripts/audit-games-fix-all.mjs`. **Not tried against the real ScreenScraper**: which of a ZIP's two hashes they
-know, and the real shape of `serveurs`, will show with the first runs.
+know, what `rom` and `roms[]` hold after a hash was asked for, and the real shape of `serveurs` will show with the
+first runs.

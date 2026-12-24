@@ -91,10 +91,9 @@ const FIND_MAX = 10
 const APPLY_BATCH_MAX = 5
 const API_TIMEOUT_MS = 20_000
 const MEDIA_TIMEOUT_MS = 30_000
-/** Wall clock is 150 s on the Free plan; stop starting new games well before. */
-const BATCH_DEADLINE_MS = 95_000
-/** A lookup round starts no further game after this: one game can take five requests when nothing finds it. */
-const FIND_DEADLINE_MS = 60_000
+/** Wall clock is 150 s on the Free plan: no further game of a lookup round or a save round is started after this.
+ *  One game can take five requests when nothing finds it, and a save its images on top. */
+const START_DEADLINE_MS = 60_000
 
 const DEVID = Deno.env.get('SCREENSCRAPER_DEVID') ?? ''
 const DEVPASSWORD = Deno.env.get('SCREENSCRAPER_DEVPASSWORD') ?? ''
@@ -605,6 +604,12 @@ function ageRating(classifications: SsLocalized[]): string | null {
 const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
 /** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
 const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -718,7 +723,7 @@ interface MapOptions { regions: string[]; languages: string[] }
 function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && f !== RETRO_ACHIEVEMENT_FLAG))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -868,9 +873,12 @@ const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readonly unkn
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'
@@ -1360,17 +1368,32 @@ function verifyFilenameMatch(
 }
 
 /**
- * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it
- * does not know with its best guess by filename, so the answer counts as
- * exact only when its ROM carries one of the hashes asked for.
+ * Is their dump this file? The strongest hash both sides have decides: SHA1, then MD5. A CRC32 is short enough for two
+ * files to share one, so it decides only where neither of those is on both sides, and never against the sizes (or as
+ * all zeros, which is no hash).
  */
-function verifyHashMatch(
-  query: { crc?: string | null; md5?: string | null; sha1?: string | null },
-  c: Pick<SsCandidate, 'rom'>,
-): boolean {
-  if (!c.rom) return false
-  const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
+function sameDump(ours: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, theirs: SsRomInfo): boolean {
+  const hash = (v: string | null | undefined, kind: 'crc' | 'md5' | 'sha1') => { const h = (v ?? '').trim().toLowerCase(); return HEX[kind].test(h) ? h : null }
+  for (const kind of ['sha1', 'md5'] as const) {
+    const a = hash(ours[kind], kind), b = hash(theirs[kind], kind)
+    if (a && b) return a === b
+  }
+  const crc = hash(ours.crc, 'crc')
+  if (!crc || /^0+$/.test(crc) || crc !== hash(theirs.crc, 'crc')) return false
+  return ours.size == null || theirs.size == null || Number(ours.size) === theirs.size
+}
+
+/** An answer as the proofs read it: its matched dump, and EVERY dump they list for the game (no cap). */
+interface RomAnswer { rom: SsRomInfo | null; roms: SsRomInfo[]; system: SsCandidate['system'] }
+
+/**
+ * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it does not know with its best guess by
+ * filename — and whether that guess's `rom` block then repeats the hash it was asked with, nobody here has seen. So
+ * `rom` alone proves nothing: the same hash must also stand in `roms[]`, their own list of the game's known dumps.
+ * No list, no proof; the name decides then.
+ */
+function verifyHashMatch(query: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, c: Pick<RomAnswer, 'rom' | 'roms'>): boolean {
+  return !!c.rom && sameDump(query, c.rom) && c.roms.some(r => sameDump(query, r))
 }
 
 // ─── Looking a ROM up by what the Odin knows about its file ──────────────────
@@ -1430,12 +1453,13 @@ function planRomLookups(rom: SsRomQuery | null, systemId: number | null, stored:
 
 /**
  * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
- * ScreenScraper's guess. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * ScreenScraper's guess. A name is verified on the game's own system only, so not at all when that is unknown: two
+ * consoles have files of one name. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
  * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
  */
-function romBasis(c: Pick<SsCandidate, 'rom' | 'system'>, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+function romBasis(c: RomAnswer, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
   if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
-  const named = verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  const named = systemId != null && verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
   return named ? 'filename' : 'filename_guess'
 }
 
@@ -2098,7 +2122,10 @@ async function lookupRom(look: RomLookups, systemId: number | null, call: Call, 
     out.error = null
     const jeu = r.data?.response?.jeu
     if (!isRealJeu(jeu) || (want != null && String(jeu.id) !== want)) continue
-    const answered = { rom: romInfo(jeu.rom), system: { id: Number(jeu.systeme?.id ?? NaN) || null, name: null } }
+    const answered: RomAnswer = {
+      rom: romInfo(jeu.rom), roms: (Array.isArray(jeu.roms) ? jeu.roms : []).map(romInfo).filter((r: SsRomInfo | null): r is SsRomInfo => !!r),
+      system: { id: Number(jeu.systeme?.id ?? NaN) || null, name: null },
+    }
     const basis = romBasis(answered, look, systemId)
     const settled = want != null ? basis !== 'filename_guess' : romSettled(basis, answered, systemId)
     if (settled || !out.jeu || (basis === 'hash' && out.basis !== 'hash')) { out.jeu = jeu; out.basis = basis }
@@ -2517,7 +2544,7 @@ async function findBatch(userId: string, gameIds: string[], prefs: SsPrefs, call
   const started = Date.now()
   return inParallel(games ?? [], async (g: Rec) => {
     if (call.stopped) return waiting(g.id, call.stopped.message)
-    if (Date.now() - started > FIND_DEADLINE_MS) return waiting(g.id, 'ScreenScraper answers too slowly right now.')
+    if (Date.now() - started > START_DEADLINE_MS) return waiting(g.id, 'ScreenScraper answers too slowly right now.')
     const mine = plats.filter(p => p.game_id === g.id)
     const p = mine.find(x => x.is_primary_variant) ?? mine[0]
     const sys = resolveSystem(systems, p?.esde_system)
@@ -2547,11 +2574,13 @@ async function findBatch(userId: string, gameIds: string[], prefs: SsPrefs, call
     let lastError: string | null = null
     if (look && byRom) {
       const found = await lookupRom(look, sys?.id ?? null, call)
-      if (found.failure && isStopKind(found.failure.kind)) return waiting(g.id, found.failure.message)
-      if (found.jeu && found.basis && !found.failure) {
+      // A request that failed later does not unmake a file already proven (a hash match under another system); a mere
+      // guess it does: the request that could have found the file is still open.
+      if (found.jeu && found.basis && (!found.failure || found.basis !== 'filename_guess')) {
         const c = romCandidate(found, sys?.id ?? null, opts, 0)
         return { game_id: g.id, outcome: 'match', basis: found.basis, rom_filename: file, system: sys, candidate: await signed(c) }
       }
+      if (found.failure && isStopKind(found.failure.kind)) return waiting(g.id, found.failure.message)
       lastError = found.failure?.message ?? found.error
     }
     // Their ROM lookup did not know it: fall back to the title, as the
@@ -2833,7 +2862,7 @@ Deno.serve(async (req) => {
         for (const it of items as Rec[]) {
           const gameId = String(it.game_id ?? '')
           if (call.stopped) { results.push(waiting(gameId, call.stopped.message)); continue }
-          if (Date.now() - started > BATCH_DEADLINE_MS) { notStarted.push(gameId); continue }
+          if (Date.now() - started > START_DEADLINE_MS) { notStarted.push(gameId); continue }
           const jeuId = String(it.jeu_id ?? '')
           if (!UUID.test(gameId) || !/^\d{1,10}$/.test(jeuId)) { results.push({ game_id: gameId, outcome: 'error', reason: 'bad ids' }); continue }
           results.push(await applyOne(userId, {

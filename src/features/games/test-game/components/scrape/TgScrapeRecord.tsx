@@ -4,7 +4,7 @@ import type { SsCandidate, SsLocalized, SsRomInfo } from '../../../scraper/ssTyp
 import { fetchCandidate } from '../../../scraper/ssApi'
 import { RETRO_ACHIEVEMENT_FLAG } from '../../../scraper/ssRules'
 import { formatBytes, playsRetroAchievements } from './tgScrapeModel'
-import { TgRetroMark } from './TgScrapeParts'
+import { TgRetroMark } from './TgRetroMark'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -57,10 +57,10 @@ const romLine = (r: SsRomInfo) => [r.filename, formatBytes(r.size), r.regions.jo
  * pictograms and logos attached to it — and, on request, their whole answer
  * (every URL removed).
  */
-export function TgScrapeRecord({ candidate: c, storedRaw, romProven }: {
+export function TgScrapeRecord({ candidate: c, storedRaw, byHash }: {
   candidate: SsCandidate
-  /** A saved game: whether the save proved the matched ROM is the game's own file (a search result says so itself). */
-  romProven?: boolean
+  /** A saved game: whether a hash proved that the matched ROM is its file (a search result says so itself). */
+  byHash?: boolean
   /** The record as saved with the game — shown without asking ScreenScraper again. */
   storedRaw?: unknown
 }) {
@@ -134,7 +134,7 @@ export function TgScrapeRecord({ candidate: c, storedRaw, romProven }: {
             {c.rom.languages.length > 0 && <span className="block tg-muted">Languages: {c.rom.languages.join(', ').toUpperCase()}</span>}
             {(c.rom.support_type || c.rom.type) && <span className="block tg-muted">Media: {[c.rom.type, c.rom.support_type].filter(Boolean).join(' · ')}{c.rom.discs ? ` · disc ${c.rom.disc ?? '1'} of ${c.rom.discs}` : ''}</span>}
             {c.rom.clone_of && <span className="block tg-muted">Clone of ROM #{c.rom.clone_of}</span>}
-            {playsRetroAchievements(c, romProven) && <span className="mt-1 block"><TgRetroMark /></span>}
+            {playsRetroAchievements(c, byHash) && <span className="mt-1 block"><TgRetroMark /></span>}
           </Row>
         )}
         {c.roms_total > 0 && (

@@ -46,9 +46,12 @@ ok(M.isScraped({ external_source: 'esde', ss_jeu_id: '77' }) && !M.isScraped({ e
 // ── RetroAchievements ──
 {
   const ra = (by, flags = ['retroachievement']) => ({ matched_by: by, rom: { flags } })
-  eq([M.playsRetroAchievements(ra(['hash'])), M.playsRetroAchievements(ra(['filename', 'name'])), M.playsRetroAchievements(ra(['filename_guess'])), M.playsRetroAchievements(ra(['name'])),
-    M.playsRetroAchievements(ra(['hash'], ['best'])), M.playsRetroAchievements({ matched_by: ['hash'], rom: null })], [true, true, false, false, false, false], 'the mark: only for a dump that is surely the game\'s own file')
+  eq([M.playsRetroAchievements(ra(['hash', 'name'])), M.playsRetroAchievements(ra(['filename', 'name'])), M.playsRetroAchievements(ra(['filename_guess'])), M.playsRetroAchievements(ra(['name'])),
+    M.playsRetroAchievements(ra(['hash'], ['best'])), M.playsRetroAchievements({ matched_by: ['hash'], rom: null })], [true, false, false, false, false, false], 'the mark: only for a dump matched by the file\'s hash — a verified name may be another file')
   eq([M.playsRetroAchievements(ra(['name']), true), M.playsRetroAchievements(ra(['hash']), false)], [true, false], 'a saved game goes by what its save proved')
+  const g = rom_status => ({ platforms: [{ id: 'p', is_primary_variant: true, rom_status }] })
+  eq([M.savedByHash({ verified_rom: true, matched_by: ['hash'] }, g(null)), M.savedByHash({ verified_rom: true, matched_by: ['name'] }, g('verified')), M.savedByHash({ verified_rom: true, matched_by: ['filename'] }, g(null)),
+    M.savedByHash({ verified_rom: false, matched_by: ['hash'] }, g('verified')), M.savedByHash({}, g('verified'))], [true, true, false, false, false], 'saved by hash: found so, or "ROM verified" — and never when the save did not prove the file')
 }
 
 // ── The line about ScreenScraper's servers ──

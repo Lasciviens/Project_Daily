@@ -181,11 +181,13 @@ export const ESDE_HASH_KEYS = ['size', 'crc32', 'md5', 'sha1', 'content_size', '
 
 /**
  * An entry's optional `rom_hashes`, checked to the letter: whole sizes of zero or more, lower-case hex of the exact
- * length, both facts about a ZIP's content or neither, and no other key. null = not sent (the stored value stays);
+ * length, both facts about a ZIP's content or neither, and no other key. The one other value is the word "clear": the
+ * stored hashes are no longer this file's (it was replaced) and go. null = not sent (the stored value stays);
  * anything else is refused, as a bad favorite is. The answer is built anew from the checked fields.
  */
-export function esdeRomHashes(v: unknown): EsdeRomHashes | null | 'invalid' {
+export function esdeRomHashes(v: unknown): EsdeRomHashes | 'clear' | null | 'invalid' {
   if (v === undefined || v === null) return null
+  if (v === 'clear') return 'clear'
   if (typeof v !== 'object' || Array.isArray(v)) return 'invalid'
   const h = v as Record<string, unknown>
   if (Object.keys(h).some(k => !ESDE_HASH_KEYS.includes(k))) return 'invalid'

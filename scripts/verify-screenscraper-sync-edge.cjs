@@ -4,7 +4,8 @@
  * ScreenScraper (every request it gets is recorded; nothing leaves this process) and a fake database that really
  * filters: a ROM is looked up by the hashes the Odin stored for it (247), in one request where the name took one, never
  * with a sure match fewer than the name alone gave; a batch takes no hash from the browser and checks the stored ones
- * again; the first refusal stops the call and only that call; what was not decided waits; this app's blocked name; and
+ * again; a hash proves a file only when ScreenScraper's own list of the game's dumps has it too; the first refusal stops
+ * the call and only that call, and is never read out of a broken JSON answer; what was not decided waits; this app's blocked name; and
  * ScreenScraper's server status, passed on from the answers that carry it.
  *
  *   Run:  node scripts/verify-screenscraper-sync-edge.cjs      (Node 22.13+ for node:module's stripTypeScriptTypes)
@@ -79,7 +80,9 @@ let statusAnswer     // what ssuserInfos.php says
 let servers          // `response.serveurs` of every good answer
 const USER_BLOCK = { niveau: '10', maxthreads: '7', requeststoday: '100', maxrequestsperday: '100000', requestskotoday: '0', maxrequestskoperday: '10000' }
 const good = payload => ({ status: 200, body: JSON.stringify({ header: {}, response: { ...(servers === undefined ? {} : { serveurs: servers }), ssuser: USER_BLOCK, ...payload } }) })
-const jeu = (id, rom, system = 1, o = {}) => ({ id: String(id), noms: [{ region: 'ss', text: `Entry ${id}` }], systeme: { id: String(system), text: system === 1 ? 'Megadrive' : 'Super Nintendo' }, medias: [], rom, ...o })
+// A game's answer: its matched dump, and that dump in their list of the game's known ones (`roms: …` in `o` says otherwise).
+const jeu = (id, rom, system = 1, o = {}) => ({
+  roms: rom ? [{ id: '1', romfilename: 'Another Dump.md', romcrc: '99999999' }, rom] : [], id: String(id), noms: [{ region: 'ss', text: `Entry ${id}` }], systeme: { id: String(system), text: system === 1 ? 'Megadrive' : 'Super Nintendo' }, medias: [], rom, ...o })
 const NOT_FOUND = { status: 404, body: 'Erreur : Rom/Iso/Dossier non trouvée !' }
 async function fakeFetch(url) {
   const u = new URL(url)
@@ -169,14 +172,45 @@ const reset = () => { db = fresh(); servers = undefined; statusAnswer = undefine
     ask = p => jeu(6, { romfilename: 'x.md', romcrc: p.crc }, 4)
     x = (await find([id])).json.results[0]
     check('a game whose system is not known: marked too', x.basis === 'hash' && same(x.candidate.flags, ['system not confirmed']))
+    ask = () => jeu(6, { romfilename: 'Renamed.zip', romcrc: 'ffffffff', rommd5: 'e'.repeat(32), romsha1: 'f'.repeat(40) }, 4)
+    x = (await find([id])).json.results[0]
+    check('…and another console\'s file of the same name proves nothing then: a guess, which waits for a tap', x.basis === 'filename_guess' && same(x.candidate.matched_by, ['filename_guess']))
+    const sv = await call({ action: 'apply_batch', run_id: uid(801), items: [{ game_id: id, jeu_id: '6', system: null, rom_filename: 'Renamed.zip', matched_by: ['filename_guess'] }] })
+    check('…also in a save: the entry is not taken for this file', sv.json.results[0].verified_rom === false && !db.game_platforms[0].rom_status)
+    db.games[0].ss_jeu_id = null; db.games[0].provider_data = {}; db.scrape_decisions = []
 
     db.game_platforms[0].esde_system = 'genesis'
     ask = p => (p.crc === ZIP.crc32 ? jeu(5, { romfilename: 'Some Guess.md' }) : { status: 429, body: '' })
     x = (await find([id])).json.results[0]
     check('busy after a guess: not passed off as their answer — an error, to be asked again', x.outcome === 'error' && /busy/.test(x.reason) && !x.waiting, x)
+    ask = p => (p.crc === ZIP.crc32 ? jeu(6, { romfilename: 'x.md', romcrc: p.crc }, 4) : { status: 429, body: '' })
+    x = (await find([id])).json.results[0]
+    check('busy after a hash match under another system: that proof is kept, and waits for a tap', x.outcome === 'match' && x.basis === 'hash' && same(x.candidate.flags, ['system not confirmed']))
+    ask = p => (p.crc === ZIP.crc32 ? jeu(6, { romfilename: 'x.md', romcrc: p.crc }, 4) : { status: 430, body: 'Votre quota de scrape est dépassé' })
+    {
+      const r = (await find([id])).json
+      check('…and so it is when the next request is refused; the refusal still stops the call', r.results[0].basis === 'hash' && !r.results[0].waiting && r.stopped.kind === 'quota')
+    }
     ask = () => 'dead'
     x = (await find([id])).json.results[0]
     check('no connection: the hashes are not tried one after the other (one ROM request, one by name)', x.outcome === 'error' && same(asked.map(a => a.file), ['jeuInfos.php', 'jeuRecherche.php']))
+  }
+
+  console.log('2b. What a hash proves (does their `rom` repeat the hash it was asked with? nobody has seen — so it proves nothing alone)')
+  {
+    reset()
+    const id = game(1, {}, { esde_rom_hashes: H, esde_path: './Renamed.md' })
+    const mine = { romfilename: 'Real (World).md', romcrc: H.crc32, rommd5: H.md5, romsha1: H.sha1, romsize: '749652' }
+    const other = { romfilename: 'Real (World).md', romcrc: 'ffffffff', rommd5: 'e'.repeat(32), romsha1: 'f'.repeat(40), romsize: '9' }
+    const basis = async (rom, roms) => { ask = () => jeu(77, rom, 1, { roms }); return (await find([id])).json.results[0].basis }
+    check('the hash in `rom` and in their list of the game\'s dumps: sure', await basis(mine, [other, mine]) === 'hash')
+    check('only echoed in `rom`, missing from the list: not sure', await basis(mine, [other]) === 'filename_guess')
+    check('no list at all: no proof by hash', await basis(mine, undefined) === 'filename_guess')
+    check('in the list, but `rom` is another dump: that answer is not about this file', await basis(other, [other, mine]) === 'filename_guess')
+    check('…far down a long list it counts too (no cap)', await basis(mine, [...Array.from({ length: 700 }, () => other), mine]) === 'hash')
+    check('an echo does not cost the name: verified by name as before', await basis({ ...mine, romfilename: 'Renamed.md' }, [other]) === 'filename')
+    check('the same CRC with another SHA1 is another file', await basis({ ...mine, romsha1: 'f'.repeat(40) }, [{ ...mine, romsha1: 'f'.repeat(40) }]) === 'filename_guess')
+    check('the same CRC and nothing stronger, but another size: another file', await basis({ romfilename: 'x.md', romcrc: H.crc32, romsize: '5' }, [{ romcrc: H.crc32, romsize: '5' }]) === 'filename_guess')
   }
 
   console.log('3. The stored hashes are input: checked again before use')
@@ -235,6 +269,12 @@ const reset = () => { db = fresh(); servers = undefined; statusAnswer = undefine
     const form = { filename: 'Renamed.zip', size: H.size, crc: H.crc32, md5: H.md5, sha1: H.sha1, serial: null }
     let r = await call({ action: 'search', game_id: id, name: 'Game 1', system: 'genesis', rom: form, use_name: true, use_rom: true })
     check('the form\'s filled-in hashes find what Fix all finds (the inner file\'s hash is tried too)', r.json.candidates[0].jeu_id === '77' && same(r.json.candidates[0].matched_by, ['hash']), r.json.outcomes)
+    {
+      ask = p => jeu(6, { romfilename: 'x.md', romcrc: p.crc ?? 'ffffffff' }, 4)
+      const flags = async system => (await call({ action: 'search', game_id: id, name: '', system, rom: form, use_name: false, use_rom: true })).json.candidates[0].flags
+      check('a hash on another system than the form names is marked here too; with "Any system" there is nothing to confirm', same(await flags('genesis'), ['system not confirmed']) && same(await flags(null), []) && same(await flags('snes'), []))
+      ask = p => (p.recherche ? jeu(5) : jeu(5, { romfilename: 'Real.md', romcrc: 'ffffffff' }))
+    }
     r = await call({ action: 'search', game_id: id, name: '', system: 'genesis', rom: { ...form, crc: 'deadbeef', md5: null, sha1: null }, use_name: false, use_rom: true })
     check('a hash typed by hand is asked as typed, once, and a CRC that differs from theirs is no match', asked.length === 1 && asked[0].params.crc === 'deadbeef' && r.json.candidates[0].matched_by[0] === 'filename_guess')
     r = await call({ action: 'search', game_id: id, name: '', system: 'genesis', rom: { filename: 'Renamed.zip' }, use_name: false, use_rom: true })
@@ -292,6 +332,15 @@ const reset = () => { db = fresh(); servers = undefined; statusAnswer = undefine
     statusAnswer = { status: 500, body: 'oops' }
     check('a status call that merely failed refuses nothing', (await find(ids)).json.results.every(x => x.outcome === 'match'))
     statusAnswer = undefined
+    // A cut-off or broken JSON answer is a game's own words, never ScreenScraper's no.
+    for (const [label, body] of [['"ferme" and "closed" in a synopsis', '{"header":{},"response":{"jeu":{"id":"7","synopsis":[{"langue":"fr","text":"La ferme est closed, quota de carottes'],
+      ['a game named "Blacklist"', '\ufeff\n {"header":{},"response":{"jeu":{"id":"7","noms":[{"region":"wor","text":"Blacklist"}],}}'],
+      ['a notice before the JSON', '<br /><b>Notice</b>: x {"header":{},"response":{"jeu":{"noms":[{"text":"Erreur de login"']]) {
+      ask = p => (/Game 1 /.test(p.romnom ?? p.recherche) || p.recherche === 'Game 1' ? { status: 200, body } : jeu(1, { romfilename: p.romnom }))
+      const r = (await find(ids)).json
+      check(`${label}, broken: that one game\'s error, the others are answered and nothing is stopped`, !r.stopped && r.results.filter(x => x.outcome === 'match').length === 3
+        && r.results.filter(x => x.outcome === 'error' && !x.waiting).length === 1, r.stopped ?? r.results.map(x => x.outcome))
+    }
     now.shift = 0
     ask = async p => { now.shift += 61_000; return jeu(1, { romfilename: p.romnom }) }
     const slow = await find(ids)
@@ -316,8 +365,24 @@ const reset = () => { db = fresh(); servers = undefined; statusAnswer = undefine
       && db.games.slice(2).every(g => !g.ss_jeu_id && g.description === null) && db.scrape_decisions.length === 2)
     const one = await call({ action: 'apply', game_id: ids[4], jeu_id: '75', system: 1, rom: { filename: 'Game 5 (World).md' }, fields: {}, media: [], matched_by: ['filename'] })
     check('One game\'s save refused: said in its result, nothing written', one.json.result.outcome === 'error' && /allowance/.test(one.json.result.reason) && !db.games[4].ss_jeu_id)
+    ask = async p => { now.shift += 61_000; return jeu(70 + Number(/Game (\d)/.exec(p.romnom)[1]), { romfilename: p.romnom }) }
+    now.shift = 0
+    for (const g of db.games) { g.ss_jeu_id = null; g.provider_data = {} }
+    const slow = await call({ action: 'apply_batch', run_id: uid(802), items: ids.map((id, i) => ({ game_id: id, jeu_id: String(71 + i), system: 1, rom_filename: `Game ${i + 1} (World).md`, matched_by: ['filename'] })) })
+    check('a save round starts no further save after 60 s: the rest comes back as not started', slow.json.results.length === 1 && slow.json.results[0].outcome === 'applied' && same(slow.json.not_started, ids.slice(1)) && !slow.json.stopped, slow.json)
+    now.shift = 0
+    ask = () => ({ status: 430, body: 'Votre quota de scrape est dépassé' })
     const s = await call({ action: 'search', name: 'Something', system: 'genesis', jeu_id: '5', rom: { filename: 'a.md', serial: 'X' }, use_name: true, use_rom: true })
     check('One game\'s search refused: each refusal still out is told, the rest is "not asked"', s.json.stopped.kind === 'quota' && asked.length === 3 && s.json.outcomes.filter(o => o.status === 'skipped' && o.message === 'not asked').length === 1, s.json.outcomes)
+  }
+
+  for (const [kind, answer] of [['blocked', { status: 426, body: '' }], ['closed', { status: 423, body: 'API totalement fermé' }]]) {
+    reset()
+    const id = game(1, {}, { esde_rom_hashes: H })
+    statusAnswer = answer
+    const s = await call({ action: 'search', game_id: id, name: 'Game 1', system: 'genesis', rom: { filename: 'Game 1 (World).md', crc: H.crc32 }, use_name: true, use_rom: true })
+    check(`One game with the status call refused (${kind}): no lookup is sent, and the answer says why instead of "nothing found"`, asked.length === 0 && s.json.stopped.kind === kind && s.json.stopped.message.length > 20
+      && s.json.candidates.length === 0 && s.json.outcomes.every(o => o.status === 'skipped' && o.message === 'not asked'), s.json)
   }
 
   console.log('7. Their server status, from the answers that carry it')
@@ -346,11 +411,11 @@ const reset = () => { db = fresh(); servers = undefined; statusAnswer = undefine
     reset()
     const id = game(1, {}, { esde_rom_hashes: H })
     check('no session: 401, nothing asked', (await call({ action: 'find_batch', game_ids: [id] }, 'nobody')).status === 401 && asked.length === 0)
-    ask = p => jeu(1, { romfilename: p.romnom, retroachievement: '1' }, 1, { medias: [{ type: 'box-2D', parent: 'jeu', region: 'us', format: 'png', url: `https://x.screenscraper.fr/api2/mediaJeu.php?devid=${env.SCREENSCRAPER_DEVID}&devpassword=${env.SCREENSCRAPER_DEVPASSWORD}&ssid=${env.SCREENSCRAPER_SSID}&sspassword=${env.SCREENSCRAPER_SSPASSWORD}&media=box-2D(us)` }] })
+    ask = p => jeu(1, { romfilename: p.romnom, retroachievement: '1', netplay: '1' }, 1, { medias: [{ type: 'box-2D', parent: 'jeu', region: 'us', format: 'png', url: `https://x.screenscraper.fr/api2/mediaJeu.php?devid=${env.SCREENSCRAPER_DEVID}&devpassword=${env.SCREENSCRAPER_DEVPASSWORD}&ssid=${env.SCREENSCRAPER_SSID}&sspassword=${env.SCREENSCRAPER_SSPASSWORD}&media=box-2D(us)` }] })
     const r = await find([id])
     const text = JSON.stringify(r.json)
     check('no credential and no address in the answer', [env.SCREENSCRAPER_DEVID, env.SCREENSCRAPER_DEVPASSWORD, env.SCREENSCRAPER_SSID, env.SCREENSCRAPER_SSPASSWORD, 'screenscraper.fr'].every(s => !text.includes(s)))
-    check('a RetroAchievements dump is no warning: it stays a sure match', same(r.json.results[0].candidate.flags, []) && r.json.results[0].candidate.rom.flags.includes('retroachievement'))
+    check('a dump for RetroAchievements or netplay is no warning: it stays a sure match', same(r.json.results[0].candidate.flags, []) && same(r.json.results[0].candidate.rom.flags, ['netplay', 'retroachievement']))
   }
 
   console.log(`\n${ok} passed, ${bad} failed`)

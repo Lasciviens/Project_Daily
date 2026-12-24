@@ -10,6 +10,7 @@ import { searchScreenScraper, type FindResult } from '../../../scraper/ssApi'
 import { modeCounts } from '../../../scraper/ssPlan'
 import { SS_KEYS, useRomHashes, useScrapePrefs } from '../../../scraper/useScrape'
 import { formForGame, formProblem, formToRequest, primaryVariant, type SearchForm } from './tgScrapeModel'
+import { readStopped } from './tgScrapeQueueModel'
 import { TgScrapeTarget } from './TgScrapeTarget'
 import { TgScrapeSearchForm } from './TgScrapeSearchForm'
 import { TgScrapeResults } from './TgScrapeResults'
@@ -17,7 +18,8 @@ import { TgScrapeReview } from './TgScrapeReview'
 import { TgScrapeSettings } from './TgScrapeSettings'
 import { TgScrapeBatch } from './TgScrapeBatch'
 import { TgScrapeRecent } from './TgScrapeRecent'
-import { TgScrapeEmpty, TgScrapeServers } from './TgScrapeParts'
+import { TgScrapeEmpty } from './TgScrapeParts'
+import { TgScrapeServers } from './TgScrapeServers'
 
 /**
  * The Scrape page: pick a game, search ScreenScraper by name and/or ROM, read
@@ -99,12 +101,18 @@ export function TgScrapeView({ games, counted, loading, layout }: {
       // Only the latest search, and only while its game is still the one
       // picked — even from an unmounted page (the store is the truth).
       if (id !== seq.current || tid !== useTestGameStore.getState().scrapeTargetId) return
+      // Refused before anything was found: that is no search result. The form
+      // stays as it is, the reason stands over it, and nothing is remembered.
+      if (response.stopped && !response.candidates.length) return
       setSearch({ targetId: tid, form: f, response })
       setReview(null)
       if (!wide) setFormOpen(false)
     },
   })
   const searching = runSearchMut.isPending
+  // ScreenScraper's no to the last search of this game (a search that starts clears it).
+  const last = runSearchMut.data
+  const refused = (last && last.targetId === targetId ? readStopped(last.response.stopped) : null)?.message ?? null
   const doSearch = useCallback((f: SearchForm) => {
     if (formProblem(f)) return
     seq.current += 1
@@ -221,13 +229,15 @@ export function TgScrapeView({ games, counted, loading, layout }: {
         games={retroCounted} target={target} loading={loading} onPick={(id) => setTarget(id)}
         footer={target ? folded : null}
       />
+      {/* Over the form, not under it: on a phone the results' place is below the fold. */}
+      {refused && <p role="alert" className="rounded-lg bg-[var(--tg-red-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--tg-red)]">{refused}</p>}
       {/* Browsing without a game: the folded search (with Edit) sits on its own. */}
       {!target && folded && <div className="tg-panel p-3">{folded}</div>}
       {(formOpen || !results) && (
         <TgScrapeSearchForm form={form} onChange={setForm} onSearch={() => doSearch(form)} searching={searching} hasTarget={!!target} open onOpen={() => setFormOpen(true)} />
       )}
       <TgScrapeResults
-        response={results} searching={searching} error={runSearchMut.error?.message ?? null}
+        response={results} searching={searching} error={runSearchMut.error?.message ?? null} refused={refused}
         pickedId={picked?.jeu_id ?? null} onPick={pick} canApply={!!target} systemHint={results?.system ?? null}
       />
       <TgScrapeRecent />

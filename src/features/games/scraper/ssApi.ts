@@ -76,6 +76,8 @@ export interface SearchResponse {
   system: { id: number; name: string } | null
   requests: number
   remaining_today: number | null
+  /** ScreenScraper refused part-way or at once: what is listed is not all there is. */
+  stopped?: SsStopped
 }
 
 export async function searchScreenScraper(req: SearchRequest): Promise<SearchResponse> {
