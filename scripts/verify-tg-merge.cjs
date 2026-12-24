@@ -104,8 +104,9 @@ ok(T.planMerge(keep, keep).offerHide, false, 'and nothing is hidden then')
 ok(T.changedFields(keep, m).includes('title'), false, 'title is never a change')
 ok(T.changedFields(keep, m).includes('description'), true, 'a filled field is a change')
 
-// The SQL twin names every rule's columns and the same separator.
-const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/131_merge_games.sql'), 'utf8')
+// The SQL twin names every rule's columns and the same separator. The live function is 246's (131's rules word for
+// word plus the journal — scripts/verify-db-game-merge-undo.mjs compares the two and runs the preview against it).
+const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/246_game_merge_undo.sql'), 'utf8')
 for (const f of [...T.FILL_TEXT, ...T.IGDB_FIELDS, 'ss_jeu_id', 'ss_scraped_at', 'genres', 'modes', 'media', 'play_notes', 'game_log',
   'esde_playcount', 'esde_playtime_seconds', 'play_count', 'play_seconds', 'esde_last_played', 'last_played_at', 'started_at',
   'first_played_at', 'finished_at', 'synced_at', 'created_at', 'play_order', 'is_coop', 'is_iconic', 'rating', 'play_status',
@@ -114,7 +115,7 @@ for (const f of [...T.FILL_TEXT, ...T.IGDB_FIELDS, 'ss_jeu_id', 'ss_scraped_at',
 }
 ok(sql.includes("E'\\n\\n— From the merged copy —\\n'"), true, 'the SQL separator matches MERGE_NOTE_SEPARATOR')
 ok(T.MERGE_NOTE_SEPARATOR, '\n\n— From the merged copy —\n', 'the separator text')
-ok(/library <> 'retro' OR d\.library <> 'retro'/.test(sql), true, 'the SQL refuses non-retro games')
+ok(/library <> 'retro' or d\.library <> 'retro'/.test(sql), true, 'the SQL refuses non-retro games')
 ok(/'playing', 'completed', 'dropped', 'wishlist'/.test(sql), true, 'the SQL status rule names the same real statuses')
 
 // The list view's Length column sorts both ways (unknown last each way).

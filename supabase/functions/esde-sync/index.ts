@@ -1,7 +1,11 @@
 // esde-sync — the Android handheld (the Odin 3 since 21.12.2026; the RP6
 // before it) syncs its EmulationStation-DE library here. Actions (body.action):
 //   import_esde_games (the default) — a batch of ≤150 gamelist entries: creates
-//     new games, updates play figures and the favorite flag of known ones;
+//     new games, updates play figures and the favorite flag of known ones; a new
+//     file of a game the library already has (same title, same system) becomes
+//     one more variant of that game instead of a second copy (owner, 23.12.2026:
+//     "If there is a duplicate it should match and merge with the one comes from
+//     Odin syncs");
 //   inventory  — one page (500) of the variants the board already has;
 //   play_queue — the board's Play Queue, one ES-DE variant per game;
 //   report_run — the device's log line for one sync run (esde_sync_runs, 240).
@@ -253,6 +257,84 @@ const esdeRating = (v: unknown): number | null => {
   return Math.round(n * 1000) / 10
 }
 
+// <esde-title-match>
+// GENERATED from src/features/games/api/esdeTitleMatch.ts by scripts/sync-esde-title-shared.mjs.
+// Do not edit here — edit the source and re-run the script.
+/** "The Legend of Zelda: Ocarina of Time (USA) [!]" → "legend of zelda ocarina of time" */
+function normalizeTitle(title: string): string {
+  return title
+    // Before NFKD, which would spell ™ out as the letters "TM".
+    .replace(/[™®©]/g, '')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[([{][^)\]}]*[)\]}]/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/^(the|a|an) /, '')
+    .trim()
+}
+
+/** A system as anyone wrote it ("snes", "SNES", "Wii U") → lower-case letters and digits. */
+function titleMatchSystem(system: unknown): string {
+  return typeof system === 'string' ? system.toLowerCase().replace(/[^a-z0-9]/g, '') : ''
+}
+
+interface TitleMatchGame { id: unknown; title: unknown; library: unknown; play_status: unknown }
+interface TitleMatchVariant { game_id: unknown; system: unknown; esde_system: unknown }
+/**
+ * What the sync does with one file it has not seen: `attach` it to an existing game as one more variant, `create`
+ * a game for it (as before), or `join` the game another entry of the same batch creates (its place in the list).
+ */
+type TitleMatchPlan = { do: 'attach'; gameId: string } | { do: 'create' } | { do: 'join'; entry: number }
+
+/**
+ * For each new file: which of the account's OWN games receives it. The title and the system come from the device and
+ * are input: they only ever choose among `games` (the caller reads those for one account) — nothing of them is
+ * written by this choice.
+ *
+ * A game matches when it is a retro game that is not hidden, its title reads the same after `normalizeTitle`, and one
+ * of its variants is on the same system (the ES-DE folder, or the name the variant carries). Exactly one match →
+ * attach. None → create, and a later file of the same batch with the same title and system joins that new game.
+ * Several → create, as before: the copies show in Duplicates and the owner decides. A title that normalizes to
+ * nothing (only symbols, or a script the rule does not fold) never matches.
+ */
+function planTitleMatches(
+  entries: readonly { system: string; name: string }[],
+  games: readonly TitleMatchGame[],
+  variants: readonly TitleMatchVariant[],
+): TitleMatchPlan[] {
+  const systemsOf = new Map<string, Set<string>>()
+  for (const v of variants) {
+    if (typeof v.game_id !== 'string') continue
+    const set = systemsOf.get(v.game_id) ?? new Set<string>()
+    for (const s of [titleMatchSystem(v.esde_system), titleMatchSystem(v.system)]) if (s) set.add(s)
+    systemsOf.set(v.game_id, set)
+  }
+  const byTitle = new Map<string, string[]>()
+  for (const g of games) {
+    if (typeof g.id !== 'string' || typeof g.title !== 'string') continue
+    if (g.library !== 'retro' || g.play_status === 'hidden') continue
+    const title = normalizeTitle(g.title)
+    if (!title) continue
+    const list = byTitle.get(title)
+    if (list) list.push(g.id); else byTitle.set(title, [g.id])
+  }
+  const firstOfBatch = new Map<string, number>()
+  return entries.map((e, i): TitleMatchPlan => {
+    const title = normalizeTitle(e.name), system = titleMatchSystem(e.system)
+    if (!title || !system) return { do: 'create' }
+    const found = (byTitle.get(title) ?? []).filter(id => systemsOf.get(id)?.has(system))
+    if (found.length === 1) return { do: 'attach', gameId: found[0] }
+    if (found.length > 1) return { do: 'create' }
+    const key = JSON.stringify([system, title])
+    const first = firstOfBatch.get(key)
+    if (first !== undefined) return { do: 'join', entry: first }
+    firstOfBatch.set(key, i)
+    return { do: 'create' }
+  })
+}
+// </esde-title-match>
+
 // favorite: null = not reported, so the stored value is left as it is.
 type Entry = { system: string; path: string; name: string; favorite: boolean | null; raw: AnyRecord }
 
@@ -357,6 +439,38 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0
 }
 
+/**
+ * The account's own games a new file could belong to: retro, not hidden, with
+ * the same normalized title as one of the entries — and those games' variants
+ * (the system is decided by planTitleMatches). The device's titles are only
+ * compared here, never written. Every read is scoped to the configured account.
+ */
+async function titleCandidates(userId: string, entries: Entry[]): Promise<
+  { ok: true; games: TitleMatchGame[]; variants: TitleMatchVariant[] } | { ok: false; stage: string; error: unknown }> {
+  const wanted = new Set(entries.map(e => normalizeTitle(e.name)).filter(Boolean))
+  const games: TitleMatchGame[] = []
+  const variants: TitleMatchVariant[] = []
+  if (wanted.size === 0) return { ok: true, games, variants }
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('games')
+      .select('id, title, library, play_status')
+      .eq('user_id', userId).eq('library', 'retro').neq('play_status', 'hidden')
+      .order('id', { ascending: true }).range(from, from + 999)
+    if (error) return { ok: false, stage: 'title_lookup', error }
+    for (const g of data ?? []) if (typeof g.title === 'string' && wanted.has(normalizeTitle(g.title))) games.push(g)
+    if ((data ?? []).length < 1000 || from >= 50000) break
+  }
+  const ids = games.map(g => String(g.id))
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('game_platforms')
+      .select('game_id, system, esde_system')
+      .eq('user_id', userId).in('game_id', ids.slice(i, i + 100))
+    if (error) return { ok: false, stage: 'title_variants', error }
+    variants.push(...(data ?? []))
+  }
+  return { ok: true, games, variants }
+}
+
 // ─── import_esde_games ─────────────────────────────────────────────────────────
 async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   const parsed = validateBatch(body)
@@ -370,7 +484,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   const kept = entries.filter(e => !isTrue(e.raw.hidden))
   const skipped = entries.length - kept.length
   if (kept.length === 0) {
-    return json({ status: 'ok', batch: esdeInt(body.batch), received: entries.length, created: 0, updated: 0, skipped, flagged: 0, ignored_last_played: 0 })
+    return json({ status: 'ok', batch: esdeInt(body.batch), received: entries.length, created: 0, new_games: 0, attached: 0, updated: 0, skipped, flagged: 0, ignored_last_played: 0 })
   }
   const played = new Map(kept.map(e => [e, esdePlayFigures(e.raw, tz, nowMs)]))
   const ignoredLastPlayed = [...played.values()].filter(f => f.futureLastPlayed).length
@@ -392,14 +506,26 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   const newOnes = kept.filter(e => !byKey.has(keyOf(e.system, e.path)))
   const updates = kept.filter(e => byKey.has(keyOf(e.system, e.path)))
 
-  // ── Create: one games row + one game_platforms row per entry. Ids are
-  //    generated here rather than read back, so nothing depends on a
-  //    multi-row insert returning in insertion order. ──
+  // ── New files. A file of a game the library already has (same title, same
+  //    system, exactly one such game) becomes one more variant of it; so does a
+  //    second new file of the same title and system in this batch. Anything
+  //    else gets its own game, as before. Ids are generated here rather than
+  //    read back, so nothing depends on a multi-row insert returning in
+  //    insertion order. ──
+  // Games that got a variant here without being made by their own entry: their
+  // play figures are rolled up below, like an updated game's.
+  const attachedGameIds = new Set<string>()
+  let newGames = 0
   if (newOnes.length > 0) {
+    const found = await titleCandidates(userId, newOnes)
+    if (!found.ok) return serverError(found.stage, found.error)
+    const plans = planTitleMatches(newOnes.map(e => ({ system: e.system, name: e.name })), found.games, found.variants)
+
     const gameRows: AnyRecord[] = []
     const platformRows: AnyRecord[] = []
-    for (const e of newOnes) {
-      const gameId = crypto.randomUUID()
+    const madeBy = new Map<number, string>()
+    newOnes.forEach((e, i) => {
+      const plan = plans[i]
       const { figures } = played.get(e)!
       const stats = {
         esde_playcount: figures.esde_playcount ?? null,
@@ -408,32 +534,43 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
         synced_at: now,
       }
       const broken = isTrue(e.raw.broken)
-      gameRows.push({
-        id: gameId, user_id: userId,
-        ...gameMetadata(e),
-        // A brand-new game has exactly one variant, so its roll-up IS this entry.
-        esde_playcount: stats.esde_playcount,
-        esde_playtime_seconds: stats.esde_playtime_seconds,
-        esde_last_played: stats.esde_last_played,
-        esde_favorite: rollUpEsdeFavorite([e.favorite]),
-        synced_at: now,
-        needs_review: broken,
-        // A new game starts in the backlog; with half an hour already played it
-        // is not sitting there (the same rule as an update's, below).
-        ...(shouldAutoMarkPlaying('backlog', stats.esde_playtime_seconds) ? { play_status: 'playing' } : {}),
-      })
+      // The game this file belongs to: one that exists (its id comes from the
+      // account's own rows), the one an earlier entry of this batch makes, or
+      // a new one. The device's title only chose it.
+      const joined = plan.do === 'join' ? madeBy.get(plan.entry) : undefined
+      const ownGame = plan.do === 'create' || (plan.do === 'join' && joined === undefined)
+      const gameId = plan.do === 'attach' ? plan.gameId : joined ?? crypto.randomUUID()
+      if (ownGame) {
+        madeBy.set(i, gameId)
+        gameRows.push({
+          id: gameId, user_id: userId,
+          ...gameMetadata(e),
+          // Its roll-up starts as this entry (a later entry that joins it is rolled up below).
+          esde_playcount: stats.esde_playcount,
+          esde_playtime_seconds: stats.esde_playtime_seconds,
+          esde_last_played: stats.esde_last_played,
+          esde_favorite: rollUpEsdeFavorite([e.favorite]),
+          synced_at: now,
+          needs_review: broken,
+          // A new game starts in the backlog; with half an hour already played it
+          // is not sitting there (the same rule as an update's, below).
+          ...(shouldAutoMarkPlaying('backlog', stats.esde_playtime_seconds) ? { play_status: 'playing' } : {}),
+        })
+      } else {
+        attachedGameIds.add(gameId)
+      }
       platformRows.push({
         user_id: userId, game_id: gameId,
         // The display value starts as the device's folder name and is the
         // user's to rename from then on; esde_system is what the key uses.
         system: e.system, esde_system: e.system, esde_path: e.path,
-        // A brand-new game has exactly one variant, so that variant IS the
-        // primary one. Leaving this false (the column default) is what left
-        // the whole imported library with no primary variant, which the UI
-        // reads as "which system is this game on?" having no answer and
-        // Needs Review flags on its own. Only ever true on the create path:
-        // an existing game's chosen primary is never touched by a re-push.
-        is_primary_variant: true,
+        // The variant that makes a game IS its primary one. Leaving this false
+        // (the column default) is what left the whole imported library with no
+        // primary variant, which the UI reads as "which system is this game
+        // on?" having no answer and Needs Review flags on its own. A variant
+        // added to a game that exists never takes the primary place: that
+        // game's chosen primary is not the sync's to touch.
+        is_primary_variant: ownGame,
         rating: esdeRating(e.raw.rating),
         release_date: esdeDate(e.raw.releasedate),
         external_source: SOURCE,
@@ -441,17 +578,22 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
         esde_favorite: e.favorite,
         ...stats,
       })
+    })
+    newGames = gameRows.length
+    if (gameRows.length > 0) {
+      const { error: gErr } = await supabase.from('games').insert(gameRows)
+      if (gErr) return serverError('games_insert', gErr)
     }
-    const { error: gErr } = await supabase.from('games').insert(gameRows)
-    if (gErr) return serverError('games_insert', gErr)
     const { error: pErr } = await supabase.from('game_platforms').insert(platformRows)
     if (pErr) {
       // Take the just-made games back out: the lookup above finds a game by
       // its variant, so a retry would otherwise make a second game for each,
       // and the first would stay with no variant at all.
       const ids = gameRows.map(g => String(g.id))
-      const { error: undoErr } = await supabase.from('games').delete().eq('user_id', userId).in('id', ids)
-      if (undoErr) console.error(`esde-sync games_cleanup failed: ${String(undoErr.code ?? '')} ${String(undoErr.message ?? '').slice(0, 300)}`)
+      if (ids.length > 0) {
+        const { error: undoErr } = await supabase.from('games').delete().eq('user_id', userId).in('id', ids)
+        if (undoErr) console.error(`esde-sync games_cleanup failed: ${String(undoErr.code ?? '')} ${String(undoErr.message ?? '').slice(0, 300)}`)
+      }
       return serverError('game_platforms_insert', pErr)
     }
   }
@@ -479,7 +621,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   // ── Roll up onto games, only where there is something to roll up. A
   //    single-variant game's roll-up is the row just written, so the 1125
   //    games measured in doc §9 cost nothing extra here. ──
-  const updatedGameIds = [...new Set(updates.map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string))]
+  const updatedGameIds = [...new Set([...updates.map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string), ...attachedGameIds])]
   if (updatedGameIds.length > 0) {
     const { data: variants, error: vErr } = await supabase
       .from('game_platforms')
@@ -516,7 +658,12 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
     status: 'ok',
     batch: esdeInt(body.batch),
     received: entries.length,
+    // Files not seen before (the device adds created + updated + skipped up to
+    // what it sent). `new_games` of them made a game; `attached` became one
+    // more variant of a game that was there or that this batch made.
     created: newOnes.length,
+    new_games: newGames,
+    attached: newOnes.length - newGames,
     updated: updates.length,
     skipped,
     flagged: kept.filter(e => isTrue(e.raw.broken)).length,

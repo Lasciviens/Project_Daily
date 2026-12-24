@@ -1,0 +1,170 @@
+import { normalizeTitle } from '../api/esdeTitleMatch'
+import { NO_PLATFORM, STATUS_TEXT, type TgStatusFilter } from './testGameModel'
+import { mergeFields, type MergeGame } from './tgMergeModel'
+
+// The sure duplicates (the same game twice on one platform) and which copy is kept. Pure
+// (scripts/verify-tg-sure-duplicates.cjs); the Duplicates list and the Compare & merge popup render what this says.
+//
+// The owner's rule for the kept copy (24.12.2026): "If Odin has sent a file about that game and it exists then it
+// wins the duplicate merge process. If there are no Odin file than the one that have more data wins. If they are
+// identical just merge them."
+
+// ─── Which copies are the same game ──────────────────────────────────────────
+
+export interface SureListGame { id: string; title: string; library: string; platformKey: string; hidden?: boolean }
+export interface SureGroup<G extends SureListGame = SureListGame> {
+  /** Stable while the group has the same title and platform. */
+  key: string
+  games: G[]
+}
+
+/**
+ * Retro games that read as the same title (`normalizeTitle`, the sync's own rule) on the same platform. Hidden
+ * games, Steam and PlayStation rows and games without a platform are never in it — those stay in the list below,
+ * one pair at a time.
+ */
+export function findSureDuplicates<G extends SureListGame>(games: readonly G[]): SureGroup<G>[] {
+  const m = new Map<string, G[]>()
+  for (const g of games) {
+    if (g.library !== 'retro' || g.hidden || !g.platformKey || g.platformKey === NO_PLATFORM) continue
+    const title = normalizeTitle(g.title)
+    if (!title) continue
+    const key = JSON.stringify([g.platformKey, title])
+    const list = m.get(key)
+    if (list) list.push(g); else m.set(key, [g])
+  }
+  return [...m].filter(([, gs]) => gs.length > 1).map(([key, gs]) => ({ key, games: gs }))
+    .sort((a, b) => a.games[0].title.localeCompare(b.games[0].title) || (a.key < b.key ? -1 : 1))
+}
+
+// ─── Which copy is kept ──────────────────────────────────────────────────────
+
+/** What the rule reads of a variant, from the full row (never a list row). */
+export interface KeeperVariant { esde_path?: string | null; esde_favorite?: boolean | null }
+export type KeeperGame = Omit<MergeGame, 'platforms'> & { platforms: (MergeGame['platforms'][number] & KeeperVariant)[] }
+
+/**
+ * "Odin has sent a file about that game and it exists": the copy has a variant with an ES-DE file whose favorite
+ * flag was reported. Only the Odin's sync sends that flag (migration 240, 21.12.2026) and it sends it with every
+ * game, so a file the earlier handheld left behind never has it. "Exists" is what the board can know: the variant is
+ * still in the library. The sync never says that a file was deleted from the card afterwards (docs/esde-sync.md).
+ */
+export function hasOdinFile(g: { platforms: readonly KeeperVariant[] }): boolean {
+  return g.platforms.some(p => typeof p.esde_path === 'string' && p.esde_path !== '' && p.esde_favorite != null)
+}
+
+const filled = (v: unknown) => v != null && !(typeof v === 'string' && v.trim() === '') && !(Array.isArray(v) && v.length === 0)
+const positive = (v: unknown) => typeof v === 'number' && v > 0
+
+/** The filled facts of a copy, the owner's own first. "More data" is counted from these. */
+export function dataFacts(g: KeeperGame): { own: string[]; other: string[] } {
+  const own = [
+    g.play_status !== 'backlog' && filled(g.play_status) ? 'status' : null,
+    g.rating != null ? 'rating' : null,
+    filled(g.play_notes) ? 'notes' : null,
+    filled(g.game_log) ? 'log' : null,
+    g.play_order != null ? 'queue place' : null,
+  ]
+  const other = [
+    filled(g.ss_jeu_id) ? 'ScreenScraper match' : null,
+    g.igdb_id != null ? 'IGDB match' : null,
+    filled(g.description) ? 'description' : null,
+    filled(g.primary_cover_url) ? 'cover' : null,
+    filled(g.genres) ? 'genres' : null,
+    g.release_year != null ? 'year' : null,
+    [g.play_seconds, g.play_count, g.esde_playtime_seconds, g.esde_playcount].some(positive) ? 'play figures' : null,
+  ]
+  return { own: own.filter((x): x is string => !!x), other: other.filter((x): x is string => !!x) }
+}
+
+export type KeepWhy = 'odin' | 'own' | 'data' | 'same' | 'picked'
+export interface KeeperPick { keepId: string; why: KeepWhy; reason: string }
+
+const time = (iso: string | null | undefined) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : Infinity }
+
+/**
+ * The copy the rule keeps, and why in a few words. One copy with an Odin file wins. Otherwise (none has one, or
+ * several do — then only those are compared) the copy with more of the owner's own facts wins, then the one with
+ * more facts in all. The same on both: either may stay, so the older one does (then the lower id), which keeps the
+ * answer the same on every screen.
+ */
+export function pickKeeper(copies: readonly KeeperGame[]): KeeperPick {
+  const odin = copies.filter(hasOdinFile)
+  if (odin.length === 1) return { keepId: odin[0].id, why: 'odin', reason: 'Odin file' }
+  const pool = (odin.length > 1 ? odin : copies).map(g => { const f = dataFacts(g); return { g, own: f.own.length, all: f.own.length + f.other.length } })
+    .sort((a, b) => b.own - a.own || b.all - a.all || time(a.g.created_at) - time(b.g.created_at) || (a.g.id < b.g.id ? -1 : 1))
+  const [best, next] = pool
+  const both = odin.length > 1 ? 'Odin file on each · ' : ''
+  if (!next) return { keepId: best.g.id, why: 'same', reason: `${both}same data` }
+  if (best.own !== next.own) return { keepId: best.g.id, why: 'own', reason: `${both}more of your own data (${best.own} vs ${next.own})` }
+  if (best.all !== next.all) return { keepId: best.g.id, why: 'data', reason: `${both}more data (${best.all} vs ${next.all})` }
+  return { keepId: best.g.id, why: 'same', reason: `${both}same data` }
+}
+
+// ─── What a merge drops ──────────────────────────────────────────────────────
+
+export interface MergeLoss {
+  /** The owner's own work (a rating, a status, a tier, co-op notes): shown as a warning. */
+  own: boolean
+  text: string
+}
+
+const REAL_STATUS = new Set(['playing', 'completed', 'dropped', 'wishlist'])
+const statusText = (s: string) => STATUS_TEXT[s as TgStatusFilter] ?? s
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim()
+
+/**
+ * What of the removed copy the merge does NOT carry over (tgMergeModel's rules: text fills only empty fields, the
+ * kept rating and status stay, the kept title never changes). Notes and the log are joined, play figures summed and
+ * the better queue place kept, so those are never in this list.
+ */
+export function mergeLosses(keep: KeeperGame, drop: KeeperGame): MergeLoss[] {
+  const out: MergeLoss[] = []
+  if (keep.rating != null && drop.rating != null && keep.rating !== drop.rating) {
+    out.push({ own: true, text: `Rating ${drop.rating}/10 is dropped (kept: ${keep.rating}/10)` })
+  }
+  if (REAL_STATUS.has(drop.play_status) && keep.play_status !== 'backlog' && keep.play_status !== drop.play_status) {
+    out.push({ own: true, text: `Status ${statusText(drop.play_status)} is dropped (kept: ${statusText(keep.play_status)})` })
+  }
+  if (filled(keep.tier) && filled(drop.tier) && keep.tier !== drop.tier) out.push({ own: true, text: `Tier ${drop.tier} is dropped (kept: ${keep.tier})` })
+  if (filled(keep.coop_notes) && filled(drop.coop_notes) && !same(keep.coop_notes, drop.coop_notes)) out.push({ own: true, text: 'Its co-op notes are dropped' })
+  if (filled(keep.ss_jeu_id) && filled(drop.ss_jeu_id) && !same(keep.ss_jeu_id, drop.ss_jeu_id)) {
+    out.push({ own: false, text: `ScreenScraper match #${String(drop.ss_jeu_id).trim()} is dropped (kept: #${String(keep.ss_jeu_id).trim()})` })
+  }
+  if (keep.igdb_id != null && drop.igdb_id != null && keep.igdb_id !== drop.igdb_id) out.push({ own: false, text: 'Its IGDB match is dropped' })
+  if (!same(keep.title, drop.title)) out.push({ own: false, text: `The title "${drop.title.trim()}" is not kept` })
+  return out
+}
+
+// ─── One group's plan ────────────────────────────────────────────────────────
+
+export interface MergeStep { keepId: string; dropId: string; dropTitle: string; losses: MergeLoss[] }
+export interface GroupPlan {
+  keepId: string
+  why: KeepWhy
+  reason: string
+  /** One merge per removed copy, in the order they run. Each step's losses are judged against the kept game as the
+   *  steps before it leave it (a group of three: the second merge meets the result of the first). */
+  steps: MergeStep[]
+}
+
+/** The merges of one group: the rule's keeper, or the copy the owner flipped to (`picked`). */
+export function planGroup(copies: readonly KeeperGame[], picked?: string | null): GroupPlan | null {
+  if (copies.length < 2) return null
+  const rule = pickKeeper(copies)
+  const flipped = !!picked && picked !== rule.keepId && copies.some(c => c.id === picked)
+  const keepId = flipped ? picked! : rule.keepId
+  let state = copies.find(c => c.id === keepId)!
+  const others = copies.filter(c => c.id !== keepId)
+    .sort((a, b) => time(a.created_at) - time(b.created_at) || (a.id < b.id ? -1 : 1))
+  const steps: MergeStep[] = []
+  for (const drop of others) {
+    steps.push({ keepId, dropId: drop.id, dropTitle: drop.title, losses: mergeLosses(state, drop) })
+    const hadPrimary = state.platforms.some(p => p.is_primary_variant)
+    state = {
+      ...mergeFields(state, drop),
+      platforms: [...state.platforms, ...drop.platforms.map(p => (hadPrimary ? { ...p, is_primary_variant: false } : p))],
+    }
+  }
+  return { keepId, why: flipped ? 'picked' : rule.why, reason: flipped ? 'your pick' : rule.reason, steps }
+}

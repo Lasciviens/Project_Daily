@@ -571,6 +571,36 @@ reads as absent.
 absolute path. Every one of those conversions is the server's job, and doing it
 twice is how the two sides drift apart.
 
+### A new file of a game the library already has (24.12.2026)
+
+Owner, 23.12.2026: "If there is a duplicate it should match and merge with the one comes from Odin syncs" — and, to
+the lead's question about the same game twice on one platform, "List, then one button" (the sync stops creating new
+copies; the ones that exist are merged from Advanced → Duplicates, `docs/features/games.md`).
+
+Before `import_esde_games` makes a game for a file it has not seen (no variant with that `system` + `path`), it looks
+among the account's own games for the same game:
+
+- **the same title** — the app's `normalizeTitle` (region tags and brackets dropped, case, accents, `&`, a leading
+  article), written once in `src/features/games/api/esdeTitleMatch.ts` and GENERATED into the function
+  (`scripts/sync-esde-title-shared.mjs`; `scripts/verify-esde-title-match.cjs` runs every case against both copies);
+- **the same system** — one of the game's variants has that ES-DE folder (`esde_system`), or carries that name
+  (`system`), compared as lower-case letters and digits. A copy named "Super Nintendo" with no ES-DE folder is NOT
+  "snes" for the sync; the Duplicates list, which knows the platforms' names, lists that pair;
+- **a retro game that is not hidden.** A Steam or PlayStation row, a hidden game, a game with no variant and another
+  account's game never match. A title that normalizes to nothing (only a tag, a script the rule does not fold) never
+  matches.
+
+| Found | What the sync does |
+|---|---|
+| exactly one | the file becomes one more **variant** of that game (never its primary one). The game itself gets only what an updated game gets: the play-figure roll-up, favorite, the sync time and the Backlog → Playing move after 30 minutes. Its title, texts, pictures, status and rating are not written |
+| none | a new game, as before. A second new file of the same title and system **in the same batch** becomes a variant of that new game |
+| several | a new game, as before — the copies are in Advanced → Duplicates and the owner decides |
+
+The device's title only **chooses** which of the account's own games receives the variant: it is never written to a
+game that exists, and every read is scoped to the configured account. The answer keeps `created` as the number of
+files not seen before (the device checks `created + updated + skipped` against what it sent) and adds `new_games`
+(games made) and `attached` (files that became a variant of a game). No device change is needed.
+
 ### The other actions (21.12.2026)
 
 Same endpoint, secret and owner; all answer `{"status":"ok", …}` or an error.

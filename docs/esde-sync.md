@@ -87,6 +87,9 @@ the sync has finished.
 6. **Send the changes** — games not yet on the Games page are added (text only: title, description,
    developer, publisher, genre, players, release date, rating); games already there get their play
    count, play time, last played, favorite and "broken" flag, but only when one of those changed.
+   A file that is new but whose game is already in the library — the same title on the same
+   system, exactly one such game — is added to that game as one more copy instead of becoming a
+   second game (since 24.12.2026, below). The notification still counts it as "new".
    Batches of 150. Each batch is saved to disk before it is sent and forgotten only after the
    server confirms it.
 7. **Play Queue** — reads the Games page's Play Queue and writes it, in queue order, to
@@ -102,11 +105,35 @@ the sync has finished.
    Progress goes to `sync.log`, not to the notification. Before the first request the sync waits
    up to 60 seconds for the network (Wi-Fi may still be reconnecting).
 
+### No second copy of a game that is already there (24.12.2026)
+
+Owner, 23.12.2026: "If there is a duplicate it should match and merge with the one comes from Odin
+syncs". Before, the sync knew a game only by its file (system + path): a game added by hand, kept
+from the RP6 under another path, or a renamed ROM came in as a second game. Now the server looks
+for the same game first — the same title once region tags, brackets, case and accents are dropped,
+on the same system, among the retro games that are not hidden:
+
+- **one found** — the Odin's file becomes one more copy (a "variant") of that game. The game keeps
+  its title, texts, pictures, status and rating; it gets the play figures, favorite and "Last
+  synced" like any game the sync updates.
+- **none found** — a new game, as before.
+- **several found** — a new game, as before; they are listed in Games → Advanced → Duplicates.
+
+The copies that already exist are merged there, with one **Merge all** button and Undo
+(`docs/features/games.md`). The rule lives on the server; the Odin's program did not change and
+needs no reinstall.
+
+**What the board knows about the Odin's files.** A copy counts as "the Odin sent it" when its file
+has a favorite flag on the board: only the Odin's program sends that flag (since 21.12.2026), with
+every game, so a file the RP6 left behind never has it. The sync never says that a file was
+deleted from the card later — it simply stops mentioning it — so the board cannot tell a file that
+is gone from one that was not played.
+
 ### What it never does
 
 - Upload a picture or a ROM, or delete a game anywhere.
 - Change a title, description or anything else you edited on the Games page (only play figures,
-  favorite and broken change on an existing game).
+  favorite and broken change on an existing game; a new file of it is added as one more copy).
 - Write to `gamelist.xml` or any ES-DE file other than `custom-Play Queue.cfg`.
 - Print, log or store the device secret anywhere but its private file.
 
@@ -229,7 +256,9 @@ the queue changed).
 ## Validation
 
 `node scripts/verify-esde-sync-device.cjs` (runs `scripts/esde-sync/test_board_sync.py`),
-`node scripts/verify-esde-import-rules.cjs`, `node scripts/verify-db-esde-sync-v2.mjs` (needs the
+`node scripts/verify-esde-import-rules.cjs`, `node scripts/verify-esde-sync-edge.cjs` (the server's
+handler, with the title matching), `node scripts/verify-esde-title-match.cjs` (the title rule, in
+the app's source and in the function's copy), `node scripts/verify-db-esde-sync-v2.mjs` (needs the
 test Postgres), `bash -n scripts/esde-sync/install.sh`.
 
 ## Dated record
@@ -242,3 +271,5 @@ test Postgres), `bash -n scripts/esde-sync/install.sh`.
   `board-sync` gained `full`, `preview`, `status`, `check` and `widget`; the Tasker project became
   a file in the repo (`scripts/esde-sync/tasker/`) with one Board Tool task and a notification
   category.
+- **24.12.2026** — the server stops making a second copy of a game that is already in the library
+  (the same title on the same system); the device program is unchanged.
