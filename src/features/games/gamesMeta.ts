@@ -1,5 +1,5 @@
 // Shared status labels and colours for the Games components that keep the
-// app's palette (GameDetailModal, AddGameModal, LibraryControls, Home's
+// app's palette (GameEdit, AddGameModal, LibraryControls, Home's
 // Games widget). The Games page itself colours statuses with its own tokens.
 
 export const STATUS_LABEL: Record<string, string> = {

@@ -11,6 +11,7 @@ import { GameGrid, GameGridSkeleton } from './GameGrid'
 import { GameList } from './GameList'
 import { LibraryEmpty, LibraryFailed, ProviderFailed } from './GamesStates'
 import { LibraryBar } from './LibraryBar'
+import { useOpenFromList } from './useOpenFromList'
 import { useScreenScroll } from './useScreenScroll'
 
 const n = (x: number) => x.toLocaleString('en-GB')
@@ -50,12 +51,10 @@ function ListLine({ lib, platform, shown, total, uncounted }: { lib: TestGameLib
 }
 
 /** The Library tab: the bar, then every game that fits it as covers (or, on a wide screen, as a list). */
-export function GamesLibrary({ lib, frame, phone, selectedId, onSelect }: {
+export function GamesLibrary({ lib, frame, phone }: {
   lib: TestGameLibrary
   frame: GamesFrame
   phone: boolean
-  selectedId: string | null
-  onSelect: (id: string) => void
 }) {
   const root = useRef<HTMLElement>(null)
   const list = useGameList(lib, false)
@@ -65,6 +64,7 @@ export function GamesLibrary({ lib, frame, phone, selectedId, onSelect }: {
   // Covers and rows are two lists: each is returned to where it was left.
   const listKey = rows ? `${list.listKey}|rows` : list.listKey
   useScreenScroll(root, listKey)
+  const open = useOpenFromList(list.visible)
   useReadOnScreen({ root, games: list.visible, active: !lib.isLoading, listKey: list.listKey })
   // Steam or PlayStation may still bring this list's games: wait for them rather than say "nothing".
   const waiting = lib.isLoading || (list.visible.length === 0 && lib.providersLoading)
@@ -77,8 +77,8 @@ export function GamesLibrary({ lib, frame, phone, selectedId, onSelect }: {
         : lib.isError ? <LibraryFailed lib={lib} />
         : lib.games.length === 0 ? <LibraryEmpty />
         : list.visible.length === 0 ? <Nothing />
-        : rows ? <GameList games={list.visible} selectedId={selectedId} listKey={listKey} onSelect={onSelect} />
-        : <GameGrid games={list.visible} sort={sort} selectedId={selectedId} listKey={listKey} onSelect={onSelect} />}
+        : rows ? <GameList games={list.visible} listKey={listKey} onOpen={open} />
+        : <GameGrid games={list.visible} sort={sort} listKey={listKey} onOpen={open} />}
     </section>
   )
 }

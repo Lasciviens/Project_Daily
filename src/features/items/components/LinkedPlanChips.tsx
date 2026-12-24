@@ -24,10 +24,8 @@ function useOpenThing() {
       case 'wish': modal.open({ kind: 'wish', id: t.id }); return
       case 'football-match': modal.open({ kind: 'football-match', eventId: t.eventId, league: t.league }); return
       case 'book': modal.open({ kind: 'book', id: t.id }); return
-      // A page: the route change closes the popups (AppShell). The Games page opens the game in its own details.
-      case 'game':
-        void import('../../games/test-game/testGameStore').then(m => { m.useTestGameStore.getState().openDetail(t.id); navigate('/games') })
-        return
+      case 'game': modal.open({ kind: 'game', id: t.id }); return
+      // A page: the route change closes the popups (AppShell).
       case 'route': navigate(t.path); return
     }
   }

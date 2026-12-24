@@ -21,20 +21,17 @@ const idle = (run: () => void): (() => void) => {
 /**
  * Opening a game shows its description at once (lead, 24.12.2026), though a list row holds only the first
  * character of it: the words are read ahead (hooks/gameTexts.ts).
- *  - A press, a focus or a selection of a card starts that game's read — before the click that opens it (this hook,
- *    on the page).
+ *  - A press or a focus of a card starts that game's read — before the click that opens it (this hook, on the page).
  *  - When the view has rested for a moment, the texts of the games now on screen are read in one request (at most
  *    30 games; never one without long texts or one already read). Again after a scroll or a filter change
  *    (useReadOnScreen, on each list).
  * Never before the list is drawn, never while the page is in the background, nothing kept on the device.
  * Returns the ref for the page's root element.
  */
-export function useTextsReadAhead({ games, active, selected }: {
+export function useTextsReadAhead({ games, active }: {
   games: TgGame[]
   /** A screen that shows games, its library loaded. */
   active: boolean
-  /** The selected game (arrow keys walk the selection before anything opens). */
-  selected: TgGame | null
 }): (el: HTMLElement | null) => void {
   const qc = useQueryClient()
   // Watching the store keeps it for as long as the page is open (it is dropped the moment nothing watches it).
@@ -54,8 +51,6 @@ export function useTextsReadAhead({ games, active, selected }: {
     root.addEventListener('focusin', start)
     return () => { root.removeEventListener('pointerdown', start, { capture: true }); root.removeEventListener('focusin', start) }
   }, [root, active, qc])
-
-  useEffect(() => { if (active && selected) startGameTexts(qc, selected) }, [active, selected, qc])
 
   return setRoot
 }

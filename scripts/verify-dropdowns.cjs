@@ -55,7 +55,6 @@ const NATIVE_SELECTS = [
   'src/features/developer/components/ai/AiTestBench.tsx',
   'src/features/developer/components/ai/memory/SetAside.tsx',
   'src/features/games/components/AddGameModal.tsx',
-  'src/features/games/components/GameDetailModal.tsx',
   'src/features/games/components/PlayStationTab.tsx',
   'src/features/games/components/SteamTab.tsx',
   'src/features/games/test-game/components/scrape/TgScrapeSearchForm.tsx',

@@ -269,7 +269,7 @@ badges, avatars, tabs). Thumbnails 6–8px.
 deeper, darker shadows automatically. Never stack border + heavy shadow + tinted background on one element.
 
 **Layers** (`z-*` classes / CSS vars): `chrome` 40 (phone header, tab bar, the phone's docked request
-composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's own sheets and dialogs;
+composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's older sheets: the Stats drill, the Scrape sheet;
 `ModalShell` sheets sit on the modal layer) · `popover` 70 (`.menu`, popovers) · `modal` 100 (+10 per
 stacked popup, from the host's depth) · `float` 150 (the floating request composer and its pick
 highlight: above popups so it stays usable while one is open) · `confirm` 200 · `toast` 300 (toasts,
@@ -461,7 +461,7 @@ PageBoard lays out in a second pass, so one `scrollTo` was clamped to the top), 
 the sidebar is drawn folded from its first frame (`selectSidebarCollapsed(routeFolds)`).
 
 Games is in the app's own look since 24.12.2026 (the owner's pick "C"): frame, tabs and Library are these
-primitives. Its parts not rebuilt yet (queue rows, the opened game, Stats, Scrape, IGDB, Duplicates) still wear
+primitives, and a game opens in a popup like Media's. Its parts not rebuilt yet (queue rows, Stats, Scrape, IGDB, Duplicates) still wear
 `testGame.css` inside `.tg-root` / `.tg-portal`, with the app's tokens as its colours. See `docs/features/games.md`.
 
 ### 6.2 Page anatomy
@@ -701,8 +701,8 @@ rules: `popupGrowRules.ts`).
   by itself. Today: every media cover that opens the title popup (`PosterTile`'s grids, and the rows and strips with a
   cover of their own: Continue watching, the Queue, Coming soon, Bookmarked, Following, Airing this week,
   Tonight's pick, the Year-in-review rows, Home's recent titles, Daily's Watching card), the book cover
-  (`BookCover`, so every list of books), Shop's picture (`PictureWell`), the Food library card. Not the
-  Games page: its popups are its own `Tg*` dialogs, not `ModalShell`.
+  (`BookCover`, so every list of books), Shop's picture (`PictureWell`), the Food library card, a game's cover
+  (the Library's `GameTile` and list, the Queue).
 - No screen does anything else: the modal store notes the origin of the press that opened a request (the
   origin the click was on, or the one inside the pressed button), `ModalShell` lets the browser morph the
   origin into its panel with one view transition (the shared name `popup-grow`, given only while it runs),
@@ -796,7 +796,9 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
   (default) · `lg` 42rem · `xl` 56rem.
 - Backdrop `bg-scrim/45` with a 2px blur (`/70` in dark).
 - Header: title (`text-title`) + optional subtitle + `headerActions` + a 44px close button (on phones
-  the header is a drag handle too); or a `hero` (image/art) with the close button floating over it;
+  the header is a drag handle too); or a `hero` (image/art) with the close button floating over it
+  (`heroToEdge`: the art reaches the sheet's top edge, the handle and the × lie on it in white, and the whole
+  hero drags — a game);
   no title → pass `ariaLabel`. Body padding defaults to `p-4 sm:p-5` (`bodyClassName` overrides).
   Sticky footer for actions: primary on the right, full-width buttons on phones.
 - `grouped` — the sheet is the canvas (`bg-canvas`) and its body holds surface groups: the item screen's
@@ -1018,6 +1020,8 @@ modal.open({ kind: 'task', id: task.id })                          // edit
 modal.open({ kind: 'task', defaults: { title: 'Call dentist' } })   // create
 modal.open({ kind: 'plan-block', blockId })                         // routes to its task or block
 modal.open({ kind: 'food-log', date, slot: 'lunch' })
+modal.open({ kind: 'media', tmdbId, mediaType, sequence })           // previous / next walk `sequence`
+modal.open({ kind: 'game', id, sequence: () => ids })                // the same; a function, so 1,400 ids are never written down
 modal.open({ kind: 'training-session', workoutId })                 // the one popup for a workout…
 modal.open({ kind: 'training-session', plan: { kind, id, date } })  // …or a planned session
 modal.open({ kind: 'health-workout', id })                          // an Apple Watch workout
@@ -1028,7 +1032,8 @@ if (!(await modal.confirm({ title: 'Delete this entry?', confirmLabel: 'Delete' 
 - `<ModalHost/>` is mounted once, in `AppShell`. It renders the
   stack from `useModalStore`, each entry lazily loaded (one code chunk per kind, via `lazyWithReload`:
   a chunk missing after a deploy reloads once, then shows `ModalChunkFailed`), inside an
-  `ErrorBoundary` and `Suspense`.
+  `ErrorBoundary` and `Suspense`. The first opening of a kind waits for its code, and React then holds it back up to
+  300 ms; a page whose popup is opened all the time loads it ahead (`GAME_POPUP`: a `lazyPart` in `useIdlePreload`).
 - The request union lives in `src/shared/modals/types.ts`; the kind → component map in `registry.ts`
   (a mapped type, so an unregistered kind is a compile error). Outside React, `entityModal` offers the
   same `open` / `close` / `confirm`.
@@ -1058,7 +1063,10 @@ if (!(await modal.confirm({ title: 'Delete this entry?', confirmLabel: 'Delete' 
 7. A detail popup is compact: one stats row, collapsed rows that expand in place, secondary sections
    (e.g. Apple Watch) collapsed, and editing of a related entity behind a header ⋯ that opens that
    entity's own kind stacked above.
-8. A link from one popup to another opens it stacked, unless the popup right below already shows the
+8. A popup that turns through a list (a title, a game) uses `usePopupSteps` + `<PopupBackSteps>` (`shared/modals`):
+   Previous / Next walk the list it was opened from, a thing of the same kind opened inside takes its place, and Back
+   returns to the one before.
+9. A link from one popup to another opens it stacked, unless the popup right below already shows the
    target; then the link is Back (closes the top one).
 
 ---

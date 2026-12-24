@@ -11,7 +11,8 @@ import {
   applySummary, measuredCopyAverage, candidateLine, storageFor, choiceToPolicy, fieldRows, formToRom, handheldCategories, initialChoice, mediaRows, summaryText, writingChoice,
   type FieldChoice, type FieldRow, type SearchForm,
 } from './tgScrapeModel'
-import { TgBasisBadges, TgCandidateCover, TgFlagChips, TgScrapeCard, TgSsAttribution, TgSwitch } from './TgScrapeParts'
+import { TgBasisBadges, TgCandidateCover, TgFlagChips, TgScrapeCard, TgSwitch } from './TgScrapeParts'
+import { SsAttribution } from '../../../scraper/SsAttribution'
 import { TgScrapeFieldList } from './TgScrapeFieldList'
 import { TgScrapeMediaGrid } from './TgScrapeMediaGrid'
 import { TgScrapeRecord } from './TgScrapeRecord'
@@ -224,7 +225,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
         <TgScrapeRecord candidate={candidate} />
       </TgScrapeCard>
 
-      <TgSsAttribution className="px-1" />
+      <SsAttribution className="px-1" />
     </div>
   )
 

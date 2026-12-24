@@ -12,7 +12,7 @@ import {
 import { useTestGameStore } from '../testGameStore'
 import { TgCover } from '../components/TgCover'
 import { cardStatus } from '../components/TgStatusMeta'
-import { useArrowWalk, useRevealSelected } from './useGameWalk'
+import { useArrowWalk } from './useGameWalk'
 import { useGridWindow } from './useGridWindow'
 
 // Play time, last played and length (IGDB's time to beat) are the low-priority
@@ -22,7 +22,7 @@ const COLUMNS = 'grid-cols-[40px_minmax(0,1fr)_112px_56px] @[52rem]:grid-cols-[4
 const MID = 'hidden @[52rem]:block'
 const WIDE = 'hidden @[72rem]:block'
 
-const Row = memo(function Row({ game, selected, tabIndex, onSelect }: { game: TgGame; selected: boolean; tabIndex: number; onSelect: (id: string) => void }) {
+const Row = memo(function Row({ game, tabIndex, onOpen }: { game: TgGame; tabIndex: number; onOpen: (id: string) => void }) {
   const seconds = playSeconds(game)
   const stars = starsFromRating(game.rating)
   const launches = playCount(game)
@@ -36,14 +36,11 @@ const Row = memo(function Row({ game, selected, tabIndex, onSelect }: { game: Tg
     <button
       type="button"
       data-game-id={game.id}
-      aria-pressed={selected}
       tabIndex={tabIndex}
-      onClick={() => onSelect(game.id)}
-      className={`grid min-h-[64px] w-full scroll-mt-10 ${COLUMNS} items-center gap-x-4 rounded-row px-2.5 py-1.5 text-left text-body tabular-nums text-fg-2 transition-colors focus-visible:!-outline-offset-2 ${
-        selected ? 'bg-accent-50' : '[@media(hover:hover)]:hover:bg-surface-hover'
-      }`}
+      onClick={() => onOpen(game.id)}
+      className={`grid min-h-[64px] w-full scroll-mt-10 ${COLUMNS} items-center gap-x-4 rounded-row px-2.5 py-1.5 text-left text-body tabular-nums text-fg-2 transition-colors focus-visible:!-outline-offset-2 [@media(hover:hover)]:hover:bg-surface-hover`}
     >
-      <span className="block h-[54px] w-10 overflow-hidden rounded-md bg-surface-2"><TgCover game={game} mode="contain" /></span>
+      <span data-popup-origin="" className="block h-[54px] w-10 overflow-hidden rounded-md bg-surface-2"><TgCover game={game} mode="contain" /></span>
       {/* The row is the button: cut text gets the hover tooltip only. */}
       <span className="min-w-0">
         <Truncate className="font-semibold text-fg">{game.title}</Truncate>
@@ -89,12 +86,9 @@ function SortHead({ label, sorts, className = '' }: { label: string; sorts: TgSo
 }
 
 /** The Library as one dense row per game (More → List, wide screens). Only the rows around the screen are in the page. */
-export function GameList({ games, selectedId, listKey, onSelect }: { games: TgGame[]; selectedId: string | null; listKey: string; onSelect: (id: string) => void }) {
+export function GameList({ games, listKey, onOpen }: { games: TgGame[]; listKey: string; onOpen: (id: string) => void }) {
   const { from, to, room, gridRef, aboveRef, belowRef, bring } = useGridWindow({ kind: 'rows', count: games.length, listKey })
-  const onKeyDown = useArrowWalk({ gridRef, games, selectedId, onSelect, bring, oneColumn: true })
-  useRevealSelected({ gridRef, games, selectedId, bring })
-  const shown = games.slice(from, to)
-  const stop = shown.some(g => g.id === selectedId) ? selectedId : shown[0]?.id
+  const { here, stop, onFocus, onKeyDown } = useArrowWalk({ gridRef, games, from, to, bring, oneColumn: true })
   return (
     <div role="region" aria-label="Games list" className="[overflow-anchor:none]">
       <div className={`section-label sticky top-0 z-[1] grid ${COLUMNS} items-center gap-x-4 bg-surface px-2.5 pb-1`}>
@@ -110,8 +104,8 @@ export function GameList({ games, selectedId, listKey, onSelect }: { games: TgGa
         <span className={`text-right ${WIDE}`}>Launches</span>
       </div>
       <div ref={aboveRef} aria-hidden style={{ height: room.above }} />
-      <div ref={gridRef} className="grid grid-cols-1" onKeyDown={onKeyDown}>
-        {shown.map(g => <Row key={g.id} game={g} selected={g.id === selectedId} tabIndex={g.id === stop ? 0 : -1} onSelect={onSelect} />)}
+      <div ref={gridRef} className="grid grid-cols-1" onFocus={onFocus} onKeyDown={onKeyDown}>
+        {here.map(g => <Row key={g.id} game={g} tabIndex={g.id === stop ? 0 : -1} onOpen={onOpen} />)}
       </div>
       <div ref={belowRef} aria-hidden style={{ height: room.below }} />
     </div>

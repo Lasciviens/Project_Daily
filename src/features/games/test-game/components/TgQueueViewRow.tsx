@@ -14,8 +14,7 @@ interface Props {
   game: TgGame
   /** The 1-based places in the whole queue, in list order (a search can show a subset). */
   slots: readonly number[]
-  selected: boolean
-  onSelect: (id: string) => void
+  onOpen: (id: string) => void
   onRemove: (id: string) => void
   /** Start playing it now (stamps the start date) — absent when it already is. */
   onPlay?: (id: string) => void
@@ -27,7 +26,7 @@ const ICON = { size: 18, strokeWidth: 2 } as const
 const CONTROL = 'tg-icon-btn disabled:opacity-30 disabled:pointer-events-none'
 
 export const TgQueueViewRow = memo(function TgQueueViewRow({
-  game, slots, selected, onSelect, onRemove, onPlay, onPlan,
+  game, slots, onOpen, onRemove, onPlay, onPlan,
 }: Props) {
   // A row of the shared drag (DragReorderList), by its grip: a mouse drags once it moves, a finger holds, then drags.
   const row = useDragReorderRow(game.id, { handle: true })
@@ -57,9 +56,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
       {...row.rowProps}
       data-queue-id={game.id}
       onKeyDown={onKeyDown}
-      className={`${row.rowClassName} @container/qrow flex items-center gap-1 @[30rem]/qrow:gap-2 rounded-xl pr-1 transition-colors ${
-        dragging ? 'is-dragged' : ''
-      } ${selected ? 'bg-[var(--tg-accent-soft)]' : 'hover:bg-[var(--tg-hover)]'}`}
+      className={`${row.rowClassName} @container/qrow flex items-center gap-1 @[30rem]/qrow:gap-2 rounded-xl pr-1 transition-colors hover:bg-[var(--tg-hover)] ${dragging ? 'is-dragged' : ''}`}
     >
       <button
         type="button"
@@ -74,8 +71,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
       </button>
       <button
         type="button"
-        onClick={() => onSelect(game.id)}
-        aria-pressed={selected}
+        onClick={() => onOpen(game.id)}
         aria-label={`#${position} ${game.title}, ${statusText}${playtime ? `, ${playtime} played` : ''}`}
         className="flex-1 min-w-0 min-h-[76px] flex items-center gap-3 @[30rem]/qrow:gap-4 py-2 text-left rounded-lg"
       >
@@ -87,7 +83,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
           <span className="mr-px align-top text-[13px] font-semibold opacity-70">#</span>{position}
         </span>
 
-        <span className="relative block w-11 h-[60px] shrink-0 overflow-hidden rounded-md bg-[var(--tg-panel-2)] shadow-[shadow:var(--tg-cover-shadow)]">
+        <span data-popup-origin="" className="relative block w-11 h-[60px] shrink-0 overflow-hidden rounded-md bg-[var(--tg-panel-2)] shadow-[shadow:var(--tg-cover-shadow)]">
           <TgCover game={game} mode="contain" />
           <span className="@[38rem]/qrow:hidden absolute left-0 top-0 min-w-[18px] rounded-br-md bg-[var(--tg-accent)] px-1 text-center text-[10px] font-bold leading-[16px] text-[var(--tg-on-accent)] tabular-nums">
             {position}
@@ -113,8 +109,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
 
       <div className="flex shrink-0 items-center">
         {/* Start it / plan it — the queue's two next steps. The controls follow the ROW's
-            width, not the viewport's: a phone row and a row squeezed beside the open
-            details both keep only Remove (the grip reorders; the details start or plan it). */}
+            width: a phone row keeps only Remove (the grip reorders; the game's popup starts or plans it). */}
         {onPlay && status !== 'playing' && (
           <button type="button" className={`${CONTROL} !hidden @[38rem]/qrow:!inline-flex hover:!text-[var(--tg-accent)]`} onClick={() => onPlay(game.id)}
             aria-label={`Mark ${game.title} as playing`} title="Mark as playing">

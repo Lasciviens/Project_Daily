@@ -1,17 +1,18 @@
-import { useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { ListVideo, SearchX } from 'lucide-react'
 import { Button, EmptyState, Truncate } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
+import { usePlanThis } from '../../../items/usePlanThis'
 import { queueInsights, type TgGame } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
 import { useReadOnScreen } from '../useTextsReadAhead'
-import type { TgActions } from '../tgTypes'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { useGameList, type GamesFrame } from '../useGamesPage'
 import { TgQueueCleanup } from '../components/TgQueueCleanup'
 import { TgQueueView } from '../components/TgQueueView'
 import { LibraryEmpty, LibraryFailed, ProviderFailed } from './GamesStates'
 import { LibraryBar } from './LibraryBar'
+import { useOpenFromList } from './useOpenFromList'
 import { useScreenScroll } from './useScreenScroll'
 
 const n = (x: number) => x.toLocaleString('en-GB')
@@ -50,9 +51,7 @@ function QueueLine({ counted, shown }: { counted: TgGame[]; shown: number }) {
 }
 
 /** The Queue tab: what to play next, in the owner's order, over every platform. */
-export function GamesQueue({ lib, frame, phone, selectedId, onSelect, onPlan }: {
-  lib: TestGameLibrary; frame: GamesFrame; phone: boolean; selectedId: string | null; onSelect: (id: string) => void; onPlan: TgActions['planSession']
-}) {
+export function GamesQueue({ lib, frame, phone }: { lib: TestGameLibrary; frame: GamesFrame; phone: boolean }) {
   const root = useRef<HTMLElement>(null)
   const list = useGameList(lib, true)
   const narrowed = useTestGameStore(s => s.search.trim() !== '' || s.genres.length > 0 || s.studios.length > 0)
@@ -60,6 +59,9 @@ export function GamesQueue({ lib, frame, phone, selectedId, onSelect, onPlan }: 
   const setSearch = useTestGameStore(s => s.setSearch)
   const setSection = useTestGameStore(s => s.setSection)
   useScreenScroll(root, list.listKey)
+  const open = useOpenFromList(list.visible)
+  const planThis = usePlanThis()
+  const plan = useCallback((g: TgGame) => { void planThis({ kind: 'game', id: g.id, title: g.title }) }, [planThis])
   useReadOnScreen({ root, games: list.visible, active: !lib.isLoading, listKey: list.listKey })
   const waiting = lib.isLoading || (list.visible.length === 0 && lib.providersLoading)
   return (
@@ -70,7 +72,7 @@ export function GamesQueue({ lib, frame, phone, selectedId, onSelect, onPlan }: 
       {waiting ? <QueueSkeleton />
         : lib.isError ? <LibraryFailed lib={lib} />
         : lib.games.length === 0 ? <LibraryEmpty />
-        : list.visible.length > 0 ? <TgQueueView games={list.visible} ranks={frame.ranks} selectedId={selectedId} onSelect={onSelect} onPlan={onPlan} />
+        : list.visible.length > 0 ? <TgQueueView games={list.visible} ranks={frame.ranks} onOpen={open} onPlan={plan} />
         : narrowed ? (
           <EmptyState icon={<SearchX aria-hidden />} title="No queued games match" description="The search or the filters leave nothing here."
             action={<Button tip="Clear the search and the filters" onClick={() => { clearFilters(); setSearch('') }}>Clear</Button>} />

@@ -8,7 +8,7 @@ const WORDS = 'RetroAchievements: ScreenScraper lists your exact ROM file as com
  */
 export function TgRetroMark() {
   return (
-    <span role="img" title={WORDS} aria-label={WORDS} className="inline-flex h-[22px] items-center gap-1 rounded-md bg-[var(--tg-green-soft)] px-1.5 text-[11px] font-semibold text-[var(--tg-green)]">
+    <span role="img" title={WORDS} aria-label={WORDS} data-tone="success" className="tone-pill">
       <Trophy className="h-3 w-3" strokeWidth={2.2} aria-hidden /> RetroAchievements
     </span>
   )

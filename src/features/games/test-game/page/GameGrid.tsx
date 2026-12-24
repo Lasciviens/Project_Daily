@@ -1,6 +1,6 @@
 import type { TgGame, TgSort } from '../testGameModel'
 import { GameTile } from './GameTile'
-import { useArrowWalk, useRevealSelected } from './useGameWalk'
+import { useArrowWalk } from './useGameWalk'
 import { useGridWindow } from './useGridWindow'
 
 /**
@@ -12,27 +12,19 @@ const COVERS = 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-2.5 ga
 interface Props {
   games: TgGame[]
   sort: TgSort
-  /** The game whose details are open beside the list (wide screens). */
-  selectedId: string | null
   listKey: string
-  onSelect: (id: string) => void
+  onOpen: (id: string) => void
 }
 
 /** The Library as covers. Only the rows around the screen are in the page (useGridWindow). */
-export function GameGrid({ games, sort, selectedId, listKey, onSelect }: Props) {
+export function GameGrid({ games, sort, listKey, onOpen }: Props) {
   const { from, to, room, gridRef, aboveRef, belowRef, bring } = useGridWindow({ kind: 'covers', count: games.length, listKey })
-  const onKeyDown = useArrowWalk({ gridRef, games, selectedId, onSelect, bring })
-  useRevealSelected({ gridRef, games, selectedId, bring })
-  const shown = games.slice(from, to)
-  // One cover is a tab stop: the selected one, else the first in the page.
-  const stop = shown.some(g => g.id === selectedId) ? selectedId : shown[0]?.id
+  const { here, stop, onFocus, onKeyDown } = useArrowWalk({ gridRef, games, from, to, bring })
   return (
-    <div role="region" aria-label="Game covers" onKeyDown={onKeyDown} className="[overflow-anchor:none]">
+    <div role="region" aria-label="Game covers" onFocus={onFocus} onKeyDown={onKeyDown} className="[overflow-anchor:none]">
       <div ref={aboveRef} aria-hidden style={{ height: room.above }} />
       <div ref={gridRef} className={COVERS}>
-        {shown.map(g => (
-          <GameTile key={g.id} game={g} sort={sort} selected={g.id === selectedId} tabIndex={g.id === stop ? 0 : -1} onSelect={onSelect} />
-        ))}
+        {here.map(g => <GameTile key={g.id} game={g} sort={sort} tabIndex={g.id === stop ? 0 : -1} onOpen={onOpen} />)}
       </div>
       <div ref={belowRef} aria-hidden style={{ height: room.below }} />
     </div>

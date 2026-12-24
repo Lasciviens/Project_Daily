@@ -33,7 +33,8 @@ export interface TgPersisted {
  * the Library's status filter — a saved one opens the Library with it chosen,
  * on every platform, as that view showed it; Analytics is Stats; a saved
  * Advanced tab opens its own screen; the bookshelf gave way to the cover grid
- * (a saved List stays); the side panel's fold is forgotten with the panel.
+ * (a saved List stays); the side panel's fold and the detail panel's are
+ * forgotten with them.
  */
 export function migrateTgPersisted(persisted: unknown, version: number): TgPersisted {
   const p = { ...((persisted ?? {}) as TgPersisted) }
@@ -55,6 +56,7 @@ export function migrateTgPersisted(persisted: unknown, version: number): TgPersi
     if (p.view !== 'list') p.view = 'grid'
     delete p.advancedTab
     delete p.navCollapsed
+    delete p.detailCollapsed
   }
   return p
 }

@@ -9,7 +9,7 @@ import { playedSubline } from './tgAnalyticsPlay'
 import { TgCover } from './TgCover'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgSegmented } from './scrape/TgScrapeParts'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
 const PRESS = 'rounded-[10px] text-left transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]'
@@ -37,7 +37,7 @@ function Row({ line, rank, top, mode }: { line: Line; rank: number; top: number;
   const sub = playedSubline(game, last, fmtHours, mode)
   return (
     <li>
-      <button type="button" onClick={() => openGameFromAnalytics(game.id)} aria-label={`${game.title}, ${value}. Open details`}
+      <button type="button" onClick={() => openGame(game.id)} aria-label={`${game.title}, ${value}. Open details`}
         className={`${PRESS} -mx-2 grid w-[calc(100%+1rem)] grid-cols-[1.1rem_32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}>
         <span className="text-right text-[12px] font-semibold tabular-nums text-[var(--tg-muted)]">{rank}</span>
         <span className={`${FRAME} h-11 w-8 rounded-[5px]`}>
@@ -92,7 +92,7 @@ export function TgAnalyticsRecent({ items, className = '' }: { items: TgaPlayed[
         <ul className={RECENT_GRID}>
           {items.map(({ game, seconds, last }) => (
             <li key={game.id} className="min-w-0">
-              <button type="button" onClick={() => openGameFromAnalytics(game.id)} aria-label={`${game.title}, last played ${formatDay(last)}${seconds ? `, ${hours(seconds)} in total` : ''}. Open details`}
+              <button type="button" onClick={() => openGame(game.id)} aria-label={`${game.title}, last played ${formatDay(last)}${seconds ? `, ${hours(seconds)} in total` : ''}. Open details`}
                 className="group block w-full rounded-lg text-left">
               <span className={`${FRAME} block aspect-[0.72] w-full rounded-lg transition-[filter] [@media(hover:hover)]:group-hover:brightness-110`}>
                 <TgCover game={game} mode="contain" />

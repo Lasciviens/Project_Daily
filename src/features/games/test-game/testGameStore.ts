@@ -11,13 +11,12 @@ import { TG_STORE_VERSION, cleanPersisted, migrateTgPersisted, type TgPersisted 
 // UI state for the Games page. Its own store (not the app's useUIStore):
 // nothing else in the app reads any of this.
 //
-// Persisted: where you were (section, platform, status, view, sort, Stats tab)
-// and whether the detail overlay is tucked into its tab, so a restart lands
-// back on the same list. The section, platform and status are also in the
-// address (useTgUrlSync), which wins when it names them. NOT persisted: the
-// search text, the genre and studio filters, the selection and whether the
-// details are open — a reload starts with nothing picked and nothing covering
-// the games (a stale search restored on reload reads as missing games).
+// Persisted: where you were (section, platform, status, view, sort, Stats
+// tab), so a restart lands back on the same list. The section, platform and
+// status are also in the address (useTgUrlSync), which wins when it names
+// them. NOT persisted: the search text and the genre and studio filters (a
+// stale search restored on reload reads as missing games). The opened game is
+// a popup of its own (openGame.ts), not a state of this page.
 
 /** The last search, remembered with the game and the exact form that made it
  *  — so leaving and coming back costs no ScreenScraper request, and a save
@@ -39,15 +38,6 @@ export interface ScrapeBatchState {
   inFlight: Record<string, 'find' | 'save'>
 }
 export const EMPTY_BATCH: ScrapeBatchState = { filter: 'todo', system: '', found: {}, ticked: {}, saved: {}, runId: null, inFlight: {} }
-
-/**
- * What a click or Enter on a game did to the tablet/desktop detail overlay:
- * `opened` — it now shows that game expanded, because the user asked for it
- * (it was closed, it was tucked away showing that game, or it already showed
- * it); `swapped` — the open overlay moved to the new game; `tab` — the tucked
- * overlay's tab moved to the new game and stayed tucked.
- */
-export type TgActivation = 'opened' | 'swapped' | 'tab'
 
 interface TgState {
   section: TgSection
@@ -71,11 +61,6 @@ interface TgState {
   sort: TgSort
   view: TgView
   search: string
-  selectedId: string | null
-  /** The selected game's details are showing (tablet/desktop overlay, phone sheet). */
-  detailOpen: boolean
-  /** The overlay is tucked into its slim tab at the right edge (tablet/desktop). */
-  detailCollapsed: boolean
   /** Stats' filters: kept here (not persisted) so a tablet↔phone switch,
    *  which remounts the view, doesn't reset them. */
   analyticsPeriod: TgaWindow
@@ -120,14 +105,6 @@ interface TgState {
   setSort: (s: TgSort) => void
   setView: (v: TgView) => void
   setSearch: (q: string) => void
-  /** Moves the selection only (arrow keys): an open overlay follows, a closed one stays closed. */
-  select: (id: string | null) => void
-  /** Selects a game and shows its details expanded (the phone's tap, a restored sheet). */
-  openDetail: (id: string) => void
-  /** A click or Enter on a game at tablet/desktop width — see TgActivation. */
-  activateGame: (id: string) => TgActivation
-  closeDetail: () => void
-  setDetailCollapsed: (collapsed: boolean) => void
   setAnalyticsPeriod: (p: TgaWindow) => void
   setAnalyticsLibrary: (l: TgaLibrary) => void
   setAnalyticsTab: (t: TgaTab) => void
@@ -141,18 +118,14 @@ interface TgState {
   updateScrapeBatch: (patch: Partial<ScrapeBatchState> | ((b: ScrapeBatchState) => Partial<ScrapeBatchState>)) => void
 }
 
-// Moving to another screen or platform is navigation, not filtering: the
-// open game belongs to the list being left, so its details close with it.
-const LEAVE_SHELF = { selectedId: null, detailOpen: false } as const
-
-/** Opening a screen: a list from Stats is dropped; leaving a screen also closes its details and its ScreenScraper review. */
+/** Opening a screen: a list from Stats is dropped; leaving a screen also closes its ScreenScraper review. */
 const move = (s: { section: TgSection }, section: TgSection) => ({
-  section, libraryScope: null, ...(s.section !== section && { scrapeReview: null, scrapeFromBatch: false, scrapeFromList: false, ...LEAVE_SHELF }),
+  section, libraryScope: null, ...(s.section !== section && { scrapeReview: null, scrapeFromBatch: false, scrapeFromList: false }),
 })
 
 export const useTestGameStore = create<TgState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       section: 'library',
       platform: ALL_PLATFORMS,
       statuses: [],
@@ -163,9 +136,6 @@ export const useTestGameStore = create<TgState>()(
       sort: 'recent',
       view: 'grid',
       search: '',
-      selectedId: null,
-      detailOpen: false,
-      detailCollapsed: false,
       analyticsPeriod: 'all',
       analyticsLibrary: 'all',
       analyticsTab: 'overview',
@@ -183,14 +153,13 @@ export const useTestGameStore = create<TgState>()(
       setSection: (section) => set(s => move(s, section)),
       openWholeLibrary: () => set(s => ({
         ...move(s, 'library'), platform: ALL_PLATFORMS, statuses: [], genres: [], studios: [],
-        ...(s.platform !== ALL_PLATFORMS && LEAVE_SHELF),
       })),
       applyPlace: ({ section, platform, statuses }) => set(s => ({
         ...(s.section !== section && move(s, section)),
-        ...(section === 'library' && { platform, statuses, ...(s.platform !== platform && LEAVE_SHELF) }),
+        ...(section === 'library' && { platform, statuses }),
       })),
       setPlatform: (platform) => set(s => ({
-        ...(s.section !== 'library' && move(s, 'library')), platform, ...(s.platform !== platform && LEAVE_SHELF),
+        ...(s.section !== 'library' && move(s, 'library')), platform,
       })),
       setStatus: (status) => set({ statuses: status === 'all' ? [] : [status] }),
       setGenre: (genre) => set({ genres: genre ? [genre] : [] }),
@@ -203,21 +172,6 @@ export const useTestGameStore = create<TgState>()(
       setSort: (sort) => set({ sort }),
       setView: (view) => set({ view }),
       setSearch: (search) => set({ search }),
-      select: (selectedId) => set({ selectedId }),
-      openDetail: (selectedId) => set({ selectedId, detailOpen: true, detailCollapsed: false }),
-      activateGame: (id) => {
-        const { detailOpen, detailCollapsed, selectedId } = get()
-        // Closed, or tucked away showing this very game: open it expanded.
-        if (!detailOpen || (detailCollapsed && selectedId === id)) {
-          set({ selectedId: id, detailOpen: true, detailCollapsed: false })
-          return 'opened'
-        }
-        if (selectedId === id) return 'opened'
-        set({ selectedId: id })
-        return detailCollapsed ? 'tab' : 'swapped'
-      },
-      closeDetail: () => set({ detailOpen: false }),
-      setDetailCollapsed: (detailCollapsed) => set({ detailCollapsed }),
       setAnalyticsPeriod: (analyticsPeriod) => set({ analyticsPeriod }),
       setAnalyticsLibrary: (analyticsLibrary) => set({ analyticsLibrary }),
       setAnalyticsTab: (analyticsTab) => set({ analyticsTab }),
@@ -243,11 +197,9 @@ export const useTestGameStore = create<TgState>()(
       migrate: (persisted, version) => migrateTgPersisted(persisted, version) as unknown as TgState,
       partialize: (s) => ({
         section: s.section, platform: s.platform, statuses: s.statuses, sort: s.sort, view: s.view,
-        detailCollapsed: s.detailCollapsed, analyticsTab: s.analyticsTab, showHidden: s.showHidden,
+        analyticsTab: s.analyticsTab, showHidden: s.showHidden,
       }),
-      // Earlier versions persisted the selection; a reload must not bring it
-      // (or open details) back.
-      merge: (persisted, current) => ({ ...current, ...(cleanPersisted(persisted as TgPersisted) as Partial<TgState>), selectedId: null, detailOpen: false, scrapeReview: null }),
+      merge: (persisted, current) => ({ ...current, ...(cleanPersisted(persisted as TgPersisted) as Partial<TgState>), scrapeReview: null }),
     },
   ),
 )

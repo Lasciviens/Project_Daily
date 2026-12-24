@@ -1,7 +1,6 @@
 import { CircleAlert, CircleCheckBig, Link2, Save, Undo2 } from 'lucide-react'
 import type { TgGame } from '../../testGameModel'
-import { useTestGameStore } from '../../testGameStore'
-import { useBreakpoint } from '../../../../../shared/hooks/useBreakpoint'
+import { openGame } from '../../../openGame'
 import type { ApplyResult } from '../../../scraper/ssApi'
 import { useUndoScrape } from '../../../scraper/useScrape'
 import { FIELD_LABEL } from '../../../scraper/ssPlan'
@@ -23,20 +22,10 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
   onAgain: () => void
 }) {
   const undo = useUndoScrape()
-  const bp = useBreakpoint()
-  const openWholeLibrary = useTestGameStore(s => s.openWholeLibrary)
-  const openDetail = useTestGameStore(s => s.openDetail)
-  const activateGame = useTestGameStore(s => s.activateGame)
   const ok = result.outcome === 'applied'
   const copied = (result.media ?? []).filter(m => m.ok && m.mode === 'store')
   const online = (result.media ?? []).filter(m => m.ok && m.mode === 'on_demand')
   const failed = (result.media ?? []).filter(m => !m.ok)
-
-  const openGame = () => {
-    openWholeLibrary()
-    if (bp === 'phone') openDetail(game.id)
-    else activateGame(game.id)
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -111,7 +100,7 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
             <Undo2 className="h-4 w-4" aria-hidden /> {undo.isPending ? 'Undoing…' : 'Undo'}
           </button>
         )}
-        <button type="button" onClick={openGame} className="tg-btn tg-btn-primary" title="Open the game">Open game</button>
+        <button type="button" onClick={() => openGame(game.id)} className="tg-btn tg-btn-primary" title="Open the game">Open game</button>
         {onBack ? (
           <button type="button" onClick={onBack} className="tg-btn tg-btn-secondary" title="Back to the results">Back</button>
         ) : (

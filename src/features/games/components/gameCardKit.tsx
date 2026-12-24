@@ -2,13 +2,7 @@ import { useState } from 'react'
 import { systemMeta } from '../systemMeta'
 import type { Game } from '../types'
 
-// Cover, rating and platform pieces shared by the Games components that keep
-// the app's palette (GameDetailModal, NeedsReviewTab).
-//
-// `CoverBackdrop` is the "give them a background" piece: the same cover URL,
-// blurred and dimmed behind the card body, so a card picks up the artwork's own
-// colour instead of sitting on flat cream. It reuses the already-cached image —
-// no second request — and simply renders nothing when a game has no cover.
+// The cover and the platform chip of the Needs review list, in the app's palette.
 
 export function CoverImg({ url, title, className = '' }: {
   url?: string | null
@@ -32,25 +26,6 @@ export function CoverImg({ url, title, className = '' }: {
   }
   return (
     <div className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-ink-100 to-ink-200 text-2xl ${className}`}>🎮</div>
-  )
-}
-
-export function CoverBackdrop({ url, className = '' }: { url?: string | null; className?: string }) {
-  if (!url) return null
-  return (
-    <div aria-hidden
-      className={`hidden sm:block absolute inset-0 bg-cover bg-center scale-125 blur-2xl opacity-25 dark:opacity-30 pointer-events-none ${className}`}
-      style={{ backgroundImage: `url(${url})` }} />
-  )
-}
-
-
-export function RatingBadge({ rating, size = 'md' }: { rating: number | null; size?: 'sm' | 'md' }) {
-  if (rating == null) return null
-  return (
-    <span className={`font-bold rounded-md bg-black/80 text-accent-300 shadow-sm leading-none ${
-      size === 'sm' ? 'text-[9px] px-1 py-0.5' : 'text-[11px] px-1.5 py-1'
-    }`}>★{rating}</span>
   )
 }
 

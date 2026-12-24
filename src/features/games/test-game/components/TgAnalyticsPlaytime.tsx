@@ -4,7 +4,7 @@ import { fmtHours } from './tgAnalyticsData'
 import { TGA_ROW_H } from './tgAnalyticsFormat'
 import { TGA_LIB_META, concentrationSentence, libsPresent } from './tgAnalyticsPlay'
 import { libraryOf } from './tgAnalyticsModel'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgAnalyticsPlaytimeBars } from './TgAnalyticsPlaytimeBars'
 import { Truncate } from '../../../../shared/ui/Truncate'
@@ -35,7 +35,7 @@ export function TgAnalyticsPlaytime({ buckets, concentration: c, className = '' 
                 return (
                   <li key={game.id}>
                     <button
-                      type="button" onClick={() => openGameFromAnalytics(game.id)}
+                      type="button" onClick={() => openGame(game.id)}
                       aria-label={`${game.title} (${lib.label}), ${fmtHours(seconds)}. Open details`}
                       className={`grid w-full grid-cols-[1rem_10px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[10px] px-2 text-left ${TGA_ROW_H} ${PRESS}`}
                     >

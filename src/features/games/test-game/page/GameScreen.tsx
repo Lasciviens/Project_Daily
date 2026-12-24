@@ -8,7 +8,7 @@ import { useTestGameStore } from '../testGameStore'
 import type { TgSection } from '../tgPlaces'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { useScrapeGames } from '../useScrapeGames'
-import { TgDetailTextWaiting } from '../components/TgDetailDescription'
+import { GameTextWaiting } from '../../popup/GameText'
 import { ChunkFailed } from './GamesStates'
 import type { GameTool } from './GameTools'
 import { ScreenBar } from './ScreenBar'
@@ -50,8 +50,8 @@ function useBack(section: TgSection, sideBySide: boolean) {
 }
 
 /** A screen that is not a list of games: Stats, Fix's three lists and what ⋯ opens. Their insides keep the page's older look (`.tg-root`) for now. */
-export function GameScreen({ lib, phone, section, onOpenDetail }: {
-  lib: TestGameLibrary; phone: boolean; section: GameScreenKey; onOpenDetail: (id: string) => void
+export function GameScreen({ lib, phone, section }: {
+  lib: TestGameLibrary; phone: boolean; section: GameScreenKey
 }) {
   const root = useRef<HTMLDivElement>(null)
   const wide = useBreakpoint() === 'desktop'
@@ -71,13 +71,13 @@ export function GameScreen({ lib, phone, section, onOpenDetail }: {
         />
       )}
       {/* The picked game's own description could not be read: said here, the Scrape page stays as it is. */}
-      {scraping && scrape.failed && <div className="pb-3"><TgDetailTextWaiting failed onRetry={scrape.retry} what="the picked game's description" /></div>}
+      {scraping && scrape.failed && <div className="pb-3"><GameTextWaiting failed onRetry={scrape.retry} what="the picked game's description" /></div>}
       <Suspense fallback={<SkeletonTab />}>
         {section === 'stats' ? <ErrorBoundary label="Stats" action="games_analytics"><TgAnalyticsView lib={lib} /></ErrorBoundary>
           : section === 'igdb' ? <ErrorBoundary label="IGDB" action="games_igdb"><TgIgdbView games={lib.games} counted={lib.countedGames} loading={lib.isLoading} /></ErrorBoundary>
           // One element for both Scrape screens: a lookup under way survives going from the list to one game and back.
           : scraping ? <TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading} layout={phone ? 'phone' : 'desktop'} />
-          : <GameTools key={section} tool={section as GameTool} lib={lib} onOpenDetail={onOpenDetail} />}
+          : <GameTools key={section} tool={section as GameTool} lib={lib} />}
       </Suspense>
     </div>
   )

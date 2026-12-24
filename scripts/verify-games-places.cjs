@@ -70,7 +70,7 @@ const five = over => ({ section: 'library', platform: 'all', sort: 'recent', vie
   const kept = up(five({ platform: 'snes', sort: 'playtime', analyticsTab: 'health' }), 5)
   ok([kept.section, kept.platform, kept.sort, kept.showHidden, kept.analyticsTab, kept.statuses], ['library', 'snes', 'playtime', true, 'health', []], 'v6: platform, sort, Show hidden and the Stats tab stay')
   ok(kept.view, 'grid', 'v6: the bookshelf gave way to the covers')
-  ok(['advancedTab', 'navCollapsed'].filter(k => k in kept), [], 'v6: what no longer exists is dropped')
+  ok(['advancedTab', 'navCollapsed', 'detailCollapsed'].filter(k => k in kept), [], 'v6: what no longer exists is dropped')
 }
 ok(up(five({ view: 'list' }), 5).view, 'list', 'v6: a saved List stays')
 for (const s of ['wishlist', 'completed']) {
@@ -162,7 +162,8 @@ for (const [what, re] of Object.entries({ search: /aria-label="Search games"/, s
   yes(re.test(bar), `the bar still has ${what}`)
 }
 const tiles = code('page/GameGrid.tsx') + code('page/GameList.tsx')
-ok((tiles.match(/games\.slice\(from, to\)/g) ?? []).length, 2, 'covers and rows draw only their window')
+ok((tiles.match(/\bhere\.map\(g => </g) ?? []).length, 2, 'covers and rows draw only their window')
+yes(/const here = useMemo\(\(\) => games\.slice\(from, to\)/.test(code('page/useGameWalk.ts')) && !/games\.map\(/.test(tiles), '…which is the part of the list around the screen')
 yes(/data-game-id=\{game\.id\}/.test(code('page/GameTile.tsx')) && /data-game-id=\{game\.id\}/.test(code('page/GameList.tsx')), 'every tile names its game for the texts read ahead')
 for (const f of ['page/GamesLibrary.tsx', 'page/GamesQueue.tsx']) yes(/useReadOnScreen\(/.test(code(f)), `${f}: the texts of the games on screen are read ahead`)
 yes(/closest\('\[data-app-scroller\]'\)/.test(code('useTextsReadAhead.ts')), 'again after a scroll of the app\'s own scroller')

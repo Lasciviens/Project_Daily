@@ -101,6 +101,7 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/games/components/SteamTab.tsx': 'games',
     'src/features/games/components/PlayStationTab.tsx': 'games',
     'src/features/games/components/SteamGameModal.tsx': 'screenshots',
+    'src/features/games/popup/GameShots.tsx': 'pictures',
     'src/features/media/components/ContinueWatching.tsx': 'titles',
     'src/features/media/components/SimilarRow.tsx': 'titles',
     'src/features/media/components/CollectionListButton.tsx': 'films',
@@ -127,7 +128,6 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/home/components/GlanceCarousel.tsx': 'the glance track, with ScrollPager inline',
     'src/features/daily/pages/DailyPage.tsx': 'a page-header SegmentedControl sized to fit from sm up; never a strip',
     'src/shared/components/plan-modal/DayTimeline.tsx': 'the item screen\'s 24-hour timeline: dragged (cursor-grab) with its own thumb; hours are positions, not pages',
-    'src/features/games/test-game/components/TgScreenshotStrip.tsx': 'its own ‹ › (tg-chevron-btn) beside the strip, drawn on touch too, as the Games design has it',
   }
   const hidden = files.filter(f => !HIDDEN_OK[f] && strings(read(f)).some(hidesBar))
   check('no other row hides its bar without the buttons (className, const or template)', hidden.length === 0, hidden)

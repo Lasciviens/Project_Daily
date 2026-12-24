@@ -3,6 +3,7 @@ import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 import { NeedsReviewTab } from '../../components/NeedsReviewTab'
 import { SteamTab } from '../../components/SteamTab'
 import { PlayStationTab } from '../../components/PlayStationTab'
+import { openGame } from '../../openGame'
 import { useTestGameStore } from '../testGameStore'
 import { needsReviewList } from '../testGameModel'
 import type { TestGameLibrary } from '../useTestGameLibrary'
@@ -23,14 +24,14 @@ function openNoCover() {
 }
 
 /** Fix → Needs review: from the rows the page holds, never fetched again. */
-function Review({ lib, onOpenDetail }: { lib: TestGameLibrary; onOpenDetail: (id: string) => void }) {
+function Review({ lib }: { lib: TestGameLibrary }) {
   const items = useMemo(() => needsReviewList(lib.countedGames), [lib.countedGames])
   // The one reason here ScreenScraper can fix for many games at once. A row's `cover` is its first cover candidate —
   // none is Not scraped's "No cover" rule, so the hand-off lands on those games.
   const coverless = items.some(x => x.cover === null)
   return (
     <NeedsReviewTab
-      onOpenDetail={onOpenDetail} items={items}
+      onOpenDetail={id => openGame(id, () => items.map(x => x.game.id))} items={items}
       action={coverless ? (
         <button
           type="button" onClick={openNoCover}
@@ -45,13 +46,13 @@ function Review({ lib, onOpenDetail }: { lib: TestGameLibrary; onOpenDetail: (id
 }
 
 /** Two of Fix's lists and More's two libraries, each in one card. */
-export function GameTools({ tool, lib, onOpenDetail }: { tool: GameTool; lib: TestGameLibrary; onOpenDetail: (id: string) => void }) {
+export function GameTools({ tool, lib }: { tool: GameTool; lib: TestGameLibrary }) {
   let content: ReactNode
   // Both render reverse-engineered or third-party payloads; a render-time throw stays inside this card.
   if (tool === 'steam') content = <ErrorBoundary label="Steam" action="test_game_steam_tab"><SteamTab /></ErrorBoundary>
   else if (tool === 'playstation') content = <ErrorBoundary label="PlayStation" action="test_game_psn_tab"><PlayStationTab /></ErrorBoundary>
   else if (lib.isError) content = <LibraryFailed lib={lib} />
   else if (lib.isLoading) content = <p role="status" className="py-12 text-center text-body text-fg-muted">Loading your library…</p>
-  else content = tool === 'duplicates' ? <TgDuplicatesTab games={lib.countedGames} onOpenDetail={onOpenDetail} /> : <Review lib={lib} onOpenDetail={onOpenDetail} />
+  else content = tool === 'duplicates' ? <TgDuplicatesTab games={lib.countedGames} onOpenDetail={openGame} /> : <Review lib={lib} />
   return <section className="card p-3 sm:p-5">{content}</section>
 }

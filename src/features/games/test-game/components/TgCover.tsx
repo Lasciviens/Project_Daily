@@ -3,7 +3,7 @@ import { coverCandidates, type TgGame } from '../testGameModel'
 import { firstLiveCover, isCoverLoaded, markCoverFailed, markCoverLoaded, reportCoverError, subscribeCoverUrls } from './coverCache'
 import { TgCaseArt } from './TgCaseArt'
 
-type CoverMode = 'natural' | 'contain' | 'cover' | 'tile'
+type CoverMode = 'natural' | 'contain' | 'cover' | 'tile' | 'box'
 
 interface Props {
   game: TgGame
@@ -12,7 +12,7 @@ interface Props {
   className?: string
   /** natural only: where art that doesn't fill the box sits. */
   align?: 'center' | 'bottom'
-  /** tile only: what stands in the box while the game has no picture. */
+  /** tile and box only: what stands in the box while the game has no picture. */
   empty?: ReactNode
 }
 
@@ -48,6 +48,8 @@ const MIN_EDGE = 16
  *            about that shape, else stands whole in it on the box's own surface.
  *            Shown at once when it lands: a fade makes each cover a layer of its
  *            own, and dozens land while the list is scrolled
+ *   box      as wide as its parent and as tall as the art is (3:4 until it is
+ *            known), so nothing is cut and nothing stands around it (the popup)
  */
 export function TgCover({ game, mode, eager = false, className = '', align = 'bottom', empty }: Props) {
   const [attempt, bump] = useReducer((n: number) => n + 1, 0)
@@ -105,6 +107,12 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     loading: eager ? ('eager' as const) : ('lazy' as const),
     onLoad,
     onError,
+  }
+
+  if (mode === 'box') {
+    if (!src) return <>{empty}</>
+    // Never much taller than a box is: a long strip of a scan is cut to 3:5.
+    return <img key={imgKey} {...imgProps} style={{ aspectRatio: String(Math.max(0.6, ratios.get(src) ?? 0.75)) }} className={`block w-full rounded-[inherit] bg-surface-2 object-cover ${visible ? '' : 'text-transparent'} ${className}`} />
   }
 
   if (mode === 'tile') {

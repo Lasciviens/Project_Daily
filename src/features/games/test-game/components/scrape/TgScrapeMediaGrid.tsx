@@ -3,8 +3,8 @@ import { ExternalLink, FileText, Film, Play } from 'lucide-react'
 import type { SsCandidate, SsMediaEntry } from '../../../scraper/ssTypes'
 import type { MediaMode } from '../../../scraper/ssMediaCatalog'
 import { refOf, ssMediaUrl } from '../../../scraper/ssApi'
-import { TgLightbox } from '../TgLightbox'
-import { TgVideoPlayer } from '../TgVideoPlayer'
+import { PhotoViewer } from '../../../popup/PhotoViewer'
+import { VideoViewer } from '../../../popup/VideoViewer'
 import { MODE_HINT, MODE_LABEL, estimateStored, formatBytes, groupMediaRows, type MediaRow } from './tgScrapeModel'
 import { TgSegmented, TgSsMedia } from './TgScrapeParts'
 import { Truncate } from '../../../../../shared/ui/Truncate'
@@ -149,8 +149,8 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
           </ul>
         </div>
       ))}
-      <TgLightbox images={zoomUrls} index={zoom} onClose={() => setZoom(null)} onIndex={setZoom} />
-      <TgVideoPlayer src={video?.src ?? null} title={`${String(candidate.values.title ?? candidate.names[0]?.text ?? 'Game')} · ${video?.label ?? 'Video'}`} onClose={() => setVideo(null)} />
+      <PhotoViewer images={zoomUrls} index={zoom} onClose={() => setZoom(null)} onIndex={setZoom} />
+      <VideoViewer src={video?.src ?? null} title={`${String(candidate.values.title ?? candidate.names[0]?.text ?? 'Game')} · ${video?.label ?? 'Video'}`} onClose={() => setVideo(null)} />
     </div>
   )
 }

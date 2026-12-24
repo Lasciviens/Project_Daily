@@ -1,4 +1,4 @@
-# Games — plan for the next round (written 23.12.2026; parts 1, 2 and 3 and step 1 of part 4 are built)
+# Games — plan for the next round (written 23.12.2026; parts 1, 2 and 3 and steps 1 and 2 of part 4 are built)
 
 A plan, not a description: `docs/features/games.md` says how the page works today. Delete this file when its last
 part has shipped.
@@ -174,7 +174,9 @@ older one") was replaced by the owner's rule above. What was built, and where it
   - **Step 1 — the frame and the Library: built 24.12.2026** (`games.md` → "The page"): the app's header with Library ·
     Queue · Fix · Stats, ⋯ More, Media's cover grid with one bar of filters, only the rows around the screen in the
     page, the app's own scroller, the old addresses and saved state carried over. Fix is a plain list of three for now.
-  - **Step 2 — the opened game** as a popup like Media's (today's overlay and phone sheet still open from the grid).
+  - **Step 2 — the opened game: built 24.12.2026** (`games.md` → "The game's popup"): one popup like Media's on every
+    screen size and from every way in, also a plan's Linked chip on any page; the side panel, the phone sheet and the
+    classic record popup are gone.
   - **Step 3 — the inside of the Fix tab** as in `C-phone-fix.png`, and Scrape one opening on "Pick a game".
 - Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
   changes.

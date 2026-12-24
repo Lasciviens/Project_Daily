@@ -811,8 +811,10 @@ async function hashFlow(browser, size) {
   const other = page.locator('[data-game-id]').filter({ hasText: NAMES[1] }).first()
   await other.waitFor({ timeout: 20_000 })
   await press(phone, other)
-  const block = page.locator('section', { has: page.getByRole('heading', { name: 'ScreenScraper', exact: true }) }).filter({ visible: true }).first()
+  // Folded until it is asked for (nothing is read for it before that).
+  const block = page.locator('section[aria-label="ScreenScraper"]').first()
   await block.waitFor({ timeout: 15_000 })
+  await press(phone, block.getByRole('button', { name: /^ScreenScraper/ }))
   const inBlock = block.getByRole('img', { name: /^RetroAchievements/ })
   await inBlock.first().waitFor({ timeout: 10_000 }).catch(() => {})
   note((await inBlock.count()) === 1 && !/retroachievement\b/.test(await block.innerText()), 'the detail\'s ScreenScraper block shows the mark at the matched ROM, once — not on their other dumps')
