@@ -150,7 +150,7 @@ const { detailSections, platformVariants } = require('../src/features/games/test
 const { patchGameData } = require('../src/features/games/api/gameCachePatch.ts')
 const { QueryClient, QueryObserver } = require('@tanstack/react-query')
 const T = require('../src/features/games/hooks/gameTexts.ts')
-const { keepsQuery } = require('../src/shared/query/persistRules.ts')
+const { keepsQuery, mayKeep } = require('../src/shared/query/persistRules.ts')
 const { countedGames } = require('../src/features/games/prefs/gamesPrefs.ts')
 Module._load = load
 
@@ -312,8 +312,10 @@ async function main() {
     check('more than a screen: at most thirty in one request', T.AHEAD_MAX === 30 && await T.readGameTextsAhead(qc, some.filter(T.hasAnyText).slice(12, 80)) === 30 && asked.at(-1).url.searchParams.get('id').split(',').length === 30)
     // Never on the device: the store's entry is one the kept copy leaves out.
     same(qc.getQueryCache().find({ queryKey: T.AHEAD_QK })?.gcTime, 0, 'the read-ahead store is dropped the moment nothing watches it')
-    check('…so it is never written to the device\'s kept copy', keepsQuery({ queryKey: T.AHEAD_QK, status: 'success', dataUpdatedAt: Date.now(), gcTime: 0 }, Date.now()) === false
-      && keepsQuery({ queryKey: [...T.TEXTS_QK, 'x'], status: 'success', dataUpdatedAt: Date.now(), gcTime: 86_400_000 }, Date.now()) === true)
+    check('…and neither it nor an opened game\'s texts are ever written to the device\'s kept copy', keepsQuery({ queryKey: T.AHEAD_QK, status: 'success', dataUpdatedAt: Date.now(), gcTime: 86_400_000 }, Date.now()) === false
+      && keepsQuery({ queryKey: T.gameTextsQuery('x').queryKey, status: 'success', dataUpdatedAt: Date.now(), gcTime: 86_400_000 }, Date.now()) === false
+      && keepsQuery({ queryKey: ['games', 'all'], status: 'success', dataUpdatedAt: Date.now(), gcTime: 86_400_000 }, Date.now()) === true)
+    check('…so opening a game does not make the copy save itself', mayKeep({ queryKey: T.gameTextsQuery('x').queryKey, gcTime: 86_400_000 }) === false && mayKeep({ queryKey: T.AHEAD_QK, gcTime: 0 }) === false)
     // A press on a card not read ahead: its own read starts, and answers the opened game.
     const cold = some.filter(T.hasAnyText)[100]
     asked = []

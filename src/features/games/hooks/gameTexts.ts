@@ -10,11 +10,10 @@ import { LONG_TEXTS, hasText, type Game, type GameTexts, type LongText } from '.
 //  - in a quiet moment the texts of the games now on screen are read in ONE request (readGameTextsAhead) and held
 //    in the store below, where the opened game's read finds its answer (useGameTexts' initialData).
 // The store is one entry of the query cache with `gcTime: 0`, holding a Map that is filled in place: it lives
-// while the Games page watches it, goes with the cache on sign-out, and is never written to the device's kept
-// copy (persistRules: gcTime 0 is never kept — read ahead for a whole library it would put the 1.9 MB of texts
-// back there). Filled in place on purpose: every write the query cache hears of makes the kept copy save itself
-// two seconds later (persist.ts), megabytes on the main thread — a read ahead must not cost that. A game's texts
-// enter the query cache (and the kept copy) only once it is opened, under its own key.
+// while the Games page watches it and goes with the cache on sign-out. Neither it nor an opened game's texts are
+// ever written to the device's kept copy (persistRules.NEVER_KEPT_UNDER: read ahead or opened for a whole library
+// they would put the 1.9 MB of texts back there), and so neither makes the copy save itself (persist.ts saves
+// only for a change to an answer it keeps).
 
 export const TEXTS_QK = ['games', 'texts'] as const
 export const AHEAD_QK = ['games', 'texts-ahead'] as const
