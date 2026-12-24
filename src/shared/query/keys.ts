@@ -493,6 +493,11 @@ export const qk = {
     checksAll: ['diary', 'checks'] as const,
     checks: (from: string, to: string) => ['diary', 'checks', from, to] as const,
   },
+  /** When each watched connection last worked (248's connections_status): Settings → Subscriptions' cards. */
+  connections: {
+    all: ['connections'] as const,
+    watch: () => ['connections', 'watch'] as const,
+  },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {
     all: ['subscriptions'] as const,

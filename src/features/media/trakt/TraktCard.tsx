@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Clapperboard } from 'lucide-react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { Button } from '../../../shared/ui'
-import { formatDate, formatDateTime } from '../../../shared/utils/dateFormat'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { toast } from '../../../app/store'
 import { ConnectionCard, type Status } from '../../developer/components/ConnectionCard'
 import { takePendingTrakt } from './traktCallback'
@@ -45,9 +45,9 @@ export function TraktCard() {
         description="Your watch history, ratings, watchlist, dropped shows and notes — kept the same here and on Trakt, both ways."
         status={state}
         statusNote={s?.notConfigured ? 'Not set up on the server' : undefined}
+        watch="trakt" known={s?.lastError ? undefined : s?.lastSyncAt ?? undefined}
         details={[
           s?.connectedAt && `Since ${formatDate(s.connectedAt)}`,
-          s?.lastSyncAt && `Last sync ${formatDateTime(s.lastSyncAt)}`,
           s?.connected && (s.pending ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to send` : 'Nothing waiting to send'),
           s?.stuck && `Not taken by Trakt: ${s.stuck}`,
           !!s?.lastResult?.keptHere && `${s.lastResult.keptHere} kept here that Trakt doesn't have`,

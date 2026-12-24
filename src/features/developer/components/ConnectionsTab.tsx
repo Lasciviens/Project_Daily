@@ -10,6 +10,7 @@ import { useCheckWorkoutsWithHevy, useHevyAccountStatus, useHevySyncState } from
 import { hevyAccountFacts, hevyAccountWarning, workoutCountGap } from '../../training/hevyAccountModel'
 import { useLatestHealthValue } from '../../health/hooks/useHealthExport'
 import { GoogleTasksSyncButtons } from '../../todo/components/GoogleTasksSyncButtons'
+import { useGoogleTasksSyncState } from '../../todo/hooks/useGoogleTasksSync'
 import { StravaWidget } from '../../training/components/StravaWidget'
 import { useStravaStatus } from '../../training/hooks/useTrainingSessions'
 import { usePsnStatus, useDisconnectPsn, usePsnProfile } from '../../games/hooks/usePlayStation'
@@ -22,6 +23,9 @@ import { GOOGLE_SCOPES } from '../../calendar/googleScopes'
 import { CONNECTIONS_BOARD, type ConnectionSection } from '../developerBoards'
 import { OtherSubscriptions, SubscriptionSummary } from '../../settings/components/SubscriptionBits'
 import { ConnectionCard, type Status } from './ConnectionCard'
+import { WatchNote } from './LastWorked'
+import { WatchedCard } from './WatchedCard'
+import { useCardLanding } from '../hooks/useConnectionWatch'
 import { TraktCard } from '../../media/trakt/TraktCard'
 import { useKoboFeedState } from '../../books/hooks/useBooks'
 import { ConvertOldItemsButton } from './ConvertOldItems'
@@ -54,6 +58,7 @@ function GoogleCard() {
   const { accessToken, expiresAt, setAccessToken } = useCalendarStore()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const sync = useGoogleTasksSyncState()
 
   // `Date.now()` is impure, so it can't be read during render (it would also
   // go stale — nothing re-renders this card when a token simply expires).
@@ -100,7 +105,8 @@ function GoogleCard() {
   return (
     <ConnectionCard service="google" kind="user" icon={<ListChecks />} name="Google"
       description="Keeps your tasks in step with Google Tasks (the app's calendar is Apple Calendar, below)."
-      status={connected ? 'connected' : 'disconnected'}>
+      status={connected ? 'connected' : 'disconnected'}
+      watch="google" known={connected && sync.isSuccess ? sync.data?.last_success_at ?? null : undefined}>
       <div className="flex items-center gap-2 flex-wrap">
         {connected ? (
           <Button size="sm" icon={<Unplug />} onClick={handleDisconnect} loading={busy}>Disconnect</Button>
@@ -294,6 +300,7 @@ function AppleHealthCard() {
       description="Receives your sleep, steps, heart and workout data from the Health Auto Export app on your phone."
       status={latest.isLoading ? 'unknown' : date ? 'connected' : 'disconnected'}
       statusNote={!latest.isLoading && !date ? 'No data yet' : undefined}
+      watch="apple_health"
       details={[date && `Latest data ${formatDate(date)}`]}
       footer="Your phone sends the data — there is nothing to sign in to here. If data stops arriving, open Health Auto Export on the phone." />
   )
@@ -311,8 +318,9 @@ function KoboCard() {
       description="The Lasci's Board plugin in KOReader sends reading time and the library, and downloads the books you send from the Books page."
       status={state.isLoading ? 'unknown' : contact ? 'connected' : 'disconnected'}
       statusNote={!state.isLoading && !contact ? 'Kobo has not checked in' : undefined}
+      watch="kobo" known={contact ?? undefined}
       details={[
-        lastSync && `Last sync ${formatDateTime(lastSync)}${r?.new_events != null ? ` · ${r.new_events} new reading rows` : ''}`,
+        lastSync && r?.new_events != null && `${r.new_events} new reading rows in the last sync`,
         d?.last_seen_at && `Complete up to ${formatDateTime(d.last_seen_at)}`,
         d?.plugin_version && `Plugin ${d.plugin_version}`,
         !lastSync && lastFeed && `Catalogue last read ${formatDateTime(lastFeed)}`,
@@ -360,6 +368,7 @@ export function ConnectionsTab() {
   // loads apart (most visits never show it) and in idle time once the page shows, so it is in before the status answers.
   const icloudConnected = !!useICloudStatus().data?.connected
   useIdlePreload(LAZY_PARTS)
+  useCardLanding()
   const strava = <StravaCard />
   const psn = <PlayStationCard />
   const trakt = <TraktCard />
@@ -369,6 +378,7 @@ export function ConnectionsTab() {
   const health = <AppleHealthCard />
   const kobo = <KoboCard />
   const anthropic = <AnthropicCard />
+  const watched = <WatchedCard />
   // Each step mounts a card once: on its own, or (server-side, from 1920)
   // inside the serverCards grid.
   const sections: Record<ConnectionSection, ReactNode> = {
@@ -378,19 +388,20 @@ export function ConnectionsTab() {
           Every service the app talks to, in one place. “Signed in by you” ones you connect here;
           “Set up on the server” ones use a key stored on the server and need nothing from you.
         </p>
+        <WatchNote />
         <SubscriptionSummary />
       </div>
     ),
     otherSubs: <OtherSubscriptions cardKeys={CARD_SERVICES} />,
     inviteTest: icloudConnected ? <Suspense fallback={null}><InviteTestCard /></Suspense> : null,
-    google, icloud, strava, psn, trakt, steam, igdb, hevy, health, kobo, anthropic,
+    google, icloud, strava, psn, trakt, steam, igdb, hevy, health, kobo, watched, anthropic,
     accountsLabel: <h2 className="section-label">{ACCOUNTS_LABEL}</h2>,
     serverLabel: <h2 className="section-label">{SERVER_LABEL}</h2>,
     // Short read-only cards of about the same height, so a row grid
     // is safe here (W2 card columns, 19–22rem).
     serverCards: (
       <section aria-label={SERVER_LABEL} className="grid grid-cols-[repeat(auto-fill,minmax(19rem,22rem))] items-start gap-4">
-        {steam}{igdb}{hevy}{health}{kobo}{anthropic}
+        {steam}{igdb}{hevy}{health}{kobo}{watched}{anthropic}
       </section>
     ),
   }
