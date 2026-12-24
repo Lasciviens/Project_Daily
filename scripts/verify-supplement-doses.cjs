@@ -313,7 +313,8 @@ async function reminderRuns() {
 
   // Review, 14.12.2026: one tag a day, so this push replaces the last one — the doses that one named and still open are
   // listed again; a taken, skipped or snoozed one, one not reminded yet, or this run's own (stamped now) are not.
-  const EARLY = `${today}T06:00:00.000Z`
+  // An hour ago, whatever the clock says: a fixed 06:00 was still ahead from 23:00 to 06:00 UTC, and the check failed every night.
+  const EARLY = new Date(Date.now() - 3_600_000).toISOString()
   const dose = (id, title, time, o = {}) => ({ schedule_id: id, title, dose_label: '1 tablet', dose_time: time, status: 'due', last_reminded_at: EARLY, snoozed_until: null, ...o })
   let r = await run({ state: [], subs: phone, send: ok, dayDoses: [
     dose('s0', 'Vitamin D', '07:00:00'), dose('s9', 'Zinc', '07:30:00', { status: 'taken' }), dose('s8', 'Iron', '07:45:00', { status: 'skipped' }),
