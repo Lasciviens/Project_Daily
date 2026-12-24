@@ -19,7 +19,7 @@ const G = '../src/features/games/test-game/'
 const P = require(`${G}tgPlaces.ts`)
 const S = require(`${G}tgStoreMigrate.ts`)
 const F = require(`${G}tgFixCounts.ts`)
-const W = require(`${G}page/gridWindow.ts`)
+const W = require('../src/shared/list/gridWindow.ts')
 
 let n = 0
 const ok = (a, b, what) => { assert.deepStrictEqual(a, b, what); n++ }
@@ -174,12 +174,14 @@ for (const f of mine) {
   ok(all.filter(f => /testGame\.css'/.test(text(f))).map(f => path.basename(f)).sort(), ['TgAnalyticsView.tsx', 'TgIgdbView.tsx'], 'its stylesheet is loaded with those two only')
 }
 const more = code('page/GamesMore.tsx'), bar = code('page/LibraryBar.tsx')
+const shared = f => fs.readFileSync(path.join(__dirname, '..', 'src/shared', f), 'utf8')
+yes(/aria-label=\{label\} aria-keyshortcuts="\/"/.test(shared('components/ListBar.tsx')), 'the search says its name and its key')
 for (const [what, re] of Object.entries({
   'Add game': /label="Add game"/, Random: /label="Random"/, List: /label="List"/, 'Show hidden': /label="Show hidden"/, Steam: /setSection\('steam'\)/,
   PlayStation: /setSection\('playstation'\)/, IGDB: /setSection\('igdb'\)/, 'Scrape one game': /setSection\('scrape'\)/, 'What to save': /openFields\(true\)/,
   Duplicates: /setSection\('duplicates'\)/, 'Left-out platforms': /openLeftOut\(true\)/, Refresh: /refresh\.run\(\)/,
 })) yes(re.test(more), `More still leads to ${what}`)
-for (const [what, re] of Object.entries({ search: /aria-label="Search games"/, status: /<FieldMultiSelect/, platform: /label="Platform"/, sort: /label="Sort"/, 'genre and studio': /<GameFilterSheet/ })) {
+for (const [what, re] of Object.entries({ search: /<ListSearch\s[^>]*label="Search games"/, status: /<FieldMultiSelect/, platform: /label="Platform"/, sort: /label="Sort"/, 'genre and studio': /<GameFilterSheet/ })) {
   yes(re.test(bar), `the bar still has ${what}`)
 }
 const tiles = code('page/GameGrid.tsx') + code('page/GameList.tsx')

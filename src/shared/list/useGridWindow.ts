@@ -1,18 +1,26 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { gridColumnCount } from '../components/tgGridNav'
 import { NEAR, depthOf, depthOfPlace, firstPage, onScreen, placeAt, roomAround, windowFor, type GridPlace, type GridShape, type GridWindow } from './gridWindow'
 import { isOwnScroll, recalledPlace, rememberPlace, scrollOwn } from './listDepth'
+import { useListPageContext } from './listPage'
 import { scrollerOf } from './useScreenScroll'
 
-type Kind = 'covers' | 'rows'
+/** Games' covers and rows, Media's posters. */
+type Kind = 'covers' | 'rows' | 'posters'
 /** The shape each kind of list was last drawn in, so one opened at a depth starts with the right rows. */
 const shapes = new Map<Kind, GridShape>()
 /** The smallest an item is drawn: how many a screen may hold. */
-const SMALLEST: Record<Kind, { width: number; height: number }> = { covers: { width: 116, height: 190 }, rows: { width: 9999, height: 64 } }
+const SMALLEST: Record<Kind, { width: number; height: number }> = { covers: { width: 116, height: 190 }, rows: { width: 9999, height: 64 }, posters: { width: 116, height: 200 } }
 
 /** A list opened at a depth holds on to that place this long while the page around it settles (the sidebar folds as Games opens). */
 const SETTLE_MS = 800
+
+/** How many columns a CSS grid is laying out right now. */
+export function gridColumnCount(el: HTMLElement | null): number {
+  if (!el) return 1
+  const cols = getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+  return Math.max(1, cols)
+}
 
 /** A list's first window: around the place it was left at, else its first screen. */
 function openAt(kind: Kind, place: GridPlace | null, count: number): GridWindow {
@@ -27,9 +35,10 @@ function openAt(kind: Kind, place: GridPlace | null, count: number): GridWindow 
  * (`aboveRef`) before the grid and one of `room.below` (`belowRef`) after it: when either comes near the screen, the
  * rows around the screen are put in and the far ones taken out.
  */
-export function useGridWindow({ kind, count, listKey }: { kind: Kind; count: number; listKey: string }) {
+export function useGridWindow<E extends HTMLElement = HTMLDivElement>({ kind, count, listKey }: { kind: Kind; count: number; listKey: string }) {
+  const { name } = useListPageContext()
   const [shape, setShape] = useState<GridShape | null>(() => shapes.get(kind) ?? null)
-  const [held, setHeld] = useState<GridWindow & { key: string }>(() => ({ key: listKey, ...openAt(kind, recalledPlace(listKey), count) }))
+  const [held, setHeld] = useState<GridWindow & { key: string }>(() => ({ key: listKey, ...openAt(kind, recalledPlace(name, listKey), count) }))
   // Another list starts from its first rows again (state adjusted while rendering, as React allows).
   const isNew = held.key !== listKey
   if (isNew) setHeld({ key: listKey, ...openAt(kind, null, count) })
@@ -38,14 +47,14 @@ export function useGridWindow({ kind, count, listKey }: { kind: Kind; count: num
 
   const key = useRef(listKey)
   useLayoutEffect(() => { key.current = listKey }, [listKey])
-  const gridRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<E>(null)
   const aboveRef = useRef<HTMLDivElement>(null)
   const belowRef = useRef<HTMLDivElement>(null)
 
-  // The games at the top of the screen: they stay there when the grid is laid out anew. Followed while it is scrolled —
+  // The items at the top of the screen: they stay there when the grid is laid out anew. Followed while it is scrolled —
   // but a list just opened at a depth holds the place it was left at until the page around it has settled, or a hand
   // takes over.
-  const [opened] = useState(() => recalledPlace(listKey))
+  const [opened] = useState(() => recalledPlace(name, listKey))
   const place = useRef<GridPlace | null>(opened)
   const goTo = useRef<number | null>(null)
   useLayoutEffect(() => {
@@ -56,7 +65,7 @@ export function useGridWindow({ kind, count, listKey }: { kind: Kind; count: num
       const s = shapes.get(kind)
       if (holding || !s || isOwnScroll(main)) return
       place.current = placeAt(main.scrollTop, s)
-      rememberPlace(key.current, place.current)
+      rememberPlace(name, key.current, place.current)
     }
     const release = () => { holding = false }
     const timer = window.setTimeout(release, SETTLE_MS)
@@ -68,7 +77,7 @@ export function useGridWindow({ kind, count, listKey }: { kind: Kind; count: num
       for (const h of hands) main.removeEventListener(h, release)
       main.removeEventListener('scroll', follow)
     }
-  }, [kind])
+  }, [kind, name])
 
   // How the grid is laid out: read once it is drawn and whenever its width changes (a turned phone, the sidebar).
   useLayoutEffect(() => {

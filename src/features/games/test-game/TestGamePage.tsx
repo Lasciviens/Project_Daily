@@ -1,8 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigationType } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
+import { ListPageProvider, useListPage } from '../../../shared/list/listPage'
+import { pickRandom } from '../../../shared/list/pickRandom'
+import { useRandomKey } from '../../../shared/list/useRandomKey'
 import { GAME_POPUP } from '../../../shared/modals/registry'
 import { PageContainer, SkeletonTab } from '../../../shared/ui'
 import { lazyPart } from '../../../shared/utils/lazyPage'
@@ -16,7 +18,6 @@ import { useProviderAutoSync } from './useProviderSync'
 import { pickableGames, useGamesFrame } from './useGamesPage'
 import { useTgUrlSync } from './useTgUrlSync'
 import { useTextsReadAhead } from './useTextsReadAhead'
-import { pickRandomId } from './components/tgRandom'
 import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialog'
 import { AddGame } from './page/AddGame'
 import { ChunkFailed } from './page/GamesStates'
@@ -25,9 +26,6 @@ import { GamesHeader } from './page/GamesHeader'
 import { GamesLibrary } from './page/GamesLibrary'
 import { GamesMore } from './page/GamesMore'
 import { GamesQueue } from './page/GamesQueue'
-import { forgetDepths } from './page/listDepth'
-import { useRandomKey } from './page/useRandomKey'
-import { ArrivedContext } from './page/useScreenScroll'
 import { TopButton } from './page/TopButton'
 
 // /#/games — the Games page in the app's own look (the owner's pick "C", 24.12.2026): the standard header with four
@@ -68,22 +66,18 @@ export function TestGamePage() {
   const [fieldsUsed, setFieldsUsed] = useState(false)
   if (fieldsOpen && !fieldsUsed) setFieldsUsed(true)
 
-  // A new visit starts every list at its top; Back to the page returns to where it was left.
-  const back = useNavigationType() === 'POP'
-  useState(() => { if (!back) forgetDepths() })
-  const arrived = useRef(false)
-  useEffect(() => { arrived.current = true }, [])
+  const listPage = useListPage('games')
 
   // Random draws from exactly what the open list shows (platform, status, genre and search all applied), never the
   // same game twice in a row; the popup turns through that list from there.
   const lastPick = useRef<string | null>(null)
-  const pickRandom = useCallback(() => {
+  const openRandom = useCallback(() => {
     const games = pickableGames(lib)
-    const id = lastPick.current = pickRandomId(games, lastPick.current)
+    const id = lastPick.current = pickRandom(games, g => g.id, lastPick.current)?.id ?? null
     if (id) openGame(id, () => games.map(g => g.id))
     else toast.info('No game to pick from here')
   }, [lib])
-  const onRandom = isGameSection && !lib.isLoading ? pickRandom : undefined
+  const onRandom = isGameSection && !lib.isLoading ? openRandom : undefined
   useRandomKey(onRandom)
 
   // The words of the games on screen, and of a pressed card, are read before a game is opened.
@@ -96,7 +90,7 @@ export function TestGamePage() {
   const fixLeft = useTestGameStore(s => s.fixLeft)
 
   return (
-    <ArrivedContext.Provider value={arrived}>
+    <ListPageProvider value={listPage}>
       <div ref={textsRoot}>
         <PageContainer>
           <GamesHeader
@@ -115,6 +109,6 @@ export function TestGamePage() {
       {runner && <Suspense fallback={null}><TgScrapeQueueRunner games={retroCounted} loading={lib.isLoading} /></Suspense>}
       {known && (drawn || section === 'fix') && <Suspense fallback={null}><FixCounter games={lib.countedGames} /></Suspense>}
       <AddGame />
-    </ArrivedContext.Provider>
+    </ListPageProvider>
   )
 }

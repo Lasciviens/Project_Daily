@@ -61,7 +61,7 @@ const toggleUsers = {
   'src/features/media/components/FollowingPanel.tsx': 'What\'s new (follows)',
 }
 for (const [file, where] of Object.entries(toggleUsers)) ok(/<BookmarkToggle\b/.test(read(file)), true, `the toggle on ${where}`)
-const coverUsers = ['DiscoveryTabs', 'MediaSearchResults', 'LibraryView', 'SimilarRow', 'CollectionListButton', 'ListGrid']
+const coverUsers = ['DiscoveryTabs', 'MediaSearchResults', 'LibraryGrid', 'SimilarRow', 'CollectionListButton', 'ListGrid']
 for (const c of coverUsers) ok(/\bbookmark=\{/.test(read(`src/features/media/components/${c}.tsx`)), true, `${c}'s covers pass the film`)
 const media = fs.readdirSync(path.join(__dirname, '../src/features/media'), { recursive: true }).filter(f => /\.tsx?$/.test(f))
 const owners = media.filter(f => /from\('media_bookmarks'\)/.test(read(`src/features/media/${f}`)))
@@ -74,7 +74,8 @@ ok(/missingTable\(error\)\) return \[\]/.test(read('src/features/media/bookmarks
 const C = read('src/integrations/tmdb/client.ts')
 ok(/JUSTWATCH_CREDIT = 'Streaming data: JustWatch'/.test(C), true, 'one credit text')
 // The title popup's (and the notification center's panel's) where to watch is TitleWatchFacts since 21.12.2026.
-for (const f of ['src/features/media/components/TitleWatchFacts.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx'])
+for (const f of ['src/features/media/components/TitleWatchFacts.tsx', 'src/features/media/components/DiscoverFilters.tsx', 'src/features/media/components/DiscoveryTabs.tsx',
+  'src/features/media/components/LibraryFilterSheet.tsx', 'src/features/media/components/LibraryView.tsx', 'src/features/media/components/TonightPicker.tsx'])
   ok(/\{JUSTWATCH_CREDIT\}/.test(read(f)), true, `${f.split('/').pop()} credits JustWatch`)
 ok(/streaming_arrival: JUSTWATCH_CREDIT/.test(read('src/features/notifications/components/NotificationList.tsx')), true, 'a streaming_arrival notice credits JustWatch')
 ok(/<TitleWatchFacts /.test(read('src/features/media/components/MediaDetailInfo.tsx')), true, 'the title popup shows where to watch through TitleWatchFacts')

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { preconnect } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { MediaHeroArt } from '../components/MediaHeroArt'
@@ -8,33 +8,33 @@ import { MediaTypePills } from '../components/MediaTypePills'
 import { useSearchTitles } from '../hooks/useTMDB'
 import { useMediaSearchSession } from '../hooks/useMediaSearchSession'
 import { DiscoveryTabs } from '../components/DiscoveryTabs'
-import { WhatToWatchButton } from '../components/TonightPicker'
+import { WhatToWatchButton } from '../components/WhatToWatchButton'
 import { ReleaseCalendar } from '../components/ReleaseCalendar'
 import { BookmarkedList } from '../components/BookmarkedList'
 import { useBookmarkedCardShown } from '../bookmarks/useBookmarks'
 import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLanding'
-import { LibraryView } from '../components/LibraryView'
 import { ListsView } from '../components/ListsView'
-import { QUEUE_PART } from '../components/queuePart'
+import { LazyLibraryView, MEDIA_PARTS } from '../components/mediaParts'
 import { MediaStatsView } from '../components/stats/MediaStatsView'
 import { ContinueWatching } from '../components/ContinueWatching'
-import { BUCKET_ORDER, libraryItems, type LibraryBucket } from '../libraryModel'
+import { libraryItems } from '../libraryModel'
+import { withoutPlace } from '../libraryPlace'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useMovies } from '../hooks/useMovies'
 import { useTVSeries } from '../hooks/useTVSeries'
+import { useLibraryPlace } from '../hooks/useLibraryPlace'
 import { useCinemaMovieIds } from '../hooks/useLibraryIndex'
 import { useEntityModal } from '../../../shared/modals'
-import { PageBoard, PageContainer, PageHeader, SegmentedControl } from '../../../shared/ui'
+import { PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { IMAGE_HOST } from '../../../integrations/tmdb/client'
 import { MEDIA_BOARD, type MediaSection } from '../mediaBoard'
 import type { MediaType, OpenMediaDetail } from '../types'
 
-type Tab = 'movies' | 'tv'
+/** One empty list for a read not in yet, so nothing is worked out again for it. */
+const NONE: never[] = []
 type View = 'overview' | 'library' | 'lists' | 'stats'
-
-const isBucket = (v: string | null): v is LibraryBucket => !!v && (BUCKET_ORDER as string[]).includes(v)
 
 /**
  * Media, laid out by PageBoard (mediaBoard.ts says which card goes where at
@@ -43,17 +43,18 @@ const isBucket = (v: string | null): v is LibraryBucket => !!v && (BUCKET_ORDER 
 export function MediaPage() {
   // The posters' host is known before the lists that name them: its connection opens while they load.
   preconnect(IMAGE_HOST)
-  const [tab, setTab] = useState<Tab>('movies')
   const [params, setParams] = useSearchParams()
   const viewParam = params.get('view')
   // ?view=year is the old address of Stats.
   const view: View = viewParam === 'library' || viewParam === 'lists' ? viewParam : viewParam === 'stats' || viewParam === 'year' ? 'stats' : 'overview'
-  const statusParam = params.get('status')
-  const bucket: LibraryBucket | 'all' = isBucket(statusParam) ? statusParam : 'all'
+  // The library's own type is part of its place (the address); the overview's is the page's, and follows it.
+  const [overviewType, setOverviewType] = useState<MediaType>('movie')
+  const [place, setPlace] = useLibraryPlace(view === 'library')
+  const mediaType = view === 'library' ? place.type : overviewType
   const modal = useEntityModal()
   // A push about a film or show (218's media alerts) opens its popup here.
   useNoticeTitleLanding()
-  useIdlePreload(QUEUE_PART)
+  useIdlePreload(MEDIA_PARTS)
 
   const search = useMediaSearchSession()
   const searching = view === 'overview' && search.inSearch
@@ -68,40 +69,33 @@ export function MediaPage() {
     ? { movie: countOf(searchedMovies), tv: countOf(searchedTv) }
     : undefined
 
-  // The Library view lives in the address (?view=library&status=…) so Back returns to the overview.
-  const openLibrary = (b?: LibraryBucket) => setParams(p => {
-    const next = new URLSearchParams(p)
-    next.set('view', 'library')
-    next.delete('q')
-    if (b) next.set('status', b); else next.delete('status')
-    return next
-  })
+  // Each view is a step in the address, so Back returns to the one before. The library opens whole, on the type the
+  // overview shows, and leaves nothing of its own behind (useLibraryPlace keeps ?status=, its filters … while it is open).
   // Overview while searching leaves the search (one Back), like ✕.
-  const setView = (v: View) => (v === 'overview' && search.inSearch ? search.leave() : v === 'library' ? openLibrary() : setParams(p => {
-    const next = new URLSearchParams(p)
-    next.delete('status')
-    next.delete('q')
-    if (v === 'lists' || v === 'stats') next.set('view', v); else next.delete('view')
-    return next
-  }))
-  const setBucket = (b: LibraryBucket | 'all') => setParams(p => {
-    const next = new URLSearchParams(p)
-    if (b === 'all') next.delete('status'); else next.set('status', b)
-    return next
-  }, { replace: true })
+  const setView = (v: View) => {
+    if (v === 'overview' && search.inSearch) { search.leave(); return }
+    if (view === 'library') setOverviewType(place.type)
+    setParams(p => {
+      const next = withoutPlace(p)
+      next.delete('q')
+      if (v === 'overview') next.delete('view'); else next.set('view', v)
+      if (v === 'library' && mediaType === 'tv') next.set('kind', 'tv')
+      return next
+    })
+  }
 
-  const { data: movieEntries = [], isLoading: moviesLoading } = useMovies()
-  const { data: tvEntries = [], isLoading: tvLoading } = useTVSeries()
+  const movies = useMovies(), tv = useTVSeries()
+  const { data: movieEntries = NONE, isLoading: moviesLoading } = movies
+  const { data: tvEntries = NONE, isLoading: tvLoading } = tv
+  const ofType = mediaType === 'movie' ? movies : tv
 
-  const openDetail: OpenMediaDetail = (tmdbId, mediaType, sequence) => modal.open({ kind: 'media', tmdbId, mediaType, sequence })
-  const mediaType: MediaType = tab === 'movies' ? 'movie' : 'tv'
-  const setMediaType = (t: MediaType) => setTab(t === 'movie' ? 'movies' : 'tv')
-  const typePills = (counts?: Partial<Record<MediaType, string>>) => <MediaTypePills value={mediaType} onChange={setMediaType} counts={counts} />
+  const openDetail: OpenMediaDetail = useCallback((tmdbId, mediaType, sequence) => modal.open({ kind: 'media', tmdbId, mediaType, sequence }), [modal])
+  const typePills = (counts?: Partial<Record<MediaType, string>>) => <MediaTypePills value={overviewType} onChange={setOverviewType} counts={counts} />
   const isPhone = useBreakpoint() === 'phone'
 
   const libraryLoading = moviesLoading || tvLoading
   const cinema = useCinemaMovieIds()
-  const items = useMemo(() => libraryItems(tab, movieEntries, tvEntries, todayStr(), cinema), [tab, movieEntries, tvEntries, cinema])
+  const items = useMemo(() => libraryItems(mediaType === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, todayStr(), cinema), [mediaType, movieEntries, tvEntries, cinema])
   // Library posters by type:tmdb, so Trakt-only tiles (Continue watching) skip a TMDB read when the title is known.
   const posters = useMemo(() => new Map<string, string | null>([
     ...movieEntries.map(e => [`movie:${e.movie.tmdb_id}`, e.movie.poster_path] as const),
@@ -156,7 +150,11 @@ export function MediaPage() {
       </PageHeader>
 
       {view === 'library'
-        ? <LibraryView items={items} mediaType={mediaType} onTypeChange={setMediaType} bucket={bucket} onBucketChange={setBucket} onOpenDetail={openDetail} />
+        ? (
+          <Suspense fallback={<SkeletonTab />}>
+            <LazyLibraryView items={items} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }} place={place} onPlace={setPlace} onOpenDetail={openDetail} />
+          </Suspense>
+        )
         : view === 'lists'
         ? <ListsView onOpenDetail={openDetail} />
         : view === 'stats'

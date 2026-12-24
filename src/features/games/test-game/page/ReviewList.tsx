@@ -7,7 +7,7 @@ import { GameThumb } from '../components/GameThumb'
 import { needsReviewList, platformInfo } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
-import { rememberDepth } from './listDepth'
+import { rememberDepth } from '../../../../shared/list/listDepth'
 
 /**
  * Not scraped on "No cover" — where Data health's Cover art row lands too (tgAnalyticsNav.openScrapeBatch). Written out
@@ -17,7 +17,7 @@ import { rememberDepth } from './listDepth'
 function openNoCover() {
   const s = useTestGameStore.getState()
   s.updateScrapeBatch({ filter: 'no_cover', system: '' })
-  rememberDepth('unscraped', 0)
+  rememberDepth('games', 'unscraped', 0)
   s.setSection('unscraped')
 }
 

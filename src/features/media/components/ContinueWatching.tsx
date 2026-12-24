@@ -1,7 +1,7 @@
 import { confirmDelete } from '../../../shared/modals'
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { Poster } from '../../../integrations/tmdb/Poster'
 import { SectionLabel, Truncate } from '../../../shared/ui'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { useTmdbBasic } from '../hooks/useTMDB'
@@ -29,7 +29,7 @@ function Tile({ item, posters, inLibrary, onOpen, onRemove }: {
     <div className="relative w-24 shrink-0 self-start">
     <button type="button" onClick={onOpen} className="group flex w-full flex-col text-left">
       <span data-popup-origin="" className="relative block aspect-[2/3] overflow-hidden rounded-md bg-surface-2">
-        <img src={posterUrl(poster, 'w185')} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover group-hover:brightness-90" />
+        <Poster path={poster} size="w185" className="h-full w-full group-hover:brightness-90" />
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-scrim/50">
           <span className="block h-full bg-accent-500" style={{ width: `${Math.min(100, item.progress)}%` }} />
         </span>

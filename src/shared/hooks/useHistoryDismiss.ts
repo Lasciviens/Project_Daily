@@ -239,6 +239,12 @@ export function whenHistorySettled(fn: () => void): () => void {
   }
 }
 
+/** The query of a page's address as it is when such a write runs (HashRouter: after the `?` in the hash); null while another page is open. */
+export function liveQuery(path: string): URLSearchParams | null {
+  const [at, query = ''] = window.location.hash.slice(1).split('?')
+  return at === path ? new URLSearchParams(query) : null
+}
+
 /**
  * Native "Back closes the overlay" (#6). While `open`, pushes a throwaway
  * history entry so the hardware / browser Back button — and the iOS edge-swipe

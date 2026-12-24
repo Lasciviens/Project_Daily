@@ -13,7 +13,7 @@ import { useTestGameStore } from '../testGameStore'
 import { TgCover } from '../components/TgCover'
 import { cardStatus } from '../components/TgStatusMeta'
 import { useArrowWalk } from './useGameWalk'
-import { useGridWindow } from './useGridWindow'
+import { useGridWindow } from '../../../../shared/list/useGridWindow'
 
 // Play time, last played and length (IGDB's time to beat) are the low-priority
 // columns: only where the card is wide enough; platforms, genres and launches

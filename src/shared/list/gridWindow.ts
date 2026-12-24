@@ -1,5 +1,5 @@
-// Which part of a long list of equal rows is in the page. The Library holds ~1,500 games: putting every one of them into
-// the page took 1.2–1.6 s of a phone-speed processor on each start. So only the rows around the screen are there; an
+// Which part of a long list of equal rows is in the page (Games' library, Media's). ~1,500 games: putting every one of
+// them into the page took 1.2–1.6 s of a phone-speed processor on each start. So only the rows around the screen are there; an
 // empty box above and one below keep the room of the rest (every row is one height), so the scrollbar, a kept depth and
 // Back stay true, and nothing moves when rows come and go. Pure: scripts/verify-games-places.cjs.
 
@@ -41,7 +41,7 @@ export interface GridPlace { row: number; cols: number }
 /** Null while the list's own start is on screen: there is nothing to keep then. */
 export const placeAt = (depth: number, shape: GridShape): GridPlace | null =>
   (depth > shape.top ? { row: (depth - shape.top) / shape.rowH, cols: shape.cols } : null)
-/** The scrollTop that shows the same games after the grid was laid out anew (a turned phone, a folding sidebar). */
+/** The scrollTop that shows the same items after the grid was laid out anew (a turned phone, a folding sidebar). */
 export function depthOfPlace(place: GridPlace, shape: GridShape): number {
   const whole = Math.floor(place.row)
   return shape.top + (Math.floor((whole * place.cols) / shape.cols) + place.row - whole) * shape.rowH

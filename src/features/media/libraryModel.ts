@@ -1,4 +1,4 @@
-import type { UserMovieEntry, UserTVEntry } from './types'
+import type { MediaType, UserMovieEntry, UserTVEntry } from './types'
 import type { Tone } from '../../shared/ui/Tone'
 import { stageTones, type Stage } from '../../shared/theme/stage'
 
@@ -12,9 +12,10 @@ import { stageTones, type Stage } from '../../shared/theme/stage'
 // pool and is split by date the same way.
 
 export type LibraryBucket = 'coming' | 'wishlist' | 'watching' | 'paused' | 'completed' | 'dropped'
-export type LibrarySort = 'added' | 'title' | 'year' | 'release' | 'rating' | 'rt'
+export type LibrarySort = 'added' | 'title' | 'year' | 'release' | 'rating' | 'rt' | 'length' | 'watched'
 
 export interface LibraryItem {
+  mediaType: MediaType
   tmdbId: number
   title: string
   year: number | null
@@ -35,6 +36,10 @@ export interface LibraryItem {
   genres: string[]
   /** Minutes: the film's, or one episode's. */
   runtime?: number | null
+  /** A film's latest watch with a known date. A show's is not in the library's read. */
+  watchedAt?: string | null
+  /** The services that stream it in Norway (watchServices.ts): undefined before that read, null when the daily check has not looked yet. */
+  services?: readonly string[] | null
 }
 
 export const BUCKET_LABEL: Record<LibraryBucket, string> = {
@@ -56,7 +61,7 @@ export const BUCKET_STAGE: Record<LibraryBucket, Stage> = {
   dropped: 'dropped',
 }
 
-/** The poster ribbon's tone per status (a tone, never the accent). */
+/** The status mark's tone per status (a tone, never the accent). */
 export const BUCKET_TONE: Record<LibraryBucket, Tone> = stageTones(BUCKET_STAGE)
 
 /** Reading order: what you're in the middle of first, then what's next, then the rest. */
@@ -75,18 +80,18 @@ export function libraryItems(tab: 'movies' | 'tv', movies: UserMovieEntry[], tv:
   if (tab === 'movies') {
     for (const e of movies) {
       const bucket = bucketFor(e.status, e.movie.release_date, today)
-      if (bucket) out.push({ tmdbId: e.movie.tmdb_id, title: e.movie.title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime })
+      if (bucket) out.push({ mediaType: 'movie', tmdbId: e.movie.tmdb_id, title: e.movie.title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime, watchedAt: e.watched_at })
     }
   } else {
     for (const e of tv) {
       const bucket = bucketFor(e.status, e.tv_series.first_air_date, today)
-      if (bucket) out.push({ tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
+      if (bucket) out.push({ mediaType: 'tv', tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
     }
   }
   return out
 }
 
-export function bucketCounts(items: LibraryItem[]): Record<LibraryBucket, number> {
+export function bucketCounts(items: readonly LibraryItem[]): Record<LibraryBucket, number> {
   const c: Record<LibraryBucket, number> = { coming: 0, wishlist: 0, watching: 0, paused: 0, completed: 0, dropped: 0 }
   for (const i of items) c[i.bucket]++
   return c
@@ -94,22 +99,30 @@ export function bucketCounts(items: LibraryItem[]): Record<LibraryBucket, number
 
 const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-/** Items in one bucket (or all), matching the search, in the chosen order. Titles break ties. */
-export function filterLibrary(items: LibraryItem[], bucket: LibraryBucket | 'all', query: string, sort: LibrarySort): LibraryItem[] {
+/** One collator for every comparison; `localeCompare` looks its own up each time. */
+const titles = new Intl.Collator()
+const byTitle = (a: LibraryItem, b: LibraryItem) => titles.compare(a.title, b.title)
+const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+// What a title doesn't have (a year, a score, a length, a date) puts it last, whichever way the list runs. Titles break ties.
+const ORDER: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
+  added: (a, b) => text(b.addedAt, a.addedAt) || byTitle(a, b),
+  title: byTitle,
+  year: (a, b) => (b.year ?? -1) - (a.year ?? -1) || byTitle(a, b),
+  // Soonest first (Coming soon's own order).
+  release: (a, b) => text(a.releaseDate || '9999', b.releaseDate || '9999') || byTitle(a, b),
+  rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || byTitle(a, b),
+  rt: (a, b) => (b.rt ?? -1) - (a.rt ?? -1) || byTitle(a, b),
+  // Shortest first: what fits the evening.
+  length: (a, b) => (a.runtime || 9999) - (b.runtime || 9999) || byTitle(a, b),
+  watched: (a, b) => text(b.watchedAt || '', a.watchedAt || '') || byTitle(a, b),
+}
+
+export const sortLibrary = (items: readonly LibraryItem[], sort: LibrarySort): LibraryItem[] => [...items].sort(ORDER[sort])
+
+/** Items in one bucket (or all) whose title matches the search, in the order given. */
+export function searchLibrary(items: readonly LibraryItem[], bucket: LibraryBucket | 'all', query: string): LibraryItem[] {
   const q = fold(query.trim())
-  const list = items.filter(i => (bucket === 'all' || i.bucket === bucket) && (!q || fold(i.title).includes(q)))
-  const byTitle = (a: LibraryItem, b: LibraryItem) => a.title.localeCompare(b.title)
-  const cmp: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
-    added: (a, b) => b.addedAt.localeCompare(a.addedAt) || byTitle(a, b),
-    title: byTitle,
-    // No year / no rating sorts last, whichever way the list runs.
-    year: (a, b) => (b.year ?? -1) - (a.year ?? -1) || byTitle(a, b),
-    // Soonest first (Coming soon's own order); no date sorts last.
-    release: (a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999') || byTitle(a, b),
-    rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || byTitle(a, b),
-    rt: (a, b) => (b.rt ?? -1) - (a.rt ?? -1) || byTitle(a, b),
-  }
-  return list.sort(cmp[sort])
+  return items.filter(i => (bucket === 'all' || i.bucket === bucket) && (!q || fold(i.title).includes(q)))
 }
 
 /**
@@ -118,6 +131,12 @@ export function filterLibrary(items: LibraryItem[], bucket: LibraryBucket | 'all
  * show's episodes are not yours yet (owner, 05.10.2026).
  */
 export const showsEpisodes = (status: string | null | undefined) => status === 'watching' || status === 'completed'
+
+/** The orders a type offers: a show's last watch is not in the library's read. */
+export const SORTS_OF: Record<MediaType, readonly LibrarySort[]> = {
+  movie: ['added', 'title', 'year', 'release', 'rating', 'rt', 'length', 'watched'],
+  tv: ['added', 'title', 'year', 'release', 'rating', 'rt', 'length'],
+}
 
 /** The order a status opens in: Coming soon by release date (nearest first), everything else newest added. */
 export const defaultSortFor = (bucket: LibraryBucket | 'all'): LibrarySort => (bucket === 'coming' ? 'release' : 'added')

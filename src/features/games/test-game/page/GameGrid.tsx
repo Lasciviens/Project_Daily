@@ -1,7 +1,7 @@
 import type { TgGame, TgSort } from '../testGameModel'
 import { GameTile } from './GameTile'
 import { useArrowWalk } from './useGameWalk'
-import { useGridWindow } from './useGridWindow'
+import { useGridWindow } from '../../../../shared/list/useGridWindow'
 
 /**
  * Media's grid at a game box's size: three across a phone, nine on a laptop. Without `.scroll-rise` (THEME §7): the rows

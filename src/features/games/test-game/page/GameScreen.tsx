@@ -12,7 +12,7 @@ import { GameTextWaiting } from '../../popup/GameText'
 import { ChunkFailed } from './GamesStates'
 import type { GameTool } from './GameTools'
 import { ScreenBar } from './ScreenBar'
-import { useScreenScroll } from './useScreenScroll'
+import { useScreenScroll } from '../../../../shared/list/useScreenScroll'
 
 // Stats, Scrape, IGDB and the lists load on first visit: most sessions only browse the library, and together they are
 // the bulk of the page's code.

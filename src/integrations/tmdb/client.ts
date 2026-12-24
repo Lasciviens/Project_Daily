@@ -26,8 +26,8 @@ export async function tmdbFetch<T>(path: string, params: Record<string, string> 
  */
 export const JUSTWATCH_CREDIT = 'Streaming data: JustWatch'
 
-export const posterUrl = (path: string | null, size = 'w342'): string =>
-  path ? `${IMAGE_BASE}/${size}${path}` : '/placeholder-poster.png'
+/** A picture's address on TMDB's image host. A poster that may be missing is drawn with `Poster`, never with an address of its own. */
+export const posterUrl = (path: string, size: string): string => `${IMAGE_BASE}/${size}${path}`
 
 export const tmdbMovieUrl = (tmdbId: number) => `https://www.themoviedb.org/movie/${tmdbId}`
 export const tmdbTVUrl    = (tmdbId: number) => `https://www.themoviedb.org/tv/${tmdbId}`

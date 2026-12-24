@@ -1,6 +1,7 @@
 import { useMemo, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { TgGame } from '../testGameModel'
-import { gridColumnCount, gridStep, stepOrigin } from '../components/tgGridNav'
+import { gridColumnCount } from '../../../../shared/list/useGridWindow'
+import { gridStep, stepOrigin } from '../components/tgGridNav'
 
 /**
  * One game of a list is a tab stop — the one the keys last stood on, else the first in the page — and the arrow keys,

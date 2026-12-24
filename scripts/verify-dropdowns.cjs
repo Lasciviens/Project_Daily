@@ -61,7 +61,6 @@ const NATIVE_SELECTS = [
   'src/features/home/components/ruter/RoutesTab.tsx',
   'src/features/media/components/CinemaVisitSheet.tsx',
   'src/features/media/components/DiscoverFilters.tsx',
-  'src/features/media/components/LibraryView.tsx',
   'src/features/media/components/ListGrid.tsx',
   'src/features/media/components/ListsView.tsx',
   'src/features/media/components/MediaSearchResults.tsx',

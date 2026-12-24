@@ -23,3 +23,23 @@ export async function fetchTitleStates(type: MediaType, tmdbIds: readonly number
   if (error) throw error
   return (data ?? []) as TitleState[]
 }
+
+/** The services that stream a title in Norway, by TMDB's names; null when the daily check has no answer for it yet. */
+export interface TitleServices {
+  media_type: MediaType
+  tmdb_id: number
+  providers: string[] | null
+}
+
+/** Every title the daily check follows, films and shows, paged past 1,000 rows. */
+export async function fetchTitleServices(): Promise<TitleServices[]> {
+  const out: TitleServices[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('media_title_state').select('media_type, tmdb_id, providers')
+      .order('media_type').order('tmdb_id').range(from, from + 999)
+    if (missingTable(error)) return []
+    if (error) throw error
+    out.push(...(data ?? []) as TitleServices[])
+    if ((data ?? []).length < 1000) return out
+  }
+}

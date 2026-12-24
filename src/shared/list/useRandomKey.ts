@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
-import { dialogIsOpen, isTypingTarget } from '../components/tgKeys'
+import { dialogIsOpen, isTypingTarget } from './shortcutKeys'
 
-/** "r" picks a random game of the open list, as ⋯ → Random does — never while typing, in a popup or with a modifier. */
+/** "r" picks a random one of the open list, as the page's own button does — never while typing, in a popup or with a modifier. */
 export function useRandomKey(onRandom: (() => void) | undefined): void {
   useEffect(() => {
     if (!onRandom) return

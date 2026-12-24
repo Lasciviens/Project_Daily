@@ -12,7 +12,7 @@ import { GameList } from './GameList'
 import { LibraryEmpty, LibraryFailed, ProviderFailed } from './GamesStates'
 import { LibraryBar } from './LibraryBar'
 import { useOpenFromList } from './useOpenFromList'
-import { useScreenScroll } from './useScreenScroll'
+import { useScreenScroll } from '../../../../shared/list/useScreenScroll'
 
 const n = (x: number) => x.toLocaleString('en-GB')
 
