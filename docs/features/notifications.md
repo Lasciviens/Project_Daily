@@ -182,8 +182,9 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   - `icloud_series_new`: its answer, Accept or Decline (or the series or calendar removed; a calendar's grouped notice
     when none of its series waits), 221;
   - `icloud_held`: its answer, Send or Keep, or the hold ending by itself (221);
-  - `connection_stopped`: the connection's next good run, a reconnect or a disconnect, its job switched off, or its
-    service's sign-in notice (248's `connections_settle`, every 15 minutes).
+  - `connection_stopped`: the connection's next good run, a reconnect or a disconnect, or its job switched off
+    (248's `connections_settle`, every 15 minutes). Not its service's sign-in notice: that one holds a new stop back, but a
+    stop already said stays beside it.
   Not these: `sign_in_expiring` and `claude_key_expiring` (their settle fires only when a new end date is written, and
   each 14/7/1-day mark is a new notice, so they would pile up in Unread), `weekly_report_failed` (only a re-run of that
   week archives it), and the film news (opening it is seeing it: one "read" with What's new).
@@ -445,6 +446,8 @@ Everything below is the lead's or the builder's reading, not the owner's words.
   read this one function.
 - **"Worked" means all of it went through.** A sync that runs but always fails, one calendar that can't be read, or one
   change that never gets out is a stop too, and the words say no more than is true: "has **not fully** synced since …".
+  Such a stuck part sets the day only while the rest still works; once nothing has worked for a day, the day is the last
+  good run's — a stop of its own, so a stuck change never hides that later everything stopped (security review, 24.12.2026).
 
   | Connection (its code) | Last worked = | Watched when | May be silent |
   |---|---|---|---|

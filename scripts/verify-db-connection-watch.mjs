@@ -108,7 +108,14 @@ try {
   const trakt = "(select concat_ws('|', last_ok_at at time zone 'UTC', last_sync_at at time zone 'UTC') from public.trakt_sync_state)"
   const is = want => step(`Trakt's clock (${want})`, () => psql(a, ['-c', `do $$ begin if ${trakt} is distinct from '${want}' then raise exception 'FAIL  it is %', ${trakt}; end if; end $$`]))
   step('a failing Trakt before 248', () => psql(a, ['-c', "insert into public.trakt_sync_state (user_id, last_sync_at, last_error) values ('00000000-0000-0000-0000-000000000002', '2026-12-24 05:37+00', 'made-up')"]))
+  // An account that disconnected Apple Calendar keeps its picked calendars, and 220's guard refuses any write to them: 248 must not stop there.
+  const u2 = "'00000000-0000-0000-0000-000000000002'"
+  step('a disconnected account with a picked calendar', () => psql(a, ['-c', `insert into public.icloud_credentials (user_id, apple_id, app_password, calendar_home_url) values (${u2}, 'kari@example.com', 'made-up', 'https://caldav.icloud.com/2/calendars/');
+    insert into public.icloud_import_calendars (user_id, href, name, picked, last_read_at) values (${u2}, 'https://caldav.icloud.com/2/calendars/a/', 'Home', true, '2026-12-20 05:45+00');
+    delete from public.icloud_credentials where user_id = ${u2}`]))
   applyMigrations(a, 248, 248)
+  step('the disconnected calendar is left alone', () => psql(a, ['-c', `do $$ begin if (select count(*) from public.icloud_import_calendars where user_id = ${u2} and last_ok_at is null) <> 1 then raise exception 'FAIL  its calendar'; end if; end $$;
+    delete from public.icloud_import_calendars where user_id = ${u2}`]))
   is('2026-12-24 05:37:00|2026-12-24 05:37:00')
   step('it goes on failing', () => psql(a, ['-c', "update public.trakt_sync_state set last_sync_at = '2026-12-25 05:37+00'"]))
   step('248 second run', () => psql(a, ['--single-transaction', '-f', mig248]))

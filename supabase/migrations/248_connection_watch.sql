@@ -93,7 +93,21 @@ create trigger trg_icloud_import_calendars_last_ok before insert or update of la
 -- Before the first such stamp: today's trace, once. A sync that has been failing for weeks starts its clock today — its
 -- real last good run is not on record.
 update public.trakt_sync_state set last_ok_at = last_sync_at where last_ok_at is null and last_sync_at is not null;
-update public.icloud_import_calendars set last_ok_at = last_read_at where last_ok_at is null and last_read_at is not null;
+-- Row by row: 220's guard refuses ANY write to an iPhone calendar whose account has no calendar home any more (Disconnect
+-- keeps the picked calendars) or a different one. Such a row can't be read either, so it goes without a stamp — and never
+-- stops the deploy (guardian, 24.12.2026).
+do $$
+declare
+  v_id uuid;
+begin
+  for v_id in select i.id from public.icloud_import_calendars i where i.last_ok_at is null and i.last_read_at is not null loop
+    begin
+      update public.icloud_import_calendars set last_ok_at = last_read_at where id = v_id;
+    exception when others then
+      raise notice '248: an iPhone calendar the guard refuses keeps no last good read (%)', sqlstate;
+    end;
+  end loop;
+end $$;
 
 -- ── 3. The one model ─────────────────────────────────────────────────────────
 
@@ -133,9 +147,13 @@ as $$
   -- A row here = set up. `since`: when its sign-in was last given or its job switched on (the clock starts again).
   -- A time the browser may have written counts only when it is a real moment, not one ahead of now.
   trace (connection, since, worked) as (
+    -- In these first three, a change or a calendar that is stuck moves the day back only while the rest still works: once
+    -- nothing has worked for a day, the day is the last good run's own. Otherwise one stuck change, already told, would
+    -- hide that later the whole sync stopped (guardian, 24.12.2026).
     -- Google Tasks (every 20 minutes): the last run without a problem in a list, but not after a change was queued that
     -- has been tried and is still not at Google.
-    select 'google', t.updated_at, case when s.last_success_at is not null then least(s.last_success_at,
+    select 'google', t.updated_at, case when s.last_success_at < p_now - interval '24 hours' then s.last_success_at
+             when s.last_success_at is not null then least(s.last_success_at,
              (select min(o.created_at) from public.google_tasks_outbox o
                where o.user_id = p_user and o.attempts > 0 and isfinite(o.created_at))) end
       from public.user_calendar_tokens t left join public.google_tasks_sync_state s on s.user_id = t.user_id
@@ -145,7 +163,8 @@ as $$
     -- an iPhone calendar the owner picked —, but not after the last clean read of one that now fails (and is still
     -- read), nor after an event was queued that is still not in iCloud although it was tried or is due. A delete held
     -- for the owner's answer, and an iPhone event waiting for the owner's Send, are not the connection's.
-    select 'icloud', c.connected_at, case when g.good is not null then least(g.good,
+    select 'icloud', c.connected_at, case when g.good < p_now - interval '24 hours' then g.good
+             when g.good is not null then least(g.good,
              (select min(s.synced_at) from public.icloud_sync_state s
                where s.user_id = p_user and s.last_error is not null and s.sync_token is not null and c.area_calendars -> s.area ->> 'url' is not null),
              (select min(i.last_ok_at) from public.icloud_import_calendars i where i.user_id = p_user and i.picked and i.last_error is not null),
@@ -160,7 +179,8 @@ as $$
     -- Trakt (twice an hour; before the first import the timer has nothing to do): the last run without a problem, but not
     -- after a change was queued that has been tried and is still not at Trakt. Not a removed play that waits up to a week
     -- for Trakt's own id, nor a note (a free account's note limit refuses those for good; the card says it).
-    select 'trakt', t.connected_at, case when s.last_ok_at is not null then least(s.last_ok_at,
+    select 'trakt', t.connected_at, case when s.last_ok_at < p_now - interval '24 hours' then s.last_ok_at
+             when s.last_ok_at is not null then least(s.last_ok_at,
              (select min(o.created_at) from public.trakt_outbox o
                where o.user_id = p_user and o.attempts > 0 and o.op not in ('history_remove_play', 'note_set', 'note_remove'))) end
       from public.trakt_tokens t join public.trakt_sync_state s on s.user_id = t.user_id
@@ -380,7 +400,8 @@ grant execute on function public.notification_default_channel(text) to authentic
 -- ── 5. The daily check and the settling ──────────────────────────────────────
 
 -- One account: archives each unread connection_stopped notice that is no longer true — the connection worked (or was
--- connected, or switched on) after the day it names, is disconnected or switched off, or its sign-in notice came.
+-- connected, or switched on) after the day it names, or is disconnected or switched off. A sign-in notice holds a NEW stop
+-- back (connections_check_for) but takes none away: once it is settled, the stop it hid would never be said again.
 create or replace function public.connections_settle_for(p_user uuid, p_now timestamptz)
 returns integer
 language plpgsql
@@ -393,7 +414,7 @@ begin
   update public.notifications n set read_at = p_now
    where n.user_id = p_user and n.kind = 'connection_stopped' and n.read_at is null
      and not exists (select 1 from public.connection_watch(p_user, p_now) w
-                      where w.connection = n.service and w.stopped and not w.sign_in_open and isfinite(w.silent_since)
+                      where w.connection = n.service and w.stopped and isfinite(w.silent_since)
                         and (w.silent_since at time zone 'Europe/Oslo')::date = n.due_on);
   get diagnostics v_n = row_count;
   return v_n;

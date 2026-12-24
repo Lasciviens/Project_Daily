@@ -76,6 +76,11 @@ update public.google_tasks_outbox set attempts = 9, last_error = 'made-up';
 select pg_temp.ok(pg_temp.is('google') = 'stopped 20.12 10:00', 'Google Tasks: one change tried for four days and still not at Google: not fully synced since it was queued, however well the rest goes');
 update public.google_tasks_outbox set created_at = '-infinity';
 select pg_temp.ok(pg_temp.is('google') = 'fresh 24.12 05:40', '…a queued change with no real time (the browser may write that table) says nothing');
+-- One stuck change must not hide that later everything stopped: the day is then the last good run's own.
+update public.google_tasks_outbox set created_at = '2026-12-10 10:00+00', next_retry_at = 'infinity';
+select pg_temp.ok(pg_temp.is('google') = 'stopped 10.12 10:00', '…a stuck change from long ago, the rest works: not fully synced since that day');
+update public.google_tasks_sync_state set last_success_at = '2026-12-22 05:40+00' where user_id = :'u1';
+select pg_temp.ok(pg_temp.is('google') = 'stopped 22.12 05:40', '…then nothing works for a day: a stop of its own, with its own day');
 delete from public.google_tasks_outbox;
 update public.google_tasks_sync_state set last_success_at = '2026-12-23 05:49:59+00' where user_id = :'u1';
 update public.user_calendar_tokens set refresh_token = 'made-up-2' where user_id = :'u1';
@@ -289,13 +294,17 @@ select pg_temp.ok(pg_temp.notices() like '%anthropic 20.01 unread to-push%', '�
 rollback to savepoint later;
 select pg_temp.notes_job(true, '2026-10-01 10:00+00');
 
--- A refused sign-in says what to do: it takes over.
+-- A refused sign-in says what to do: it holds a new stop back, and takes none away.
 select pg_temp.sign_in_fails('icloud', '2026-12-27 06:00+00');
-select pg_temp.ok(public.connections_settle('2026-12-27 06:30+00') = 1 and pg_temp.notices() like '%icloud 21.12 read%', 'a sign-in notice of the same service takes over');
-select pg_temp.ok(public.connections_settle('2026-12-27 06:30+00') = 0, 'settling again changes nothing');
+select pg_temp.ok(public.connections_settle('2026-12-27 06:30+00') = 0 and pg_temp.notices() like '%icloud 21.12 unread%', 'a stop already said stays beside the sign-in notice of the same service');
 select pg_temp.check_at('2026-12-28 05:50+00');
 select pg_temp.ok((select count(*) = 1 from public.notifications where kind = 'connection_stopped' and service = 'icloud') and pg_temp.stopped('2026-12-28 05:50+00') like '%icloud%',
-  'while that sign-in notice is unread, no notice of a stop: the card still says it');
+  'while that sign-in notice is unread, no second notice of the stop');
+savepoint signed_in;
+delete from public.notifications where kind = 'sign_in_failed';
+select pg_temp.check_at('2027-01-30 05:50+00');
+select pg_temp.ok(pg_temp.notices() like '%icloud 21.12 unread%', 'the sign-in notice is settled and the calendar is still silent five weeks later: the stop is still in Unread');
+rollback to savepoint signed_in;
 delete from public.notifications where kind = 'connection_stopped' and service = 'icloud';
 select pg_temp.check_at('2026-12-28 05:50+00');
 select pg_temp.ok(pg_temp.notices() not like '%icloud%', 'nor a first one');
