@@ -36,23 +36,21 @@ export function GamesHeader({ phone, queued, toFix, more }: {
   const section = useTestGameStore(s => s.section)
   const setSection = useTestGameStore(s => s.setSection)
   const run = useTestGameStore(s => s.scrapeRun)
-  const openRun = useTestGameStore(s => s.openScrapeRun)
   const openAdd = useTgAddGame(s => s.setOpen)
   const n = (x: number | null) => (x == null ? null : x.toLocaleString('en-GB'))
 
-  // A Fix all run shows on Fix wherever the owner is on the page; the tab then opens the run's own card.
+  // A Fix all run shows on Fix wherever the owner is on the page; its card stands on that tab's first screen.
   const tabs: SegmentedOption<TgTab>[] = [
     { value: 'library', label: 'Library' },
     { value: 'queue', label: <>Queue{queued !== 0 && <Count value={n(queued)} room="00" />}</> },
     {
       value: 'fix', tip: run ? `Fix · ${run.label}` : undefined,
-      label: <>Fix{run ? <Count value={run.text} room="00" tone={run.paused ? 'neutral' : 'info'} /> : toFix !== 0 && <Count value={n(toFix)} room="000" tone="warn" />}</>,
+      label: <>Fix{run ? <Count value={phone ? run.short : run.text} room="00" tone={run.paused ? 'neutral' : 'info'} /> : toFix !== 0 && <Count value={n(toFix)} room="000" tone="warn" />}</>,
     },
     { value: 'stats', label: 'Stats' },
   ]
   const pick = (tab: TgTab) => {
-    if (tab === 'fix' && run && section !== 'unscraped') openRun()
-    else if (tab !== section) setSection(tab)
+    if (tab !== section) setSection(tab)
   }
   return (
     <PageHeader

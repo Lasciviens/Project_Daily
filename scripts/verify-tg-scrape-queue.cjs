@@ -99,7 +99,7 @@ let step = Q.nextStep(q, 1)
 eq([step.kind, step.ids.length, step.ids[0]], ['find', 10, uid(1)], 'the first step looks up the first 10')
 q = Q.beginStep(q, step)
 eq(Q.nextStep(q, 1), null, 'one call at a time: nothing new starts while a call is in flight')
-eq(Q.stepLine(q), 'Looking up 10…', 'the card says what is in flight')
+eq(Q.stepNow(q, id => `game ${id}`), { verb: 'Looking up', first: `game ${q.step.ids[0]}`, more: 9 }, 'the card says what is in flight: the first game and how many go with it')
 eq(q.pending.length, 23, 'a lookup in flight keeps its games pending (a reload looks them up again, no harm)')
 // 1-6 sure, 7 name, 8 no match, 9 unmatchable, 10 error
 const round1 = [
@@ -142,8 +142,8 @@ ok(Q.canContinue(away) && Q.nextStep(Q.resumeQueue(away), 1).ids[0] === uid(11),
 eq([Q.canContinue(paused), Q.canContinue(Q.pauseQueue(paused, 'away', Q.AWAY.games)), Q.pauseQueue(paused, 'away').reason], [false, false, 'owner'], 'a press on Pause is not undone by coming back: only the run\'s own pause ends by itself')
 eq([Q.pauseQueue(away, 'owner').reason, Q.canContinue(Q.pauseQueue(away, 'owner'))], ['owner', false], '…and Pause pressed during the run\'s own pause holds')
 ok([Q.AWAY.games, Q.AWAY.hidden, Q.AWAY.oneGame].every(t => /^Paused while .+ — it goes on when /.test(t)), 'each of its own pauses says it goes on by itself: Games left, the app in the background, One game open')
-eq(Q.queueBadge(q), { text: '10/23', label: 'Fix all is running: 10 of 23', paused: false }, 'the navigation\'s badge while it runs: done/total')
-eq(Q.queueBadge(away), { text: '‖ 10/23', label: 'Fix all is paused at 10 of 23', paused: true }, '…and with a paused mark otherwise')
+eq(Q.queueBadge(q), { text: '10/23', short: '43%', label: 'Fix all is running: 10 of 23', paused: false }, 'the navigation\'s badge while it runs: done/total')
+eq(Q.queueBadge(away), { text: '‖ 10/23', short: '‖ 43%', label: 'Fix all is paused at 10 of 23', paused: true }, '…and with a paused mark otherwise')
 eq(Q.queueBadge(null), null, '…and none without a run')
 eq(Q.nextStep(Q.resumeQueue(paused), 1).ids[0], uid(11), 'resume goes on from the same place')
 let acc = Q.acceptPick(paused, uid(7))
@@ -332,11 +332,11 @@ for (let i = 0; i < 30 && end.status === 'running'; i++) {
     : Q.saveAnswered(end, { results: st.items.map(s => ({ game_id: s.item.game_id, outcome: 'applied' })) })
 }
 c = Q.queueCounters(end)
-eq([end.status, c.done, c.left, c.waiting, Q.stopLine(end)], ['done', 23, 0, 1, 'Finished — 1 waits for your pick, 2 failed below.'], 'the run finishes when every game is settled, and says what is left for the owner')
+eq([end.status, c.done, c.left, c.waiting, Q.stopLine(end)], ['done', 23, 0, 1, 'Finished — 1 waits for your pick, 2 failed.'], 'the run finishes when every game is settled, and says what is left for the owner')
 eq(Q.stopLine({ ...end, picks: [], failed: [] }), 'Finished.', '…or just that it finished')
-eq(Q.queueBadge(end), { text: '1', label: 'Fix all finished — 1 wait for your pick', paused: false }, 'a finished run\'s badge is the picks that wait')
+eq(Q.queueBadge(end), { text: '1', short: '1', label: 'Fix all finished — 1 wait for your pick', paused: false }, 'a finished run\'s badge is the picks that wait')
 eq(Q.nextStep(end, 1), null, 'a finished run starts nothing')
-eq(Q.stopLine({ ...end, status: 'paused', reason: 'owner' }), 'Finished — 1 waits for your pick, 2 failed below.', 'a run paused on its very last call has nothing left to resume, and says so')
+eq(Q.stopLine({ ...end, status: 'paused', reason: 'owner' }), 'Finished — 1 waits for your pick, 2 failed.', 'a run paused on its very last call has nothing left to resume, and says so')
 eq(Q.nextStep(Q.acceptPick(end, uid(7)), 1).kind, 'save', '…but an accepted pick is still saved')
 const undone = Q.afterUndo(end, [end.savedIds[0], end.savedIds[1], uid(500)])
 eq([undone.savedIds.length, undone.undone, Q.queueAccounted(undone)], [end.savedIds.length - 2, 2, 23], 'Undo takes exactly the reverted games out of the saved count, and they stay counted')
@@ -409,9 +409,29 @@ ok(/!\('wakeLock' in navigator\)\) return/.test(runner) && /navigator\.wakeLock\
 const page = read('src/features/games/test-game/TestGamePage.tsx')
 ok(/\{runner && <Suspense fallback=\{null\}><TgScrapeQueueRunner /.test(page) && /lasci\.games\.scrapeQueue/.test(page) && !/TgScrapeQueueRunner/.test(read('src/features/games/test-game/components/scrape/TgScrapeView.tsx')),
   'the run is carried by the Games page itself (every section), not by Scrape — and its code loads only when there is a run or Scrape is opened')
-const batch = read('src/features/games/test-game/components/scrape/TgScrapeBatch.tsx')
+const batch = read('src/features/games/test-game/components/scrape/ScrapeByHand.tsx')
 ok((batch.match(/\|\| queueBusy\}/g) ?? []).length === 3, 'Find, Save and Retry misses wait while Fix all has a call out')
-ok(!/supabase/.test(read('src/features/games/test-game/components/scrape/TgScrapeQueue.tsx')) && !/supabase|\.from\(/.test(runner), 'the queue writes nothing itself: every save goes through the function\'s apply_batch')
+const CARDS = ['FixAllRun', 'FixAllStart', 'FixAllPicks', 'FixAllLists', 'useFixAll'].map(f => read(`src/features/games/test-game/components/scrape/${f}.ts${f === 'useFixAll' ? '' : 'x'}`)).join('\n')
+ok(!/supabase/.test(CARDS) && !/supabase|\.from\(/.test(runner), 'the queue writes nothing itself: every save goes through the function\'s apply_batch')
+
+// ── The card's words, shared by the Fix tab's first screen and Not scraped ──
+eq([Q.scopeLine(41, 'no_cover', 'Super Nintendo'), Q.scopeLine(1, 'todo', null), Q.scopeLine(1150, 'all', null)],
+  ['Looks up 41 games without a cover · Super Nintendo', 'Looks up 1 game · All systems', 'Looks up all 1,150 games · All systems'], 'one line says what a tap on Fix all does: how many, which, on which system')
+{
+  const run = { ...Q.startQueue([uid(1), uid(2), uid(3), uid(4), uid(5), uid(6)], { runId: RUN, filter: 'todo', system: '', now: 1 }), pending: [uid(6)], savedIds: [uid(1)], picks: [{ game_id: uid(2) }], misses: [{ id: uid(3), why: 'no_match' }], failed: [{ id: uid(4), step: 'find', reason: 'x' }], skipped: 1 }
+  const c = Q.queueCounters(run), parts = Q.runParts(c)
+  eq([parts.map(p => p.label), parts.reduce((n, p) => n + p.n, 0)], [['Saved', 'Waiting for your pick', 'Not found', 'Failed', 'Skipped'], c.done], 'the bar\'s parts are the figures under it, and together the part that is done')
+  eq(parts.filter(p => p.always).map(p => p.key), ['saved', 'waiting', 'noMatch'], 'the three figures of the picture are always there')
+  eq([Q.queueBadge(run).text, Q.queueBadge(run).short, Q.queueBadge({ ...run, status: 'paused' }).short], ['5/6', '83%', '‖ 83%'], 'the Fix tab\'s badge, and its short form for a phone')
+  const states = [run, { ...run, status: 'paused', step: { kind: 'find', ids: [uid(6)] } }, { ...run, status: 'paused' }, { ...run, status: 'stopped', reason: 'error' }, { ...run, status: 'stopped', reason: 'allowance' }, { ...run, status: 'done' }]
+  eq(states.map(x => Object.values(Q.runState(x)).join('/')), ['Running/info', 'Pausing/neutral', 'Paused/neutral', 'Stopped/danger', 'Stopped/warn', 'Finished/success'], 'the state in one word')
+  // The run marks its own games beside the ones looked up by hand: only the latter hold a pick or Resume back.
+  const own = { step: { kind: 'find', ids: [uid(1), uid(2)] } }
+  eq([Q.handBusy({}, null), Q.handBusy({ [uid(1)]: 'find', [uid(2)]: 'find' }, own), Q.handBusy({ [uid(1)]: 'find' }, null), Q.handBusy({ [uid(1)]: 'find', [uid(9)]: 'save' }, own)], [false, false, true, true],
+    'a pick can be accepted while the run looks others up; a lookup or save by hand still holds it back')
+}
+ok(/<FixAllRun\b/.test(read('src/features/games/test-game/page/FixHome.tsx')) && /<FixAllRun\b/.test(read('src/features/games/test-game/components/scrape/TgScrapeView.tsx')), 'the run has one card, on the Fix tab\'s first screen and on Not scraped')
+ok(/ready: !loading && !noMatches\.isPending && !manualBusy/.test(CARDS) && (CARDS.match(/disabled=\{!ready/g) ?? []).length === 2, 'Fix all waits until it has read which games it must not ask about again')
 
 if (failures.length) {
   console.log(`\n${failures.length} FAILED:\n`)

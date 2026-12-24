@@ -145,12 +145,31 @@ const page = code('TestGamePage.tsx'), nav = fs.readFileSync(path.join(__dirname
 yes(/<PageContainer/.test(page) && /<GamesHeader/.test(page), 'the app\'s own page frame')
 yes(!/id: 'games'[^}]*fullHeight/.test(nav), 'the page scrolls in the app\'s <main>, not in a box of its own')
 yes(/\{runner && <Suspense fallback=\{null\}><TgScrapeQueueRunner /.test(page) && !/section === '\w+' && <TgScrapeQueueRunner|TgScrapeQueueRunner/.test(code('page/GameScreen.tsx')), 'a Fix all run is carried by the page, on every screen')
-yes(/run \? \{?|run\.label/.test(code('page/GamesHeader.tsx')) && /openRun\(\)/.test(code('page/GamesHeader.tsx')), 'and shows on the Fix tab, which opens its card')
+yes(/run\.label/.test(code('page/GamesHeader.tsx')) && /setSection\(tab\)/.test(code('page/GamesHeader.tsx')) && /<FixAllRun\b/.test(code('page/FixHome.tsx')), 'and shows on the Fix tab, whose first screen has its card')
+yes(/const FixHome = lazyPart\(/.test(page) && /AHEAD = \[GAME_POPUP, FixHome\]/.test(page), 'that screen is no part of the first download, and is there before the first tap')
+// The Fix tab's three cards: each opens its list, and its button does the whole job.
+const fix = code('page/FixHome.tsx')
+for (const [what, re] of Object.entries({
+  'Not scraped': /setSection\('unscraped'\)/, Duplicates: /setSection\('duplicates'\)/, 'Needs review': /setSection\('review'\)/, 'Fix all': /useFixAll\(games, false\)[\s\S]*onClick=\{start\}>Fix all</,
+  'Merge all, which asks first': /<MergeAllQuestion merge=\{merge\} open=\{asked &&/, 'All done': />All done</,
+})) yes(re.test(fix), `the Fix tab has ${what}`)
+yes(/<MergeAllQuestion\b/.test(code('components/TgSureDuplicates.tsx')) && (code('components/MergeAll.tsx').match(/<ConfirmDialog\b/g) ?? []).length === 1 && !/merge\.start/.test(fix + code('components/TgSureDuplicates.tsx')), 'both Merge all buttons ask the one question, and only its answer starts the merges')
+const { fewNames } = require('../src/features/games/test-game/tgFixCounts.ts')
+ok([fewNames(['Tiny Tundra', 'Kite Harbour', 'Dune Postman', 'Orbit Café']), fewNames(['A very long title of a game that goes on and on', 'B']), fewNames([])], [['Tiny Tundra', 'Kite Harbour'], ['A very long title of a game that goes on and on'], []], 'the first names that fit a card\'s line')
 const mine = fs.readdirSync(path.join(__dirname, '../src/features/games/test-game/page')).filter(f => /\.tsx?$/.test(f))
 for (const f of mine) {
   const src = code(`page/${f}`)
   yes(!/#[0-9a-fA-F]{3,8}\b(?![^'"`]*games)|var\(--tg-/.test(src.replace(/#\$\{|'#\/|`#\//g, '')), `page/${f}: tokens only, no colour of its own`)
-  yes((src.match(/\btg-[a-z-]+/g) ?? []).every(c => ['tg-root', 'tg-queue'].includes(c)), `page/${f}: no class of the older look`)
+  yes((src.match(/\btg-[a-z-]+/g) ?? []).every(c => c === 'tg-root' && f === 'GameScreen.tsx'), `page/${f}: no class of the older look`)
+}
+// What still wears the older look: Stats and IGDB, and the two parts they share. Its stylesheet comes with their code.
+{
+  const dir = path.join(__dirname, '../src/features/games')
+  const all = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f))
+  const text = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+  const old = all.filter(f => /(['"`\s])tg-[a-z]|var\(--tg-/.test(text(f))).map(f => path.basename(f))
+  ok(old.filter(f => !/^(Tg|tg)Analytics|^TgIgdb|^(TgDropdown|TgMobileSheet|GameScreen|TgStatusIcon)\.tsx$/.test(f)), [], 'only Stats and IGDB still wear the older look')
+  ok(all.filter(f => /testGame\.css'/.test(text(f))).map(f => path.basename(f)).sort(), ['TgAnalyticsView.tsx', 'TgIgdbView.tsx'], 'its stylesheet is loaded with those two only')
 }
 const more = code('page/GamesMore.tsx'), bar = code('page/LibraryBar.tsx')
 for (const [what, re] of Object.entries({

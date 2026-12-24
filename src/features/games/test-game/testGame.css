@@ -1,11 +1,11 @@
 /* ============================================================================
-   Games page — the older look of the parts not rebuilt yet
+   Games — the older look of the screens not rebuilt yet: Stats and IGDB
    ----------------------------------------------------------------------------
-   The page's frame and its Library are in the app's own tokens and primitives
-   (docs/design/THEME.md), and so is a game's popup; this file dresses what is
-   still to be rebuilt: the queue's rows, Stats, the Scrape and IGDB screens and
-   the Duplicates list. It names no colour of its own: every `--tg-` token is the
-   app's, so both themes and the owner's accent come from there.
+   The page itself, its Library, Queue and Fix and a game's popup are in the
+   app's own tokens and primitives (docs/design/THEME.md). This file is loaded
+   with the code of the two screens left. It names no colour of its own: every
+   `--tg-` token is the app's, so both themes and the owner's accent come from
+   there.
 
    A plain stylesheet, deliberately OUTSIDE any Tailwind @layer: several
    selectors only ever match at runtime (data-status values, is-active states
@@ -35,12 +35,7 @@
   --tg-on-accent: rgb(var(--on-accent));
 
   --tg-green: rgb(var(--success));
-  --tg-green-soft: rgb(var(--success-soft));
-  --tg-blue: rgb(var(--info));
-  --tg-blue-soft: rgb(var(--info-soft));
   --tg-grey: rgb(var(--neutral));
-  --tg-grey-soft: rgb(var(--neutral-soft));
-  --tg-purple: rgb(var(--highlight));
   --tg-red: rgb(var(--danger));
   --tg-red-soft: rgb(var(--danger-soft));
   --tg-star: rgb(var(--star));
@@ -52,7 +47,6 @@
 
   --tg-shadow: var(--shadow-card);
   --tg-menu-shadow: var(--shadow-menu);
-  --tg-chevron-shadow: var(--shadow-float);
   --tg-cover-shadow: 0 2px 6px rgb(var(--scrim) / 0.18);
 
   color: var(--tg-text);
@@ -71,11 +65,10 @@
 .tg-root [data-status='dropped'], .tg-portal [data-status='dropped'], .tg-portal[data-status='dropped'] { --st: rgb(var(--danger)); --st-soft: rgb(var(--danger-soft)); }
 
 .tg-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--st, var(--tg-grey)); flex-shrink: 0; }
-.tg-status-text { color: var(--st, var(--tg-grey)); }
 
 /* ─── Surfaces ────────────────────────────────────────────────────────────── */
 
-.tg-panel { background: var(--tg-panel); border: 1px solid var(--tg-border); border-radius: 18px; }
+.tg-panel { background: var(--tg-panel); border: 1px solid var(--tg-border); border-radius: 18px; box-shadow: var(--tg-shadow); }
 .tg-muted { color: var(--tg-muted); }
 .tg-faint { color: var(--tg-faint); }
 
@@ -143,47 +136,12 @@
 .tg-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .tg-btn-primary { background: var(--tg-accent); color: var(--tg-on-accent); }
 .tg-btn-secondary { background: var(--tg-panel-2); color: var(--tg-text); border: 1px solid var(--tg-border); }
-.tg-icon-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 44px; height: 44px; border-radius: 10px; color: var(--tg-text-2);
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.tg-icon-btn.is-bordered { background: var(--tg-panel-2); border: 1px solid var(--tg-border); }
-
-.tg-chevron-btn {
-  position: absolute; top: 50%; z-index: 5; transform: translateY(-50%);
-  width: 34px; height: 34px; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--tg-panel); border: 0; color: var(--tg-accent);
-  box-shadow: var(--tg-chevron-shadow);
-  backdrop-filter: blur(8px);
-  transition: opacity 150ms ease, background-color 120ms ease;
-}
-@media (pointer: coarse) { .tg-chevron-btn { width: 44px; height: 44px; } }
-/* ScrollPager's Games look (PagedStrip look="games"): for a mouse or trackpad only — touch
-   keeps its swipe; at an end it stays mounted (a focused one keeps the focus), invisible. */
-.tg-pager-btn:hover { background: var(--tg-hover); }
-.tg-pager-btn[aria-disabled="true"] { opacity: 0; pointer-events: none; }
-.tg-pager-btn[aria-disabled="true"]:focus-visible { opacity: 0.4; }
-@media (pointer: coarse) { .tg-pager-btn { display: none; } }
 
 /* ─── Scrolling ───────────────────────────────────────────────────────────── */
 
-.tg-scroll-x { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
-.tg-scroll-x::-webkit-scrollbar { display: none; }
 .tg-scroll-y { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--tg-border-strong) transparent; }
 .tg-scroll-y::-webkit-scrollbar { width: 8px; }
 .tg-scroll-y::-webkit-scrollbar-thumb { background: var(--tg-border-strong); border-radius: 8px; }
-
-/* ─── Covers ──────────────────────────────────────────────────────────────── */
-
-.tg-cover-frame {
-  position: relative; display: block; max-width: 100%; max-height: 100%;
-  border-radius: 4px; box-shadow: var(--tg-cover-shadow);
-}
-.tg-cover-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 4px; }
-/* A cover still loading: a static tint in the case's shape, never animated. */
-.tg-cover-ph { background: var(--tg-panel-2); }
 
 /* Loading-state skeletons. */
 .tg-skeleton {
@@ -193,21 +151,6 @@
 }
 @keyframes tg-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 
-.tg-fade-in { animation: tg-fade 220ms ease-out both; }
-@keyframes tg-fade { from { opacity: 0; } to { opacity: 1; } }
-
-/* ─── Cut text (the app's <Truncate>) ─────────────────────────────────────── */
-
-/* Inside this page (or one of its tg-portal menus and dialogs) Truncate puts
-   `tg-portal` on the bubble holding a cut text's full text; drawn with the
-   page's panel and menu shadow instead of the app's surface. The in-place
-   More / Less of a 2–3 line clamp takes the page's accent. */
-.tg-portal[role='tooltip'] {
-  background: var(--tg-panel); border-color: var(--tg-border-strong);
-  color: var(--tg-text); box-shadow: var(--tg-menu-shadow);
-}
-.tg-root [data-truncate-more], .tg-portal [data-truncate-more] { color: var(--tg-accent); }
-
 /* ─── Accessibility ───────────────────────────────────────────────────────── */
 
 .tg-root :focus-visible, .tg-portal :focus-visible, .tg-portal:focus-visible { outline: 2px solid var(--tg-accent); outline-offset: 2px; }
@@ -216,9 +159,8 @@
    specificity up to 0,2,0) also forces `border-radius: 6px` and outranks a
    single-class reset — pills lost their shape on keyboard focus and an open
    menu drew the app's ring. These restore the older look's own shapes. */
-.tg-root .tg-tab:focus-visible, .tg-root .tg-chevron-btn:focus-visible { border-radius: 999px; }
+.tg-root .tg-tab:focus-visible { border-radius: 999px; }
 .tg-root .tg-btn:focus-visible, .tg-root .tg-select:focus-visible,
-.tg-root .tg-icon-btn:focus-visible,
 .tg-portal .tg-menu-item:focus-visible { border-radius: 10px; }
 .tg-root .tg-input:focus-visible { outline: none; border-radius: 11px; }
 .tg-portal.tg-menu:focus-visible, .tg-portal .tg-menu:focus-visible, .tg-root .tg-menu:focus-visible { outline: none; border-radius: 14px; }
@@ -240,25 +182,11 @@
   .tg-tab:not(.is-active):hover { background: var(--tg-hover); color: var(--tg-text); }
   .tg-btn-primary:hover:not(:disabled) { background: var(--tg-accent-hover); }
   .tg-btn-secondary:hover:not(:disabled) { border-color: var(--tg-border-strong); background: var(--tg-hover); }
-  .tg-icon-btn:hover { background: var(--tg-hover); color: var(--tg-text); }
-  .tg-chevron-btn:hover { background: var(--tg-hover); }
 }
 @media (hover: none) {
-  .tg-menu-item:active, .tg-tab:not(.is-active):active, .tg-icon-btn:active, .tg-btn-secondary:active:not(:disabled) { background: var(--tg-hover); }
+  .tg-menu-item:active, .tg-tab:not(.is-active):active, .tg-btn-secondary:active:not(:disabled) { background: var(--tg-hover); }
 }
 @media (prefers-reduced-motion: reduce) {
   .tg-root *, .tg-root *::before, .tg-root *::after,
   .tg-portal *, .tg-portal *::before, .tg-portal *::after { animation: none !important; transition: none !important; }
 }
-
-/* ─── Play Queue drag and drop (the shared DragReorderList) ─────────────── */
-
-/* The shared drag slides the other rows aside (off under Reduce Motion) and
-   moves the dragged one; this is only the Games look of the dragged row,
-   lifted over its neighbours. */
-.tg-queue [data-queue-id].is-dragged {
-  transition: none; z-index: 2;
-  background: var(--tg-panel-2); box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--tg-border);
-}
-.tg-queue [data-queue-id].is-dragged, .tg-queue [data-queue-id].is-dragged * { cursor: grabbing; }
-.tg-queue-grip { cursor: grab; color: var(--tg-faint); }

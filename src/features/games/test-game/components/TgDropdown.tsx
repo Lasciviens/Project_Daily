@@ -5,7 +5,7 @@ import { Truncate } from '../../../../shared/ui/Truncate'
 export interface TgOption<T extends string> { value: T; label: string; count?: number; status?: string }
 
 /**
- * A choice of the screens in the page's older look (Stats, Scrape, IGDB): a Headless UI Listbox. The Library's own
+ * A choice of the screens in the page's older look (Stats, IGDB): a Headless UI Listbox. The rest of the page's
  * choices are the app's shared field list (FieldSelect). `className` lands on the button itself: Listbox renders no
  * wrapper and the options are portaled, so the button IS the element that sits in the caller's flex row.
  */

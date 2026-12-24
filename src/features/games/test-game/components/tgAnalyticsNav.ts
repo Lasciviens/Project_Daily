@@ -1,3 +1,4 @@
+import { rememberDepth } from '../page/listDepth'
 import type { PlayStatus } from '../../types'
 import { ALL_PLATFORMS } from '../tgPlaces'
 import { useTestGameStore } from '../testGameStore'
@@ -47,6 +48,7 @@ export function openLibrary(o: { library?: TgaLibrary; platform?: string; status
 export function openScrapeBatch(filter: ScrapeBatchState['filter']): void {
   const s = act()
   s.updateScrapeBatch({ filter, system: '' })
+  rememberDepth('unscraped', 0)
   s.setSection('unscraped')
   focusPageHeading()
 }

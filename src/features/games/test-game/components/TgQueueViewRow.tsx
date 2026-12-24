@@ -5,9 +5,9 @@ import {
   STATUS_TEXT, formatDay, lastPlayedIso, playSeconds, subtitleParts,
   type TgGame, type TgStatusFilter,
 } from '../testGameModel'
-import { TgCover } from './TgCover'
-import { TgStatusIcon } from './TgStatusIcon'
-import { Truncate } from '../../../../shared/ui/Truncate'
+import { IconButton, ToneDot, Truncate, cx } from '../../../../shared/ui'
+import { GameThumb } from './GameThumb'
+import { PLAY_STATUS_TONE } from '../../playStatusTones'
 import { useDragReorderRow } from '../../../../shared/ui/dragReorder/dragReorderRow'
 
 interface Props {
@@ -22,8 +22,7 @@ interface Props {
   onPlan?: (game: TgGame) => void
 }
 
-const ICON = { size: 18, strokeWidth: 2 } as const
-const CONTROL = 'tg-icon-btn disabled:opacity-30 disabled:pointer-events-none'
+const CONTROL = 'shrink-0 disabled:pointer-events-none disabled:opacity-30'
 
 export const TgQueueViewRow = memo(function TgQueueViewRow({
   game, slots, onOpen, onRemove, onPlay, onPlan,
@@ -39,6 +38,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
   const last = lastPlayedIso(game)
   const status = (game.play_status ?? 'backlog') as TgStatusFilter
   const statusText = STATUS_TEXT[status] ?? status
+  const tone = PLAY_STATUS_TONE[game.play_status ?? 'backlog']
   const playtime = seconds != null ? formatPlaytime(seconds / 60) : null
 
   // Alt+↑/↓ anywhere in the row; plain ↑/↓ on the grip, which owns no other keys.
@@ -56,7 +56,7 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
       {...row.rowProps}
       data-queue-id={game.id}
       onKeyDown={onKeyDown}
-      className={`${row.rowClassName} @container/qrow flex items-center gap-1 @[30rem]/qrow:gap-2 rounded-xl pr-1 transition-colors hover:bg-[var(--tg-hover)] ${dragging ? 'is-dragged' : ''}`}
+      className={cx(row.rowClassName, '@container/qrow flex items-center gap-1 rounded-row pr-1 @[30rem]/qrow:gap-2', dragging ? 'z-[2] cursor-grabbing bg-surface-2 shadow-menu [&_*]:cursor-grabbing' : 'transition-colors hover:bg-surface-hover')}
     >
       <button
         type="button"
@@ -65,75 +65,51 @@ export const TgQueueViewRow = memo(function TgQueueViewRow({
         onClick={e => e.preventDefault()}
         aria-label={`Reorder ${game.title}, #${position}. Drag, or use the up and down arrow keys`}
         title="Drag to reorder"
-        className={`${row.handleClassName} tg-icon-btn tg-queue-grip -mr-1 shrink-0 @[30rem]/qrow:mr-0`}
+        className={cx(row.handleClassName, 'icon-btn -mr-1 shrink-0 cursor-grab text-fg-faint @[30rem]/qrow:mr-0')}
       >
-        <GripVertical {...ICON} />
+        <GripVertical className="h-[18px] w-[18px]" />
       </button>
       <button
         type="button"
         onClick={() => onOpen(game.id)}
         aria-label={`#${position} ${game.title}, ${statusText}${playtime ? `, ${playtime} played` : ''}`}
-        className="flex-1 min-w-0 min-h-[76px] flex items-center gap-3 @[30rem]/qrow:gap-4 py-2 text-left rounded-lg"
+        className="flex-1 min-w-0 min-h-[76px] flex items-center gap-3 @[30rem]/qrow:gap-4 py-2 text-left rounded-row"
       >
         <span
-          className={`hidden @[38rem]/qrow:block w-11 shrink-0 text-right text-[22px] font-bold leading-none tabular-nums ${
-            position === 1 ? 'text-[var(--tg-accent)]' : 'text-[var(--tg-faint)]'
-          }`}
+          className={`hidden @[38rem]/qrow:block w-11 shrink-0 text-right text-head font-bold leading-none tabular-nums ${position === 1 ? 'text-accent-600' : 'text-fg-faint'}`}
         >
-          <span className="mr-px align-top text-[13px] font-semibold opacity-70">#</span>{position}
+          <span className="mr-px align-top text-body font-semibold opacity-70">#</span>{position}
         </span>
 
-        <span data-popup-origin="" className="relative block w-11 h-[60px] shrink-0 overflow-hidden rounded-md bg-[var(--tg-panel-2)] shadow-[shadow:var(--tg-cover-shadow)]">
-          <TgCover game={game} mode="contain" />
-          <span className="@[38rem]/qrow:hidden absolute left-0 top-0 min-w-[18px] rounded-br-md bg-[var(--tg-accent)] px-1 text-center text-[10px] font-bold leading-[16px] text-[var(--tg-on-accent)] tabular-nums">
+        <span data-popup-origin="" className="relative block shrink-0 overflow-hidden rounded-md">
+          <GameThumb game={game} fit="contain" className="h-[60px] w-[45px]" />
+          <span className="absolute left-0 top-0 min-w-[18px] rounded-br-md bg-accent-500 px-1 text-center text-micro font-bold leading-[16px] text-on-accent tabular-nums @[38rem]/qrow:hidden">
             {position}
           </span>
         </span>
 
         <span className="flex-1 min-w-0">
-          <Truncate className="text-[14px] font-semibold text-[var(--tg-text)]">{game.title}</Truncate>
-          <Truncate className="text-[12px] tg-muted">{subtitleParts(game).join(' · ')}</Truncate>
-          <span data-status={status} className="mt-1 flex items-center gap-1.5 text-[12px] font-medium">
-            <TgStatusIcon status={status} size={13} />
-            <span className="tg-status-text">{statusText}</span>
-          </span>
+          <Truncate className="text-ui font-semibold text-fg">{game.title}</Truncate>
+          <Truncate className="text-meta text-fg-muted">{subtitleParts(game).join(' · ')}</Truncate>
+          <span data-tone={tone} className="tone-text mt-1 flex items-center gap-1.5 text-meta font-medium"><ToneDot tone={tone} />{statusText}</span>
         </span>
 
-        <span className="hidden @[48rem]/qrow:flex w-40 shrink-0 flex-col items-end text-right text-[12px]">
-          <span className="font-medium text-[var(--tg-text-2)] tabular-nums">
+        <span className="hidden @[48rem]/qrow:flex w-40 shrink-0 flex-col pr-2 items-end text-right text-meta">
+          <span className="font-medium text-fg-2 tabular-nums">
             {playtime ?? '—'}
           </span>
-          <span className="tg-faint">{last ? `Last played ${formatDay(last)}` : 'No recorded play'}</span>
+          <span className="text-fg-muted">{last ? `Last played ${formatDay(last)}` : 'No recorded play'}</span>
         </span>
       </button>
 
       <div className="flex shrink-0 items-center">
         {/* Start it / plan it — the queue's two next steps. The controls follow the ROW's
             width: a phone row keeps only Remove (the grip reorders; the game's popup starts or plans it). */}
-        {onPlay && status !== 'playing' && (
-          <button type="button" className={`${CONTROL} !hidden @[38rem]/qrow:!inline-flex hover:!text-[var(--tg-accent)]`} onClick={() => onPlay(game.id)}
-            aria-label={`Mark ${game.title} as playing`} title="Mark as playing">
-            <Play {...ICON} />
-          </button>
-        )}
-        {onPlan && (
-          <button type="button" className={`${CONTROL} !hidden @[38rem]/qrow:!inline-flex`} onClick={() => onPlan(game)}
-            aria-label={`Plan a session of ${game.title}`} title="Plan a session">
-            <CalendarPlus {...ICON} />
-          </button>
-        )}
-        <button type="button" className={`${CONTROL} !hidden @[30rem]/qrow:!inline-flex`} disabled={!canMoveUp}
-          onClick={e => row.move(index - 1, e.currentTarget)} aria-label={`Move ${game.title} up`} title="Move up">
-          <ChevronUp {...ICON} />
-        </button>
-        <button type="button" className={`${CONTROL} !hidden @[30rem]/qrow:!inline-flex`} disabled={!canMoveDown}
-          onClick={e => row.move(index + 1, e.currentTarget)} aria-label={`Move ${game.title} down`} title="Move down">
-          <ChevronDown {...ICON} />
-        </button>
-        <button type="button" className={`${CONTROL} hover:!text-[var(--tg-red)]`} onClick={() => onRemove(game.id)}
-          aria-label={`Remove ${game.title} from the queue`} title="Remove from queue">
-          <X {...ICON} />
-        </button>
+        {onPlay && status !== 'playing' && <IconButton className={cx(CONTROL, '!hidden @[38rem]/qrow:!inline-flex')} onClick={() => onPlay(game.id)} title="Mark as playing" label={`Mark ${game.title} as playing`}><Play aria-hidden /></IconButton>}
+        {onPlan && <IconButton className={cx(CONTROL, '!hidden @[38rem]/qrow:!inline-flex')} onClick={() => onPlan(game)} title="Plan a session" label={`Plan a session of ${game.title}`}><CalendarPlus aria-hidden /></IconButton>}
+        <IconButton className={cx(CONTROL, '!hidden @[30rem]/qrow:!inline-flex')} disabled={!canMoveUp} onClick={e => row.move(index - 1, e.currentTarget)} title="Move up" label={`Move ${game.title} up`}><ChevronUp aria-hidden /></IconButton>
+        <IconButton className={cx(CONTROL, '!hidden @[30rem]/qrow:!inline-flex')} disabled={!canMoveDown} onClick={e => row.move(index + 1, e.currentTarget)} title="Move down" label={`Move ${game.title} down`}><ChevronDown aria-hidden /></IconButton>
+        <IconButton className={cx(CONTROL, 'hover:!text-danger')} onClick={() => onRemove(game.id)} title="Remove from queue" label={`Remove ${game.title} from the queue`}><X aria-hidden /></IconButton>
       </div>
     </li>
   )

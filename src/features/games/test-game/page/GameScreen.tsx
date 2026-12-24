@@ -1,6 +1,6 @@
 import { Suspense, useRef } from 'react'
 import { Settings2 } from 'lucide-react'
-import { Button, SkeletonTab } from '../../../../shared/ui'
+import { IconButton, SkeletonTab } from '../../../../shared/ui'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 import { useBreakpoint } from '../../../../shared/hooks/useBreakpoint'
 import { lazyWithReload } from '../../../../shared/utils/lazyWithReload'
@@ -25,7 +25,7 @@ const GameTools = lazyWithReload('games-tools', () => import('./GameTools').then
 export type GameScreenKey = Exclude<TgSection, 'library' | 'queue' | 'fix'>
 
 const TITLE: Record<Exclude<GameScreenKey, 'stats'>, { title: string; intro: string }> = {
-  unscraped: { title: 'Not scraped', intro: 'Find games on ScreenScraper and save what is sure' },
+  unscraped: { title: 'Not scraped', intro: 'Find covers and facts on ScreenScraper' },
   duplicates: { title: 'Duplicates', intro: 'Games that share a title or a cover — maybe the same game twice' },
   review: { title: 'Needs review', intro: 'Games missing a cover, genres, a year or a platform' },
   scrape: { title: 'Scrape one game', intro: 'Find it on ScreenScraper and choose what to save' },
@@ -49,7 +49,7 @@ function useBack(section: TgSection, sideBySide: boolean) {
   return { label: 'Library', tip: 'Library — back to your games', go: () => setSection('library') }
 }
 
-/** A screen that is not a list of games: Stats, Fix's three lists and what ⋯ opens. Their insides keep the page's older look (`.tg-root`) for now. */
+/** A screen that is not a list of games: Stats, Fix's three lists and what ⋯ opens. Stats and IGDB keep the page's older look inside (`.tg-root`). */
 export function GameScreen({ lib, phone, section }: {
   lib: TestGameLibrary; phone: boolean; section: GameScreenKey
 }) {
@@ -59,15 +59,16 @@ export function GameScreen({ lib, phone, section }: {
   const scraping = section === 'scrape' || section === 'unscraped'
   const scrape = useScrapeGames(lib.games, scraping)
   const back = useBack(section, wide)
-  useScreenScroll(root, section)
+  // One game's place is that game's: another one starts at the top.
+  const target = useTestGameStore(s => s.scrapeTargetId)
+  useScreenScroll(root, section === 'scrape' ? `scrape:${target ?? ''}` : section, true)
 
   return (
-    <div ref={root} className="tg-root">
+    <div ref={root} className={section === 'stats' || section === 'igdb' ? 'tg-root' : undefined}>
       {section !== 'stats' && (
         <ScreenBar
           back={back} title={TITLE[section].title} intro={TITLE[section].intro}
-          // On a wide screen the Scrape page says its defaults in a line of its own, with this button at its end.
-          action={scraping && !wide ? <Button size="sm" icon={<Settings2 />} tip="Fields — what to save from a scrape" onClick={() => openFields(true)}>Fields</Button> : undefined}
+          action={scraping ? <IconButton bordered size="sm" label="What to save from a scrape" onClick={() => openFields(true)}><Settings2 aria-hidden /></IconButton> : undefined}
         />
       )}
       {/* The picked game's own description could not be read: said here, the Scrape page stays as it is. */}
@@ -76,7 +77,7 @@ export function GameScreen({ lib, phone, section }: {
         {section === 'stats' ? <ErrorBoundary label="Stats" action="games_analytics"><TgAnalyticsView lib={lib} /></ErrorBoundary>
           : section === 'igdb' ? <ErrorBoundary label="IGDB" action="games_igdb"><TgIgdbView games={lib.games} counted={lib.countedGames} loading={lib.isLoading} /></ErrorBoundary>
           // One element for both Scrape screens: a lookup under way survives going from the list to one game and back.
-          : scraping ? <TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading} layout={phone ? 'phone' : 'desktop'} />
+          : scraping ? <ErrorBoundary label="ScreenScraper" action="games_scrape"><TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading} layout={phone ? 'phone' : 'desktop'} /></ErrorBoundary>
           : <GameTools key={section} tool={section as GameTool} lib={lib} />}
       </Suspense>
     </div>

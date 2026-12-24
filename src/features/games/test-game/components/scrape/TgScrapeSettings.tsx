@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Plus, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 import type { FieldPolicy, SsField, SsPrefs } from '../../../scraper/ssTypes'
 import { ALL_FIELDS, FIELD_LABEL, defaultPrefs, mediaModeFor, modeCounts, normalizePrefs } from '../../../scraper/ssPlan'
 import { MEDIA_GROUPS, MEDIA_TYPES, type MediaMode } from '../../../scraper/ssMediaCatalog'
 import { useScrapePrefs } from '../../../scraper/useScrape'
-import { TgDropdown } from '../TgDropdown'
-import { TgScrapeDialog } from './TgScrapeDialog'
+import { FieldSelect } from '../../../../../shared/components/FieldSelect'
+import { ModalShell } from '../../../../../shared/modals/ModalShell'
+import { Button, cx } from '../../../../../shared/ui'
 import { TgSegmented, TgSwitch } from './TgScrapeParts'
 import { TgScrapeStorage } from './TgScrapeStorage'
 import { MODE_HINT, MODE_LABEL } from './tgScrapeModel'
@@ -40,9 +41,9 @@ const BUDGETS = [300, 400, 500, 600, 700, 800, 850]
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-b border-[var(--tg-border)] py-4 first:pt-1 last:border-0">
-      <h3 className="text-[14px] font-bold">{title}</h3>
-      {note && <p className="mt-0.5 text-[12px] leading-snug tg-muted">{note}</p>}
+    <section className="border-b border-line py-4 first:pt-0 last:border-0 last:pb-0">
+      <h3 className="text-lead font-semibold text-fg">{title}</h3>
+      {note && <p className="mt-0.5 text-meta text-fg-muted">{note}</p>}
       <div className="mt-3">{children}</div>
     </section>
   )
@@ -57,21 +58,19 @@ function OrderList({ list, names, onChange, label }: { list: string[]; names: Re
     <div className="flex flex-col gap-2">
       <div role="list" aria-label={label} className="flex flex-wrap gap-1.5">
         {list.map((k, i) => (
-          <span key={k} role="listitem" className={`inline-flex min-h-[44px] items-center overflow-hidden rounded-full border text-[12.5px] font-semibold ${
-            i === 0 ? 'border-[var(--tg-accent)] bg-[var(--tg-accent-soft)] text-[var(--tg-accent)]' : 'border-[var(--tg-border)] text-[var(--tg-text-2)]'
-          }`}>
-            <button type="button" onClick={() => onChange([k, ...list.filter(x => x !== k)])} aria-label={`${names[k] ?? k}, position ${i + 1}${i ? ' — put first' : ''}`} className="min-h-[44px] pl-3 pr-1.5">
+          <span key={k} role="listitem" className={cx('inline-flex h-9 items-center overflow-hidden rounded-full border text-meta font-semibold [@media(pointer:coarse)]:h-10', i === 0 ? 'border-accent-500/50 bg-accent-50 text-accent-700' : 'border-line bg-surface-2 text-fg-2')}>
+            <button type="button" onClick={() => onChange([k, ...list.filter(x => x !== k)])} aria-label={`${names[k] ?? k}, position ${i + 1}${i ? ' — put first' : ''}`} className="h-full pl-3 pr-1.5">
               <span className="mr-1 tabular-nums opacity-60">{i + 1}</span>{names[k] ?? k.toUpperCase()}
             </button>
             {list.length > 1 && (
-              <button type="button" onClick={() => onChange(list.filter(x => x !== k))} aria-label={`Remove ${names[k] ?? k}`} className="grid h-11 w-9 place-items-center opacity-70">
+              <button type="button" onClick={() => onChange(list.filter(x => x !== k))} aria-label={`Remove ${names[k] ?? k}`} className="grid h-full w-8 place-items-center opacity-70">
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             )}
           </span>
         ))}
         {list.length < 12 && missing.length > 0 && (
-          <button type="button" onClick={() => setAdding(a => !a)} aria-expanded={adding} className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-dashed border-[var(--tg-border-strong)] px-3 text-[12.5px] font-semibold text-[var(--tg-text-2)]">
+          <button type="button" onClick={() => setAdding(a => !a)} aria-expanded={adding} className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-line-strong px-3 text-meta font-semibold text-fg-2 [@media(pointer:coarse)]:h-10">
             <Plus className="h-3.5 w-3.5" aria-hidden /> Add
           </button>
         )}
@@ -79,7 +78,7 @@ function OrderList({ list, names, onChange, label }: { list: string[]; names: Re
       {adding && (
         <div className="flex flex-wrap gap-1">
           {missing.map(k => (
-            <button key={k} type="button" onClick={() => { onChange([...list, k]); setAdding(false) }} className="min-h-[40px] rounded-lg bg-[var(--tg-panel-2)] px-2.5 text-[12px] font-medium [@media(pointer:coarse)]:min-h-[44px]">
+            <button key={k} type="button" onClick={() => { onChange([...list, k]); setAdding(false) }} className="stage-option">
               {names[k]}
             </button>
           ))}
@@ -110,31 +109,27 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
 
   const footer = (
     <div className="flex flex-col gap-2">
-      {!loaded && <p className="text-[11.5px] tg-muted">{error ? 'Your saved settings could not be read — nothing can be saved until they load.' : 'Loading your saved settings…'}</p>}
-      <div className="grid grid-cols-[auto_1fr_1fr] gap-2.5">
-        <button type="button" onClick={() => { setTouched(true); setDraft(defaultPrefs()) }} className="tg-btn tg-btn-secondary !px-3 !text-[13px]">Defaults</button>
-        <button type="button" onClick={onClose} className="tg-btn tg-btn-secondary">Cancel</button>
-        <button type="button" onClick={() => save.mutate(draft, { onSuccess: onClose })} disabled={save.isPending || !loaded} className="tg-btn tg-btn-primary">
-          {save.isPending ? 'Saving…' : 'Save'}
-        </button>
+      {!loaded && <p className="text-meta text-fg-muted">{error ? 'Your saved settings could not be read — nothing can be saved until they load.' : 'Loading your saved settings…'}</p>}
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" title="Defaults — the built-in choices, until you press Save" onClick={() => { setTouched(true); setDraft(defaultPrefs()) }} className="mr-auto">Defaults</Button>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={() => save.mutate(draft, { onSuccess: onClose })} disabled={save.isPending || !loaded}>{save.isPending ? 'Saving…' : 'Save'}</Button>
       </div>
     </div>
   )
 
   return (
-    <TgScrapeDialog open={open} onClose={onClose} title="What to save" footer={footer} wide>
+    <ModalShell open={open} onClose={onClose} title="What to save" subtitle="From a scrape, on every device" size="lg" footer={footer}>
       <Section title="Storage" note="Your Supabase plan has 1 GB for everything. Over it, the whole app is eventually locked — so nothing is copied past the budget below (never past 850 MB — the Kobo keeps 130 MB for its inbox, covers and sleep images); those images are shown online instead.">
         <TgScrapeStorage budgetMb={draft.budgetMb} enabled={open} />
-        <div className="mt-3 flex items-center justify-between gap-3 text-[13px]">
-          <span className="font-medium">Stop copying images at</span>
-          <TgDropdown
-            value={String(draft.budgetMb)}
+        <div className="mt-3 flex items-center justify-between gap-3 text-body">
+          <span className="font-medium text-fg">Stop copying images at</span>
+          <FieldSelect
+            value={String(draft.budgetMb)} onChange={v => set({ budgetMb: Number(v) })} label="Storage budget" buttonClassName="input input-bar flex !w-auto items-center gap-2 font-medium tabular-nums"
             options={[...new Set([...BUDGETS, draft.budgetMb])].sort((a, b) => a - b).map(mb => ({ value: String(mb), label: `${mb} MB` }))}
-            onChange={v => set({ budgetMb: Number(v) })}
-            buttonLabel={`${draft.budgetMb} MB`}
-            ariaLabel="Storage budget"
-            align="end"
-          />
+          >
+            {shown => <>{shown?.label}<ChevronDown aria-hidden className="h-4 w-4 text-fg-muted" /></>}
+          </FieldSelect>
         </div>
       </Section>
 
@@ -143,7 +138,7 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
         note={<>Copy keeps a small copy in your storage (and only when the game will use it). Online keeps nothing and shows it from ScreenScraper when you look. Skip ignores the type. Now: {counts.store} copied · {counts.on_demand} online · {counts.skip} skipped.</>}
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] font-medium">Size of copies</span>
+          <span className="text-body font-medium text-fg">Size of copies</span>
           <TgSegmented label="Size of copies" value={String(draft.imageScale)} options={SCALES.map(s => ({ value: s.value, label: s.label, hint: s.hint }))} onChange={v => set({ imageScale: Number(v) })} size="sm" />
         </div>
         <div className="flex flex-col gap-4">
@@ -152,11 +147,11 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
             if (!types.length) return null
             return (
               <div key={g.key}>
-                <h4 className="mb-1 text-[12px] font-semibold tg-muted">{g.label}</h4>
+                <h4 className="section-label mb-1">{g.label}</h4>
                 <ul className="flex flex-col">
                   {types.map(t => (
                     <li key={t.type} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
-                      <span className="text-[13px]">{t.label}</span>
+                      <span className="text-body text-fg">{t.label}</span>
                       <TgSegmented
                         size="sm" label={`${t.label}: copy, online or skip`} value={mediaModeFor(draft, t.type)}
                         options={MODES(t.kind === 'image')}
@@ -175,7 +170,7 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
         <ul className="flex flex-col">
           {ALL_FIELDS.map((f: SsField) => (
             <li key={f} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
-              <span className="text-[13px]">{FIELD_LABEL[f]}</span>
+              <span className="text-body text-fg">{FIELD_LABEL[f]}</span>
               <TgSegmented size="sm" label={`${FIELD_LABEL[f]} by default`} value={draft.fields[f]} options={POLICY} onChange={p => set({ fields: { ...draft.fields, [f]: p } })} />
             </li>
           ))}
@@ -193,6 +188,6 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
       <Section title="Their raw answer" note="Every scrape always keeps their record — every regional title and date, all rating boards, every known dump with hashes, hacks, tips, controls — in the database (not in storage). This also keeps ScreenScraper's unprocessed answer beside it.">
         <TgSwitch on={draft.snapshot} onChange={v => set({ snapshot: v })} label="Also keep their raw answer" />
       </Section>
-    </TgScrapeDialog>
+    </ModalShell>
   )
 }

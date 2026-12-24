@@ -1,10 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigationType } from 'react-router-dom'
-import './testGame.css'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { GAME_POPUP } from '../../../shared/modals/registry'
-import { PageContainer } from '../../../shared/ui'
+import { PageContainer, SkeletonTab } from '../../../shared/ui'
+import { lazyPart } from '../../../shared/utils/lazyPage'
 import { lazyWithReload } from '../../../shared/utils/lazyWithReload'
 import { toast } from '../../../app/store'
 import { openGame } from '../openGame'
@@ -18,7 +18,6 @@ import { pickRandomId } from './components/tgRandom'
 import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialog'
 import { AddGame } from './page/AddGame'
 import { ChunkFailed } from './page/GamesStates'
-import { FixHome } from './page/FixHome'
 import { GameScreen } from './page/GameScreen'
 import { GamesHeader } from './page/GamesHeader'
 import { GamesLibrary } from './page/GamesLibrary'
@@ -36,12 +35,14 @@ import { TopButton } from './page/TopButton'
 
 const TgScrapeSettings = lazyWithReload('games-scrape-fields', () => import('./components/scrape/TgScrapeSettings').then(m => m.TgScrapeSettings), ChunkFailed)
 // A Fix all run belongs to the whole page (it goes on in every section), but its code loads only when there is one:
-// a run kept on this device (tgScrapeQueueStore's key, as text — the store itself is in that code), or Scrape opened.
+// a run kept on this device (tgScrapeQueueStore's key, as text — the store itself is in that code), or Fix or Scrape opened.
 // (Plain lazy: if this code cannot load there is simply no run — never a page reload for it.)
 const TgScrapeQueueRunner = lazy(() => import('./components/scrape/TgScrapeQueueRunner').then(m => ({ default: m.TgScrapeQueueRunner }), () => ({ default: () => null })))
 const keptRun = () => { try { return !!localStorage.getItem('lasci.games.scrapeQueue')?.includes('"queue":{') } catch { return false } }
-/** The game's popup is no part of the page's first download: its code comes once the library is drawn, so the first tap finds it. */
-const AHEAD = [GAME_POPUP] as const
+/** Fix's first screen: most visits only browse the library. */
+const FixHome = lazyPart('games-fix', () => import('./page/FixHome').then(m => m.FixHome), ChunkFailed)
+/** No part of the page's first download: their code comes once the library is drawn, so the first tap finds it. */
+const AHEAD = [GAME_POPUP, FixHome] as const
 
 export function TestGamePage() {
   useTgUrlSync()
@@ -54,7 +55,7 @@ export function TestGamePage() {
   const isGameSection = section === 'library' || section === 'queue'
 
   const [runner, setRunner] = useState(keptRun)
-  if ((section === 'scrape' || section === 'unscraped') && !runner) setRunner(true)
+  if ((section === 'scrape' || section === 'unscraped' || section === 'fix') && !runner) setRunner(true)
   const retroCounted = useMemo(() => lib.countedGames.filter(g => g.library === 'retro'), [lib.countedGames])
 
   // "What to save" opens from ⋯ on every screen, and from the Scrape screens' own button.
@@ -95,7 +96,7 @@ export function TestGamePage() {
           />
           {section === 'library' ? <GamesLibrary lib={lib} frame={frame} phone={phone} />
             : section === 'queue' ? <GamesQueue lib={lib} frame={frame} phone={phone} />
-            : section === 'fix' ? <FixHome counts={known ? frame.fix : null} />
+            : section === 'fix' ? <Suspense fallback={<SkeletonTab />}><FixHome lib={lib} frame={frame} /></Suspense>
             : <GameScreen lib={lib} phone={phone} section={section} />}
         </PageContainer>
       </div>

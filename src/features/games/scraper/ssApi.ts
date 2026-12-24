@@ -6,6 +6,7 @@ import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsMed
 import { defaultPrefs, normalizePrefs, storedHashes } from './ssPlan'
 import { noteServers } from './ssServers'
 import { PROXY_PATH, proxyQuery, type ProxyRef } from './ssProxy'
+import { readApplyAnswer, readApplyBatchAnswer, readFindAnswer, readSearchAnswer } from './ssAnswers'
 
 // Browser side of `screenscraper-sync` (search, apply, undo, batch) and of the
 // `screenscraper-media` proxy (URLs only — the proxy is fetched by <img>).
@@ -50,7 +51,10 @@ export interface ScraperStatus {
 }
 
 export const fetchScraperStatus = () => invoke<ScraperStatus>({ action: 'status' })
-export const fetchStorageUsage = () => invoke<{ status: 'ok'; storage: StorageUsage | null }>({ action: 'storage' }).then(r => r.storage)
+export const fetchStorageUsage = () => invoke<{ status: 'ok'; storage?: StorageUsage | null } | null>({ action: 'storage' }).then(r => {
+  if (r?.storage === undefined) throw new Error('ScreenScraper’s function did not say how full the storage is — try again.')
+  return r.storage
+})
 export const refreshSystems = () => invoke<{ status: 'ok'; systems: number }>({ action: 'refresh_systems' })
 
 // ─── Search ──────────────────────────────────────────────────────────────────
@@ -81,9 +85,9 @@ export interface SearchResponse {
 }
 
 export async function searchScreenScraper(req: SearchRequest): Promise<SearchResponse> {
-  const r = await invoke<SearchResponse>({ action: 'search', ...req })
-  if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
-  return r
+  const raw = await invoke<Partial<SearchResponse> | null>({ action: 'search', ...req })
+  if (raw?.status === 'quota_exhausted') throw new Error(raw.message ?? "Today's ScreenScraper allowance is nearly used up.")
+  return readSearchAnswer(raw)
 }
 
 export interface CandidateResponse {
@@ -129,7 +133,7 @@ export interface ApplyResult {
 }
 
 export async function applyScrape(req: ApplyRequest): Promise<{ status: 'ok'; run_id: string; result: ApplyResult }> {
-  const r = await invoke<{ status: 'ok' | 'quota_exhausted'; run_id: string; result: ApplyResult; message?: string }>({ action: 'apply', ...req })
+  const r = readApplyAnswer(await invoke({ action: 'apply', ...req }))
   if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
   return r as { status: 'ok'; run_id: string; result: ApplyResult }
 }
@@ -153,14 +157,13 @@ export interface FindResult {
   /** Not decided: ScreenScraper refused (`stopped` says why) or was too slow — the game waits to be looked up. */
   waiting?: boolean
 }
-export const findBatch = (gameIds: string[]) =>
-  invoke<{ status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }>({ action: 'find_batch', game_ids: gameIds })
+export const findBatch = async (gameIds: string[]) => readFindAnswer(await invoke({ action: 'find_batch', game_ids: gameIds }))
 
 export interface BatchItem { game_id: string; jeu_id: string; system?: number | string | null; rom_filename?: string | null; matched_by: MatchBasis[] }
 export interface ApplyBatchAnswer { status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }
 /** The save call's own answer — a refusal at the allowance floor included (Fix all reports that on its card). */
-export const applyBatchAnswer = (items: BatchItem[], runId?: string) =>
-  invoke<ApplyBatchAnswer>({ action: 'apply_batch', items, run_id: runId })
+export const applyBatchAnswer = async (items: BatchItem[], runId?: string) =>
+  readApplyBatchAnswer(await invoke({ action: 'apply_batch', items, run_id: runId }))
 export async function applyBatch(items: BatchItem[], runId?: string) {
   const r = await applyBatchAnswer(items, runId)
   if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")

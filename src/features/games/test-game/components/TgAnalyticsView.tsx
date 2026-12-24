@@ -1,3 +1,4 @@
+import '../testGame.css'
 import { useId, useState } from 'react'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'

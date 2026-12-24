@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ExternalLink, TriangleAlert, Wand2 } from 'lucide-react'
-import type { TgGame } from '../../testGameModel'
+import { ExternalLink, TriangleAlert, WandSparkles } from 'lucide-react'
+import { platformInfo, type TgGame } from '../../testGameModel'
 import type { SsCandidate, SsField, SsMediaChoice, SsPrefs } from '../../../scraper/ssTypes'
 import type { MediaMode } from '../../../scraper/ssMediaCatalog'
 import { ssGamePage, type ApplyResult } from '../../../scraper/ssApi'
@@ -19,7 +19,9 @@ import { TgScrapeRecord } from './TgScrapeRecord'
 import { TgScrapeApplied } from './TgScrapeApplied'
 import { TgScrapeStorageBanner, TgScrapeStorageLine } from './TgScrapeStorageLine'
 import { mediaInfo } from '../../../scraper/ssMediaCatalog'
-import { Truncate } from '../../../../../shared/ui/Truncate'
+import { Button, Truncate, cx } from '../../../../../shared/ui'
+import { GameThumb } from '../GameThumb'
+import { TgPair } from './TgPair'
 
 const MEDIA_FIELD: Record<string, SsField> = Object.fromEntries(Object.entries(FIELD_MEDIA).map(([f, t]) => [t, f as SsField]))
 
@@ -140,7 +142,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
       onSuccess: (r) => {
         setApplied({ runId: r.run_id, result: r.result, rows })
         // The Saved screen starts at its heading, not at the old scroll depth.
-        requestAnimationFrame(() => rootRef.current?.closest<HTMLElement>('.tg-scroll-y, [data-app-scroller]')?.scrollTo({ top: 0 }))
+        requestAnimationFrame(() => rootRef.current?.closest<HTMLElement>('.scroll-y, [data-app-scroller]')?.scrollTo({ top: 0 }))
       },
     })
   }
@@ -158,44 +160,61 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
   const saveBar = game && (
     <div className="flex flex-col gap-1.5">
       {storageNote && (
-        <p className="flex items-start gap-1.5 text-[11.5px] leading-snug text-[var(--tg-red)]">
+        <p className="flex items-start gap-1.5 text-meta text-danger">
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /> {storageNote}
         </p>
       )}
-      <TgScrapeStorageLine now={storageNow} change={storageDelta} />
-    <div className="flex items-center gap-3">
-      {/* The save bar stays one size: a cut summary opens a bubble. */}
-      <Truncate as="p" lines={2} reveal="popover" className="flex-1 text-[12px] leading-snug tabular-nums text-[var(--tg-text-2)]">
-        {`${summaryText(summary, copyBlock)}${snapshot ? ' · raw answer kept' : ''}`}
-      </Truncate>
-      <button type="button" onClick={save} disabled={apply.isPending || nothing} className="tg-btn tg-btn-primary shrink-0 !px-5">
-        <Wand2 aria-hidden className={`h-4 w-4 ${apply.isPending ? 'animate-pulse' : ''}`} strokeWidth={2.2} />
-        {apply.isPending ? 'Saving…' : 'Save'}
-      </button>
-    </div>
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <TgScrapeStorageLine now={storageNow} change={storageDelta} />
+          {/* The save bar stays one size: a cut summary opens a bubble. */}
+          <Truncate as="p" lines={2} reveal="popover" className="text-meta tabular-nums text-fg-2">
+            {`${summaryText(summary, copyBlock)}${snapshot ? ' · raw answer kept' : ''}`}
+          </Truncate>
+        </div>
+        <Button variant="primary" icon={<WandSparkles className={cx(apply.isPending && 'animate-pulse')} />} onClick={save} disabled={apply.isPending || nothing} className="shrink-0">{apply.isPending ? 'Saving…' : 'Save'}</Button>
+      </div>
     </div>
   )
 
   const body = (
-    <div ref={rootRef} className="flex flex-col gap-4">
-      <section className="tg-panel flex gap-4 p-4">
-        {/* Compact on wide screens: a laptop's short review pane shows the fields, not a big cover. */}
-        <TgCandidateCover candidate={candidate} regions={prefs.regions} width={360} className={`shrink-0 overflow-hidden rounded-lg ${wide ? 'h-[112px] w-[80px]' : 'h-[150px] w-[108px] sm:h-[190px] sm:w-[136px]'}`} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h2 className="text-[19px] font-bold leading-tight tracking-[-0.01em]">{String(effective.values.title ?? `#${candidate.jeu_id}`)}</h2>
-          <p className="text-[12.5px] tg-muted">{[candidateLine(candidate), candidate.values.publisher].filter(Boolean).join(' · ') || '—'}</p>
-          <div className="flex flex-wrap gap-1"><TgBasisBadges basis={candidate.matched_by} /><TgFlagChips flags={candidate.flags} /></div>
-          {candidate.rom?.filename && (
-            <Truncate as="p" lines={2} className="break-all font-mono text-[11px] leading-snug tg-muted">{`Dump: ${candidate.rom.filename}`}</Truncate>
+    <div ref={rootRef} className="flex flex-col gap-3">
+      <section className="card @container relative p-3 sm:p-4">
+        <div className="@[40rem]:flex @[40rem]:items-start @[40rem]:gap-5">
+          {game && (
+            <TgPair
+              className="@[40rem]:w-[19rem] @[40rem]:shrink-0" size="h-48 @[40rem]:h-36"
+              yours={{
+                cover: <GameThumb game={game} fit="contain" className="h-full w-full !rounded-md" />,
+                text: <><Truncate lines={2} className="text-body font-semibold text-fg">{game.title}</Truncate><Truncate className="text-meta text-fg-muted">{platformInfo(game.platformKey).name}</Truncate></>,
+              }}
+              theirs={{
+                cover: <TgCandidateCover candidate={candidate} regions={prefs.regions} width={360} className="h-full w-full overflow-hidden rounded-md" />,
+                text: <><Truncate lines={2} className="text-body font-semibold text-fg">{String(effective.values.title ?? `#${candidate.jeu_id}`)}</Truncate><Truncate className="text-meta text-fg-muted">{candidateLine(candidate) || '—'}</Truncate></>,
+              }}
+            />
           )}
-          <a href={ssGamePage(candidate.jeu_id)} target="_blank" rel="noreferrer" className="mt-auto inline-flex min-h-[44px] items-center gap-1 self-start text-[12.5px] font-semibold text-[var(--tg-accent)]">
-            ScreenScraper #{candidate.jeu_id} <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-          </a>
+          <div className={cx('flex min-w-0 gap-4 @[40rem]:flex-1', game && 'mt-3 border-t border-line pt-3 @[40rem]:mt-0 @[40rem]:border-0 @[40rem]:pt-0')}>
+            {!game && <TgCandidateCover candidate={candidate} regions={prefs.regions} width={360} className="h-[150px] w-[112px] shrink-0 overflow-hidden rounded-md bg-surface-2" />}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+              <h2 className={cx('text-title font-bold text-fg', game && 'sr-only @[40rem]:not-sr-only')}>{String(effective.values.title ?? `#${candidate.jeu_id}`)}</h2>
+              {/* Under the pair on a phone, which says the console and the year already. */}
+              {game && candidate.values.publisher && <p className="text-meta text-fg-muted @[40rem]:hidden">{candidate.values.publisher}</p>}
+              <p className={cx('text-meta text-fg-muted', game && 'hidden @[40rem]:block')}>{[candidateLine(candidate), candidate.values.publisher].filter(Boolean).join(' · ') || '—'}</p>
+              <div className="flex flex-wrap gap-1"><TgBasisBadges basis={candidate.matched_by} /><TgFlagChips flags={candidate.flags} /></div>
+              {candidate.rom?.filename && (
+                <Truncate as="p" lines={2} className="break-all font-mono text-micro text-fg-muted">{`Dump: ${candidate.rom.filename}`}</Truncate>
+              )}
+              <a href={ssGamePage(candidate.jeu_id)} target="_blank" rel="noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-meta font-semibold text-accent-600 hover:underline [@media(pointer:coarse)]:min-h-[44px]">
+                ScreenScraper #{candidate.jeu_id} <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              </a>
+            </div>
+          </div>
         </div>
       </section>
 
       {game ? (
-        <TgScrapeCard title="Fields" aside={<span className="text-[11.5px] tg-muted">yours → theirs</span>}>
+        <TgScrapeCard title="Fields" aside={<span className="text-meta text-fg-muted">yours → theirs</span>}>
           <TgScrapeFieldList
             game={game} candidate={candidate} rows={rows} choices={choices} onChoice={setChoice} mediaModeOf={modeOf} tokens={tokens}
             names={candidate.names} synopses={candidate.synopses}
@@ -203,7 +222,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
           />
         </TgScrapeCard>
       ) : (
-        <p className="tg-panel p-4 text-[13px] tg-muted">Pick a game to compare its fields and save this result to it.</p>
+        <p className="card p-4 text-body text-fg-muted">Pick a game to compare its fields and save this result to it.</p>
       )}
 
       <TgScrapeCard title={`Artwork & files · ${candidate.media.length}`}>
@@ -218,7 +237,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
 
       <TgScrapeCard title="Everything else">
         {game && (
-          <div className="-mt-1 mb-2 border-b border-[var(--tg-border)] pb-2">
+          <div className="mb-2 border-b border-line pb-2">
             <TgSwitch on={snapshot} onChange={setSnapshot} label="Also keep their raw answer" hint="Everything below (titles, dates, rating boards, dumps, hacks, tips) is always kept. This adds ScreenScraper's unprocessed answer too — in the database, not in storage." />
           </div>
         )}
@@ -232,13 +251,13 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
   if (wide) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="tg-scroll-y min-h-0 flex-1 pb-4 pr-1">{body}</div>
-        {saveBar && <div className="mt-2 shrink-0 rounded-[16px] border border-[var(--tg-border-strong)] bg-[var(--tg-panel)] p-3 shadow-[shadow:var(--tg-menu-shadow)]">{saveBar}</div>}
+        <div className="scroll-y -m-1 min-h-0 overflow-y-auto flex-1 overscroll-contain p-1 pb-4">{body}</div>
+        {saveBar && <div className="card mt-2 shrink-0 px-4 py-2.5 shadow-menu">{saveBar}</div>}
       </div>
     )
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {body}
       {saveBar && (
         // Full-bleed and opaque. <main> keeps the tab bar's room and 16px more
@@ -253,5 +272,5 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
 }
 
 function Scroller({ wide, children }: { wide: boolean; children: ReactNode }) {
-  return wide ? <div className="tg-scroll-y min-h-0 flex-1 pb-6">{children}</div> : <>{children}</>
+  return wide ? <div className="scroll-y -m-1 min-h-0 overflow-y-auto flex-1 overscroll-contain p-1 pb-4">{children}</div> : <>{children}</>
 }

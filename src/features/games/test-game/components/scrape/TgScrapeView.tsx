@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Settings2 } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { Button } from '../../../../../shared/ui'
 import type { TgGame } from '../../testGameModel'
 import { useTestGameStore } from '../../testGameStore'
 import { useBreakpoint } from '../../../../../shared/hooks/useBreakpoint'
@@ -7,7 +8,6 @@ import type { SsCandidate } from '../../../scraper/ssTypes'
 import { useMutationWithFeedback } from '../../../../../shared/hooks/useMutationWithFeedback'
 import { useHistoryDismiss } from '../../../../../shared/hooks/useHistoryDismiss'
 import { searchScreenScraper, type FindResult } from '../../../scraper/ssApi'
-import { modeCounts } from '../../../scraper/ssPlan'
 import { SS_KEYS, useRomHashes, useScrapePrefs } from '../../../scraper/useScrape'
 import { formForGame, formProblem, formToRequest, primaryVariant, type SearchForm } from './tgScrapeModel'
 import { readStopped } from './tgScrapeQueueModel'
@@ -15,7 +15,11 @@ import { TgScrapeTarget } from './TgScrapeTarget'
 import { TgScrapeSearchForm } from './TgScrapeSearchForm'
 import { TgScrapeResults } from './TgScrapeResults'
 import { TgScrapeReview } from './TgScrapeReview'
-import { TgScrapeBatch } from './TgScrapeBatch'
+import { FixAllLists } from './FixAllLists'
+import { FixAllPicks } from './FixAllPicks'
+import { FixAllRun } from './FixAllRun'
+import { FixAllStart } from './FixAllStart'
+import { ScrapeByHand } from './ScrapeByHand'
 import { TgScrapeRecent } from './TgScrapeRecent'
 import { TgScrapeEmpty } from './TgScrapeParts'
 import { TgScrapeServers } from './TgScrapeServers'
@@ -52,7 +56,6 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   const setSearch = useTestGameStore(s => s.setScrapeSearch)
   const review = useTestGameStore(s => s.scrapeReview)
   const setReview = useTestGameStore(s => s.setScrapeReview)
-  const setSettingsOpen = useTestGameStore(s => s.setScrapeSettingsOpen)
   const { prefs } = useScrapePrefs()
   // A review opened from Not scraped returns there (the bar's button and Back).
   const fromBatch = useTestGameStore(s => s.scrapeFromBatch)
@@ -133,6 +136,9 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   }, [target, one, search?.targetId, runSearchMut, fileKnown, hashes])
 
   const results = search && search.targetId === targetId ? search.response : null
+  // Without a game the screen opens on "Pick a game"; the form comes with one, or when it is asked for.
+  const [justSearch, setJustSearch] = useState(false)
+  const waiting = !target && !results && !justSearch
   const searchForm = search && search.targetId === targetId ? search.form : form
   const picked: SsCandidate | null = review ? results?.candidates.find(c => c.jeu_id === review.jeuId) ?? null : null
 
@@ -158,21 +164,6 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   // there — setScrapeReview(null) opens that screen (testGameStore).
   useHistoryDismiss(fromBatch && one, () => setReview(null))
 
-  const counts = modeCounts(prefs)
-  const toolbar = (
-    <div className="flex items-center justify-between gap-3">
-      {/* Your "What to save" defaults for the kinds of picture ScreenScraper has
-          (box front, screenshot, manual…) — each review starts from these. */}
-      <p className="min-w-0 text-[12px] leading-snug tg-muted" title="Each review starts from these defaults; change them per game there, or here under What to save.">
-        Default for ScreenScraper's {counts.store + counts.on_demand + counts.skip} picture kinds: {counts.store} copied to your storage · {counts.on_demand} shown online (no storage) · {counts.skip} ignored{prefs.snapshot ? ' · their raw answer kept' : ''}
-      </p>
-      <button title="Fields — what to save from a scrape" type="button" onClick={() => setSettingsOpen(true)} className="tg-btn tg-btn-secondary shrink-0 !px-3 !text-[13px]">
-        <Settings2 aria-hidden className="h-4 w-4" strokeWidth={2} />
-        Fields
-      </button>
-    </div>
-  )
-
   // From Not scraped: a game with a found match opens straight into its review
   // (the lookup is reused as a one-result search — no new request).
   const openFromBatch = (id: string, found: FindResult | null) => {
@@ -193,9 +184,13 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   // Kept mounted (a batch in progress survives a switch to one game) but
   // really hidden — a bare `hidden` attribute would lose to `flex`.
   const batch = (
-    <div hidden={one} className={one ? 'hidden' : 'flex flex-col gap-4'}>
-      {wide && toolbar}
-      <TgScrapeBatch games={retroCounted} loading={loading} onOpenGame={openFromBatch} />
+    <div hidden={one} className={one ? 'hidden' : 'flex flex-col gap-3'}>
+      {/* The quick button first (owner, 23.12.2026: "just quick button and fix them all by queue"), then what it left for a tap; by hand comes last, folded away. */}
+      <FixAllStart games={retroCounted} loading={loading} />
+      <FixAllRun games={retroCounted} />
+      <FixAllPicks games={retroCounted} onOpenGame={id => openFromBatch(id, null)} />
+      <FixAllLists games={retroCounted} onOpenGame={id => openFromBatch(id, null)} />
+      <ScrapeByHand games={retroCounted} loading={loading} onOpenGame={openFromBatch} />
     </div>
   )
 
@@ -215,16 +210,17 @@ export function TgScrapeView({ games, counted, loading, layout }: {
     ? <TgScrapeSearchForm form={searchForm} onChange={setForm} onSearch={() => doSearch(form)} searching={searching} hasTarget={!!target} open={false} onOpen={() => setFormOpen(true)} />
     : null
   const left = (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <TgScrapeTarget
         games={retroCounted} target={target} loading={loading} onPick={(id) => setTarget(id)}
         footer={target ? folded : null}
       />
       {/* Over the form, not under it: on a phone the results' place is below the fold. */}
-      {refused && <p role="alert" className="rounded-lg bg-[var(--tg-red-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--tg-red)]">{refused}</p>}
+      {refused && <p role="alert" data-tone="danger" className="tone-soft rounded-row px-3 py-2 text-body text-danger">{refused}</p>}
       {/* Browsing without a game: the folded search (with Edit) sits on its own. */}
-      {!target && folded && <div className="tg-panel p-3">{folded}</div>}
-      {(formOpen || !results) && (
+      {!target && folded && <div className="card">{folded}</div>}
+      {waiting && !loading && <Button size="sm" variant="ghost" className="self-start" icon={<Search />} tip="Just search — without a game: you can look at results, not save them" onClick={() => setJustSearch(true)}>Just search</Button>}
+      {!waiting && (formOpen || !results) && (
         <TgScrapeSearchForm form={form} onChange={setForm} onSearch={() => doSearch(form)} searching={searching} hasTarget={!!target} open onOpen={() => setFormOpen(true)} />
       )}
       <TgScrapeResults
@@ -239,17 +235,15 @@ export function TgScrapeView({ games, counted, loading, layout }: {
     // One game on a wide screen is two panes side by side, each with its own scroll and the review's Save bar in
     // reach: the one screen of the page that sizes itself to the window (its top bar, the tabs and the bar above it).
     return (
-      <div ref={topRef} className="flex flex-col gap-4">
+      <div ref={topRef} className="flex flex-col gap-3">
         <TgScrapeServers />
         {batch}
         {one && (
-          <div className="flex h-[calc(100dvh-12.5rem)] min-h-[26rem] flex-col gap-4">
-            {toolbar}
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)]">
-              <div className="tg-scroll-y min-h-0 pb-6 pr-1">{left}</div>
-              <div className="flex min-h-0 flex-col">
-                {reviewEl ?? <div className="tg-scroll-y min-h-0 pb-6"><TgScrapeEmpty hasTarget={!!target} hasResults={!!results?.candidates.length} /></div>}
-              </div>
+          // -m-1 p-1: room for the cards' own edge inside a box that scrolls.
+          <div className="grid h-[calc(100dvh-12.5rem)] min-h-[26rem] grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)]">
+            <div className="scroll-y -m-1 min-h-0 overflow-y-auto overscroll-contain p-1 pb-4">{left}</div>
+            <div className="flex min-h-0 flex-col">
+              {reviewEl ?? <TgScrapeEmpty hasTarget={!!target} hasResults={!!results?.candidates.length} />}
             </div>
           </div>
         )}
@@ -258,7 +252,7 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   }
 
   return (
-    <div ref={topRef} className="flex flex-col gap-4">
+    <div ref={topRef} className="flex flex-col gap-3">
       <TgScrapeServers />
       {batch}
       {one && (reviewEl ?? left)}

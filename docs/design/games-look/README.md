@@ -1,7 +1,7 @@
 # Games — the look the owner picked (C), as pictures
 
-A reference for building Part 4 of `docs/features/games-plan.md`. Nothing here is app code. Delete this folder when
-the new look has shipped.
+**Built (24.12.2026)** — Part 4 of `docs/features/games-plan.md`; how the page works is in `docs/features/games.md`. These
+pictures are what it was built against. Nothing here is app code; delete this folder once the look has shipped.
 
 **The owner's pick (24.12.2026):** shown three directions side by side (A — the app's own look, B — covers first,
 C — between the two), the owner answered "C".

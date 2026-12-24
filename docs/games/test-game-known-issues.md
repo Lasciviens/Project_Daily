@@ -33,10 +33,9 @@ Last checked against the code: 13.10.2026.
 
 ### Open owner questions
 
-- **Theme.** On 25.09.2026 the plan was to restyle the whole website in this
-  page's visual language later. Since then the rest of the app has its own token
-  system (`docs/design/THEME.md`) and Games keeps its own (`testGame.css`). Does
-  the plan still stand?
+- **Theme — settled 24.12.2026.** The other way round: the owner picked look "C",
+  and Games is in the app's own tokens and parts now (`docs/features/games.md` →
+  "The page"); only the inside of Stats and IGDB still wears `testGame.css`.
 - **Co-op / Iconic.** The flags show in the detail and can be set in the edit
   form, but there are no filters or Analytics tiles for them (they are almost
   never set). Add them, or leave it?

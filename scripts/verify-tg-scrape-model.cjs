@@ -9,6 +9,7 @@
 require('sucrase/register')
 const M = require('../src/features/games/test-game/components/scrape/tgScrapeModel.ts')
 const P = require('../src/features/games/scraper/ssPlan.ts')
+const A = require('../src/features/games/scraper/ssAnswers.ts')
 
 let passed = 0
 const failures = []
@@ -183,6 +184,23 @@ eq(M.estimateStored({ type: 'box-2D', size: null }, 1, 30000), 30000, 'box art e
 eq(M.estimateStored({ type: 'fanart', size: null }, 1, 30000), 60000, 'fan art stays twice the typical box (140k/70k)')
 eq(M.estimateStored({ type: 'box-2D', size: 12000 }, 1, 30000), 12000, 'never more than their original')
 eq(M.estimateStored({ type: 'box-2D', size: null }, 1), 70000, 'no copies yet: the typical size')
+
+// ── The function's answers, checked where they enter (ssAnswers.ts) ──
+const says = f => { try { return f() } catch (e) { return `error: ${e.message}` } }
+const found = { jeu_id: '12', values: { title: 'Kite Harbour' }, system: { id: 4, name: 'Super Nintendo' }, matched_by: ['name'], flags: [], media: [], names: [], synopses: [] }
+const NO_LIST = 'error: ScreenScraper’s function answered without a list of results. Nothing was saved — try again.'
+eq([{}, null, 'ok', { status: 'ok', candidates: null }].map(x => says(() => A.readSearchAnswer(x))), Array(4).fill(NO_LIST), 'a search answer without its list is said in plain words, never read as "nothing found"')
+eq(A.readSearchAnswer({ status: 'ok', candidates: [found, { jeu_id: '13' }, null] }), { status: 'ok', candidates: [found], outcomes: [], system: null, remaining_today: null }, '…a result the page could not draw is left out, and what is missing beside the list is filled in')
+eq(says(() => A.readSearchAnswer({ status: 'ok', candidates: [{ jeu_id: '13' }] })), 'error: ScreenScraper’s function answered in a form the app does not know. Nothing was saved — try again.', '…none it could draw is an error too')
+eq(A.readSearchAnswer({ status: 'ok', candidates: [], outcomes: [], stopped: { kind: 'closed', message: 'x' } }).candidates, [], 'nothing found, and a refusal, stay what they are')
+eq(says(() => A.readFindAnswer({})), NO_LIST, 'a lookup round without its list: an error, not ten games gone from the library')
+eq(A.readFindAnswer({ status: 'ok', results: [{ game_id: 'a', outcome: 'match', candidate: found }, { game_id: 'b', outcome: 'match', candidate: {} }, { game_id: 'c', outcome: 'no_match' }] }).results.map(r => r.outcome), ['match', 'error', 'no_match'], '…a match without a readable entry is that game\'s failure only')
+eq([A.readFindAnswer({ status: 'quota_exhausted', message: 'x' }).results, A.readApplyBatchAnswer({ status: 'quota_exhausted' }).results], [[], []], 'the allowance floor has no list and is no error')
+eq([says(() => A.readApplyBatchAnswer({})), says(() => A.readApplyAnswer({ status: 'ok' }))], Array(2).fill('error: ScreenScraper’s function did not say what was saved. Look at the game before you save it again.'), 'a save that does not say what it did is not called a failure to write')
+{
+  const api = require('fs').readFileSync(require('path').join(__dirname, '../src/features/games/scraper/ssApi.ts'), 'utf8')
+  eq([/return readSearchAnswer\(raw\)/, /readFindAnswer\(await invoke\(\{ action: 'find_batch'/, /readApplyBatchAnswer\(await invoke\(\{ action: 'apply_batch'/, /readApplyAnswer\(await invoke\(\{ action: 'apply'/].map(re => re.test(api)), [true, true, true, true], 'every lookup and save goes through these readers')
+}
 
 if (failures.length) {
   console.error(`✗ ${failures.length} failed, ${passed} passed\n`)

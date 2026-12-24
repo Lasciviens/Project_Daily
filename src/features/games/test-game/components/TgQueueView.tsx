@@ -66,8 +66,7 @@ export function TgQueueView({ games, ranks, onOpen, onPlan }: Props) {
   const play = useCallback((id: string) => setPlayStatus({ id, status: 'playing' }), [setPlayStatus])
 
   return (
-    // The rows keep the page's older look (`.tg-root`) for now; the list inside is the shared drag's.
-    <div className="tg-root tg-queue -mx-1.5">
+    <div className="-mx-1.5">
       <DragReorderList ids={ordered.map(g => g.id)} onMove={reorderTo} label="Play queue" className="space-y-1"
         nameOf={id => ordered.find(g => g.id === id)?.title ?? 'The game'}>
         {ordered.map(g => (

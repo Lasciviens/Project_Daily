@@ -39,6 +39,9 @@ export interface ScrapeBatchState {
 }
 export const EMPTY_BATCH: ScrapeBatchState = { filter: 'todo', system: '', found: {}, ticked: {}, saved: {}, runId: null, inFlight: {} }
 
+/** `short`: the same for a phone's narrow tab ("40%"). */
+export interface ScrapeRunMark { text: string; short: string; label: string; paused: boolean }
+
 interface TgState {
   section: TgSection
   /** The Library's platform filter; ALL_PLATFORMS = every one. */
@@ -79,10 +82,12 @@ interface TgState {
   scrapeBatch: ScrapeBatchState
   /** A Fix all run, as the Fix tab shows it ("86/214"); null without one. Written by the run
    *  itself (its code loads apart from the page); not persisted — the run keeps its own place on the device. */
-  scrapeRun: { text: string; label: string; paused: boolean } | null
-  setScrapeRun: (run: { text: string; label: string; paused: boolean } | null) => void
-  /** Opens Fix → Not scraped, where the Fix all card is. */
-  openScrapeRun: () => void
+  scrapeRun: ScrapeRunMark | null
+  setScrapeRun: (run: ScrapeRunMark | null) => void
+  /** Opens Fix → Not scraped at the run's waiting picks (the Fix all card's Pick); the list clears it when it is there. */
+  picksAsked: boolean
+  openPicks: () => void
+  clearPicksAsked: () => void
 
   /** Opens a screen. The Library's own filters stay as they were left: they are on screen there. */
   setSection: (s: TgSection) => void
@@ -147,7 +152,9 @@ export const useTestGameStore = create<TgState>()(
       scrapeBatch: EMPTY_BATCH,
       scrapeRun: null,
       setScrapeRun: (scrapeRun) => set(s => (s.scrapeRun?.text === scrapeRun?.text && s.scrapeRun?.paused === scrapeRun?.paused && s.scrapeRun?.label === scrapeRun?.label ? {} : { scrapeRun })),
-      openScrapeRun: () => set(s => move(s, 'unscraped')),
+      picksAsked: false,
+      openPicks: () => set(s => ({ ...move(s, 'unscraped'), picksAsked: true })),
+      clearPicksAsked: () => set({ picksAsked: false }),
 
       // Re-opening the screen you are on keeps an open ScreenScraper review.
       setSection: (section) => set(s => move(s, section)),

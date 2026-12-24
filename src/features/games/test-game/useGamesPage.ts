@@ -6,7 +6,7 @@ import {
 } from './testGameModel'
 import type { TestGameLibrary } from './useTestGameLibrary'
 import { countedGames } from '../prefs/gamesPrefs'
-import { findSureDuplicates } from './tgSureDuplicates'
+import { findSureDuplicates, type SureGroup } from './tgSureDuplicates'
 import { useDupChoices } from './tgDupChoices'
 import { fixCounts, type FixCounts } from './tgFixCounts'
 
@@ -24,6 +24,8 @@ export interface GamesFrame {
   hidden: number
   /** What is left to fix, as the Fix tab counts it; null until it has been counted once. */
   fix: FixCounts | null
+  /** The same game twice on one platform, group by group. */
+  sure: SureGroup<TgGame>[]
 }
 
 export function useGamesFrame(lib: TestGameLibrary): GamesFrame {
@@ -38,7 +40,7 @@ export function useGamesFrame(lib: TestGameLibrary): GamesFrame {
   const review = useMemo(() => settled.reduce((n, g) => n + (needsReviewReasons(g).length > 0 ? 1 : 0), 0), [settled])
   const sure = useMemo(() => findSureDuplicates(settled), [settled])
   const fix = useMemo(() => (settled === NOTHING ? null : fixCounts(settled, sure, choices, review)), [settled, sure, choices, review])
-  return { groups, ranks, queued, hidden, fix }
+  return { groups, ranks, queued, hidden, fix, sure }
 }
 const NOTHING: TgGame[] = []
 

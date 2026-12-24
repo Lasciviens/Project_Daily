@@ -12,7 +12,7 @@ interface Props {
   className?: string
   /** natural only: where art that doesn't fill the box sits. */
   align?: 'center' | 'bottom'
-  /** tile and box only: what stands in the box while the game has no picture. */
+  /** What stands in the box while the game has no picture; without it, a drawn case (tile and box: nothing). */
   empty?: ReactNode
 }
 
@@ -98,7 +98,7 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     setFadeSrc(src)
   }
 
-  const reveal = !visible ? 'opacity-0' : fade ? 'tg-fade-in' : ''
+  const reveal = `transition-opacity duration-200 motion-reduce:transition-none ${visible ? '' : 'opacity-0'}`
   const imgProps = {
     src: src ?? undefined,
     alt: '',
@@ -140,14 +140,13 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     return (
       <div className={`relative flex h-full w-full justify-center [container-type:size] ${align === 'center' ? 'items-center' : 'items-end'} ${className}`}>
         {!src ? (
-          <TgCaseArt game={game} className="tg-cover-frame" />
+          empty ?? <TgCaseArt game={game} className="shadow-card" />
         ) : (
           <>
-            {!visible && <span aria-hidden className="tg-cover-ph aspect-[0.7] h-full max-w-full rounded-[4px]" />}
+            {!visible && <span aria-hidden className="aspect-[0.7] h-full max-w-full rounded bg-surface-2" />}
             {/* An absolutely placed replaced element sizes through max-width/
-                max-height with its aspect kept, in every engine. `!absolute`
-                beats the frame class's own `position: relative`. */}
-            <img key={imgKey} {...imgProps} style={fit} className={`tg-cover-frame tg-cover-img !absolute ${place} ${reveal}`} />
+                max-height with its aspect kept, in every engine. */}
+            <img key={imgKey} {...imgProps} style={fit} className={`absolute block h-auto max-h-full w-auto max-w-full rounded shadow-card ${place} ${reveal}`} />
           </>
         )}
       </div>
@@ -157,12 +156,11 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
   return (
     // The tint only holds the place while nothing is on screen; once the art
     // shows, a letterboxed cover sits on the caller's own surface.
-    <div className={`relative h-full w-full overflow-hidden ${visible && src ? '' : 'bg-[var(--tg-panel-2)]'} ${className}`}>
+    <div className={`relative h-full w-full overflow-hidden ${visible && src ? '' : 'bg-surface-2'} ${className}`}>
       {!src ? (
-        <TgCaseArt game={game} className="w-full" />
+        empty ?? <TgCaseArt game={game} className="w-full" />
       ) : (
         <>
-          {!visible && <span aria-hidden className="tg-cover-ph absolute inset-0" />}
           <img
             key={imgKey}
             {...imgProps}

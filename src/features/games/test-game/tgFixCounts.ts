@@ -26,3 +26,13 @@ export function fixCounts(
   const duplicates = sure.reduce((n, g) => n + (choices[g.key]?.out ? 0 : g.games.length - 1), 0)
   return { unscraped, duplicates, review, total: unscraped + duplicates + review }
 }
+
+/** The first names of a list that fit one line of a card with "and N more" after them: one at least, three at most. */
+export function fewNames(names: readonly string[], room = 34): string[] {
+  const out: string[] = []
+  for (const name of names.slice(0, 3)) {
+    if (out.length && [...out, name].join(', ').length > room) break
+    out.push(name)
+  }
+  return out
+}
