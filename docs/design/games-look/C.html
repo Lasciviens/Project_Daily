@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games look C</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+/* C — between the two: Media's cover grid (PosterTile, POSTER_GRID) inside the standard header band, card and sheet. */
+.page { height: 100%; padding: 8px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.band { padding: 6px; }
+.band .seg { width: 100%; }
+.lib { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.r1 { display: flex; gap: 8px; }
+.r1 .select { width: auto; flex: none; gap: 8px; white-space: nowrap; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 2px; }
+.pt { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pt .pc { position: relative; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; container-type: inline-size; background: var(--surface-2); display: block; }
+.pt .pc > .cover { position: absolute; inset: 0; }
+.pt .pc > .nocover { border: 0; }
+.pband { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: rgb(var(--scrim) / .75); color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+.pt .t { padding: 0 2px; font-size: 12px; line-height: 16px; font-weight: 500; }
+.pt .m { padding: 0 2px; font-size: 11px; line-height: 16px; color: rgb(var(--tone-fg)); font-weight: 600; display: flex; align-items: center; gap: 5px; margin-top: -1px; }
+.pt .m .rating { margin-left: auto; font-size: 11px; gap: 2px; }
+.pt .m .rating svg { width: 11px; height: 11px; }
+.phone .pt .m { gap: 4px; letter-spacing: -.01em; }
+.pt .m.warn { color: rgb(var(--warn)); }
+
+.wide .page { padding: 4px 32px 0; gap: 16px; }
+.wide .head { display: flex; align-items: center; gap: 12px; }
+.wide .lib { padding: 16px 20px 20px; gap: 16px; }
+.wide .r1 { align-items: center; }
+.wide .r1 .input { max-width: 28rem; }
+.wide .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; }
+.wide .pt .pc { border-radius: 8px; }
+
+/* A game: the Media popup's shape — hero art, cover over its edge, stage options. */
+.ghero { position: relative; height: 112px; overflow: hidden; flex: none; }
+.ghero .bg { position: absolute; inset: -50px; filter: blur(24px) saturate(140%); }
+.ghero .bg svg { width: 100%; height: 100%; }
+.ghero .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(var(--scrim) / .25), rgb(var(--scrim) / .6)); }
+.ghero .handle { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; background: rgb(255 255 255 / .7); }
+.ghero .close { position: absolute; right: 8px; top: 12px; width: 40px; height: 40px; border-radius: 999px; background: rgb(var(--scrim) / .55); color: #fff; display: grid; place-items: center; }
+.gid { display: flex; gap: 14px; padding: 0 16px; margin-top: -64px; position: relative; }
+.gid .gc { width: 102px; height: 136px; border-radius: 10px; flex: none; box-shadow: var(--shadow-float); border: 2px solid var(--surface); }
+.gid .col { padding-top: 72px; }
+.gid h2 { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -.02em; }
+.gid .sub { font-size: 12px; line-height: 16px; color: var(--fg-muted); }
+.gbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.facts { display: flex; gap: 6px; flex-wrap: wrap; }
+.facts .chip { padding: 4px 10px; font-size: 12px; gap: 6px; }
+.facts .chip svg { color: var(--fg-muted); }
+.sg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
+.rate { display: flex; align-items: center; justify-content: space-between; }
+.rate .v { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.gbody p { font-size: 14px; line-height: 21px; color: var(--fg-2); }
+.gbody p a { color: rgb(var(--accent-600)); font-weight: 600; }
+
+/* Fix. */
+.fx { padding: 10px 12px 12px; }
+.fxh { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fxh b { font-size: 15px; line-height: 22px; font-weight: 600; }
+.fxh .btn { margin-left: auto; width: 96px; padding: 0; }
+.fx .names { font-size: 12px; line-height: 16px; color: var(--fg-muted); margin-top: 2px; }
+.strip { display: flex; gap: 10px; margin-top: 6px; align-items: center; }
+.strip .sm { width: 42px; height: 56px; border-radius: 5px; }
+.pair { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); }
+.pair .sm { width: 36px; height: 48px; border-radius: 4px; }
+.rv { position: relative; }
+.rv i { position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 999px; background: rgb(var(--warn)); border: 2px solid var(--surface); }
+.more { font-size: 12px; font-weight: 600; color: var(--fg-muted); margin-left: 2px; }
+.run { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.runhead { display: flex; align-items: center; gap: 8px; }
+.runhead b { font-size: 15px; line-height: 22px; font-weight: 600; }
+.runhead .of { margin-left: auto; font-size: 17px; line-height: 24px; font-weight: 700; }
+.runhead .of span { color: var(--fg-muted); font-weight: 500; }
+.stat3 { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 8px; }
+.stat3 b { font-size: 17px; line-height: 24px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.stat3 span { font-size: 12px; line-height: 16px; color: var(--fg-muted); display: block; }
+.runfoot { display: flex; align-items: center; gap: 8px; }
+.runfoot .now { display: flex; align-items: center; gap: 10px; }
+.runfoot .now .sm { width: 30px; height: 40px; border-radius: 5px; flex: none; }
+.runfoot .now span.x { font-size: 12px; line-height: 16px; color: var(--fg-muted); min-width: 0; }
+.runfoot .now b { display: block; color: var(--fg-2); font-weight: 600; font-size: 13px; line-height: 18px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="icons.js"></script>
+<script src="shared.js"></script>
+<script>
+const segBar = on => `<div class="seg">${[['library', 'Library'], ['queue', 'Queue', `<span class="count-badge">${COUNTS.queue}</span>`], ['fix', 'Fix', `<span class="count-badge warn">${FIX_TOTAL}</span>`], ['stats', 'Stats']]
+  .map(([k, l, b = '']) => `<button class="seg-btn ${k === on ? 'on' : ''}">${l}${b}</button>`).join('')}</div>`
+// Media's PosterTile: one band along the bottom of the cover, the title and one meta line under it.
+// The status is the meta line, not Media's corner belt: box art carries its title at the top.
+const poster = g => `<li class="pt"><span class="pc">${cover(g.id, '', 22)}<span class="pband">${PLATFORM[g.p].label}</span></span>
+  <span class="t trunc">${g.title}</span>${g.raw ? `<span class="m warn">${ic('wand-sparkles', 11)}Not scraped</span>` : `<span class="m" data-tone="${STATUS[g.s].tone}"><span class="tone-dot"></span>${STATUS[g.s].label}${rating(g.r)}</span>`}</li>`
+const sm = (id, cls = 'sm') => cover(id, cls, 14)
+
+function libraryPhone() {
+  return `<div class="page">
+    <div class="card band">${segBar('library')}</div>
+    <section class="card lib">
+      <div class="r1"><label class="input grow">${ic('search', 16)}<span class="ph trunc">Search games…</span></label><span class="select">Last played${ic('chevron-down', 16)}</span></div>
+      <div class="two"><span class="select"><span>All <span class="muted tnum">· ${num(COUNTS.all)}</span></span>${ic('chevron-down', 16)}</span><span class="select">All platforms${ic('chevron-down', 16)}</span></div>
+      <ul class="grid">${GAMES.slice(0, 12).map(poster).join('')}</ul>
+    </section>
+  </div>`
+}
+
+function libraryWide() {
+  return `<div class="page">
+    <div class="head">${segBar('library')}<span class="grow"></span><button class="btn btn-primary btn-sm">${ic('plus', 16)}Add game</button></div>
+    <section class="card lib">
+      <div class="r1"><label class="input grow">${ic('search', 16)}<span class="ph">Search ${num(COUNTS.all)} games…</span></label>
+        <span class="select">All statuses${ic('chevron-down', 16)}</span><span class="select">All platforms${ic('chevron-down', 16)}</span><span class="grow"></span><span class="select">Last played${ic('chevron-down', 16)}</span></div>
+      <ul class="grid">${[...GAMES, ...GAMES.slice(0, 7)].map(poster).join('')}</ul>
+    </section>
+  </div>`
+}
+
+function gameSheet() {
+  const g = G.star
+  const opt = (s, on) => `<button class="stage-option ${on ? 'on' : ''}" data-tone="${STATUS[s].tone}"><span class="tone-dot"></span>${STATUS[s].label}</button>`
+  return `<div class="scrim"></div>
+  <div class="sheet">
+    <div class="ghero"><span class="bg">${art(g.id)}</span><span class="shade"></span><span class="handle"></span><button class="close">${ic('x', 20)}</button></div>
+    <div class="gid">${cover(g.id, 'gc')}<div class="col grow"><h2 class="trunc">${g.title}</h2><p class="sub">Steam · 2024 · Action, Adventure</p></div></div>
+    <div class="gbody">
+      <div class="facts"><span class="chip tnum">${ic('timer', 14)}${g.time}</span><span class="chip tnum">${ic('calendar', 14)}Last played ${g.last}</span></div>
+      <div><span class="section-label">Status</span><div class="sg">${opt('backlog')}${opt('wishlist')}${opt('playing', true)}${opt('completed')}${opt('dropped')}<button class="stage-option" data-tone="neutral">${ic('x', 14)}Hide</button></div></div>
+      <div class="rate"><span class="section-label">Your rating</span><span class="v">${stars(4, 26)}<span class="tnum">4.0</span></span></div>
+      <p>Fly parcels between drifting stations in a small courier ship. Plan routes around solar storms, upgrade your engine with what you earn, and find out why the outer relay went silent… <a>More</a></p>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-primary grow">${ic('list-plus', 16)}Add to queue</button><button class="btn btn-secondary">${ic('wand-sparkles', 16)}Scrape</button><button class="icon-btn icon-btn-bordered">${ic('ellipsis', 20)}</button></div>
+  </div>`
+}
+
+function fixPhone() {
+  const w = (n, tone) => `style="width:${(n / RUN.total * 100).toFixed(2)}%;background:rgb(var(--${tone}))"`
+  const pair = id => `<span class="pair">${sm(id)}${sm(id)}</span>`
+  const rv = id => `<span class="rv">${sm(id)}<i></i></span>`
+  return `<div class="page">
+    <div class="card band">${segBar('fix')}</div>
+    <section class="card fx"><div class="fxh"><b>Not scraped</b><span class="count-badge warn">${COUNTS.raw}</span><button class="btn btn-primary btn-sm tight">Fix all</button></div>
+      <p class="names trunc">Tiny Tundra, Kite Harbour, Dune Postman and 211 more</p></section>
+    <section class="card fx"><div class="fxh"><b>Duplicates</b><span class="count-badge warn">${COUNTS.dupes}</span><button class="btn btn-secondary btn-sm tight">Merge all</button></div>
+      <div class="strip">${pair('fjord')}${pair('brick')}${pair('glacier')}<span class="more tnum">+3 pairs</span></div></section>
+    <section class="card fx"><div class="fxh"><b>Needs review</b><span class="count-badge warn">${COUNTS.review}</span><button class="btn btn-secondary btn-sm tight">Review</button></div>
+      <div class="strip">${rv('ferry')}${rv('canyon')}${rv('orbit')}${rv('velvet')}${rv('signal')}<span class="more tnum">+4</span></div></section>
+    <section class="card run">
+      <div class="runhead"><b>Fix all</b><span class="tone-pill" data-tone="info"><span class="tone-dot"></span>Running</span><span class="of tnum">${RUN.done} <span>/ ${RUN.total}</span></span></div>
+      <div class="bar"><i ${w(RUN.saved, 'success')}></i><i ${w(RUN.pick, 'warn')}></i><i ${w(RUN.missing, 'neutral')}></i></div>
+      <div class="stat3">
+        <div><b class="tnum" data-tone="success"><span class="tone-dot"></span>${RUN.saved}</b><span>Saved</span></div>
+        <div><b class="tnum" data-tone="warn"><span class="tone-dot"></span>${RUN.pick}</b><span>Waiting for your pick</span></div>
+        <div><b class="tnum" data-tone="neutral"><span class="tone-dot"></span>${RUN.missing}</b><span>Not found</span></div>
+      </div>
+      <div class="runfoot"><span class="now grow"><span class="cover nocover sm">${ic('search', 14)}</span><span class="x trunc">Looking up<b class="trunc">Dune Postman</b></span></span>
+        <button class="btn btn-secondary btn-sm tight">${ic('pointer', 15)}Pick</button><button class="btn btn-secondary btn-sm tight">${ic('pause', 15)}Pause</button></div>
+    </section>
+  </div>`
+}
+
+document.documentElement.classList.toggle('wide', WIDE)
+if (WIDE) mount(libraryWide())
+else if (SCREEN === 'game') mount(libraryPhone(), gameSheet())
+else if (SCREEN === 'fix') mount(fixPhone())
+else mount(libraryPhone())
+</script>
+</body>
+</html>
