@@ -153,6 +153,23 @@ eq(J.undoableApplies(legacy).has('g4'), false, 'an old undone row (no id) still 
 const runs = J.recentRuns(rows1)
 eq(runs.map(r => [r.run_id, r.undoable, r.games.length]), [['r2', 1, 2], ['r1', 0, 1]], 'recent runs: newest first, with what can still be undone')
 
+// ── A Fix all of the whole library is one run, longer than one answer of the database ──
+const journalChecks = (async () => {
+  const at = i => new Date(Date.UTC(2026, 11, 24, 12) - i * 1000).toISOString()
+  const long = [
+    ...Array.from({ length: 2300 }, (_, i) => jr(`l${i}`, 'long', `gl${i}`, 'applied', at(i))),
+    ...Array.from({ length: 40 }, (_, i) => jr(`o${i}`, `old${i}`, `go${i}`, 'applied', at(5000 + i))),
+    ...Array.from({ length: 1500 }, (_, i) => jr(`p${i}`, 'oldest', `gp${i}`, 'applied', at(9000 + i))),
+  ]
+  const asked = []
+  const page = (from, to) => { asked.push(from); return Promise.resolve({ data: long.slice(from, Math.min(to + 1, from + J.JOURNAL_PAGE)), error: null }) }
+  const read = await J.readJournalFor(12, page)
+  const shown = J.recentRuns(read.rows, 12)
+  eq([shown.length, shown[0].run_id, shown[0].games.length, shown[0].undoable], [12, 'long', 2300, 2300], 'Recent saves: a run of 2,300 games is listed, and undone, whole')
+  eq(asked, [0, 1000, 2000], 'and no more is read than the runs shown need')
+  eq((await J.readJournalFor(12, () => Promise.resolve({ data: null, error: { code: '42P01' } }))).error.code, '42P01', 'a failed read is said, never shown as "nothing saved"')
+})()
+
 // ── Field rows follow what the server writes ──
 const pr = (o = {}) => platform({ esde_assets: { a: { category: 'fanart', url: 'https://x/esde-fan.jpg', sha256: 'x', size: 1, mime: 'image/jpeg' } }, ...o })
 const cm = { ...cand, media: [...cand.media, { type: 'fanart', region: null, token: 'fanart', ep: 'img', size: 5000 }], matched_by: ['name'], values: { ...cand.values, region: 'eu', version_title: 'Rev A' } }
@@ -202,9 +219,11 @@ eq([says(() => A.readApplyBatchAnswer({})), says(() => A.readApplyAnswer({ statu
   eq([/return readSearchAnswer\(raw\)/, /readFindAnswer\(await invoke\(\{ action: 'find_batch'/, /readApplyBatchAnswer\(await invoke\(\{ action: 'apply_batch'/, /readApplyAnswer\(await invoke\(\{ action: 'apply'/].map(re => re.test(api)), [true, true, true, true], 'every lookup and save goes through these readers')
 }
 
-if (failures.length) {
-  console.error(`✗ ${failures.length} failed, ${passed} passed\n`)
-  for (const x of failures) console.error('  ✗ ' + x)
-  process.exit(1)
-}
-console.log(`✓ verify-tg-scrape-model: ${passed} assertions passed`)
+journalChecks.catch(e => failures.push(`the journal: ${e.message}`)).then(() => {
+  if (failures.length) {
+    console.error(`✗ ${failures.length} failed, ${passed} passed\n`)
+    for (const x of failures) console.error('  ✗ ' + x)
+    process.exit(1)
+  }
+  console.log(`✓ verify-tg-scrape-model: ${passed} assertions passed`)
+})

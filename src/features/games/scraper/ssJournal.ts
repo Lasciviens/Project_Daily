@@ -57,3 +57,23 @@ export function recentRuns(rows: JournalRow[], limit = 12): RecentRun[] {
   }
   return [...runs.values()].slice(0, limit)
 }
+
+/** Rows a page of the journal holds: the most one answer brings. */
+export const JOURNAL_PAGE = 1000
+/** The journal, newest first, as far as `limit` whole runs reach: a Fix all of the library is one run of far more games
+ *  than one answer holds, and a run cut there would offer to undo only a part of itself. */
+export async function readJournalFor(
+  limit: number,
+  page: (from: number, to: number) => PromiseLike<{ data: JournalRow[] | null; error: { code?: string; message?: string } | null }>,
+): Promise<{ rows: JournalRow[]; error: { code?: string; message?: string } | null }> {
+  const rows: JournalRow[] = []
+  const runs = new Set<string>()
+  for (let from = 0; from < 20 * JOURNAL_PAGE; from += JOURNAL_PAGE) {
+    const { data, error } = await page(from, from + JOURNAL_PAGE - 1)
+    if (error) return { rows: [], error }
+    for (const r of data ?? []) { rows.push(r); if (r.decision === 'applied') runs.add(r.run_id) }
+    // One run more than asked for has begun: the ones asked for are whole.
+    if ((data ?? []).length < JOURNAL_PAGE || runs.size > limit) break
+  }
+  return { rows, error: null }
+}

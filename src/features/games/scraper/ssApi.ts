@@ -1,4 +1,5 @@
-import { recentRuns, undoableApplies, type JournalRow, type RecentRun } from './ssJournal'
+import { fetchAllPages } from '../api/gameRows'
+import { readJournalFor, recentRuns, undoableApplies, type JournalRow, type RecentRun } from './ssJournal'
 import { requireUser } from '../../../shared/utils/requireUser'
 import { supabase } from '../../../integrations/supabase/client'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
@@ -184,24 +185,27 @@ export async function signMediaRefs(items: { jeu_id: string; system_id: number }
  *  journal, which the browser may read but never write. */
 export type { RecentRun } from './ssJournal'
 export async function fetchRecentRuns(limit = 12): Promise<RecentRun[]> {
-  const { data, error } = await supabase.from('scrape_decisions')
+  const { rows, error } = await readJournalFor(limit, (from, to) => supabase.from('scrape_decisions')
     .select('id, run_id, game_id, decision, matched_title, created_at, written_values')
-    .in('decision', ['applied', 'undone']).order('created_at', { ascending: false }).limit(1000)
+    .in('decision', ['applied', 'undone']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to)
+    .overrideTypes<JournalRow[], { merge: false }>())
   if (error) {
     if (missingTable(error)) return []
     throw error
   }
-  return recentRuns((data ?? []) as JournalRow[], limit)
+  return recentRuns(rows, limit)
 }
 
 /** Game ids whose last automatic lookup found nothing (so a batch can set them apart). */
 export async function fetchKnownNoMatches(): Promise<Set<string>> {
-  const { data, error } = await supabase.from('scrape_decisions').select('game_id, decision')
-    .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).limit(3000)
-  if (error) return new Set()
+  let rows: { game_id: string; decision: string }[]
+  try {
+    rows = await fetchAllPages<{ game_id: string; decision: string }>((from, to) => supabase.from('scrape_decisions').select('game_id, decision')
+      .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to))
+  } catch { return new Set() }
   const seen = new Set<string>()
   const none = new Set<string>()
-  for (const r of data ?? []) {
+  for (const r of rows) {
     if (seen.has(r.game_id)) continue
     seen.add(r.game_id)
     if (r.decision === 'no_match') none.add(r.game_id)
