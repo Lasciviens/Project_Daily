@@ -12,7 +12,7 @@ import { NewListDialog } from './NewListDialog'
  * "Add to list" for one title, or for several at once — your Trakt personal lists, plus a new one. Hidden without Trakt.
  * `queue`: the Queue leads the menu, also before there is one (a title's page has its own "+ Queue").
  */
-export function AddToListMenu({ items, queue = false, disabled, onPick, onAdded }: { items: readonly QueueTitle[]; queue?: boolean; disabled?: boolean; onPick?: () => void; onAdded?: () => void }) {
+export function AddToListMenu({ items, queue = false, disabled, onAdded }: { items: readonly QueueTitle[]; queue?: boolean; disabled?: boolean; onAdded?: () => void }) {
   const { data: trakt } = useTraktStatus()
   const [open, setOpen] = useState(false)
   const lists = useTraktLists(open)
@@ -27,12 +27,10 @@ export function AddToListMenu({ items, queue = false, disabled, onPick, onAdded 
   const busy = addCheck.busy || toggleQueue.isPending || change.isPending
   // Into the Queue, a Completed film asks to start a rewatch first (the same check as "+ Queue", 207).
   async function add(listId: number) {
-    onPick?.()
     if (listId === queueId && !(await addCheck.check(items))) return
     change.mutate({ listId, items: refs }, { onSuccess: onAdded })
   }
   async function addToQueue() {
-    onPick?.()
     if (await addCheck.check(items)) toggleQueue.mutate({ items }, { onSuccess: onAdded })
   }
 

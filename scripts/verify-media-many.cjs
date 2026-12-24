@@ -63,15 +63,29 @@ eq(M.watchChanges(before, [{ id: 'a', watched_at: '2020', source: 'app' }, { id:
   eq(M.removeGroups([4000, 3000, 9000, 10], x => x), [[4000], [3000], [9000], [10]], 'by the rows that go with them, so an Undo can hold them; a huge one alone')
   eq([MOST_TITLES, M.MOST_WATCHES], [200, 2000], 'the limits the page says')
 
+  // Messages step aside for a question and come back, their Undo working once.
+  const { useToastStore } = require('../src/app/store.ts'), { toastsAside } = require('../src/features/media/toastsAside.ts')
+  const texts = () => useToastStore.getState().toasts.map(t => t.message); let undone = 0
+  const first = useToastStore.getState().show('5 titles → Favorite', 'success', 10000, { label: 'Undo', onClick: () => { undone++; useToastStore.getState().dismiss(first) } })
+  useToastStore.getState().show('Dropped · 3 of 9', 'loading')
+  let during; const answer = await toastsAside(async () => { during = texts(); return 'yes' })
+  eq([answer, during, texts()], ['yes', ['Dropped · 3 of 9'], ['Dropped · 3 of 9', '5 titles → Favorite']], 'aside while it is open, but for a count; back after it')
+  useToastStore.getState().toasts.find(t => t.action).action.onClick()
+  eq([undone, texts()], [1, ['Dropped · 3 of 9']], 'its Undo works, and closes it')
+  await toastsAside(async () => { throw new Error('x') }).catch(() => {}); eq(texts().length, 1, 'whatever becomes of the question')
+  const asks = code => (code.match(/modal\.confirm\(|\bask\(\{/g) ?? []).length, asides = code => (code.match(/toastsAside\(\(\) => /g) ?? []).length
+
   // ── 4. Both ways in, and the page around it ───────────────────────────────
   const code = p => fs.readFileSync(path.join(__dirname, '..', 'src', p), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1')
   const page = code('features/media/components/MediaLibraryControls.tsx'), many = code('features/media/hooks/useManyTitles.ts'), bar = code('features/media/components/SelectionBar.tsx')
   for (const [name, s] of [['a title\'s page', page], ['several at once', many]]) for (const f of ['movieStep(', 'showStep(', 'allAiredWatched(', 'airedUnwatched(', 'atTheirTime(', 'completedMovie(', 'completedShow(']) eq(s.includes(f), true, `${name} goes by ${f}…)`)
   eq(/status === '(completed|watching|wishlist)' &&/.test(page.slice(page.indexOf('handleStatusChange'), page.indexOf('const spreadDialog'))), false, 'the page keeps no rule of its own')
+  for (const [name, s] of [['several at once', many], ['the Queue', code('features/media/queue/useQueueAddCheck.ts')]]) eq([asks(s) > 0, asks(s)], [true, asides(s)], `${name}: no question under a message`)
   eq([/supabase/.test(bar), /supabase/.test(many)], [false, false], 'the database is the api\'s')
   eq(/takeMovieWatches[\s\S]*putMovieWatchesBack/.test(code('features/media/hooks/useWatches.ts')), true, 'Not watched is one write for both')
   eq([/useQueueAddCheck/.test(code('features/media/components/AddToListMenu.tsx')), /<AddToListMenu/.test(bar) && /<AddToListMenu/.test(page)], [true, true], 'one menu of lists, with the Queue\'s question')
   eq([/\[data-hold\]/.test(code('app/longPressTips.ts')), /data-hold=\{hold/.test(code('features/media/components/PosterTile.tsx')), /closest<HTMLElement>\('\[data-hold\]'\)/.test(code('features/media/hooks/useHoldPress.ts'))], [true, true, true], 'a cover that is held shows no tip')
   eq([/\[aria-modal="true"\]/.test(code('app/serviceWorkerUpdate.ts')), /setAttribute\('aria-modal', 'true'\)/.test(many)], [true, true], 'a new version waits for a run, as for a popup')
   console.log(`verify-media-many: all ${n} checks passed`)
+  process.exit(0)
 })()

@@ -5,6 +5,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { qk } from '../../../shared/query/keys'
 import { fetchUserMovieEntries } from '../api/moviesApi'
 import { useStartRewatch } from '../hooks/useWatches'
+import { toastsAside } from '../toastsAside'
 import { queueAddNeedsRewatch } from '../trakt/traktQueue'
 import { cacheWatches } from '../watches'
 import type { QueueTitle } from './useQueue'
@@ -37,7 +38,7 @@ export function useQueueAddCheck() {
     if (!library) return false
     const watched = library.filter(e => films.has(e.movie.tmdb_id) && queueAddNeedsRewatch('movie', e.status))
     if (watched.length === 0) return true
-    const ok = await modal.confirm({
+    const ok = await toastsAside(() => modal.confirm({
       title: 'Already watched: start a rewatch?',
       message: items.length === 1
         ? `“${items[0].title}” is Completed. Rewatch marks it Watching and adds it to the Queue.`
@@ -45,7 +46,7 @@ export function useQueueAddCheck() {
       confirmLabel: 'Rewatch',
       cancelLabel: 'Cancel',
       destructive: false,
-    })
+    }))
     if (!ok) return false
     // The round is only the pre-161 fallback (one more than its watches), as on the title page. The hook reports a failure:
     // then nothing is added, and the ones begun are Watching already when it is tried again.

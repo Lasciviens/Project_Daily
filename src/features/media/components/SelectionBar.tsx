@@ -7,7 +7,7 @@ import { useHistoryDismiss } from '../../../shared/hooks/useHistoryDismiss'
 import { dialogIsOpen } from '../../../shared/list/shortcutKeys'
 import { Button, ToneDot, cx } from '../../../shared/ui'
 import { useMovies } from '../hooks/useMovies'
-import { clearResult, useManyRunning, useManyTitles, type ManyTitle } from '../hooks/useManyTitles'
+import { useManyRunning, useManyTitles, type ManyTitle } from '../hooks/useManyTitles'
 import { useTVSeries } from '../hooks/useTVSeries'
 import { useWatchedWhenPrompt } from '../hooks/useWatchedWhenPrompt'
 import { BUCKET_LABEL, BUCKET_TONE, MOST_TITLES } from '../libraryModel'
@@ -49,7 +49,7 @@ export function SelectionBar({ picked, shown, onAll, onNone, onDone, onSettle }:
   const running = useManyRunning()
   // A message (how far a run is, its Undo) stands at the bottom too: the bar makes room. On a phone the page ends 16px over the tab bar.
   const phone = useBreakpoint() === 'phone'
-  const toasting = useToastStore(s => s.toasts.length > 0)
+  const toasts = useToastStore(s => s.toasts.length)
 
   const here = shown.filter(k => picked.has(k)).length, away = titles.length - here
   const everything = shown.length > 0 && here === Math.min(shown.length, MOST_TITLES)
@@ -59,7 +59,7 @@ export function SelectionBar({ picked, shown, onAll, onNone, onDone, onSettle }:
   const statuses = STATUSES.filter(s => s !== 'paused' || (!none && titles.every(t => t.type === 'tv')))
   return (
     <div
-      role="toolbar" aria-label="Selected titles" style={{ bottom: phone ? (toasting ? '4.75rem' : '-0.5rem') : toasting ? '5.5rem' : '1rem' }}
+      role="toolbar" aria-label="Selected titles" style={{ bottom: `${(phone ? -0.5 : 1) + (toasts ? 1 + 4.25 * toasts : 0)}rem` }}
       className="sticky z-20 flex flex-col gap-1.5 rounded-card border border-line-strong bg-surface p-2 shadow-menu transition-all duration-200 mx-auto w-full @[40rem]:w-auto @[40rem]:flex-row @[40rem]:items-center"
     >
       {dialog}
@@ -82,7 +82,7 @@ export function SelectionBar({ picked, shown, onAll, onNone, onDone, onSettle }:
           </MenuItems>
         </Menu>
         <Button size="sm" disabled={off} icon={<Heart className={cx(favorites && 'fill-current text-danger')} />} tip={favorites ? 'Favorite — take all of them off' : 'Favorite — all of them'} onClick={() => { void many.setFavorite(titles, !favorites) }} />
-        <AddToListMenu items={titles.map(t => ({ type: t.type === 'movie' ? 'movie' : 'show', tmdb: t.tmdb, title: t.title }))} queue disabled={off} onPick={clearResult} onAdded={() => onSettle(titles.map(t => t.key))} />
+        <AddToListMenu items={titles.map(t => ({ type: t.type === 'movie' ? 'movie' : 'show', tmdb: t.tmdb, title: t.title }))} queue disabled={off} onAdded={() => onSettle(titles.map(t => t.key))} />
         <Button size="sm" variant="ghost" disabled={off} className="text-danger" icon={<Trash2 />} tip="Remove from the library" onClick={() => { void many.remove(titles) }}><span className="hidden @[26rem]:inline">Remove</span></Button>
       </div>
     </div>

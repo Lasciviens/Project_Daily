@@ -1,5 +1,5 @@
 import { useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { toast, useToastStore } from '../../../app/store'
+import { toast, useToastStore, type ToastAction } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useEntityModal } from '../../../shared/modals'
 import { qk, STALE } from '../../../shared/query'
@@ -14,6 +14,7 @@ import { fetchWatchedEpisodes, markEpisodesWatched } from '../api/watchedEpisode
 import { addWatches, fetchMovieWatches, setWatchDates, startRewatch } from '../api/watchesApi'
 import { MOST_WATCHES, eachOf, nTitles, names, removeGroups, resultLine, watchChanges } from '../manyRules'
 import { airedUnwatched, allAiredWatched, atTheirTime, completedMovie, completedShow, movieStep, regularEpisodes, showStep, type StatusStep } from '../statusRules'
+import { toastsAside } from '../toastsAside'
 import { scheduleTraktSync } from '../trakt/traktAutoSync'
 import { useTraktStatus, useWatchesWaitForTrakt } from '../trakt/useTrakt'
 import type { MediaStatus, TMDBTVFull, UserMovieEntry, UserTVEntry, WatchedEpisode } from '../types'
@@ -234,22 +235,20 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
     if (!given && films.length + shows.length > 0) {
       const episodes = shows.reduce((n, p) => n + p.todo.length, 0), watches = films.length + episodes
       if (watches > MOST_WATCHES) { toast.warning(`That is ${watches.toLocaleString('en-GB')} watches; ${MOST_WATCHES.toLocaleString('en-GB')} at most at once. Select fewer shows.`, 8000); return }
-      clearResult()
-      when = await ask({
+      when = await toastsAside(() => ask({
         title: `${nTitles(films.length + shows.length)} → ${label}`, subtitle: 'When did you watch them?', releaseLabel: shows.length > 0 ? 'each its own' : 'each film’s own',
         note: `Writes ${watches.toLocaleString('en-GB')} ${watches === 1 ? 'watch' : 'watches'}${trakt ? ', sent to Trakt too' : ''}${shows.length > 0 ? `: ${films.length > 0 ? `${films.length} film${films.length === 1 ? '' : 's'} and ` : ''}every aired episode of ${shows.length} show${shows.length === 1 ? '' : 's'} not marked yet` : ''}. Undo takes these watches off again; a plan they close stays closed.`,
-      })
+      }))
       if (!when) return
     }
     const cleared = plans.filter(p => p.step.do === 'not-watched')
     if (cleared.length > 0 && !given) {
       const n = cleared.reduce((sum, p) => sum + p.watches.length, 0)
-      clearResult()
-      const ok = await modal.confirm({
+      const ok = await toastsAside(() => modal.confirm({
         title: cleared.length === 1 ? `Mark “${cleared[0].t.title}” as not watched?` : `Mark ${cleared.length} films as not watched?`,
         message: `${names(cleared.map(p => p.t.title))}: ${label} removes ${n === 1 ? 'the watch' : `all ${n} watches`} here and EVERY play of them on Trakt — the ones the app doesn't know too.`,
         confirmLabel: 'Mark not watched', destructive: true,
-      })
+      }))
       if (!ok) return
     }
     await writeAll(titles, plans, unread, when, label, left, given?.earlier ?? [], (failed, back) => { void setStatus(failed.map(f => f.t), status, label, { when, earlier: back, first: new Map(failed.flatMap(f => (f.again ? [[f.t.key, f.again.first ?? f.again]] : []))) }) })
@@ -278,12 +277,11 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
     if (!checked) return
     const free = checked.filter(c => !c.waits).map(c => c.t), waits = checked.length - free.length
     if (free.length === 0) { toast.info(resultLine({ done: null, waits, failed: [] })); return }
-    if (!given) clearResult()
-    if (!given && !(await modal.confirm({
+    if (!given && !(await toastsAside(() => modal.confirm({
       title: `Remove ${free.length === 1 ? `“${free[0].title}”` : nTitles(free.length)} from your library?`,
       message: `${free.length > 1 ? `${names(free.map(t => t.title))}. ` : ''}${trakt ? 'Their watch history, ratings and watchlist entries are removed on Trakt too. ' : ''}Undo puts all of them back${trakt ? ', and their watches on Trakt again, each as a new play at its own date' : ''}.`,
       confirmLabel: 'Remove', destructive: true,
-    }))) return
+    })))) return
     const groups = [...removeGroups(free.filter(t => t.type === 'movie'), rowsWith), ...removeGroups(free.filter(t => t.type === 'tv'), rowsWith)]
     const bar = progress('Removing', free.length)
     let gone = 0
@@ -328,14 +326,8 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
   return { setStatus, setFavorite, remove }
 }
 
-/** The last result, while it is on the screen. */
-let said = ''
-/** A question comes up where a phone has the result of the action before: that message goes first. */
-export const clearResult = () => { if (said) useToastStore.getState().dismiss(said); said = '' }
-
 /** A result with something to press, long enough to read what failed. */
-function offer(line: string, type: 'success' | 'warning', action?: { label: string; tip?: string; onClick: () => void }, extra?: { label: string; tip?: string; onClick: () => void }) {
-  const closing = (a: typeof action) => a && { ...a, onClick: () => { a.onClick(); useToastStore.getState().dismiss(id) } }
+function offer(line: string, type: 'success' | 'warning', action?: ToastAction, extra?: ToastAction) {
+  const closing = (a: ToastAction | undefined) => a && { ...a, onClick: () => { a.onClick(); useToastStore.getState().dismiss(id) } }
   const id = useToastStore.getState().show(line, type, action ? 10_000 : undefined, closing(action), closing(extra))
-  said = id
 }
