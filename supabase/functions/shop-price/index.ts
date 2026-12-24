@@ -1555,11 +1555,11 @@ async function cacheRates(supabase: SupabaseClient, missing: readonly { c: strin
   const start = new Date(Date.parse(`${missing.map(p => p.d).sort()[0]}T00:00:00Z`) - 7 * 86400_000).toISOString().slice(0, 10)
   const end = missing.map(p => p.d).sort().pop() as string
   const currencies = [...new Set(missing.map(p => p.c))]
+  // The limit covers the body too: an answer that stops halfway must end as well.
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 10_000)
   try {
-    const ctl = new AbortController()
-    const timer = setTimeout(() => ctl.abort(), 10_000)
     const res = await fetch(norgesBankUrl(start, end > today ? today : end, currencies), { signal: ctl.signal, headers: { Accept: 'application/vnd.sdmx.data+json, application/json' } })
-    clearTimeout(timer)
     if (!res.ok) throw new Error(`Norges Bank answered ${res.status}`)
     const calendar = calendarRates(parseNorgesBank(await res.json()), start, end > today ? today : end)
     const wanted = new Set(missing.map(p => `${p.c}|${p.d}`))
@@ -1570,7 +1570,9 @@ async function cacheRates(supabase: SupabaseClient, missing: readonly { c: strin
     }
     return { rows }
   } catch (e) {
-    return { rows: [], error: (e as Error).name === 'AbortError' ? 'Norges Bank took too long to answer' : (e as Error).message }
+    return { rows: [], error: ctl.signal.aborted ? 'Norges Bank took too long to answer' : (e as Error).message }
+  } finally {
+    clearTimeout(timer)
   }
 }
 

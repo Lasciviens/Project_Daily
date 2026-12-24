@@ -1,7 +1,8 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { RefreshCw, Settings2 } from 'lucide-react'
 import { Button, IconButton } from '../../../shared/ui'
-import { useHevySyncState, useIncrementalHevySync, useInitialHevySync } from '../hooks/useHevySync'
+import { useHevySyncState } from '../hooks/useHevySync'
+import { useIncrementalHevySync, useInitialHevySync } from '../hooks/useHevySyncRuns'
 import { formatTrainingDate, formatTrainingTime } from '../dateFormat'
 
 // A compact "last synced" timestamp: "29.09.2026 at 14:05".
@@ -16,19 +17,19 @@ export function HevySyncButton() {
   const incrementalSync = useIncrementalHevySync()
   const { data: syncState } = useHevySyncState()
   const lastSyncTime = syncState?.last_events_since ?? null
-  const anyPending = initialSync.isPending || incrementalSync.isPending
+  const anyPending = initialSync.busy || incrementalSync.busy
 
   return (
     <div className="flex items-center gap-1">
       <IconButton
-        label={incrementalSync.isPending ? 'Syncing Hevy…' : 'Sync Hevy'}
+        label={incrementalSync.busy ? 'Syncing Hevy…' : 'Sync Hevy'}
         bordered
         size="sm"
-        onClick={() => incrementalSync.mutate()}
+        onClick={() => { void incrementalSync.run() }}
         disabled={anyPending}
         className="disabled:opacity-50"
       >
-        <RefreshCw className={incrementalSync.isPending ? 'animate-spin' : ''} />
+        <RefreshCw className={incrementalSync.busy ? 'animate-spin' : ''} />
       </IconButton>
 
       <Popover className="relative">
@@ -44,7 +45,7 @@ export function HevySyncButton() {
           <div>
             <p className="text-body font-semibold text-fg">Full re-sync</p>
             <p className="mb-2 text-meta text-fg-muted">Imports all data from scratch — takes about 30 s.</p>
-            <Button block loading={initialSync.isPending} disabled={anyPending} onClick={() => initialSync.mutate()} tip="Import all from Hevy">
+            <Button block loading={initialSync.busy} disabled={anyPending} onClick={() => { void initialSync.run() }} tip="Import all from Hevy">
               Import all
             </Button>
           </div>

@@ -2,8 +2,8 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
-import { fetchHevyAccountStatus, fetchHevySyncState, syncMissingHevyWorkouts, triggerIncrementalHevySync, triggerInitialHevySync } from '../api/hevyApi'
-import { checkWorkoutsToast, hevySyncNotes, notInHevyQuestion, workoutsToOffer } from '../hevyAccountModel'
+import { fetchHevyAccountStatus, fetchHevySyncState, syncMissingHevyWorkouts } from '../api/hevyApi'
+import { checkWorkoutsToast, notInHevyQuestion, workoutsToOffer } from '../hevyAccountModel'
 
 /** The events-feed cursor: when the last incremental sync ran. */
 export const hevySyncStateQuery = () => queryOptions({
@@ -14,20 +14,6 @@ export const hevySyncStateQuery = () => queryOptions({
 
 export function useHevySyncState() {
   return useQuery(hevySyncStateQuery())
-}
-
-// A sync can add workouts, re-read body measurements (the bodyweight series)
-// and prune routines the current program points at; a workout logged from a
-// routine also deletes its planned-session task (and block) server-side. So
-// both syncs refresh every training view plus the task graph. The toast also
-// says what this Sync couldn't read (the library, the account — 154).
-export function useIncrementalHevySync() {
-  return useMutationWithFeedback({
-    action:         'hevy_incremental_sync',
-    successMessage: (r: Awaited<ReturnType<typeof triggerIncrementalHevySync>>) => `Synced: +${r.updated} updated, ${r.deleted} deleted${hevySyncNotes(r)}`,
-    mutationFn:     triggerIncrementalHevySync,
-    invalidates:    ['training', 'taskGraph'],
-  })
 }
 
 /** The Hevy account (user info, Hevy's workout count) and the stored
@@ -70,14 +56,4 @@ export function useCheckWorkoutsWithHevy() {
     await del.run(gone.map(w => w.id), { title: q.title, message: q.message, done: q.done })
   }
   return { run, busy: check.isPending || del.busy }
-}
-
-export function useInitialHevySync() {
-  return useMutationWithFeedback({
-    action:         'hevy_initial_sync',
-    loadingMessage: 'Syncing all Hevy data…',
-    successMessage: (r: Awaited<ReturnType<typeof triggerInitialHevySync>>) => `Synced ${r.workouts} workouts${hevySyncNotes(r)}`,
-    mutationFn:     triggerInitialHevySync,
-    invalidates:    ['training', 'taskGraph'],
-  })
 }

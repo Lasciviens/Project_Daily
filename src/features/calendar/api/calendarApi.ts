@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
+import { functionErrorText, parseFunctionErrorBody } from '../../../shared/utils/functionError'
 
 // The one Google sign-in (calendar-oauth / calendar-token / calendar-disconnect keep their names; since Google
 // Calendar went, 25.11.2026, the sign-in serves Google Tasks only — GOOGLE_SCOPES in ../googleScopes.ts). Every
@@ -14,11 +14,14 @@ export async function exchangeCalendarCode(
   })
   if (error) {
     const body = await parseFunctionErrorBody(error)
-    throw new Error((body?.error as string | undefined) ?? error.message)
+    throw new Error(functionErrorText(body, 'Google'))
   }
   if (data?.error) throw new Error(data.error)
   return data as { access_token: string; expires_in: number }
 }
+
+/** The stored Google sign-in is gone (never connected, or Google refused it): only signing in again helps. */
+export class GoogleSignInNeeded extends Error {}
 
 export async function refreshCalendarToken(
   supabase: SupabaseClient
@@ -26,8 +29,11 @@ export async function refreshCalendarToken(
   const { data, error } = await supabase.functions.invoke('calendar-token', {
     body: {},
   })
-  if (error) throw new Error(error.message)
-  if (data.error) throw new Error(data.error)
+  if (error) {
+    const body = await parseFunctionErrorBody(error)
+    const text = functionErrorText(body, 'Google')
+    throw body?.error === 'not_connected' || body?.reconnect_required === true ? new GoogleSignInNeeded(text) : new Error(text)
+  }
   return data as { access_token: string; expires_in: number }
 }
 
@@ -37,7 +43,7 @@ export async function disconnectCalendar(supabase: SupabaseClient): Promise<void
   })
   if (error) {
     const body = await parseFunctionErrorBody(error)
-    throw new Error((body?.error as string | undefined) ?? error.message)
+    throw new Error(functionErrorText(body, 'Google'))
   }
   if (data?.error) throw new Error(data.error)
 }

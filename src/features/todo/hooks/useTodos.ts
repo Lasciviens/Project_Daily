@@ -18,8 +18,8 @@ import {
   updateTask,
   fetchTaskSlotDays,
 } from '../api/tasksApi'
-import { drainGoogleTasksOutbox } from '../api/googleTasksOutbox'
 import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
+import { googleTasksOutbox } from '../api/googleTasksSync'
 import { toast, useCalendarStore, type ToastAction } from '../../../app/store'
 import { logError } from '../../../shared/utils/logError'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
@@ -111,12 +111,14 @@ export function useTasksByMonth(monthStart: Date, monthEnd: Date, { enabled = tr
 // is the actual safety net — a failure here just means "will retry later",
 // never a lost operation. The token goes through ensureValidCalendarToken:
 // the stored one can be past its hour (a phone back from the background),
-// and every call then failed with 401 instead of refreshing first.
+// and every call then failed with 401 instead of refreshing first. The outbox's
+// code comes with the first drain, not with the app's start.
 async function drainBestEffort(context: Record<string, unknown>): Promise<string | null> {
   if (!useCalendarStore.getState().accessToken) return null // Google not connected here
   try {
     const token = await ensureValidCalendarToken()
     if (!token) return 'Google sign-in expired: reconnect Google in Settings → Subscriptions'
+    const { drainGoogleTasksOutbox } = await googleTasksOutbox()
     const { failed } = await drainGoogleTasksOutbox(token)
     return failed > 0 ? `${failed} Google Tasks sync operation(s) failed — will retry` : null
   } catch (err) {

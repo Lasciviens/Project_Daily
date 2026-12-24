@@ -449,7 +449,7 @@ async function main() {
 
     // The forecast: the fact comes with the answer; the one reader's hook makes it known with the same notice.
     const W = require('../src/features/home/api/weatherApi')
-    const forecast = status => async () => ({ ok: status >= 200 && status < 300, status, json: async () => fixture('locationforecast-oslo.json') })
+    const forecast = status => async () => new Response(JSON.stringify(fixture('locationforecast-oslo.json')), { status })
     global.fetch = forecast(203)
     let data = await W.fetchWeather(59.914, 10.752)
     check('the forecast answers 203: it is used (the hours and the temperature are read) and marked', data.retiring === true && data.hours.length > 0 && typeof data.current.temp === 'number', data.retiring)

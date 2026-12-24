@@ -19,6 +19,7 @@ const fs = require('fs')
 const path = require('path')
 
 const R = require('../src/features/todo/api/googleTasksRules')
+const A = require('../src/features/todo/api/googleTasksAnswers')
 const Api = require('../src/features/todo/api/googleTasksApi')
 
 const root = path.join(__dirname, '..')
@@ -36,12 +37,12 @@ const FUNCTION_FILE = 'supabase/functions/google-tasks-sync/index.ts'
 const fnSource = read(FUNCTION_FILE)
 const BLOCK_START = '// <google-tasks-rules>'
 const BLOCK_END = '// </google-tasks-rules>'
-function block(s) {
-  const a = s.indexOf(BLOCK_START)
-  const b = s.indexOf(BLOCK_END)
+function block(s, name = 'google-tasks-rules') {
+  const a = s.indexOf(`// <${name}>`)
+  const b = s.indexOf(`// </${name}>`)
   return a >= 0 && b > a ? s.slice(a, b) : null
 }
-const fnOutsideBlock = fnSource.replace(block(fnSource) ?? '', '')
+const fnOutsideBlock = fnSource.replace(block(fnSource) ?? '', '').replace(block(fnSource, 'google-tasks-answers') ?? '', '')
 
 function mirrorSection() {
   console.log('\n1 · The edge function carries the same rules')
@@ -50,6 +51,8 @@ function mirrorSection() {
   check('both files have the <google-tasks-rules> block', !!src && !!fn)
   check('google-tasks-sync mirror is identical to googleTasksRules.ts', src === fn, 'copy the block from the src file into the function')
   check('the function has exactly one block', fnSource.split(BLOCK_START).length === 2)
+  const answers = block(read('src/features/todo/api/googleTasksAnswers.ts'), 'google-tasks-answers')
+  check('…and the same answers block (googleTasksAnswers.ts), after the rules it uses', !!answers && answers === block(fnSource, 'google-tasks-answers') && fnSource.indexOf('// <google-tasks-answers>') > fnSource.indexOf(BLOCK_END) && !/^\s*import\b/m.test(answers), 'copy the block from the src file into the function')
   check('the block imports nothing', !/^\s*import\b/m.test(src ?? ''))
 }
 
@@ -158,7 +161,7 @@ async function clientSection() {
   let answer = { status: 200, body: { id: 'g1', title: 'T', status: 'needsAction', updated: '2026-10-13T00:00:00Z' } }
   global.fetch = async (url, init) => {
     calls.push({ url, init })
-    return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body }
+    return new Response(answer.body === null ? null : JSON.stringify(answer.body), { status: answer.status })
   }
   const task = { title: 'Pay rent', description: null, due_date: '2026-10-31' }
   await Api.createGoogleTask('tok', 'list1', task)
@@ -188,7 +191,7 @@ function functionWiringSection() {
   console.log('\n7 · google-tasks-sync wiring')
   const f = fnOutsideBlock
   check('reads completed, hidden and deleted tasks', /showCompleted: 'true', showHidden: 'true', showDeleted: 'true'/.test(f))
-  check('pages through nextPageToken at 100 a page', /maxResults: '100'/.test(f) && /pageToken = data\?\.nextPageToken/.test(f))
+  check('pages through nextPageToken at 100 a page', /maxResults: '100'/.test(f) && /pageToken = page\.next\b/.test(f) && /if \(!page\) throw unreadableAnswer\('Google Tasks'\)/.test(f))
   check('updatedMin only for an incremental read of a known list',
     /plan\.mode === 'incremental' && !mirror\.newIds\.has\(list\.id\) \? plan\.updatedMin : undefined/.test(f))
   check('the run plan comes from googleTasksPullPlan (with "Sync now"\'s full)', /googleTasksPullPlan\(prevState as AnyRecord \| null, Date\.now\(\), forceFull\)/.test(f))
@@ -202,7 +205,7 @@ function functionWiringSection() {
   check('due is written as midnight UTC (no local-noon conversion left)', !/T12:00:00/.test(fnSource) && (f.match(/dateToGoogleDue\(task\.due_date\)/g) ?? []).length === 2)
   check('parents resolve from one paged map, not a query per task', /loadLinkedTaskIds\(userId\)/.test(f) && /\.range\(from, from \+ 999\)/.test(f))
   check('"force" drains rows waiting out a backoff', /p_respect_backoff: !force/.test(f))
-  check('Google errors carry their kind', /googleTasksFailureKind\(res\.status, googleErrorReasons\(data\)\)/.test(f))
+  check('Google errors carry their kind', /googleTasksFailureKind\(answer\.status, googleErrorReasons\(data\)\)/.test(f))
   check('the same problem is logged once, not every 20 minutes', /if \(prevError\.includes\(message\)\) return/.test(f))
   check('the sync state survives a schema without last_full_sync_at', /error\.code === '42703' \|\| error\.code === 'PGRST204'/.test(f))
   check('JWT callers still pass the owner lock', /if \(userId && !\(await isAppUser\(userId\)\)\)/.test(f))
@@ -211,6 +214,50 @@ function functionWiringSection() {
     /if \(!task\.google_sync_enabled\) return true/.test(f) && /if \(task\.google_task_id && !forceRecreate\) return true/.test(f))
   const toml = read('supabase/config.toml')
   check('config.toml keeps JWT verification off for the cron\'s secret path', /\[functions\.google-tasks-sync\]\s*\nverify_jwt = false/.test(toml))
+}
+
+/** 7b · A create whose answer never came, and what counts as an answer (24.12.2026). */
+function lostCreateSection() {
+  console.log('\n7b · A create whose answer never came')
+  const now = Date.parse('2026-12-24T10:00:00.000Z')
+  const sent = A.createToSend({ title: ' Buy milk', description: 'Oat\r\nor soy', due_date: '2026-12-28' }, '@default', undefined, now)
+  check('what is remembered: when, where, the words, the day, the parent', JSON.stringify(sent) === JSON.stringify({ at: '2026-12-24T10:00:00.000Z', list: '@default', title: ' Buy milk', notes: 'Oat\r\nor soy', due: '2026-12-28T00:00:00.000Z', parent: null }))
+  const there = (over = {}) => ({ title: 'Buy milk', notes: 'Oat\nor soy', due: '2026-12-28T00:00:00.000Z', updated: '2026-12-24T10:00:01.000Z', ...over })
+  check('the task it made is known by its words (outer spaces and line ends aside), day and parent', A.isTaskSent(there(), sent))
+  check('a clock five minutes apart is still the same create; an hour before is another task', A.isTaskSent(there({ updated: '2026-12-24T09:56:00.000Z' }), sent) && !A.isTaskSent(there({ updated: '2026-12-24T09:00:00.000Z' }), sent))
+  for (const [what, over] of [['title', { title: 'Buy oat milk' }], ['note', { notes: 'Oat' }], ['day', { due: '2026-12-29T00:00:00.000Z' }], ['parent', { parent: 'p1' }], ['fate (deleted there)', { deleted: true }], ['time (none)', { updated: undefined }]]) check(`another ${what} is another task`, !A.isTaskSent(there(over), sent))
+  check('no due and no note on either side match', A.isTaskSent({ title: 'x', updated: '2026-12-24T10:00:00.000Z' }, A.createToSend({ title: 'x' }, 'L', undefined, now)))
+  check('it is read back from the row as it was written', JSON.stringify(A.createSentOf({ create_sent: sent })) === JSON.stringify(sent))
+  const bad = [null, 'x', {}, { ...sent, at: 'yesterday' }, { ...sent, list: '../lists' }, { ...sent, list: 'a/b' }, { ...sent, list: 'a?b' }, { ...sent, list: '' }, { ...sent, title: 7 }]
+  check('a row holding anything else (the browser can write the table) is read as none: no odd list id ever joins an address', bad.every(b => A.createSentOf({ create_sent: b }) === null) && A.createSentOf(null) === null)
+  check('the look starts five minutes before it was sent', A.lookFrom(sent) === '2026-12-24T09:55:00.000Z')
+  const P = A.googlePage
+  check('a page with rows, and the address of the next', JSON.stringify(P({ items: [1], nextPageToken: 't' })) === JSON.stringify({ items: [1], next: 't' }))
+  check('a list with nothing in it has no items but says what it is', JSON.stringify(P({ kind: 'tasks#tasks', etag: 'x' })) === JSON.stringify({ items: [] }))
+  check('an error page, an empty object, items that are no list: not a page', [null, undefined, 'x', {}, { items: 'x' }, { items: null, kind: 'tasks#tasks' }].every(x => P(x) === null))
+  const fn = fnOutsideBlock, browser = read('src/features/todo/api/googleTasksOutbox.ts')
+  for (const [who, text, save] of [['the function', fn, 'patchOutboxPayload'], ['the browser', browser, 'patchPayload']]) {
+    const create = text.slice(text.indexOf('async function processCreate('), text.indexOf('async function processUpdate('))
+    const mark = create.indexOf(`await ${save}(row, { ...row.payload, create_sent: createToSend(`), post = create.indexOf('await createGoogleTask(token, listId, task')
+    check(`${who}: the row remembers the create before the POST, and a create sent before is looked for first`, mark > 0 && post > mark && /const sent = createSentOf\(row\.payload\)\s*\n\s*const found = sent \? await findTaskSent\(/.test(create) && create.indexOf('findTaskSent(') < mark)
+    check(`${who}: …looked for before the row is settled as "nothing to create", and a note to the row lands only while its claim stands`, create.indexOf('await findTaskSent(') < create.indexOf('shouldSkipPendingCreate(task') && new RegExp(`async function ${save}\\(row: OutboxRow,[\\s\\S]{0,240}\\.eq\\('id', row\\.id\\)\\.eq\\('claimed_at', row\\.claimed_at\\)\\.select\\('id'\\)[\\s\\S]{0,120}throw new RowTaken\\(\\)`).test(text))
+    const calls = who === 'the browser' ? read('src/features/todo/api/googleTasksApi.ts') : text
+    const raw = [...calls.matchAll(/`[^`]*`|'[^'\n]*'/g)].map(m => m[0]).filter(t => /lists\/\$\{|tasks\/\$\{|^['`]\/lists\//.test(t))
+    const params = [...calls.matchAll(/qs\.set\('(?:parent|previous|destinationTasklist)', ([^\n]*)\)|URLSearchParams\(\{ parent: ([^}]*) \}\)/g)].map(m => m[1] ?? m[2])
+    check(`${who}: an id joins a Google address only through googleId (listAt, tasksOf, taskAt; every parent and target list too)`, raw.length === 0 && params.length >= 3 && params.every(x => /^googleId\(/.test(x)) && /googleId\(data\?\.google_id/.test(text) && /googleId\(data\.google_task_id\)/.test(text), { raw, params })
+    check(`${who}: a move to another list that already landed is found there, not sent again`, /if \(from !== to && \(!now \|\| now\.deleted\)\) \{ now = await getGoogleTask\(token, to, id\); at = to \}/.test(text) && (text.match(/await placeTask\(token, /g) ?? []).length === 2)
+  }
+  {
+    const { googleId, listAt, taskAt, isSurelyOurs } = require('../src/features/todo/api/googleTasksAnswers')
+    const refused = x => { try { googleId(x); return false } catch (e) { return e.message === 'A Google Tasks id stored here is not an id Google gives, so nothing was sent' } }
+    check('googleId: Google\'s own ids pass; a slash, a dot, a query, a space, nothing, a number are refused, and the id is not said', ['MTIwMzk3MjY3NDQ4MDI0MjA4Mjg6MDow', 'aB-_9=', '@default'].every(x => googleId(x) === x)
+      && ['../x', 'a/b', '..', 'a.b', 'a?b', 'a#b', 'a%2Fb', 'a b', 'a\nb', '', 'x'.repeat(201), null, undefined, 5, {}].every(refused))
+    check('listAt / taskAt build the address, and never without a task id', listAt('L1') === '/users/@me/lists/L1' && taskAt('L1', 't') === '/lists/L1/tasks/t' && (() => { try { taskAt('L1', undefined); return false } catch { return true } })())
+    const sent = { at: '2026-12-24T10:00:00.000Z' }
+    check('isSurelyOurs: changed within two minutes of the POST, never without a date', isSurelyOurs({ updated: '2026-12-24T10:01:59.000Z' }, sent) && !isSurelyOurs({ updated: '2026-12-24T10:02:01.000Z' }, sent) && !isSurelyOurs({ updated: '2026-12-24T09:57:00.000Z' }, sent) && !isSurelyOurs({}, sent))
+  }
+  const lists = read('src/features/todo/api/googleTaskListsApi.ts')
+  check('a new list whose answer never came says to sync before adding it again; a list already gone counts as deleted', /press Sync now before adding it again/.test(lists) && (lists.match(/await addGoogleList\(token, trimmed\)/g) ?? []).length === 2 && /if \(!isGoogleTaskNotFound\(err\)\) throw err/.test(lists))
 }
 
 function browserWiringSection() {
@@ -285,6 +332,7 @@ function pushSection() {
   browserRulesSection()
   await clientSection()
   functionWiringSection()
+  lostCreateSection()
   browserWiringSection()
   migrationSection()
   pushSection()
