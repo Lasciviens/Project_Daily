@@ -17,6 +17,8 @@ const MobileCard = memo(function MobileCard({ game, onSelect, meta }: { game: Tg
     <button
       type="button"
       onClick={() => onSelect(game.id)}
+      // Names the game for the texts read-ahead (useTextsReadAhead), as every other view's card does.
+      data-game-id={game.id}
       aria-label={gameCardLabel(game)}
       // Off-screen cards skip layout and paint; the intrinsic size is one card
       // at 393px wide, so the scrollbar doesn't jump as rows render in.

@@ -80,6 +80,12 @@ own and the look needs the owner's pick first. Parts 1 and 2 share no files and 
 
 ### 1. Speed (the safest; the same kind of change as PR #701)
 
+**Built 24.12.2026** (`docs/features/games.md`, "What a list downloads"): a start of `#/games` on a made-up library of
+the real size downloads 4.6 MB instead of 6.5 MB (634 kB instead of 1,365 kB compressed), the first shelf comes 0.1–0.6 s
+sooner (by the line's speed), the kept copy is 4.6 MB instead of 6.5 MB; the words of the games on screen are read
+ahead, so a game opens with its description as fast as before (a game tapped at once after a fast scroll gets it a
+moment later). Left for part 4: the wide screen's shelf mounts every card at once.
+
 - Measure first with a made-up library of the real size (about 1,500 games with real-length texts and media lists), a
   phone-sized screen, the processor slowed four times: bytes downloaded, time to the first shelf, long tasks while
   scrolling, time to open a game, the size of the device's kept copy.

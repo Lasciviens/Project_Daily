@@ -21,6 +21,7 @@ Background: `docs/features/games.md`, `docs/games/screenscraper-integration.md`,
 - A Steam/PSN re-import refreshes play figures but only fills empty title/cover/genres/year.
 - `hidden` is a play status; `finished_at` comes from the last session, not the button press.
 - Loading is tiered: no new eager call on mount (the one exception: the daily library auto-sync).
+- A list never downloads a game's description or storyline: `api/gameColumns.ts` names every list column from the row types and reads those two as their first character (`TextStart` — test it with `hasText`, never show it); the words come from `useGameTexts` when a game is opened, read ahead for the games on screen (`hooks/gameTexts.ts`: its store is filled in place and never kept on the device — no `setQueryData` for it), and a failed read says so with Try again. The owner's own words (`play_notes`, `game_log`) are read whole by every list — never cut them. Other pages read the library through `hooks/useGameLibrary.ts`, never `useGames.ts` or `gamesApi.ts` (their first download). `verify-games-reads`.
 - PlayStation is best-effort and unverified; wrap its surfaces in `ErrorBoundary` and guard every field.
 - `psn-api`'s refresh answered without an access token is the refused sign-in: it tells the bell (`notify_service_problem(user, 'psn')`, 214) and writes nothing to `psn_tokens`; a fresh refresh token written there settles the notice (`docs/features/notifications.md`).
 - Platforms left out of stats stay in the Library but out of every count (`countedGames`).

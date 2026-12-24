@@ -20,7 +20,7 @@ import {
   STATUS_LABEL, STATUSES,
   PERFORMANCE_COLOR, ROM_STATUS_COLOR, EXTERNAL_SOURCE_LABEL,
 } from '../gamesMeta'
-import type { Game, GamePatch, GamePlatform, GamePlatformInput, PlayStatus } from '../types'
+import type { Game, GamePatch, GamePlatform, GamePlatformInput, GameRecord, PlayStatus } from '../types'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { DateInput } from '../../../shared/components/DateInput'
 
@@ -181,7 +181,7 @@ function AddPlatformInline({ gameId, onDone }: { gameId: string; onDone: () => v
 const fieldCls = 'w-full min-h-[44px] text-sm px-3 py-2 rounded-lg border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400'
 const labelCls = 'text-xs text-ink-400 mb-1 block'
 
-function EditPanel({ game, onSave, onCancel, saving }: { game: Game; onSave: (id: string, patch: GamePatch) => void; onCancel: () => void; saving: boolean }) {
+function EditPanel({ game, onSave, onCancel, saving }: { game: GameRecord; onSave: (id: string, patch: GamePatch) => void; onCancel: () => void; saving: boolean }) {
   const [title, setTitle]           = useState(game.title)
   const [releaseYear, setReleaseYear] = useState(game.release_year?.toString() ?? '')
   const [publisher, setPublisher]   = useState(game.publisher ?? '')
