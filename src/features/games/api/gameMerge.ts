@@ -20,7 +20,7 @@ export interface MergeResult {
 /** Why an undo was refused (migration 246's header lists them). */
 export type UndoRefusal = 'gone' | 'already_undone' | 'kept_gone' | 'removed_exists' | 'kept_changed' | 'variants_changed' | 'record_changed'
 export type UndoAnswer =
-  | { status: 'restored'; kept: string; removed: string; moved_platforms: number; relinked_tasks: number; reopened_plans?: number }
+  | { status: 'restored'; kept: string; removed: string; moved_platforms: number; relinked_tasks: number }
   | { status: 'refused'; reason: UndoRefusal; fields?: string[]; kept?: string; removed?: string }
 
 /** A merge that can still be undone, as the browser may read it (never its snapshot). */

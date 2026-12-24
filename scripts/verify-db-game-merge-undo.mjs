@@ -69,6 +69,15 @@ const code = s => s.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim().toLowerCa
   const undoCols = list ? [...list[1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]).sort() : []
   const undoSet = /r := jsonb_populate_record\(k, v_before\);\s*update public\.games set([\s\S]*?)where id = j\.kept_id and user_id = uid;/.exec(sql)
   const written = undoSet ? [...undoSet[1].matchAll(/([a-z_]+) = r\.([a-z_]+)/g)].map(m => (m[1] === m[2] ? m[1] : `${m[1]}≠${m[2]}`)).sort() : []
+  // A merge ticks no plan (owner, 24.12.2026): both writes of the kept game sit between "on" and "off", and 211's rule
+  // is its own words plus the one check that reads the setting.
+  const quiet = /perform set_config\('app\.game_merge', 'on', true\);(?:(?!set_config)[\s\S])*?update public\.games set(?:(?!set_config)[\s\S])*?where id = (keep_id|j\.kept_id) and user_id = uid;\s*perform set_config\('app\.game_merge', '', true\);/g
+  const quieted = [...sql.matchAll(quiet)].map(m => m[1]).sort()
+  if (quieted.join() !== 'j.kept_id,keep_id') problems.push(`a write of the kept game can tick a plan (quiet: ${quieted.join() || 'none'})`)
+  const ruleOf = text => { const m = /create or replace function public\.game_play_closes_plan\(\)[\s\S]*?(?=revoke all on function public\.game_play_closes_plan)/.exec(text); return m ? code(m[0]) : null }
+  const skip = "if current_setting('app.game_merge', true) = 'on' then return null; end if; "
+  const rule = ruleOf(raw), rule211 = ruleOf(readFileSync(join(migDir, '211_linked_plans.sql'), 'utf8'))
+  if (!rule || !rule211 || !rule.includes(skip) || rule.replace(skip, '') !== rule211) problems.push("game_play_closes_plan is not 211's rule plus the one check for a merge")
   if (setCols.length < 50) problems.push(`only ${setCols.length} columns read from merge_games' UPDATE`)
   if (setCols.join() !== undoCols.join()) problems.push(`the undo's column list differs from what the merge sets: ${[...setCols.filter(c => !undoCols.includes(c)), ...undoCols.filter(c => !setCols.includes(c))].join(', ')}`)
   if (setCols.join() !== written.join()) problems.push(`the undo's UPDATE differs from what the merge sets: ${[...setCols.filter(c => !written.includes(c)), ...written.filter(c => !setCols.includes(c))].join(', ')}`)
