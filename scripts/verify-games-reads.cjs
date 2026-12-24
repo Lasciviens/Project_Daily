@@ -413,7 +413,9 @@ async function main() {
   for (const t of LONG) check(`a list row's ${t} is typed as a start, not text`, new RegExp(`\\n  ${t}:\\s+TextStart \\| null`).test(types_))
   for (const t of OWN) check(`a list row's ${t} is text (the owner's own words)`, new RegExp(`\\n  ${t}:\\s+string \\| null`).test(types_))
   const wholeRows = files.filter(f => /from\(['"]games['"]\)\s*\.select\(\s*(?:\)|['"`]\s*\*)/.test(code(f)))
-  same(wholeRows, ['src/features/games/api/gamesApi.ts'], 'only the record popup\'s one-row read (and a create\'s own answer) take a whole row')
+  // gameMerge.ts: a merge shows and compares the copies' whole rows, so it reads those few by id — never a list.
+  same(wholeRows, ['src/features/games/api/gameMerge.ts', 'src/features/games/api/gamesApi.ts'], 'only the record popup\'s one-row read (and a create\'s own answer) and a merge\'s copies take whole rows')
+  check('…and a merge reads the copies it was given, by id', /from\('games'\)\.select\('\*'\)\.in\('id', chunk\)/.test(code('src/features/games/api/gameMerge.ts')))
   check('…and that read is of one game', /from\('games'\)\.select\('\*'\)\.eq\('id', id\)\.single\(\)/.test(code('src/features/games/api/gamesApi.ts')))
   // Home, Daily, the Diary and the plan popup read the library through the reads module: their first download
   // holds no write of the Games page (and the page's own api stays inside the page's code).
