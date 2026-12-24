@@ -1,20 +1,25 @@
 import { useMemo } from 'react'
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import {
-  fetchGameStats, fetchAllGames, fetchGameDetail, fetchPlayQueue,
+  fetchGameDetail,
   createGame, updateGame, reorderQueue, addToQueue, removeFromQueue, removeManyFromQueue,
   addPlatform, updatePlatform, setPrimaryVariant, setPlayStatus,
-  fetchLibraryGames, fetchLastPlayed,
 } from '../api/gamesApi'
-import { qk } from '../../../shared/query'
+import { QUEUE_QK, STATS_QK } from './useGameLibrary'
 import { nextQueuePosition, patchGameData, statusPatch } from '../api/gameCachePatch'
-import type { Game, GamePatch, CreateGameInput, GamePlatformInput, PlayStatus, GameLibrary } from '../types'
+import { textsOf, textsPatch } from '../api/gameColumns'
+import { TEXTS_QK, aheadTexts, forgetAhead, gameTextsQuery, hasAnyText, openedTexts, type TextsRow } from './gameTexts'
+import type { Game, GamePatch, GameTexts, CreateGameInput, GamePlatformInput, PlayStatus } from '../types'
 
-const GAMES_QK  = ['games', 'all']
-const QUEUE_QK  = ['games', 'queue']
-const STATS_QK  = ['games', 'stats']
+// The library's lists and the small reads other pages show live in useGameLibrary.ts, so Home, Daily, the Diary and
+// the plan popup don't download this file; the Games page imports them from here as before.
+export {
+  LIBRARY_STALE_MS, allGamesQuery, libraryGamesQuery, useAllGames, useLibraryGames, useLibraryEntry,
+  useGameStats, usePlayQueue, useLastPlayed, lastPlayedQuery,
+} from './useGameLibrary'
+
 
 // Every mutation below reaches the WHOLE 'games' namespace rather than one
 // narrow key — the same reasoning this app applies to schedule mutations
@@ -22,19 +27,6 @@ const STATS_QK  = ['games', 'stats']
 // (status, rating, queue) patch every cached read optimistically and mark the
 // big lists stale without refetching them (settleRowEdit); create, delete and
 // platform changes still refetch everything.
-
-export function useGameStats(enabled = true) {
-  return useQuery({ queryKey: STATS_QK, queryFn: fetchGameStats, staleTime: 60_000, enabled })
-}
-
-/** How long the big library reads count as fresh. One-row edits patch the
- *  cache directly, so the lists only need a full read for changes made
- *  elsewhere (an ES-DE push, a scrape) — the page's "Refresh library". */
-export const LIBRARY_STALE_MS = 10 * 60_000
-
-export function useAllGames(enabled = true) {
-  return useQuery({ queryKey: GAMES_QK, queryFn: fetchAllGames, staleTime: LIBRARY_STALE_MS, enabled })
-}
 
 /** Everything under ['games'] now — the explicit "Refresh library". */
 export function useRefreshGames() {
@@ -49,27 +41,48 @@ export function useGameDetail(id: string | null, opts?: { refetchOnMount?: boole
   })
 }
 
-/** The game played last up to `day` (one row). Shared options: the Diary reads the day before ahead with them. */
-export const lastPlayedQuery = (day: string) => queryOptions({
-  queryKey: qk.games.lastPlayed(day),
-  queryFn: () => fetchLastPlayed(day),
-  staleTime: LIBRARY_STALE_MS,
-})
+const NO_TEXTS: GameTexts = Object.freeze(textsOf(null))
 
-export function useLastPlayed(day: string) {
-  return useQuery(lastPlayedQuery(day))
+/** What a screen knows of an opened game's long texts. */
+export interface OpenedTexts {
+  /** The words (all null until they are read — see `ready`). */
+  texts: GameTexts
+  /** The words are here, or the list row already says the game has none. */
+  ready: boolean
+  /** A read failed and there is nothing to show from an earlier one (it may still be trying again). */
+  failed: boolean
+  /** Reads the words again (after `failed`). */
+  retry: () => void
 }
 
-export function usePlayQueue(enabled = true) {
-  return useQuery({ queryKey: QUEUE_QK, queryFn: fetchPlayQueue, staleTime: 30_000, enabled })
+/**
+ * The long texts of an opened game (description, storyline): the lists hold only their first character
+ * (types.ts → TextStart), so the words are one small read per game, kept for the session. The row decides first:
+ * one whose starts are both empty has no long text — that is the answer at once, nothing is asked, and nothing an
+ * earlier read left in the cache is shown (a scrape undone, a text cleared elsewhere). The read is usually
+ * answered before it is needed — started by the press on the card, or found among the texts read ahead for the
+ * games on screen (gameTexts.ts) — so the words are there with the rest of the detail. `game` is the list row
+ * (null: nothing open).
+ */
+export function useGameTexts(game: TextsRow | null): OpenedTexts {
+  const qc = useQueryClient()
+  const id = game?.id ?? null
+  const has = !!game && hasAnyText(game)
+  const q = useQuery({
+    ...gameTextsQuery(id ?? ''),
+    enabled: has,
+    // What was read ahead for this row is the read's first answer (and its age: an old one is read again).
+    initialData: () => (game && has ? aheadTexts(qc, game)?.texts : undefined),
+    initialDataUpdatedAt: () => (game && has ? aheadTexts(qc, game)?.at : undefined),
+  })
+  const { data, isError, failureCount, refetch } = q
+  return useMemo(() => ({ ...openedTexts({ has, data, isError, failureCount }), retry: () => { void refetch() } }), [data, isError, failureCount, has, refetch])
 }
-
-const NO_GAMES: Game[] = Object.freeze([]) as unknown as Game[]
 
 type QC = ReturnType<typeof useQueryClient>
 type Snapshot = [readonly unknown[], unknown][]
 /** What an optimistic edit needs to undo itself, and the reads it interrupted. */
-interface EditCtx { snapshot: Snapshot; interrupted: string[] }
+interface EditCtx { snapshot: Snapshot; interrupted: string[]; /** An answer the edit wrote where there was none: taken out again if the save fails. */ seeded?: readonly unknown[] | null }
 
 function invalidateAllGames(qc: QC) {
   qc.invalidateQueries({ queryKey: ['games'] })
@@ -80,22 +93,52 @@ function invalidateAllGames(qc: QC) {
  * restore on failure. In-flight reads are cancelled first so a slow refetch
  * cannot land the old value over the patch.
  */
-async function beginEdit(qc: QC, apply: () => void): Promise<EditCtx> {
+async function beginEdit(qc: QC, apply: () => readonly unknown[] | null | void): Promise<EditCtx> {
   // Reads cancelled here are re-run when the edit settles — a cancelled
   // first load must never be left stuck without data.
   const interrupted = qc.getQueryCache().findAll({ queryKey: ['games'], fetchStatus: 'fetching' }).map(q => q.queryHash)
   await qc.cancelQueries({ queryKey: ['games'] })
   const snapshot = qc.getQueriesData({ queryKey: ['games'] })
-  apply()
-  return { snapshot, interrupted }
+  const seeded = apply() ?? null
+  return { snapshot, interrupted, seeded }
 }
 
 function patchGameCaches(qc: QC, id: string, patch: object): Promise<EditCtx> {
-  return beginEdit(qc, () => qc.setQueriesData({ queryKey: ['games'] }, d => patchGameData(d, id, patch)))
+  return beginEdit(qc, () => {
+    const seeded = patchTexts(qc, id, patch)
+    qc.setQueriesData({ queryKey: ['games'] }, d => patchGameData(d, id, patch))
+    return seeded
+  })
+}
+
+/**
+ * A long text edited (a description or a storyline, in the record's edit form): the opened game's texts get it
+ * too — the lists hold only a text's start. On a game not opened yet whose texts are known all the same — its row
+ * says it has none, or they were read ahead — the answer is written here (those texts plus the edit) before the
+ * row's start changes: otherwise the first read of the texts would race the save and could show the text from
+ * before it. Returns the key it wrote for the first time. (Notes and the game log are a list row's own columns.)
+ */
+function patchTexts(qc: QC, id: string, patch: object): readonly unknown[] | null {
+  const edit = textsPatch(patch)
+  if (!edit) return null
+  const key = [...TEXTS_QK, id]
+  const row = cachedRow(qc, id)
+  // What was read ahead for the game is from before this edit: used once here at most, then dropped.
+  const ahead = row ? aheadTexts(qc, row)?.texts : undefined
+  forgetAhead(qc, id)
+  const known = qc.getQueryData<GameTexts>(key)
+  if (known) { qc.setQueryData<GameTexts>(key, { ...known, ...edit }); return null }
+  if (!row) return null
+  // Not opened yet, but its texts are known: read ahead for this row, or none at all.
+  const before = ahead ?? (hasAnyText(row) ? null : NO_TEXTS)
+  if (!before) return null
+  qc.setQueryData<GameTexts>(key, { ...before, ...edit })
+  return key
 }
 
 function restore(qc: QC, ctx: EditCtx | undefined) {
   for (const [key, data] of ctx?.snapshot ?? []) qc.setQueryData(key, data)
+  if (ctx?.seeded) qc.removeQueries({ queryKey: ctx.seeded, exact: true })
 }
 
 /**
@@ -109,6 +152,7 @@ function settleRowEdit(qc: QC, ctx: EditCtx | undefined) {
   qc.invalidateQueries({ queryKey: QUEUE_QK })
   qc.invalidateQueries({ queryKey: STATS_QK })
   qc.invalidateQueries({ queryKey: ['games', 'detail'] })
+  qc.invalidateQueries({ queryKey: TEXTS_QK })
   const interrupted = new Set(ctx?.interrupted ?? [])
   if (interrupted.size) qc.refetchQueries({ predicate: q => interrupted.has(q.queryHash) })
 }
@@ -293,53 +337,4 @@ export function useSetPrimaryVariant() {
     mutationFn: ({ gameId, platformId }) => setPrimaryVariant(gameId, platformId),
     onSuccess: () => invalidateAllGames(qc),
   })
-}
-
-
-/**
- * The library row behind a provider game, if it has been imported.
- *
- * Keyed on `external_ref` — the Steam appid or the PSN store SKU — which is
- * what `importProviderGames` writes. A game that has not been imported simply
- * has no row, and the modal says so rather than inventing one.
- */
-/** Every imported row of one provider library, keyed by the provider's own id.
- *
- *  Shares ONE query key with `useLibraryEntry`, so a tab that needs the whole
- *  map and a modal that needs a single row cost one request between them. This
- *  is also what lets the grid render from OUR table while the provider's API
- *  is still being reached. */
-export function useLibraryGames(library: GameLibrary, enabled = true) {
-  const q = useQuery({
-    queryKey: ['games', 'library', library],
-    queryFn: () => fetchLibraryGames(library),
-    staleTime: LIBRARY_STALE_MS,
-    enabled,
-  })
-  const byRef = useMemo(() => {
-    const m = new Map<string, Game>()
-    for (const g of q.data ?? []) if (g.external_ref) m.set(g.external_ref, g)
-    return m
-  }, [q.data])
-  return {
-    // The SAME empty array on every render while there is no data: a fresh
-    // `[]` each time broke every memo downstream for as long as the request
-    // was pending or had failed.
-    games: q.data ?? NO_GAMES,
-    byRef,
-    isLoading: q.isLoading,
-    isError: q.isError,
-    error: q.error,
-    refetch: q.refetch,
-  }
-}
-
-export function useLibraryEntry(library: GameLibrary, externalRef: string | null | undefined) {
-  const q = useQuery({
-    queryKey: ['games', 'library', library],
-    queryFn: () => fetchLibraryGames(library),
-    staleTime: LIBRARY_STALE_MS,
-  })
-  const entry = externalRef ? (q.data ?? []).find(g => g.external_ref === externalRef) ?? null : null
-  return { entry, isLoading: q.isLoading }
 }

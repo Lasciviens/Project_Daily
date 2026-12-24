@@ -1,5 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
-import type { Game, GamePlatform } from '../types'
+import type { GamePlatform, GameRecord } from '../types'
 
 // Merges two retro copies of one game in ONE database transaction:
 // `merge_games` (migration 131; 246 added its journal and `undo_game_merge`).
@@ -34,7 +34,7 @@ export interface MergeJournalRow {
 }
 
 /** A copy as a merge reads it: the whole row with its variants. */
-export type MergeCopy = Omit<Game, 'platforms'> & { platforms: (GamePlatform & { esde_favorite?: boolean | null })[] }
+export type MergeCopy = Omit<GameRecord, 'platforms'> & { platforms: (GamePlatform & { esde_favorite?: boolean | null })[] }
 
 const NOT_MIGRATED = 'Merging is not set up yet (migration 131 not applied)'
 const NO_UNDO_YET = 'Merge with Undo is not set up yet (migration 246 not applied)'
@@ -72,7 +72,7 @@ export async function fetchMergeCopies(ids: readonly string[]): Promise<MergeCop
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50)
     const [games, platforms] = await Promise.all([
-      supabase.from('games').select('*').in('id', chunk).overrideTypes<Omit<Game, 'platforms'>[], { merge: false }>(),
+      supabase.from('games').select('*').in('id', chunk).overrideTypes<Omit<GameRecord, 'platforms'>[], { merge: false }>(),
       supabase.from('game_platforms').select('*').in('game_id', chunk).order('id', { ascending: true }).overrideTypes<MergeCopy['platforms'], { merge: false }>(),
     ])
     if (games.error) throw games.error

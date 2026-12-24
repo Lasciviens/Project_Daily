@@ -1,7 +1,7 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
 import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
 import { dropPacked, holdPacked, packAnswers, watchPacked, type PackedAnswer } from './packedAnswers'
-import { keepsQuery, keptData, mayShowCopy, type KeptCopyFacts } from './persistRules'
+import { keepsQuery, keptData, mayKeep, mayShowCopy, type KeptCopyFacts } from './persistRules'
 
 // The device copy of the app's last answers (owner, 16.11.2026: "the first time app loads takes too much time").
 // Before, every start began empty: each page drew its loading copies and waited for a hundred reads. Now the
@@ -202,7 +202,10 @@ export function startQueryPersistence(qc: QueryClient): Promise<void> {
   const reads = new Promise<void>(resolve => { openReads = resolve })
   watchPacked(qc)
   qc.getQueryCache().subscribe(event => {
-    if (event.type === 'removed' || (event.type === 'updated' && event.action.type === 'success')) scheduleSave()
+    if (event.type !== 'removed' && !(event.type === 'updated' && event.action.type === 'success')) return
+    // An answer that is never kept changes nothing in the copy: no save for it. (Every save writes the whole copy
+    // on the main thread — a live board's read every half minute or a game's texts must not cost that.)
+    if (mayKeep({ queryKey: event.query.queryKey, gcTime: event.query.gcTime })) scheduleSave()
   })
   // The app going to the background is the last sure moment: write what waits.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow() })

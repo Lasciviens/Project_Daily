@@ -9,7 +9,7 @@ import { planMerge, type MergeNote } from '../tgMergeModel'
 import { pickKeeper, planGroup } from '../tgSureDuplicates'
 import { TgCover } from './TgCover'
 import { TgConfirmDialog } from './TgConfirmDialog'
-import { LIBRARY_LABEL, compareRows, dupMeta, mergedGame } from './tgMergeFormat'
+import { LIBRARY_LABEL, compareRows, dupMeta, mergedGame, type MergeCopy } from './tgMergeFormat'
 import { TgMergeReason } from './TgMergeReason'
 
 interface Props {
@@ -23,7 +23,7 @@ interface Props {
  * the same copy the Duplicates list keeps. A Steam or PlayStation copy can't be merged anyway: retro first, then the
  * most play time.
  */
-function defaultPair(games: TgGame[]): [string, string] {
+function defaultPair(games: MergeCopy[]): [string, string] {
   const ranked = [...games].sort((a, b) =>
     Number(b.library === 'retro') - Number(a.library === 'retro') || (playSeconds(b) ?? 0) - (playSeconds(a) ?? 0))
   const retro = games.filter(g => g.library === 'retro')
@@ -74,7 +74,7 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
   const games = useMemo(() => {
     if (!listed || !copies.data) return null
     const whole = new Map(copies.data.map(c => [c.id, c]))
-    return listed.every(g => whole.has(g.id)) ? listed.map(g => ({ ...g, ...whole.get(g.id) }) as TgGame) : null
+    return listed.every(g => whole.has(g.id)) ? listed.map(g => ({ ...g, ...whole.get(g.id) }) as MergeCopy) : null
   }, [listed, copies.data])
   const asked = listed != null && listed.length >= 2
   const open = games != null && games.length >= 2

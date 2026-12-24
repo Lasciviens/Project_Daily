@@ -24,6 +24,16 @@ export const NEVER_KEPT: ReadonlySet<string> = new Set([
   'departures', 'trip', 'trip-via', 'stopSearch', 'stop-directions', 'stop-position', 'vehicles', 'news-article',
 ])
 
+/**
+ * Answers that never go to the device though the rest under the same name does, by the first two parts of
+ * their query key:
+ * - a game's description and storyline (`games`, `texts`, …) and the ones read ahead for the games on screen
+ *   (`games`, `texts-ahead`): they are read again when a game is opened, and kept for every opened game they would
+ *   grow the copy back by what the library's lists stopped downloading (docs/features/games.md). The owner's own
+ *   notes and game log are columns of the library's rows, which are kept.
+ */
+export const NEVER_KEPT_UNDER: ReadonlyMap<string, ReadonlySet<string>> = new Map([['games', new Set(['texts', 'texts-ahead'])]])
+
 export interface KeptQueryFacts {
   queryKey: readonly unknown[]
   status: string
@@ -32,12 +42,22 @@ export interface KeptQueryFacts {
   gcTime?: number
 }
 
-/** Whether one answer goes into the device copy: a successful read, not on the never-kept list, read within the week. */
+/**
+ * Whether an answer of this kind can be in the device copy at all, whatever its state: not on a never-kept list,
+ * not one its hook wants gone at once. A change to an answer that can't be changes nothing in the copy, so
+ * persist.ts saves nothing for it (a game's texts on every opened game, a departure board every half minute).
+ */
+export function mayKeep(q: Pick<KeptQueryFacts, 'queryKey' | 'gcTime'>): boolean {
+  if (q.gcTime === 0) return false
+  const [root, part] = q.queryKey
+  if (typeof root !== 'string' || NEVER_KEPT.has(root)) return false
+  return !(typeof part === 'string' && NEVER_KEPT_UNDER.get(root)?.has(part))
+}
+
+/** Whether one answer goes into the device copy: a successful read, not on a never-kept list, read within the week. */
 export function keepsQuery(q: KeptQueryFacts, now: number): boolean {
   if (q.status !== 'success') return false
-  if (q.gcTime === 0) return false
-  const root = q.queryKey[0]
-  if (typeof root !== 'string' || NEVER_KEPT.has(root)) return false
+  if (!mayKeep(q)) return false
   return q.dataUpdatedAt > 0 && now - q.dataUpdatedAt <= KEEP_MS
 }
 

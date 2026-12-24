@@ -53,6 +53,43 @@ check('the phone\'s position is asked once per session and never kept', /geoloca
 check('every Apple Calendar key sits under "icloud" (its item-send read sends — it must run, never replay)',
   [...keys.matchAll(/\['icloud'/g)].length >= 4 && /itemSend: .*\['icloud', 'item-send'/.test(keys))
 
+// A game's long texts sit under "games" with the library, which is kept: they are left out by the key's second part.
+for (const key of [['games', 'texts', 'a1'], ['games', 'texts', ''], ['games', 'texts-ahead']]) {
+  check(`never kept: ${key.join(' / ')}`, !R.keepsQuery(q({ queryKey: key }), NOW) && !R.mayKeep({ queryKey: key, gcTime: DAY }))
+}
+check('…while the library, a game\'s record, the queue and the totals are kept', [['games', 'all'], ['games', 'library', 'steam'], ['games', 'detail', 'a1'], ['games', 'queue'], ['games', 'stats'], ['games']].every(k => R.keepsQuery(q({ queryKey: k }), NOW)))
+check('…and another page\'s "texts" is its own matter', R.keepsQuery(q({ queryKey: ['books', 'texts', 'x'] }), NOW) && R.keepsQuery(q({ queryKey: ['constructor', 'has'] }), NOW))
+{
+  const texts = src('src/features/games/hooks/gameTexts.ts')
+  for (const [root, parts] of R.NEVER_KEPT_UNDER) {
+    check(`"${root}" is not itself never kept (its parts are)`, !R.NEVER_KEPT.has(root))
+    for (const part of parts) check(`"${root}" / "${part}" is a query key of the games texts`, texts.includes(`['${root}', '${part}']`))
+  }
+  check('the games texts\' keys are the two left out', /export const TEXTS_QK = \['games', 'texts'\] as const/.test(texts) && /export const AHEAD_QK = \['games', 'texts-ahead'\] as const/.test(texts)
+    && /queryKey: \[\.\.\.TEXTS_QK, id\]/.test(texts))
+}
+
+// ── Which changes save the copy ──────────────────────────────────────────────
+// A save writes the whole copy (megabytes, on the main thread). Only a change to an answer the copy can hold saves it.
+check('an answer of a kept kind may be kept whatever its state (loading, failed, old)',
+  R.mayKeep({ queryKey: ['tasks', 'day', 'x'], gcTime: DAY }) && R.mayKeep({ queryKey: ['games', 'all'] }) && R.mayKeep({ queryKey: ['health', 'metric-series', 'steps'], gcTime: DAY }))
+for (const root of R.NEVER_KEPT) check(`a change to "${root}" saves nothing`, !R.mayKeep({ queryKey: [root, 'x'], gcTime: DAY }))
+check('…nor one to an answer its hook wants gone at once, or to a key without a name', !R.mayKeep({ queryKey: ['tasks'], gcTime: 0 }) && !R.mayKeep({ queryKey: [{ a: 1 }], gcTime: DAY }) && !R.mayKeep({ queryKey: [], gcTime: DAY }))
+check('what is kept is a subset of what may be kept: keepsQuery asks mayKeep', /if \(q\.status !== 'success'\) return false\s+if \(!mayKeep\(q\)\) return false\s+return q\.dataUpdatedAt > 0 && now - q\.dataUpdatedAt <= KEEP_MS/.test(src('src/shared/query/persistRules.ts')))
+for (const state of [{ status: 'success', dataUpdatedAt: NOW - 1 }, { status: 'error', dataUpdatedAt: NOW - 1 }, { status: 'success', dataUpdatedAt: NOW - R.KEEP_MS - 1 }]) {
+  for (const key of [['tasks', 'x'], ['games', 'texts', 'x'], ['weather', 'x'], ['games', 'all']]) {
+    check(`kept implies may be kept (${key.join('/')}, ${state.status})`, !R.keepsQuery(q({ queryKey: key, ...state }), NOW) || R.mayKeep({ queryKey: key, gcTime: DAY }))
+  }
+}
+{
+  const persist = src('src/shared/query/persist.ts')
+  check('a save is scheduled in one place, by the query cache\'s own events',
+    (persist.match(/scheduleSave\(\)/g) || []).length === 2 && (persist.match(/getQueryCache\(\)\.subscribe\(/g) || []).length === 1)
+  check('…for a successful read or a removed answer — and only of a kind the copy can hold (a kept answer that leaves the cache still saves)',
+    /qc\.getQueryCache\(\)\.subscribe\(event => \{\s+if \(event\.type !== 'removed' && !\(event\.type === 'updated' && event\.action\.type === 'success'\)\) return\s+(\/\/[^\n]*\n\s+)*if \(mayKeep\(\{ queryKey: event\.query\.queryKey, gcTime: event\.query\.gcTime \}\)\) scheduleSave\(\)\s+\}\)/.test(persist))
+  check('…while the app going to the background still writes what waits', /if \(document\.visibilityState === 'hidden'\) saveNow\(\)/.test(persist) && /window\.addEventListener\('pagehide', saveNow\)/.test(persist))
+}
+
 // ── When a kept copy may be shown ────────────────────────────────────────────
 const ME = '00000000-0000-4000-8000-000000000001', OTHER = '00000000-0000-4000-8000-000000000002'
 const copy = (over) => ({ build: 'b1', userId: ME, savedAt: NOW - 60_000, ...over })

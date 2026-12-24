@@ -10,6 +10,8 @@ import { countedGames } from '../prefs/gamesPrefs'
 import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialog'
 import { useTgLibraryView } from './useTgLibraryView'
 import { useTgUrlSync } from './useTgUrlSync'
+import { useScrapeGames } from './useScrapeGames'
+import { useTextsReadAhead } from './useTextsReadAhead'
 import { TG_SHORT_SCREEN, useTgMatch } from './useTgMatch'
 import type { TgGame } from './testGameModel'
 import type { TgActions } from './tgTypes'
@@ -32,6 +34,7 @@ import { recalledDepth, rememberDepth } from './components/tgScrollMemory'
 import { TgGamesContext, TgRanksContext } from './components/tgRanks'
 import { TgChunkFailed, TgEmptyState, TgLoadingShelf, TgErrorState, TgProviderError } from './components/TgStates'
 import { TgAnalyticsSkeleton } from './components/TgAnalyticsStates'
+import { TgDetailTextWaiting } from './components/TgDetailDescription'
 import { lazyWithReload } from '../../../shared/utils/lazyWithReload'
 
 // /#/games — the Games page, on the "Game Library" design, inside the app
@@ -90,6 +93,8 @@ export function TestGamePage() {
   const {
     groups, effectivePlatform, effectiveScopePlatform, isGameSection, genres, studios, statusCounts: sCounts, shelfTotal, uncounted, visible, ranks, navCounts,
   } = useTgLibraryView(lib)
+
+  const scrape = useScrapeGames(lib.games, section === 'scrape')
 
   // Looked up in the whole library, not the current view: a status changed in
   // the details can take the game out of the open tab, and its details must
@@ -183,6 +188,9 @@ export function TestGamePage() {
   // does not change it, so those keep the scroll position.
   const listKey = [section, effectivePlatform, effectiveScopePlatform, statuses.join(','), pickedGenres.join(','), pickedStudios.join(','), libraryScope?.label ?? '', sort, search.trim()].join('|')
 
+  // The words of the games on screen, and of a pressed card, are read before a game is opened.
+  const textsRoot = useTextsReadAhead({ games: lib.games, active: isGameSection && !lib.isLoading, listKey, selected })
+
   // Phone: every section shares one scroller. Each section's depth is kept,
   // so Queue → Library returns to the same card; a new filter starts at the top.
   const phoneScroll = useRef<HTMLDivElement>(null)
@@ -229,7 +237,15 @@ export function TestGamePage() {
         </ErrorBoundary>
       )
     }
-    if (section === 'scrape') return <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={lib.games} counted={lib.countedGames} loading={lib.isLoading} layout={layout} /></Suspense>
+    if (section === 'scrape') {
+      return (
+        <>
+          {/* The picked game's own description could not be read: said here, the Scrape page stays as it is. */}
+          {scrape.failed && <div className="pb-3"><TgDetailTextWaiting failed onRetry={scrape.retry} what="the picked game's description" /></div>}
+          <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading} layout={layout} /></Suspense>
+        </>
+      )
+    }
     if (section === 'advanced') {
       return (
         <Suspense fallback={SECTION_FALLBACK}>
@@ -248,7 +264,7 @@ export function TestGamePage() {
     <TgRanksContext.Provider value={ranks}>
     <TgGamesContext.Provider value={lib.games}>
       {phone ? (
-        <div key="phone" className="tg-root relative flex h-full flex-col overflow-hidden">
+        <div key="phone" ref={textsRoot} className="tg-root relative flex h-full flex-col overflow-hidden">
           <div className={`grid shrink-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${rowsHidden ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
             <div className="min-h-0 overflow-hidden">
               <TgMobileHeader
@@ -270,7 +286,7 @@ export function TestGamePage() {
           </div>
         </div>
       ) : (
-        <div key="wide" className="tg-root flex h-full overflow-hidden">
+        <div key="wide" ref={textsRoot} className="tg-root flex h-full overflow-hidden">
           <TgNavPanel counts={navCounts} groups={groups} />
           <div className="relative flex min-w-0 flex-1 flex-col">
             <TgDetailOverlayBackdrop selected={selected} games={lib.games} />
