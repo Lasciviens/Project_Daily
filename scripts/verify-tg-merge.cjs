@@ -89,11 +89,16 @@ ok(p.primaryAfter, 'snes', 'the kept primary stays primary')
 ok(T.planMerge({ ...keep, platforms: [] }, drop).primaryAfter, 'gc', 'no kept primary → the moved primary stays')
 ok(p.notes.some(x => /Different platforms/.test(x.text)), true, 'different platforms are explained')
 ok(p.notes.some(x => /takes over the other copy's ScreenScraper match \(#21890\)/.test(x.text)), true, 'the match takeover is said')
-ok(p.notes.some(x => /Different ratings/.test(x.text)), true, 'differing ratings are flagged')
+ok(p.notes.some(x => /Different ratings|Different statuses|is dropped/.test(x.text)), false, 'what a merge drops is worded in one place only (tgSureDuplicates.mergeLosses)')
 ok(p.notes.some(x => x.level === 'warn' && /Both have notes/.test(x.text)), true, 'two notes warn')
 const p2 = T.planMerge(k2, drop)
-ok(p2.notes.some(x => x.level === 'warn' && /Different ScreenScraper matches \(#1 and #21890\)/.test(x.text)), true, 'conflicting ScreenScraper ids warn')
-ok(p2.notes.some(x => x.level === 'warn' && /Different IGDB matches/.test(x.text)), true, 'conflicting IGDB ids warn')
+ok(p2.notes.some(x => /ScreenScraper record and scrape history are removed with it/.test(x.text)), true, 'the other copy\'s record and history going is said')
+ok(p2.notes.some(x => /Different ScreenScraper matches|Different IGDB matches/.test(x.text)), false, 'conflicting matches are a loss line, not a second wording here')
+{
+  const S = require('../src/features/games/test-game/tgSureDuplicates.ts')
+  const texts = S.mergeLosses(k2, drop).map(l => l.text)
+  ok(texts.some(t => /^ScreenScraper match #21890 is dropped \(kept: #1\)$/.test(t)) && texts.includes('Its IGDB match is dropped'), true, 'mergeLosses names the conflicting matches')
+}
 const steam = T.planMerge(keep, { ...drop, library: 'steam' })
 ok(typeof steam.blocked, 'string', 'a Steam copy blocks the merge')
 ok(/Steam sync would add/.test(steam.blocked), true, 'and says why')
@@ -104,8 +109,9 @@ ok(T.planMerge(keep, keep).offerHide, false, 'and nothing is hidden then')
 ok(T.changedFields(keep, m).includes('title'), false, 'title is never a change')
 ok(T.changedFields(keep, m).includes('description'), true, 'a filled field is a change')
 
-// The SQL twin names every rule's columns and the same separator.
-const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/131_merge_games.sql'), 'utf8')
+// The SQL twin names every rule's columns and the same separator. The live function is 246's (131's rules word for
+// word plus the journal — scripts/verify-db-game-merge-undo.mjs compares the two and runs the preview against it).
+const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/246_game_merge_undo.sql'), 'utf8')
 for (const f of [...T.FILL_TEXT, ...T.IGDB_FIELDS, 'ss_jeu_id', 'ss_scraped_at', 'genres', 'modes', 'media', 'play_notes', 'game_log',
   'esde_playcount', 'esde_playtime_seconds', 'play_count', 'play_seconds', 'esde_last_played', 'last_played_at', 'started_at',
   'first_played_at', 'finished_at', 'synced_at', 'created_at', 'play_order', 'is_coop', 'is_iconic', 'rating', 'play_status',
@@ -114,7 +120,7 @@ for (const f of [...T.FILL_TEXT, ...T.IGDB_FIELDS, 'ss_jeu_id', 'ss_scraped_at',
 }
 ok(sql.includes("E'\\n\\n— From the merged copy —\\n'"), true, 'the SQL separator matches MERGE_NOTE_SEPARATOR')
 ok(T.MERGE_NOTE_SEPARATOR, '\n\n— From the merged copy —\n', 'the separator text')
-ok(/library <> 'retro' OR d\.library <> 'retro'/.test(sql), true, 'the SQL refuses non-retro games')
+ok(/library <> 'retro' or d\.library <> 'retro'/.test(sql), true, 'the SQL refuses non-retro games')
 ok(/'playing', 'completed', 'dropped', 'wishlist'/.test(sql), true, 'the SQL status rule names the same real statuses')
 
 // The list view's Length column sorts both ways (unknown last each way).

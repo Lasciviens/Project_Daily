@@ -30,7 +30,7 @@ const text = (v: string | null | undefined, max = 90) => {
 }
 const yes = (v: string | null | undefined) => ((v ?? '').trim() ? 'Yes' : DASH)
 
-/** A copy with its long texts whole: the comparison shows the description and the notes (useGameTexts reads them). */
+/** A copy with its long texts whole: the comparison shows the description and the notes (useMergeCopies reads both copies whole). */
 export type MergeCopy = WithTexts<TgGame>
 
 /** The kept row as it will read after the merge, in a shape every display helper takes. */
@@ -81,4 +81,13 @@ export function compareRows(keep: MergeCopy, drop: MergeCopy, after: MergeCopy):
   return (Object.keys(k) as (keyof typeof k)[])
     .filter(label => !(k[label] === DASH && d[label] === DASH && r[label] === DASH))
     .map(label => ({ label, keep: k[label], drop: d[label], result: r[label], changed: r[label] !== k[label] }))
+}
+
+/** A copy in the sure-duplicates list (its platform is the group's): "1995 · Completed · 9/10 · 2h · Odin file · 2 files". */
+export function sureMeta(g: TgGame, odinFile: boolean): string {
+  const s = playSeconds(g)
+  return [
+    g.release_year, statusLabel(g.play_status), g.rating != null ? `${g.rating}/10` : null, s != null && s > 0 ? formatPlaytime(s / 60) : null,
+    odinFile ? 'Odin file' : null, g.platforms.length > 1 ? `${g.platforms.length} files` : null,
+  ].filter(Boolean).join(' · ')
 }

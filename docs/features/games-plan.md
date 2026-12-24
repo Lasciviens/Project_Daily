@@ -120,26 +120,38 @@ moment later). Left for part 4: the wide screen's shelf mounts every card at onc
 - No model is needed anywhere (AI last).
 - Reviews: `guardian` if `screenscraper-sync` changes; `owner-critic`.
 
-### 3. Duplicates — stop making them, and merge the ones that exist
+### 3. Duplicates — stop making them, and merge the ones that exist — **built 24.12.2026**
 
-- **The sync stops making copies** (`esde-sync`): before it creates a game, it looks for an existing retro game with
-  the same title (the app's `normalizeTitle` rule, generated into the function from one source, with a check that the
-  two stay the same) on the same system. Exactly one found: the new file becomes a variant of that game, and nothing
-  else of the game is written (today's rule for a game that exists: play figures, favourite and broken only). None or
-  several: as today, and several are flagged for the Duplicates list.
-- **The sure duplicates in one list** (Advanced → Duplicates): the same title on the same platform, retro only. Each
-  row says which copy is kept and why; the owner can flip a row or take it out. One **Merge all (N)** button, one
-  question that names the count, then `merge_games` for each.
-- **Which copy is kept** (the lead's proposal, to confirm with the owner — the owner did not pick "Odin copy always
-  wins"): the copy holding the owner's own work (a status other than Backlog, a rating, notes, a ScreenScraper match);
-  if neither or both, the older one. The Odin's file and play figures are attached to it either way.
-- **A merge cannot be undone today.** Before a button merges many at once, either build its Undo, or the question
-  says so plainly and the list can be saved first. The lead proposes to try the Undo and report what it costs.
-- Different platforms (a PS4 and a Steam copy) are never merged, as today.
-- Security: a title coming from the device is input. It may only choose which of the owner's own games gets the
-  variant; it never writes a title, a description or a picture. `guardian` review (edge function, database).
-- Checks: database scenarios for the sync's matching (one candidate, none, several, a hidden game, another system),
-  the title rule compared between app and function, the merge list equal to the single merge's preview.
+The owner's answers before it was built (24.12.2026), word for word:
+
+- on which copy is kept, and on Undo: "If Odin has sent a file about that game and it exists then it wins the
+  duplicate merge process. If there are no Odin file than the one that have more data wins. If they are identical
+  just merge them." and "Undone yes";
+- on the plan: "Go".
+
+So the lead's earlier proposal for the kept copy ("the copy holding the owner's own work … if neither or both, the
+older one") was replaced by the owner's rule above. What was built, and where it is described:
+
+- **The sync stops making copies** (`esde-sync`): a new file of a game the library already has — the same title
+  (`normalizeTitle`, one source: `src/features/games/api/esdeTitleMatch.ts`, generated into the function) on the same
+  system, exactly one such retro game that is not hidden — becomes a variant of that game. None or several: a new
+  game, as before. `docs/esde-sync.md`, `docs/games/screenscraper-integration.md` §10.
+- **The sure duplicates in one list** (Advanced → Duplicates, on top): each row says which copy is kept and why and
+  what the merge would drop; Keep flips a row, Take out leaves it; one **Merge all (N)** with one question, progress
+  and a result. `docs/features/games.md` → Duplicates.
+- **Every merge can be undone** (migration 246): the popup's and Merge all's, each merge on its own and a run with
+  one press, for 30 days; an undo that would overwrite something newer is refused with the reason.
+- Different platforms are never merged automatically; only retro games merge; no model is used anywhere.
+- **Decided by the lead, 24.12.2026** (the owner has been told and may change it): a hack, homebrew, aftermarket,
+  pirate, unlicensed, prototype, beta, demo or sample is never folded into the original automatically.
+- **Decided by the builder, not by the owner** (open to change): "more data" counts the owner's own facts first
+  (a status other than Backlog, rating, notes, log, queue place), then all filled facts; identical copies keep the
+  older one; a row whose merge drops a rating or status is still part of Merge all (it is marked, and the question
+  counts such rows); a merge can be undone for 30 days; an undo is refused once the kept game's merged fields changed,
+  new play from the handheld included.
+- **Still open:** the board cannot know that a file was deleted from the Odin's card after its last sync (the sync
+  only stops mentioning it). If "it exists" must mean "on the card now", the Odin's program has to report its files —
+  a device change, not built.
 
 ### 4. The look and the everyday use (after the owner picks from pictures)
 

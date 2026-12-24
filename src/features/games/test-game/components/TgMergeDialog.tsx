@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Ban, Info } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { Truncate } from '../../../../shared/ui/Truncate'
-import { useGameTexts, useSetPlayStatus } from '../../hooks/useGames'
-import { useMergeGames } from '../../hooks/useMergeGames'
+import { useSetPlayStatus } from '../../hooks/useGames'
+import { useMergeCopies, useMergeGames } from '../../hooks/useMergeGames'
 import { playSeconds, type TgGame } from '../testGameModel'
 import { planMerge, type MergeNote } from '../tgMergeModel'
+import { pickKeeper, planGroup } from '../tgSureDuplicates'
 import { TgCover } from './TgCover'
 import { TgConfirmDialog } from './TgConfirmDialog'
 import { LIBRARY_LABEL, compareRows, dupMeta, mergedGame, type MergeCopy } from './tgMergeFormat'
-import { TgDetailTextWaiting } from './TgDetailDescription'
+import { TgMergeReason } from './TgMergeReason'
 
 interface Props {
   /** The duplicate group being compared; null closes the popup. */
@@ -17,11 +18,18 @@ interface Props {
   onClose: () => void
 }
 
-/** Starting choice: keep the retro copy with the most play time (it carries the most history). */
-function defaultPair(games: TgGame[]): [string, string] {
+/**
+ * Starting choice. Retro copies: the owner's rule (tgSureDuplicates.pickKeeper — the Odin's file, else more data),
+ * the same copy the Duplicates list keeps. A Steam or PlayStation copy can't be merged anyway: retro first, then the
+ * most play time.
+ */
+function defaultPair(games: MergeCopy[]): [string, string] {
   const ranked = [...games].sort((a, b) =>
     Number(b.library === 'retro') - Number(a.library === 'retro') || (playSeconds(b) ?? 0) - (playSeconds(a) ?? 0))
-  return [ranked[0].id, ranked[1].id]
+  const retro = games.filter(g => g.library === 'retro')
+  if (retro.length < 2) return [ranked[0].id, ranked[1].id]
+  const keep = pickKeeper(retro).keepId
+  return [keep, ranked.find(g => g.id !== keep)!.id]
 }
 
 const NOTE_ICON = { block: Ban, warn: AlertTriangle, info: Info }
@@ -58,7 +66,17 @@ function Choice({ game, role, onKeep, onMerge, canMergeIn }: {
  * PlayStation copies can't be merged (their sync would add the copy back);
  * the popup offers hiding instead.
  */
-export function TgMergeDialog({ games, onClose }: Props) {
+export function TgMergeDialog({ games: listed, onClose }: Props) {
+  // The copies are read whole, by id: the library's list rows leave the long texts out, and the preview below shows
+  // them. Each list row keeps what the page derived (its platform, hidden) and takes every stored column from its copy.
+  const ids = useMemo(() => (listed && listed.length >= 2 ? listed.map(g => g.id) : []), [listed])
+  const copies = useMergeCopies(ids, ids.length > 0)
+  const games = useMemo(() => {
+    if (!listed || !copies.data) return null
+    const whole = new Map(copies.data.map(c => [c.id, c]))
+    return listed.every(g => whole.has(g.id)) ? listed.map(g => ({ ...g, ...whole.get(g.id) }) as MergeCopy) : null
+  }, [listed, copies.data])
+  const asked = listed != null && listed.length >= 2
   const open = games != null && games.length >= 2
   const groupKey = games?.map(g => g.id).join('|') ?? ''
   const [pair, setPair] = useState<{ key: string; keep: string; drop: string } | null>(null)
@@ -71,15 +89,10 @@ export function TgMergeDialog({ games, onClose }: Props) {
   const merge = useMergeGames()
   const hide = useSetPlayStatus()
 
-  // The result compares descriptions and storylines: both copies' long texts are read first (the list rows hold
-  // only their starts). Until they land the popup shows the two copies and waits with the result.
-  const keepTexts = useGameTexts(keep)
-  const dropTexts = useGameTexts(drop)
-  const textsReady = keepTexts.ready && dropTexts.ready
-  const keepCopy = useMemo<MergeCopy | null>(() => (keep && textsReady ? { ...keep, ...keepTexts.texts } : null), [keep, textsReady, keepTexts.texts])
-  const dropCopy = useMemo<MergeCopy | null>(() => (drop && textsReady ? { ...drop, ...dropTexts.texts } : null), [drop, textsReady, dropTexts.texts])
-  const plan = useMemo(() => (keepCopy && dropCopy ? planMerge(keepCopy, dropCopy) : null), [keepCopy, dropCopy])
-  const rows = useMemo(() => (keepCopy && dropCopy && plan ? compareRows(keepCopy, dropCopy, mergedGame(keepCopy, dropCopy, plan.merged)) : []), [keepCopy, dropCopy, plan])
+  const plan = useMemo(() => (keep && drop ? planMerge(keep, drop) : null), [keep, drop])
+  const rows = useMemo(() => (keep && drop && plan ? compareRows(keep, drop, mergedGame(keep, drop, plan.merged)) : []), [keep, drop, plan])
+  // Why this copy is kept and what the merge drops, in the Duplicates list's own words (one model for both).
+  const why = useMemo(() => (keep && drop && plan && !plan.blocked ? planGroup([keep, drop], keep.id) : null), [keep, drop, plan])
 
   function pickKeep(id: string) {
     if (!current) return
@@ -91,15 +104,15 @@ export function TgMergeDialog({ games, onClose }: Props) {
   }
 
   const busy = merge.isPending || hide.isPending
-  const footer = keep && drop && (
+  const footer = plan && keep && drop && (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <button type="button" onClick={onClose} className="tg-btn tg-btn-secondary">Cancel</button>
-      {plan?.offerHide && drop.play_status !== 'hidden' && (
+      {plan.offerHide && drop.play_status !== 'hidden' && (
         <button title={`Hide the ${LIBRARY_LABEL[drop.library] ?? drop.library} copy`} type="button" disabled={busy} onClick={() => hide.mutate({ id: drop.id, status: 'hidden' }, { onSuccess: onClose })} className="tg-btn tg-btn-secondary">
           Hide copy
         </button>
       )}
-      <button type="button" disabled={!plan || !!plan.blocked || busy} onClick={() => setConfirm(true)} className="tg-btn tg-btn-primary disabled:opacity-50">
+      <button type="button" disabled={!!plan.blocked || busy} onClick={() => setConfirm(true)} className="tg-btn tg-btn-primary disabled:opacity-50">
         Merge
       </button>
     </div>
@@ -107,7 +120,7 @@ export function TgMergeDialog({ games, onClose }: Props) {
 
   return (
     <ModalShell
-      open={open}
+      open={asked}
       onClose={onClose}
       title="Compare & merge"
       subtitle={keep?.title}
@@ -117,7 +130,15 @@ export function TgMergeDialog({ games, onClose }: Props) {
       footer={footer || undefined}
       panelClassName="tg-portal !border-[var(--tg-border)] !bg-[var(--tg-panel)] text-[var(--tg-text)] sm:!max-w-[min(64rem,calc(100vw-2rem))]"
     >
-      {keep && drop && (
+      {asked && !open && (copies.isError
+        ? (
+          <p role="alert" className="py-10 text-center text-[13.5px] text-[var(--tg-text)]">
+            The copies could not be read.{' '}
+            <button type="button" onClick={() => void copies.refetch()} className="font-semibold text-[var(--tg-accent)] underline">Try again</button>
+          </p>
+        )
+        : <p role="status" className="py-10 text-center text-[13px] tg-muted">Reading the copies…</p>)}
+      {plan && keep && drop && (
         <div className="@container flex flex-col gap-4">
           <section aria-label="Which copy to keep" className="flex flex-col gap-2">
             <p className="text-[13.5px] text-[var(--tg-text-2)]">
@@ -135,15 +156,9 @@ export function TgMergeDialog({ games, onClose }: Props) {
             </div>
           </section>
 
-          {!plan && (
-            <TgDetailTextWaiting
-              what="both copies' texts"
-              failed={keepTexts.failed || dropTexts.failed}
-              onRetry={() => { if (keepTexts.failed) keepTexts.retry(); if (dropTexts.failed) dropTexts.retry() }}
-            />
-          )}
+          {why && <TgMergeReason reason={why.reason} losses={why.steps[0]?.losses ?? []} className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-panel-2)] px-3 py-2" />}
 
-          {plan && plan.notes.length > 0 && (
+          {plan.notes.length > 0 && (
             <ul aria-label="Checks" className="flex flex-col gap-1.5">
               {plan.notes.map(n => {
                 const Icon = NOTE_ICON[n.level]
@@ -157,7 +172,7 @@ export function TgMergeDialog({ games, onClose }: Props) {
             </ul>
           )}
 
-          {plan && <section aria-label="Result" className="flex flex-col">
+          <section aria-label="Result" className="flex flex-col">
             <div className="hidden grid-cols-[8.5rem_repeat(3,minmax(0,1fr))] gap-x-3 border-b border-[var(--tg-border)] pb-1.5 text-[11.5px] font-semibold uppercase tracking-wide tg-muted @[40rem]:grid">
               <span>Field</span><span>Kept</span><span>Merged in</span><span>Result</span>
             </div>
@@ -174,16 +189,16 @@ export function TgMergeDialog({ games, onClose }: Props) {
               ))}
             </dl>
             <p className="mt-2 text-[12px] tg-muted">Changed values are highlighted. Nothing is written until you press Merge.</p>
-          </section>}
+          </section>
         </div>
       )}
       <TgConfirmDialog
         open={confirm}
         title="Merge these games?"
-        message={keep && drop ? `"${drop.title}" (${dupMeta(drop)}) is merged into "${keep.title}" and removed. This can't be undone.` : undefined}
+        message={keep && drop ? `"${drop.title}" (${dupMeta(drop)}) is merged into "${keep.title}" and removed. Undo brings it back: for 30 days, while the kept game stays as the merge left it.` : undefined}
         confirmLabel="Merge"
         onClose={() => setConfirm(false)}
-        onConfirm={() => { if (keep && drop) merge.mutate({ keepId: keep.id, dropId: drop.id }, { onSuccess: onClose }) }}
+        onConfirm={() => { if (keep && drop) merge.mutate({ keepId: keep.id, dropId: drop.id, dropTitle: drop.title }, { onSuccess: onClose }) }}
       />
     </ModalShell>
   )
