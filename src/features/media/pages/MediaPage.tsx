@@ -3,7 +3,7 @@ import { preconnect } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { MediaHeroArt } from '../components/MediaHeroArt'
 import { MediaSearch } from '../components/MediaSearch'
-import { MediaTypePills } from '../components/MediaTypePills'
+import { MediaTypeSwitch } from '../components/MediaTypeSwitch'
 import { useSearchTitles } from '../hooks/useTMDB'
 import { useMediaSearchSession } from '../hooks/useMediaSearchSession'
 import { DiscoveryTabs } from '../components/DiscoveryTabs'
@@ -16,11 +16,9 @@ import { ListsView } from '../components/ListsView'
 import { LazyLibraryView, LazyMediaStats, LazySearchResults, MEDIA_PARTS } from '../components/mediaParts'
 import { ContinueWatching } from '../components/ContinueWatching'
 import { libraryItems } from '../libraryModel'
-import { withoutPlace } from '../libraryPlace'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useMovies } from '../hooks/useMovies'
 import { useTVSeries } from '../hooks/useTVSeries'
-import { useLibraryPlace } from '../hooks/useLibraryPlace'
 import { useCinemaMovieIds } from '../hooks/useLibraryIndex'
 import { useEntityModal } from '../../../shared/modals'
 import { PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab } from '../../../shared/ui'
@@ -45,10 +43,9 @@ export function MediaPage() {
   const viewParam = params.get('view')
   // ?view=year is the old address of Stats.
   const view: View = viewParam === 'library' || viewParam === 'lists' ? viewParam : viewParam === 'stats' || viewParam === 'year' ? 'stats' : 'overview'
-  // The words and Movies | TV are the page's, the same in every view; status, order and filters are the library's.
+  // The words, Movies | TV and the library's status, order and filters are the page's: kept in every view.
   const search = useMediaSearchSession(view === 'overview')
   const { searching, type: mediaType } = search
-  const [place, setPlace] = useLibraryPlace(view === 'library')
   const modal = useEntityModal()
   // A push about a film or show (218's media alerts) opens its popup here.
   useNoticeTitleLanding()
@@ -65,17 +62,9 @@ export function MediaPage() {
     ? { movie: countOf(searchedMovies), tv: countOf(searchedTv) }
     : undefined
 
-  // Each view is a step in the address, so Back returns to the one before; the words go along. The library opens whole
-  // and leaves nothing of its own behind (useLibraryPlace keeps ?status=, its filters … while it is open).
+  // Each view is a step in the address, so Back returns to the one before.
   // Overview pressed on the results leaves the search (one Back), like ✕.
-  const setView = (v: View) => {
-    if (v === 'overview' && searching) { search.clear(); return }
-    search.go(q => {
-      const next = withoutPlace(q)
-      if (v === 'overview') next.delete('view'); else next.set('view', v)
-      return next
-    })
-  }
+  const setView = (v: View) => { if (v === 'overview' && searching) search.clear(); else search.go(v === 'overview' ? null : v) }
 
   const movies = useMovies(), tv = useTVSeries()
   const { data: movieEntries = NONE, isLoading: moviesLoading } = movies
@@ -108,8 +97,8 @@ export function MediaPage() {
         <section className="card relative z-10 p-3 sm:p-4">
           {/* One row from the tablet up; on a phone the type switch wraps under the box. */}
           <div className="flex flex-wrap items-center gap-2">
-            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and TV" placeholder="Search movies and TV…" />
-            <MediaTypePills value={mediaType} onChange={search.setType} counts={searchCounts} />
+            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and TV" placeholders={['Search movies and TV…', 'Search…']} />
+            <MediaTypeSwitch value={mediaType} onChange={search.setType} counts={searchCounts} />
             <WhatToWatchButton movieEntries={movieEntries} tvEntries={tvEntries} onOpenDetail={openDetail} />
           </div>
         </section>
@@ -126,7 +115,7 @@ export function MediaPage() {
   const shown: Record<MediaSection, ReactNode> = searching
     ? {
         ...sections,
-        discovery: <Suspense fallback={<SkeletonTab />}><LazySearchResults words={search.text} query={search.settled} pending={search.pending} mediaType={mediaType} onOpenDetail={openDetail} onClear={search.clear} onType={search.setType} onLibrary={() => setView('library')} /></Suspense>,
+        discovery: <Suspense fallback={<SkeletonTab />}><LazySearchResults words={search.text} query={search.settled} pending={search.pending} mediaType={mediaType} onOpenDetail={openDetail} onClear={search.clear} onType={search.setType} onLibrary={() => search.go('library', true)} /></Suspense>,
       }
     : sections
 
@@ -149,8 +138,8 @@ export function MediaPage() {
           <Suspense fallback={<SkeletonTab />}>
             <LazyLibraryView
               type={mediaType} onType={search.setType} words={search.text} onWords={search.change} onClearWords={search.clear} onEverywhere={() => setView('overview')}
-              items={items} otherItems={() => itemsOf(mediaType === 'movie' ? 'tv' : 'movie')} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }} 
-              place={place} onPlace={setPlace} onOpenDetail={openDetail}
+              items={items} itemsOf={itemsOf} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }}
+              place={search.place} onPlace={search.setPlace} onOpenDetail={openDetail}
             />
           </Suspense>
         )

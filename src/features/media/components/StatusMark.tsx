@@ -1,7 +1,8 @@
-import { Check, Clock, ListPlus, Pause, Play, X, type LucideIcon } from 'lucide-react'
+import { Ban, Check, Clock, ListVideo, Pause, Play, type LucideIcon } from 'lucide-react'
 import { BUCKET_LABEL, BUCKET_TONE, type LibraryBucket } from '../libraryModel'
 
-const ICON: Record<LibraryBucket, LucideIcon> = { completed: Check, watching: Play, paused: Pause, coming: Clock, wishlist: ListPlus, dropped: X }
+/** States, not things to press: none of them is a plus, a cross or the icon of a cover's own button (bookmark, remove). */
+const ICON: Record<LibraryBucket, LucideIcon> = { completed: Check, watching: Play, paused: Pause, coming: Clock, wishlist: ListVideo, dropped: Ban }
 
 /**
  * How a library status is drawn on a cover, everywhere in Media: a small round icon in the status's tone, top left —

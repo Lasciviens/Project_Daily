@@ -59,14 +59,23 @@ export function oneOff(a: string, b: string): boolean {
   if (a.length === b.length) return rest(a, at + 1) === rest(b, at + 1) || (a[at] === b[at + 1] && a[at + 1] === b[at] && rest(a, at + 2) === rest(b, at + 2))
   return a.length > b.length ? rest(a, at + 1) === rest(b, at) : rest(a, at) === rest(b, at + 1)
 }
-/** A typed word of four letters or more is one typo away from how this word begins. */
-const nearly = (word: string, token: string) => word.length >= 4 && !isYear(word) && [0, 1, -1].some(d => token.length >= word.length + d && oneOff(word, token.slice(0, word.length + d)))
+/** A typed word of four letters or more is one typo away from this word — from its beginning, once it is long enough to say something. */
+const nearly = (word: string, token: string) => word.length >= 4 && !isYear(word)
+  && (oneOff(word, token) || (word.length >= 6 && [0, 1, -1].some(d => token.length > word.length + d && oneOff(word, token.slice(0, word.length + d)))))
 
-/** Titles one typo away: for a search that found nothing at all, and said as such on screen. */
+/** Titles one typo away. */
 export function closestTitles(items: readonly LibraryItem[], query: string): LibraryItem[] {
   const words = searchWords(query)
   return items.filter(i => {
     const all = namesOf(i), off = words.filter(w => !begins(w, i, all))
     return off.length === 1 && all.some(n => n.tokens.some(t => nearly(off[0], t)))
   })
+}
+
+/** What a search finds: the titles that have its words; only when none has, the ones one typo away, which the screen says. */
+export function findTitles(items: readonly LibraryItem[], query: string): { titles: LibraryItem[]; closest: boolean } {
+  const titles = searchLibrary(items, query)
+  if (titles.length > 0 || searchWords(query).length === 0) return { titles, closest: false }
+  const near = closestTitles(items, query)
+  return { titles: near, closest: near.length > 0 }
 }

@@ -1,13 +1,12 @@
 import { ArrowDownUp, Dices } from 'lucide-react'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron } from '../../../shared/components/ListBar'
-import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, SORTS_OF, type LibraryBucket, type LibrarySort } from '../libraryModel'
 import type { StatusPick } from '../libraryPlace'
 import type { MediaType } from '../types'
 import { MediaSearch } from './MediaSearch'
-import { MediaTypePills } from './MediaTypePills'
+import { MediaTypeSwitch } from './MediaTypeSwitch'
 
 /** Each order: its name in the list, and the word a phone's button has room for. */
 const SORT: Record<LibrarySort, [name: string, word: string]> = {
@@ -19,8 +18,10 @@ const n = (x: number) => x.toLocaleString('en-GB')
 const ROOMY = 'hidden @[18rem]:block'
 
 /** What the library is narrowed by: two rows on a phone, one on a wide card. */
-export function LibraryBar({ type, onType, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom }: {
+export function LibraryBar({ type, onType, found, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom }: {
   type: MediaType; onType: (t: MediaType) => void
+  /** While searching: how many titles of each type have the words. */
+  found: Record<MediaType, string> | undefined
   /** The type's titles, whatever their status. */
   total: number
   words: string; onWords: (words: string) => void; onClearWords: () => void
@@ -31,7 +32,6 @@ export function LibraryBar({ type, onType, total, words, onWords, onClearWords, 
   /** Opens one of the titles shown; absent while there are none. */
   onRandom: (() => void) | undefined
 }) {
-  const phone = useBreakpoint() === 'phone'
   const noun = type === 'movie' ? 'movies' : 'shows'
   const statuses: FieldChoice<StatusPick>[] = [
     { value: 'all', label: 'All', count: BUCKET_ORDER.reduce((sum, b) => sum + counts[b], 0) },
@@ -41,9 +41,8 @@ export function LibraryBar({ type, onType, total, words, onWords, onClearWords, 
     // Above the covers, for the search's recent chips.
     <div className="relative z-10 flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">
-        {/* A phone's field has room for the words only. */}
-        <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholder={!phone && total ? `Search ${n(total)} ${noun}…` : `Search ${noun}…`} />
-        <span className="shrink-0"><MediaTypePills look="segment" value={type} onChange={onType} /></span>
+        <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholders={[...(total ? [`Search ${n(total)} ${noun}…`] : []), `Search ${noun}…`, 'Search…']} />
+        <MediaTypeSwitch value={type} onChange={onType} counts={found} />
         <IconButton bordered label="Pick for me — open one of the titles shown (R)" disabled={!onRandom} onClick={onRandom} className={cx(LIST_ICON, 'disabled:opacity-50 @[40rem]:order-last')}><Dices aria-hidden /></IconButton>
       </div>
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">

@@ -1,8 +1,9 @@
 import { BUCKET_ORDER, SORTS_OF, defaultSortFor, type LibraryBucket, type LibrarySort } from './libraryModel'
 import type { MediaType } from './types'
 
-// What the library is narrowed to, and how the address names it, so Back, a link and a reload bring it back (the words
-// and Movies | TV are the page's: mediaSearchRules.ts). Pure (scripts/verify-media-library.cjs). The address is input: a status or an order it doesn't know is left out, a
+// What the library is narrowed to, and how the address names it, so a link, a reload and Back from another page bring it
+// back. It is the page's, like the words (mediaSearchRules.ts): every view's address names it, and what is picked now wins over
+// what an address still says. Pure (scripts/verify-media-library.cjs). The address is input: a status or an order it doesn't know is left out, a
 // filter's value is only ever compared with the library's own (livePicks).
 
 /** The picks of each kind, none = all of it (libraryFilters.ts applies them). What a title can be of each kind, as the address names it. */
@@ -44,24 +45,18 @@ export function placeFromQuery(q: URLSearchParams): LibraryPlace {
   return { status: statusOf(q.get('status')), sort: sort ? { by: sort, status: statusOf(status) } : null, filters }
 }
 
-/** The address without anything of the library's: the way out of it. */
-export function withoutPlace(q: URLSearchParams): URLSearchParams {
-  const next = new URLSearchParams(q)
-  for (const name of OWN) next.delete(name)
-  return next
-}
+/** The whole library, in each status's own order. */
+export const WHOLE_LIBRARY: LibraryPlace = { status: 'all', sort: null, filters: NO_LIBRARY_FILTERS }
 
 /** The same address, naming this place; the rest of it stays. */
 export function placeToQuery(p: LibraryPlace, q: URLSearchParams): URLSearchParams {
-  const next = withoutPlace(q)
+  const next = new URLSearchParams(q)
+  for (const name of OWN) next.delete(name)
   if (p.status !== 'all') next.set('status', p.status)
   if (p.sort) next.set('sort', p.sort.status === 'all' ? p.sort.by : `${p.sort.by}.${p.sort.status}`)
   for (const kind of FILTER_KINDS) for (const v of p.filters[kind]) next.append(PARAM[kind], v)
   return next
 }
-
-export const samePlace = (a: LibraryPlace, b: LibraryPlace) =>
-  a === b || placeToQuery(a, new URLSearchParams()).toString() === placeToQuery(b, new URLSearchParams()).toString()
 
 /** The order the open status is in: the one picked in it, else its own. */
 export const sortOf = (p: LibraryPlace, type: MediaType): LibrarySort =>

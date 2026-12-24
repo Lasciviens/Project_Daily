@@ -2,8 +2,8 @@ import type { MediaType } from './types'
 
 // Media's one search and the browser's history. Pure (scripts/verify-media-search.cjs plays whole visits through it).
 //
-// The words (and Movies | TV) are the page's: the same on the Overview and in the Library, kept while Lists or Stats is
-// open. Every view's address names them, so a reload and Back from another page bring them back; an address left behind
+// The words — and Movies | TV, and the library's status and filters (libraryPlace.ts) — are the page's: the same on the
+// Overview and in the Library, kept while Lists or Stats is open. Every view's address names them, so a reload and Back from another page bring them back; an address left behind
 // with older words is put right when it is landed on. Three kinds of history entries:
 //   · a view: each switch between Overview, Library, Lists and Stats is a step of its own, words and all;
 //   · the start: the first letter typed on the overview pushes ONE entry, since the results take the overview's place.

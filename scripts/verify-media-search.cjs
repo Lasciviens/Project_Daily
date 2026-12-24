@@ -63,7 +63,8 @@ eq(L.searchWords('!!!'), [], 'signs alone are no words')
 const near = q => L.closestTitles(shelf, q).map(i => i.title)
 eq([near('interstelar'), near('intrestellar'), near('imterstellar'), near('interstelllar'), near('intersetl')], Array(5).fill(['Interstellar']), 'one typo: a letter missing, two swapped, one wrong, one too many — also half-way through the word')
 eq([near('lord rigns'), near('lrod rigns')], [['The Lord of the Rings: The Two Towers'], []], 'one, not two')
-eq([near('dun'), near('2012'), near('dumb')], [[], [], []], 'no guess for a short word, a year, or a word two letters away')
+eq([near('dun'), near('2012'), near('dumb'), near('intes')], [[], [], [], []], 'no guess for a short word, a year, a word two letters away, or the beginning of a long one from a few letters')
+eq([L.findTitles(shelf, 'dune'), L.findTitles(shelf, 'dine'), L.findTitles(shelf, 'zzzz'), L.findTitles(shelf, '')].map(f => [f.titles.length, f.closest]), [[2, false], [2, true], [0, false], [shelf.length, false]], 'the titles that have the words; only when none has, the closest, and it says so')
 eq([['abcd', 'abcd', true], ['abcd', 'abdc', true], ['abcd', 'abc', true], ['abc', 'abcd', true], ['abcd', 'axcy', false], ['abcd', 'ab', false]].map(([a, b, want]) => (a === b ? true : L.oneOff(a, b)) === want), Array(6).fill(true), 'one edit apart')
 
 // ── 3. The words and the history ────────────────────────────────────────────
@@ -135,21 +136,30 @@ eq([H.typeOf(q('kind=tv')), H.typeOf(q('kind=bogus')), H.typeOf(q('type=tv'))], 
 // ── 4. The year, the last searches, the page ────────────────────────────────
 eq([H.yearInWords('dune 2021', 2026), H.yearInWords('Dune (2021)', 2026), H.yearInWords('2021', 2026), H.yearInWords('blade runner 2049', 2026), H.yearInWords('2001 a space odyssey', 2026), H.yearInWords('dune', 2026)],
   [{ words: 'dune', year: 2021 }, { words: 'Dune', year: 2021 }, null, null, null, null], 'a year at the end, beside other words, that a film can have')
+// The page is signed in; a goodbye after sign-out finds no session.
+let signedIn = true
+const Module = require('node:module'), load = Module._load
+Module._load = function (request, ...rest) { return /security\/storedSession$/.test(request) ? { storedSessionUserId: () => (signedIn ? 'u1' : null) } : load.call(this, request, ...rest) }
 const store = new Map(); global.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }
 const R = require('../src/features/media/recentSearches.ts')
 for (const w of ['dune', 'alien', 'heat', 'D', 'brazil', ' Dune  part ', 'fargo', 'ALIEN', '']) R.rememberSearch(w)
 eq(R.readSearches(), ['ALIEN', 'fargo', 'Dune part', 'brazil', 'heat'], 'the last five, each once, the newest first; one letter is none')
-let told = 0; const stop = R.watchSearches(() => told++); R.forgetSearch('fargo'); stop(); R.forgetSearch('heat')
+let told = 0; const stop = R.watchSearches(() => told++); const undo = R.forgetSearch('Fargo'); stop(); R.forgetSearch('heat')
 eq([R.readSearches(), told], [['ALIEN', 'Dune part', 'brazil'], 1], 'one can be taken off, and the box is told')
+undo(); eq(R.readSearches(), ['ALIEN', 'Fargo', 'Dune part', 'brazil'], 'Undo puts it back where it was')
+eq([['dune', 'train'], ['dune', 'dark'], ['interstelar', 'interstellar'], ['dune', 'dune part two'], ['lord of', 'lord'], ['heat', 'heathers']].map(([a, b]) => R.isAnother(a, b)), [true, true, false, false, false, false], 'replaced by another search, not typed on or corrected')
+signedIn = false; store.delete(R.RECENT_SEARCHES_KEY); R.rememberSearch('the search on screen'); undo(); eq([...store.keys()], [], 'nothing is kept once signed out, not even the search that was on screen'); signedIn = true; Module._load = load
 store.set(R.RECENT_SEARCHES_KEY, '{"forged":1}'); eq(R.readSearches(), [], 'a broken copy is none')
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 const account = read('src/security/accountState.ts'), hook = read('src/features/media/hooks/useMediaSearchSession.ts'), page = read('src/features/media/pages/MediaPage.tsx'), view = read('src/features/media/components/LibraryView.tsx'), tmdb = read('src/features/media/hooks/useTMDB.ts')
 const yes = (c, m) => eq(!!c, true, m)
 yes(account.includes(`'${R.RECENT_SEARCHES_KEY}'`) && /localStorage\.removeItem\(MEDIA_SEARCHES_KEY\)/.test(account.slice(account.indexOf('export async function clearAccountState'))), 'sign-out clears the last searches')
-yes(/useDebouncedValue\(words, 200\)/.test(hook) && /if \(seen\.passOver \|\| settled !== words\) return/.test(hook) && /state: START/.test(hook) && (hook.match(/setParams\(/g) ?? []).length === 3, 'the address is written once typing settles; only the first letter on the overview pushes')
+yes(/useDebouncedValue\(words, 200\)/.test(hook) && /if \(seen\.passOver \|\| settled !== words\) return/.test(hook) && /state: START/.test(hook) && (hook.match(/setParams\(/g) ?? []).length === 3 && /toast\.undo\('Search removed'/.test(read('src/features/media/components/MediaSearch.tsx')), 'the address is written once typing settles; only the first letter on the overview pushes')
 yes(/replace: true, state: at\.state/.test(hook), 'a replace carries the entry\'s own state on, so the search\'s entry stays known')
 yes((page.match(/<MediaSearch\b/g) ?? []).length === 1 && /<MediaSearch\b/.test(read('src/features/media/components/LibraryBar.tsx')) && /<ListSearch\b/.test(read('src/features/media/components/MediaSearch.tsx')) && /words=\{search\.text\}/.test(page) && !/useState\(''\)/.test(view), 'one box, on the shared field ("/" and the phone\'s Search), with the page\'s words in both places')
-yes(/<InYourLibrary\b/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /onEverywhere/.test(view) && /closestTitles\(left, now\.words\)/.test(view) && /titles\.length > 0 \|\| !searching \|\| searchLibrary\(now\.items, now\.words\)\.length > 0/.test(view) && /'Closest match · '/.test(view), 'each view leads to the other; a typo is forgiven only when no title at all has the words, and said')
+yes(/\.filter\(h => !inRow\.has\(h\.id\)\)/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /Nothing else found/.test(read('src/features/media/components/MediaSearchResults.tsx')), 'a title of the row of your own stands once')
+yes(['src/features/media/pages/MediaPage.tsx', 'src/features/media/components/LibraryBar.tsx'].every(f => (read(f).match(/<MediaTypeSwitch\b/g) ?? []).length === 1), 'one switch for Movies | TV')
+yes(/<InYourLibrary\b/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /onEverywhere/.test(view) && /findTitles\(sorted, now\.words\)/.test(view) && /findTitles\(/.test(read('src/features/media/hooks/useInYourLibrary.ts')) && /'Closest match · '/.test(view), 'each view leads to the other; a typo is forgiven only when no title at all has the words, and said')
 yes(/getQueryData<InfiniteData<\{ total: number \}>>/.test(tmdb) && !/useSearchTitles/.test(view), 'the library asks TMDB nothing: its count shows only when it is known')
 yes(/dated \|\| words\.results\.some\(r => \('title' in r \? r\.title : r\.name\)\.includes\(String\(dated\.year\)\)\)/.test(tmdb.replace('!dated', 'dated')) && /primary_release_year: String\(year\)/.test(read('src/features/media/api/tmdbApi.ts')) && /first_air_date_year: String\(year\)/.test(read('src/features/media/api/tmdbApi.ts')), 'a year goes to TMDB\'s own parameter only when no title found has it')
 console.log(`verify-media-search: ${n} assertions passed`)
