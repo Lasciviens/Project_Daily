@@ -697,13 +697,21 @@ async function main() {
 const KASSAL_KEY = 'kassal_TESTKEY_0123456789'
 const enc = new TextEncoder()
 
-function loadFunction(fetchImpl, { key = KASSAL_KEY, now = '2026-10-23T12:00:00Z' } = {}) {
+function loadFunction(fetchImpl, { key = KASSAL_KEY, now = '2026-10-23T12:00:00Z', limit = fetchImpl === hung || fetchImpl === stalled ? 'fires' : 'holds' } = {}) {
   const clock = { at: Date.parse(now) }
   class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.at) } static now() { return clock.at } }
   const limits = [], logged = [], seen = []
-  // A real timer (AbortSignal.timeout's own does not keep Node running while nothing else is pending).
+  // A real timer (AbortSignal.timeout's own does not keep Node running while nothing else is pending). It fires
+  // early (8 s as 8 ms) only for a stand-in that never answers: for one that does answer it keeps its real length,
+  // or a busy machine lets the 8 ms pass before the answer and a check fails by chance (it did, in the PR check).
   const Signal = {
-    timeout: ms => { limits.push(ms); const c = new AbortController(); setTimeout(() => c.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms / 1000); return c.signal },
+    timeout: ms => {
+      limits.push(ms)
+      const c = new AbortController()
+      const t = setTimeout(() => c.abort(new DOMException('The operation timed out.', 'TimeoutError')), limit === 'fires' ? ms / 1000 : ms)
+      if (limit !== 'fires') t.unref()
+      return c.signal
+    },
     any: list => AbortSignal.any(list),
   }
   const said = (...a) => { logged.push(a.join(' ')) }
@@ -899,8 +907,9 @@ async function wholeFunction() {
       answer = () => ({ data: null, error: null })
     }
     {
-      // A signal a caller passes is kept, beside the limit (no caller passes one today).
-      const f = load(hung)
+      // A signal a caller passes is kept, beside the limit (no caller passes one today). The limit holds here, so
+      // it is the caller's signal that ends the call, whatever the machine's pace.
+      const f = load(hung, { limit: 'holds' })
       const mine = new AbortController()
       const pending = f.kassal('/products?search=melk', KASSAL_KEY, { bytes: 1000, ms: 8000 }, { signal: mine.signal }).then(() => null, e => e.message)
       await new Promise(r => setTimeout(r, 2))

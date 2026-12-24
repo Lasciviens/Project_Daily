@@ -18,9 +18,13 @@ The owner's answers to the lead's four questions, the same day (the option texts
 | Where does the queue run? | "In the app (Recommended)" — while the Games page is open, with its progress shown; it pauses when the page is left |
 | The same game twice on one platform (one from the Odin sync, one older)? | "List, then one button" — the sure duplicates in a list, one "Merge all" button; the sync stops making new copies |
 | The new look? | "Pictures first (Recommended)" — two or three pictures at phone size, the owner picks before anything is built |
+| Which of the three looks (24.12.2026)? | "C" — the app's header, tabs and popups with a cover grid like Media's; pictures and notes in `docs/design/games-look/` |
+| Wishlist and Completed as choices of the status filter; IGDB and the Steam / PlayStation tabs under a small "More" menu (24.12.2026)? | "Ok" to each |
+| Which copy a merge keeps, and Undo (24.12.2026)? | "If Odin has sent a file about that game and it exists then it wins the duplicate merge process. If there are no Odin file than the one that have more data wins. If they are identical just merge them." and "Undone yes" |
 
-Then: "Only easy jobs now. We will continue later" and "Just make a deep plan". So nothing below is started. It is
-big work: each part still needs the owner's go (AGENTS.md → The owner's rules).
+Then: "Only easy jobs now. We will continue later" and "Just make a deep plan"; on 24.12.2026, on this plan: "Go".
+Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 is built after they have merged, because it
+rebuilds the screens they change.
 
 ## What the lead checked in the code (main b939ec76) — check again before building
 
