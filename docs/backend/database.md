@@ -311,9 +311,10 @@ ascending order the cap silently drops the **newest** rows. Loop
 `fetchHealthMetricSeries` — this was a real, invisible data-truncation bug).
 
 **Games — migration 089.** `games`/`game_platforms` live in this app's own
-database now (moved off the separate RP5 Supabase project). Plain
-`select('*')` + client-side join in `gamesApi.ts` (`attachPlatforms`) — no
-views. `genres`/`series_name` are plain columns on `games`, not a normalized
+database now (moved off the separate RP5 Supabase project). Named columns
+(`api/gameColumns.ts`; a list reads a long text's first character only, the
+opened game its words — `docs/features/games.md`, "What a list downloads") +
+client-side join (`attachPlatforms` in `api/gameRows.ts`) — no views. `genres`/`series_name` are plain columns on `games`, not a normalized
 lookup join.
 
 ---
@@ -709,6 +710,42 @@ The Diary's "Check your day" questions (owner, 11.12.2026: "if something is miss
 - `day` from 01.01.2020. RLS (the owner's own rows) and the owner lock; `authenticated` and `service_role` select, insert, update and delete (Phase 3's nightly batch reads it), `anon` nothing. `trg_audit` plus the single `id` key: every answer is undoable from Developer → Activity. The app's own Undo deletes a new answer by id or puts back the one it replaced.
 - **Client:** `diary/api/diaryChecksApi.ts` (a read of a range of days, an upsert on the four columns, a delete by id) and `diary/hooks/useDiaryChecks.ts`, under `qk.diary.checks(from, to)`; before 224 the read is empty and a write says "The checks need migration 224" (remove the fallback once 224 has been live for a while). Every mutation keeps its input out of the error log (the note is the owner's words).
 - **Checks:** `scripts/verify-db-diary-checks.mjs` (static checks on 224 and its lists against `diaryCheckTypes.ts`; then 224 twice — the table's catalogue must be the same after the re-run — every code and answer the app names, and the scenarios in `scripts/db-tests/diary-checks/`: each CHECK with good and bad values, one row per day, check and subject, the app's upsert, another account, the owner lock, anon, Activity's Undo of an insert, an edit and a delete, a deleted account). CI step "Diary checks database scenarios".
+
+## A game merge and its undo (migration 246) — `game_merge_journal`
+
+Owner, 24.12.2026: "Undone yes". `merge_games(keep_id, drop_id, run_id default null)` (131's rules, word for word; the 2-argument function was dropped and made again with the third argument) writes one journal row in its own transaction; `undo_game_merge(p_journal)` puts the merge back or answers `{status: 'refused', reason, fields?}` and writes nothing. Both are SECURITY DEFINER with `search_path = ''`, scoped to `auth.uid()`; anon cannot call them. The feature is described in `docs/features/games.md` → Duplicates; this is the reasoning behind the table.
+
+- **Why its own journal and not Activity's Undo (150/151):** that undo runs with the caller's rights from `audit_logs`. A merge also moves or deletes the removed copy's `game_scrape_records` row and deletes its `scrape_decisions` rows — both read-only to the browser and not audited (104) — so the audit log could never put a merge back whole.
+- **What a row holds — only what the undo needs:** `snapshot.kept.before/after` (just the columns the merge changed on the kept game), `removed` (the removed game's row), `variants` (ids and the "primary" flag before and after), `record` (moved, or the deleted row), `decisions`, `tasks` (ids whose `game_id` 210's foreign key emptied). The snapshot is set to null once undone. A merge can be undone for 30 days: `undo_game_merge`'s lookup is bounded by `created_at`, so an older row answers `gone` at once; the account's next merge deletes it.
+- **Why the browser never writes it and never reads `snapshot`:** the undo re-inserts `scrape_decisions` and `game_scrape_records` rows, which `screenscraper-sync` later trusts with the service role (104's note: a forged journal row could delete storage objects or write any column). So: `revoke all` from the browser roles, no write policy, and a **column grant** — `select (id, user_id, run_id, kept_id, removed_id, removed_title, created_at, undone_at)` — for the "Merged" list. The undo also takes only rows that carry the removed game's id and the caller's id, and writes the kept game through a fixed column list; a snapshot key outside that list, or a removed game that is not `library = 'retro'`, stops it (a row no merge wrote).
+- **No foreign key to `games`, no audit trigger:** `app_delete_rows` (144) follows every foreign key as the caller to build Delete's Undo snapshot, and the caller may not read `snapshot` — deleting a game would fail. An audited journal would be offered to Activity's Undo.
+- **The refusal rule:** an undo never overwrites something newer. It compares each column the merge changed on the kept game with the value the merge left (through the row type, so a time reads the same in any session time zone) and refuses if one differs — an edit, a later merge of the same game, new play synced from the handheld. `synced_at` is a clock: not compared, and put back only if still the merge's. A column the merge did not change is not touched. `updated_at` is 002's trigger's.
+- **A merge ticks no plan** (owner, 24.12.2026: "merge shouldn't tick plans"). `merge_games`' UPDATE raises `play_seconds` / `last_played_at` on the kept game, which 211's `trg_game_play_closes_plan` read as play: an open plan linked to that game was ticked done, and the tick went out to `google_tasks_outbox` / `icloud_outbox`. 246 makes 211's function again with one check first: while the transaction's setting `app.game_merge` is `on` it does nothing. `merge_games` and `undo_game_merge` set it for their own UPDATE of the kept game only and clear it right after, so real play later — even in the same transaction — closes a plan as before. The browser cannot set it through the API, and all it could do is leave a plan open. **A later change to `game_play_closes_plan` keeps that check.**
+- **A later migration on the three tables:** the undo re-inserts `games`, `game_scrape_records` and `scrape_decisions` rows from snapshots up to 30 days old with `jsonb_populate_record`, which gives NULL (not the default) for a column the snapshot does not have. A new NOT NULL or generated column there needs a default the restore can take (or a fix of the stored snapshots) in the same migration.
+- **A later change to `merge_games`:** a column it starts to set joins `undo_game_merge`'s `c_cols` list and its UPDATE; a new table that points at `games` with ON DELETE CASCADE (or SET NULL) joins the snapshot and the undo. `scripts/verify-db-game-merge-undo.mjs` (CI step "Game merge undo database scenarios") compares the lists statically and, on a database built from every migration, checks that merge then undo leaves every row of the game tables, of every account, as it was.
+
+## When a connection last worked (migration 248) — `connection_watch`, `connection_checks`
+
+- `connection_watch(p_user, p_now)` (SECURITY INVOKER, server only) is the one model: per watched connection `set_up`,
+  `last_worked_at`, `silent_since`, `silent_days`, `stopped`, `sign_in_open`. What counts for each one, and its days, are
+  in `docs/features/notifications.md` → A connection that stopped. It reads the stamps the syncs write, so **a sync that
+  moves its stamp changes this function in the same PR**.
+- `trakt_sync_state.last_ok_at` and `icloud_import_calendars.last_ok_at` (trigger `sync_last_ok`): the stamp of the last run
+  or read without a `last_error`. The syncs don't know of them.
+- A time from a table the browser can write counts only when `isfinite(t) and t <= now + 1 hour`, checked **inside** each
+  `max` / `min` (one forged row would hide the others) and once more over every trace. `to_char` of an infinite date is null,
+  so an unchecked one fails the whole statement.
+- The silence is compared in hours (`24 * days`), never `interval 'N days'`: a day is 23 or 25 hours on the nights the
+  clocks change when the session's time zone has them.
+- `health_metrics` is read by its index: the metrics' names one step at a time, then only the newest day of each (5 ms on
+  340,000 made-up rows, where `max(synced_at)` reads them all). No index on `synced_at`: every upsert changes it.
+- `connections_status()` (SECURITY DEFINER, `authenticated`, no argument) is the browser's read.
+- `connections_check()` (05:50 UTC) and `connections_settle()` (every 15 minutes, only while such a notice is unread) go
+  through the accounts, each in its own exception block (`…_for(user, now)`), and write the notices through `notify_row()`;
+  neither calls anything outside.
+- `connection_checks` (account → when the check last finished): server only, no policy, no audit trigger.
+- `scripts/db-tests/every-migration.mjs` builds a database from every migration (moved out of `verify-db-definer-path`, which
+  uses it too): the way to test a function that reads many features' tables.
 
 ## Edge Function Rules
 

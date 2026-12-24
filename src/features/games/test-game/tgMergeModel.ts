@@ -1,4 +1,4 @@
-import type { Game, GamePlatform } from '../types'
+import type { GamePlatform, GameRecord } from '../types'
 
 // Merging two copies of one retro game into one row: the PREDICTION the
 // Compare & merge popup shows before anything is written. Pure and
@@ -33,8 +33,9 @@ import type { Game, GamePlatform } from '../types'
 //    the earliest start, first play and "added"; the latest finish and sync.
 //  - Queue: the better (lower) place when either copy is queued.
 
-/** The fields a merge reads. Everything Game has, with the newer columns optional. */
-export type MergeGame = Pick<Game,
+/** The fields a merge reads. Everything a game has — its long texts whole (the lists hold only their starts:
+ *  the merge reads both copies whole first, useMergeCopies) — with the newer columns optional. */
+export type MergeGame = Pick<GameRecord,
   | 'id' | 'title' | 'library' | 'release_year' | 'publisher' | 'developer' | 'description' | 'storyline'
   | 'genres' | 'modes' | 'series_name' | 'play_status' | 'tier' | 'rating' | 'play_order'
   | 'is_coop' | 'coop_notes' | 'is_iconic' | 'play_notes' | 'game_log'
@@ -42,7 +43,7 @@ export type MergeGame = Pick<Game,
   | 'external_ref' | 'external_source' | 'synced_at' | 'needs_review'
   | 'play_seconds' | 'play_count' | 'last_played_at' | 'started_at' | 'finished_at'
   | 'esde_playcount' | 'esde_last_played' | 'esde_playtime_seconds' | 'created_at'
-> & Partial<Pick<Game,
+> & Partial<Pick<GameRecord,
   | 'media' | 'ss_jeu_id' | 'ss_scraped_at' | 'provider_kind' | 'first_played_at'
   | 'igdb_id' | 'igdb_slug' | 'igdb_url' | 'igdb_match' | 'igdb_fetched_at'
   | 'igdb_rating' | 'igdb_rating_count' | 'igdb_critic_rating' | 'igdb_critic_count'
@@ -170,27 +171,19 @@ export function planMerge(keep: MergeGame, drop: MergeGame): MergePlan {
   const dropPrimary = drop.platforms.find(p => p.is_primary_variant)
   const primaryAfter = (keepPrimary ?? dropPrimary)?.system ?? null
 
+  // What the merge DROPS (a rating, a status, a different match, a title) is worded once, for this popup and the
+  // Duplicates list alike: tgSureDuplicates.mergeLosses. These notes say what moves and what is joined.
   const ss = (g: MergeGame) => (blank(g.ss_jeu_id) ? null : String(g.ss_jeu_id).trim())
-  if (ss(keep) && ss(drop) && ss(keep) !== ss(drop)) {
-    notes.push({ level: 'warn', text: `Different ScreenScraper matches (#${ss(keep)} and #${ss(drop)}). The kept game's match stays; the other copy's match, its saved record and its scrape history are removed.` })
-  } else if (!ss(keep) && ss(drop)) {
+  if (!ss(keep) && ss(drop)) {
     notes.push({ level: 'info', text: `The kept game takes over the other copy's ScreenScraper match (#${ss(drop)}) and its saved record. Its scrape history (Undo of earlier saves) is removed with the copy.` })
   } else if (ss(drop)) {
     notes.push({ level: 'info', text: 'The other copy\'s ScreenScraper record and scrape history are removed with it.' })
   }
-  if (keep.igdb_id != null && drop.igdb_id != null && keep.igdb_id !== drop.igdb_id) {
-    notes.push({ level: 'warn', text: `Different IGDB matches (${keep.igdb_id} and ${drop.igdb_id}). The kept game's match stays.` })
-  } else if (keep.igdb_id == null && drop.igdb_id != null) {
+  if (keep.igdb_id == null && drop.igdb_id != null) {
     notes.push({ level: 'info', text: 'The kept game takes over the other copy\'s IGDB match (length and scores).' })
   }
   if (!blank(keep.play_notes) && !blank(drop.play_notes)) {
     notes.push({ level: 'warn', text: 'Both have notes: the other copy\'s notes are added below the kept game\'s, under "From the merged copy".' })
-  }
-  if (keep.rating != null && drop.rating != null && keep.rating !== drop.rating) {
-    notes.push({ level: 'info', text: `Different ratings: the kept game's rating stays.` })
-  }
-  if (keep.play_status !== drop.play_status && merged.play_status === keep.play_status) {
-    notes.push({ level: 'info', text: 'Different statuses: the kept game\'s status stays.' })
   }
   const systems = (g: MergeGame) => new Set(g.platforms.map(p => p.system.trim().toLowerCase()))
   const ks = systems(keep), ds = systems(drop)

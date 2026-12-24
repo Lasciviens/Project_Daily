@@ -3,8 +3,8 @@ import { logError } from '../../../shared/utils/logError'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { fetchScheduleBlock, fetchTimeBlockWithTask } from '../../daily/api/scheduleApi'
 import type { TimeBlockCalendarStatus } from '../../daily/api/scheduleSyncRules'
+import { googleTasksOutbox } from '../../todo/api/googleTasksSync'
 import { updateTask } from '../../todo/api/tasksApi'
-import { drainGoogleTasksOutbox } from '../../todo/api/googleTasksOutbox'
 import type { SaveItemAnswer } from '../../items/itemApi'
 import { dropItemBlock, setRepeatDaysGoogleTasks } from '../../items/itemApi'
 import type { GoogleTarget } from '../../items/itemTypes'
@@ -34,6 +34,7 @@ async function drainTasks(): Promise<boolean> {
   try {
     const token = await ensureValidCalendarToken()
     if (!token) return false
+    const { drainGoogleTasksOutbox } = await googleTasksOutbox()
     const { failed } = await drainGoogleTasksOutbox(token)
     return failed === 0
   } catch (err) {

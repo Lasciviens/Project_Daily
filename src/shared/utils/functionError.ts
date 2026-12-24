@@ -9,3 +9,9 @@ export async function parseFunctionErrorBody(error: unknown): Promise<Record<str
     return null
   }
 }
+
+/** What a failed call to an edge function says to the owner: the function's own words, else that `service` could not be
+ *  reached — never supabase-js' "Failed to send a request to the Edge Function". */
+export function functionErrorText(body: Record<string, unknown> | null, service: string): string {
+  return typeof body?.error === 'string' && body.error ? body.error : `${service} could not be reached — try again in a moment`
+}

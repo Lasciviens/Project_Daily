@@ -4,7 +4,7 @@ import { sceneImages, type TgGame } from '../testGameModel'
 import type { TgActions } from '../tgTypes'
 import { TgDetailHero } from './TgDetailHero'
 import { TgDetailInfo } from './TgDetailInfo'
-import { TgDetailDescription } from './TgDetailDescription'
+import { TgDetailDescription, TgDetailTextWaiting } from './TgDetailDescription'
 import { TgDetailActions } from './TgDetailActions'
 import { TgDetailFields } from './TgDetailFields'
 import { TgDetailScreenScraper } from './TgDetailScreenScraper'
@@ -15,6 +15,7 @@ import { TgDetailSeries } from './TgDetailSeries'
 import { TgScreenshotStrip } from './TgScreenshotStrip'
 import { useSteamExtras } from './useSteamExtras'
 import { useStableValue } from './useStableValue'
+import { useGameTexts } from '../../hooks/useGames'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 
 interface Props {
@@ -43,6 +44,8 @@ const firstText = (...xs: (string | null | undefined)[]) => xs.map(x => x?.trim(
 export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const extras = useSteamExtras(game?.steamAppId ?? null)
+  // The row holds everything but the words of its description and storyline: those are read (ahead, usually).
+  const opened = useGameTexts(game)
   const gameId = game?.id ?? null
   // Arrowing along the shelf passes a game every few frames; screenshots (often
   // full-size ES-DE originals) load only for the one the user stops on. The
@@ -74,9 +77,13 @@ export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
     )
   }
 
-  const description = firstText(game.description, extras.description, game.storyline)
+  const { texts, ready } = opened
+  // Not ready: the row says a description (or the storyline that stands in for one) is coming. Its place holds
+  // lines — or says the read failed — and Steam's store text never shows first only to be replaced.
+  const waitsText = !ready
+  const description = ready ? firstText(texts.description, extras.description, texts.storyline) : null
   // Its own block, unless it already stands in for a missing description.
-  const storyline = firstText(game.storyline)
+  const storyline = firstText(texts.storyline)
   const showStory = storyline != null && storyline !== description
   // The sheet scrolls, so it shows every word; the viewport-tall overlay clamps.
   const textMode = variant === 'sheet' || variant === 'large' ? 'full' : 'clamped'
@@ -86,6 +93,7 @@ export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
   const story = (
     <>
       <TgDetailInfo game={game} extras={extras} />
+      {waitsText && <TgDetailTextWaiting failed={opened.failed} onRetry={opened.retry} />}
       {description && <TgDetailDescription key={`text-${game.id}`} text={description} mode={textMode} />}
       <TgScreenshotStrip key={`shots-${game.id}`} images={images} title={game.title} fullSize={fullSize} defer={!settled} />
       {showStory && <TgDetailDescription key={`story-${game.id}`} text={storyline} label="Storyline" mode={textMode} />}

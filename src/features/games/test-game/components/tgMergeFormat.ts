@@ -4,6 +4,7 @@ import {
   formatDay, gameLengthSeconds, lastPlayedIso, platformInfo, playCount, playSeconds, resolveSystemKey, type TgGame,
 } from '../testGameModel'
 import type { MergedFields } from '../tgMergeModel'
+import type { WithTexts } from '../../types'
 import { cardStatus, statusLabel } from './TgStatusMeta'
 
 // Display helpers for Duplicates and the Compare & merge popup (a .tsx file
@@ -29,16 +30,19 @@ const text = (v: string | null | undefined, max = 90) => {
 }
 const yes = (v: string | null | undefined) => ((v ?? '').trim() ? 'Yes' : DASH)
 
+/** A copy with its long texts whole: the comparison shows the description and the notes (useMergeCopies reads both copies whole). */
+export type MergeCopy = WithTexts<TgGame>
+
 /** The kept row as it will read after the merge, in a shape every display helper takes. */
-export function mergedGame(keep: TgGame, drop: TgGame, merged: MergedFields): TgGame {
+export function mergedGame(keep: MergeCopy, drop: MergeCopy, merged: MergedFields): MergeCopy {
   const platforms = [
     ...keep.platforms,
     ...drop.platforms.map(p => (keep.platforms.some(k => k.is_primary_variant) ? { ...p, is_primary_variant: false } : p)),
   ]
-  return { ...keep, ...merged, platforms } as TgGame
+  return { ...keep, ...merged, platforms } as MergeCopy
 }
 
-function cells(g: TgGame) {
+function cells(g: MergeCopy) {
   const seconds = playSeconds(g), launches = playCount(g), length = formatLength(gameLengthSeconds(g))
   const systems = [...g.platforms]
     .sort((a, b) => Number(b.is_primary_variant) - Number(a.is_primary_variant))
@@ -72,9 +76,18 @@ function cells(g: TgGame) {
 }
 
 /** Every compared field: kept copy · removed copy · result. A field empty in all three is left out. */
-export function compareRows(keep: TgGame, drop: TgGame, after: TgGame): CompareRow[] {
+export function compareRows(keep: MergeCopy, drop: MergeCopy, after: MergeCopy): CompareRow[] {
   const k = cells(keep), d = cells(drop), r = cells(after)
   return (Object.keys(k) as (keyof typeof k)[])
     .filter(label => !(k[label] === DASH && d[label] === DASH && r[label] === DASH))
     .map(label => ({ label, keep: k[label], drop: d[label], result: r[label], changed: r[label] !== k[label] }))
+}
+
+/** A copy in the sure-duplicates list (its platform is the group's): "1995 · Completed · 9/10 · 2h · Odin file · 2 files". */
+export function sureMeta(g: TgGame, odinFile: boolean): string {
+  const s = playSeconds(g)
+  return [
+    g.release_year, statusLabel(g.play_status), g.rating != null ? `${g.rating}/10` : null, s != null && s > 0 ? formatPlaytime(s / 60) : null,
+    odinFile ? 'Odin file' : null, g.platforms.length > 1 ? `${g.platforms.length} files` : null,
+  ].filter(Boolean).join(' · ')
 }

@@ -19,8 +19,9 @@ import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
 // Kept here as text so the shell doesn't load the Games code; the verify script
 // checks the stores still use these names.
 const IGDB_BATCH_KEY = 'lasci.igdbBatch'
-// Everything Games keeps under this prefix is the account's: the daily auto-sync marks ('lasci.games.autoSync.<library>')
-// and Scrape → Fix all's run ('lasci.games.scrapeQueue': its place — this account's game ids — and the "None of these" answers).
+// Everything Games keeps under this prefix is the account's: the daily auto-sync marks ('lasci.games.autoSync.<library>'),
+// Scrape → Fix all's run ('lasci.games.scrapeQueue': its place — this account's game ids — and the "None of these" answers)
+// and the Duplicates list's remembered Keep / Take out ('lasci.games.dupChoices': it names the account's games).
 const GAMES_PREFIX = 'lasci.games.'
 const SHOP_HANDOVER_TICKS_KEY = 'lasci.shop.handover'
 // Kept here as text too (useOwnedLayout's OWNED_LAYOUT_KEY): the shell never loads the Shop's code.
@@ -103,7 +104,7 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
   // Notifications: which types the page shows collapsed.
   try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
-  // Games: the IGDB review list (this account's games), the daily auto-sync marks and the Fix all run.
+  // Games: the IGDB review list (this account's games), the daily auto-sync marks, the Fix all run and the duplicates' choices.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
   try {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))

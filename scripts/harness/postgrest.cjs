@@ -71,6 +71,8 @@ function readColumn(row, col) {
   if (v === undefined) v = null
   if (col.cast && v != null) {
     if (/^(int|integer|bigint|smallint|numeric|float|real|double)/.test(col.cast)) { const n = Number(v); v = Number.isNaN(n) ? v : n }
+    // Postgres reads `char` as character(1): an explicit cast cuts the text to its first character, and pads "" to " ".
+    else if (/^(char|character|bpchar)$/.test(col.cast)) v = [...(typeof v === 'object' ? JSON.stringify(v) : String(v))][0] ?? ' '
     else if (/^(text|varchar|char)/.test(col.cast)) v = typeof v === 'object' ? JSON.stringify(v) : String(v)
     else if (col.cast === 'date' && typeof v === 'string') v = v.slice(0, 10)
   }

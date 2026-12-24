@@ -46,7 +46,7 @@ import { useTVSeries } from '../../../features/media/hooks/useTVSeries'
 import { useNextEpisode, useNextEpisodeOfNewShow, type NextEpisodeInfo } from '../../../features/media/hooks/useNextEpisode'
 import { episodeDefault } from '../../../features/items/episodeDefault'
 import { useSearchTitles } from '../../../features/media/hooks/useTMDB'
-import { useAllGames, useLibraryGames } from '../../../features/games/hooks/useGames'
+import { useAllGames, useLibraryGames } from '../../../features/games/hooks/useGameLibrary'
 import type { TimeBlockCategory } from '../../../features/daily/types'
 import type { TMDBSearchMovie, TMDBSearchTV } from '../../../features/media/types'
 

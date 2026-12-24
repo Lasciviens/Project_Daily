@@ -429,7 +429,13 @@ export const qk = {
   games: { all: ['games'] as const, // Settings live outside ['games'] so a status edit never refetches them.
     prefs: ['games-prefs'] as const,
     /** The game played last up to a day (Personal's Play next card). */
-    lastPlayed: (day: string) => ['games', 'last-played', day] as const },
+    lastPlayed: (day: string) => ['games', 'last-played', day] as const,
+    /** The copies of a merge, whole rows read by id (under ['games']: any library change refreshes them). */
+    mergeCopies: (ids: readonly string[]) => ['games', 'merge-copies', ...ids] as const,
+    /** The merges that can still be undone (migration 246's journal). */
+    merges: ['game-merges'] as const,
+    /** A running "Merge all": how far it is (written by the run, read by the list — it outlives the list's component). */
+    mergeRun: ['game-merge-run'] as const },
   logs: {
     errors: () => ['error-logs'] as const,
     audit: (filter?: object) => (filter ? ['audit-logs', filter] as const : ['audit-logs'] as const),
@@ -492,6 +498,11 @@ export const qk = {
     /** Check your day's stored answers (diary_checks, migration 224). */
     checksAll: ['diary', 'checks'] as const,
     checks: (from: string, to: string) => ['diary', 'checks', from, to] as const,
+  },
+  /** When each watched connection last worked (248's connections_status): Settings → Subscriptions' cards. */
+  connections: {
+    all: ['connections'] as const,
+    watch: () => ['connections', 'watch'] as const,
   },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {

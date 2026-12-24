@@ -51,3 +51,33 @@ export function TgDetailDescription({ text, label, mode = 'clamped' }: Props) {
     </div>
   )
 }
+
+/**
+ * A text's place while its words are read (the list row says the game has one; the words are one small read,
+ * usually answered before the game is opened). Three lines in the paragraph's own type — short on purpose: a
+ * text can be one line or twenty, and a tall block would make what follows jump for the short ones. When the
+ * read fails it says so, with a way to ask again — never lines that wait for ever.
+ */
+export function TgDetailTextWaiting({ failed, onRetry, what = 'the description' }: {
+  failed: boolean
+  onRetry: () => void
+  /** What is being read, for the line and the accessible name ("the description", "both copies' texts"). */
+  what?: string
+}) {
+  if (failed) {
+    return (
+      <p role="alert" className="text-[12.5px] leading-[1.55] text-[var(--tg-muted)]">
+        Couldn't load {what}.{' '}
+        <button type="button" onClick={onRetry} className="font-semibold text-[var(--tg-accent)] [@media(hover:hover)]:hover:underline">Try again</button>
+      </p>
+    )
+  }
+  return (
+    <div role="status" aria-label={`Loading ${what}`} className="flex flex-col text-[12.5px] leading-[1.55] 2xl:text-[13px]">
+      {['w-full', 'w-full', 'w-3/4'].map((w, i) => (
+        // The space gives the row a text line's height; the bar is centred on it.
+        <span key={i} className="flex items-center"><span className={`tg-skeleton block h-2.5 rounded ${w}`} />{'\u00a0'}</span>
+      ))}
+    </div>
+  )
+}
