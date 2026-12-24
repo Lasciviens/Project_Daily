@@ -158,6 +158,10 @@ The pollutants an answer may name are MET's `filter_vars` list: `pm10_concentrat
 
 ## Log
 
+### 24.12.2026 — the forecast has a limit
+The main forecast (`fetchWeather`) ends at 15 s and says "The weather service took too long to answer"; an answer without
+`properties.timeseries` is a failure in plain words. The three smaller products had their own limit already. `limits.md`.
+
 ### 23.12.2026 — the owner accepted the terms; a 203 is logged and shown
 The owner (23.12.2026): "I accept met" — recorded under "The terms are an agreement a person accepts", and the deploy-checklist row is deleted. In the cleanup the owner asked for the same day ("Do the cleanups as well"), MET's 203 — until then read as a normal answer in silence — is logged once a product and shown in the weather details (Traps). No new request to MET, no new field read.
 

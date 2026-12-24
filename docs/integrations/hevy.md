@@ -268,7 +268,7 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
     (`HEVY_FETCH_MS`), so three tries end about 110 s after the answer, inside the 150 s a function's worker lives
     on Supabase's free plan (https://supabase.com/docs/guides/functions/limits, read 22.12.2026); a try that could
     not end within 120 s of the start is not started (`WORK_BUDGET_MS`). Every failure is logged
-    (`hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy API 500`), and after the last one the log says
+    (`hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy has a problem on its side (HTTP 500) — …`), and after the last one the log says
     `hevy-sync: gave up after 3 tries: the workout is NOT stored. Training → Sync reads it.` **The recovery step
     is Training → Sync:** it reads every workout changed since the last sync through the events feed, the missed
     one included. Nothing tells the owner in the app that a delivery was given up; the function's log does.
@@ -285,8 +285,8 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
     delivery, and how long the runtime keeps the work alive after the answer (the worker's wall clock is shared
     with whatever else it served).
 - **No Hevy request follows a redirect (security review, 22.12.2026).** Every `fetch` to `api.hevyapp.com` in the
-  four functions sets `redirect: 'error'` (the shared block's `hevyGetJson` and each function's own helper;
-  `verify-hevy-api` reads every call). The key travels in a custom `api-key` header, which a followed redirect
+  four functions sets `redirect: 'error'` (since 24.12.2026 they all go through one door, `askHevy` in the shared
+  block; `verify-hevy-api` checks that there is no other). The key travels in a custom `api-key` header, which a followed redirect
   would carry to whatever host it points at. Hevy's API paths did not redirect when this was written (its docs
   page does: `api.hevyapp.com/docs/` → `developers.hevy.com/docs`); if one ever does, the call fails with a
   network error instead of following it, and the address in the code is the thing to change.
@@ -372,6 +372,15 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
   spec's own format, whole seconds (`2024-01-01T00:00:00Z`).
 
 ## Log
+
+### 24.12.2026 — limits, plain words, and an empty list
+- Limits and second tries: `limits.md`. "Hevy API 500: GET /v1/…" is now "Hevy has a problem on its side (HTTP 500) — try
+  again in a few minutes"; a refused key says so; what Hevy didn't accept (400) keeps Hevy's own short reason, no address.
+- A new workout, routine, exercise or folder whose answer is lost says to press Sync before saving it again.
+- Routines and pinned notes: nothing is pruned after an empty list while 3 or more are here, or after a list that doesn't
+  say how many pages it has. An answer without its list fails the Sync, and the events cursor stays where it was (before,
+  a `{}` for the events moved it past edits nobody read, and without `page_count` the read never ended).
+- Not tried live.
 
 ### 22.12.2026 — pinned notes and workout pictures (migration 243)
 

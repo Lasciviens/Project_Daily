@@ -87,7 +87,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
       toast.dismiss(tid)
       if (!p) { toast.error('Product not found'); return }
       prefillFromProduct(p); toast.success(`Found: ${p.name}`)
-    } catch { toast.dismiss(tid); toast.error('Barcode lookup failed') }
+    } catch (e) { toast.dismiss(tid); toast.error((e as Error).message || 'Barcode lookup failed') }
   }
 
   function reset() { setF({ ...EMPTY }); setEditingId(null); setMeta(null); setOnlineOpen(false) }

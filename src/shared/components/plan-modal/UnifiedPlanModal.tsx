@@ -781,7 +781,7 @@ import { movesPastWeek, pastWeekMoveLine, type PastWeekOutcome } from '../../../
 import { fetchPastWeekOutcome, sendPastWeekMoveSoon } from '../../../features/training/api/trainingPlanApi'
 import { qk } from '../../query'
 import { useGoogleTaskLists } from '../../../features/todo/hooks/useGoogleTaskLists'
-import { resolveOrCreateGoogleTaskListId } from '../../../features/todo/api/googleTasksSync'
+import { googleTaskListsApi } from '../../../features/todo/api/googleTasksSync'
 import { ensureValidCalendarToken } from '../../../features/calendar/api/calendarTokenSync'
 import { useSaveItem } from '../../../features/items/useItems'
 import { useSheetDelete } from '../../../features/items/useSheetDelete'
@@ -1070,6 +1070,7 @@ export function UnifiedPlanModal({
     try {
       const token = await ensureValidCalendarToken()
       if (!token) throw new Error('the Google connection needs signing in again (Settings → Subscriptions)')
+      const { resolveOrCreateGoogleTaskListId } = await googleTaskListsApi()
       const id = await resolveOrCreateGoogleTaskListId(token, name)
       listIds.current.set(name.toLowerCase(), id)
       return id

@@ -10,8 +10,10 @@ import type { GoogleTasksSyncSummary } from './googleTasksRules'
 // pull for the Import button; the two had drifted apart (dates, error
 // handling), so there is now one.
 
-// The plan editor imports the list resolver from here.
-export { resolveOrCreateGoogleTaskListId } from './googleTaskListsApi'
+// What the browser sends to Google itself (the outbox's drain, the lists) loads with its first use, not with the app —
+// and from this one place: every file that loads on demand carries its own list of what to fetch with it, about 1 kB.
+export const googleTasksOutbox = () => import('./googleTasksOutbox')
+export const googleTaskListsApi = () => import('./googleTaskListsApi')
 
 export interface GoogleTasksSyncOptions {
   /** Read every list in full, not only what changed. */
@@ -47,4 +49,22 @@ export async function fetchGoogleTasksSyncState(): Promise<GoogleTasksSyncState 
   const { data, error } = await supabase.from('google_tasks_sync_state').select('*').maybeSingle()
   if (error) throw error
   return (data ?? null) as GoogleTasksSyncState | null
+}
+
+/** The mirrored lists (google_task_lists): a read of our own database. What talks to Google is in googleTaskListsApi.ts. */
+export interface GoogleTaskListRow {
+  id:         string
+  google_id:  string
+  title:      string
+  is_default: boolean
+}
+
+export async function fetchGoogleTaskListRows(): Promise<GoogleTaskListRow[]> {
+  const { data, error } = await supabase
+    .from('google_task_lists')
+    .select('id, google_id, title, is_default')
+    .order('is_default', { ascending: false })
+    .order('title', { ascending: true })
+  if (error) throw error
+  return data ?? []
 }

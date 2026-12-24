@@ -73,6 +73,27 @@ export function showsNeedingInfoForSync(snap: TraktSnapshot, local: LocalLibrary
   return [...out]
 }
 
+/**
+ * Trakt answering nothing at all of a kind while this many here are of it is read as an outage, not as "all removed"
+ * (the notes' own number, NOTE_OUTAGE_LINKED): an empty list and a broken one look the same.
+ */
+export const EMPTY_ANSWER_HERE = 3
+
+/** The kinds Trakt answered nothing of although several here are of them. */
+export function emptyAnswers(snap: TraktSnapshot, local: LocalLibrary): { removals: boolean; movieRatings: boolean; showRatings: boolean } {
+  const empty = (theirs: number, here: number) => theirs === 0 && here >= EMPTY_ANSWER_HERE
+  const wished = (rows: { status: string }[]) => rows.filter(r => r.status === 'wishlist').length
+  const rated = (rows: { rating: number | null }[]) => rows.filter(r => r.rating != null).length
+  const of = (rows: { item: TraktItem }[], type: 'movie' | 'show') => rows.filter(r => r.item.type === type).length
+  return {
+    removals: empty(snap.watchedMovies.length, local.movies.filter(m => m.status === 'completed').length)
+      || empty(snap.watchedShows.length, new Set(local.episodes.map(e => e.tmdbId)).size)
+      || empty(of(snap.watchlist, 'movie'), wished(local.movies)) || empty(of(snap.watchlist, 'show'), wished(local.shows)),
+    movieRatings: empty(of(snap.ratings, 'movie'), rated(local.movies)),
+    showRatings: empty(of(snap.ratings, 'show'), rated(local.shows)),
+  }
+}
+
 /** A title being watched again (migration 149's rewatch_round) keeps its Watching/Paused. */
 export const isRewatching = (l: { status: string; rewatchRound?: number | null } | null | undefined) =>
   !!l && (l.rewatchRound ?? 0) >= 2 && (l.status === 'watching' || l.status === 'paused')
@@ -80,6 +101,8 @@ export const isRewatching = (l: { status: string; rewatchRound?: number | null }
 export function buildSyncPlan(snap: TraktSnapshot, local: LocalLibrary, info: Map<number, ShowInfo>, pending: Set<string>): SyncPlan {
   const plan: SyncPlan = { movies: [], shows: [], episodes: [], movieDeletes: [], showDeletes: [], episodeDeletes: [], ids: [], kept: [], showsWithoutRemovals: {} }
   const pb = playbackIds(snap)
+  // No rating at all from Trakt while several here have one: the ratings here stay as they are.
+  const { movieRatings: keepMovieRatings, showRatings: keepShowRatings } = emptyAnswers(snap, local)
   const newIds = new Map<string, TraktItem>()
   const noteNew = (i: TraktItem | null | undefined) => { if (i?.ids.tmdb) newIds.set(`${i.type}:${i.ids.tmdb}`, i) }
 
@@ -103,7 +126,7 @@ export function buildSyncPlan(snap: TraktSnapshot, local: LocalLibrary, info: Ma
     const t = tWatched.get(id)
     const l = lMovies.get(id)
     const wl = watchlist.get(`movie:${id}`)
-    const rating = ratings.get(`movie:${id}`)?.rating ?? null
+    const rating = keepMovieRatings ? l?.rating ?? null : ratings.get(`movie:${id}`)?.rating ?? null
 
     let w: MovieWrite
     if (t) {
@@ -159,7 +182,7 @@ export function buildSyncPlan(snap: TraktSnapshot, local: LocalLibrary, info: Ma
     const l = lShows.get(id)
     const mine = lEps.get(id) ?? new Map<string, { repeatCount: number; watchedAt: string | null }>()
     const wl = watchlist.get(`show:${id}`)
-    const rating = ratings.get(`show:${id}`)?.rating ?? null
+    const rating = keepShowRatings ? l?.rating ?? null : ratings.get(`show:${id}`)?.rating ?? null
     const showKey = itemKey.show(id)
     const showPending = pending.has(showKey)
     // Watched on Trakt but no seasons in the answer: its episodes are unknown,
@@ -256,9 +279,11 @@ export const removalCount = (p: SyncPlan) => p.movieDeletes.length + p.showDelet
 /**
  * A sync never removes a big part of the library by itself: more than
  * max(10, 10 %) of it at once is held back until the owner confirms (a Trakt
- * outage returning an empty list must not empty the library).
+ * outage returning an empty list must not empty the library) — and so is any
+ * removal read from an answer that was empty for a kind several here are of.
  */
-export function removalsNeedConfirm(p: SyncPlan, local: LocalLibrary): boolean {
+export function removalsNeedConfirm(p: SyncPlan, local: LocalLibrary, snap?: TraktSnapshot): boolean {
+  if (snap && removalCount(p) > 0 && emptyAnswers(snap, local).removals) return true
   const size = local.movies.length + local.shows.length + local.episodes.length
   return removalCount(p) > Math.max(10, Math.floor(size * 0.1))
 }

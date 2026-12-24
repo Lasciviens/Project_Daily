@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { EDGE_LIMIT_MS, fetchWithin } from '../../shared/net/fetchWithin'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
 // The publishable key (sb_publishable_…) replaces the legacy anon key; the anon
@@ -19,18 +20,20 @@ if (!supabaseUrl || !supabaseKey) {
 const apiOrigin = new URL(supabaseUrl).origin
 let zoneHeader: 'unknown' | 'ok' | 'refused' = 'unknown'
 
-function isDataApiCall(input: RequestInfo | URL): boolean {
+function isCallTo(path: string, input: RequestInfo | URL): boolean {
   try {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-    return url.origin === apiOrigin && url.pathname.startsWith('/rest/v1/')
+    return url.origin === apiOrigin && url.pathname.startsWith(path)
   } catch {
     return false
   }
 }
 
-async function fetchWithTimeZone(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers.
+  if (isCallTo('/functions/v1/', input)) return fetchWithin(EDGE_LIMIT_MS, 'The server', input, init)
   const zone = zoneHeader === 'refused' ? null : phoneTimeZone()
-  if (!zone || !isDataApiCall(input)) return fetch(input, init)
+  if (!zone || !isCallTo('/rest/v1/', input)) return fetch(input, init)
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
   const read = method === 'GET' || method === 'HEAD'
   if (zoneHeader === 'unknown' && !read) return fetch(input, init)
@@ -51,4 +54,4 @@ async function fetchWithTimeZone(input: RequestInfo | URL, init?: RequestInit): 
 /** Where supabase-js keeps this project's session in localStorage (its own default name). */
 export const supabaseSessionKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
 
-export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: fetchWithTimeZone } })
+export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: appFetch } })

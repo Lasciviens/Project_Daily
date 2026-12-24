@@ -1,6 +1,8 @@
 // Open Exchange Rates — free tier, hourly updates, USD base.
 // Docs: https://docs.openexchangerates.org/reference/latest-json
 // Key stored in VITE_OXR_APP_ID (GitHub Secret).
+import { fetchWithin, jsonOf } from '../../../shared/net/fetchWithin'
+
 const OXR_BASE = 'https://openexchangerates.org/api'
 const APP_ID   = import.meta.env.VITE_OXR_APP_ID as string | undefined
 
@@ -54,12 +56,19 @@ interface OXRResponse {
   rates:     Record<string, number>
 }
 
+/** Every tracked rate (the base, USD, may be left out: it is 1), or a failure: another missing one would show as 1.00. */
+async function rates(res: Response): Promise<OXRResponse> {
+  const json = await jsonOf('Open Exchange Rates', res) as OXRResponse | null
+  if (!Number.isFinite(json?.timestamp) || !TRACKED.every(code => code === 'USD' || json!.rates?.[code] > 0)) throw new Error('Open Exchange Rates sent no rates')
+  return json!
+}
+
 async function fetchLatest(): Promise<OXRResponse> {
   if (!APP_ID) throw new Error('VITE_OXR_APP_ID is not configured')
   const symbols = TRACKED.join(',')
-  const res = await fetch(`${OXR_BASE}/latest.json?app_id=${APP_ID}&symbols=${symbols}&prettyprint=false`)
+  const res = await fetchWithin(15_000, 'Open Exchange Rates', `${OXR_BASE}/latest.json?app_id=${APP_ID}&symbols=${symbols}&prettyprint=false`)
   if (!res.ok) throw new Error(`OXR latest ${res.status}`)
-  return res.json()
+  return rates(res)
 }
 
 function yesterdayISO(): string {
@@ -71,9 +80,9 @@ function yesterdayISO(): string {
 async function fetchHistorical(date: string): Promise<OXRResponse> {
   if (!APP_ID) throw new Error('VITE_OXR_APP_ID is not configured')
   const symbols = TRACKED.join(',')
-  const res = await fetch(`${OXR_BASE}/historical/${date}.json?app_id=${APP_ID}&symbols=${symbols}&prettyprint=false`)
+  const res = await fetchWithin(15_000, 'Open Exchange Rates', `${OXR_BASE}/historical/${date}.json?app_id=${APP_ID}&symbols=${symbols}&prettyprint=false`)
   if (!res.ok) throw new Error(`OXR historical ${res.status}`)
-  return res.json()
+  return rates(res)
 }
 
 // A cross-rate's own day-over-day % change — e.g. NOK/TRY's move, independent

@@ -35,10 +35,13 @@ nowhere, so the function can't tell one refusal from another.
   whatever came back, whatever the HTTP status. A refused refresh token therefore arrives as an answer **without an
   access token**, not as an error — that is what `psn-api` reads as "the sign-in is gone": it calls
   `notify_service_problem(user, 'psn')`, answers `reauth_required` and writes nothing to `psn_tokens`.
-- **False alarm:** *any* JSON answer without an access token counts — a 429 (rate limit) or a 5xx with a JSON body too.
-  The owner may then see "PlayStation needs you to sign in again" while the sign-in is fine. It heals by itself: the
-  next refresh that works writes a refresh token, and 214's trigger on `psn_tokens` reads the notice. A network failure
-  or an answer that isn't JSON throws and makes no notice. At most one notice per Oslo day (212's dedupe).
+- **False alarm (until 24.12.2026):** *any* JSON answer without an access token counted — a 429 (rate limit) or a 5xx with
+  a JSON body too. The package shows neither the status nor the body, so `psn-api` now wraps the global `fetch` for
+  Sony's own hosts (`sonyFetch`): a 429, a 5xx, no answer inside the limit or a page that isn't JSON throws a plain error
+  before the package reads it, and only a real refusal (a 4xx without a token) is "sign in again" — after looking whether
+  another request renewed the sign-in a moment ago. The wrap leans on the package calling the global `fetch` (2.18.1 does,
+  read in its built file and run under Deno 2, 24.12.2026): look again when the version changes. At most one notice per
+  Oslo day (212's dedupe).
 - Before 214 a refused refresh was written back: the dead access token kept and its expiry moved an hour on.
 - **If Sony stops taking the package's client id, a new npsso won't help (a risk, not seen here).** One developer
   reported on 30.09.2026 (psn-api issue #245, open, no answer from the maintainers, nobody else confirming): the
@@ -49,6 +52,11 @@ nowhere, so the function can't tell one refusal from another.
   notice come back right after signing in, look at that issue first.
 
 ## Log
+### 24.12.2026 — limits, and no false "sign in again"
+`limits.md`: 15 s a read, 30 s for the sign-in (asked once; its save is repeated and checked — before, a failed save was
+not noticed and could end the sign-in). Sony being down is said as such, also for the profile and a game's trophies
+(which would have shown as "nothing earned"). No call to Sony was made.
+
 ### 22.12.2026 — re-checked against the provider
 No code changed; no call to Sony (no PlayStation sign-in in a development session). Sony still publishes no
 documentation, so "the provider" is the community package.

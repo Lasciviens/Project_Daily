@@ -14,7 +14,7 @@ require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
   parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove,
-  cancelledOutboxRows, linkOnlyKeys, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
+  cancelledOutboxRows, linkOnlyKeys, sentAddOnTrakt, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
   localPlays, summaryTitles, titlesAfter, titleItemKeys, watchRemovalsNeedConfirm, tickPlayOnTrakt, osloWatchDay,
 } = require('../src/features/media/trakt/traktWatchPlan')
 
@@ -269,7 +269,7 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   const src = fs.readFileSync(path.join(__dirname, '../src/features/media/trakt/traktWatchPlan.ts'), 'utf8')
   const fn = fs.readFileSync(path.join(__dirname, '../supabase/functions/trakt-api/index.ts'), 'utf8')
   ok([src, fn].map(t => /sameSecond|secondOf|\/ 1000\) \* 1000/.test(t)), [false, false], 'no by-the-second helper is left in traktWatchPlan.ts or in trakt-api')
-  const helper = fn.slice(fn.indexOf('async function tickAddsOnTrakt'), fn.indexOf('async function drainOutbox'))
+  const helper = fn.slice(fn.indexOf('async function addsOnTrakt'), fn.indexOf('async function drainOutbox'))
   ok(/const own = all\.findIndex\(w => w\.historyId == null && sameMinute\(w\.watchedAt, \(p\.watched_at as string\) \?\? null\)\)/.test(helper), true,
     'the drain knows a tick\'s own watch by its minute')
 }
@@ -374,22 +374,38 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   ok(paired.updates, [{ id: 't', watchedAt: owners.watchedAt, historyId: 6001, source: 'app' }], 'the next pull links the tick\'s watch to the owner\'s play, at Trakt\'s time')
 }
 
-// The drain holds back only a tick's add, known from the ledger only the database writes (never a payload flag).
+// The drain looks up a tick's add, known from the ledger only the database writes (never a payload flag), and an add that
+// went out before without an answer; every other add is sent as it is.
 {
   const fn = require('node:fs').readFileSync(require('node:path').join(__dirname, '../supabase/functions/trakt-api/index.ts'), 'utf8')
-  const helper = fn.slice(fn.indexOf('async function tickAddsOnTrakt'), fn.indexOf('async function drainOutbox'))
+  const helper = fn.slice(fn.indexOf('async function addsOnTrakt'), fn.indexOf('async function drainOutbox'))
   ok(/from\('task_link_effects'\)\.select\('after'\)\.eq\('user_id', userId\)\.in\('effect', \['movie_watched', 'episode_watched'\]\)/.test(helper)
     && /tickPlayOnTrakt\(/.test(helper) && !/\.(delete|update|insert|upsert)\(/.test(helper), true,
-    'tickAddsOnTrakt reads the ledger (the user\'s own movie / episode watch rows) and Trakt\'s history, and writes nothing')
-  ok(/const check = op === 'history_add' \? await tickAddsOnTrakt\(db, userId, token, batch, deadline, picks\)/.test(fn)
+    'addsOnTrakt reads the ledger (the user\'s own movie / episode watch rows) and Trakt\'s history, and writes nothing')
+  ok(/const check = op === 'history_add' \? await addsOnTrakt\(db, userId, token, batch, deadline, picks\)/.test(fn)
     && /calls \+= check\?\.reads \?\? 0/.test(fn) && /outboxBody\(op, send\)/.test(fn)
     && /ids = ids\.filter\(id => !check\.later\.has\(String\(id\)\)\)/.test(fn), true,
     'the drain counts the reads in its call budget, sends every add but the held-back ones, and leaves the unchecked ones for the next run')
   ok(/byTitle\.set\(title/.test(helper) && /if \(Date\.now\(\) >= deadline\) \{ for \(const r of list\) out\.later\.add/.test(helper)
-    && /if \(e instanceof TraktError && e\.status === 401\) throw e\s*continue/.test(helper)
+    && /if \(e instanceof TraktError && e\.status === 401\) throw e\s*const refused = [^\n]*\n\s*if \(!refused && list\.some\(wentOut\)\) throw e\s*continue/.test(helper)
     && /traktIdOf\(db, token, type as 'movie' \| 'show', Number\(tmdb\), \(\) => \{ out\.reads\+\+ \}\)/.test(helper)
     && /if \(known > 0\) return known\s*\/\/[^\n]*\n\s*onTraktCall\?\.\(\)\s*const found = \(await get\(/.test(fn), true,
-    'one history read per title (its Trakt id lookup counted too), none after the deadline, and a failed read sends the add as before (only a dead sign-in stops)')
+    'one history read per title (its Trakt id lookup counted too), none after the deadline, and a failed read sends a tick\'s add as before (a dead sign-in stops, and so does an add that went out before: it is never sent on a guess)')
+}
+
+// ── An add sent before whose answer never came (24.12.2026) ──────────────────
+{
+  const T = '2026-12-20T20:15:37.000Z'
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, '2026-12-20T20:15:00.000Z')], []), true, 'a play in its own minute: Trakt has it, not sent again')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, '2026-12-20T20:16:00.000Z')], []), false, 'another minute the same day is another watch: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T)], [{ historyId: 1, watchedAt: T }]), false, 'the play of a watch linked here is that watch\'s: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T)], [{ historyId: null, watchedAt: T }]), false, 'another unlinked watch in that minute claims the one play: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T), play(2, T)], [{ historyId: null, watchedAt: T }]), true, 'two plays, one other claim: Trakt has it')
+  ok(sentAddOnTrakt({ watchedAt: null }, [play(1, '1970-01-01T00:00:00.000Z')], []), true, 'an unknown date (the epoch on Trakt) is matched too')
+  const add = { id: 'a', op: 'history_add', item_key: 'movie:1', payload: { watch_id: 'W', watched_at: T } }, remove = { id: 'r', op: 'history_remove_play', item_key: 'movie:1', payload: { watch_id: 'W', watched_at: T } }
+  ok(cancelledOutboxRows([add, remove]), ['a', 'r'], 'an add never sent, then its remove: both go')
+  ok(cancelledOutboxRows([{ ...add, sent: true }, remove]), [], 'an add that may have reached Trakt is never dropped with its remove: that play would come back')
+  ok(cancelledOutboxRows([{ ...remove, sent: true }, add]), [], 'a remove that may have reached Trakt is never dropped with the add that puts the watch back: that play would be missing')
 }
 
 console.log(`verify-trakt-watch-plan: ${n} assertions passed`)

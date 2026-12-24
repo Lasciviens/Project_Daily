@@ -10,7 +10,7 @@
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
-  buildSyncPlan, removalsNeedConfirm, showsNeedingInfoForSync, withoutRemovals, removalCount, lastActivitiesChange,
+  buildSyncPlan, removalsNeedConfirm, showsNeedingInfoForSync, withoutRemovals, removalCount, lastActivitiesChange, emptyAnswers, EMPTY_ANSWER_HERE,
 } = require('../src/features/media/trakt/traktSyncPlan')
 const { isUnknownWatchedAt, movieWatchedAt, UNKNOWN_WATCHED_AT } = require('../src/features/media/trakt/traktDates')
 const { buildImportPlan, itemKey } = require('../src/features/media/trakt/traktImportPlan')
@@ -219,6 +219,28 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   ok(removalCount(withoutRemovals(p)), 0, 'and runs without removals meanwhile')
   const small = buildSyncPlan(snap({ watchedMovies: l.movies.slice(2).map(m => tm(m.tmdbId)) }), l, new Map(), none)
   ok([removalCount(small), removalsNeedConfirm(small, l)], [2, false], 'a couple of removals go through')
+}
+
+// ── An empty answer is not "all removed" (24.12.2026) ────────────────────────
+{
+  ok(EMPTY_ANSWER_HERE, 3, 'the same number as the notes\' outage rule')
+  const films = n => Array.from({ length: n }, (_, i) => lm(i + 1, 'completed', { rating: 7 }))
+  const wished = n => Array.from({ length: n }, (_, i) => lm(i + 1, 'wishlist', { watchedAt: null }))
+  const confirm = (s, l) => { const p = buildSyncPlan(s, l, new Map(), none); return [removalCount(p), removalsNeedConfirm(p, l, s)] }
+  ok(confirm(snap({ watchlist: [{ item: movie(99), rank: 1, listedAt: null }] }), lib({ movies: films(3) })), [3, true], 'no watched film at all while 3 are here: the removals wait, however few')
+  ok(confirm(snap(), lib({ movies: films(2) })), [2, false], 'two films really removed go through')
+  ok(confirm(snap({ watchedMovies: [tm(9)] }), lib({ movies: [lm(9), ...wished(4)] })), [4, true], 'an empty watch list while 4 titles are wished for here waits too')
+  ok(confirm(snap({ watchedMovies: [tm(9)], watchlist: [{ item: movie(1), rank: 1, listedAt: null }] }), lib({ movies: [lm(9), ...wished(4)] })), [3, false], 'a watch list that lost three titles goes through')
+  const eps = [1, 2, 3].map(id => le(id, 1, 1)), shows = [1, 2, 3].map(id => ls(id))
+  ok(confirm(snap(), lib({ shows, episodes: eps })), [3, true], 'no watched show at all while 3 are here waits')
+  ok(confirm(snap(), lib({ movies: [lm(1, 'dropped')] })), [0, false], 'nothing to remove, nothing to confirm')
+  const l = lib({ movies: films(3), shows: [ls(1, 'watching', { rating: 9 })], episodes: [le(1, 1, 1)] })
+  const s = snap({ watchedMovies: [1, 2, 3].map(id => tm(id)), watchedShows: [ts(1, [[1, 1, 1, AT]])] })
+  ok(emptyAnswers(s, l), { removals: false, movieRatings: true, showRatings: false }, 'no film rating at all while 3 films here have one')
+  const p = buildSyncPlan(s, l, new Map(), none)
+  ok([p.movies, find(p.shows, 1).rating], [[], null], 'the films keep their ratings; the one show rating Trakt no longer has goes')
+  const some = buildSyncPlan({ ...s, ratings: [{ item: movie(1), rating: 7, ratedAt: null }] }, l, new Map(), none)
+  ok(some.movies.map(m => [m.tmdbId, m.rating]), [[2, null], [3, null]], 'an answer with ratings in it is followed, removals included')
 }
 
 // ── Rewatching (migration 149): a title watched again stays Watching ───────────

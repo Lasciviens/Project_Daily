@@ -2,6 +2,7 @@
 // access-control-allow-origin: *), so the static GitHub Pages frontend can
 // call it directly with no edge-function proxy/deploy. Returns per-100g macros
 // shaped for recipe_ingredient_library (the library's canonical basis).
+import { fetchWithin, jsonOf } from '../../../shared/net/fetchWithin'
 import { containsEveryWord } from '../foodSearch'
 import { readFoodScores, type FoodScores } from '../foodScores'
 
@@ -70,10 +71,12 @@ export async function searchFoodsByName(query: string): Promise<BarcodeProduct[]
   const fields = `code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url,${SCORE_FIELDS}`
   const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&fields=${fields}&page_size=50&sort_by=popularity_key`
   let lastStatus = 0
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // All the tries together end within 30 s; a slow OFF is said as busy.
+  const until = Date.now() + 30_000
+  for (let attempt = 0; attempt < 3 && Date.now() < until; attempt++) {
     let res: Response
     try {
-      res = await fetch(url, { headers: { 'User-Agent': 'LascisBoard/1.0 (personal food tracker)' } })
+      res = await fetchWithin(until - Date.now(), 'Open Food Facts', url, { headers: { 'User-Agent': 'LascisBoard/1.0 (personal food tracker)' } })
     } catch {
       // OFF's "busy" 503 page has no CORS header, so the browser reports a failed request, not the 503: tried again.
       lastStatus = 503
@@ -81,7 +84,7 @@ export async function searchFoodsByName(query: string): Promise<BarcodeProduct[]
     }
     lastStatus = res.status
     if (res.ok) {
-      const json = await res.json() as { products?: Record<string, unknown>[] }
+      const json = await jsonOf('Open Food Facts', res) as { products?: Record<string, unknown>[] }
       return (json.products ?? [])
         .filter(p => containsEveryWord(namesAndBrand(p), q))
         .map(p => toProduct(p))
@@ -99,11 +102,13 @@ export async function lookupBarcode(code: string): Promise<BarcodeProduct | null
   const clean = code.replace(/\D/g, '')
   if (!clean) return null
   const fields = `product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,image_front_url,image_url,${SCORE_FIELDS}`
-  const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=${fields}`, {
+  const res = await fetchWithin(20_000, 'Open Food Facts', `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=${fields}`, {
     headers: { 'User-Agent': 'LascisBoard/1.0 (personal food tracker)' },
   })
-  if (!res.ok) return null
-  const json = await res.json() as { status?: number; product?: Record<string, unknown> }
+  // 404 = Open Food Facts doesn't know the code; anything else is its own trouble, never "not found".
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error('Open Food Facts is busy right now — try again in a moment')
+  const json = await jsonOf('Open Food Facts', res) as { status?: number; product?: Record<string, unknown> }
   const p = json.product
   if (!p || json.status === 0) return null
 

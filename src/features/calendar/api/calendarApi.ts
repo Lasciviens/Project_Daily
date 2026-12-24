@@ -20,14 +20,20 @@ export async function exchangeCalendarCode(
   return data as { access_token: string; expires_in: number }
 }
 
+/** The stored Google sign-in is gone (never connected, or Google refused it): only signing in again helps. */
+export class GoogleSignInNeeded extends Error {}
+
 export async function refreshCalendarToken(
   supabase: SupabaseClient
 ): Promise<{ access_token: string; expires_in: number }> {
   const { data, error } = await supabase.functions.invoke('calendar-token', {
     body: {},
   })
-  if (error) throw new Error(error.message)
-  if (data.error) throw new Error(data.error)
+  if (error) {
+    const body = await parseFunctionErrorBody(error)
+    const text = typeof body?.error === 'string' ? body.error : error.message
+    throw body?.error === 'not_connected' || body?.reconnect_required === true ? new GoogleSignInNeeded(text) : new Error(text)
+  }
   return data as { access_token: string; expires_in: number }
 }
 

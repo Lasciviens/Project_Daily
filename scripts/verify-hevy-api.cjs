@@ -70,6 +70,7 @@ check('hevy-api caps titles at the app\'s HEVY_TITLE_MAX', new RegExp(`const HEV
 console.log('\n== Shared helpers (real text, stub fetch and database) ==')
 const js = transform(shared, { transforms: ['typescript', 'imports'] }).code
 
+const hevy = key => ({ key, until: Infinity })
 /** A fake Hevy: path → { status, body } or a function of the path. */
 function load(routes, db) {
   const calls = []
@@ -78,7 +79,7 @@ function load(routes, db) {
     calls.push({ path: p, headers: init?.headers ?? {}, redirect: init?.redirect })
     const hit = typeof routes === 'function' ? routes(p) : routes[p]
     const r = hit ?? { status: 404, body: { error: 'not found' } }
-    return { status: r.status, text: async () => (r.body == null ? '' : JSON.stringify(r.body)) }
+    return new Response(r.body == null ? null : JSON.stringify(r.body), { status: r.status })
   }
   const mod = { exports: {} }
   const warnings = []
@@ -176,7 +177,7 @@ const bench = {
       const mm = p.match(/^\/v1\/routine_folders\?page=(\d+)&pageSize=10$/)
       return mm ? { status: 200, body: { page: Number(mm[1]), page_count: 3, routine_folders: page(Number(mm[1])) } } : null
     }, db)
-    const n = await m.syncAllRoutineFolders(db.client, 'u1', 'KEY')
+    const n = await m.syncAllRoutineFolders(db.client, 'u1', hevy('KEY'))
     check('routine folders: every page is read (3 pages, pageSize 10)', calls.length === 3 && n === 25, calls.map(c => c.path))
     check('routine folders: all 25 are stored', db.tables.hevy_routine_folders.length === 25)
     check('the key goes in the api-key header', calls.every(c => c.headers['api-key'] === 'KEY') && calls.every(c => !c.path.includes('KEY')))
@@ -190,18 +191,22 @@ const bench = {
       if (p.startsWith('/v1/b?')) return { status: 200, body: { b: 'nope' } }
       if (p.startsWith('/v1/c?')) return p.includes('page=1&') ? { status: 200, body: { c: [{ id: 1 }] } } : { status: 200, body: { c: [] } }
       if (p.startsWith('/v1/d?')) return { status: 500, body: {} }
+      if (p.startsWith('/v1/e?')) return { status: 200, body: { e: [] } }
+      if (p.startsWith('/v1/f?')) return { status: 200, body: { page_count: 0, f: [] } }
       return null
     })
     const seen = []
-    const a = await m.hevyListAll('/v1/a', 'a', 10, 'K', async items => { seen.push(...items) })
+    const a = await m.hevyListAll('/v1/a', 'a', 10, hevy('K'), async items => { seen.push(...items) })
     check('a 404 after page 1 ends the list ("Page not found")', a.complete === true && a.total === 1)
-    const b = await m.hevyListAll('/v1/b', 'b', 10, 'K', async () => {})
-    check('a page in another shape stops and says incomplete', b.complete === false)
-    const c = await m.hevyListAll('/v1/c', 'c', 10, 'K', async () => {})
+    const b = await m.hevyListAll('/v1/b', 'b', 10, hevy('K'), async () => {}).then(() => null, e => e.message)
+    check('a page without its list is a failure in plain words, never "no rows"', b === 'Hevy sent an answer this app could not read — try again in a few minutes', b)
+    const c = await m.hevyListAll('/v1/c', 'c', 10, hevy('K'), async () => {})
     check('without page_count it reads on until an empty page', c.complete === true && c.total === 1)
+    check('nothing at all without a page_count is no complete listing (a caller must not prune); with one it is',
+      (await m.hevyListAll('/v1/e', 'e', 10, hevy('K'), async () => {})).complete === false && (await m.hevyListAll('/v1/f', 'f', 10, hevy('K'), async () => {})).complete === true)
     let threw = null
-    try { await m.hevyListAll('/v1/d', 'd', 10, 'K', async () => {}) } catch (e) { threw = e.message }
-    check('a 5xx throws "Hevy API <status>" (mapped to 502), never partial success', threw && threw.startsWith('Hevy API 500'), threw)
+    try { await m.hevyListAll('/v1/d', 'd', 10, hevy('K'), async () => {}) } catch (e) { threw = e.message }
+    check('a 5xx throws in plain words (mapped to 502), never partial success', threw && threw.startsWith('Hevy has a problem on its side (HTTP 500)'), threw)
   }
 
   {
@@ -212,14 +217,14 @@ const bench = {
     const { m, calls } = load(p => (p === `/v1/exercise_templates/${custom.id}` ? { status: 200, body: custom }
       : p === '/v1/exercise_templates/GONE0001' ? { status: 404, body: { error: 'Exercise template not found' } } : null), db)
     const workouts = [{ exercises: [{ exercise_template_id: '79D0BB3A' }, { exercise_template_id: custom.id }] }, { exercises: [{ exercise_template_id: 'GONE0001' }, { exercise_template_id: custom.id }] }]
-    const n = await m.ensureExerciseTemplates(db.client, 'u1', workouts, 'KEY')
+    const n = await m.ensureExerciseTemplates(db.client, 'u1', workouts, hevy('KEY'))
     check('only templates not stored are fetched, each once',
       calls.map(c => c.path).sort().join() === [`/v1/exercise_templates/${custom.id}`, '/v1/exercise_templates/GONE0001'].sort().join(), calls.map(c => c.path))
     check('the one Hevy has is stored with its muscles; a 404 is skipped', n === 1 && db.tables.hevy_exercise_templates.some(t => t.id === custom.id && t.is_custom)
       && db.tables.hevy_exercise_template_muscles.some(r => r.exercise_template_id === custom.id && r.muscle_group === 'upper_back'))
     check('a wrapped { exercise_template } answer is tolerated', await (async () => {
       const w = load({ '/v1/exercise_templates/W1': { status: 200, body: { exercise_template: { ...custom, id: 'W1' } } } })
-      return (await w.m.fetchExerciseTemplateById('W1', 'K'))?.id === 'W1'
+      return (await w.m.fetchExerciseTemplateById('W1', hevy('K')))?.id === 'W1'
     })())
   }
 
@@ -242,7 +247,7 @@ const bench = {
       const n = Number(mm[1])
       return { status: 200, body: { page: n, page_count: 2, exercise_templates: [{ ...bench, id: `T${n}A` }, { ...bench, id: `T${n}B`, thumbnail_url: null }, { id: 'bad' }] } }
     }, db)
-    const n = await m.syncAllExerciseTemplates(db.client, 'u1', 'K')
+    const n = await m.syncAllExerciseTemplates(db.client, 'u1', hevy('K'))
     check('the exercise library pages at 100 and stores every valid template', calls.length === 2 && n === 4 && db.tables.hevy_exercise_templates.length === 4, { calls: calls.map(c => c.path), n })
   }
 
@@ -250,25 +255,25 @@ const bench = {
     // The account refresh.
     const ok = fakeDb()
     let r = await load({ '/v1/user/info': { status: 200, body: { data: { username: 'lasci', weight_unit: 'kg', distance_unit: 'kilometers', is_pro: true } } },
-      '/v1/workouts/count': { status: 200, body: { workout_count: 312 } } }, ok).m.refreshHevyAccount(ok.client, 'u1', 'K')
+      '/v1/workouts/count': { status: 200, body: { workout_count: 312 } } }, ok).m.refreshHevyAccount(ok.client, 'u1', hevy('K'))
     const row = ok.tables.hevy_account[0]
     check('the account row holds user info and the count', r.ok && r.hevy_workout_count === 312 && row.username === 'lasci' && row.hevy_workout_count === 312 && !!row.count_checked_at && !!row.synced_at, row)
     check('a good read clears the stored reason', r.error === null && row.last_error === null && row.last_error_at === null)
     const half = fakeDb()
     half.tables.hevy_account.push({ user_id: 'u1', username: 'lasci', hevy_workout_count: 3 })
-    r = await load({ '/v1/workouts/count': { status: 200, body: { workout_count: 5 } } }, half).m.refreshHevyAccount(half.client, 'u1', 'K')
+    r = await load({ '/v1/workouts/count': { status: 200, body: { workout_count: 5 } } }, half).m.refreshHevyAccount(half.client, 'u1', hevy('K'))
     const kept = half.tables.hevy_account[0]
     check('user info failing still stores the count and keeps the stored username', !r.ok && kept.hevy_workout_count === 5 && kept.username === 'lasci', kept)
     check('…and stores why: "user info: Hevy answered 404"', r.error === 'user info: Hevy answered 404' && kept.last_error === r.error && !!kept.last_error_at, r.error)
     const shape = fakeDb()
-    r = await load({ '/v1/user/info': { status: 200, body: { data: { username: 'lasci' } } }, '/v1/workouts/count': { status: 200, body: { total: 5 } } }, shape).m.refreshHevyAccount(shape.client, 'u1', 'K')
+    r = await load({ '/v1/user/info': { status: 200, body: { data: { username: 'lasci' } } }, '/v1/workouts/count': { status: 200, body: { total: 5 } } }, shape).m.refreshHevyAccount(shape.client, 'u1', hevy('K'))
     check('a count in another shape says "count: unexpected shape"', r.error === 'count: unexpected shape' && shape.tables.hevy_account[0].username === 'lasci')
     const both = fakeDb()
-    r = await load({}, both).m.refreshHevyAccount(both.client, 'u1', 'K')
+    r = await load({}, both).m.refreshHevyAccount(both.client, 'u1', hevy('K'))
     check('both reads failing still stores the reasons', r.ok === false && both.tables.hevy_account[0].last_error === 'user info: Hevy answered 404; count: Hevy answered 404')
     const missing = fakeDb({ failTable: 'hevy_account' })
     const t = load({ '/v1/user/info': { status: 200, body: { data: { username: 'x' } } }, '/v1/workouts/count': { status: 200, body: { workout_count: 1 } } }, missing)
-    r = await t.m.refreshHevyAccount(missing.client, 'u1', 'K')
+    r = await t.m.refreshHevyAccount(missing.client, 'u1', hevy('K'))
     check('before migration 154 (no table) it never throws, and says so', r.ok === false && /^not stored/.test(r.error) && t.warnings.length === 1)
     check('its warning names no key', t.warnings.every(w => !w.includes('K"') && !/api-key/i.test(w)))
   }
@@ -277,12 +282,14 @@ const bench = {
   console.log('\n== The key ==')
   for (const f of FUNCTIONS) {
     check(`${f}: no key in a URL`, !/[?&](api[-_]?key|apikey)=/i.test(src[f]))
-    check(`${f}: never logs the key`, !/console\.\w+\([^)]*hevyApiKey/.test(src[f]))
-    check(`${f}: sends it as the api-key header`, /'api-key': hevyApiKey/.test(src[f]))
+    check(`${f}: never logs the key`, !/console\.\w+\([^)]*(hevyApiKey|hevy\.key)/.test(src[f]))
+    check(`${f}: sends it as the api-key header`, /'api-key': hevy\.key/.test(src[f]) && /\{ key: hevyApiKey, until: started \+ (RUN_MS|WORK_BUDGET_MS) \}/.test(src[f]))
     {
-      // Every call to Hevy in the file, whole (up to its closing parenthesis): the key's header never follows a redirect to another host.
-      const hevyCalls = [...src[f].matchAll(/fetch\(`https:\/\/api\.hevyapp\.com[\s\S]*?\n?\s*\}\)/g)].map(m => m[0])
-      check(`${f}: every fetch to Hevy refuses redirects (${hevyCalls.length} calls)`, hevyCalls.length >= 2 && hevyCalls.length === (src[f].match(/fetch\(/g) || []).length && hevyCalls.every(c => /redirect: 'error'/.test(c) && /'api-key'/.test(c)), hevyCalls.map(c => /redirect: 'error'/.test(c)))
+      // One door to Hevy (askHevy in the shared block): the key's header never follows a redirect to another host, and
+      // every call has a limit and the run's end.
+      const own = src[f].replace(/\/\/ <service-call>[\s\S]*\/\/ <\/service-call>/, '')
+      check(`${f}: every call to Hevy goes through askHevy, which refuses redirects and carries the limit`, (own.match(/api\.hevyapp\.com\$\{path\}/g) || []).length === 1 && !/\bfetch\(/.test(own) && (own.match(/\bcallService\(/g) || []).length === 1
+        && /return callService\(`https:\/\/api\.hevyapp\.com\$\{path\}`, \{\s*\.\.\.init,\s*headers: \{ 'api-key': hevy\.key,[^\n]*\},\s*redirect: 'error',\s*\}, \{ service: 'Hevy', limitMs, until: hevy\.until, again \}\)/.test(own))
     }
   }
 
@@ -315,12 +322,12 @@ const bench = {
   console.log('\n== What a Sync reports ==')
   const incr = src['hevy-incremental-sync']
   check('Sync reads the library after routines and body measurements, in its own try',
-    /await refreshBodyMeasurements\(supabase, user\.id\)\s*\n\s*\} catch[\s\S]*?let templatesSynced: number \| null = null\s*\n\s*try \{\s*\n\s*templatesSynced = await syncAllExerciseTemplates/.test(incr))
+    /await refreshBodyMeasurements\(supabase, user\.id, hevy\)\s*\n\s*\} catch[\s\S]*?let templatesSynced: number \| null = null\s*\n\s*try \{\s*\n\s*templatesSynced = await syncAllExerciseTemplates/.test(incr))
   check('Sync answers exercise_templates (null when not read), templates_added and account_error',
     /exercise_templates: templatesSynced, templates_added: templatesAdded/.test(incr) && /account_error: account\.error/.test(incr))
   check('Import all answers account_error', /account_error: account\.error/.test(src['hevy-initial-sync']))
   check('the missing pass returns the stored workouts Hevy no longer lists (complete listing only)',
-    /not_in_hevy_workouts: notInHevy/.test(src['hevy-api']) && /if \(complete\) \{\s*\n\s*notInHevy = \[\]/.test(src['hevy-api']))
+    /not_in_hevy_workouts: notInHevy/.test(src['hevy-api']) && /const complete = whole && allNamed/.test(src['hevy-api']) && /if \(complete\) \{\s*\n\s*notInHevy = \[\]/.test(src['hevy-api']))
 
   // ─── The webhook answers first ────────────────────────────────────────────
   // Hevy removes a webhook that does not answer 200 within 5 seconds (retries after 1, 5 and 15 minutes first;
@@ -338,16 +345,18 @@ const bench = {
         let op = 'select'
         const q = {
           upsert: () => { op = 'upsert'; state.writes.push(`${table}.upsert`); return q }, insert: () => { op = 'insert'; state.writes.push(`${table}.insert`); return q },
-          delete: () => { op = 'delete'; state.writes.push(`${table}.delete`); return q }, select: () => q, single: () => q, eq: () => q, in: () => q,
-          then: (res, rej) => { const message = dbFails(table, op, state); return Promise.resolve({ data: op === 'select' ? [{ id: '79D0BB3A' }] : { id: 'row-1' }, error: message ? { message } : null }).then(res, rej) },
+          delete: () => { op = 'delete'; state.writes.push(`${table}.delete`); return q }, select: () => q, single: () => q, eq: () => q, in: () => q, order: () => q, range: () => q,
+          then: (res, rej) => { const message = dbFails(table, op, state); return Promise.resolve({ data: op === 'select' ? (table === 'hevy_pinned_notes' ? [] : [{ id: '79D0BB3A' }]) : { id: 'row-1' }, error: message ? { message } : null }).then(res, rej) },
         }
         return q
       }
-      const fetch = async (url, init) => { state.fetched.push({ url: String(url), headers: init?.headers ?? {}, redirect: init?.redirect, timed: !!init?.signal }); return fetchImpl(String(url), state) }
+      const fetch = async (url, init) => { state.fetched.push({ url: String(url), headers: init?.headers ?? {}, redirect: init?.redirect, timed: !!init?.signal }); return /\/v1\/pinned_notes\?/.test(String(url)) ? new Response(JSON.stringify({ page: 1, page_count: 0, pinned_notes: [] })) : fetchImpl(String(url), state) }
       const fakeConsole = { error: (...a) => state.logs.push(`error ${a.join(' ')}`), warn: (...a) => state.logs.push(`warn ${a.join(' ')}`), log: () => {} }
-      // The function's clock and its pauses: a pause is recorded and moves the clock, and ends at once.
+      // The function's clock and its pauses: a pause is recorded and moves the clock, and ends at once. A call's own limit
+      // (10 s and more, cleared when it ends) is a real timer: nothing here waits for one.
       class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(state.now) } static now() { return state.now } }
-      const instantTimeout = (fn, ms) => { state.pauses.push(ms); state.now += ms; return setTimeout(fn, 0) }
+      const PAUSES = [20_000, 60_000]
+      const instantTimeout = (fn, ms) => { if (!PAUSES.includes(ms)) { const t = setTimeout(fn, ms); return ms >= 10_000 ? t.unref() : t } state.pauses.push(ms); state.now += ms; return setTimeout(fn, 0) }
       const all = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', HEVY_API_KEY: API_KEY, HEVY_WEBHOOK_SECRET: SECRET, HEVY_USER_ID: '00000000-0000-0000-0000-000000000001', ...env }
       new Function('Deno', 'createClient', 'fetch', 'console', 'EdgeRuntime', 'setTimeout', 'Date', hookJs)(
         { env: { get: n => all[n] }, serve: fn => { state.handler = fn } }, () => ({ from }), fetch, fakeConsole, runtime ? { waitUntil: p => { state.waited.push(p) } } : undefined, instantTimeout, Clock)
@@ -358,8 +367,8 @@ const bench = {
       state.done = () => Promise.all(state.waited)
       return state
     }
-    const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) })
-    const status = (n) => ({ ok: false, status: n, json: async () => ({}), text: async () => '' })
+    const ok = (body) => new Response(JSON.stringify(body), { status: 200 })
+    const status = (n) => new Response(null, { status: n })
     const never = () => new Promise(() => {})
     const tryLines = (h) => h.logs.filter(l => /^error hevy-sync: try \d of 3 failed: /.test(l))
     const gaveUp = (h) => h.logs.filter(l => /^error hevy-sync: gave up after /.test(l))
@@ -390,7 +399,7 @@ const bench = {
       const r = await h.call({ workoutId: id })
       check(`a workoutId that is ${label} goes on: 200, one read of exactly that workout`, r.status === 200 && h.fetched.length === 1 && h.fetched[0].url === `https://api.hevyapp.com/v1/workouts/${id}`)
     }
-    check('the id is tested with the file\'s own id pattern before the answer, and encoded where it joins the path', /if \(typeof id !== 'string' \|\| !HEVY_TEMPLATE_ID\.test\(id\)\) throw new Error\('workoutId is not an id'\)/.test(src['hevy-sync']) && /const HEVY_TEMPLATE_ID = \/\^\[A-Za-z0-9_-\]\{1,64\}\$\//.test(src['hevy-sync']) && /hevyGet\(`\/v1\/workouts\/\$\{encodeURIComponent\(workoutId\)\}`\)/.test(src['hevy-sync']) && !/\/v1\/workouts\/\$\{workoutId\}/.test(src['hevy-sync']))
+    check('the id is tested with the file\'s own id pattern before the answer, and encoded where it joins the path', /if \(typeof id !== 'string' \|\| !HEVY_TEMPLATE_ID\.test\(id\)\) throw new Error\('workoutId is not an id'\)/.test(src['hevy-sync']) && /const HEVY_TEMPLATE_ID = \/\^\[A-Za-z0-9_-\]\{1,64\}\$\//.test(src['hevy-sync']) && /hevyGet\(`\/v1\/workouts\/\$\{encodeURIComponent\(workoutId\)\}`, hevy\)/.test(src['hevy-sync']) && !/\/v1\/workouts\/\$\{workoutId\}/.test(src['hevy-sync']))
 
     // 200 before the work: Hevy that never answers does not hold the answer back.
     let h = hook({ fetchImpl: never })
@@ -402,16 +411,16 @@ const bench = {
     h = hook({ fetchImpl: async (_u, st) => (st.fetched.length === 1 ? status(500) : ok(WORKOUT)) })
     r = await h.call({ workoutId: ID })
     await h.done()
-    check('Hevy fails once, then answers: 200 at once, one pause of 20 s, the second try stores the workout (then the pinned notes are asked for, 243); the failure is logged with a fixed path', r.status === 200 && h.fetched.length === 3 && h.fetched.at(-1).url === 'https://api.hevyapp.com/v1/pinned_notes?page=1&pageSize=100' && h.pauses.join() === '20000' && h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.join('|') === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy API 500', [h.pauses, h.logs, h.writes])
+    check('Hevy fails once, then answers: 200 at once, one pause of 20 s, the second try stores the workout (then the pinned notes are asked for, 243); the failure is logged with a fixed path', r.status === 200 && h.fetched.length === 3 && h.fetched.at(-1).url === 'https://api.hevyapp.com/v1/pinned_notes?page=1&pageSize=100' && h.pauses.join() === '20000' && h.writes.join() === 'hevy_workouts.upsert,hevy_workout_exercises.delete,hevy_workout_exercises.insert,hevy_sets.insert' && h.logs.join('|') === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy has a problem on its side (HTTP 500) — try again in a few minutes', [h.pauses, h.logs, h.writes])
     h = hook({ fetchImpl: async () => status(500) })
     r = await h.call({ workoutId: ID })
     await h.done()
     check('Hevy fails three times: still 200, pauses of 20 s and 60 s, three tries and no fourth, nothing written', r.status === 200 && h.fetched.length === 3 && h.pauses.join() === '20000,60000' && h.writes.length === 0, [h.fetched.length, h.pauses])
-    check('…each failure is logged, and the last line says plainly that the workout is not stored and where to get it', tryLines(h).length === 3 && h.logs.length === 4 && h.logs[3] === 'error hevy-sync: gave up after 3 tries: the workout is NOT stored. Training → Sync reads it.' && tryLines(h).every((l, i) => l === `error hevy-sync: try ${i + 1} of 3 failed: GET /v1/workouts/{id}: Hevy API 500`), h.logs)
+    check('…each failure is logged, and the last line says plainly that the workout is not stored and where to get it', tryLines(h).length === 3 && h.logs.length === 4 && h.logs[3] === 'error hevy-sync: gave up after 3 tries: the workout is NOT stored. Training → Sync reads it.' && tryLines(h).every((l, i) => l === `error hevy-sync: try ${i + 1} of 3 failed: GET /v1/workouts/{id}: Hevy has a problem on its side (HTTP 500) — try again in a few minutes`), h.logs)
     h = hook({ fetchImpl: async (u) => { throw new Error(`error sending request for url (${u}): connection reset`) } })
     r = await h.call({ workoutId: ID })
     await h.done()
-    check('the network failing: still 200, three tries; a network error\'s own text holds the address, and the log shows {id} in its place', r.status === 200 && h.fetched.length === 3 && tryLines(h)[0] === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: error sending request for url (https://api.hevyapp.com/v1/workouts/{id}): connection reset' && gaveUp(h).length === 1, h.logs)
+    check('the network failing: still 200, three tries; a network error\'s own text (it holds the address) never reaches the log', r.status === 200 && h.fetched.length === 3 && tryLines(h)[0] === 'error hevy-sync: try 1 of 3 failed: GET /v1/workouts/{id}: Hevy could not be reached — try again in a few minutes' && gaveUp(h).length === 1, h.logs)
     h = hook({ fetchImpl: async () => ok({ nothing: true }) })
     r = await h.call({ workoutId: ID })
     await h.done()
@@ -436,7 +445,7 @@ const bench = {
     r = await h.call({ workoutId: ID })
     await h.done()
     check('tries that each take 45 s: the second pause (60 s) would end past the 120 s budget, so it gives up after two tries and says so', h.fetched.length === 2 && h.pauses.join() === '20000' && h.logs[2] === 'error hevy-sync: gave up after 2 tries: the workout is NOT stored. Training → Sync reads it.', [h.fetched.length, h.pauses, h.logs])
-    check('the pauses and the budget are what the comment says: 20 s, 60 s, 10 s a read, 120 s in all — inside the 150 s a worker lives', /const RETRY_PAUSES_MS = \[20_000, 60_000\]/.test(src['hevy-sync']) && /const WORK_BUDGET_MS = 120_000/.test(src['hevy-sync']) && /const HEVY_FETCH_MS = 10_000/.test(src['hevy-sync']) && /signal: AbortSignal\.timeout\(HEVY_FETCH_MS\)/.test(src['hevy-sync']))
+    check('the pauses and the budget are what the comment says: 20 s, 60 s, 10 s a read, 120 s in all — inside the 150 s a worker lives', /const RETRY_PAUSES_MS = \[20_000, 60_000\]/.test(src['hevy-sync']) && /const WORK_BUDGET_MS = 120_000/.test(src['hevy-sync']) && /const HEVY_FETCH_MS = 10_000/.test(src['hevy-sync']) && /askHevy\(path, hevy, \{\}, 'never', HEVY_FETCH_MS\)/.test(src['hevy-sync']))
 
     // The work itself is what it was: the workout stored, then its exercise templates checked.
     h = hook({ fetchImpl: async () => ok(WORKOUT) })

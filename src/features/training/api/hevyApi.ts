@@ -1,4 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
+import { EDGE_LIMIT_MS, fetchWithin } from '../../../shared/net/fetchWithin'
 import { currentUserId } from '../../../shared/utils/requireUser'
 import { logError } from '../../../shared/utils/logError'
 import { workoutWindowFilter, localDayBoundsIso, workoutLocalDay } from '../workoutDates'
@@ -418,7 +419,7 @@ async function throwEdgeFunctionError(res: Response): Promise<never> {
 
 async function postEdge(fn: string, body?: unknown): Promise<unknown> {
   const { data: { session } } = await supabase.auth.getSession()
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
+  const res = await fetchWithin(EDGE_LIMIT_MS, 'Hevy', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${session?.access_token}`,

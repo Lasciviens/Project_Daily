@@ -1,6 +1,7 @@
 // EnTur JourneyPlanner v3 GraphQL + the geocoder v3 (enturGeocoder.ts)
 // Docs: docs/integrations/entur.md
 // ET-Client-Name is required — anonymous clients get aggressive rate limits.
+import { fetchWithin, jsonOf } from '../../../shared/net/fetchWithin'
 import { ENTUR_CLIENT, enturBusy, enturGate } from './enturClient'
 import { GEOCODER_V3, geocoderQuery, parseGeocoderPlaces, type GeoFocus } from './enturGeocoder'
 
@@ -129,7 +130,7 @@ export const TRANSPORT_ICON: Record<string, string> = {
 /** `variables`: values that are input (a saved stop's id) travel here, never inside the query's text. */
 async function gql(query: string, variables?: Record<string, unknown>): Promise<unknown> {
   enturGate('journey')
-  const res = await fetch(JOURNEY, {
+  const res = await fetchWithin(15_000, 'Entur', JOURNEY, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json', 'ET-Client-Name': ENTUR_CLIENT },
     body:    JSON.stringify({ query, variables }),
@@ -138,7 +139,7 @@ async function gql(query: string, variables?: Record<string, unknown>): Promise<
   if (res.status === 429) throw enturBusy('journey')
   if (!res.ok) throw new Error(`EnTur ${res.status}`)
 
-  const json = await res.json() as { data?: unknown; errors?: { message: string }[] }
+  const json = await jsonOf('Entur', res) as { data?: unknown; errors?: { message: string }[] }
 
   // GraphQL returns HTTP 200 even for schema errors; errors coexist with partial data
   if (json.errors?.length) {
@@ -155,12 +156,12 @@ async function gql(query: string, variables?: Record<string, unknown>): Promise<
 // coordinates (a trip can start or end there).
 export async function searchStops(query: string, focus?: GeoFocus): Promise<StopResult[]> {
   enturGate('geocoder')
-  const res = await fetch(`${GEOCODER_V3}?${geocoderQuery(query, 15, focus)}`, { headers: { 'ET-Client-Name': ENTUR_CLIENT } })
+  const res = await fetchWithin(15_000, 'Entur', `${GEOCODER_V3}?${geocoderQuery(query, 15, focus)}`, { headers: { 'ET-Client-Name': ENTUR_CLIENT } })
 
   if (res.status === 429) throw enturBusy('geocoder')
   if (!res.ok) throw new Error(`Geocoder ${res.status}`)
 
-  return parseGeocoderPlaces(await res.json())
+  return parseGeocoderPlaces(await jsonOf('Entur', res))
 }
 
 // ─── Nearby stops (geolocation) ───────────────────────────────────────────────

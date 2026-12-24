@@ -351,17 +351,32 @@ export function tickPlayOnTrakt(tick: { watchedAt: string | null }, plays: Trakt
 }
 
 /**
+ * An add sent before whose answer never came (a limit, a lost connection, a stopped run): Trakt has it already when it
+ * holds a play of the item in the add's own minute that the other watches here don't account for (playToRemove's
+ * count). It is then not sent again — Trakt doesn't check duplicates. `others` are the item's watches here without the
+ * add's own.
+ */
+export function sentAddOnTrakt(add: { watchedAt: string | null }, plays: TraktPlay[], others: { historyId: number | null; watchedAt: string | null }[]): boolean {
+  const keptIds = new Set(others.filter(k => k.historyId != null).map(k => k.historyId!))
+  const open = plays.filter(p => sameMinute(p.watchedAt, add.watchedAt) && !keptIds.has(p.historyId)).length
+  const claimed = others.filter(k => k.historyId == null && sameMinute(k.watchedAt, add.watchedAt)).length
+  return open > claimed
+}
+
+/**
  * Outbox rows that cancel out before anything is sent — every waiting row,
  * whatever its next_retry_at, in send order (seq):
- *   · an add not sent yet (or failed and waiting), then a remove of that watch
- *     (removed, or re-dated): both go, Trakt never gets that play;
+ *   · an add not sent yet, then a remove of that watch (removed, or re-dated):
+ *     both go, Trakt never gets that play;
  *   · a remove, then an add of the same watch in the same minute (deleted,
  *     then Undo before the drain): both go, Trakt keeps the play it has.
  * Never across a whole-item remove (history_remove) of that item between the
  * two: it removes every play of the item, so what came before it and what
- * comes after it are both still needed.
+ * comes after it are both still needed. And never a row that may have reached
+ * Trakt (`sent`: it went out and no answer said what became of it): dropped,
+ * that play would come back with the next pull — or be missed there for good.
  */
-export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null }[]): string[] {
+export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null; sent?: boolean }[]): string[] {
   const out: string[] = []
   const adds = new Map<string, { id: string; key: string }>()
   const removes = new Map<string, { id: string; at: string | null; key: string }>()
@@ -378,11 +393,11 @@ export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: s
     if (r.op === 'history_add') {
       const rem = removes.get(watch)
       if (rem && sameMinute(rem.at, at)) { out.push(rem.id, r.id); removes.delete(watch); continue }
-      adds.set(watch, { id: r.id, key })
+      if (!r.sent) adds.set(watch, { id: r.id, key })
     } else if (r.op === 'history_remove_play') {
       const add = adds.get(watch)
       if (add) { out.push(add.id, r.id); adds.delete(watch); continue }
-      removes.set(watch, { id: r.id, at, key })
+      if (!r.sent) removes.set(watch, { id: r.id, at, key })
     }
   }
   return out
