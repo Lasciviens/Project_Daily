@@ -1,6 +1,8 @@
+import { normalizeTitle } from '../api/esdeTitleMatch'
+
 // Possible duplicates in the library: the same title (after dropping region
 // tags, punctuation and case) or the same cover picture on two or more games.
-// Pure and import-free (scripts/verify-test-game-model.cjs). Nothing here
+// Pure (scripts/verify-test-game-model.cjs). Nothing here
 // decides — a PS4 and a Steam copy of one game are listed too, labelled by
 // library/platform, so the owner can tell a real duplicate from two copies.
 
@@ -14,18 +16,8 @@ export interface DupGroup<G extends DupGame = DupGame> {
   samePlatform: boolean
 }
 
-/** "The Legend of Zelda: Ocarina of Time (USA) [!]" → "legend of zelda ocarina of time" */
-export function normalizeTitle(title: string): string {
-  return title
-    .normalize('NFKD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[([{][^)\]}]*[)\]}]/g, ' ')
-    .replace(/[™®©]/g, '')
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/^(the|a|an) /, '')
-    .trim()
-}
+// The title rule is written once, for this list and for the handheld sync (api/esdeTitleMatch.ts).
+export { normalizeTitle }
 
 function groupBy<G extends DupGame>(games: readonly G[], keyOf: (g: G) => string | null, reason: DupGroup['reason']): DupGroup<G>[] {
   const m = new Map<string, G[]>()

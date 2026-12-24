@@ -366,6 +366,64 @@ const RPCS = {
   push_subscription_forget: () => 0,
   // 223's rule for this device's kind (the database's push_device_kind): a computer shows "mobile devices only".
   push_device_kind: a => (/iPhone|iPod|iPad|Android/.test(a.p_user_agent || '') || (/Macintosh/.test(a.p_user_agent || '') && a.p_touch) ? 'mobile' : 'desktop'),
+
+  // 246: merge two copies of a game and take it back, as the database does — the kept row by the app's own rules
+  // (tgMergeModel, the same ones merge_games applies), the journal row the Duplicates list reads, and the undo's
+  // refusals a test can reach here (the kept game changed since, deleted, undone before, an unknown id).
+  merge_games: (a, store) => {
+    const games = store.rows('games'), platforms = store.rows('game_platforms')
+    const keep = games.find(g => g.id === a.keep_id), drop = games.find(g => g.id === a.drop_id)
+    if (!keep || !drop) throw new Error(`merge_games: the ${keep ? 'other' : 'kept'} game was not found`)
+    const before = { ...keep }
+    const moved = platforms.filter(p => p.game_id === drop.id).map(p => ({ id: p.id, primary_before: p.is_primary_variant }))
+    const keepPrimary = platforms.some(p => p.game_id === keep.id && p.is_primary_variant)
+    Object.assign(keep, mergeFields()({ ...keep, platforms: [] }, { ...drop, platforms: [] }), { updated_at: new Date().toISOString() })
+    for (const p of platforms) if (p.game_id === drop.id) { p.game_id = keep.id; if (keepPrimary) p.is_primary_variant = false }
+    store.tables.games = games.filter(g => g.id !== drop.id)
+    const changed = Object.keys(keep).filter(k => k !== 'updated_at' && JSON.stringify(keep[k] ?? null) !== JSON.stringify(before[k] ?? null))
+    const row = {
+      id: randomUUID(), user_id: store.ownerId, run_id: a.run_id ?? null, kept_id: keep.id, removed_id: drop.id, removed_title: drop.title,
+      created_at: new Date().toISOString(), undone_at: null,
+    }
+    ;(store.tables.game_merge_journal ??= []).push(row)
+    MERGE_SNAPSHOTS.set(row.id, { removed: { ...drop }, moved, before: Object.fromEntries(changed.map(k => [k, before[k]])), after: Object.fromEntries(changed.map(k => [k, keep[k]])) })
+    return { kept: keep.id, removed: drop.id, moved_platforms: moved.length, took_screenscraper: !before.ss_jeu_id && !!drop.ss_jeu_id, moved_scrape_record: false, took_igdb: before.igdb_id == null && drop.igdb_id != null, journal_id: row.id }
+  },
+  undo_game_merge: (a, store) => {
+    const row = store.rows('game_merge_journal').find(r => r.id === a.p_journal)
+    const snap = MERGE_SNAPSHOTS.get(a.p_journal)
+    if (!row) return { status: 'refused', reason: 'gone' }
+    const who = { kept: row.kept_id, removed: row.removed_id }
+    if (row.undone_at || !snap) return { status: 'refused', reason: 'already_undone', ...who }
+    const keep = store.rows('games').find(g => g.id === row.kept_id)
+    if (!keep) return { status: 'refused', reason: 'kept_gone', ...who }
+    const fields = Object.keys(snap.after).filter(k => k !== 'synced_at' && JSON.stringify(keep[k] ?? null) !== JSON.stringify(snap.after[k] ?? null)).sort()
+    if (fields.length) return { status: 'refused', reason: 'kept_changed', fields, ...who }
+    Object.assign(keep, snap.before)
+    store.tables.games.push(snap.removed)
+    for (const p of store.rows('game_platforms')) {
+      const was = snap.moved.find(m => m.id === p.id)
+      if (was) { p.game_id = row.removed_id; p.is_primary_variant = was.primary_before }
+    }
+    row.undone_at = new Date().toISOString()
+    MERGE_SNAPSHOTS.delete(row.id)
+    return { status: 'restored', ...who, moved_platforms: snap.moved.length, relinked_tasks: 0 }
+  },
+}
+
+// The journal's snapshots stay server-side, as in the database (the browser never reads them).
+const MERGE_SNAPSHOTS = new Map()
+// The app's own merge rules, read from the TypeScript source once (types stripped; the module imports only types).
+let mergeFieldsFn = null
+function mergeFields() {
+  if (!mergeFieldsFn) {
+    const file = require('node:path').join(__dirname, '../../src/features/games/test-game/tgMergeModel.ts')
+    const { code } = require('sucrase').transform(require('node:fs').readFileSync(file, 'utf8'), { transforms: ['typescript', 'imports'] })
+    const mod = { exports: {} }
+    new Function('module', 'exports', 'require', code)(mod, mod.exports, require)
+    mergeFieldsFn = mod.exports.mergeFields
+  }
+  return mergeFieldsFn
 }
 
 module.exports = { RPCS }

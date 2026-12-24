@@ -408,6 +408,131 @@ const validRun = () => ({
     check('nothing calls or lists them (app, functions, registry, workflows)', callers.length === 0, callers.join(', '))
   }
 
+  console.log('9. import_esde_games: a new file of a game the library already has (owner, 23.12.2026)')
+  {
+    // A small library the fake database really filters, so a read that forgot the account, the library or the hidden
+    // status answers the wrong rows and the checks below fail. Inserts are stored, so the roll-up reads them.
+    const OTHER = '00000000-0000-0000-0000-000000000002'
+    const library = () => ({
+      games: [
+        { id: 'g-one', user_id: USER, title: 'Chrono Quest (Europe)', library: 'retro', play_status: 'backlog' },
+        { id: 'g-hidden', user_id: USER, title: 'Hidden Game', library: 'retro', play_status: 'hidden' },
+        { id: 'g-steam', user_id: USER, title: 'Steam Game', library: 'steam', play_status: 'backlog' },
+        { id: 'g-dup-a', user_id: USER, title: 'Twice', library: 'retro', play_status: 'backlog' },
+        { id: 'g-dup-b', user_id: USER, title: 'Twice (Rev A)', library: 'retro', play_status: 'completed' },
+        { id: 'g-gba', user_id: USER, title: 'Pocket Racer', library: 'retro', play_status: 'backlog' },
+        { id: 'g-bare', user_id: USER, title: 'No Variant', library: 'retro', play_status: 'backlog' },
+        { id: 'g-kana', user_id: USER, title: 'ゼルダ', library: 'retro', play_status: 'backlog' },
+        { id: 'g-theirs', user_id: OTHER, title: 'Chrono Quest', library: 'retro', play_status: 'backlog' },
+        { id: 'g-theirs-2', user_id: OTHER, title: 'Only Theirs', library: 'retro', play_status: 'backlog' },
+      ],
+      game_platforms: [
+        { id: 'v-one', user_id: USER, game_id: 'g-one', system: 'Super Nintendo', esde_system: 'snes', esde_path: './old/Chrono Quest (E).sfc', esde_playcount: 5, esde_playtime_seconds: 1700, esde_last_played: null, esde_favorite: null },
+        { id: 'v-hidden', user_id: USER, game_id: 'g-hidden', system: 'snes', esde_system: 'snes', esde_path: './Hidden.sfc' },
+        { id: 'v-steam', user_id: USER, game_id: 'g-steam', system: 'snes', esde_system: null, esde_path: null },
+        { id: 'v-dup-a', user_id: USER, game_id: 'g-dup-a', system: 'snes', esde_system: 'snes', esde_path: './Twice.sfc' },
+        { id: 'v-dup-b', user_id: USER, game_id: 'g-dup-b', system: 'SNES', esde_system: null, esde_path: null },
+        { id: 'v-gba', user_id: USER, game_id: 'g-gba', system: 'gba', esde_system: 'gba', esde_path: './Pocket Racer.gba' },
+        { id: 'v-kana', user_id: USER, game_id: 'g-kana', system: 'snes', esde_system: 'snes', esde_path: './zelda-jp.sfc' },
+        { id: 'v-theirs', user_id: OTHER, game_id: 'g-theirs', system: 'snes', esde_system: 'snes', esde_path: './theirs.sfc' },
+        { id: 'v-theirs-2', user_id: OTHER, game_id: 'g-theirs-2', system: 'snes', esde_system: 'snes', esde_path: './theirs2.sfc' },
+      ],
+    })
+    let db = library()
+    let writes = []
+    let failOn = null
+    const matches = (row, q) => q.filters.every(([op, col, a]) => (op === 'eq' ? row[col] === a : op === 'neq' ? row[col] !== a : op === 'in' ? a.includes(row[col]) : true))
+    respond = q => {
+      if (failOn && failOn(q)) return { data: null, error: { code: 'XX000', message: 'made-up failure (Chrono Quest)' } }
+      const rows = db[q.table] ?? []
+      if (q.op === 'select') {
+        const hit = rows.filter(r => matches(r, q))
+        return { data: q.range ? hit.slice(q.range[0], q.range[1] + 1) : hit, error: null }
+      }
+      writes.push(q)
+      // The column default a real insert would fill in.
+      if (q.op === 'insert') rows.push(...q.rows.map(r => (q.table === 'games' ? { play_status: 'backlog', library: 'retro', ...r } : { ...r })))
+      if (q.op === 'update') for (const r of rows) if (matches(r, q)) Object.assign(r, q.patch)
+      if (q.op === 'delete') db[q.table] = rows.filter(r => !matches(r, q))
+      return { data: null, error: null }
+    }
+    const entry = (name, over = {}) => ({ system: 'snes', path: `./${name}.sfc`, name, ...over })
+    const send = async games => { db = library(); writes = []; return call({ games }) }
+    const inserted = table => writes.filter(w => w.table === table && w.op === 'insert').flatMap(w => w.rows)
+    const scoped = r => r.queries.every(q => has(q, 'eq', 'user_id', USER) || (q.op === 'insert' && q.rows.every(row => row.user_id === USER)))
+
+    const one = await send([entry('Chrono Quest (USA)', { playtime: 200, playcount: 1, favorite: true, desc: 'The device\'s own text', developer: 'Device Dev' })])
+    const variant = inserted('game_platforms')[0]
+    check('exactly one game with that title on that system: the file becomes its variant, and no game is made', one.status === 200
+      && inserted('games').length === 0 && inserted('game_platforms').length === 1 && variant.game_id === 'g-one')
+    check('the new variant carries the file\'s key and figures and is never the primary one', variant.esde_system === 'snes'
+      && variant.esde_path === './Chrono Quest (USA).sfc' && variant.is_primary_variant === false && variant.esde_playtime_seconds === 200
+      && variant.esde_favorite === true && variant.user_id === USER)
+    check('nothing of the device\'s text reaches the variant (no title, description or developer on it)',
+      !('title' in variant) && !('description' in variant) && !('developer' in variant) && !JSON.stringify(variant).includes('Device'))
+    const gameWrites = writes.filter(w => w.table === 'games')
+    check('the game itself gets only the roll-up an updated game gets (play figures, favorite, sync time, Backlog → Playing after 30 minutes)',
+      gameWrites.length === 1 && gameWrites[0].op === 'update' && has(gameWrites[0], 'eq', 'id', 'g-one') && has(gameWrites[0], 'eq', 'user_id', USER)
+      && JSON.stringify(Object.keys(gameWrites[0].patch).sort()) === '["esde_favorite","esde_last_played","esde_playcount","esde_playtime_seconds","play_status","synced_at"]'
+      && gameWrites[0].patch.esde_playtime_seconds === 1900 && gameWrites[0].patch.esde_playcount === 6 && gameWrites[0].patch.esde_favorite === true
+      && gameWrites[0].patch.play_status === 'playing')
+    check('the answer still adds up for the device (created + updated + skipped = received) and says what was attached',
+      one.json?.created === 1 && one.json?.updated === 0 && one.json?.skipped === 0 && one.json?.received === 1 && one.json?.new_games === 0 && one.json?.attached === 1)
+    check('every read and write is the configured account\'s', scoped(one))
+    const candidates = one.queries.find(q => q.table === 'games' && q.op === 'select' && q.cols?.includes('title'))
+    check('the candidates are read as retro games that are not hidden', !!candidates && has(candidates, 'eq', 'library', 'retro') && has(candidates, 'neq', 'play_status', 'hidden'))
+
+    for (const name of ['The Chrono Quest™', 'CHRONO QUEST [!] (Rev 1)', 'Chrono  Quést', 'chrono-quest']) {
+      const r = await send([entry(name)])
+      check(`the title "${name}" reads as the same game`, r.status === 200 && inserted('games').length === 0 && inserted('game_platforms')[0]?.game_id === 'g-one')
+    }
+    db = library(); writes = []
+    db.game_platforms.find(v => v.id === 'v-one').esde_system = null
+    const byName = await call({ games: [entry('Chrono Quest (USA)')] })
+    check('a game whose only copy is named "Super Nintendo" with no ES-DE folder is not the same system as "snes": a new game (it shows in Duplicates)',
+      byName.status === 200 && inserted('games').length === 1)
+    db = library(); writes = []
+    Object.assign(db.game_platforms.find(v => v.id === 'v-one'), { esde_system: null, system: 'SNES' })
+    await call({ games: [entry('Chrono Quest (USA)')] })
+    check('a hand-added copy named "SNES" is the same system as the folder "snes"', inserted('games').length === 0 && inserted('game_platforms')[0]?.game_id === 'g-one')
+    const named = await send([entry('Twice', { system: 'gba' })])
+    check('the same title on another system is a new game', named.status === 200 && inserted('games').length === 1 && inserted('game_platforms')[0].is_primary_variant === true)
+
+    for (const [label, name] of [['a hidden game', 'Hidden Game'], ['a Steam row', 'Steam Game'], ['a game on another system', 'Pocket Racer'],
+      ['a game with no variant', 'No Variant'], ['another account\'s game', 'Only Theirs'], ['a title the rule folds to nothing', 'ゼルダ'], ['a title of only a tag', '(USA)']]) {
+      const r = await send([entry(name)])
+      const g = inserted('games')[0], v = inserted('game_platforms')[0]
+      check(`${label} never receives the file: a new game is made, as before`, r.status === 200 && inserted('games').length === 1 && v?.game_id === g?.id
+        && v.is_primary_variant === true && g.title === name && r.json?.new_games === 1 && r.json?.attached === 0)
+    }
+    const several = await send([entry('Twice', { path: './Twice (USA).sfc' })])
+    check('several games with that title on that system: a new game, as before (the owner decides in Duplicates)', several.status === 200
+      && inserted('games').length === 1 && !['g-dup-a', 'g-dup-b'].includes(inserted('game_platforms')[0].game_id))
+    const theirs = await send([entry('Chrono Quest')])
+    check('another account\'s game of the same title is never the match (one own game → attached to that one)', inserted('game_platforms')[0]?.game_id === 'g-one' && scoped(theirs))
+
+    const pair = await send([entry('Brand New (USA)', { playtime: 1000, playcount: 1 }), entry('Brand New (Europe)', { playtime: 900, playcount: 2, favorite: true }), entry('Other New')])
+    const made = inserted('games'), vars = inserted('game_platforms')
+    check('two new files of one title and system in one batch: one game, the first file its primary variant, the second a variant of it',
+      pair.status === 200 && made.length === 2 && vars.length === 3 && vars[0].game_id === made[0].id && vars[1].game_id === made[0].id
+      && vars[0].is_primary_variant === true && vars[1].is_primary_variant === false && vars[2].game_id === made[1].id && made[0].title === 'Brand New (USA)')
+    const roll = writes.find(w => w.table === 'games' && w.op === 'update')
+    check('and that game\'s figures are rolled up over both files (30 minutes together → Playing)', !!roll && has(roll, 'eq', 'id', made[0].id)
+      && roll.patch.esde_playtime_seconds === 1900 && roll.patch.esde_playcount === 3 && roll.patch.esde_favorite === true && roll.patch.play_status === 'playing')
+    check('the answer: three files, two games, one attached', pair.json?.created === 3 && pair.json?.new_games === 2 && pair.json?.attached === 1)
+
+    logged.length = 0
+    failOn = q => q.table === 'games' && q.op === 'select' && q.cols?.includes('title')
+    const lookup = await send([entry('Chrono Quest (USA)')])
+    check('a failed title lookup stops the batch before any write, with a stage code only', lookup.status === 500 && lookup.json?.error === 'title_lookup'
+      && writes.length === 0 && !JSON.stringify(lookup.json).includes('Chrono'))
+    failOn = q => q.table === 'game_platforms' && q.op === 'insert'
+    const insertFail = await send([entry('Chrono Quest (USA)')])
+    check('when the variant\'s insert fails nothing was written to the game it would have joined (and no game is deleted)', insertFail.status === 500
+      && insertFail.json?.error === 'game_platforms_insert' && !writes.some(w => w.table === 'games'))
+    failOn = null
+  }
+
   console.log(`\n${ok} passed, ${bad} failed`)
   process.exit(bad ? 1 : 0)
 })().catch(e => { realError(e); process.exit(1) })

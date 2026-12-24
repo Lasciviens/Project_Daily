@@ -1,0 +1,27 @@
+[
+  {
+    "name": "an empty kept copy takes everything the other copy has",
+    "keep": { "title": "Chrono Quest", "esde_playcount": 2, "esde_playtime_seconds": 600, "esde_last_played": "2026-12-22T19:00:00Z", "synced_at": "2026-12-22T20:00:00Z", "created_at": "2026-12-21T21:14:00Z", "external_source": "esde" },
+    "drop": { "title": "Chrono Quest (Europe)", "play_status": "completed", "rating": 9.5, "play_order": 4, "play_notes": "Finished it on a night train.", "game_log": "The last boss.", "description": "A made-up adventure.", "storyline": "A longer made-up story.", "developer": "Made-up Studio", "publisher": "Made-up Press", "series_name": "Chrono", "players": "1", "age_rating": "PEGI 7", "primary_cover_url": "https://example.com/cover.png", "screenshot_url": "https://example.com/shot.png", "fanart_url": "https://example.com/fan.png", "coop_notes": "Two pads", "tier": "S", "release_year": 1995, "genres": ["Role-playing", "Adventure"], "modes": ["Single player"], "media": { "box-2D": "https://example.com/box.png" }, "ss_jeu_id": "4711", "ss_scraped_at": "2026-10-02T10:00:00Z", "igdb_id": 4711, "igdb_slug": "chrono-quest", "igdb_url": "https://example.com/igdb/chrono-quest", "igdb_match": "exact", "igdb_fetched_at": "2026-10-03T10:00:01Z", "igdb_rating": 91.5, "igdb_rating_count": 1200, "igdb_critic_rating": 93, "igdb_critic_count": 40, "igdb_total_rating": 92.25, "igdb_total_count": 1240, "ttb_main_seconds": 72000, "ttb_extra_seconds": 90000, "ttb_full_seconds": 120000, "ttb_count": 55, "is_coop": true, "is_iconic": true, "external_source": "manual", "external_ref": "old-1", "esde_playcount": 5, "esde_playtime_seconds": 7200, "esde_last_played": "2026-10-12T21:30:00Z", "play_count": 3, "play_seconds": 100, "last_played_at": "2026-10-12T21:30:00Z", "started_at": "2026-09-20T18:00:00Z", "first_played_at": "2026-09-20T18:00:00Z", "finished_at": "2026-10-12T21:30:00Z", "synced_at": "2026-10-13T06:00:00Z", "created_at": "2026-09-15T12:00:00Z", "provider_kind": "game" }
+  },
+  {
+    "name": "two rich copies: the kept game's own values stay",
+    "keep": { "title": "Star Lancer", "play_status": "playing", "rating": 7, "play_order": 2, "play_notes": "Kept notes.", "game_log": "Kept log.", "description": "Kept description.", "genres": ["Shooter"], "modes": ["Single player"], "ss_jeu_id": "100", "ss_scraped_at": "2026-11-01T10:00:00Z", "igdb_id": 11, "igdb_slug": "star-lancer", "esde_playcount": 1, "esde_playtime_seconds": 60, "esde_last_played": "2026-11-05T20:00:00Z", "synced_at": "2026-11-06T06:00:00Z", "created_at": "2026-11-01T09:00:00Z", "started_at": "2026-11-05T19:00:00Z", "release_year": 1994, "tier": "B", "media": { "wheel": "https://example.com/wheel.png" } },
+    "drop": { "title": "Star Lancer", "play_status": "completed", "rating": 9, "play_order": 1, "play_notes": "Other notes.", "game_log": "Other log.", "storyline": "Only the other copy has a story.", "genres": ["shooter", "Arcade", " "], "modes": ["Co-op"], "ss_jeu_id": "200", "ss_scraped_at": "2026-08-01T10:00:00Z", "igdb_id": 22, "igdb_slug": "star-lancer-2", "esde_playcount": 4, "esde_playtime_seconds": 400, "esde_last_played": "2026-08-09T20:00:00Z", "synced_at": "2026-08-10T06:00:00Z", "created_at": "2026-08-01T09:00:00Z", "started_at": "2026-08-02T19:00:00Z", "finished_at": "2026-08-09T20:00:00Z", "release_year": 1993, "tier": "A", "media": { "box-2D": "https://example.com/box.png" } }
+  },
+  {
+    "name": "identical copies",
+    "keep": { "title": "Tiny Kart", "esde_playcount": 1, "esde_playtime_seconds": 100, "created_at": "2026-12-01T10:00:00Z", "synced_at": "2026-12-01T10:00:00Z" },
+    "drop": { "title": "Tiny Kart", "esde_playcount": 1, "esde_playtime_seconds": 100, "created_at": "2026-12-01T10:00:00Z", "synced_at": "2026-12-01T10:00:00Z" }
+  },
+  {
+    "name": "blank text counts as empty; a Backlog status never replaces a real one; a hidden kept game stays hidden",
+    "keep": { "title": "Moon Diver", "play_status": "hidden", "description": "   ", "developer": "", "ss_jeu_id": " ", "external_source": null, "play_notes": "  ", "genres": [], "play_order": null, "rating": null },
+    "drop": { "title": "Moon Diver (Rev A)", "play_status": "backlog", "description": "A made-up dive.", "developer": "Made-up Studio", "ss_jeu_id": "77", "ss_scraped_at": "2026-05-01T10:00:00Z", "external_source": "screenscraper", "external_ref": "77", "play_notes": "Only notes.", "genres": ["Action"], "play_order": 9, "rating": 3.5 }
+  },
+  {
+    "name": "a wish-listed copy into a Backlog one; the other copy has nothing to give",
+    "keep": { "title": "Pixel Golf", "play_status": "backlog", "play_notes": "Mine.", "game_log": "Mine too.", "is_coop": true, "play_count": 2, "play_seconds": 40, "last_played_at": "2026-03-01T10:00:00Z", "first_played_at": "2026-02-01T10:00:00Z" },
+    "drop": { "title": "Pixel Golf", "play_status": "wishlist", "play_notes": "", "game_log": null, "is_iconic": true, "play_count": null, "play_seconds": null, "last_played_at": "2026-04-01T10:00:00Z", "first_played_at": "2026-01-01T10:00:00Z" }
+  }
+]

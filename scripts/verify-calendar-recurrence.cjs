@@ -236,7 +236,7 @@ function checkSignOut() {
   }
   const gone = {
     'lasci-ai-chat': '[]', 'lasci.calendarSeries.pending': '[]', 'lasci.igdbBatch': '{}',
-    'lasci.games.autoSync.steam': '1', 'lasci.games.autoSync.playstation': '1',
+    'lasci.games.autoSync.steam': '1', 'lasci.games.autoSync.playstation': '1', 'lasci.games.dupChoices': '{}',
   }
   const store = { ...kept, ...gone, 'calendar-token': JSON.stringify({ state: { accessToken: 't', expiresAt: 1, selectedCalendarIds: ['ola@example.com'] }, version: 0 }) }
   const had = { localStorage: global.localStorage, window: global.window }

@@ -759,6 +759,18 @@ jobs:
         run: node scripts/verify-db-definer-path.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 246 (every merge of two game copies can be undone): on a database built from every migration,
+      # merge_games then undo_game_merge leaves every game, variant, ScreenScraper record, scrape history row, task
+      # link, play baseline and session of every account as it was (the Odin's empty copy kept, two rich copies,
+      # identical copies, a kept game without variants, a whole Merge all run); the undo refuses, writing nothing,
+      # when the kept game changed since (an edit, synced play, a later merge), a moved variant is gone, the game was
+      # scraped again, the kept game was deleted, it was undone before, or it is another account's; the browser reads
+      # the journal's light columns only and writes none; the preview (tgMergeModel) equals merge_games field by
+      # field. 246 runs twice.
+      - name: Game merge undo database scenarios
+        run: node scripts/verify-db-game-merge-undo.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
