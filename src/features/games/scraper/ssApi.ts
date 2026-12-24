@@ -16,6 +16,9 @@ export class ScraperOutdatedError extends Error {
   constructor() { super('The ScreenScraper function on the server is out of date — redeploy screenscraper-sync (and deploy screenscraper-media).') }
 }
 
+/** The function refused a call at the day's allowance floor (nothing was started). */
+export class ScrapeQuotaError extends Error {}
+
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('screenscraper-sync', { body })
   if (error) {
@@ -149,7 +152,7 @@ export const findBatch = (gameIds: string[]) =>
 export interface BatchItem { game_id: string; jeu_id: string; system?: number | string | null; rom_filename?: string | null; matched_by: MatchBasis[] }
 export async function applyBatch(items: BatchItem[], runId?: string) {
   const r = await invoke<{ status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string }>({ action: 'apply_batch', items, run_id: runId })
-  if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
+  if (r.status === 'quota_exhausted') throw new ScrapeQuotaError(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
   return r
 }
 

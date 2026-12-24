@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Check, RotateCcw, Search, Undo2, Wand2 } from 'lucide-react'
-import { coverCandidates, platformInfo, type TgGame } from '../../testGameModel'
+import { platformInfo, type TgGame } from '../../testGameModel'
 import { useTestGameStore, type ScrapeBatchState } from '../../testGameStore'
 import type { FindResult } from '../../../scraper/ssApi'
 import { EXACT_BASES, modeCounts } from '../../../scraper/ssPlan'
@@ -9,7 +9,10 @@ import { toast } from '../../../../../app/store'
 import { TgDropdown } from '../TgDropdown'
 import { TgCover } from '../TgCover'
 import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips, TgScrapeCard } from './TgScrapeParts'
-import { isScraped, primaryVariant } from './tgScrapeModel'
+import { primaryVariant } from './tgScrapeModel'
+import { batchMatches as matches } from './tgScrapeQueueModel'
+import { useScrapeQueueStore } from './tgScrapeQueueStore'
+import { TgScrapeQueue } from './TgScrapeQueue'
 import { PagedStrip } from '../../../../../shared/ui/ScrollPager'
 import { Truncate } from '../../../../../shared/ui/Truncate'
 
@@ -22,15 +25,6 @@ const FIND_CHUNK = 10
 const APPLY_CHUNK = 5
 const CAP = 200
 
-function matches(g: TgGame, f: Filter) {
-  if (f === 'todo') return !isScraped(g)
-  // Matched by the old scraper: an id, but never saved by this version.
-  if (f === 'old') return isScraped(g) && !g.ss_scraped_at
-  // No picture at all — the rule Data health's "Cover art" row counts (a handheld cover counts).
-  if (f === 'no_cover') return coverCandidates(g).length === 0
-  if (f === 'no_desc') return !g.description?.trim()
-  return true
-}
 /** A match safe to pre-tick: ROM identity (or the previous match), and no
  *  marker that exposes a wrong one. */
 const safeToTick = (f: FindResult) => {
@@ -62,6 +56,10 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
   const refreshAfter = useAfterScrapeWrite()
   const undo = useUndoScrape()
   const noMatches = useKnownNoMatches(true)
+  // "Fix all" sends one call at a time: while it runs (or its last call is
+  // still out), the buttons here wait — and it waits for theirs.
+  const queueBusy = useScrapeQueueStore(s => !!s.queue && (s.queue.status === 'running' || !!s.queue.step))
+  const onScreen = useTestGameStore(s => s.section === 'scrape' && s.scrapeMode === 'batch')
   const { prefs } = useScrapePrefs()
   const counts = modeCounts(prefs)
   const replaceFields = Object.entries(prefs.fields).filter(([, p]) => p === 'replace').length
@@ -78,7 +76,8 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
       .sort((a, b) => a.title.localeCompare(b.title)),
     [games, filter, system, found, saved],
   )
-  const known = noMatches.data ?? new Set<string>()
+  const known = useMemo(() => noMatches.data ?? new Set<string>(), [noMatches.data])
+  const savedByHand = useMemo(() => new Set(Object.keys(saved).filter(id => saved[id].outcome === 'applied')), [saved])
   const touched = list.filter(g => found[g.id] || saved[g.id])
   const fresh = list.filter(g => !found[g.id] && !saved[g.id] && !known.has(g.id))
   const earlierMisses = list.filter(g => !found[g.id] && !saved[g.id] && known.has(g.id))
@@ -172,17 +171,17 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
           Each lookup is one ScreenScraper request.
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <button title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'} type="button" onClick={() => findNext()} disabled={!next.length || finding} className="tg-btn tg-btn-secondary">
+          <button title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'} type="button" onClick={() => findNext()} disabled={!next.length || finding || queueBusy} className="tg-btn tg-btn-secondary">
             <Search className={`h-4 w-4 ${finding ? 'animate-pulse' : ''}`} aria-hidden />
             {finding ? 'Looking…' : next.length ? `Find · ${next.length}` : 'All matched'}
           </button>
-          <button type="button" onClick={saveTicked} disabled={!toSave.length || saving} className="tg-btn tg-btn-primary">
+          <button type="button" onClick={saveTicked} disabled={!toSave.length || saving || queueBusy} className="tg-btn tg-btn-primary">
             <Wand2 className={`h-4 w-4 ${saving ? 'animate-pulse' : ''}`} aria-hidden />
             {saving ? 'Saving…' : `Save ${toSave.length} ticked`}
           </button>
         </div>
         {earlierMisses.length > 0 && (
-          <button title="Retry misses · — try the earlier misses again" type="button" onClick={() => findNext(earlierMisses.slice(0, FIND_CHUNK).map(g => g.id))} disabled={finding} className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--tg-accent)]">
+          <button title="Retry misses · — try the earlier misses again" type="button" onClick={() => findNext(earlierMisses.slice(0, FIND_CHUNK).map(g => g.id))} disabled={finding || queueBusy} className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--tg-accent)]">
             <RotateCcw className="h-4 w-4" aria-hidden /> Retry misses · {Math.min(earlierMisses.length, FIND_CHUNK)}
           </button>
         )}
@@ -204,6 +203,11 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
           </button>
         )}
       </TgScrapeCard>
+
+      <TgScrapeQueue
+        games={games} loading={loading} filter={filter} system={system} known={known} handled={savedByHand}
+        manualBusy={finding || saving} active={onScreen} onOpenGame={id => onOpenGame(id, null)}
+      />
 
       <ul className="flex flex-col gap-2">
         {visible.map(g => {

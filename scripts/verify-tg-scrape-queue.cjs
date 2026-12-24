@@ -1,0 +1,313 @@
+#!/usr/bin/env node
+/**
+ * verify-tg-scrape-queue.cjs — the "Fix all" queue's rules
+ * (src/features/games/test-game/components/scrape/tgScrapeQueueModel.ts) against
+ * the real module, through sucrase: what is sure and saves by itself, what
+ * waits for the owner, what is skipped, when the run stops, what the counters
+ * say, and what comes back from the device after a reload.
+ *
+ *   node scripts/verify-tg-scrape-queue.cjs
+ */
+require('sucrase/register')
+const fs = require('fs')
+const path = require('path')
+const Q = require('../src/features/games/test-game/components/scrape/tgScrapeQueueModel.ts')
+const P = require('../src/features/games/scraper/ssPlan.ts')
+
+let passed = 0
+const failures = []
+function eq(actual, expected, label) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected)
+  if (a === e) passed++
+  else failures.push(`${label}\n    expected ${e}\n    actual   ${a}`)
+}
+const ok = (c, l) => eq(!!c, true, l)
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+
+const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const RUN = uid(999)
+const platform = (o = {}) => ({ id: 'p', is_primary_variant: true, esde_system: 'snes', esde_path: './Game.sfc', cover_url: null, box_url: null, esde_assets: {}, ...o })
+const game = (n, o = {}) => ({
+  id: uid(n), title: `Game ${String(n).padStart(3, '0')}`, library: 'retro', description: null, primary_cover_url: null, media: null,
+  external_source: 'esde', external_ref: null, ss_jeu_id: null, ss_scraped_at: null, steamAppId: null, platforms: [platform()], ...o,
+})
+const cand = (jeu, by, o = {}) => ({
+  jeu_id: String(jeu), system: { id: 4, name: 'Super Nintendo' }, matched_by: by, values: { title: `Entry ${jeu}`, release_year: 1994 }, flags: [],
+  media: [{ type: 'box-2D', region: 'eu', support: null, format: 'png', size: 1, crc: null, md5: null, sha1: null, token: 'box-2D(eu)', ep: 'img' }],
+  media_sig: 'abcdefghijklmnopqrstuvwxyz012345', media_exp: 2000000000, ...o,
+})
+const found = (n, by, o = {}) => ({ game_id: uid(n), outcome: 'match', basis: by[0], rom_filename: 'Game.sfc', system: { id: 4, name: 'Super Nintendo' }, candidate: cand(100 + n, by, o.candidate), ...o.result })
+const applied = (n, media = []) => ({ game_id: uid(n), outcome: 'applied', written: ['description'], media })
+
+// ── The limits the queue counts on are the function's own ──
+const fn = read('supabase/functions/screenscraper-sync/index.ts')
+ok(new RegExp(`const FIND_MAX = ${Q.FIND_CHUNK}\\b`).test(fn), 'a round looks up as many games as the function takes (FIND_MAX)')
+ok(new RegExp(`const APPLY_BATCH_MAX = ${Q.APPLY_CHUNK}\\b`).test(fn), 'a save call sends as many games as the function takes (APPLY_BATCH_MAX)')
+ok(fn.includes(`'${Q.BUDGET_REASON}'`), 'the storage stop reads the words the function really says for a refused copy')
+ok(Q.SURE_BASES.every(b => P.EXACT_BASES.includes(b)) && !Q.SURE_BASES.includes('id') && !Q.SURE_BASES.includes('serial') && !Q.SURE_BASES.includes('previous'),
+  'sure bases are file identity only: hash and verified file name')
+ok(/game_ids\.map\(String\)\.filter\(\(x: string\) => UUID\.test\(x\)\)\.slice\(0, 500\)/.test(fn) && Q.UNDO_CHUNK <= 500, 'an undo part fits the function\'s game_ids limit')
+
+// ── What is sure ──
+eq(Q.classifyFind(found(1, ['filename'])), 'sure', 'a verified file name is sure')
+eq(Q.classifyFind(found(1, ['hash'])), 'sure', 'a hash that was asked for is sure')
+eq(Q.classifyFind(found(1, ['filename'], { candidate: { flags: ['best dump'] } })), 'sure', '"best dump" is not a warning')
+eq(Q.classifyFind(found(1, ['name'])), 'pick', 'a name match waits for the owner')
+eq(Q.classifyFind(found(1, ['filename_guess'])), 'pick', 'a file name ScreenScraper only guessed waits')
+eq(Q.classifyFind(found(1, ['previous'])), 'pick', 'a previous match alone is not sure (not confirmed by file)')
+eq(Q.classifyFind(found(1, ['previous', 'filename'])), 'sure', '…but is when the same entry is also confirmed by file')
+eq(Q.classifyFind(found(1, ['id'])), 'pick', 'an id is an entry, not this file')
+eq(Q.classifyFind(found(1, ['serial'])), 'pick', 'a serial is an entry, not this file')
+eq(Q.classifyFind(found(1, ['filename'], { candidate: { flags: ['hack'] } })), 'pick', 'a file match flagged as a hack waits')
+eq(Q.classifyFind(found(1, ['filename']), '555'), 'pick', 'a file match for a game matched to ANOTHER entry waits: the run never replaces a match by itself')
+eq(Q.classifyFind(found(1, ['filename']), '101'), 'sure', '…the same entry again is no replacement')
+eq([Q.slimPick(found(1, ['filename']), ['eu'], '555').replaces, Q.slimPick(found(1, ['name']), ['eu'], null).replaces], [true, false], '…and the pick says it would replace the present match')
+eq([...Q.currentMatches([game(1, { ss_jeu_id: '7' }), game(2), game(3, { external_source: 'screenscraper', external_ref: '9' })])], [[uid(1), '7'], [uid(3), '9']], 'a game\'s present match: this version\'s marker, or the old scraper\'s')
+eq(Q.classifyFind({ game_id: uid(1), outcome: 'no_match' }), 'no_match', 'no match')
+eq(Q.classifyFind({ game_id: uid(1), outcome: 'unmatchable', reason: 'x' }), 'unmatchable', 'cannot be looked up')
+eq(Q.classifyFind({ game_id: uid(1), outcome: 'error', reason: 'busy' }), 'error', 'a failed lookup')
+eq(Q.classifyFind({ game_id: uid(1), outcome: 'match' }), 'error', 'a match without an entry is a failure, never a save')
+eq(Q.classifyFind(found(1, ['filename'], { candidate: { jeu_id: 'DROP TABLE' } })), 'error', 'an entry id that is not a number is never saved')
+
+// ── Which games a run takes ──
+const lib = [
+  game(3, { title: 'Charlie' }), game(1, { title: 'Alpha' }), game(2, { title: 'Bravo', ss_jeu_id: '5', ss_scraped_at: '2026-12-01T10:00:00Z', description: 'x', primary_cover_url: 'https://example.com/c.png' }),
+  game(4, { title: 'Delta', platforms: [platform({ esde_system: 'gba' })] }), game(5, { title: 'Echo', external_source: 'screenscraper', external_ref: '9' }),
+  game(6, { title: 'Foxtrot' }), game(7, { title: 'Golf' }),
+]
+const none = new Set()
+eq(Q.queueScope(lib, { filter: 'todo', system: '', known: none, rejected: none }).ids, [uid(1), uid(3), uid(4), uid(6), uid(7)], 'Not scraped, in title order')
+eq(Q.queueScope(lib, { filter: 'todo', system: 'gba', known: none, rejected: none }).ids, [uid(4)], '…narrowed to the chosen system')
+eq(Q.queueScope(lib, { filter: 'old', system: '', known: none, rejected: none }).ids, [uid(5)], 'Old matches: matched, never saved by this version')
+eq(Q.queueScope(lib, { filter: 'no_cover', system: '', known: none, rejected: none }).ids.includes(uid(2)), false, 'No cover leaves out a game that has one')
+eq(Q.queueScope(lib, { filter: 'no_desc', system: '', known: none, rejected: none }).ids.includes(uid(2)), false, 'No description leaves out a game that has one')
+eq(Q.queueScope(lib, { filter: 'all', system: '', known: none, rejected: none }).ids.length, 7, 'All takes every game')
+let scope = Q.queueScope(lib, { filter: 'todo', system: '', known: new Set([uid(3)]), rejected: new Set([uid(6)]), handled: new Set([uid(7)]) })
+eq(scope, { ids: [uid(1), uid(4)], skipped: [uid(3), uid(6)] }, 'a new run skips a known miss and a "None of these", and a game saved by hand is not in it at all')
+ok(Q.batchMatches(lib[0], 'todo') && !Q.batchMatches(lib[2], 'todo') && Q.batchMatches(lib[4], 'old'), 'the list and the queue ask the same filter question')
+
+// ── A whole run: find 10 → save the sure ones 5 at a time → next ──
+const ids = Array.from({ length: 23 }, (_, i) => uid(i + 1))
+let q = Q.startQueue(ids, { runId: RUN, filter: 'todo', system: '', now: 1000 })
+eq([q.status, q.total, q.pending.length], ['running', 23, 23], 'a new run is running with every game pending')
+eq(Q.queueAccounted(q), 23, 'every game is in exactly one place at the start')
+let step = Q.nextStep(q, 1)
+eq([step.kind, step.ids.length, step.ids[0]], ['find', 10, uid(1)], 'the first step looks up the first 10')
+q = Q.beginStep(q, step)
+eq(Q.nextStep(q, 1), null, 'one call at a time: nothing new starts while a call is in flight')
+eq(Q.stepLine(q), 'Looking up 10…', 'the card says what is in flight')
+eq(q.pending.length, 23, 'a lookup in flight keeps its games pending (a reload looks them up again, no harm)')
+// 1-6 sure, 7 name, 8 no match, 9 unmatchable, 10 error
+const round1 = [
+  ...[1, 2, 3, 4, 5, 6].map(n => found(n, ['filename'])), found(7, ['name']),
+  { game_id: uid(8), outcome: 'no_match' }, { game_id: uid(9), outcome: 'unmatchable', reason: 'needs 4 letters' }, { game_id: uid(10), outcome: 'error', reason: 'ScreenScraper is busy' },
+]
+q = Q.findAnswered(q, step.ids, { status: 'ok', results: round1, remaining_today: 4200 }, ['eu'])
+eq([q.sure.length, q.picks.length, q.misses.length, q.failed.length, q.pending.length, q.remainingToday], [6, 1, 2, 1, 13, 4200], 'the round is filed: 6 sure, 1 pick, 2 without a match, 1 failed')
+eq(q.status, 'running', 'one failed game does not stop the run')
+eq(q.misses, [{ id: uid(8), why: 'no_match' }, { id: uid(9), why: 'unmatchable', reason: 'needs 4 letters' }], 'a miss keeps its reason')
+eq(q.picks[0].cover, { type: 'box-2D', token: 'box-2D(eu)', ep: 'img' }, 'a pick keeps one cover reference, not the media list')
+ok(!('media' in q.picks[0]) && !('candidate' in q.picks[0]) && JSON.stringify(q.picks[0]).length < 500, 'a pick is small enough to keep on the device')
+eq(Q.pickCoverRef(q.picks[0]).candidate, { jeu_id: '107', system: { id: 4, name: 'Super Nintendo' }, media_sig: 'abcdefghijklmnopqrstuvwxyz012345', media_exp: 2000000000 }, 'the pick\'s cover is shown through the signed proxy')
+step = Q.nextStep(q, 2000)
+eq([step.kind, step.items.length, step.items.every(s => s.pick === null)], ['save', 5, true], 'then the sure ones are saved, at most 5 a call')
+eq(Q.batchItems(step.items)[0], { game_id: uid(1), jeu_id: '101', system: 4, rom_filename: 'Game.sfc', matched_by: ['filename'] }, 'a save sends what "Save N ticked" sends')
+q = Q.beginStep(q, step)
+eq([q.sure.length, q.sending.length, q.step.kind], [1, 5, 'save'], 'the games of a save are written down as "sending" before the call leaves')
+eq(Q.queueAccounted(q), 23, '…and still counted once')
+// The function reached 3 before its deadline; 4 and 5 were not started.
+q = Q.saveAnswered(q, { results: [applied(1), applied(2), { game_id: uid(3), outcome: 'error', reason: 'journal refused' }], not_started: [uid(4), uid(5)], remaining_today: 4100 })
+eq([q.savedIds, q.sure.map(i => i.game_id), q.failed.map(f => [f.id, f.step])], [[uid(1), uid(2)], [uid(4), uid(5), uid(6)], [[uid(10), 'find'], [uid(3), 'save']]],
+  'saved games are counted, a game not started goes back in line, a refused one fails with its reason')
+eq(q.sending, [], 'nothing stays "sending" after the answer')
+step = Q.nextStep(q, 3000)
+eq([step.kind, step.items.map(s => s.item.game_id)], ['save', [uid(4), uid(5), uid(6)]], 'the games not started are sent next — once')
+q = Q.saveAnswered(Q.beginStep(q, step), { results: [applied(4), applied(5), applied(6)] })
+eq(Q.nextStep(q, 1).kind, 'find', 'with nothing left to save, the next 10 are looked up')
+let c = Q.queueCounters(q)
+eq([c.done, c.total, c.saved, c.waiting, c.noMatch, c.failed, c.left], [10, 23, 5, 1, 2, 2, 13], 'the counters: done / total, saved, waiting, no match, failed')
+eq(c.saved + c.waiting + c.noMatch + c.failed + c.skipped + c.left, c.total, 'the counters add up to the total')
+
+// ── Pause, resume, leaving ──
+let paused = Q.pauseQueue(q, 'owner')
+eq([paused.status, Q.stopLine(paused), Q.nextStep(paused, 1)], ['paused', 'Paused.', null], 'paused: nothing starts by itself')
+eq(Q.stopLine(Q.pauseQueue(q, 'left')), 'Paused when you left this page.', 'leaving the page pauses and says so')
+eq(Q.pauseQueue(paused, 'left').reason, 'owner', 'a run that is not running is not paused again')
+eq(Q.nextStep(Q.resumeQueue(paused), 1).ids[0], uid(11), 'resume goes on from the same place')
+let acc = Q.acceptPick(paused, uid(7))
+step = Q.nextStep(acc, 5)
+eq([step.kind, step.items.length, step.items[0].pick.game_id], ['save', 1, uid(7)], 'a pick the owner accepts is saved even while paused')
+acc = Q.saveAnswered(Q.beginStep(acc, step), { results: [applied(7)] })
+eq([acc.picks.length, acc.savedIds.includes(uid(7)), acc.status, Q.nextStep(acc, 1)], [0, true, 'paused', null], '…and counts as saved; the run stays paused')
+const rej = Q.rejectPick(paused, uid(7))
+eq([rej.picks.length, rej.misses.at(-1)], [0, { id: uid(7), why: 'rejected' }], '"None of these" leaves the list and is counted without a match')
+eq(Q.withRejected([uid(1), uid(2)], uid(1)), [uid(2), uid(1)], '…and is remembered once')
+eq(Q.withRejected(Array.from({ length: Q.REJECTED_MAX }, (_, i) => uid(i)), uid(99999)).length, Q.REJECTED_MAX, '…in a list that never grows without end')
+
+// ── The allowance floor ──
+step = Q.nextStep(q, 1)
+let floor = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'quota_exhausted', remaining_today: 280, message: 'Only 280 ScreenScraper requests left today — keeping the last 300 for the handheld.' }, ['eu'])
+eq([floor.status, floor.reason, floor.pending.length, floor.remainingToday], ['stopped', 'allowance', 13, 280], 'at the floor nothing was looked up and the run stops for the day')
+eq(Q.stopLine(floor), 'Today’s ScreenScraper allowance is used — continue tomorrow.', '…with the reason in the owner\'s words')
+eq(Q.nextStep(Q.resumeQueue(floor), 1).ids[0], uid(11), '…and tomorrow it resumes from the same place')
+let floorSave = Q.beginStep(Q.acceptPick(floor, uid(7)), Q.nextStep(Q.acceptPick(floor, uid(7)), 1))
+floorSave = Q.saveRefused(floorSave, 'Only 280 left')
+eq([floorSave.picks.length, floorSave.picks[0].accepted, floorSave.sending.length, Q.nextStep(floorSave, 1)], [1, false, 0, null], 'a save refused at the floor started nothing: the pick waits for a new tap, and is not sent in a loop')
+
+// ── The storage budget ──
+let s1 = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'ok', results: [11, 12].map(n => found(n, ['filename'])) }, ['eu'])
+eq(s1.skipped, 8, 'a game the function no longer finds leaves the run as skipped')
+let sStep = Q.nextStep(s1, 1)
+let full = Q.saveAnswered(Q.beginStep(s1, sStep), { results: [applied(11, [{ type: 'box-2D', mode: 'on_demand', ok: true, reason: 'kept online instead of copied: over your storage budget' }]), applied(12)] })
+eq([full.status, full.reason, full.savedIds.length], ['stopped', 'storage', 7], 'a copy refused by the budget stops the run — after counting what was saved')
+ok(/storage budget is full/.test(Q.stopLine(full)), '…and says why')
+const onward = Q.resumeQueue(full)
+eq([onward.status, onward.storageOk], ['running', true], 'the owner may resume past the warning')
+ok(!Q.hitBudget(applied(1, [{ type: 'box-2D', mode: 'store', ok: true }])) && Q.hitBudget(applied(1, [{ type: 'ss', ok: true, reason: 'kept your existing copy: over your storage budget' }])), 'only the budget\'s own words count')
+let again = Q.findAnswered(Q.beginStep(onward, Q.nextStep(onward, 1)), Q.nextStep(onward, 1).ids, { status: 'ok', results: [found(21, ['filename'])] }, ['eu'])
+again = Q.saveAnswered(Q.beginStep(again, Q.nextStep(again, 1)), { results: [applied(21, [{ type: 'box-2D', ok: true, reason: 'kept online instead of copied: over your storage budget' }])] })
+eq(again.status, 'running', '…and is then not stopped for it again')
+
+// ── Errors: nothing lost, nothing sent twice ──
+let e1 = Q.findFailed(Q.beginStep(q, step), 'Failed to send a request to the Edge Function')
+eq([e1.status, e1.reason, e1.pending.length, e1.savedIds.length, e1.step], ['stopped', 'error', 13, 5, null], 'a lookup call that fails moves nothing: what was saved stays, the games wait')
+ok(/^Stopped: Failed to send/.test(Q.stopLine(e1)), '…and the card gives the reason')
+const cut = Q.findFailed(Q.pauseQueue(Q.beginStep(q, step), 'left'), 'Failed to send a request to the Edge Function')
+eq([cut.status, cut.reason, cut.step, Q.stopLine(cut)], ['paused', 'left', null, 'Paused when you left this page.'], 'a lookup the browser cut off because the page was left is a pause, not an error')
+let allBad = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'ok', results: step.ids.map(id => ({ game_id: id, outcome: 'error', reason: 'ScreenScraper is closed' })) }, ['eu'])
+eq([allBad.status, allBad.reason, allBad.message, allBad.failed.length], ['stopped', 'error', 'ScreenScraper is closed', 12], 'a round in which every game failed stops the run instead of failing through the list')
+let e2q = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'ok', results: [11, 12, 13].map(n => found(n, ['filename'])) }, ['eu'])
+const T = Date.parse('2026-12-24T12:00:00Z')
+let e2step = Q.nextStep(e2q, T)
+let e2 = Q.saveFailed(Q.beginStep(e2q, e2step), 'network gone')
+eq([e2.status, e2.reason, e2.sending.length, e2.sure.length], ['stopped', 'error', 0, 0], 'a save call that breaks off stops the run')
+eq(e2.failed.filter(f => f.unknown).map(f => [f.id, f.unknown]), [11, 12, 13].map(n => [uid(n), { jeu_id: String(100 + n), at: T }]), '…its games stand as failed with what was sent')
+const cutSave = Q.saveFailed(Q.pauseQueue(Q.beginStep(e2q, e2step), 'left'), 'Failed to send a request to the Edge Function')
+eq([cutSave.status, cutSave.reason, cutSave.failed.filter(f => f.unknown).length], ['paused', 'left', 3], 'a save cut off by leaving keeps the pause — and still stands as failed with what was sent')
+const afterBreak = Q.resumeQueue(e2)
+const sentAgain = []
+let walk = afterBreak
+for (let i = 0; i < 20; i++) {
+  const st = Q.nextStep(walk, 1)
+  if (!st || st.kind === 'done') break
+  walk = Q.beginStep(walk, st)
+  if (st.kind === 'find') walk = Q.findAnswered(walk, st.ids, { status: 'ok', results: st.ids.map(id => ({ game_id: id, outcome: 'no_match' })) }, ['eu'])
+  else { sentAgain.push(...st.items.map(s => s.item.game_id)); walk = Q.saveAnswered(walk, { results: st.items.map(s => ({ game_id: s.item.game_id, outcome: 'applied' })) }) }
+}
+eq(sentAgain.filter(id => [uid(11), uid(12), uid(13)].includes(id)), [], '…and are never sent again by the run itself')
+// The library settles them: 11 landed (same entry, saved since), 12 did not, 13 shows another entry.
+const settled = Q.reconcileSaves(e2, [
+  game(11, { ss_jeu_id: '111', ss_scraped_at: new Date(T + 500).toISOString() }), game(12),
+  game(13, { ss_jeu_id: '999', ss_scraped_at: new Date(T + 500).toISOString() }),
+])
+eq([settled.savedIds.includes(uid(11)), settled.failed.filter(f => f.unknown).map(f => f.id)], [true, [uid(12), uid(13)]], 'the library settles a save nobody heard back from: saved only when it shows that entry, saved since the call')
+eq(Q.reconcileSaves(e2, [game(11, { ss_jeu_id: '111', ss_scraped_at: '2020-01-01T00:00:00Z' })]).savedIds.includes(uid(11)), false, 'an old save of the same entry is not this call\'s')
+ok(Q.reconcileSaves(q, lib) === q, 'nothing to settle → the same object (no re-render loop)')
+const mute = Q.saveAnswered(Q.beginStep(e2q, e2step), { results: [applied(11)] })
+eq(mute.failed.filter(f => f.step === 'save').map(f => [f.id, f.reason]).slice(-2), [[uid(12), 'the save did not answer for this game'], [uid(13), 'the save did not answer for this game']],
+  'a game a save answer does not mention is a failure, never a silent retry')
+const retried = Q.retryFailed(e2)
+eq([retried.failed.length, retried.pending.slice(0, 5), retried.status], [0, [uid(10), uid(3), uid(11), uid(12), uid(13)], 'running'], 'the owner\'s Retry looks the failed games up afresh, first')
+eq(Q.queueAccounted(retried), 23, '…each still counted once')
+
+// ── Before a lookup, and when the library changes ──
+const dropped = Q.dropUnwanted(q, [uid(11), uid(12), uid(13), uid(14)], [game(11), game(12, { ss_jeu_id: '8', ss_scraped_at: '2026-12-24T10:00:00Z' }), game(14)], new Set([uid(14)]))
+eq([dropped.ids, dropped.queue.skipped, dropped.queue.pending.length], [[uid(11)], 3, 10], 'before a lookup: a game that is gone, scraped by hand meanwhile, or saved by hand this session is skipped, not looked up')
+ok(Q.dropUnwanted(q, [uid(11)], [game(11)], new Set()).queue === q, 'nothing to drop → the same queue')
+const everyone = ids.map((_, i) => game(i + 1))
+ok(Q.pruneQueue(q, everyone) === q, 'a library that still holds every game changes nothing')
+const pruned = Q.pruneQueue(q, everyone.filter(g => g.id !== uid(15)).map(g => (g.id === uid(7) ? { ...g, ss_scraped_at: new Date(5000).toISOString() } : g)))
+eq([pruned.pending.includes(uid(15)), pruned.picks.length, pruned.skipped], [false, 0, 2], 'a deleted game leaves the run; a pick answered from One game meanwhile is no longer a question')
+ok(Q.pruneQueue(Q.beginStep(q, step), []) .pending.length === 13, 'nothing is pruned while a call is in flight')
+const swap = Q.absorbFinds(q, [found(11, ['filename']), found(12, ['filename'])], ['eu'], new Map([[uid(11), '4242'], [uid(12), '112']]))
+eq([swap.sure.map(i => i.game_id), swap.picks.filter(p => p.replaces).map(p => p.game_id)], [[uid(12)], [uid(11)]], 'in a round, the file match that would replace another match goes to the pick list')
+const hand = Q.absorbFinds(q, [found(11, ['filename']), found(12, ['name']), found(1, ['filename']), found(11, ['name'])], ['eu'])
+eq([hand.sure.map(i => i.game_id), hand.picks.map(p => p.game_id), hand.pending.length], [[uid(11)], [uid(7), uid(12)], 11], 'a lookup made by hand joins the run once — and only for a game still waiting')
+
+// ── The end, and Undo ──
+let end = q
+for (let i = 0; i < 30 && end.status === 'running'; i++) {
+  const st = Q.nextStep(end, 1)
+  if (st.kind === 'done') { end = Q.finishQueue(end); break }
+  end = Q.beginStep(end, st)
+  end = st.kind === 'find'
+    ? Q.findAnswered(end, st.ids, { status: 'ok', results: st.ids.map((id, k) => (k % 2 ? { game_id: id, outcome: 'no_match' } : { ...found(1, ['filename']), game_id: id })) }, ['eu'])
+    : Q.saveAnswered(end, { results: st.items.map(s => ({ game_id: s.item.game_id, outcome: 'applied' })) })
+}
+c = Q.queueCounters(end)
+eq([end.status, c.done, c.left, c.waiting, Q.stopLine(end)], ['done', 23, 0, 1, 'Finished.'], 'the run finishes when every game is settled; a pick can still wait')
+eq(Q.nextStep(end, 1), null, 'a finished run starts nothing')
+eq(Q.stopLine({ ...end, status: 'paused', reason: 'owner' }), 'Finished.', 'a run paused on its very last call has nothing left to resume, and says so')
+eq(Q.nextStep(Q.acceptPick(end, uid(7)), 1).kind, 'save', '…but an accepted pick is still saved')
+const undone = Q.afterUndo(end, [end.savedIds[0], end.savedIds[1], uid(500)])
+eq([undone.savedIds.length, undone.undone, Q.queueAccounted(undone)], [end.savedIds.length - 2, 2, 23], 'Undo takes exactly the reverted games out of the saved count, and they stay counted')
+
+// ── What is kept on the device, and what comes back ──
+const midSave = Q.beginStep(e2q, e2step)
+const kept = JSON.parse(JSON.stringify(Q.queueToKeep(Q.acceptPick(midSave, uid(7)))))
+eq(kept.step, null, 'the call in flight is not kept')
+const back = Q.restoreQueue(kept)
+eq([back.status, back.reason, Q.stopLine(back)], ['paused', 'left', 'Paused when you left this page.'], 'after a reload a running run is paused and offers Resume')
+eq([back.pending, back.savedIds, back.total], [midSave.pending, midSave.savedIds, 23], '…from the same place')
+eq([back.sending.length, back.failed.filter(f => f.unknown).map(f => f.id)], [0, [uid(11), uid(12), uid(13)]], 'a save that was in flight at the reload is never sent again: it stands as failed with what it sent')
+eq(back.picks.map(p => p.accepted), [false], 'an accepted pick waits for a new tap after a reload (opening the page writes nothing)')
+eq(Q.nextStep(back, 1), null, '…so a restored run starts no call by itself')
+eq(Q.queueAccounted(back), 23, 'a restored run still counts every game once')
+eq(Q.restoreQueue(JSON.parse(JSON.stringify(Q.queueToKeep(floor)))).reason, 'allowance', 'a run stopped at the allowance comes back saying so')
+eq(Q.restoreQueue(JSON.parse(JSON.stringify(Q.queueToKeep(end)))).status, 'done', 'a finished run comes back finished')
+// Hostile or broken device data is dropped, never resumed.
+const bad = (patch, label) => eq(Q.restoreQueue({ ...kept, ...patch }), null, label)
+eq(Q.restoreQueue(null), null, 'nothing kept → no run')
+eq(Q.restoreQueue('{"v":1}'), null, 'text is not a run')
+bad({ v: 2 }, 'another version is dropped')
+bad({ runId: 'not-a-uuid' }, 'a run id that is not a UUID is dropped')
+bad({ filter: 'everything' }, 'an unknown filter is dropped')
+bad({ pending: [...kept.pending, '../../etc/passwd'] }, 'a game id that is not a UUID is dropped')
+bad({ pending: [...kept.pending, kept.savedIds[0]] }, 'a game in two places is dropped')
+bad({ total: 9999 }, 'a total that does not add up is dropped')
+bad({ sure: [{ game_id: uid(40), jeu_id: '1; DROP', system: 4, rom_filename: null, matched_by: ['filename'] }] }, 'an entry id that is not a number is dropped')
+bad({ picks: [{ ...kept.picks[0], matched_by: ['trust me'] }] }, 'an unknown match basis is dropped')
+bad({ failed: 'none' }, 'a list that is not a list is dropped')
+const odd = Q.restoreQueue({ ...kept, picks: [{ ...kept.picks[0], cover: { type: 'box-2D', token: 'https://example.com/x.png', ep: 'img' }, sig: '<script>', title: 'T'.repeat(900) }] })
+eq([odd.picks[0].cover, odd.picks[0].sig, odd.picks[0].title.length], [null, null, 200], 'a pick\'s cover reference, signature and title are checked on the way back in')
+eq(Q.restoreRejected([uid(1), 'x', 5, uid(1), uid(2)]), [uid(1), uid(2)], 'the kept "None of these" ids are checked too')
+eq(Q.restoreRejected('nope'), [], '…and anything else is no list')
+ok(JSON.stringify(Q.queueToKeep(Q.startQueue(Array.from({ length: 1000 }, (_, i) => uid(i)), { runId: RUN, filter: 'todo', system: '', now: 1 }))).length < 45_000, 'a 1,000-game run is kept in under 45 kB')
+
+// ── The kept copy belongs to one account ──
+const OWNER = uid(7001), OTHER = uid(7002)
+const disk = JSON.parse(JSON.stringify(Q.toKeep(OWNER, midSave, [uid(15)])))
+eq([disk.owner, disk.queue.step, disk.rejected], [OWNER, null, [uid(15)]], 'the device copy carries the account\'s id (and never the call in flight)')
+eq([Q.fromKept(disk, OWNER).queue.runId, Q.fromKept(disk, OWNER).rejected], [RUN, [uid(15)]], 'the same account gets its run and its answers back')
+eq(Q.fromKept(disk, OTHER), { queue: null, rejected: [] }, 'another account on this device gets nothing of it')
+eq(Q.fromKept(disk, null), { queue: null, rejected: [] }, 'signed out, nothing is read')
+eq(Q.toKeep(null, midSave, [uid(15)]), null, 'signed out, nothing is written: a closing page or a late answer cannot put the last account\'s games back')
+eq(Q.fromKept({ queue: kept, rejected: [] }, OWNER), { queue: null, rejected: [] }, 'a copy without an owner is nobody\'s')
+
+// ── Sign-out removes it; the store keeps only what restoreQueue checks ──
+const store = read('src/features/games/test-game/components/scrape/tgScrapeQueueStore.ts')
+const signOut = read('src/security/accountState.ts')
+ok(store.includes("SCRAPE_QUEUE_KEY = 'lasci.games.scrapeQueue'") && signOut.includes("const GAMES_PREFIX = 'lasci.games.'") && signOut.includes('k?.startsWith(GAMES_PREFIX)) localStorage.removeItem(k)'),
+  'the kept run is the account\'s: sign-out removes every key under the Games prefix, its own included (run on a fake device in verify-calendar-recurrence)')
+ok(/fromKept\(JSON\.parse\(localStorage\.getItem\(SCRAPE_QUEUE_KEY\) \?\? 'null'\), storedSessionUserId\(\)\)/.test(store)
+  && /const keep = toKeep\(storedSessionUserId\(\), s\.queue, s\.rejected\)\s+if \(keep\) localStorage\.setItem\(SCRAPE_QUEUE_KEY, JSON\.stringify\(keep\)\)/.test(store)
+  && (store.match(/localStorage\./g) ?? []).length === 3 && /localStorage\.getItem\(supabaseSessionKey\)/.test(store),
+  'the store touches the device three times only: who is signed in, toKeep out and fromKept in — both with that account\'s id')
+// The store's reader of the signed-in account is storedSession's own rule: the project's exact key, a user id and a refresh token.
+const sessionRule = read('src/security/storedSession.ts')
+ok(/typeof id !== 'string' \|\| !id \|\| typeof session\?\.refresh_token !== 'string'/.test(sessionRule) && /typeof id === 'string' && id && typeof session\?\.refresh_token === 'string' \? id : null/.test(store),
+  '…reading who is signed in by the same rule as security/storedSession.ts')
+// One line of calls: the runner has one pump, and the hand buttons wait for it.
+const runner = read('src/features/games/test-game/components/scrape/useScrapeQueue.ts')
+ok(/let pumping = false/.test(runner) && /if \(pumping\) return/.test(runner) && !/Promise\.all/.test(runner), 'the runner sends one call at a time (one pump, no rounds side by side)')
+const batch = read('src/features/games/test-game/components/scrape/TgScrapeBatch.tsx')
+ok((batch.match(/\|\| queueBusy\}/g) ?? []).length === 3, 'Find, Save and Retry misses wait while Fix all has a call out')
+ok(!/supabase/.test(read('src/features/games/test-game/components/scrape/TgScrapeQueue.tsx')) && !/supabase|\.from\(/.test(runner), 'the queue writes nothing itself: every save goes through the function\'s apply_batch')
+
+if (failures.length) {
+  console.log(`\n${failures.length} FAILED:\n`)
+  for (const f of failures) console.log(`  ✗ ${f}\n`)
+  console.log(`${passed} passed, ${failures.length} failed`)
+  process.exit(1)
+}
+console.log(`${passed} passed, 0 failed`)

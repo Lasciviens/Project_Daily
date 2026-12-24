@@ -90,6 +90,8 @@ own and the look needs the owner's pick first. Parts 1 and 2 share no files and 
 
 ### 2. "Fix all" — the scrape queue
 
+**Built (24.12.2026)** — how it works is in `games.md` → "Fix all"; the two open points below were decided by the builder (a previous match waits for a tap, and a match is never replaced without one; one call at a time, no rounds side by side) and `screenscraper-sync` did not change.
+
 - **One button** where unscraped games are counted: Scrape → Many games, and the hand-off from Analytics → Data
   health (every way in).
 - **What it does, in the app:** takes the games of the chosen filter in rounds (find 10 → save the sure ones, at most
