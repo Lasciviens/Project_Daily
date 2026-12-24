@@ -1,42 +1,39 @@
-import { Search, X } from 'lucide-react'
-
-interface Props {
-  value: string
-  onChange: (value: string) => void
-  /** ✕ and Esc: leave the search (back to the overview). */
-  onClear: () => void
-  /** A search is open (results on screen), even with the box emptied. */
-  active?: boolean
-}
+import { useState, useSyncExternalStore } from 'react'
+import { X } from 'lucide-react'
+import { ListSearch } from '../../../shared/components/ListBar'
+import { Truncate, cx } from '../../../shared/ui'
+import { forgetSearch, keptSearches, readSearches, rememberSearch, watchSearches } from '../recentSearches'
 
 /**
- * The Media search box. It only edits the query: the results replace the
- * overview below it (MediaSearchResults), so nothing drops down over — or
- * hides behind — the next card.
+ * Media's search box, the one on the overview (all of TMDB) and in the library (your titles): the same words in both.
+ * It only edits them; what they find is under it. Focused and empty it offers the last searches made on this device.
  */
-export function MediaSearch({ value, onChange, onClear, active }: Props) {
-  const label = 'Search movies and TV'
+export function MediaSearch({ value, onChange, onClear, label, placeholder, className }: {
+  value: string
+  onChange: (value: string) => void
+  /** ✕, Escape and an emptied box: the search ends, everywhere. */
+  onClear: () => void
+  label: string
+  placeholder: string
+  className?: string
+}) {
+  const [focused, setFocused] = useState(false)
+  const kept = useSyncExternalStore(watchSearches, keptSearches)
+  const recent = focused && !value ? readSearches(kept) : []
   return (
-    <form role="search" className="relative w-full max-w-md"
-      // Search on the phone keyboard closes the keyboard; the results are already on screen.
-      onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
-      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-      <input
-        type="search"
-        enterKeyHint="search"
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Escape' && (value || active)) { e.preventDefault(); onClear() } }}
-        placeholder={`${label}…`}
-        aria-label={label}
-        className="input w-full pl-9 pr-11 [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value || active ? (
-        <button type="button" onClick={onClear} aria-label="Clear search" title="Clear search"
-          className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-fg-faint hover:text-fg">
-          <X aria-hidden className="h-4 w-4" />
-        </button>
-      ) : null}
-    </form>
+    <div className={cx('relative', className)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      <ListSearch value={value} onChange={onChange} onClear={onClear} onEnter={() => { if (value) rememberSearch(value) }} label={label} placeholder={placeholder} name="media-query" className="w-full" />
+      {recent.length > 0 && (
+        // A press here keeps the field focused: losing it would take the chips away before the tap lands.
+        <div role="group" aria-label="Recent searches" onMouseDown={e => e.preventDefault()} className="absolute left-0 top-full z-20 mt-1 flex w-max max-w-[min(22rem,calc(100vw-3.5rem))] flex-wrap gap-1.5 rounded-control border border-line bg-surface p-2 shadow-menu">
+          {recent.map(w => (
+            <span key={w} className="chip !gap-0 !p-0">
+              <button type="button" title={`${w} — search it again`} onClick={() => onChange(w)} className="min-h-[32px] min-w-0 pl-2.5 pr-1 press-feedback"><Truncate>{w}</Truncate></button>
+              <button type="button" aria-label={`Remove ${w}`} title={`Remove ${w} from the recent searches`} onClick={() => forgetSearch(w)} className="grid min-h-[32px] w-7 shrink-0 place-items-center text-fg-muted"><X aria-hidden className="h-3 w-3" /></button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

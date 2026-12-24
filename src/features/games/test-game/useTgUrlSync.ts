@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { liveQuery, whenHistorySettled } from '../../../shared/hooks/useHistoryDismiss'
+import { livePage, whenHistorySettled } from '../../../shared/hooks/useHistoryDismiss'
 import { useTestGameStore } from './testGameStore'
 import { ALL_PLATFORMS, placeFromUrl, urlFromPlace, type TgPlace } from './tgPlaces'
 
@@ -50,7 +50,7 @@ export function useTgUrlSync(): void {
     pending.current?.()
     pending.current = whenHistorySettled(() => {
       pending.current = null
-      const next = liveQuery('/games')
+      const next = livePage('/games')?.query
       if (!next) return
       const from = (placeOf(next) ?? WHOLE_LIBRARY).section
       const s = useTestGameStore.getState()

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
  * Verification — the Media library via sucrase:
- *   1. the model (libraryModel.ts): Coming soon vs Wishlist by date, bucket counts, search, every order, and the default
- *      order per status;
+ *   1. the model (libraryModel.ts): Coming soon vs Wishlist by date, bucket counts, every order, and the default order per
+ *      status (the search is verify-media-search);
  *   2. the filters (libraryFilters.ts, libraryFilterGroups.ts): each kind alone and together, the counts, a pick the
  *      open type has nothing of, and what the sheet offers;
  *   3. where to watch (watchServices.ts, api/titleStateApi.ts): the stored names, the owner's services among them, and a
@@ -20,8 +20,9 @@ const F = require('../src/features/media/libraryFilters')
 const { filterGroups } = require('../src/features/media/libraryFilterGroups')
 const P = require('../src/features/media/libraryPlace')
 const W = require('../src/features/media/watchServices')
+const { searchLibrary } = require('../src/features/media/librarySearch')
 /** What the page does with a status, a search and an order. */
-const filterLibrary = (items, bucket, query, sort) => M.searchLibrary(M.sortLibrary(items, sort), bucket, query)
+const filterLibrary = (items, bucket, query, sort) => M.inBucket(searchLibrary(M.sortLibrary(items, sort), query), bucket)
 
 let n = 0
 const yes = (c, m) => { assert.ok(c, m); n++ }
@@ -138,24 +139,24 @@ ok(W.servicesById([row('movie', 1, ['Apple TV'])], 'movie', ['Apple TV+']).get(1
 
 // ── 4. The address ──────────────────────────────────────────────────────────
 const placeOf = q => P.placeFromQuery(new URLSearchParams(q)), whole = placeOf('')
-ok(whole, { type: 'movie', status: 'all', sort: null, filters: P.NO_LIBRARY_FILTERS }, 'a plain library is all films')
+ok(whole, { status: 'all', sort: null, filters: P.NO_LIBRARY_FILTERS }, 'a plain library is all of it')
 const address = p => P.placeToQuery(p, new URLSearchParams('view=library')).toString()
 for (const p of [
-  whole, { ...whole, type: 'tv', status: 'watching' }, { ...whole, sort: { by: 'title', status: 'all' } }, { ...whole, status: 'completed', sort: { by: 'length', status: 'completed' } },
+  whole, { ...whole, status: 'watching' }, { ...whole, sort: { by: 'title', status: 'all' } }, { ...whole, status: 'completed', sort: { by: 'length', status: 'completed' } },
   { ...whole, filters: pick({ genres: ['Drama', 'Science Fiction', 'Sci-Fi & Fantasy'], watch: [F.ON_MINE, 'Apple TV+'], decades: ['2010s'], own: ['9-10', 'none'], rt: ['0'], length: ['film-90'], languages: ['no'], marks: ['cinema'] }) },
 ]) ok(P.placeFromQuery(new URLSearchParams(address(p))), p, `round-trips: ${address(p)}`)
 ok(address(whole), 'view=library', 'the whole library leaves the address clean')
-ok(placeOf('status=bogus&sort=bogus.completed&kind=film'), whole, 'what it doesn\'t know is left out')
+ok(placeOf('status=bogus&sort=bogus.completed'), whole, 'what it doesn\'t know is left out')
 ok(placeOf('genre=Drama&genre=Drama&genre=').filters.genres, ['Drama'], 'a doubled or empty pick is one or none')
 ok(placeOf(Array.from({ length: 500 }, (_, i) => `genre=g${i}`).join('&')).filters.genres.length, 60, 'and there is an end to them')
 ok(F.livePicks(films, placeOf('genre=%3Cimg%20onerror%3D1%3E&rating=11&length=__proto__&mark=constructor').filters), P.NO_LIBRARY_FILTERS, 'a forged value matches no title, so it is neither shown nor applied')
-ok(P.withoutPlace(new URLSearchParams(`${address({ ...whole, type: 'tv', status: 'paused', sort: { by: 'year', status: 'paused' }, filters: pick({ genres: ['Drama'], marks: ['cinema'] }) })}&x=1`)).toString(), 'view=library&x=1', 'the way out leaves nothing of it, and nothing else is touched')
-yes(!/[?&](type|tmdb|notice|notices|q)=/.test(`?${address({ ...whole, type: 'tv', filters: pick({ genres: ['a'], watch: ['b'], decades: ['c'], own: ['d'], rt: ['e'], length: ['f'], languages: ['g'], marks: ['h'] }) })}`), 'no name a push\'s address or the search uses')
-ok(P.sortOf({ ...whole, status: 'coming' }), 'release', 'a status opens in its own order')
-ok(P.sortOf({ ...whole, status: 'coming', sort: { by: 'title', status: 'completed' } }), 'release', '…also after another status\'s was changed')
-ok(P.sortOf({ ...whole, status: 'completed', sort: { by: 'title', status: 'completed' } }), 'title', '…and the changed one keeps it')
-ok(P.sortOf({ ...whole, type: 'tv', sort: { by: 'watched', status: 'all' } }), 'added', 'an order shows don\'t have falls back to the default')
-yes(P.samePlace(placeOf('genre=Drama&status=paused'), placeOf('status=paused&genre=Drama')) && !P.samePlace(whole, placeOf('kind=tv')), 'the same place whatever the order of its parts')
+ok(P.withoutPlace(new URLSearchParams(`${address({ ...whole, status: 'paused', sort: { by: 'year', status: 'paused' }, filters: pick({ genres: ['Drama'], marks: ['cinema'] }) })}&kind=tv&q=dune`)).toString(), 'view=library&kind=tv&q=dune', 'the way out leaves nothing of it, and the page\'s words and type go along')
+yes(!/[?&](type|tmdb|notice|notices|q|kind)=/.test(`?${address({ ...whole, filters: pick({ genres: ['a'], watch: ['b'], decades: ['c'], own: ['d'], rt: ['e'], length: ['f'], languages: ['g'], marks: ['h'] }) })}`), 'no name a push\'s address, the search or the type uses')
+ok(P.sortOf({ ...whole, status: 'coming' }, 'movie'), 'release', 'a status opens in its own order')
+ok(P.sortOf({ ...whole, status: 'coming', sort: { by: 'title', status: 'completed' } }, 'movie'), 'release', '…also after another status\'s was changed')
+ok(P.sortOf({ ...whole, status: 'completed', sort: { by: 'title', status: 'completed' } }, 'movie'), 'title', '…and the changed one keeps it')
+ok(P.sortOf({ ...whole, sort: { by: 'watched', status: 'all' } }, 'tv'), 'added', 'an order shows don\'t have falls back to the default')
+yes(P.samePlace(placeOf('genre=Drama&status=paused'), placeOf('status=paused&genre=Drama')) && !P.samePlace(whole, placeOf('mark=cinema')), 'the same place whatever the order of its parts')
 
 // ── 5. The page ─────────────────────────────────────────────────────────────
 const root = path.join(__dirname, '..')
@@ -168,7 +169,7 @@ yes(/style=\{\{ height: room\.above \}\}/.test(grid) && /style=\{\{ height: room
 yes(/i\.year \?\? NO_YEAR/.test(grid) && /POSTER_COLUMNS/.test(grid) && !/POSTER_GRID/.test(grid), 'every cover has its line (rows of one height), and no scroll animation on a windowed list')
 yes(/memo\(function Cover/.test(grid), 'a cover is drawn again only when it changed')
 yes(/useScreenScroll\(root, listKey\)/.test(viewCode) && /useListPage\('media', true\)/.test(viewCode) && /useRandomKey\(onRandom\)/.test(viewCode) && /pickRandom\(list\.current,/.test(viewCode), 'the place is kept, and Pick for me draws from what is shown')
-yes(/whenHistorySettled\(/.test(placeHook) && /replace: true/.test(placeHook) && /liveQuery\('\/media'\)/.test(placeHook), 'the address waits until no popup\'s own history entry is on top, and a filter is no step of its own')
+yes(/whenHistorySettled\(/.test(placeHook) && /replace: true, state: live\.state/.test(placeHook) && /livePage\('\/media'\)/.test(placeHook), 'the address waits until no popup\'s own history entry is on top, and a filter is no step of its own')
 yes(/lazyPart\('media-library-filters'/.test(media('components/mediaParts.ts')) && src.filter(f => /from '[^']*LibraryFilterSheet'/.test(code(f))).length === 0, 'the filters\' sheet is no part of the first download')
 yes(/<FilterSheet\b/.test(media('components/LibraryFilterSheet.tsx')) && /<FilterSheet\b/.test(code('src/features/games/test-game/page/GameFilterSheet.tsx')), 'one filter sheet, Games\' and this one')
 for (const f of ['components/LibraryFilterSheet.tsx', 'components/LibraryView.tsx', 'components/TonightPicker.tsx']) yes(/\{JUSTWATCH_CREDIT\}/.test(media(f)) && /not checked yet/.test(media(f)), `${f}: JustWatch is credited, and what nobody checked yet is said`)

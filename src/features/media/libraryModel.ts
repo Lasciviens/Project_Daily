@@ -18,6 +18,8 @@ export interface LibraryItem {
   mediaType: MediaType
   tmdbId: number
   title: string
+  /** As its makers named it ("Kimi no Na wa."): the search finds it by that too. */
+  originalTitle?: string | null
   year: number | null
   posterPath: string | null
   bucket: LibraryBucket
@@ -80,12 +82,12 @@ export function libraryItems(tab: 'movies' | 'tv', movies: UserMovieEntry[], tv:
   if (tab === 'movies') {
     for (const e of movies) {
       const bucket = bucketFor(e.status, e.movie.release_date, today)
-      if (bucket) out.push({ mediaType: 'movie', tmdbId: e.movie.tmdb_id, title: e.movie.title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime, watchedAt: e.watched_at })
+      if (bucket) out.push({ mediaType: 'movie', tmdbId: e.movie.tmdb_id, title: e.movie.title, originalTitle: e.movie.original_title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime, watchedAt: e.watched_at })
     }
   } else {
     for (const e of tv) {
       const bucket = bucketFor(e.status, e.tv_series.first_air_date, today)
-      if (bucket) out.push({ mediaType: 'tv', tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
+      if (bucket) out.push({ mediaType: 'tv', tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, originalTitle: e.tv_series.original_title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
     }
   }
   return out
@@ -96,8 +98,6 @@ export function bucketCounts(items: readonly LibraryItem[]): Record<LibraryBucke
   for (const i of items) c[i.bucket]++
   return c
 }
-
-const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** One collator for every comparison; `localeCompare` looks its own up each time. */
 const titles = new Intl.Collator()
@@ -119,11 +119,8 @@ const ORDER: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
 
 export const sortLibrary = (items: readonly LibraryItem[], sort: LibrarySort): LibraryItem[] => [...items].sort(ORDER[sort])
 
-/** Items in one bucket (or all) whose title matches the search, in the order given. */
-export function searchLibrary(items: readonly LibraryItem[], bucket: LibraryBucket | 'all', query: string): LibraryItem[] {
-  const q = fold(query.trim())
-  return items.filter(i => (bucket === 'all' || i.bucket === bucket) && (!q || fold(i.title).includes(q)))
-}
+/** One status's titles, or all of them. */
+export const inBucket = (items: readonly LibraryItem[], bucket: LibraryBucket | 'all'): readonly LibraryItem[] => (bucket === 'all' ? items : items.filter(i => i.bucket === bucket))
 
 /**
  * Whether a show's upcoming episodes belong in Coming soon / Airing this week:

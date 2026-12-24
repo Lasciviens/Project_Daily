@@ -1,11 +1,12 @@
 import { ArrowDownUp, Dices } from 'lucide-react'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
-import { FiltersButton, LIST_ICON, LIST_PICK, ListSearch, PickChevron } from '../../../shared/components/ListBar'
+import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron } from '../../../shared/components/ListBar'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, SORTS_OF, type LibraryBucket, type LibrarySort } from '../libraryModel'
 import type { StatusPick } from '../libraryPlace'
 import type { MediaType } from '../types'
+import { MediaSearch } from './MediaSearch'
 import { MediaTypePills } from './MediaTypePills'
 
 /** Each order: its name in the list, and the word a phone's button has room for. */
@@ -18,11 +19,11 @@ const n = (x: number) => x.toLocaleString('en-GB')
 const ROOMY = 'hidden @[18rem]:block'
 
 /** What the library is narrowed by: two rows on a phone, one on a wide card. */
-export function LibraryBar({ type, onType, total, query, onQuery, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom }: {
+export function LibraryBar({ type, onType, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom }: {
   type: MediaType; onType: (t: MediaType) => void
   /** The type's titles, whatever their status. */
   total: number
-  query: string; onQuery: (q: string) => void
+  words: string; onWords: (words: string) => void; onClearWords: () => void
   status: StatusPick; counts: Record<LibraryBucket, number>; onStatus: (s: StatusPick) => void
   sort: LibrarySort; onSort: (s: LibrarySort) => void
   /** How many filters are on. */
@@ -37,10 +38,11 @@ export function LibraryBar({ type, onType, total, query, onQuery, status, counts
     ...BUCKET_ORDER.filter(b => counts[b] > 0 || b === status).map(b => ({ value: b, label: BUCKET_LABEL[b], count: counts[b], icon: <ToneDot tone={BUCKET_TONE[b]} /> })),
   ]
   return (
-    <div className="flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
+    // Above the covers, for the search's recent chips.
+    <div className="relative z-10 flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">
         {/* A phone's field has room for the words only. */}
-        <ListSearch value={query} onChange={onQuery} label="Search the library" name="library-query" placeholder={!phone && total ? `Search ${n(total)} ${noun}…` : `Search ${noun}…`} />
+        <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholder={!phone && total ? `Search ${n(total)} ${noun}…` : `Search ${noun}…`} />
         <span className="shrink-0"><MediaTypePills look="segment" value={type} onChange={onType} /></span>
         <IconButton bordered label="Pick for me — open one of the titles shown (R)" disabled={!onRandom} onClick={onRandom} className={cx(LIST_ICON, 'disabled:opacity-50 @[40rem]:order-last')}><Dices aria-hidden /></IconButton>
       </div>

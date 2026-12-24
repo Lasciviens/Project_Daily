@@ -11,10 +11,17 @@ export const LIST_PICK = 'input flex cursor-pointer items-center justify-between
 export const PickChevron = ({ className }: { className?: string }) => <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint', className)} />
 
 /** The search field. "/" jumps to it (⌘K / Ctrl+K is the app's own search, over everything). */
-export function ListSearch({ value, onChange, label, placeholder, name }: {
-  value: string; onChange: (value: string) => void; label: string; placeholder: string; name: string
+export function ListSearch({ value, onChange, onClear, onEnter, label, placeholder, name, className = 'min-w-0 flex-1 @[40rem]:max-w-md' }: {
+  value: string; onChange: (value: string) => void
+  /** ✕ and Escape, when they do more than empty the field; the field then keeps the focus only if it had it. */
+  onClear?: () => void
+  /** Enter, the phone keyboard's Search. */
+  onEnter?: () => void
+  label: string; placeholder: string; name: string
+  className?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const clear = () => (onClear ? onClear() : onChange(''))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '/' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || dialogIsOpen(e.target)) return
@@ -25,23 +32,24 @@ export function ListSearch({ value, onChange, label, placeholder, name }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <div className="relative min-w-0 flex-1 @[40rem]:max-w-md">
+    <div className={cx('relative', className)}>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
       <input
         ref={input} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" spellCheck={false} name={name}
         aria-label={label} aria-keyshortcuts="/" placeholder={placeholder}
         value={value} onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter') e.currentTarget.blur() // the phone's keyboard goes, the covers show
+          if (e.key === 'Enter') { onEnter?.(); e.currentTarget.blur() } // the phone's keyboard goes, the covers show
           if (e.key !== 'Escape') return
           e.preventDefault()
-          if (value) onChange(''); else e.currentTarget.blur()
+          if (value) clear(); else e.currentTarget.blur()
         }}
         className={cx('input text-ellipsis pl-9', value && 'pr-10')}
       />
       {value && (
         <button
-          type="button" aria-label="Clear search" title="Clear search" onClick={() => { onChange(''); input.current?.focus() }}
+          type="button" aria-label="Clear search" title="Clear search"
+          onMouseDown={onClear && (e => e.preventDefault())} onClick={() => { clear(); if (!onClear) input.current?.focus() }}
           className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-input text-fg-muted [@media(hover:hover)]:hover:text-fg"
         >
           <X aria-hidden className="h-4 w-4" />

@@ -8,11 +8,11 @@ import type { Movie, TVSeries } from '../types'
 type Columns<T> = { [K in Exclude<keyof T, 'metadata_json'>]-?: true }
 
 const MOVIE: Columns<Movie> = {
-  id: true, tmdb_id: true, title: true, release_date: true, runtime: true, poster_path: true, genres: true, tmdb_rating: true,
+  id: true, tmdb_id: true, title: true, original_title: true, release_date: true, runtime: true, poster_path: true, genres: true, tmdb_rating: true,
   rt_critics: true, rt_audience: true, metacritic: true, imdb_rating: true, letterboxd_rating: true, rt_url: true, ratings_fetched_at: true,
 }
 const TV: Columns<TVSeries> = {
-  id: true, tmdb_id: true, title: true, first_air_date: true, episode_run_time: true, number_of_episodes: true, poster_path: true, genres: true, tmdb_rating: true,
+  id: true, tmdb_id: true, title: true, original_title: true, first_air_date: true, episode_run_time: true, number_of_episodes: true, poster_path: true, genres: true, tmdb_rating: true,
   rt_critics: true, rt_audience: true, metacritic: true, imdb_rating: true, letterboxd_rating: true, rt_url: true, ratings_fetched_at: true,
 }
 const LANGUAGE = 'original_language:metadata_json->>original_language'
