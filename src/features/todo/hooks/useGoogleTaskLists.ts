@@ -2,11 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import {
-  fetchGoogleTaskListRows, createGoogleTaskListMirrored, renameGoogleTaskListMirrored, deleteGoogleTaskListMirrored,
-} from '../api/googleTaskListsApi'
+import { fetchGoogleTaskListRows, googleTaskListsApi } from '../api/googleTasksSync'
 
-export type { GoogleTaskListRow } from '../api/googleTaskListsApi'
+export type { GoogleTaskListRow } from '../api/googleTasksSync'
 
 export function useGoogleTaskLists() {
   return useQuery({ queryKey: qk.googleTaskLists.all, queryFn: fetchGoogleTaskListRows, staleTime: STALE.live })
@@ -23,7 +21,7 @@ async function requireToken(): Promise<string> {
 export function useCreateGoogleTaskList() {
   return useMutationWithFeedback({
     action: 'create_google_task_list',
-    mutationFn: async (title: string) => createGoogleTaskListMirrored(await requireToken(), title),
+    mutationFn: async (title: string) => (await googleTaskListsApi()).createGoogleTaskListMirrored(await requireToken(), title),
     successMessage: 'List created',
     invalidates: [qk.googleTaskLists.all],
   })
@@ -33,7 +31,7 @@ export function useRenameGoogleTaskList() {
   return useMutationWithFeedback({
     action: 'rename_google_task_list',
     mutationFn: async ({ localId, googleId, title }: { localId: string; googleId: string; title: string }) =>
-      renameGoogleTaskListMirrored(await requireToken(), localId, googleId, title),
+      (await googleTaskListsApi()).renameGoogleTaskListMirrored(await requireToken(), localId, googleId, title),
     successMessage: 'List renamed',
     invalidates: [qk.googleTaskLists.all],
   })
@@ -43,7 +41,7 @@ export function useDeleteGoogleTaskList() {
   return useMutationWithFeedback({
     action: 'delete_google_task_list',
     mutationFn: async ({ localId, googleId }: { localId: string; googleId: string }) =>
-      deleteGoogleTaskListMirrored(await requireToken(), localId, googleId),
+      (await googleTaskListsApi()).deleteGoogleTaskListMirrored(await requireToken(), localId, googleId),
     silent: 'the delete flow reports the result',
     invalidates: [qk.googleTaskLists.all, qk.tasks.all],
   })

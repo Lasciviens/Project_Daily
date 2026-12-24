@@ -55,7 +55,7 @@ async function main() {
   /** Past every wait: each case starts with no service waiting. */
   const later = (ms = C.ENTUR_QUOTA_WAIT_MS + 1) => { clock += ms }
   let calls = 0
-  const answer = (status, body) => { global.fetch = async () => { calls++; return { status, ok: status >= 200 && status < 300, json: async () => body } } }
+  const answer = (status, body) => { global.fetch = async () => { calls++; return new Response(JSON.stringify(body ?? null), { status }) } }
   const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 1 } } })
   const run = async (fn, key = ['t', Math.random()], retry = C.enturRetry) => {
     calls = 0
@@ -146,8 +146,8 @@ async function main() {
     const client = src('src/features/home/api/enturClient.ts').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
     check('the wait holds times only (nothing of the account, nothing stored): sign-out has nothing to clear', /const busyUntil: Partial<Record<EnturService, number>> = \{\}/.test(client) && !/localStorage|sessionStorage|indexedDB|supabase|user/i.test(client))
     const sources = { journey: src('src/features/home/api/ruterApi.ts'), vehicles: src('src/features/home/api/vehicleApi.ts') }
-    const fetches = (text) => (text.match(/await fetch\(/g) || []).length
-    check('every Entur request in the browser passes the gate first and reads a 429 through it', fetches(sources.journey) === 2 && (sources.journey.match(/enturGate\('(journey|geocoder)'\)\n  const res = await fetch\(/g) || []).length === 2 && fetches(sources.vehicles) === 1 && /enturGate\('vehicles'\)\n  const res = await fetch\(/.test(sources.vehicles)
+    const fetches = (text) => (text.match(/await fetchWithin\(15_000, 'Entur', /g) || []).length
+    check('every Entur request in the browser passes the gate first and reads a 429 through it', fetches(sources.journey) === 2 && (sources.journey.match(/enturGate\('(journey|geocoder)'\)\n  const res = await fetchWithin\(/g) || []).length === 2 && fetches(sources.vehicles) === 1 && /enturGate\('vehicles'\)\n  const res = await fetchWithin\(/.test(sources.vehicles)
       && (sources.journey.match(/if \(res\.status === 429\) throw enturBusy\('(journey|geocoder)'\)/g) || []).length === 2 && /if \(res\.status === 429\) throw enturBusy\('vehicles'\)/.test(sources.vehicles))
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : [])
     const others = walk(path.join(__dirname, '..', 'src')).filter(f => /api\.entur\.io/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)).sort()
@@ -157,7 +157,7 @@ async function main() {
   {
     later()
     const sent = []
-    const capture = (body) => { sent.length = 0; global.fetch = async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return { status: 200, ok: true, json: async () => body } } }
+    const capture = (body) => { sent.length = 0; global.fetch = async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return new Response(JSON.stringify(body), { status: 200 }) } }
     const ID = 'NSR:StopPlace:58366'
     const OTHER = 'NSR:StopPlace:58381'
     const flat = (text) => text.replace(/\s+/g, ' ').trim()
@@ -256,7 +256,7 @@ async function main() {
     // Past any wait an earlier section left behind.
     Date.now = () => realNow() + 10 * C.ENTUR_QUOTA_WAIT_MS
     const sent = []
-    global.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { status: 200, ok: true, json: async () => ({ data: { trip: { tripPatterns: [] } } }) } }
+    global.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ data: { trip: { tripPatterns: [] } } }), { status: 200 }) }
     const stop = (id) => ({ kind: 'stop', id, name: 'x' })
     const point = (lat, lon) => ({ kind: 'place', id: 'p', name: 'x', lat, lon })
     const refused = async (...args) => { sent.length = 0; try { await A.fetchTrips(...args); return false } catch (e) { return sent.length === 0 && /cannot be used for a trip search/.test(String(e.message)) } }

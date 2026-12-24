@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Camera, Globe, Search } from 'lucide-react'
 import { IconButton, cx } from '../../../shared/ui'
 import { toast } from '../../../app/store'
-import { lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
+import { BARCODE_UNKNOWN, barcodeTrouble, lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
 import { BarcodeScanner } from './BarcodeScanner'
 import { OnlineFoodSearch } from './OnlineFoodSearch'
 import type { IngredientLibraryItem } from '../types'
@@ -33,15 +33,15 @@ export function FoodSearchField({ query, onQuery, library, onExisting, onProduct
     try {
       const p = await lookupBarcode(code)
       toast.dismiss(tid)
-      if (!p) { toast.error('Product not found in Open Food Facts'); return }
+      if (!p) { toast.error(BARCODE_UNKNOWN); return }
       // The same product by barcode first (names differ between sources), then by name.
       const existing = library.find(i => i.source_ref === code)
         ?? library.find(i => i.name.trim().toLowerCase() === p.name.trim().toLowerCase())
       if (existing) { onExisting(existing); toast.success(`${p.name} — already in your library`); return }
       onProduct(p)
       toast.success(`Found: ${p.name} — review & add`)
-    } catch {
-      toast.dismiss(tid); toast.error('Barcode lookup failed')
+    } catch (e) {
+      toast.dismiss(tid); toast.error(barcodeTrouble(e))
     } finally { setScanning(false) }
   }
 
