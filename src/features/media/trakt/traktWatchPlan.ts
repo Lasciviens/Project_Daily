@@ -322,11 +322,12 @@ export function watchRemovalsNeedConfirm(removes: number, localCount: number): b
   return removes > Math.max(10, Math.floor(localCount * 0.1))
 }
 
-/** A held-back watch, as the question remembers it: its title, then its Trakt play (its own id when it has none). */
-export const heldWatchId = (title: string, w: { id: string; historyId: number | null }) => `${title}|${w.historyId ?? w.id}`
-export const heldWatchTitle = (id: string) => id.slice(0, id.indexOf('|'))
 /** The title ('movie:<tmdb>' | 'show:<tmdb>') of an item key. */
 export const titleOfItem = (key: string) => (key.startsWith('ep:') ? `show:${key.split(':')[1]}` : key)
+/** A held-back or kept watch, as it is remembered: its item, then its Trakt play (its own id when it has none). */
+export const heldWatchId = (item: string, w: { id: string; historyId: number | null }) => `${item}|${w.historyId ?? w.id}`
+export const heldWatchItem = (id: string) => id.slice(0, id.indexOf('|'))
+export const heldWatchTitle = (id: string) => titleOfItem(heldWatchItem(id))
 
 /** Every item Trakt's watched summary lists, by key. */
 export function summaryKeys(snap: TraktSnapshot): Set<string> {

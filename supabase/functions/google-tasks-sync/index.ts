@@ -986,16 +986,18 @@ interface ListMirror {
   rows:   { id: string; google_id: string }[]
   newIds: Set<string>
   errors: AnyRecord
+  /** Lists Google left out without saying whether they are gone: reported, and nothing waits for them. */
+  unclear: string[]
 }
 
 async function syncGoogleTaskLists(token: Access, userId: string): Promise<ListMirror> {
   const [lists, defaultList] = await Promise.all([fetchGoogleTaskLists(token), fetchDefaultGoogleTaskList(token)])
 
-  const { data: before, error: beforeError } = await supabase.from('google_task_lists').select('id, google_id').eq('user_id', userId)
+  const { data: before, error: beforeError } = await supabase.from('google_task_lists').select('id, google_id, title').eq('user_id', userId)
   if (beforeError) throw beforeError
   const knownGoogleIds = new Set((before ?? []).map((r: AnyRecord) => r.google_id as string))
 
-  const mirror: ListMirror = { rows: [], newIds: new Set(), errors: {} }
+  const mirror: ListMirror = { rows: [], newIds: new Set(), errors: {}, unclear: [] }
   for (const l of lists) {
     const { data, error } = await supabase.from('google_task_lists').upsert({
       user_id: userId, google_id: l.id, title: l.title ?? '',
@@ -1018,8 +1020,9 @@ async function syncGoogleTaskLists(token: Access, userId: string): Promise<ListM
     try {
       if (await isGoogleListGone(token, row.google_id)) staleIds.push(row.id)
     } catch (e) {
-      // Google said neither yes nor no about this one list: it stays, it is reported, and the other lists are read.
-      mirror.errors[row.google_id] = `left out of Google's lists, and Google did not say whether it is gone: ${errorText(e)}`
+      // Google said neither yes nor no about this one list: it stays, it is reported, and the other lists are read. Like a
+      // single task's failure it doesn't hold back the last good run: it could answer the same for ever.
+      mirror.unclear.push(`list "${row.title ?? ''}" is left out of Google's lists, and Google did not say whether it is gone: ${errorText(e)}`)
     }
   }
   for (const staleId of staleIds) {
@@ -1096,7 +1099,7 @@ interface PullResult {
 // end its whole list's run, every run).
 async function pullTasks(token: Access, userId: string, plan: GoogleTasksPullPlan): Promise<PullResult> {
   const mirror = await syncGoogleTaskLists(token, userId)
-  const result: PullResult = { imported: 0, added: 0, listErrors: { ...mirror.errors }, taskErrors: [] }
+  const result: PullResult = { imported: 0, added: 0, listErrors: { ...mirror.errors }, taskErrors: [...mirror.unclear] }
   const linked = await loadLinkedTaskIds(userId)
 
   for (const list of mirror.rows) {

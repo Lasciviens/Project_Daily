@@ -45,8 +45,11 @@ export interface TraktSnapshot {
 export type HeldKind = 'films' | 'shows' | 'filmWishes' | 'showWishes' | 'filmRatings' | 'showRatings' | 'watches'
 /** Why it waits: Trakt listed nothing at all of it, its list stopped early, or it is more than a sync removes by itself. */
 export type HeldWhy = 'empty' | 'short' | 'many'
-/** `ids`: what exactly would go, so a yes covers that and nothing else. They stay on the server (trakt_sync_state). */
-export interface Held { what: HeldKind; why: HeldWhy; count: number; ids?: string[] }
+/** `ids`: what exactly would go, so a yes covers that and nothing else; `more`: others of that list did not fit, and wait
+ *  too. They stay on the server (trakt_sync_state). */
+export interface Held { what: HeldKind; why: HeldWhy; count: number; ids?: string[]; more?: true }
+/** What the owner answered Keep to, by list: it stays here in silence until Trakt lists it again or it is gone here. */
+export interface KeptIds { what: HeldKind; ids: string[] }
 
 export interface TraktStatus {
   connected: boolean
@@ -61,8 +64,10 @@ export interface TraktStatus {
     kind: 'import' | 'sync'; at: string; drained?: { left: number; notFound: number }
     /** What a sync would remove here and waits for the owner's OK with: how many, and which lists they come from (24.12.2026). */
     heldBack?: number; held?: Held[]
-    /** The mark of the question about them (null: nothing to answer), and the question the owner answered with Keep. */
-    question?: string | null; keep?: string | null
+    /** The mark of the question about them (null: nothing to answer). */
+    question?: string | null
+    /** How many things stay here that Trakt no longer has: the owner's Keep, or an import that could not send them. */
+    keptHere?: number
     /** The lists that were not taken as whole: they stay as they are here, and no yes covers them. */
     short?: HeldKind[]
     /** Notes (migration 136): `warning` says why some stay in the app only (e.g. Trakt's note limit); `left` wait for the next sync. */

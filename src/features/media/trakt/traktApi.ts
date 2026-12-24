@@ -70,9 +70,8 @@ export interface TraktRunResult {
   watches?: { read?: number; wholeHistory?: boolean; finished?: boolean; heldBack?: number; error?: string | null; applied?: { linked: number; added: number; removed: number } | null } | null
   applied?: { movies: number; shows: number; episodes: number; removed: number; skippedNew: number } | null
   heldBack?: number
-  /** The question about them; none, or one answered with Keep, is nothing to say. */
+  /** The question about them; without one there is nothing to answer. */
   question?: string | null
-  keep?: string | null
   kept?: number
   sent?: number
   /** Notes (migration 136): sent to Trakt, taken from Trakt, refused by Trakt (e.g. its note limit). */
@@ -91,7 +90,7 @@ export function syncTrakt(opts: { full?: boolean; yes?: string } = {}): Promise<
   return invoke('sync', opts)
 }
 
-/** The owner's other answer: what waits stays here, and that same question is not asked again. */
+/** The owner's other answer: what the question names stays here, and is not asked about again. */
 export function keepHeldTrakt(question: string): Promise<{ kept?: boolean; busy?: boolean }> {
   return invoke('held_keep', { question })
 }

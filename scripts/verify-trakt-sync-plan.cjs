@@ -10,7 +10,7 @@
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
-  askedAbout, buildSyncPlan, HELD_IDS_MAX, holdBack, lossesOf, showsNeedingInfoForSync, lastActivitiesChange, EMPTY_ANSWER_HERE,
+  askedAbout, buildSyncPlan, HELD_IDS_MAX, holdBack, keepHeld, keptIds, lossesOf, showsNeedingInfoForSync, lastActivitiesChange, EMPTY_ANSWER_HERE,
 } = require('../src/features/media/trakt/traktSyncPlan')
 const { isUnknownWatchedAt, movieWatchedAt, UNKNOWN_WATCHED_AT } = require('../src/features/media/trakt/traktDates')
 const { buildImportPlan, itemKey } = require('../src/features/media/trakt/traktImportPlan')
@@ -36,7 +36,7 @@ const find = (xs, id) => xs.find(x => x.tmdbId === id)
 const none = new Set()
 const losses = (p, l) => [...lossesOf(p, l).values()].flatMap(t => [...t.values()]).flat().length
 /** What waits: "films:empty:3". */
-const waits = (p, l, s = snap(), approved) => holdBack(p, l, s, approved).held.map(h => `${h.what}:${h.why}:${h.count}`).sort()
+const waits = (p, l, s = snap(), approved) => holdBack(p, l, s, { approved }).held.map(h => `${h.what}:${h.why}:${h.count}`).sort()
 
 // ── Unknown dates ────────────────────────────────────────────────────────────
 ok(isUnknownWatchedAt(UNKNOWN_WATCHED_AT), true, 'epoch is Trakt\'s unknown date')
@@ -225,7 +225,7 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   ok([asked[0].count, asked[0].ids.length, asked[0].ids.includes('40')], [40, 40, true], 'the question remembers which films')
   ok(waits(p, l, snap(), askedAbout(asked)), [], 'the owner says yes to the 40: they go')
   const yes = (what, ids, why = 'many') => askedAbout([{ what, why, count: ids.length, ids: ids.map(String) }])
-  const to39 = holdBack(p, l, snap(), yes('films', l.movies.slice(1).map(m => m.tmdbId)))
+  const to39 = holdBack(p, l, snap(), { approved: yes('films', l.movies.slice(1).map(m => m.tmdbId)) })
   ok([to39.plan.movieDeletes.length, to39.held.map(h => h.ids.join())], [39, ['1']], 'a yes to 39 takes those 39; the one it did not name is asked about')
   ok(waits(p, l, snap(), yes('filmRatings', [1, 2, 3])), ['films:empty:40'], '…a yes about something else covers nothing')
   ok(waits(p, l, snap({ short: ['films'] }), askedAbout(asked)), ['films:short:40'], 'a yes never covers a list that stopped early')
@@ -255,7 +255,7 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   ok(waits(p, l, s), ['filmRatings:empty:3'], 'no film rating at all while 3 films here have one: they wait for the owner')
   const h = holdBack(p, l, s).plan
   ok([h.movies, find(h.shows, 1).rating], [[], null], '…the films keep them meanwhile; the one show rating Trakt no longer has goes')
-  ok(holdBack(p, l, s, askedAbout(holdBack(p, l, s).held)).plan.movies.map(m => m.rating), [null, null, null], '…and the owner\'s yes clears them')
+  ok(holdBack(p, l, s, { approved: askedAbout(holdBack(p, l, s).held) }).plan.movies.map(m => m.rating), [null, null, null], '…and the owner\'s yes clears them')
   const some = buildSyncPlan({ ...s, ratings: [{ item: movie(1), rating: 7, ratedAt: null }] }, l, new Map(), none)
   ok(some.movies.map(m => [m.tmdbId, m.rating]), [[2, null], [3, null]], 'an answer with ratings in it is followed, removals included')
 }
@@ -291,11 +291,50 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   const plan = s => buildSyncPlan(s, l, new Map(), none)
   const first = holdBack(plan(lacking(11)), l, lacking(11))
   ok(first.held.map(h => [h.what, h.why, h.ids[0], h.count]), [['shows', 'many', '10:1:1', 11]], 'eleven episodes of one show gone: asked about, by episode')
-  ok(holdBack(plan(lacking(11)), l, lacking(11), askedAbout(first.held)).plan.episodeDeletes.length, 11, '…a yes takes them')
-  const more = holdBack(plan(lacking(12)), l, lacking(12), askedAbout(first.held))
+  ok(holdBack(plan(lacking(11)), l, lacking(11), { approved: askedAbout(first.held) }).plan.episodeDeletes.length, 11, '…a yes takes them')
+  const more = holdBack(plan(lacking(12)), l, lacking(12), { approved: askedAbout(first.held), asked: askedAbout(first.held) })
   ok([more.plan.episodeDeletes.length, more.held.map(h => h.count)], [0, [12]], 'a twelfth gone since: a show goes whole or waits whole, so its twelve are asked about')
   const big = holdBack(buildSyncPlan(snap(), lib({ movies: Array.from({ length: 2500 }, (_, i) => lm(i + 1)) }), new Map(), none), lib({ movies: Array.from({ length: 2500 }, (_, i) => lm(i + 1)) }), snap())
-  ok([big.held[0].count, big.plan.movieDeletes.length], [HELD_IDS_MAX, 0], 'one question names at most 2,000 of a list; the others wait with them')
+  ok([big.held[0].count, big.held[0].more, big.plan.movieDeletes.length], [HELD_IDS_MAX, true, 0], 'one question names at most 2,000 of a list; the others wait with them')
+}
+
+// ── What was asked, and what was kept, is not forgotten (24.12.2026, the security review's third pass) ───────────────
+{
+  const films = (n, o = {}) => lib({ movies: Array.from({ length: n }, (_, i) => lm(i + 1, 'completed', { rating: 7, ...o })) })
+  const l = films(40)
+  const lists = (watched, ratings = Array.from({ length: 40 }, (_, i) => i + 1), o = {}) => snap({ watchedMovies: watched.map(id => tm(id)), ratings: ratings.map(id => ({ item: movie(id), rating: 7, ratedAt: null })), ...o })
+  const upTo = n => Array.from({ length: n }, (_, i) => i + 1)
+  const run = (s, known, lb = l, pending = none) => holdBack(buildSyncPlan(s, lb, new Map(), pending, known?.kept?.get('shows')), lb, s, known)
+  const said = r => r.held.map(h => `${h.what}:${h.why}:${h.count}`)
+  const first = run(lists(upTo(28)))
+  const asked = askedAbout(first.held)
+  ok(said(first), ['films:many:12'], 'twelve films gone: asked')
+  const back = run(lists(upTo(37)), { asked })
+  ok([said(back), back.plan.movieDeletes], [['films:many:3'], []], 'nine are back: the other three still wait, though three alone would go')
+  ok(said(run(lists(upTo(28).slice(1)), { asked })), ['films:many:13'], 'one more of the same list while the question is open joins it')
+  const other = run(lists(upTo(28), upTo(39).slice(0, 28).concat(upTo(40).slice(28, 39))), { asked })
+  ok([said(other), find(other.plan.movies, 40)], [['films:many:12'], undefined], 'a rating of a film that waits is no reason to touch the film')
+  ok(run(lists(upTo(28), upTo(40).slice(1)), { asked }).plan.movies.map(m => [m.tmdbId, m.rating]), [[1, null]], 'one list\'s open question holds back nothing of another')
+  // Keep.
+  const { held, kept } = keepHeld(first.held, [])
+  ok([held, kept.map(k => [k.what, k.ids.length])], [[], [['films', 12]]], 'Keep: the question is over, its twelve are remembered')
+  const quiet = keptIds(kept)
+  const day = run(lists(upTo(27)), { kept: quiet })
+  ok([said(day), day.plan.movieDeletes, day.kept[0].ids.length], [[], [28], 12], 'one more gone: it goes as on any day, the twelve stay without a word')
+  const more = run(lists(upTo(16)), { kept: quiet })
+  ok([said(more), more.plan.movieDeletes], [['films:many:12'], []], 'twelve more gone: a question about those twelve only')
+  ok(run(lists(upTo(16)), { kept: quiet, asked: askedAbout(more.held), approved: askedAbout(more.held) }).plan.movieDeletes.length, 12, '…whose yes takes only them')
+  ok(run(lists(upTo(39)), { kept: quiet }).kept.map(k => k.ids), [['40']], 'what Trakt lists again is not kept any more')
+  ok(run(lists(upTo(28)), { kept: quiet }, films(38)).kept[0].ids.length, 10, '…nor what is gone here')
+  ok(run(lists(upTo(28)), { kept: quiet }, l, new Set(['movie:40'])).kept[0].ids.length, 12, 'a title left alone for a change of its own is still kept')
+  ok(said(run(lists(upTo(37)), { asked }, l, new Set(['movie:40']))), ['films:many:3'], '…and still asked about')
+  ok(said(run(lists(upTo(28), undefined, { short: ['films'] }), { asked, approved: asked })), ['films:many:12'], 'a list that stopped early: the question stands, and its yes covers nothing now')
+  // More than fits.
+  const cap = Array.from({ length: HELD_IDS_MAX }, (_, i) => String(i + 1))
+  const full = keepHeld([{ what: 'films', why: 'many', count: 3, ids: ['a', 'b', 'c'] }, { what: 'watches', why: 'short', count: 1, ids: ['w'] }], [{ what: 'films', ids: cap.slice(1) }])
+  ok([full.kept[0].ids.length, full.held.map(h => [h.what, h.count])], [HELD_IDS_MAX, [['films', 2], ['watches', 1]]], 'Keep on a full list: what does not fit stays in the question, never forgotten')
+  const nameless = askedAbout([{ what: 'films', why: 'many', count: 1, ids: ['40'], more: true }])
+  ok([said(run(lists(upTo(37)), { asked: nameless })), run(lists(upTo(37)), { asked: nameless }).plan.movieDeletes], [['films:many:3'], []], 'a question that could not name them all: every one of that list waits')
 }
 
 // ── What the card says about it ──────────────────────────────────────────────

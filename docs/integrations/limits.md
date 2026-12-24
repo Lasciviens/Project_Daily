@@ -85,8 +85,9 @@ that running copy of the function say it at once. A wrong client id or secret na
 An error page with status 200, an empty body, half a body, a missing list: a failure, and nothing stored changes. Where a
 sync deletes what a service no longer lists:
 - **Google Tasks lists:** an answer without lists is an error (every account has one), and a list that is missing from it
-  is asked about by its own id: only its 404 detaches its tasks. Any other answer about that one list is reported, the
-  list stays, and the other lists are read. Before, an error page read as "no lists" would have
+  is asked about by its own id: only its 404 detaches its tasks. Any other answer about that one list is reported like a
+  single task's failure (the run still counts as a good one: Google may answer the same for ever), the list stays, and the
+  other lists are read. Before, an error page read as "no lists" would have
   detached every task from Google. A task sent without its status is skipped and reported (it used to reopen a done one).
 - **Trakt's mirror:** something that is no list, or a page Trakt counts that comes back empty, stops the sync. What would
   leave here — a title, an episode, a single watch, a rating, a film that would leave Completed and lose its date and its
@@ -104,16 +105,27 @@ sync deletes what a service no longer lists:
     still the question's, only for those ids, and only for what a whole list still lacks in that very run; a show goes whole
     or waits whole. Anything else is judged as if there had been no yes. A cut list is never answered by one, and no yes
     outlives its run: `history_force` is no longer set.
-  - **Keep** (the builder's choice, 24.12.2026) only silences that same question: what waits stays here, nothing goes to
-    Trakt, and a question about other ids asks again. The sync has never put things back on Trakt by itself; only the first
-    import does.
+  - **What was asked waits.** Until a yes names it, Trakt lists it again or it is gone here, no later sync takes it away,
+    however few are left of it and however full the list is by then (eight ratings gone, one back: the other seven still
+    wait). More of the same list joins the question when both together pass the limit; another list is judged on its own.
+  - **Keep** (the builder's choice, 24.12.2026) answers for the things the question names: their ids move to
+    `last_result.keptHere`, and they stay without counting, without a question and without a limit until Trakt lists them
+    again or they are gone here. Nothing goes to Trakt: the sync has never put things back there by itself, only the first
+    import does. Anything else taken off Trakt after a Keep goes as on any day. The card says "12 kept here that Trakt
+    doesn't have".
+  - **Room.** At most 2,000 ids of one list are named by a question, and 2,000 kept. Beyond that nothing is taken away
+    either: the others wait without a name (`more`) and are the next question, and what a full Keep list can't hold stays in
+    the question.
   - Watches are counted over the whole run and over a whole-history read under way, not ten titles at a time (until then
     ten could go with every ten titles). A question about them gathers over the runs of such a read.
   - The question stays through syncs that find nothing new on Trakt, and after an empty or cut list the next sync reads
     Trakt again by itself, so an outage's question goes away with the outage.
   - A cut list also takes no heart and no note away, and "removes" no play twice. The **first import** goes on after one,
     but looks up every film or show it would send plays of by that title's own history first (`withoutPlaysOnTrakt`):
-    nothing here can be lost yet, but a title the list left out would get a second play on Trakt that stays there.
+    nothing here can be lost yet, but a title the list left out would get a second play on Trakt that stays there. Not
+    sent: a title whose own history is cut too (the card names it), and the titles past 300 reads (Trakt allows 500 in 5
+    minutes) or past a "too many requests". They are kept here (`keptHere`), so no sync takes them for removed, and the card
+    says to import again: the next import looks at those first.
   - `last_result.short` names the lists that were not taken as whole, after every sync and import.
 - **Hevy:** every list goes through `hevyListAll`, which reads up to the most pages Hevy named on any page; an empty page
   or a 404 before that is an error. Routines and pinned notes are pruned, and the events cursor moves, only after that. A
@@ -136,4 +148,5 @@ back as nothing, and a question that vanished before it was answered. **Not seen
 The security review's second pass (also 24.12.2026) found that a change Trakt refuses for good held up every later change
 of its film, that a yes covered a number and not the things themselves, that an unanswered create could take the owner's
 own task for ours, and (on main too) that a stored Google id was put into an address as it was. Their cases: "the security
-review's second pass". Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).
+review's second pass". The third pass found that a question and a Keep were forgotten as soon as the list held something
+again ("the security review's third pass"). Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).
