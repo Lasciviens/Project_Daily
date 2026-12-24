@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpFromLine, ListTree, RefreshCw } from 'lucide-react'
-import { Button, ToneDot, Truncate, type Tone } from '../../../shared/ui'
+import { Button, ToneDot, Truncate } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { useAllTasks } from '../hooks/useTodos'
 import { useGoogleTasksSyncState, usePushToGoogleTasks, useSyncFromGoogleTasks } from '../hooks/useGoogleTasksSync'
@@ -13,8 +13,9 @@ import { GoogleTaskListsSheet } from './GoogleTaskListsSheet'
 // - Sync now: one full run of the server sync (the cron's own code) right now.
 // - Push: tasks made before Google was connected, or whose first send failed.
 // - Lists: add, rename and delete Google Task lists.
-// The line below says how the server's last run went, so "no sync" has a
-// visible reason (an expired Google grant, Tasks not allowed, …).
+// The card's own line says when the last good run was (LastWorked); the line below
+// says what the newest one could not do, so "no sync" has a visible reason (an
+// expired Google grant, Tasks not allowed, …).
 export function GoogleTasksSyncButtons() {
   const { data: tasks = [] } = useAllTasks()
   const sync = useSyncFromGoogleTasks()
@@ -37,31 +38,20 @@ export function GoogleTasksSyncButtons() {
           Lists
         </Button>
       </div>
-      {!isLoading && <SyncStatusLine health={googleTasksSyncHealth(state)} />}
+      {!isLoading && <SyncProblemLine health={googleTasksSyncHealth(state)} />}
       <GoogleTaskListsSheet open={listsOpen} onClose={() => setListsOpen(false)} />
     </>
   )
 }
 
-const HEALTH_TONE: Record<GoogleTasksSyncHealth['kind'], Tone> = {
-  never: 'neutral', ok: 'success', partial: 'warn', failed: 'danger',
-}
-
-function healthText(h: GoogleTasksSyncHealth): string {
-  switch (h.kind) {
-    case 'never': return 'Google Tasks has not synced yet'
-    case 'ok': return `Google Tasks synced ${formatDateTime(h.at)}`
-    case 'partial': return `Google Tasks synced ${formatDateTime(h.at)} · ${h.error}`
-    case 'failed': return `Google Tasks sync failed ${formatDateTime(h.at)}: ${h.error}`
-      + (h.lastSuccessAt ? ` · last good ${formatDateTime(h.lastSuccessAt)}` : '')
-  }
-}
-
-function SyncStatusLine({ health }: { health: GoogleTasksSyncHealth }) {
+/** What went wrong in the newest run: one that did part of its work, or none of it. Nothing after a good run. */
+function SyncProblemLine({ health }: { health: GoogleTasksSyncHealth }) {
+  if (health.kind !== 'partial' && health.kind !== 'failed') return null
+  const failed = health.kind === 'failed'
   return (
-    <p className="flex basis-full items-start gap-1.5 text-meta text-fg-muted" role={health.kind === 'failed' ? 'alert' : undefined}>
-      <ToneDot tone={HEALTH_TONE[health.kind]} className="mt-1 shrink-0" />
-      <Truncate lines={2} className="min-w-0 flex-1">{healthText(health)}</Truncate>
+    <p className="flex basis-full items-start gap-1.5 text-meta text-fg-muted" role={failed ? 'alert' : undefined}>
+      <ToneDot tone={failed ? 'danger' : 'warn'} className="mt-1 shrink-0" />
+      <Truncate lines={2} className="min-w-0 flex-1">{failed ? `Sync failed ${formatDateTime(health.at)}: ${health.error}` : `Not everything synced: ${health.error}`}</Truncate>
     </p>
   )
 }
