@@ -10,7 +10,7 @@ import {
 import { QUEUE_QK, STATS_QK } from './useGameLibrary'
 import { nextQueuePosition, patchGameData, statusPatch } from '../api/gameCachePatch'
 import { textsOf, textsPatch } from '../api/gameColumns'
-import { TEXTS_QK, aheadTexts, forgetAhead, gameTextsQuery, hasAnyText, type TextsRow } from './gameTexts'
+import { TEXTS_QK, aheadTexts, forgetAhead, gameTextsQuery, hasAnyText, openedTexts, type TextsRow } from './gameTexts'
 import type { Game, GamePatch, GameTexts, CreateGameInput, GamePlatformInput, PlayStatus } from '../types'
 
 // The library's lists and the small reads other pages show live in useGameLibrary.ts, so Home, Daily, the Diary and
@@ -49,16 +49,17 @@ export interface OpenedTexts {
   texts: GameTexts
   /** The words are here, or the list row already says the game has none. */
   ready: boolean
-  /** The read failed and there is nothing to show from an earlier one. */
+  /** A read failed and there is nothing to show from an earlier one (it may still be trying again). */
   failed: boolean
   /** Reads the words again (after `failed`). */
   retry: () => void
 }
 
 /**
- * The long texts of an opened game (description, storyline, notes, game log): the lists hold only their first
- * character (types.ts → TextStart), so the words are one small read per game, kept for the session. A row whose
- * starts are all empty has no long text: that is the answer at once, and nothing is asked. The read is usually
+ * The long texts of an opened game (description, storyline): the lists hold only their first character
+ * (types.ts → TextStart), so the words are one small read per game, kept for the session. The row decides first:
+ * one whose starts are both empty has no long text — that is the answer at once, nothing is asked, and nothing an
+ * earlier read left in the cache is shown (a scrape undone, a text cleared elsewhere). The read is usually
  * answered before it is needed — started by the press on the card, or found among the texts read ahead for the
  * games on screen (gameTexts.ts) — so the words are there with the rest of the detail. `game` is the list row
  * (null: nothing open).
@@ -74,12 +75,8 @@ export function useGameTexts(game: TextsRow | null): OpenedTexts {
     initialData: () => (game && has ? aheadTexts(qc, game)?.texts : undefined),
     initialDataUpdatedAt: () => (game && has ? aheadTexts(qc, game)?.at : undefined),
   })
-  const { data, isError, refetch } = q
-  return useMemo(() => {
-    const retry = () => { void refetch() }
-    if (data) return { texts: data, ready: true, failed: false, retry }
-    return { texts: NO_TEXTS, ready: !has, failed: has && isError, retry }
-  }, [data, isError, has, refetch])
+  const { data, isError, failureCount, refetch } = q
+  return useMemo(() => ({ ...openedTexts({ has, data, isError, failureCount }), retry: () => { void refetch() } }), [data, isError, failureCount, has, refetch])
 }
 
 type QC = ReturnType<typeof useQueryClient>
@@ -115,11 +112,11 @@ function patchGameCaches(qc: QC, id: string, patch: object): Promise<EditCtx> {
 }
 
 /**
- * A long text edited (notes, a description): the opened game's texts get it too — the lists hold only a text's
- * start. On a game not opened yet whose texts are known all the same — its row says it has none, or they were
- * read ahead — the answer is written here (those texts plus the edit) before the row's start changes: otherwise
- * the first read of the texts would race the save and could show the text from before it. Returns the key it
- * wrote for the first time.
+ * A long text edited (a description or a storyline, in the record's edit form): the opened game's texts get it
+ * too — the lists hold only a text's start. On a game not opened yet whose texts are known all the same — its row
+ * says it has none, or they were read ahead — the answer is written here (those texts plus the edit) before the
+ * row's start changes: otherwise the first read of the texts would race the save and could show the text from
+ * before it. Returns the key it wrote for the first time. (Notes and the game log are a list row's own columns.)
  */
 function patchTexts(qc: QC, id: string, patch: object): readonly unknown[] | null {
   const edit = textsPatch(patch)

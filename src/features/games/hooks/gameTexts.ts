@@ -3,7 +3,8 @@ import { fetchGameTexts, fetchGameTextsFor } from '../api/gamesApi'
 import { LIBRARY_STALE_MS } from './useGameLibrary'
 import { LONG_TEXTS, hasText, type Game, type GameTexts, type LongText } from '../types'
 
-// An opened game's long texts, and reading them ahead (lead, 24.12.2026: opening a game must not get slower).
+// An opened game's long texts — description and storyline — and reading them ahead (lead, 24.12.2026: opening a
+// game must not get slower).
 // The lists hold only a text's first character, so the words are one small read per game — which put the
 // description on screen a round trip after the tap. Two things bring it back to "at once":
 //  - a press, a focus or a selection of a card starts that game's read before the detail opens (startGameTexts);
@@ -32,6 +33,20 @@ export const gameTextsQuery = (id: string) => queryOptions({
   queryFn: ({ signal }) => fetchGameTexts(id, signal),
   staleTime: LIBRARY_STALE_MS,
 })
+
+const NO_TEXTS: GameTexts = Object.freeze({ description: null, storyline: null })
+
+/**
+ * What a screen is told of an opened game's texts, from what the row says and what the read holds. The row
+ * decides first: when it says the game has no long text, that is the answer — whatever an earlier read left in
+ * the cache (a scrape undone, a text cleared elsewhere, must not come back from there). A failure is said at the
+ * first failed try, while the read still tries again.
+ */
+export function openedTexts(o: { has: boolean; data: GameTexts | undefined; isError: boolean; failureCount: number }): { texts: GameTexts; ready: boolean; failed: boolean } {
+  if (!o.has) return { texts: NO_TEXTS, ready: true, failed: false }
+  if (o.data) return { texts: o.data, ready: true, failed: false }
+  return { texts: NO_TEXTS, ready: false, failed: o.isError || o.failureCount > 0 }
+}
 
 /** Whether the row says the game has any long text (none: nothing is ever asked). */
 export const hasAnyText = (row: TextsRow): boolean => LONG_TEXTS.some(k => hasText(row[k]))

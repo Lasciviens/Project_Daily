@@ -26,9 +26,9 @@ export async function fetchGameDetail(id: string): Promise<GameRecord> {
 }
 
 /**
- * An opened game's long texts, whole — the description, storyline, notes and
- * game log a list holds only the first character of. One small row; a game
- * deleted meanwhile answers "none".
+ * An opened game's long texts, whole — the description and the storyline a
+ * list holds only the first character of. One small row; a game deleted
+ * meanwhile answers "none".
  */
 export async function fetchGameTexts(id: string, signal?: AbortSignal): Promise<GameTexts> {
   return withListColumns(GAME_TEXT_COLUMNS, async cols => {

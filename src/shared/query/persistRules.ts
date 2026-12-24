@@ -27,9 +27,10 @@ export const NEVER_KEPT: ReadonlySet<string> = new Set([
 /**
  * Answers that never go to the device though the rest under the same name does, by the first two parts of
  * their query key:
- * - a game's long texts (`games`, `texts`, …) and the texts read ahead for the games on screen (`games`,
- *   `texts-ahead`): they are read again when a game is opened, and kept for every opened game they would grow the
- *   copy back by what the library's lists stopped downloading (docs/features/games.md).
+ * - a game's description and storyline (`games`, `texts`, …) and the ones read ahead for the games on screen
+ *   (`games`, `texts-ahead`): they are read again when a game is opened, and kept for every opened game they would
+ *   grow the copy back by what the library's lists stopped downloading (docs/features/games.md). The owner's own
+ *   notes and game log are columns of the library's rows, which are kept.
  */
 export const NEVER_KEPT_UNDER: ReadonlyMap<string, ReadonlySet<string>> = new Map([['games', new Set(['texts', 'texts-ahead'])]])
 

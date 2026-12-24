@@ -53,27 +53,30 @@ export function TgDetailDescription({ text, label, mode = 'clamped' }: Props) {
 }
 
 /**
- * A text's place while its words are read (the list row says the game has one; the words are one small read when
- * the game is opened). Eight lines in the paragraph's own type (so each is exactly one of its lines) — what the
- * clamped text shows, so in the overlay the text lands where they stood — and when the read fails, a line that
- * says so with a way to ask again.
+ * A text's place while its words are read (the list row says the game has one; the words are one small read,
+ * usually answered before the game is opened). Three lines in the paragraph's own type — short on purpose: a
+ * text can be one line or twenty, and a tall block would make what follows jump for the short ones. When the
+ * read fails it says so, with a way to ask again — never lines that wait for ever.
  */
-export function TgDetailTextWaiting({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+export function TgDetailTextWaiting({ failed, onRetry, what = 'the description' }: {
+  failed: boolean
+  onRetry: () => void
+  /** What is being read, for the line and the accessible name ("the description", "both copies' texts"). */
+  what?: string
+}) {
   if (failed) {
     return (
-      <p className="text-[12.5px] leading-[1.55] text-[var(--tg-muted)]">
-        The text couldn't be loaded.{' '}
+      <p role="alert" className="text-[12.5px] leading-[1.55] text-[var(--tg-muted)]">
+        Couldn't load {what}.{' '}
         <button type="button" onClick={onRetry} className="font-semibold text-[var(--tg-accent)] [@media(hover:hover)]:hover:underline">Try again</button>
       </p>
     )
   }
   return (
-    <div role="status" aria-label="Loading the description" className="flex flex-col text-[12.5px] leading-[1.55] 2xl:text-[13px]">
-      {Array.from({ length: 8 }, (_, i) => (
+    <div role="status" aria-label={`Loading ${what}`} className="flex flex-col text-[12.5px] leading-[1.55] 2xl:text-[13px]">
+      {['w-full', 'w-full', 'w-3/4'].map((w, i) => (
         // The space gives the row a text line's height; the bar is centred on it.
-        <span key={i} className="flex items-center">
-          <span className={`tg-skeleton block h-2.5 rounded ${i % 4 === 3 ? 'w-1/2' : i % 4 === 2 ? 'w-3/4' : 'w-full'}`} />{'\u00a0'}
-        </span>
+        <span key={i} className="flex items-center"><span className={`tg-skeleton block h-2.5 rounded ${w}`} />{'\u00a0'}</span>
       ))}
     </div>
   )

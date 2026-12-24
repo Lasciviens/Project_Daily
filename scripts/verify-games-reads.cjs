@@ -2,7 +2,7 @@
 /*
  * Verification — the Games library's reads carry only what a list uses (src/features/games/api/gameColumns.ts,
  * gameRows.ts, gameReadsApi.ts, gamesApi.ts): no list request asks for a game's long texts whole (description,
- * storyline, notes, game log — most of the library's download) or for a column nothing reads; and everything the
+ * storyline — most of the library's download; the owner's notes and game log stay whole) or for a column nothing reads; and everything the
  * page builds from the narrow rows — the shelves, filters, sorts, counts, search, Needs review, Duplicates, IGDB
  * and every Analytics tab — equals what the full rows gave. The words arrive when a game is opened (one small
  * read), and the detail's record and the merge preview built from the row plus that read equal the full rows'.
@@ -32,7 +32,8 @@ const root = path.join(__dirname, '..')
 const code = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
 // ── A made-up library, big enough for a second page (1,000 rows a page) ────────────────────────────────────────
-const LONG = ['description', 'storyline', 'play_notes', 'game_log']
+const LONG = ['description', 'storyline'] // scraped text: a list reads the first character
+const OWN = ['play_notes', 'game_log'] // the owner's own words: every list reads them whole
 const NOW = new Date(2026, 11, 24, 12)
 const tables = buildTables(NOW)
 const base = tables.games[0], basePlatform = tables.game_platforms[0]
@@ -160,6 +161,7 @@ function narrow(r, what) {
   const cols = columns(r)
   check(`${what}: columns are named`, cols.length > 20 && !cols.includes('*'), r.select)
   for (const t of LONG) check(`${what}: ${t} is asked for as its first character only`, cols.includes(`${t}::char`) && !cols.includes(t), r.select)
+  for (const t of OWN) check(`${what}: ${t} is asked for whole (the owner's own words)`, cols.includes(t) && !cols.some(c => c.startsWith(`${t}::`)), r.select)
   for (const c of ['user_id', 'provider_data', 'igdb_data']) check(`${what}: never ${c}`, !cols.includes(c))
 }
 /** The long texts out of anything (rows inside lists, maps, results), so two results can be compared. */
@@ -183,6 +185,7 @@ async function main() {
   const queue = await reads.fetchPlayQueue()
   check('the queue arrives in its order', queue.length === 12 && queue.every((g, i) => g.play_order === i + 1))
   narrow(asked[0], 'the play queue')
+  check('notes and logs arrive whole', [...retro, ...steamRows].filter(g => byId.get(g.id).play_notes || byId.get(g.id).game_log).length > 20 && [...retro, ...steamRows, ...queue].every(g => OWN.every(t => g[t] === byId.get(g.id)[t])))
   check('nothing of a text but its first character arrives', [...retro, ...steamRows, ...psnRows, ...queue].every(g => LONG.every(t => g[t] == null || g[t].length === 1)))
   check('nothing a list never reads arrives', [...retro, ...queue].every(g => !('user_id' in g) && !('provider_data' in g) && g.platforms.every(p => !('esde_source' in p) && !('esde_source_hash' in p) && !('user_id' in p))))
 
@@ -255,15 +258,15 @@ async function main() {
   const texts = await api.fetchGameTexts(g1.id)
   same(texts, Object.fromEntries(LONG.map(t => [t, g1[t]])), 'the opened game\'s texts, whole')
   check('…one request, for that game and these columns only', asked.length === 1 && asked[0].table === 'games' && asked[0].select.replace(/\s/g, '') === ['id', ...LONG].join(',') && asked[0].url.searchParams.get('id') === `eq.${g1.id}`, asked[0].select)
-  same(await api.fetchGameTexts(tables.games[0].id), { description: '', storyline: '   ', play_notes: null, game_log: null }, 'a game without words: its stored values as they are')
-  same(await api.fetchGameTexts(uuid('9a3e', 999999)), { description: null, storyline: null, play_notes: null, game_log: null }, 'a game deleted meanwhile: none, no error')
-  same([...LONG_TEXTS], LONG, 'the four long texts')
+  same(await api.fetchGameTexts(tables.games[0].id), { description: '', storyline: '   ' }, 'a game without words: its stored values as they are')
+  same(await api.fetchGameTexts(uuid('9a3e', 999999)), { description: null, storyline: null }, 'a game deleted meanwhile: none, no error')
+  same([...LONG_TEXTS], LONG, 'the two long texts')
   const opened = async g => ({ ...g, ...(await api.fetchGameTexts(g.id)) })
   const tg = id => narrowLib.find(g => g.id === id), tgFull = id => fullLib.find(g => g.id === id)
   // The detail's record.
   for (const row of [tables.games[1], tables.games[2], tables.games[3]]) {
     const o = await opened(tg(row.id))
-    same(detailSections(tg(row.id), o.game_log), detailSections(tgFull(row.id), tgFull(row.id).game_log), `the detail's sections of ${row.title}`)
+    same(detailSections(tg(row.id)), detailSections(tgFull(row.id)), `the detail's sections of ${row.title} (its game log is the row's own)`)
     same(platformVariants(tg(row.id)), platformVariants(tgFull(row.id)), '…and its platform cards')
     same([o.description, o.storyline, o.play_notes], [row.description, row.storyline, row.play_notes], '…with its description, storyline and notes')
   }
@@ -341,9 +344,16 @@ async function main() {
   const edited = patchGameData(retro, g1.id, { play_notes: 'New notes.', rating: 7 })
   same(Object.keys(edited.find(g => g.id === g1.id)).sort(), Object.keys(retro[0]).sort(), 'an edited row has a read row\'s columns')
   check('…and still says it has notes', hasText(edited.find(g => g.id === g1.id).play_notes))
-  same(C.textsPatch({ play_notes: 'New notes.', rating: 7 }), { play_notes: 'New notes.' }, 'the part of an edit that is a long text')
-  same([C.textsPatch({ description: null }), C.textsPatch({ rating: 7 })], [{ description: null }, null], '…a cleared text is one, a rating is none')
-  same(C.textsOf({ description: 'A', storyline: undefined, play_notes: 4 }), { description: 'A', storyline: null, play_notes: null, game_log: null }, 'texts are read as text or none')
+  same(edited.find(g => g.id === g1.id).play_notes, 'New notes.', '…and holds the notes as typed')
+  same(C.textsPatch({ description: 'New.', rating: 7 }), { description: 'New.' }, 'the part of an edit that is a long text')
+  same([C.textsPatch({ description: null }), C.textsPatch({ rating: 7 }), C.textsPatch({ play_notes: 'x', game_log: 'y' })], [{ description: null }, null, null], '…a cleared text is one; a rating, notes or a log are none (they are the row\'s own columns)')
+  same(C.textsOf({ description: 'A', storyline: undefined, play_notes: 'n' }), { description: 'A', storyline: null }, 'texts are read as text or none')
+  // What a screen is told: the row decides first, so a text that is gone never comes back from the cache.
+  const old = { description: 'An old description.', storyline: null }
+  same(T.openedTexts({ has: false, data: old, isError: false, failureCount: 0 }), { texts: { description: null, storyline: null }, ready: true, failed: false }, 'a row without long texts: none, at once — also when an earlier read left some in the cache (a scrape undone)')
+  same(T.openedTexts({ has: true, data: old, isError: false, failureCount: 0 }), { texts: old, ready: true, failed: false }, 'a row with a text and its read: the words')
+  same(T.openedTexts({ has: true, data: undefined, isError: false, failureCount: 0 }), { texts: { description: null, storyline: null }, ready: false, failed: false }, '…still being read: waiting')
+  same([T.openedTexts({ has: true, data: undefined, isError: false, failureCount: 1 }).failed, T.openedTexts({ has: true, data: undefined, isError: true, failureCount: 2 }).failed], [true, true], '…a failed try is said at once, and after the last')
 
   // ── The pages of a long list go out together once its size is known ──────────────────────────────────────────
   hold = 15
@@ -401,6 +411,7 @@ async function main() {
   check('…and the long texts cut', /LONG\.has\(c\) \? `\$\{c\}\$\{TEXT_START_CAST\}` : c/.test(columnsFile))
   const types_ = code('src/features/games/types.ts')
   for (const t of LONG) check(`a list row's ${t} is typed as a start, not text`, new RegExp(`\\n  ${t}:\\s+TextStart \\| null`).test(types_))
+  for (const t of OWN) check(`a list row's ${t} is text (the owner's own words)`, new RegExp(`\\n  ${t}:\\s+string \\| null`).test(types_))
   const wholeRows = files.filter(f => /from\(['"]games['"]\)\s*\.select\(\s*(?:\)|['"`]\s*\*)/.test(code(f)))
   same(wholeRows, ['src/features/games/api/gamesApi.ts'], 'only the record popup\'s one-row read (and a create\'s own answer) take a whole row')
   check('…and that read is of one game', /from\('games'\)\.select\('\*'\)\.eq\('id', id\)\.single\(\)/.test(code('src/features/games/api/gamesApi.ts')))

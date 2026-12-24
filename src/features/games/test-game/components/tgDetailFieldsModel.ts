@@ -78,9 +78,8 @@ export function platformVariants(game: TgGame): PlatformVariant[] {
 }
 
 /** About · Your progress · Source. Platforms are separate (`platformVariants`),
- *  and the storyline is a text block of its own (TgDetailDescription). `gameLog`
- *  is the log's whole text (the row holds only its start; useGameTexts reads it). */
-export function detailSections(game: TgGame, gameLog: string | null): DetailSection[] {
+ *  and the storyline is a text block of its own (TgDetailDescription). */
+export function detailSections(game: TgGame): DetailSection[] {
   const finishedShown = game.play_status === 'completed' && !!game.finished_at // TgDetailInfo shows it
   const isSteam = game.library === 'steam'
   const flags = [game.is_iconic && 'Iconic', game.is_coop && 'Co-op'].filter((x): x is string => !!x)
@@ -103,7 +102,7 @@ export function detailSections(game: TgGame, gameLog: string | null): DetailSect
     // A finish date on a game that is no longer Completed (a replay, or a
     // status changed back) is history, not the current state.
     !finishedShown && { label: game.play_status === 'completed' ? 'Finished' : 'Previously finished', value: day(game.finished_at) },
-    { label: 'Game log', value: clean(gameLog), long: true },
+    { label: 'Game log', value: clean(game.game_log), long: true },
   ])
   const origin = [LIBRARY_TEXT[game.library] ?? '', SOURCE_TEXT[game.external_source ?? ''] ?? clean(game.external_source)]
   const dates = [day(game.created_at), day(game.updated_at) && `updated ${day(game.updated_at)}`]

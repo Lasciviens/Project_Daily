@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useGameTexts, useSetPlayStatus, useUpdateGame } from '../hooks/useGames'
+import { useSetPlayStatus, useUpdateGame } from '../hooks/useGames'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import { formatPlaytimeFromSeconds, playStatsOf } from '../gameStats'
 import type { Game, PlayStatus } from '../types'
@@ -26,8 +26,6 @@ export function LibraryControls({ entry, notImportedHint }: {
   const setStatus = useSetPlayStatus()
   const update = useUpdateGame()
   const [notes, setNotes] = useState<string | null>(null)
-  // The saved notes, whole: the library row holds only whether there are any (one small read for an opened game).
-  const { texts, ready } = useGameTexts(entry)
 
   if (!entry) {
     return (
@@ -113,12 +111,10 @@ export function LibraryControls({ entry, notImportedHint }: {
         {/* Saves on blur, matching Media's personal_note convention — no Save
             button for a field nobody wants to confirm. */}
         <textarea
-          value={notes ?? texts.play_notes ?? ''}
+          value={notes ?? entry.play_notes ?? ''}
           onChange={e => setNotes(e.target.value)}
-          onBlur={() => { if (ready && notes !== null && notes !== (texts.play_notes ?? '')) patch({ play_notes: notes || null }) }}
-          // Until the saved notes are read the box can't be typed in: a draft never replaces notes it hasn't shown.
-          readOnly={!ready} aria-busy={!ready}
-          rows={2} placeholder={ready ? 'Anything you want to remember about this one…' : 'Loading your notes…'}
+          onBlur={() => { if (notes !== null && notes !== (entry.play_notes ?? '')) patch({ play_notes: notes || null }) }}
+          rows={2} placeholder="Anything you want to remember about this one…"
           className="w-full text-sm px-3 py-2 rounded-lg border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400" />
       </div>
 

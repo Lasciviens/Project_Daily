@@ -55,8 +55,12 @@ export interface GamePlatform {
   updated_at:        string
 }
 
-/** The long texts of a game. A list never downloads them: their words are read when a game is opened. */
-export const LONG_TEXTS = ['description', 'storyline', 'play_notes', 'game_log'] as const
+/**
+ * The long texts of a game that a list never downloads: scraped text, the bulk of a library. Their words are read
+ * when a game is opened. The owner's own words — notes, game log — are short and on few games: every list reads
+ * them whole (lead's decision, 24.12.2026), so they are also in the device's kept copy.
+ */
+export const LONG_TEXTS = ['description', 'storyline'] as const
 export type LongText = typeof LONG_TEXTS[number]
 
 /**
@@ -80,7 +84,7 @@ export type WithTexts<T> = Omit<T, LongText> & GameTexts
 // The row shape as fetched for the Library grid/list — the columns
 // api/gameColumns.ts names plus its platforms joined client-side (this app's
 // own aggregation-module convention, not a SQL view — see migration 089's
-// header note). The four long texts are only their starts here (TextStart).
+// header note). The description and the storyline are only their starts here (TextStart).
 export interface Game {
   id:                    string
   title:                 string
@@ -98,8 +102,8 @@ export interface Game {
   is_coop:               boolean
   coop_notes:            string | null
   is_iconic:             boolean
-  play_notes:            TextStart | null
-  game_log:              TextStart | null
+  play_notes:            string | null
+  game_log:              string | null
   primary_cover_url:     string | null
   age_rating:            string | null
   players:               string | null

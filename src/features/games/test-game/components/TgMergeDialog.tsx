@@ -71,8 +71,8 @@ export function TgMergeDialog({ games, onClose }: Props) {
   const merge = useMergeGames()
   const hide = useSetPlayStatus()
 
-  // The result compares descriptions and joins notes and logs: both copies' long texts are read first (the list
-  // rows hold only their starts). Until they land the popup shows the two copies and waits with the result.
+  // The result compares descriptions and storylines: both copies' long texts are read first (the list rows hold
+  // only their starts). Until they land the popup shows the two copies and waits with the result.
   const keepTexts = useGameTexts(keep)
   const dropTexts = useGameTexts(drop)
   const textsReady = keepTexts.ready && dropTexts.ready
@@ -137,6 +137,7 @@ export function TgMergeDialog({ games, onClose }: Props) {
 
           {!plan && (
             <TgDetailTextWaiting
+              what="both copies' texts"
               failed={keepTexts.failed || dropTexts.failed}
               onRetry={() => { if (keepTexts.failed) keepTexts.retry(); if (dropTexts.failed) dropTexts.retry() }}
             />

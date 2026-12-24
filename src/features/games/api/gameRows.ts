@@ -109,7 +109,7 @@ export async function fetchAllPages<T>(
 
 // ─── List columns ────────────────────────────────────────────────────────────
 // List reads name their columns (api/gameColumns.ts): everything a list, a
-// filter, a sort, a count or Analytics reads, the four long texts as their
+// filter, a sort, a count or Analytics reads, the description and storyline as their
 // first character, and never the heavy blobs (`games.provider_data`, 099;
 // `game_platforms.esde_source`, 100). Before a migration adds one of these
 // columns the named list 42703s, and `withListColumns` retries without it.

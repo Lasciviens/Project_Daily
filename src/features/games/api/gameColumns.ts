@@ -1,11 +1,12 @@
 import { LONG_TEXTS, type Game, type GamePlatform, type GameTexts, type LongText } from '../types'
 
 // What a list reads of a game and of its platform rows, written once (owner, 22.12.2026: "Main focus is to load
-// data faster without loosing anything."). The four long texts — description, storyline, notes and game log — were
-// most of a library's download (measured 24.12.2026 on a made-up library of the real size: 1.9 of 6.5 MB), and no
-// list shows them: a list only asks whether a game has one. So a list reads their first character
+// data faster without loosing anything."). A game's description and storyline were most of a library's download
+// (measured 24.12.2026 on a made-up library of the real size: 1.9 of 6.5 MB with the notes and logs), and no list
+// shows them: a list only asks whether a game has one. So a list reads their first character
 // (`description::char` is PostgREST's cast to the database's one-character type, which cuts the text there) and
-// the words are read when a game is opened (fetchGameTexts). Pure: no Supabase client here.
+// the words are read when a game is opened (fetchGameTexts). The owner's own notes and game log are read whole.
+// Pure: no Supabase client here.
 
 /** Every key of a row's type: one the app starts to use without reading it here (or the reverse) doesn't compile. */
 type Columns<T> = { [K in keyof T]-?: true }
@@ -66,7 +67,7 @@ export const columnName = (selected: string): string => selected.split('::')[0].
 /** The long texts of a row that holds them whole (an opened game's read, a record). */
 export function textsOf(row: Partial<Record<LongText, unknown>> | null | undefined): GameTexts {
   const text = (v: unknown) => (typeof v === 'string' ? v : null)
-  return { description: text(row?.description), storyline: text(row?.storyline), play_notes: text(row?.play_notes), game_log: text(row?.game_log) }
+  return { description: text(row?.description), storyline: text(row?.storyline) }
 }
 
 /** The part of a one-row edit that changes a long text, or null when it changes none. */

@@ -34,6 +34,7 @@ import { recalledDepth, rememberDepth } from './components/tgScrollMemory'
 import { TgGamesContext, TgRanksContext } from './components/tgRanks'
 import { TgChunkFailed, TgEmptyState, TgLoadingShelf, TgErrorState, TgProviderError } from './components/TgStates'
 import { TgAnalyticsSkeleton } from './components/TgAnalyticsStates'
+import { TgDetailTextWaiting } from './components/TgDetailDescription'
 import { lazyWithReload } from '../../../shared/utils/lazyWithReload'
 
 // /#/games — the Games page, on the "Game Library" design, inside the app
@@ -237,8 +238,13 @@ export function TestGamePage() {
       )
     }
     if (section === 'scrape') {
-      if (scrape.failed) return <TgErrorState error={new Error('The picked game could not be read.')} onRetry={scrape.retry} />
-      return <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading || scrape.loading} layout={layout} /></Suspense>
+      return (
+        <>
+          {/* The picked game's own description could not be read: said here, the Scrape page stays as it is. */}
+          {scrape.failed && <div className="pb-3"><TgDetailTextWaiting failed onRetry={scrape.retry} what="the picked game's description" /></div>}
+          <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading} layout={layout} /></Suspense>
+        </>
+      )
     }
     if (section === 'advanced') {
       return (

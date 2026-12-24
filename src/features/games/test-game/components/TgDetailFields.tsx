@@ -68,8 +68,8 @@ function Variant({ v }: { v: PlatformVariant }) {
   )
 }
 
-export function TgDetailFields({ game, gameLog }: { game: TgGame; /** The game log, whole (useGameTexts): the row holds only its start. */ gameLog: string | null }) {
-  const sections = detailSections(game, gameLog)
+export function TgDetailFields({ game }: { game: TgGame }) {
+  const sections = detailSections(game)
   const variants = platformVariants(game)
   const before = sections.filter(s => s.key !== 'source')
   const source = sections.find(s => s.key === 'source')

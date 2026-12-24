@@ -16,7 +16,6 @@ import { TgScreenshotStrip } from './TgScreenshotStrip'
 import { useSteamExtras } from './useSteamExtras'
 import { useStableValue } from './useStableValue'
 import { useGameTexts } from '../../hooks/useGames'
-import { hasText } from '../../types'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 
 interface Props {
@@ -45,7 +44,7 @@ const firstText = (...xs: (string | null | undefined)[]) => xs.map(x => x?.trim(
 export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const extras = useSteamExtras(game?.steamAppId ?? null)
-  // The row holds everything but the words of its long texts: those are read now (one small read, kept).
+  // The row holds everything but the words of its description and storyline: those are read (ahead, usually).
   const opened = useGameTexts(game)
   const gameId = game?.id ?? null
   // Arrowing along the shelf passes a game every few frames; screenshots (often
@@ -79,10 +78,10 @@ export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
   }
 
   const { texts, ready } = opened
-  // Until the words land, the row already says whether a description (or the storyline that stands in for one) is
-  // coming: its place holds lines, and Steam's store text never shows first only to be replaced.
-  const waitsText = !ready && (hasText(game.description) || hasText(game.storyline))
-  const description = ready ? firstText(texts.description, extras.description, texts.storyline) : waitsText ? null : firstText(extras.description)
+  // Not ready: the row says a description (or the storyline that stands in for one) is coming. Its place holds
+  // lines — or says the read failed — and Steam's store text never shows first only to be replaced.
+  const waitsText = !ready
+  const description = ready ? firstText(texts.description, extras.description, texts.storyline) : null
   // Its own block, unless it already stands in for a missing description.
   const storyline = firstText(texts.storyline)
   const showStory = storyline != null && storyline !== description
@@ -98,7 +97,7 @@ export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
       {description && <TgDetailDescription key={`text-${game.id}`} text={description} mode={textMode} />}
       <TgScreenshotStrip key={`shots-${game.id}`} images={images} title={game.title} fullSize={fullSize} defer={!settled} />
       {showStory && <TgDetailDescription key={`story-${game.id}`} text={storyline} label="Storyline" mode={textMode} />}
-      <TgDetailNotes key={`notes-${game.id}`} game={game} saved={texts.play_notes} ready={ready} />
+      <TgDetailNotes key={`notes-${game.id}`} game={game} />
       <TgDetailSeries game={game} />
     </>
   )
@@ -109,7 +108,7 @@ export function TgDetailPanel({ game, actions, variant, onClose }: Props) {
   const record = (
     <>
       {(variant !== 'sheet' || settled) && (
-        <ErrorBoundary key={`f-${game.id}`} label="Details" action="games_detail_fields"><TgDetailFields game={game} gameLog={texts.game_log} /></ErrorBoundary>
+        <ErrorBoundary key={`f-${game.id}`} label="Details" action="games_detail_fields"><TgDetailFields game={game} /></ErrorBoundary>
       )}
       <ErrorBoundary key={`i-${game.id}`} label="IGDB" action="games_detail_igdb"><TgDetailIgdb game={game} settled={settled} /></ErrorBoundary>
       <ErrorBoundary key={`s-${game.id}`} label="ScreenScraper" action="games_detail_screenscraper"><TgDetailScreenScraper game={game} settled={settled} /></ErrorBoundary>
