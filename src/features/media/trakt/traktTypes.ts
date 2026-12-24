@@ -35,9 +35,17 @@ export interface TraktSnapshot {
   favorites: { item: TraktItem; listedAt: string | null }[]
   dropped: { item: TraktItem }[]
   playback: { item: TraktItem; season: number | null; episode: number | null; progress: number; pausedAt: string | null }[]
+  /** The lists that did not hold as many rows as Trakt itself counts (24.12.2026): what they leave out is no removal. */
+  short?: HeldKind[]
   /** The notes on movies and shows themselves (the `snapshot` action only; null = could not be read, see warnings). */
   notes?: TraktNote[] | null
 }
+
+/** One of Trakt's lists, as what is missing from it would leave here. */
+export type HeldKind = 'films' | 'shows' | 'filmWishes' | 'showWishes' | 'filmRatings' | 'showRatings' | 'watches'
+/** Why it waits: Trakt listed nothing at all of it, its list stopped early, or it is more than a sync removes by itself. */
+export type HeldWhy = 'empty' | 'short' | 'many'
+export interface Held { what: HeldKind; why: HeldWhy; count: number }
 
 export interface TraktStatus {
   connected: boolean
@@ -49,7 +57,9 @@ export interface TraktStatus {
   needsReconnect?: boolean
   /** The last sync/import result (trakt_sync_state.last_result). */
   lastResult?: {
-    kind: 'import' | 'sync'; at: string; heldBack?: number; drained?: { left: number; notFound: number }
+    kind: 'import' | 'sync'; at: string; drained?: { left: number; notFound: number }
+    /** What a sync would remove here and waits for the owner's OK with: how many, and which lists they come from (24.12.2026). */
+    heldBack?: number; held?: Held[]
     /** Notes (migration 136): `warning` says why some stay in the app only (e.g. Trakt's note limit); `left` wait for the next sync. */
     notes?: { warning?: string | null; error?: string | null; left?: number } | null
     /** The Queue's sweep (207): Completed films it took out; a failure is in the last error. */

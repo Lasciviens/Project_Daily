@@ -450,8 +450,9 @@ export interface IncrementalHevySyncResult extends HevySyncParts {
   routines?: number
 }
 
-export async function triggerIncrementalHevySync(): Promise<IncrementalHevySyncResult> {
-  return postEdge('hevy-incremental-sync') as Promise<IncrementalHevySyncResult>
+/** `acceptNoNotes`: the owner said the pinned notes Hevy no longer lists should go here too. */
+export async function triggerIncrementalHevySync({ acceptNoNotes = false } = {}): Promise<IncrementalHevySyncResult> {
+  return postEdge('hevy-incremental-sync', acceptNoNotes ? { accept_no_notes: true } : undefined) as Promise<IncrementalHevySyncResult>
 }
 
 // ─── Hevy reads and writes through hevy-api (migration 154) ──────────────────

@@ -163,6 +163,11 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   first — a play in its minute that no other watch here accounts for means Trakt has it (`sentAddOnTrakt`), and it is not
   sent again. When that look fails, nothing is sent and the outbox waits. Such a row is never cancelled with its remove:
   the play is found and removed instead.
+- **An item's changes go out in order** (24.12.2026): while a change that went out before waits for its next try, every
+  later one of the same item waits too. A remove sent ahead of its add removed nothing, and the add's next try put the
+  play back. An add the owner has taken back since, and that Trakt never got, is dropped instead of sent.
+- **A new note is remembered before it goes out** (24.12.2026): its text in `trakt_note_text`, no `trakt_note_id` yet
+  (`isUnanswered`). Trakt holding exactly that text took it.
 - **A done movie or episode plan's watch (216).** The database writes it when a movie plan, a plan of one episode, or
   a plan of a whole show (its next episode) is ticked (no new endpoint: the outbox's `history_add`, an episode in the shows / seasons / episodes shape). Two
   duplicates are guarded. (1) The film or episode already has a watch on the tick's day here (marked on the Media page,
@@ -202,12 +207,14 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   dated before the round's start second and is not of the round; the app's own watch stored at that minute still is
   (it counts by when it was added). Found by 149's scenario "a play scrobbled on Trakt finishes a movie's round",
   which wrote the play with seconds; `verify-db-watch-minute` runs it with the round started on a whole minute.
-- **Page counts.** `getAll` reads `X-Pagination-Page-Count`; a limit above the endpoint's maximum is clamped,
-  not refused. More than 200 pages throws (a mirror reading half a list would remove the other half).
+- **Page counts.** `getList` reads `X-Pagination-Page-Count` (the latest one: a list can grow meanwhile) and compares the
+  different rows that came with `X-Pagination-Item-Count`; a limit above the endpoint's maximum is clamped,
+  not refused. More than 200 pages throws (a mirror reading half a list would remove the other half). A list that may not
+  be whole removes nothing here (`limits.md`); `getAll` is the same read for lists that never remove anything.
 - **Unknown dates** come back as the epoch; movies store NULL, episodes keep the epoch (NULL there means not
   watched).
 - **Mass removals**: a pull never removes more than max(10, 10 %) of the watches it reads by itself; the rest
-  waits for "Review and apply" on the Trakt card (`force`).
+  waits for **Review** on the Trakt card (`force`, for as many as it asked about; `limits.md` → What counts as an answer).
 - **The deploy order.** Migrations run before functions: 149 queues `history_remove_play` with
   `next_retry_at` 7 days ahead so the trakt-api from before 149 (which deletes an op it doesn't know
   without sending it) can't drop it; the current trakt-api sends a never-tried one at once.
@@ -220,11 +227,14 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 ### 24.12.2026 — limits, lost answers, and an empty answer
 - Limits, second tries, the sign-in (asked once, its save repeated; two renewals at the same moment; a wrong client
   secret; a refused code at Connect) and what a lost answer does to each write: `limits.md`.
-- `getAll`: an answer that is no list, or a page Trakt counts that comes back empty, is an error. A kind that is wholly
-  empty while 3 or more here are of it: removals wait for "Review and apply", ratings stay (`emptyAnswers` in
-  `traktSyncPlan.ts`). Until now ten removals or fewer went through, and an empty ratings answer cleared every rating.
+- An answer that is no list, or a page Trakt counts that comes back empty, is an error. An empty list, or one that stopped
+  early, holds its removals and rating clears back for **Review** on the Trakt card (`holdBack` in `traktSyncPlan.ts`,
+  `limits.md`). Until now ten removals or fewer went through, an empty ratings answer cleared every rating, and
+  completed films that were also on the watch list went back to it with their dates and plays gone. A held-back question
+  stayed about 30 minutes: the next sync with nothing new on Trakt cleared it.
 - A TMDB answer without the title's own id decides nothing (a show's aired count of 0 moved a Completed show to Watching).
-- Not seen live: any of it. `X-Pagination-Page-Count` on an endpoint filtered by type is taken to count that type's pages.
+- Not seen live: any of it. `X-Pagination-Page-Count` and `X-Pagination-Item-Count` on an endpoint filtered by type are
+  taken to count that type's pages and rows.
 
 ### 22.12.2026 — re-checked against the provider
 

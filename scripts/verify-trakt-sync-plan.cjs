@@ -10,7 +10,7 @@
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
-  buildSyncPlan, removalsNeedConfirm, showsNeedingInfoForSync, withoutRemovals, removalCount, lastActivitiesChange, emptyAnswers, EMPTY_ANSWER_HERE,
+  askedAbout, buildSyncPlan, holdBack, lossesOf, showsNeedingInfoForSync, lastActivitiesChange, EMPTY_ANSWER_HERE,
 } = require('../src/features/media/trakt/traktSyncPlan')
 const { isUnknownWatchedAt, movieWatchedAt, UNKNOWN_WATCHED_AT } = require('../src/features/media/trakt/traktDates')
 const { buildImportPlan, itemKey } = require('../src/features/media/trakt/traktImportPlan')
@@ -34,6 +34,9 @@ const tm = (tmdb, plays = 1, at = AT) => ({ item: movie(tmdb), plays, lastWatche
 const ts = (tmdb, episodes) => ({ item: show(tmdb), plays: episodes.length, lastWatchedAt: AT, resetAt: null, episodes })
 const find = (xs, id) => xs.find(x => x.tmdbId === id)
 const none = new Set()
+const losses = (p, l) => Object.values(lossesOf(p, l)).reduce((a, b) => a + b, 0)
+/** What waits: "films:empty:3". */
+const waits = (p, l, s = snap(), approved) => holdBack(p, l, s, approved).held.map(h => `${h.what}:${h.why}:${h.count}`).sort()
 
 // ── Unknown dates ────────────────────────────────────────────────────────────
 ok(isUnknownWatchedAt(UNKNOWN_WATCHED_AT), true, 'epoch is Trakt\'s unknown date')
@@ -65,7 +68,7 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
     episodes: [le(10, 1, 1), le(10, 1, 2, 1)],
   })
   const p = buildSyncPlan(s, l, new Map([[10, { aired: 8 }]]), none)
-  ok([p.movies.length, p.shows.length, p.episodes.length, removalCount(p)], [0, 0, 0, 0], 'in sync → empty plan')
+  ok([p.movies.length, p.shows.length, p.episodes.length, losses(p, l)], [0, 0, 0, 0], 'in sync → empty plan')
   ok(showsNeedingInfoForSync(s, l, none), [], 'unchanged episode sets need no TMDB call')
 }
 
@@ -196,11 +199,12 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   const s = snap({ watchedShows: [ts(10, [[1, 1, 1, AT]])], ratings: [{ item: show(10), rating: 9, ratedAt: null }] })
   const p = buildSyncPlan(s, l, new Map([[10, { aired: 30 }]]), none)
   ok(find(p.shows, 10).status, 'watching', 'with the removals the show would drop to Watching…')
-  ok(removalsNeedConfirm(p, l), true, '…but 29 removals wait for a confirm')
-  const held = withoutRemovals(p)
+  ok(waits(p, l, s), ['shows:many:29'], '…but 29 removals wait for a confirm')
+  const held = holdBack(p, l, s).plan
   ok(find(held.shows, 10), { tmdbId: 10, item: show(10), status: 'completed', rating: 9, watchlistRank: null }, 'held back: status stays Completed, the rating still follows Trakt')
   const l2 = lib({ shows: [ls(10, 'completed')], episodes: l.episodes })
-  ok(withoutRemovals(buildSyncPlan(snap({ watchedShows: [ts(10, [[1, 1, 1, AT]])] }), l2, new Map([[10, { aired: 30 }]]), none)).shows, [], 'held back with nothing else changed → no show write')
+  const s2 = snap({ watchedShows: [ts(10, [[1, 1, 1, AT]])] })
+  ok(holdBack(buildSyncPlan(s2, l2, new Map([[10, { aired: 30 }]]), none), l2, s2).plan.shows, [], 'held back with nothing else changed → no show write')
 }
 {
   const prev = { all: '2026-09-01T00:00:00.000Z', shows: { reset_at: null } }
@@ -214,11 +218,17 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
 {
   const l = lib({ movies: Array.from({ length: 40 }, (_, i) => lm(i + 1, 'completed')) })
   const p = buildSyncPlan(snap(), l, new Map(), none)
-  ok(removalCount(p), 40, 'an empty Trakt answer would remove everything…')
-  ok(removalsNeedConfirm(p, l), true, '…so it waits for a confirm')
-  ok(removalCount(withoutRemovals(p)), 0, 'and runs without removals meanwhile')
+  ok(losses(p, l), 40, 'an empty Trakt answer would remove everything…')
+  ok(waits(p, l), ['films:empty:40'], '…so it waits for a confirm')
+  ok(losses(holdBack(p, l, snap()).plan, l), 0, 'and runs without removals meanwhile')
+  const yes = (...asked) => askedAbout(asked.map(([what, count]) => ({ what, why: 'many', count })))
+  ok(waits(p, l, snap(), yes(['films', 40])), [], 'the owner says yes to the 40: they go')
+  ok(waits(p, l, snap(), yes(['films', 39])), ['films:empty:40'], 'a yes to 39 does not cover 40: it asks again')
+  ok(waits(p, l, snap(), yes(['filmRatings', 40])), ['films:empty:40'], '…nor does a yes about something else')
+  const noIds = snap({ watchedMovies: [1, 2, 3].map(id => ({ item: { ...movie(id), ids: { ...ids(id), tmdb: null } }, plays: 1, lastWatchedAt: AT })) })
+  ok(waits(buildSyncPlan(noIds, l, new Map(), none), l, noIds), ['films:empty:40'], 'a list of rows without any TMDB id is no list')
   const small = buildSyncPlan(snap({ watchedMovies: l.movies.slice(2).map(m => tm(m.tmdbId)) }), l, new Map(), none)
-  ok([removalCount(small), removalsNeedConfirm(small, l)], [2, false], 'a couple of removals go through')
+  ok([losses(small, l), waits(small, l, snap({ watchedMovies: [tm(3)] }))], [2, []], 'a couple of removals go through')
 }
 
 // ── An empty answer is not "all removed" (24.12.2026) ────────────────────────
@@ -226,21 +236,60 @@ ok(movieWatchedAt(AT), AT, 'movie: real date kept')
   ok(EMPTY_ANSWER_HERE, 3, 'the same number as the notes\' outage rule')
   const films = n => Array.from({ length: n }, (_, i) => lm(i + 1, 'completed', { rating: 7 }))
   const wished = n => Array.from({ length: n }, (_, i) => lm(i + 1, 'wishlist', { watchedAt: null }))
-  const confirm = (s, l) => { const p = buildSyncPlan(s, l, new Map(), none); return [removalCount(p), removalsNeedConfirm(p, l, s)] }
-  ok(confirm(snap({ watchlist: [{ item: movie(99), rank: 1, listedAt: null }] }), lib({ movies: films(3) })), [3, true], 'no watched film at all while 3 are here: the removals wait, however few')
-  ok(confirm(snap(), lib({ movies: films(2) })), [2, false], 'two films really removed go through')
-  ok(confirm(snap({ watchedMovies: [tm(9)] }), lib({ movies: [lm(9), ...wished(4)] })), [4, true], 'an empty watch list while 4 titles are wished for here waits too')
-  ok(confirm(snap({ watchedMovies: [tm(9)], watchlist: [{ item: movie(1), rank: 1, listedAt: null }] }), lib({ movies: [lm(9), ...wished(4)] })), [3, false], 'a watch list that lost three titles goes through')
+  const asks = (s, l) => { const p = buildSyncPlan(s, l, new Map(), none); return [losses(p, l), waits(p, l, s)] }
+  ok(asks(snap({ watchlist: [{ item: movie(99), rank: 1, listedAt: null }], ratings: [1, 2, 3].map(id => ({ item: movie(id), rating: 7, ratedAt: null })) }), lib({ movies: films(3) })), [3, ['films:empty:3']], 'no watched film at all while 3 are here: the removals wait, however few')
+  ok(asks(snap(), lib({ movies: films(2) })), [2, []], 'two films really removed go through')
+  ok(asks(snap({ watchedMovies: [tm(9)] }), lib({ movies: [lm(9), ...wished(4)] })), [4, ['filmWishes:empty:4']], 'an empty watch list while 4 titles are wished for here waits too')
+  ok(asks(snap({ watchedMovies: [tm(9)], watchlist: [{ item: movie(1), rank: 1, listedAt: null }] }), lib({ movies: [lm(9), ...wished(4)] })), [3, []], 'a watch list that lost three titles goes through')
   const eps = [1, 2, 3].map(id => le(id, 1, 1)), shows = [1, 2, 3].map(id => ls(id))
-  ok(confirm(snap(), lib({ shows, episodes: eps })), [3, true], 'no watched show at all while 3 are here waits')
-  ok(confirm(snap(), lib({ movies: [lm(1, 'dropped')] })), [0, false], 'nothing to remove, nothing to confirm')
+  ok(asks(snap(), lib({ shows, episodes: eps })), [3, ['shows:empty:3']], 'no watched show at all while 3 are here waits')
+  ok(asks(snap(), lib({ movies: [lm(1, 'dropped')] })), [0, []], 'nothing to remove, nothing to confirm')
   const l = lib({ movies: films(3), shows: [ls(1, 'watching', { rating: 9 })], episodes: [le(1, 1, 1)] })
   const s = snap({ watchedMovies: [1, 2, 3].map(id => tm(id)), watchedShows: [ts(1, [[1, 1, 1, AT]])] })
-  ok(emptyAnswers(s, l), { removals: false, movieRatings: true, showRatings: false }, 'no film rating at all while 3 films here have one')
   const p = buildSyncPlan(s, l, new Map(), none)
-  ok([p.movies, find(p.shows, 1).rating], [[], null], 'the films keep their ratings; the one show rating Trakt no longer has goes')
+  ok(waits(p, l, s), ['filmRatings:empty:3'], 'no film rating at all while 3 films here have one: they wait for the owner')
+  const h = holdBack(p, l, s).plan
+  ok([h.movies, find(h.shows, 1).rating], [[], null], '…the films keep them meanwhile; the one show rating Trakt no longer has goes')
+  ok(holdBack(p, l, s, askedAbout(holdBack(p, l, s).held)).plan.movies.map(m => m.rating), [null, null, null], '…and the owner\'s yes clears them')
   const some = buildSyncPlan({ ...s, ratings: [{ item: movie(1), rating: 7, ratedAt: null }] }, l, new Map(), none)
   ok(some.movies.map(m => [m.tmdbId, m.rating]), [[2, null], [3, null]], 'an answer with ratings in it is followed, removals included')
+}
+
+// ── A list that stopped early, and films that leave Completed (24.12.2026, the second review) ────────────────────────
+{
+  const l = lib({ movies: [lm(1, 'completed', { rating: 7, repeatCount: 2 }), lm(2, 'completed', { rating: 7 }), lm(3, 'wishlist', { watchedAt: null, watchlistRank: 1 })] })
+  const s = snap({ watchedMovies: [tm(2)], ratings: [{ item: movie(2), rating: 7, ratedAt: null }], short: ['films'] })
+  const p = buildSyncPlan(s, l, new Map(), none)
+  ok(waits(p, l, s), ['films:short:1'], 'a cut list of watched films holds back its own removal only')
+  ok([holdBack(p, l, s).plan.movieDeletes], [[3]], '…while the wish Trakt really dropped goes')
+  // On the watch list, or half-watched, as well: the film would leave Completed and lose its date and plays.
+  for (const [what, extra, status] of [['on the watch list', { watchlist: [{ item: movie(1), rank: 4, listedAt: null }] }, 'wishlist'], ['half-watched', { playback: [{ item: movie(1), season: null, episode: null, progress: 40, pausedAt: null }] }, 'watching']]) {
+    const s1 = snap({ watchedMovies: [tm(2)], ratings: [1, 2].map(id => ({ item: movie(id), rating: id === 1 ? 9 : 7, ratedAt: null })), ...extra, short: ['films'] })
+    const p1 = buildSyncPlan(s1, l, new Map(), none)
+    const w = find(p1.movies, 1)
+    ok([w.status, w.repeatCount, w.watchedAt], [status, 0, null], `a completed film Trakt lists only as ${what} would lose its date and its plays…`)
+    ok(lossesOf(p1, l).films, 1, '…so it counts as a removal')
+    const kept = find(holdBack(p1, l, s1).plan.movies, 1)
+    ok([kept.status, kept.repeatCount, kept.watchedAt, kept.rating], ['completed', 2, AT, 9], '…and held back it keeps both; its new rating still comes in')
+  }
+  const many = lib({ movies: Array.from({ length: 40 }, (_, i) => lm(i + 1, 'completed', { rating: 7 })) })
+  const cleared = snap({ watchedMovies: many.movies.map(m => tm(m.tmdbId)), ratings: many.movies.slice(11).map(m => ({ item: movie(m.tmdbId), rating: 7, ratedAt: null })) })
+  ok(waits(buildSyncPlan(cleared, many, new Map(), none), many, cleared), ['filmRatings:many:11'], 'more than max(10, 10 %) ratings cleared at once wait like removals')
+  ok(buildSyncPlan(snap({ watchedMovies: [tm(1, 3, null)] }), lib({ movies: [lm(1, 'completed', { repeatCount: 2 })] }), new Map(), none).movies, [], 'a play without its date in the answer takes no date away here')
+}
+
+// ── What the card says about it ──────────────────────────────────────────────
+{
+  const { heldLines, heldQuestion } = require('../src/features/media/trakt/heldText')
+  const h = (what, why, count) => ({ what, why, count })
+  ok(heldLines(3, [h('films', 'many', 3)]), ['3 removals from Trakt are waiting for your OK.'], 'more than a sync makes by itself')
+  ok(heldLines(1), ['1 removal from Trakt is waiting for your OK.'], 'a result stored before the kinds were')
+  ok(heldLines(40, [h('filmRatings', 'empty', 30), h('showRatings', 'empty', 10)]), ['Trakt listed no ratings, so yours were kept.'], 'no rating at all')
+  ok(heldLines(5, [h('filmRatings', 'empty', 5)]), ['Trakt listed no film ratings, so yours were kept.'], 'only the film ratings')
+  ok(heldLines(10, [h('films', 'short', 10)]), ['Trakt’s list stopped early, so 10 items it left out were kept. The next sync reads it again.'], 'a list that stopped early')
+  ok(heldLines(0, []), [], 'nothing waits, nothing is said')
+  ok(heldQuestion(3, [h('films', 'many', 2), h('watches', 'many', 1)]), { title: 'Remove 3 items here too?', message: 'Trakt no longer has these: 2 films, 1 single watch. Check trakt.tv first: what goes here can only come back by adding it again.' }, 'the question names what would go')
+  ok(/Trakt was only down, leave them/.test(heldQuestion(5, [h('filmRatings', 'empty', 5)]).message), true, 'an empty list may be an outage: the question says so')
 }
 
 // ── Rewatching (migration 149): a title watched again stays Watching ───────────

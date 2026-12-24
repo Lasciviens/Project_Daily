@@ -31,6 +31,10 @@ export function createSentOf(payload: Record<string, unknown> | null | undefined
   return { at: s.at, list: s.list, title: s.title, notes: text(s.notes) ?? '', due: text(s.due), parent: text(s.parent) }
 }
 
+/** Google may take a moment to show a task it just took in: one sent less than this ago and not found is waited for. */
+export const GOOGLE_SHOWS_WITHIN_MS = 2 * 60_000
+export const isJustSent = (sent: CreateSent, nowMs: number): boolean => nowMs - Date.parse(sent.at) < GOOGLE_SHOWS_WITHIN_MS
+
 /** Google's clock and ours may differ by this much. */
 export const GOOGLE_CREATE_MARGIN_MS = 5 * 60_000
 /** Where the look for an unanswered create starts (`updatedMin`). */

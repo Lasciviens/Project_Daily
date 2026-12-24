@@ -41,13 +41,16 @@ export interface KeyedPlay extends TraktPlay { key: string; kind: 'movie' | 'epi
 
 export interface WatchUpdate { id: string; watchedAt: string | null; historyId: number; source: WatchSource }
 export interface WatchInsert { key: string; watchedAt: string | null; historyId: number }
-export interface ItemMatch { updates: WatchUpdate[]; inserts: { watchedAt: string | null; historyId: number }[]; removes: string[] }
+/** `held`: the watches a history that may not be whole would have removed. */
+export interface ItemMatch { updates: WatchUpdate[]; inserts: { watchedAt: string | null; historyId: number }[]; removes: string[]; held?: string[] }
 export interface WatchPlan {
   updates: WatchUpdate[]
   inserts: WatchInsert[]
   removes: string[]
   /** Items whose history came back without plays (left alone this run). */
   skipped: string[]
+  /** The watches a history that may not be whole would have removed: they stay until the owner says so. */
+  held: string[]
 }
 
 export const watchKey = {
@@ -125,8 +128,11 @@ const SOURCE_RANK: Record<WatchSource, number> = { app: 0, backfill: 1, trakt: 2
  * One item: the watches here made to match Trakt's plays of it. `linkOnly`:
  * only link watches to plays by id and same minute — no date moves, nothing
  * added or removed (an item whose single-play remove waits for the ids).
+ * `short`: the history may lack plays, so no date moves by the order of the
+ * list and nothing is removed (`held` names what would have been); its plays
+ * are added only when every watch here has its own.
  */
-export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays: TraktPlay[], opts: { linkOnly?: boolean } = {}): ItemMatch {
+export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays: TraktPlay[], opts: { linkOnly?: boolean; short?: boolean } = {}): ItemMatch {
   const updates: WatchUpdate[] = []
   const inserts: ItemMatch['inserts'] = []
   const removes: string[] = []
@@ -160,9 +166,14 @@ export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays:
   if (opts.linkOnly) return { updates, inserts, removes }
   // 3. The rest in date order: Trakt's date wins.
   left.sort(byMinute)
+  const add = (p: TraktPlay) => inserts.push({ watchedAt: storedWatchedAt(kind, p.watchedAt), historyId: p.historyId })
+  if (opts.short) {
+    if (!left.length) rest.forEach(add)
+    return { updates, inserts, removes, held: left.slice(rest.length).map(w => w.id) }
+  }
   const n = Math.min(left.length, rest.length)
   for (let i = 0; i < n; i++) link(left[i], rest[i])
-  for (const p of rest.slice(n)) inserts.push({ watchedAt: storedWatchedAt(kind, p.watchedAt), historyId: p.historyId })
+  rest.slice(n).forEach(add)
   for (const w of left.slice(n)) removes.push(w.id)
   return { updates, inserts, removes }
 }
@@ -176,6 +187,8 @@ export interface WatchPlanInput {
   plays: Map<string, TraktPlay[]>
   /** Item keys whose history was read this run. */
   read: Set<string>
+  /** Of those, the ones whose history may lack plays (shortHistories). */
+  short?: Set<string>
   /** Item keys with a change still waiting in the outbox (or just sent). */
   pending: Set<string>
   /** Of those, the items whose only waiting change is a single-play remove waiting for the ids: linked only. */
@@ -183,7 +196,7 @@ export interface WatchPlanInput {
 }
 
 export function buildWatchPlan(input: WatchPlanInput): WatchPlan {
-  const plan: WatchPlan = { updates: [], inserts: [], removes: [], skipped: [] }
+  const plan: WatchPlan = { updates: [], inserts: [], removes: [], skipped: [], held: [] }
   for (const key of [...input.watched].sort()) {
     if (!input.read.has(key)) continue
     const linkOnly = input.pending.has(key)
@@ -191,12 +204,30 @@ export function buildWatchPlan(input: WatchPlanInput): WatchPlan {
     const plays = input.plays.get(key) ?? []
     if (!plays.length) { plan.skipped.push(key); continue }
     const kind = key.startsWith('movie:') ? 'movie' : 'episode'
-    const m = matchItem(kind, input.local.get(key) ?? [], plays, { linkOnly })
+    const m = matchItem(kind, input.local.get(key) ?? [], plays, { linkOnly, short: input.short?.has(key) })
     plan.updates.push(...m.updates)
     plan.inserts.push(...m.inserts.map(i => ({ ...i, key })))
     plan.removes.push(...m.removes)
+    plan.held.push(...(m.held ?? []))
   }
   return plan
+}
+
+/**
+ * The items of these titles whose history may lack plays: read from a list that was not whole (`cut`), or with fewer
+ * plays than Trakt's own watched summary counts. The rest of an item's plays may still be on Trakt.
+ */
+export function shortHistories(snap: TraktSnapshot, titles: SummaryTitle[], plays: Map<string, TraktPlay[]>, cut: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>()
+  const films = new Map(snap.watchedMovies.map(m => [m.item.ids.tmdb, m]))
+  const shows = new Map(snap.watchedShows.map(s => [s.item.ids.tmdb, s]))
+  for (const t of titles) {
+    const counts: [string, number][] = t.kind === 'movie'
+      ? [[watchKey.movie(t.tmdb), films.get(t.tmdb)?.plays ?? 0]]
+      : (shows.get(t.tmdb)?.episodes ?? []).map(([season, episode, n]) => [watchKey.episode(t.tmdb, season, episode), n])
+    for (const [key, n] of counts) if (cut.has(t.key) || (plays.get(key)?.length ?? 0) < n) out.add(key)
+  }
+  return out
 }
 
 export const watchPlanSize = (p: WatchPlan) => p.updates.length + p.inserts.length + p.removes.length

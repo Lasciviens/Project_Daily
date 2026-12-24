@@ -3,7 +3,7 @@ import { ChevronDown, Plus, ScanBarcode, Search } from 'lucide-react'
 import { useIngredientLibrary, useCreateIngredientLibraryItem, useUpdateIngredientLibraryItem, useDeleteIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { toast } from '../../../app/store'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
-import { lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
+import { BARCODE_UNKNOWN, barcodeTrouble, lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
 import { BarcodeScanner } from './BarcodeScanner'
 import { OnlineFoodSearch } from './OnlineFoodSearch'
 import { Button, Card, IconButton, PageBoard, Truncate, cx } from '../../../shared/ui'
@@ -85,9 +85,9 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
     try {
       const p = await lookupBarcode(code)
       toast.dismiss(tid)
-      if (!p) { toast.error('Product not found'); return }
+      if (!p) { toast.error(BARCODE_UNKNOWN); return }
       prefillFromProduct(p); toast.success(`Found: ${p.name}`)
-    } catch (e) { toast.dismiss(tid); toast.error((e as Error).message || 'Barcode lookup failed') }
+    } catch (e) { toast.dismiss(tid); toast.error(barcodeTrouble(e)) }
   }
 
   function reset() { setF({ ...EMPTY }); setEditingId(null); setMeta(null); setOnlineOpen(false) }

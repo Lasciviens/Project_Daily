@@ -269,17 +269,22 @@ async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise
   return problem
 }
 
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
 /**
  * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
- * and refuses the second, whose refresh token died with the first. Reads the stored sign-in twice, 1.5 s apart, and
- * answers it when it is no longer the refused one; null when nobody renewed it, so the refusal is real.
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
  */
-async function renewedMeanwhile<T>(read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
-  for (const wait of [0, 1_500]) {
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
     if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
     const stored = await read()
     if (stored !== null && isRenewed(stored)) return stored
   }
+  refusedForGood.add(refused)
   return null
 }
 
@@ -428,6 +433,10 @@ export function createSentOf(payload: Record<string, unknown> | null | undefined
   const text = (v: unknown) => (typeof v === 'string' ? v : null)
   return { at: s.at, list: s.list, title: s.title, notes: text(s.notes) ?? '', due: text(s.due), parent: text(s.parent) }
 }
+
+/** Google may take a moment to show a task it just took in: one sent less than this ago and not found is waited for. */
+export const GOOGLE_SHOWS_WITHIN_MS = 2 * 60_000
+export const isJustSent = (sent: CreateSent, nowMs: number): boolean => nowMs - Date.parse(sent.at) < GOOGLE_SHOWS_WITHIN_MS
 
 /** Google's clock and ours may differ by this much. */
 export const GOOGLE_CREATE_MARGIN_MS = 5 * 60_000
@@ -612,9 +621,16 @@ async function fetchTask(taskId: string): Promise<AnyRecord | null> {
   if (error) throw error
   return data
 }
-async function patchOutboxPayload(rowId: string, payload: AnyRecord): Promise<void> {
-  const { error } = await supabase.from('google_tasks_outbox').update({ payload }).eq('id', rowId)
+/** The row's claim ran out (5 minutes) and another drain took it over: that one finishes it, this one stops. */
+class RowTaken extends Error {
+  constructor() { super('Another sync took this change over') }
+}
+
+async function patchOutboxPayload(row: OutboxRow, payload: AnyRecord): Promise<void> {
+  const { data, error } = await supabase.from('google_tasks_outbox').update({ payload })
+    .eq('id', row.id).eq('claimed_at', row.claimed_at).select('id')
   if (error) throw error
+  if (!data?.length) throw new RowTaken()
 }
 async function applySnapshot(taskId: string, userId: string, remote: AnyRecord, clear = false) {
   const { error } = await supabase.rpc('apply_google_task_snapshot', {
@@ -638,7 +654,7 @@ async function applySnapshot(taskId: string, userId: string, remote: AnyRecord, 
 // one respects next_retry_at (the browser's manual drain deliberately
 // ignores it — "a human just asked for it"); the scheduled poller has no
 // such urgency and must not hammer a task that's mid-backoff.
-interface OutboxRow { id: string; user_id: string; task_id: string; operation: 'create' | 'update' | 'delete'; payload: AnyRecord; attempts: number }
+interface OutboxRow { id: string; user_id: string; task_id: string; operation: 'create' | 'update' | 'delete'; payload: AnyRecord; attempts: number; claimed_at: string }
 
 // Migration 079's stale-delete-safety net. UNLIKE the browser drain's
 // version (a real user JWT, so auth.uid() resolves the caller), this
@@ -704,8 +720,7 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
   // at create time and checkpointed alongside created_remote_task (mirrors
   // googleTasksOutbox.ts exactly; see that file's comment on this same
   // variable for the full rationale — re-resolving on every retry could
-  // point at a list the task has since MOVED to, which processUpdate's own
-  // moveGoogleTask branch handles separately).
+  // point at a list the task has since MOVED to; it is moved there below).
   let listId = row.payload.created_remote_tasklist as string | undefined
 
   if (remote && row.payload.abandon) {
@@ -718,33 +733,37 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
   }
 
   if (!remote) {
-    const task = await fetchTask(row.task_id)
-    if (!task) return // hard-deleted since this row was enqueued — nothing to create
-    if (shouldSkipPendingCreate(task, !!row.payload.force_recreate)) return
-
-    // An earlier try was sent and its answer never came: look for its task before sending another.
+    // An earlier try was sent and its answer never came: look for its task before sending another — also when the task
+    // was deleted, cancelled or opted out here since: the one on Google then goes, or the next pull would bring it back.
     const sent = createSentOf(row.payload)
     const found = sent ? await findTaskSent(token, userId, sent) : null
+    if (sent && !found && isJustSent(sent, Date.now())) throw new Error('Google may still be taking this task in — it is looked for again in a moment')
+    const task = await fetchTask(row.task_id)
+    if (!found && (!task || shouldSkipPendingCreate(task, !!row.payload.force_recreate))) return // nothing to create
+
     if (sent && found) {
       listId = sent.list
       remote = found
       wasReused = true // it holds the words of that try: the update below brings today's
     } else {
+      if (!task) return
       listId = await resolveGoogleListId(task.google_tasklist_id)
       const parent = await resolveGoogleParentId(task.parent_task_id)
       // Written before the POST: whatever happens to the answer, the next try knows one was sent.
-      await patchOutboxPayload(row.id, { ...row.payload, create_sent: createToSend(task as { title: string }, listId, parent, Date.now()) })
+      await patchOutboxPayload(row, { ...row.payload, create_sent: createToSend(task as { title: string }, listId, parent, Date.now()) })
       remote = await createGoogleTask(token, listId, task, { parent })
     }
 
     try {
-      await patchOutboxPayload(row.id, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId })
+      await patchOutboxPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId })
     } catch (checkpointError) {
+      // The drain that took this row over finds the task by create_sent.
+      if (checkpointError instanceof RowTaken) throw checkpointError
       await supabase.from('app_error_logs').insert({
         user_id: userId, message: `Failed to checkpoint Google Task create: ${(checkpointError as Error).message}`,
         context: { taskId: row.task_id },
       }).then(() => {}, () => {})
-      await patchOutboxPayload(row.id, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId, abandon: true }).catch(() => {
+      await patchOutboxPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId, abandon: true }).catch(() => {
         // Best-effort — see googleTasksOutbox.ts's identical comment: if
         // THIS also fails, the next retry finds the task by its create_sent.
       })
@@ -756,9 +775,11 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
   // another write door) can cancel/opt out while the create was in flight,
   // or between retries of a checkpointed row.
   const { data: liveTask, error: liveTaskError } = await supabase
-    .from('tasks').select('id, google_sync_enabled, status').eq('id', row.task_id).maybeSingle()
+    .from('tasks').select('id, google_sync_enabled, status, google_task_id').eq('id', row.task_id).maybeSingle()
   if (liveTaskError) throw liveTaskError
-  const stillWantsThisTask = !!liveTask && liveTask.google_sync_enabled && liveTask.status !== 'cancelled'
+  // Linked to another Google task meanwhile: this one is a second copy.
+  const linkedElsewhere = !!liveTask?.google_task_id && liveTask.google_task_id !== remote.id && !row.payload.force_recreate
+  const stillWantsThisTask = !!liveTask && liveTask.google_sync_enabled && liveTask.status !== 'cancelled' && !linkedElsewhere
 
   if (!stillWantsThisTask) {
     try {
@@ -766,7 +787,7 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
       return
     } catch (err) {
       if (isGoogleTaskNotFound(err)) return
-      await patchOutboxPayload(row.id, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId, abandon: true })
+      await patchOutboxPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId, abandon: true })
       throw err
     }
   }
@@ -779,7 +800,16 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
   // only enqueues an 'update' row once google_task_id is actually set.
   // Pushing a fresh PATCH with the task's CURRENT fields on every
   // reused-checkpoint pass closes that window.
+  // The same for a move: a list or parent changed here before the task was
+  // linked has no 'update' row of its own either (24.12.2026).
   if (wasReused && task) {
+    const list = await resolveGoogleListId(task.google_tasklist_id)
+    const parent = await resolveGoogleParentId(task.parent_task_id)
+    if (list !== listId || (remote.parent ?? null) !== (parent ?? null)) {
+      remote = await placeTask(token, remote.id, listId!, list, parent)
+      listId = list
+      await patchOutboxPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId })
+    }
     remote = await updateGoogleTask(token, listId!, remote.id, task)
   }
 
@@ -789,6 +819,20 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
     const completed = await completeGoogleTask(token, listId!, remote.id)
     await applySnapshot(row.task_id, userId, completed)
   }
+}
+
+/** Puts a task in the list and under the parent it has here; an id already there is left as it is (tasks.move has no
+ *  documented no-op, and a retry used to move it again). A move to another list whose answer never came: the task is no
+ *  longer in its old list, so it is looked for in the new one first (that 404 used to fail the row for good). */
+async function placeTask(token: Access, id: string, from: string, to: string, parent: string | undefined): Promise<AnyRecord> {
+  let at = from
+  let now: AnyRecord | null = null
+  try { now = await getGoogleTask(token, from, id) } catch (err) {
+    if (from === to || !isGoogleTaskNotFound(err)) throw err
+  }
+  if (from !== to && (!now || now.deleted)) { now = await getGoogleTask(token, to, id); at = to }
+  if (at === to && (now!.parent ?? null) === (parent ?? null)) return now!
+  return moveGoogleTask(token, at, id, { destinationTasklist: at === to ? undefined : to, parent })
 }
 
 async function processUpdate(token: Access, userId: string, row: OutboxRow): Promise<void> {
@@ -805,30 +849,8 @@ async function processUpdate(token: Access, userId: string, row: OutboxRow): Pro
     const originListId = tasklistChanged ? await resolveGoogleListId(prevTasklist) : currentListId
     const parent = await resolveGoogleParentId(task.parent_task_id)
 
-    // Idempotent-move check (mirrors googleTasksOutbox.ts exactly): a retry
-    // of this branch used to call moveGoogleTask again unconditionally,
-    // even when an earlier attempt's move already landed and only a LATER
-    // step failed. tasks.move has no documented no-op guarantee when
-    // already at the target — skip the call entirely once confirmed there.
-    // A move to another list whose answer never came: the task is no longer
-    // in its old list, so it is looked for in the new one before moving again
-    // (that 404 used to fail this row for good).
-    let at = originListId
-    let currentRemote: AnyRecord | null = null
-    try { currentRemote = await getGoogleTask(token, originListId, task.google_task_id) } catch (e) {
-      if (!tasklistChanged || !isGoogleTaskNotFound(e)) throw e
-    }
-    if (tasklistChanged && (!currentRemote || currentRemote.deleted)) {
-      currentRemote = await getGoogleTask(token, currentListId, task.google_task_id)
-      at = currentListId
-    }
-    const inPlace = at === currentListId && (currentRemote?.parent ?? null) === (parent ?? null)
-    const moved = inPlace
-      ? currentRemote!
-      : await moveGoogleTask(token, at, task.google_task_id, {
-          destinationTasklist: at === currentListId ? undefined : currentListId, parent,
-        })
-    await applySnapshot(task.id, userId, moved)
+    // A retry finds the task in place and moves nothing (mirrors googleTasksOutbox.ts exactly).
+    await applySnapshot(task.id, userId, await placeTask(token, task.google_task_id, originListId, currentListId, parent))
   }
 
   const patched = await updateGoogleTask(token, currentListId, task.google_task_id, task)
@@ -887,10 +909,11 @@ async function drainOutbox(token: Access, userId: string, force: boolean, deadli
       // that the outbox row (and any checkpoint state it carried) was
       // still sitting there — falling through to the catch below instead
       // schedules a real retry.
-      const { error: deleteError } = await supabase.from('google_tasks_outbox').delete().eq('id', row.id)
+      const { error: deleteError } = await supabase.from('google_tasks_outbox').delete().eq('id', row.id).eq('claimed_at', row.claimed_at)
       if (deleteError) throw deleteError
       drained++
     } catch (e) {
+      if (e instanceof RowTaken) continue // the other drain reports it
       failed++
       const attempts = row.attempts + 1
       const backoffSeconds = Math.min(3600, 30 * 2 ** attempts)
@@ -898,7 +921,7 @@ async function drainOutbox(token: Access, userId: string, force: boolean, deadli
         attempts, last_error: (e as Error).message,
         next_retry_at: new Date(Date.now() + backoffSeconds * 1000).toISOString(),
         claimed_at: null, // release the claim so a later retry can pick it up again
-      }).eq('id', row.id)
+      }).eq('id', row.id).eq('claimed_at', row.claimed_at)
     }
   }
   return { drained, failed, left: 0 }
@@ -953,7 +976,13 @@ async function syncGoogleTaskLists(token: Access, userId: string): Promise<ListM
   const currentGoogleIds = new Set(lists.map((l: AnyRecord) => l.id))
   const staleIds: string[] = []
   for (const row of (before ?? []) as AnyRecord[]) {
-    if (!currentGoogleIds.has(row.google_id) && await isGoogleListGone(token, row.google_id)) staleIds.push(row.id)
+    if (currentGoogleIds.has(row.google_id)) continue
+    try {
+      if (await isGoogleListGone(token, row.google_id)) staleIds.push(row.id)
+    } catch (e) {
+      // Google said neither yes nor no about this one list: it stays, it is reported, and the other lists are read.
+      mirror.errors[row.google_id] = `left out of Google's lists, and Google did not say whether it is gone: ${errorText(e)}`
+    }
   }
   for (const staleId of staleIds) {
     const { error: detachError } = await supabase.rpc('detach_tasks_from_deleted_google_list', {
@@ -1170,7 +1199,7 @@ Deno.serve(async (req) => {
   let access: Access
   try {
     const answer = await callService('https://oauth2.googleapis.com/token', {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         refresh_token: tokenRow.refresh_token,

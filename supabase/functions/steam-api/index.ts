@@ -250,17 +250,22 @@ async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise
   return problem
 }
 
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
 /**
  * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
- * and refuses the second, whose refresh token died with the first. Reads the stored sign-in twice, 1.5 s apart, and
- * answers it when it is no longer the refused one; null when nobody renewed it, so the refusal is real.
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
  */
-async function renewedMeanwhile<T>(read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
-  for (const wait of [0, 1_500]) {
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
     if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
     const stored = await read()
     if (stored !== null && isRenewed(stored)) return stored
   }
+  refusedForGood.add(refused)
   return null
 }
 
@@ -322,7 +327,7 @@ async function steamRead(url: string, init: RequestInit = {}, until?: number): P
 // cases where an API key is required, it can be provided either as a standard
 // parameter or by setting the 'x-webapi-key' request header value."
 function steamGet(path: string, params: Record<string, string>, key?: string): Promise<Json> {
-  return steamRead(`${STEAM}${path}?${new URLSearchParams(params).toString()}`, key ? { headers: { 'x-webapi-key': key } } : {})
+  return steamRead(`${STEAM}${path}?${new URLSearchParams(params).toString()}`, key ? { headers: { 'x-webapi-key': key }, redirect: 'error' } : {})
 }
 
 function db() {

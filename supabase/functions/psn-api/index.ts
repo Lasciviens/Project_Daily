@@ -274,17 +274,22 @@ async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise
   return problem
 }
 
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
 /**
  * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
- * and refuses the second, whose refresh token died with the first. Reads the stored sign-in twice, 1.5 s apart, and
- * answers it when it is no longer the refused one; null when nobody renewed it, so the refusal is real.
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
  */
-async function renewedMeanwhile<T>(read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
-  for (const wait of [0, 1_500]) {
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
     if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
     const stored = await read()
     if (stored !== null && isRenewed(stored)) return stored
   }
+  refusedForGood.add(refused)
   return null
 }
 
@@ -322,8 +327,9 @@ function isSony(input: RequestInfo | URL): boolean {
 
 async function sonyFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const signIn = new URL(url).hostname === 'ca.account.sony.com'
+  // The sign-in's requests carry the refresh token: they follow no redirect (the package reads the authorize step's by hand).
   // The package's POSTs outside the sign-in only read (a search); its GETs are tried once more on a failure.
-  const answer = await callService(url, init, {
+  const answer = await callService(url, signIn ? { redirect: 'error', ...init } : init, {
     service: 'PlayStation', limitMs: signIn ? SONY_SIGN_IN_MS : SONY_READ_MS, again: signIn ? 'never' : 'read', fetch: plainFetch,
   })
   if (answer.status === 429 || answer.status >= 500) throw serviceFailure(answer)
@@ -552,7 +558,7 @@ Deno.serve(async (req: Request) => {
       if (typeof refreshed.accessToken !== 'string' || !refreshed.accessToken) {
         // Two reads at once (the Games page opens several): the other one renewed it a moment ago, and only this one's
         // old refresh token is refused.
-        const renewed = await renewedMeanwhile(storedRow, now => now.refresh_token !== row.refresh_token && msLeft(now) > 60_000)
+        const renewed = await renewedMeanwhile(String(row.refresh_token), storedRow, now => now.refresh_token !== row.refresh_token && msLeft(now) > 60_000)
         if (!renewed) {
           // The notice is best effort: its failure never turns the answer into a 500.
           try { await notifySignInFailed(supabase, userId) } catch { console.error('psn-api: the sign-in notice was not written') }

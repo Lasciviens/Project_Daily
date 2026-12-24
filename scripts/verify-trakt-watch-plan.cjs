@@ -13,7 +13,7 @@
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
-  parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove,
+  parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove, shortHistories,
   cancelledOutboxRows, linkOnlyKeys, sentAddOnTrakt, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
   localPlays, summaryTitles, titlesAfter, titleItemKeys, watchRemovalsNeedConfirm, tickPlayOnTrakt, osloWatchDay,
 } = require('../src/features/media/trakt/traktWatchPlan')
@@ -117,7 +117,7 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   const unread = buildWatchPlan({ watched: all, local, plays, read: new Set(['ep:1399:1:3']), pending: new Set() })
   ok([unread.updates.length, unread.inserts.length], [0, 1], 'only items whose history was read are matched')
   const gone = buildWatchPlan({ watched: new Set(), local, plays, read: all, pending: new Set() })
-  ok(gone, { updates: [], inserts: [], removes: [], skipped: [] }, 'items Trakt\'s summary no longer lists are the summary plan\'s (held-back guard), not this one\'s')
+  ok(gone, { updates: [], inserts: [], removes: [], skipped: [], held: [] }, 'items Trakt\'s summary no longer lists are the summary plan\'s (held-back guard), not this one\'s')
 }
 
 // ── Which titles to read ─────────────────────────────────────────────────────
@@ -335,6 +335,21 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   ]).sort(), ['1', '2', '3', '4'], 'moved and moved back before the drain: Trakt is left alone')
 }
 
+// ── A history that may lack plays (24.12.2026, the second review) ────────────
+{
+  const mine = [w('a', D('2021-01-01'), 1), w('b', D('2022-01-01'), 2), w('c', D('2023-01-01'))]
+  const cut = matchItem('movie', mine, [play(3, D('2024-01-01'))], { short: true })
+  ok([cut.updates, cut.inserts, cut.removes, cut.held.length], [[], [], [], 2], 'one play of a cut history: no watch goes, no date moves; what the whole one would have removed is named')
+  const more = matchItem('movie', [w('a', D('2021-01-01'), 1)], [play(1, D('2021-01-01')), play(3, D('2024-01-01'))], { short: true })
+  ok([more.inserts.length, more.held], [1, []], 'a play more than here is still added when every watch here has its own')
+  const film = tmdb => ({ type: 'movie', ids: { trakt: tmdb, tmdb } })
+  const s = { watchedMovies: [{ item: film(1), plays: 4 }, { item: film(2), plays: 1 }], watchedShows: [{ item: film(9), episodes: [[1, 1, 2, null], [1, 2, 1, null]] }] }
+  const titles = [{ key: 'movie:1', kind: 'movie', tmdb: 1, trakt: 1 }, { key: 'movie:2', kind: 'movie', tmdb: 2, trakt: 2 }, { key: 'show:9', kind: 'show', tmdb: 9, trakt: 9 }]
+  const plays = new Map([['movie:1', [play(1, D('2021-01-01'))]], ['movie:2', [play(2, D('2021-01-01'))]], ['ep:9:1:1', [play(3, D('2021-01-01'))]], ['ep:9:1:2', [play(4, D('2021-01-01'))]]])
+  ok([...shortHistories(s, titles, plays, new Set())].sort(), ['ep:9:1:1', 'movie:1'], 'fewer plays than Trakt\'s own summary counts: that history is short')
+  ok([...shortHistories(s, titles, plays, new Set(['movie:2']))].sort(), ['ep:9:1:1', 'movie:1', 'movie:2'], '…and so is one from a list that stopped early')
+}
+
 // ── A pull never removes many watches by itself ──────────────────────────────
 {
   const plan = n => ({ updates: [], inserts: [], removes: Array.from({ length: n }, (_, i) => `w${i}`), skipped: [] })
@@ -382,7 +397,7 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   ok(/from\('task_link_effects'\)\.select\('after'\)\.eq\('user_id', userId\)\.in\('effect', \['movie_watched', 'episode_watched'\]\)/.test(helper)
     && /tickPlayOnTrakt\(/.test(helper) && !/\.(delete|update|insert|upsert)\(/.test(helper), true,
     'addsOnTrakt reads the ledger (the user\'s own movie / episode watch rows) and Trakt\'s history, and writes nothing')
-  ok(/const check = op === 'history_add' \? await addsOnTrakt\(db, userId, token, batch, deadline, picks\)/.test(fn)
+  ok(/const check = op === 'history_add' \? await addsOnTrakt\(db, userId, token, batch, deadline, takenAway, picks\)/.test(fn)
     && /calls \+= check\?\.reads \?\? 0/.test(fn) && /outboxBody\(op, send\)/.test(fn)
     && /ids = ids\.filter\(id => !check\.later\.has\(String\(id\)\)\)/.test(fn), true,
     'the drain counts the reads in its call budget, sends every add but the held-back ones, and leaves the unchecked ones for the next run')

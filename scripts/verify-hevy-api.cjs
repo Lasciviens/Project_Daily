@@ -187,7 +187,8 @@ const bench = {
   {
     // hevyListAll edge cases.
     const { m } = load(p => {
-      if (p.startsWith('/v1/a?')) return p.includes('page=1&') ? { status: 200, body: { page_count: 5, a: [{ id: 1 }] } } : { status: 404, body: { error: 'Page not found' } }
+      if (p.startsWith('/v1/a?')) return p.includes('page=1&') ? { status: 200, body: { a: [{ id: 1 }] } } : { status: 404, body: { error: 'Page not found' } }
+      if (p.startsWith('/v1/g?')) return p.includes('page=1&') ? { status: 200, body: { page_count: 5, g: [{ id: 1 }] } } : { status: 404, body: { error: 'Page not found' } }
       if (p.startsWith('/v1/b?')) return { status: 200, body: { b: 'nope' } }
       if (p.startsWith('/v1/c?')) return p.includes('page=1&') ? { status: 200, body: { c: [{ id: 1 }] } } : { status: 200, body: { c: [] } }
       if (p.startsWith('/v1/d?')) return { status: 500, body: {} }
@@ -197,7 +198,9 @@ const bench = {
     })
     const seen = []
     const a = await m.hevyListAll('/v1/a', 'a', 10, hevy('K'), async items => { seen.push(...items) })
-    check('a 404 after page 1 ends the list ("Page not found")', a.complete === true && a.total === 1)
+    check('a 404 after page 1 ends a list that never said how many pages it has ("Page not found")', a.complete === true && a.total === 1)
+    const g = await m.hevyListAll('/v1/g', 'g', 10, hevy('K'), async () => {}).then(() => null, e => e)
+    check('…but not one that said 5 pages: that list stopped early (24.12.2026)', g instanceof m.HevyListStopped, g?.message)
     const b = await m.hevyListAll('/v1/b', 'b', 10, hevy('K'), async () => {}).then(() => null, e => e.message)
     check('a page without its list is a failure in plain words, never "no rows"', b === 'Hevy sent an answer this app could not read — try again in a few minutes', b)
     const c = await m.hevyListAll('/v1/c', 'c', 10, hevy('K'), async () => {})

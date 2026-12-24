@@ -224,17 +224,22 @@ async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise
   return problem
 }
 
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
 /**
  * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
- * and refuses the second, whose refresh token died with the first. Reads the stored sign-in twice, 1.5 s apart, and
- * answers it when it is no longer the refused one; null when nobody renewed it, so the refusal is real.
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
  */
-async function renewedMeanwhile<T>(read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
-  for (const wait of [0, 1_500]) {
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
     if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
     const stored = await read()
     if (stored !== null && isRenewed(stored)) return stored
   }
+  refusedForGood.add(refused)
   return null
 }
 
@@ -741,12 +746,13 @@ export async function refreshHevyAccount(
 /** This many rows stored here while Hevy lists none at all is read as an outage, not as "all deleted". */
 export const HEVY_EMPTY_HERE = 3
 
-/** One page of a Hevy list: the rows under `key` and how many pages there are (null when Hevy does not say). An answer
- *  without that list is a failure, never "no rows". */
+/** One page of a Hevy list: the rows under `key` and how many pages there are (null when this answer does not say). An
+ *  answer without that list is a failure, never "no rows". */
 export async function hevyPage(path: string, key: string, page: number, pageSize: number, hevy: HevyAccess): Promise<{ items: unknown[]; pageCount: number | null }> {
   const { status, data } = await hevyGetJson(`${path}${path.includes('?') ? '&' : '?'}page=${page}&pageSize=${pageSize}`, hevy)
-  // Past the last page some lists answer 404 ("Page not found") instead of an empty list.
-  if (status === 404 && page > 1) return { items: [], pageCount: page - 1 }
+  // Past the last page some lists answer 404 ("Page not found") instead of an empty list. Whether this page is past the
+  // last one, hevyListAll knows.
+  if (status === 404 && page > 1) return { items: [], pageCount: null }
   const body: Record<string, unknown> = isRecord(data) ? data : {}
   if (status === 404) throw new ServiceError('Hevy', 'rejected', 'Hevy did not accept the request (HTTP 404)', 404)
   if (!Array.isArray(body[key])) throw unreadableAnswer('Hevy')
@@ -754,8 +760,16 @@ export async function hevyPage(path: string, key: string, page: number, pageSize
   return { items: body[key] as unknown[], pageCount: Number.isFinite(count) ? count : null }
 }
 
-/** Every page of a Hevy list. `complete` is false when an empty page came before the last one, or when Hevy listed
- *  nothing at all without saying how many pages there are — a caller that prunes must not prune then. */
+/** A list with a page missing in the middle. What it left out may still be in Hevy, so nobody may prune by it or move a
+ *  cursor past it. */
+export class HevyListStopped extends ServiceError {
+  constructor() { super('Hevy', 'unreadable', 'Hevy’s list stopped early — try again in a few minutes') }
+}
+
+/** Every page of a Hevy list: the ONE place that knows when such a list ends. The number of pages is the most Hevy named
+ *  on any page (a smaller number later on never ends the list), and an empty page or a 404 before the last one throws
+ *  HevyListStopped. So a caller that is told `complete` has read everything. `complete` is false only when Hevy listed
+ *  nothing at all and did not say how many pages there are. */
 export async function hevyListAll(
   path: string,
   key: string,
@@ -764,14 +778,19 @@ export async function hevyListAll(
   onPage: (items: unknown[]) => Promise<void>,
 ): Promise<{ complete: boolean; total: number }> {
   let total = 0
+  let pages: number | null = null
   for (let page = 1; page <= 1000; page++) {
     const { items, pageCount } = await hevyPage(path, key, page, pageSize, hevy)
-    if (items.length > 0) await onPage(items)
+    if (pageCount !== null) pages = Math.max(pages ?? 0, pageCount)
+    if (items.length === 0) {
+      if (pages !== null && pages > 1 && page <= pages) throw new HevyListStopped()
+      return { complete: pages !== null || page > 1, total }
+    }
+    await onPage(items)
     total += items.length
-    if (pageCount !== null && page >= pageCount) return { complete: true, total }
-    if (items.length === 0) return { complete: pageCount === null && page > 1, total }
+    if (pages !== null && page >= pages) return { complete: true, total }
   }
-  return { complete: false, total }
+  throw new HevyListStopped()
 }
 
 /** Every routine folder, page by page (at most 10 per page), stored. */
@@ -930,13 +949,15 @@ async function storedValues(
  *  page), stored. After a COMPLETE listing the stored notes Hevy no longer
  *  lists are deleted: a note deleted in Hevy leaves here with the next sync.
  *  Nothing is deleted after an incomplete listing, one with a row that has no
- *  id, or an empty one while several notes are here; a note Hevy lists in a
- *  shape this app can't read is still listed, so its stored copy stays. */
+ *  id, or an empty one while several notes are here (`kept` says how many, and
+ *  `acceptEmpty` is the owner's answer that they should go); a note Hevy lists
+ *  in a shape this app can't read is still listed, so its stored copy stays. */
 export async function syncAllPinnedNotes(
   supabase: SupabaseClient,
   userId: string,
   hevy: HevyAccess,
-): Promise<{ stored: number; complete: boolean }> {
+  acceptEmpty = false,
+): Promise<{ stored: number; complete: boolean; kept: number }> {
   const seen = new Set<string>()
   const listed = new Set<string>()
   let allNamed = true
@@ -955,15 +976,15 @@ export async function syncAllPinnedNotes(
     for (const id of byId.keys()) seen.add(id)
   })
   const complete = whole && allNamed
-  if (!complete) return { stored: seen.size, complete }
+  if (!complete) return { stored: seen.size, complete, kept: 0 }
   const here = await storedValues(supabase, 'hevy_pinned_notes', 'id', userId)
-  if (listed.size === 0 && here.length >= HEVY_EMPTY_HERE) return { stored: 0, complete: false }
+  if (listed.size === 0 && here.length >= HEVY_EMPTY_HERE && !acceptEmpty) return { stored: 0, complete: false, kept: here.length }
   const gone = here.filter((id) => !listed.has(id))
   for (let i = 0; i < gone.length; i += 100) {
     const { error } = await supabase.from('hevy_pinned_notes').delete().eq('user_id', userId).in('id', gone.slice(i, i + 100))
     if (error) throw error
   }
-  return { stored: seen.size, complete }
+  return { stored: seen.size, complete, kept: 0 }
 }
 
 // ── End of the shared Hevy block (scripts/verify-hevy-api.cjs compares the four copies) ──
@@ -991,23 +1012,19 @@ const RUN_MS = 120_000
 // everything current without a full re-import. Folders and the library page
 // through the shared block's helpers (syncAllRoutineFolders reads every page;
 // it used to read only the first, at most 10 folders).
-async function refreshRoutines(supabase: SupabaseClient, userId: string, hevy: HevyAccess): Promise<number> {
-  let page = 1
-  let total = 0
+/** A routine kept here although Hevy listed none at all: the app asks before it goes. */
+interface KeptRoutine { id: string; title: string | null }
+
+async function refreshRoutines(supabase: SupabaseClient, userId: string, hevy: HevyAccess): Promise<{ total: number; kept: KeptRoutine[] }> {
   const seenIds = new Set<string>()
   // Pruning below deletes every local routine Hevy didn't return, so it may
-  // only run after a COMPLETE listing: every page up to page_count read, in
-  // the documented shape. An answer without its `routines` list fails the
-  // Sync (hevyPage), and an odd one (an empty page before the last, nothing at
-  // all without a page count) keeps the local rows instead of wiping them.
-  let complete = false
-  while (true) {
-    // page_count missing → read on until an empty page.
-    const { items, pageCount } = await hevyPage('/v1/routines', 'routines', page, 10, hevy)
-    const routines = items as HevyRoutine[]
-    if (routines.length === 0) { complete = pageCount == null ? page > 1 : page >= pageCount; break }
+  // only run after a COMPLETE listing: every page up to the last one, in the
+  // documented shape. An answer without its `routines` list, or a page missing
+  // in the middle, fails the Sync (hevyListAll); nothing at all without a page
+  // count keeps the local rows.
+  const { complete, total } = await hevyListAll('/v1/routines', 'routines', 10, hevy, async (items) => {
     const now = new Date().toISOString()
-    for (const routine of routines) {
+    for (const routine of items as HevyRoutine[]) {
       seenIds.add(routine.id)
       const { error: rErr } = await supabase.from('hevy_routines').upsert({
         id: routine.id, user_id: userId, folder_id: routine.folder_id ?? null,
@@ -1039,11 +1056,7 @@ async function refreshRoutines(supabase: SupabaseClient, userId: string, hevy: H
         }
       }
     }
-    total += routines.length
-    if (pageCount != null && page >= pageCount) { complete = true; break }
-    if (page >= 500) break // runaway guard; incomplete → no pruning
-    page++
-  }
+  })
 
   // Routines have no delete-event feed (see the comment above this function),
   // so a routine removed in the Hevy app between syncs previously left a
@@ -1053,35 +1066,31 @@ async function refreshRoutines(supabase: SupabaseClient, userId: string, hevy: H
   // against this fresh full list: anything local that Hevy didn't return this
   // time is gone from Hevy, so delete it here too. Cascades to
   // hevy_routine_exercises/hevy_routine_sets via their ON DELETE CASCADE FKs
-  // (024_hevy.sql). A failed or unreadable answer throws, so this is reached
-  // only after a complete listing (see `complete` above); and a listing with no
-  // routine at all while several are here is read as an outage, not as "all
-  // deleted" (24.12.2026): the plans and links that hang on them stay.
+  // (024_hevy.sql). A failed, cut or unreadable answer throws, so this is
+  // reached only after a complete listing; and a listing with no routine at
+  // all while several are here is read as an outage, not as "all deleted"
+  // (24.12.2026): the plans and links that hang on them stay, and the answer
+  // names them (`kept`) so the app can ask the owner.
   // Hevy's public API has no routine DELETE, so this is also how a routine
   // deleted in the Hevy app leaves the web app: the Routines tab says so.
-  if (!complete) return total
-  const { data: localRoutines, error: localErr } = await supabase
-    .from('hevy_routines').select('id').eq('user_id', userId)
+  if (!complete) return { total, kept: [] }
+  const { data, error: localErr } = await supabase
+    .from('hevy_routines').select('id, title').eq('user_id', userId)
   if (localErr) throw localErr
-  if (seenIds.size === 0 && (localRoutines ?? []).length >= HEVY_EMPTY_HERE) {
-    console.warn('hevy-incremental-sync: Hevy listed no routine at all; the ones here are kept')
-    return total
-  }
-  const staleIds = ((localRoutines ?? []) as { id: string }[]).map((r) => r.id).filter((id) => !seenIds.has(id))
+  const local = (data ?? []) as KeptRoutine[]
+  if (seenIds.size === 0 && local.length >= HEVY_EMPTY_HERE) return { total, kept: local.map(({ id, title }) => ({ id, title })) }
+  const staleIds = local.map((r) => r.id).filter((id) => !seenIds.has(id))
   if (staleIds.length > 0) {
     const { error: staleErr } = await supabase.from('hevy_routines')
       .delete().eq('user_id', userId).in('id', staleIds)
     if (staleErr) throw staleErr
   }
-  return total
+  return { total, kept: [] }
 }
 
 async function refreshBodyMeasurements(supabase: SupabaseClient, userId: string, hevy: HevyAccess): Promise<void> {
-  let page = 1
-  while (true) {
-    const { items, pageCount } = await hevyPage('/v1/body_measurements', 'body_measurements', page, 10, hevy)
+  await hevyListAll('/v1/body_measurements', 'body_measurements', 10, hevy, async (items) => {
     const measurements = items as Record<string, unknown>[]
-    if (measurements.length === 0) break
     const now = new Date().toISOString()
     // Map explicit columns — do NOT spread ...m: Hevy's measurement object
     // carries its own numeric `id`, which would land in the uuid `id` column
@@ -1103,9 +1112,7 @@ async function refreshBodyMeasurements(supabase: SupabaseClient, userId: string,
       { onConflict: 'user_id,date' },
     )
     if (error) throw error
-    if (pageCount !== null && page >= pageCount) break
-    page++
-  }
+  })
 }
 
 Deno.serve(async (req) => {
@@ -1161,6 +1168,8 @@ Deno.serve(async (req) => {
     }
 
     const hevy: HevyAccess = { key: hevyApiKey, until: started + RUN_MS }
+    const posted: unknown = await req.json().catch(() => null) // a plain Sync sends no body
+    const ownBody: Record<string, unknown> = isRecord(posted) ? posted : {}
 
     // Step 1: Read last cursor
     const { data: cursorRow, error: cursorReadError } = await supabase
@@ -1186,27 +1195,17 @@ Deno.serve(async (req) => {
       | { type: 'deleted'; id: string; deleted_at: string }
 
     const allEvents: HevyEvent[] = []
-    let page = 1
-
-    // Every page or nothing: an answer without its list of events is an error, so the cursor never moves past edits
-    // and deletions nobody read.
-    while (true) {
-      let events: HevyEvent[], pageCount: number | null
-      try {
-        const read = await hevyPage(`/v1/workouts/events?since=${encodeURIComponent(since)}`, 'events', page, 10, hevy)
-        events = read.items as HevyEvent[]
-        pageCount = read.pageCount
-      } catch (err) {
-        return new Response(
-          JSON.stringify({ error: (err as Error).message }),
-          { status: 502, headers: { ...headers, 'Content-Type': 'application/json' } }
-        )
-      }
-
-      allEvents.push(...events)
-
-      if (events.length === 0 || (pageCount !== null && page >= pageCount)) break
-      page++
+    // Every page or nothing: an answer without its list of events, or a page missing in the middle, is an error, so the
+    // cursor never moves past edits and deletions nobody read.
+    try {
+      await hevyListAll(`/v1/workouts/events?since=${encodeURIComponent(since)}`, 'events', 10, hevy, async (items) => {
+        allEvents.push(...items as HevyEvent[])
+      })
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: (err as Error).message }),
+        { status: 502, headers: { ...headers, 'Content-Type': 'application/json' } }
+      )
     }
 
     // Separate events. Deletes carry an id; updates carry the full workout.
@@ -1271,9 +1270,10 @@ Deno.serve(async (req) => {
     // created or edited in the Hevy app show up on Sync (no more needing
     // "Import all" for a new routine).
     let routinesSynced = 0
+    let routinesKept: KeptRoutine[] = []
     try {
       await syncAllRoutineFolders(supabase, user.id, hevy)
-      routinesSynced = await refreshRoutines(supabase, user.id, hevy)
+      ;({ total: routinesSynced, kept: routinesKept } = await refreshRoutines(supabase, user.id, hevy))
       await refreshBodyMeasurements(supabase, user.id, hevy)
     } catch (err) {
       return new Response(
@@ -1283,11 +1283,14 @@ Deno.serve(async (req) => {
     }
 
     // Step 4b-2: The notes pinned to exercises (243), on their own: they never fail the Sync. `pinned_notes: null` =
-    // not read, or the list stopped early (then nothing was pruned).
+    // not read, or the list stopped early (then nothing was pruned). `pinned_notes_kept`: Hevy listed none at all while
+    // that many are here; they go only when the owner says so (`accept_no_notes` in the body, the app's question).
     let pinnedNotes: number | null = null
+    let notesKept = 0
     try {
-      const notes = await syncAllPinnedNotes(supabase, user.id, hevy)
+      const notes = await syncAllPinnedNotes(supabase, user.id, hevy, ownBody.accept_no_notes === true)
       pinnedNotes = notes.complete ? notes.stored : null
+      notesKept = notes.kept
     } catch (err) {
       console.warn(`hevy-incremental-sync: pinned notes not read: ${(err as Error).message}`)
     }
@@ -1340,7 +1343,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         updated: updatedCount, deleted: toDeleteSet.size, routines: routinesSynced,
         exercise_templates: templatesSynced, templates_added: templatesAdded,
-        pinned_notes: pinnedNotes, pictures_refused: picturesRefused,
+        routines_kept: routinesKept, pinned_notes: pinnedNotes, pinned_notes_kept: notesKept, pictures_refused: picturesRefused,
         account_checked: account.ok, account_error: account.error, hevy_workout_count: account.hevy_workout_count,
       }),
       { status: 200, headers: { ...headers, 'Content-Type': 'application/json' } }

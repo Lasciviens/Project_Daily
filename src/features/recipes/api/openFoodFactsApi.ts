@@ -2,7 +2,7 @@
 // access-control-allow-origin: *), so the static GitHub Pages frontend can
 // call it directly with no edge-function proxy/deploy. Returns per-100g macros
 // shaped for recipe_ingredient_library (the library's canonical basis).
-import { fetchWithin, jsonOf } from '../../../shared/net/fetchWithin'
+import { fetchWithin, jsonOf, ServiceTrouble } from '../../../shared/net/fetchWithin'
 import { containsEveryWord } from '../foodSearch'
 import { readFoodScores, type FoodScores } from '../foodScores'
 
@@ -98,6 +98,10 @@ export async function searchFoodsByName(query: string): Promise<BarcodeProduct[]
     : `Food search failed (${lastStatus})`)
 }
 
+/** What a scan says when the code is not known, and when the look itself failed: one line for every scanner. */
+export const BARCODE_UNKNOWN = 'Product not found in Open Food Facts'
+export const barcodeTrouble = (e: unknown) => (e instanceof ServiceTrouble ? e.message : 'Barcode lookup failed — try again')
+
 export async function lookupBarcode(code: string): Promise<BarcodeProduct | null> {
   const clean = code.replace(/\D/g, '')
   if (!clean) return null
@@ -107,7 +111,7 @@ export async function lookupBarcode(code: string): Promise<BarcodeProduct | null
   })
   // 404 = Open Food Facts doesn't know the code; anything else is its own trouble, never "not found".
   if (res.status === 404) return null
-  if (!res.ok) throw new Error('Open Food Facts is busy right now — try again in a moment')
+  if (!res.ok) throw new ServiceTrouble('Open Food Facts is busy right now — try again in a moment')
   const json = await jsonOf('Open Food Facts', res) as { status?: number; product?: Record<string, unknown> }
   const p = json.product
   if (!p || json.status === 0) return null

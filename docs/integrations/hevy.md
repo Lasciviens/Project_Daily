@@ -292,14 +292,14 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
   network error instead of following it, and the address in the code is the thing to change.
 
 - **Page sizes.** `pageSize` is at most 10 everywhere except `exercise_templates` (100); more is a 400
-  ("Invalid page size"). Every list is read page by page until `page_count` (`hevyListAll` in the shared block
-  for templates and folders).
+  ("Invalid page size"). Every list is read page by page through `hevyListAll` in the shared block, up to the highest
+  `page_count` any page named; an empty page or a 404 before that is an error (24.12.2026).
 - **Routine folders were read as one page.** An old comment said the endpoint takes no `pageSize`; the spec
   pages it at 10, so an account with more than 10 folders never got the rest. Both syncs now read every page
   (14.10.2026).
-- **Past the last page** `GET /v1/body_measurements` documents a 404 ("Page not found"); `hevyListAll` treats a
-  404 after page 1 as the end of the list. A list in another shape stops the read and counts as incomplete —
-  routines are only pruned after a complete listing.
+- **Past the last page** `GET /v1/body_measurements` documents a 404 ("Page not found"); `hevyListAll` never asks
+  past the last page Hevy named, and takes a 404 as the end only of a list that never said how many pages it has. A list
+  in another shape stops the read — routines are only pruned after a complete listing.
 - **The events `since` cursor.** `GET /v1/workouts/events?since=` lists updates and deletes since that moment,
   **newest first**. Two fixes on 14.10.2026: (1) a workout edited twice between syncs kept its *oldest*
   version (every event overwrote the previous one, and the oldest came last) — now the newest wins; (2) the
@@ -377,9 +377,16 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
 - Limits and second tries: `limits.md`. "Hevy API 500: GET /v1/…" is now "Hevy has a problem on its side (HTTP 500) — try
   again in a few minutes"; a refused key says so; what Hevy didn't accept (400) keeps Hevy's own short reason, no address.
 - A new workout, routine, exercise or folder whose answer is lost says to press Sync before saving it again.
-- Routines and pinned notes: nothing is pruned after an empty list while 3 or more are here, or after a list that doesn't
-  say how many pages it has. An answer without its list fails the Sync, and the events cursor stays where it was (before,
-  a `{}` for the events moved it past edits nobody read, and without `page_count` the read never ended).
+- A list with a page missing in the middle (an empty one, a 404, or a page that suddenly names fewer pages) is an error
+  for every list: nothing is pruned after it and the events cursor stays, in Import all too. Until now an empty second
+  page of the events moved the cursor past a deletion on the third.
+- Routines and pinned notes: a whole but empty list while 3 or more are here deletes nothing. The answer names what was
+  kept (`routines_kept`, `pinned_notes_kept`), and Sync and Import all ask "Remove your 4 routines here too?": routines go
+  through the app's own delete with Undo, notes through one more Sync with `accept_no_notes: true` in its body (the browser
+  may not delete them). An answer without its list fails the Sync (before, a `{}` for the events moved the cursor past
+  edits nobody read, and without `page_count` the read never ended).
+- `hevy-api`: a workout's or routine's id and a measurement's day are checked before they join Hevy's address.
+- Import all may take 140 s (it was going to be cut at 120).
 - Not tried live.
 
 ### 22.12.2026 — pinned notes and workout pictures (migration 243)

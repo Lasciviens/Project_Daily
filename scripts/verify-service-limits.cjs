@@ -45,7 +45,8 @@ const ALLOWED = {
   'src/features/games/scraper/ssImageQueue.ts': [1, 'our own picture proxy (screenscraper-media); the Games page is other open work'],
 }
 
-/** Each use of the global `fetch` in a file: { line, limited } — limited when it is a call whose options name a `signal`. */
+/** Each use of the global `fetch` in a file: { line, limited } — limited when it is a call whose options name a `signal`
+ *  of its own: one handed in by the caller (a parameter) may be only a Stop button. */
 function usesOfFetch(file, text) {
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   const uses = []
@@ -59,7 +60,9 @@ function usesOfFetch(file, text) {
         const callee = ts.isPropertyAccessExpression(p) ? p : node
         const call = ts.isCallExpression(callee.parent) && callee.parent.expression === callee ? callee.parent : null
         const init = call?.arguments[1]
-        const limited = !!init && ts.isObjectLiteralExpression(init) && init.properties.some(x => (ts.isPropertyAssignment(x) || ts.isShorthandPropertyAssignment(x)) && x.name.getText(src) === 'signal')
+        const given = (name) => { for (let f = node.parent; f; f = f.parent) if (ts.isFunctionLike(f) && f.parameters.some(q => q.name.getText(src).match(/\w+/g)?.includes(name))) return true; return false }
+        const limited = !!init && ts.isObjectLiteralExpression(init) && init.properties.some(x => (ts.isPropertyAssignment(x) || ts.isShorthandPropertyAssignment(x)) && x.name.getText(src) === 'signal'
+          && !given((ts.isPropertyAssignment(x) ? x.initializer : x.name).getText(src)))
         uses.push({ line: src.getLineAndCharacterOfPosition(node.getStart(src)).line + 1, limited })
       }
     }
@@ -73,7 +76,7 @@ const withoutRegion = text => text.replace(/^\/\/ <service-call>$[\s\S]*^\/\/ <\
 
 function noWayAround() {
   console.log('\n1 · Every fetch has a limit')
-  check('(the check sees a bare call, a bare use, and one with a signal)', JSON.stringify(usesOfFetch('x.ts', 'fetch(u); go(fetch); fetch(u, { signal: s }); fetch(u, { method: "GET" }); globalThis.fetch(u); a.fetch(u); const o = { fetch: 1 }; let f: typeof fetch').map(u => u.limited)) === '[false,false,true,false,false]')
+  check('(the check sees a bare call, a bare use, and one with a signal)', JSON.stringify(usesOfFetch('x.ts', 'fetch(u); go(fetch); fetch(u, { signal: s }); fetch(u, { method: "GET" }); globalThis.fetch(u); a.fetch(u); const o = { fetch: 1 }; let f: typeof fetch; function g(signal) { fetch(u, { signal }) }').map(u => u.limited)) === '[false,false,true,false,false,false]')
   const files = [...walk('supabase/functions'), ...walk('src')].filter(f => /\.tsx?$/.test(f) && !['src/shared/net/serviceCall.ts', 'src/shared/net/fetchWithin.ts'].includes(f))
   const seen = {}
   for (const f of files) {
@@ -85,8 +88,10 @@ function noWayAround() {
   const unknown = Object.entries(seen).filter(([f]) => !ALLOWED[f]).map(([f, u]) => `${f}:${u.map(x => x.line).join(',')}`)
   check(`no use of fetch without a limit outside the list of ${Object.keys(ALLOWED).length} (${files.length} files read) — use callService (functions) or fetchWithin (src)`, unknown.length === 0, unknown.join(' · '))
   for (const [f, [n, why]] of Object.entries(ALLOWED)) check(`${f}: ${n} — ${why}`, (seen[f] ?? []).length === n, (seen[f] ?? []).map(x => x.line))
+  const early = files.filter(f => /await fetch\([^\n]*\n\s*clearTimeout\(|return await fetch\([^\n]*finally \{ clearTimeout\(/.test(fs.readFileSync(path.join(root, f), 'utf8')))
+  check('no limit is stopped when the headers are in: the body must end too (screenscraper-media: the Games page is other open work)', early.join() === 'supabase/functions/screenscraper-media/index.ts', early)
   const client = fs.readFileSync(path.join(root, 'src/integrations/supabase/client.ts'), 'utf8')
-  check('every functions.invoke in the app ends: the client sends /functions/v1/ through fetchWithin', /if \(isCallTo\('\/functions\/v1\/', input\)\) return fetchWithin\(EDGE_LIMIT_MS, 'The server', input, init\)/.test(client) && /createClient\(supabaseUrl, supabaseKey, \{ global: \{ fetch: appFetch \} \}\)/.test(client))
+  check('every functions.invoke in the app ends: the client sends /functions/v1/ through fetchWithin', /if \(isCallTo\('\/functions\/v1\/', input\)\) \{\s*return fetchWithin\(EDGE_LIMIT_MS, 'The server', input, init\)/.test(client) && /createClient\(supabaseUrl, supabaseKey, \{ global: \{ fetch: appFetch \} \}\)/.test(client))
   const B = require('../src/shared/net/fetchWithin')
   check('its limit is past the 150 s the platform gives a function', B.EDGE_LIMIT_MS > 150_000 && B.EDGE_LIMIT_MS <= 180_000)
 
@@ -104,7 +109,7 @@ function noWayAround() {
 
 // ─── 3. The helpers against a real server ───────────────────────────────────
 const S = require('../src/shared/net/serviceCall')
-const { fetchWithin, jsonOf } = require('../src/shared/net/fetchWithin')
+const { fetchStarting, fetchWithin, jsonOf, ServiceTrouble } = require('../src/shared/net/fetchWithin')
 
 async function served(run) {
   const asked = []
@@ -188,7 +193,16 @@ async function serverHelper() {
   const last = await S.saveFirmly(async () => { n++; if (n === 2) throw new Error('gone'); return { error: { code: 'x' } } })
   check('…four times at most, then answers why', n === 4 && last.code === 'x')
   n = 0
-  check('renewedMeanwhile: the second look finds it; null when nobody renewed it', await S.renewedMeanwhile(async () => ({ v: n++ }), s => s.v === 1).then(s => s.v) === 1 && await S.renewedMeanwhile(async () => ({ v: 0 }), s => s.v === 1) === null)
+  check('renewedMeanwhile: the second look finds it', await S.renewedMeanwhile('token-1', async () => ({ v: n++ }), s => s.v === 1).then(s => s.v) === 1)
+  const real = global.setTimeout
+  let waited = 0, looks = 0
+  global.setTimeout = (fn, ms) => { waited += ms; return real(fn, 0) }
+  const never = () => S.renewedMeanwhile('token-2', async () => { looks++; return { v: 0 } }, s => s.v === 1)
+  try {
+    check('nobody renewed it: null after looking longer than the other renewal may take (30 s)', await never() === null && waited >= 32_000 && waited <= 40_000 && looks === 7, { waited, looks })
+    waited = 0; looks = 0
+    check('…and the next request refused with the same token looks once', await never() === null && waited === 0 && looks === 1, { waited, looks })
+  } finally { global.setTimeout = real }
 }
 
 async function browserHelper() {
@@ -216,10 +230,20 @@ async function browserHelper() {
     check('the caller\'s own signal still stops it, as an AbortError (not "too long")', r.e?.name === 'AbortError' && r.ms < 400, r)
     play((_q, res) => res.destroy())
     r = await timed(fetchWithin(400, 'Tester', base))
-    check('a broken connection is the browser\'s own error, asked once', r.e instanceof TypeError && asked.length === 1)
+    check('a broken connection: "could not be reached", the browser\'s own error behind it, asked once', r.e instanceof ServiceTrouble && r.e.message === 'Tester could not be reached — try again in a moment' && r.e.cause instanceof TypeError && asked.length === 1, r)
     play((_q, res) => send(res, 200, '<!doctype html>'))
     r = await timed(fetchWithin(400, 'Tester', base).then(x => jsonOf('Tester', x)))
     check('an HTML page read as JSON fails in plain words', r.e?.message === 'Tester sent an answer this app could not read')
+    play(() => {})
+    r = await timed(fetchStarting(300, 'Tester', base))
+    check('fetchStarting: an answer that never begins ends at the limit', r.e?.message === 'Tester took too long to answer — try again in a moment' && r.ms < 800, r)
+    play((_q, res) => { res.writeHead(200); res.write('a'); setTimeout(() => res.end('b'), 700) })
+    r = await timed(fetchStarting(300, 'Tester', base).then(x => x.text()))
+    check('…one that began in time is not cut, however long it then takes', r.v === 'ab' && r.ms >= 650, r)
+    const stop = new AbortController()
+    play((_q, res) => { res.writeHead(200); res.write('a') })
+    r = await timed(fetchStarting(300, 'Tester', base, { signal: stop.signal }).then(x => { setTimeout(() => stop.abort(), 50); return x.text() }))
+    check('…and the caller\'s Stop ends it, before and after it began', r.e?.name === 'AbortError', r)
   })
 }
 

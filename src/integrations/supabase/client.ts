@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { EDGE_LIMIT_MS, fetchWithin } from '../../shared/net/fetchWithin'
+import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
 // The publishable key (sb_publishable_…) replaces the legacy anon key; the anon
@@ -30,8 +30,14 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
 }
 
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers.
-  if (isCallTo('/functions/v1/', input)) return fetchWithin(EDGE_LIMIT_MS, 'The server', input, init)
+  // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers. That is
+  // answered as a function's own failure: supabase-js would put its "Failed to send a request…" over an error thrown here.
+  if (isCallTo('/functions/v1/', input)) {
+    return fetchWithin(EDGE_LIMIT_MS, 'The server', input, init).catch((e: unknown) => {
+      if (!(e instanceof ServiceTrouble) || !/too long/.test(e.message)) throw e
+      return new Response(JSON.stringify({ error: e.message }), { status: 504, headers: { 'Content-Type': 'application/json' } })
+    })
+  }
   const zone = zoneHeader === 'refused' ? null : phoneTimeZone()
   if (!zone || !isCallTo('/rest/v1/', input)) return fetch(input, init)
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()

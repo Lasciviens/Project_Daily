@@ -1,5 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
-import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
+import { functionErrorText, parseFunctionErrorBody } from '../../../shared/utils/functionError'
 import type { GoogleTasksSyncSummary } from './googleTasksRules'
 
 // Google → app runs on the server only: the google-tasks-sync edge function
@@ -28,7 +28,7 @@ export async function runGoogleTasksSync(opts: GoogleTasksSyncOptions = {}): Pro
   const { data, error } = await supabase.functions.invoke('google-tasks-sync', { body: opts })
   if (error) {
     const body = await parseFunctionErrorBody(error)
-    const message = typeof body?.error === 'string' ? body.error : error.message
+    const message = functionErrorText(body, 'Google')
     throw new Error(body?.reconnect_required ? `${message} (reconnect Google in Settings → Subscriptions)` : message)
   }
   return (data ?? {}) as GoogleTasksSyncSummary

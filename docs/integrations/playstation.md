@@ -55,7 +55,8 @@ nowhere, so the function can't tell one refusal from another.
 ### 24.12.2026 — limits, and no false "sign in again"
 `limits.md`: 15 s a read, 30 s for the sign-in (asked once; its save is repeated and checked — before, a failed save was
 not noticed and could end the sign-in). Sony being down is said as such, also for the profile and a game's trophies
-(which would have shown as "nothing earned"). No call to Sony was made.
+(which would have shown as "nothing earned"). A refused renewal looks for another request's renewal for about 33 s before
+"sign in again" is said, and the sign-in follows no redirect. No call to Sony was made.
 
 ### 22.12.2026 — re-checked against the provider
 No code changed; no call to Sony (no PlayStation sign-in in a development session). Sony still publishes no

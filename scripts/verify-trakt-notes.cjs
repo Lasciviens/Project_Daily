@@ -168,4 +168,18 @@ ok(D({ note: 'Back', noteId: null, synced: null }, [7]), { send: { id: 7, text: 
 ok(D({ note: 'Mine', noteId: 5, synced: 'x' }, [7, 5]), { send: { id: 5, text: 'Mine' }, deletes: [7] }, 'the linked note is updated; an older one a removal captured is deleted')
 ok(D({ note: 'L'.repeat(600), noteId: null, synced: null }, []).send.text, N.noteForTrakt('L'.repeat(600)), 'a long note is sent cut')
 
+// ── A new note whose answer was lost (24.12.2026): its text is stored before it goes out, without an id ──────────────
+ok(only(plan([tn(1, 11, 'A')], [ln(1, 'B', null, 'A')])), [{ type: 'movie', tmdb: 1, kind: 'push', id: 11, text: 'B' }], '"A" arrived, "B" is written here since: Trakt\'s own note becomes "B"')
+ok(only(plan([tn(1, 11, 'A')], [ln(1, 'A', null, 'A')])), [{ type: 'movie', tmdb: 1, kind: 'link', id: 11, text: 'A' }], '"A" arrived and stands: linked')
+ok(only(plan([tn(1, 11, 'A')], [ln(1, null, null, 'A')])), [{ type: 'movie', tmdb: 1, kind: 'remove', id: 11 }], '"A" arrived and is gone here: deleted on Trakt')
+ok(only(plan([], [ln(1, 'A', null, 'A')])), [{ type: 'movie', tmdb: 1, kind: 'push', id: null, text: 'A' }], '"A" never arrived: sent, never read as "deleted on Trakt"')
+ok(only(plan([tn(1, 11, 'C')], [ln(1, 'A', null, 'A')])), [{ type: 'movie', tmdb: 1, kind: 'pull', id: 11, text: 'C' }], 'edited on Trakt since: Trakt\'s text comes in')
+ok([N.isUnanswered({ noteId: null, synced: 'A' }), N.isUnanswered({ noteId: 5, synced: 'A' }), N.isUnanswered({ noteId: null, synced: null })], [true, false, false], 'only a sent text without an id is unanswered')
+
+// ── Trakt's list of notes stopped early ─────────────────────────────────────
+{
+  const p = N.buildNotePlan([tn(1, 11, 'New text')], [ln(1, 'Old', 11, 'Old'), ln(2, 'Mine', 12, 'Mine'), ln(3, 'Unsent')], none, new Set(['movie']))
+  ok([only(p).map(a => [a.tmdb, a.kind]), p.kept], [[[1, 'pull']], ['note:movie:2', 'note:movie:3']], 'what it holds is followed; a note it lacks is kept, and none is added on a guess')
+}
+
 console.log(`verify-trakt-notes: ${n} assertions passed`)

@@ -20,18 +20,24 @@ cuts off answers to things that *were* done, so each write below says what happe
 - **Browser: `fetchWithin`** (`src/shared/net/fetchWithin.ts`) — the same limit next to the caller's own `signal`.
   Trying again is TanStack Query's job, as before (once). Every `supabase.functions.invoke` gets 160 s in one place
   (`src/integrations/supabase/client.ts`): just past the 150 s a function may run, so it never cuts off one that would
-  still have answered. When a refresh fails, the last answer stays on screen, as before.
+  still have answered; one that is cut there is answered as the function's own failure (a 504 with our sentence), because
+  supabase-js would hide it behind "Failed to send a request to the Edge Function". When a refresh fails, the last answer
+  stays on screen, as before. No connection at all reads "… could not be reached — try again in a moment".
+- **Ask AI's answer: `fetchStarting`** (same file) — only the beginning has a limit (90 s, the photos' upload included).
+  How long the answer then takes is ended by the owner's Stop or the function's own time.
+- **Redirects.** Every sign-in request (Google, Trakt, Twitch, PlayStation) and every call with a key in a header of its
+  own (Hevy, Steam) sets `redirect: 'error'`: a redirect would carry the body or the key along.
 
 ## Per service
 
 | Service (where) | One call at most | Tried again | The whole run |
 |---|---|---|---|
 | Google sign-in (`calendar-*`, `google-tasks-sync`) | renewal, revoke 20 s; code 30 s | renewal and revoke once (Google keeps the refresh token; a second revoke says `invalid_token`); a code never | — |
-| Google Tasks (`google-tasks-sync`; the browser's outbox) | 20 s | reads once; writes never by themselves — the outbox | calls end at 120 s; the outbox leaves off at 60 s and gives the rest back |
+| Google Tasks (`google-tasks-sync`; the browser's outbox) | 20 s | reads once; writes never by themselves — the outbox | calls end at 120 s; the outbox, in the function and in the browser, leaves off at 60 s and gives the rows not started back |
 | Trakt (`trakt-api`) | 30 s; sign-in 30 s | reads once; a write only after a short 429; the sign-in never | calls end at 130 s, counted from the request |
 | TMDB (`trakt-api`; browser) | 10 s; browser 15 s | once; browser: TanStack | inside Trakt's |
 | MDBList (`trakt-api`) | 20 s | once (its POST only reads) | inside Trakt's |
-| Hevy (four functions) | read 15 s, write 40 s, the webhook's read 10 s | reads once; a write only after a short 429; the webhook by its own tries | calls end at 120 s |
+| Hevy (four functions) | read 15 s, write 40 s, the webhook's read 10 s | reads once; a write only after a short 429; the webhook by its own tries | calls end at 120 s; Import all at 140 s (a big library takes 120–150 s, and a cut one starts from the first page again) |
 | Steam (`steam-api`) | 15 s | once (all reads) | store pages stop at 100 s; the rest are "missing", asked for later |
 | IGDB, Twitch (`igdb-api`) | 15 s | once (all reads; a new app token ends no other) | calls end at 120 s |
 | PlayStation (`psn-api`) | 15 s; sign-in 30 s | reads once; the sign-in never | the list of bought games stops at 100 s and says it is partial |
@@ -48,14 +54,14 @@ and a sign-in are waited for longer, because cutting one off costs more than wai
 
 | Write | Before | Now |
 |---|---|---|
-| Google Tasks: create | sent again by the outbox: a second task on Google, and the pull brought the first in as a new task here | the row remembers what it sends **before** the POST (`create_sent`); the next try looks for that task on Google and links it; the pull leaves it alone meanwhile |
+| Google Tasks: create | sent again by the outbox: a second task on Google, and the pull brought the first in as a new task here | the row remembers what it sends **before** the POST (`create_sent`); the next try looks for that task on Google and links it, moving it when it was moved here since; the pull leaves it alone meanwhile. Deleted, cancelled or taken off Google here since: the one on Google is deleted. Not found within 2 minutes of the POST: waited for. The row is written only while this drain's claim on it stands, so two drains never both send |
 | Google Tasks: update, complete, delete | sent again: harmless (the same fields; a 404 = gone) | the same |
 | Google Tasks: move to another list | the next try got a 404 in the old list and failed for good, holding up the task's later changes | looked for in the new list, not moved again |
 | Google Tasks: a new list | "Add" again made a second list of that name | the error says to press Sync now first; the list then shows and the name is refused |
-| Trakt: a watch (`history_add`) | sent again: a second play (Trakt doesn't check duplicates) | counted as sent before it goes; the next try reads the title's history and skips it when a play in that minute is there. The look failing sends nothing |
-| Trakt: a watch added, unanswered, then deleted here | both dropped unsent: the play came back with the next pull | the play is looked for and removed |
+| Trakt: a watch (`history_add`) | sent again: a second play (Trakt doesn't check duplicates) | counted as sent before it goes; the next try reads the title's history and skips it when a play in that minute is there. The look failing, or a history that may not be whole, sends nothing. Any later change of the same film or episode waits until then |
+| Trakt: a watch added, unanswered, then deleted here | both dropped unsent: the play came back with the next pull | the removal waits for the add's next try; the play is looked for and removed, and an add Trakt never got is not sent at all. The same for unmarking the whole film (that one went wrong before 24.12.2026 too) |
 | Trakt: ratings, watch list, favorites, dropped, list items, removals | sent again: harmless (a set, not a count) | the same |
-| Trakt: a new note | sent again: maybe a second note | left to the full comparison, which reads Trakt's notes first |
+| Trakt: a new note | sent again: maybe a second note | its text is stored before the POST (`trakt_note_text` with no note id); the full comparison reads Trakt's notes first and knows it by that text: linked, brought up to what is written here now, or deleted with the note here |
 | Trakt: a new list | pressed again: a second list (never the Queue, which is looked up first) | the error says to look at the lists first |
 | Hevy: a new workout, routine, exercise, folder | the error said nothing; saving again made a second one | "It may be saved in Hevy already: press Sync before saving it again" |
 | Hevy: an update, a body measurement | saving again is harmless (the whole thing is replaced) | the same |
@@ -69,20 +75,37 @@ Down, busy, too slow, unreadable: said as such, the connection kept, no notice u
 service's own refusal: Google `invalid_grant`; Trakt 401 or 400 `invalid_grant` on a renewal, 401 on a read;
 PlayStation's token answer without a token at a status under 500 and not 429. And two requests that renew one sign-in at
 the same moment (the app opens several reads at once): the second is refused with the token the first one used up, so
-the stored sign-in is read again before anyone is told. A wrong client id or secret names the setting instead.
+the stored sign-in is read again before anyone is told, for about 33 s: the other renewal may take its whole 30
+(`renewedMeanwhile`). A really dead sign-in is therefore said half a minute later the first time; the next requests on
+that running copy of the function say it at once. A wrong client id or secret names the setting instead.
 
 ## What counts as an answer
 An error page with status 200, an empty body, half a body, a missing list: a failure, and nothing stored changes. Where a
 sync deletes what a service no longer lists:
 - **Google Tasks lists:** an answer without lists is an error (every account has one), and a list that is missing from it
-  is asked about by its own id: only its 404 detaches its tasks. Before, an error page read as "no lists" would have
+  is asked about by its own id: only its 404 detaches its tasks. Any other answer about that one list is reported, the
+  list stays, and the other lists are read. Before, an error page read as "no lists" would have
   detached every task from Google. A task sent without its status is skipped and reported (it used to reopen a done one).
-- **Trakt's mirror:** something that is no list, or a page Trakt counts that comes back empty, stops the sync. A kind
-  that comes back wholly empty while 3 or more here are of it (watched films, watched shows, the watch list) waits for
-  the owner's "Review and apply", however few; ratings then stay as they are. (The notes had this rule, with the same 3.)
-- **Hevy:** routines and pinned notes are pruned only after a whole listing that says how many pages it has, and never
-  after an empty one while 3 or more are here; a note listed in a shape we can't read is still listed. The events cursor
-  never moves past events that couldn't be read.
+- **Trakt's mirror:** something that is no list, or a page Trakt counts that comes back empty, stops the sync. What would
+  leave here — a title, an episode, a single watch, a rating, a film that would leave Completed and lose its date and its
+  plays — is counted per list of Trakt's (`holdBack` in `traktSyncPlan.ts`) and **held back** when that list
+  - is **empty** while 3 or more here come from it (the notes' own number),
+  - **stopped early**: fewer rows than Trakt's own `X-Pagination-Item-Count`, a count that changed from page to page, or
+    no paging headers and exactly a full page (`getList`); a title's history also when it has fewer plays than Trakt's
+    watched summary counts (`shortHistories`), or
+  - together with the rest takes more than max(10, 10 %) of the library.
+
+  One list held back holds back nothing of another. The Trakt card says how many removals wait for the owner's OK, or
+  that Trakt listed none and what is here was kept; **Review** names them and asks. The yes covers what was asked, list
+  by list: if Trakt leaves out more in that very run, it asks again. The question stays through syncs that find nothing
+  new on Trakt, and after an empty or cut list the next sync reads Trakt again by itself, so an outage's question goes
+  away with the outage. A cut list also takes no heart and no note away, "removes" no play twice, and stops the first
+  import (a title it left out would be sent to Trakt as a new play).
+- **Hevy:** every list goes through `hevyListAll`, which reads up to the most pages Hevy named on any page; an empty page
+  or a 404 before that is an error. Routines and pinned notes are pruned, and the events cursor moves, only after that. A
+  whole but empty list while 3 or more are here keeps them, and Sync asks: routines go with an Undo, notes with "This
+  can't be undone" (they are Hevy's own; Hevy sends them again if it has them). A note listed in a shape we can't read is
+  still listed.
 - **IGDB:** a refresh without the times to beat keeps the stored ones; without the games it stores nothing.
 
 What can't be told apart: a *true* empty list (HTTP 200, `[]`) for a kind with one or two items here is followed, as
@@ -90,4 +113,10 @@ before. If it was an outage, the next sync brings them back from the service.
 
 ## Log
 ### 24.12.2026 — written
-The helpers, the limits and everything above.
+The helpers, the limits and everything above. The two reviews of the same day found the sequences that now have their own
+cases in `verify-service-answers` ("the second review's sequences"): a page missing in the middle, a note or a watch
+changed while its first try waits, a lost create followed by a delete or a move, two workers on one row, films that come
+back as nothing, and a question that vanished before it was answered. **Not seen live:** what Trakt's
+`X-Pagination-Item-Count` counts on each list (taken to be that list's own rows). If it ever counts something else, that
+list's removals wait for Review each time instead of going by themselves; the import would say the list stopped early.
+Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).

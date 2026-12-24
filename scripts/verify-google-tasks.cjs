@@ -238,9 +238,10 @@ function lostCreateSection() {
   const fn = fnOutsideBlock, browser = read('src/features/todo/api/googleTasksOutbox.ts')
   for (const [who, text, save] of [['the function', fn, 'patchOutboxPayload'], ['the browser', browser, 'patchPayload']]) {
     const create = text.slice(text.indexOf('async function processCreate('), text.indexOf('async function processUpdate('))
-    const mark = create.indexOf(`await ${save}(row.id, { ...row.payload, create_sent: createToSend(`), post = create.indexOf('await createGoogleTask(token, listId, task')
+    const mark = create.indexOf(`await ${save}(row, { ...row.payload, create_sent: createToSend(`), post = create.indexOf('await createGoogleTask(token, listId, task')
     check(`${who}: the row remembers the create before the POST, and a create sent before is looked for first`, mark > 0 && post > mark && /const sent = createSentOf\(row\.payload\)\s*\n\s*const found = sent \? await findTaskSent\(/.test(create) && create.indexOf('findTaskSent(') < mark)
-    check(`${who}: a move to another list that already landed is found there, not sent again`, /if \(tasklistChanged && \(!currentRemote \|\| currentRemote\.deleted\)\) \{\s*currentRemote = await getGoogleTask\(token, currentListId, task\.google_task_id\)/.test(text))
+    check(`${who}: …looked for before the row is settled as "nothing to create", and a note to the row lands only while its claim stands`, create.indexOf('await findTaskSent(') < create.indexOf('shouldSkipPendingCreate(task') && new RegExp(`async function ${save}\\(row: OutboxRow,[\\s\\S]{0,240}\\.eq\\('id', row\\.id\\)\\.eq\\('claimed_at', row\\.claimed_at\\)\\.select\\('id'\\)[\\s\\S]{0,120}throw new RowTaken\\(\\)`).test(text))
+    check(`${who}: a move to another list that already landed is found there, not sent again`, /if \(from !== to && \(!now \|\| now\.deleted\)\) \{ now = await getGoogleTask\(token, to, id\); at = to \}/.test(text) && (text.match(/await placeTask\(token, /g) ?? []).length === 2)
   }
   const lists = read('src/features/todo/api/googleTaskListsApi.ts')
   check('a new list whose answer never came says to sync before adding it again; a list already gone counts as deleted', /press Sync now before adding it again/.test(lists) && (lists.match(/await addGoogleList\(token, trimmed\)/g) ?? []).length === 2 && /if \(!isGoogleTaskNotFound\(err\)\) throw err/.test(lists))

@@ -89,7 +89,7 @@ function syncSummary(r: TraktRunResult): string {
   const a = r.applied
   if (a && (a.movies || a.shows || a.episodes)) parts.push(`${a.movies + a.shows + a.episodes} updated from Trakt`)
   if (a?.removed) parts.push(`${a.removed} removed`)
-  if (r.heldBack) parts.push(`${r.heldBack} removals waiting for you`)
+  if (r.heldBack) parts.push(`${r.heldBack} removal${r.heldBack === 1 ? '' : 's'} waiting for your OK`)
   if (r.watches?.wholeHistory && !r.watches.finished) parts.push('watch dates still coming in from Trakt')
   if (r.drained?.alreadyOnTrakt) parts.push(`${r.drained.alreadyOnTrakt} planned watch${r.drained.alreadyOnTrakt === 1 ? '' : 'es'} already on Trakt`)
   if (r.drained?.waitingForIds) parts.push(`${r.drained.waitingForIds} removed watch${r.drained.waitingForIds === 1 ? '' : 'es'} waiting for Trakt's play ids`)

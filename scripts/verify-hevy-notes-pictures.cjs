@@ -365,7 +365,7 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('the shared block reads picture_url only as a workout picture\'s own stored field (never off a measurement), and has no day pattern or measurement-picture helper left',
       !/\bm\.picture_url|measurement[^\n]*picture_url|body_measurements[^\n]*picture/.test(sharedCode) && !/HEVY_DAY|storeProgressPictures/.test(shared)
       && (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []).length === 3 && (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []).every(l => /HevyWorkoutPicture|pictures\.push\(|workout_id: workoutId/.test(l)), (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []))
-    check('neither sync asks Hevy for anything new about measurements: one list read each, as before', ['hevy-incremental-sync', 'hevy-initial-sync'].every(f => (src[f].match(/hevyPage\('\/v1\/body_measurements', 'body_measurements', page, 10, hevy\)/g) || []).length === 1)
+    check('neither sync asks Hevy for anything new about measurements: one list read each, as before', ['hevy-incremental-sync', 'hevy-initial-sync'].every(f => (src[f].match(/hevyListAll\('\/v1\/body_measurements', 'body_measurements', 10, hevy, /g) || []).length === 1)
       && !FUNCTIONS.some(f => /body_measurements\/[^'`"]*image/.test(src[f])))
     const healthFiles = walk('src/features/health')
     check('no file under Health reads a picture address, and the app reads picture_url only from the checked workout-pictures answer', healthFiles.filter(f => /picture_url|hevyPictureUrl|HevyPicture/.test(read(f))).length === 0

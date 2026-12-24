@@ -8,11 +8,13 @@
  *   2. "sign in again" only when the service refused the sign-in (Google, Trakt, PlayStation);
  *   3. a write whose answer was lost is looked for before it is sent again (Google Tasks, Trakt);
  *   4. a cut or empty answer removes nothing here (Google Tasks lists, Trakt's mirror, Hevy's routines and notes);
- *   5. the browser: its copy of the Google Tasks outbox after a lost answer, an outage that is not "sign in again",
+ *   5. what the second review found: a page missing in the middle, a note or a watch changed while its first try waits,
+ *      a lost create followed by a delete or a move, a question that must stay until it is answered;
+ *   6. the browser: its copy of the Google Tasks outbox after a lost answer, an outage that is not "sign in again",
  *      and answers without what they should hold (the forecast, the rates, a food).
  * Strava is left out on the owner's word, 24.12.2026.
  *
- *   Run:  node scripts/verify-service-answers.cjs
+ *   Run:  node scripts/verify-service-answers.cjs [part …]   (reads, hevyPages, traktSequences … — PARTS at the end)
  */
 require('sucrase/register')
 const fs = require('node:fs')
@@ -240,9 +242,10 @@ const googleDb = (over = {}) => ({
   google_tasks_outbox: [{ id: 'o1', user_id: 'owner', task_id: 't1', operation: 'create', payload: {}, attempts: 0 }],
   ...over,
 })
+let claims = 0
 /** The database functions the sync calls, as the migrations have them (shortened to what these checks look at). */
 const googleRpc = {
-  claim_google_tasks_outbox: (a, t) => (t.google_tasks_outbox ?? []).filter(r => !a.p_user_id || r.user_id === a.p_user_id).map(r => { r.claimed_at = 'now'; return structuredClone(r) }),
+  claim_google_tasks_outbox: (a, t) => (t.google_tasks_outbox ?? []).filter(r => !a.p_user_id || r.user_id === a.p_user_id).map(r => { r.claimed_at = `claim-${++claims}`; const mine = structuredClone(r); if (t.steal) r.claimed_at = 'another worker'; return mine }),
   apply_google_task_snapshot: (a, t) => {
     const other = t.tasks.find(x => x.google_task_id === a.p_google_task_id && x.id !== a.p_task_id)
     if (other) throw new Error('duplicate key value violates unique constraint "tasks_user_google_task_id"')
@@ -305,7 +308,7 @@ async function googleWrites() {
   }
   {
     const g = googleTasks({ lists: { L1: [{ id: 'old', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', status: 'needsAction', updated: '2026-12-01T00:00:00.000Z' }] } })
-    const f = start(googleDb({ google_tasks_outbox: [{ id: 'o1', user_id: 'owner', task_id: 't1', operation: 'create', attempts: 1, payload: { create_sent: { at: new Date().toISOString(), list: 'L1', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', parent: null } } }] }), g)
+    const f = start(googleDb({ google_tasks_outbox: [{ id: 'o1', user_id: 'owner', task_id: 't1', operation: 'create', attempts: 1, payload: { create_sent: { at: iso(-10 * 60_000), list: 'L1', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', parent: null } } }] }), g)
     await f.call({ force: true })
     check('a task that was on Google long before with the same words is not taken for it', g.posts === 1 && f.tables.tasks.find(t => t.id === 't1').google_task_id === 'g1', f.tables.tasks)
   }
@@ -393,7 +396,7 @@ const library = (n, over = {}) => ({
 async function traktWrites() {
   console.log('\n== Trakt: a watch whose add got no answer ==')
   const AT = '2026-12-20T20:15:00.000Z'
-  const add = (over = {}) => ({ id: 'x1', user_id: 'owner', seq: 1, op: 'history_add', item_key: 'movie:1', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', watched_at: AT }, attempts: 0, last_error: null, created_at: iso(-HOUR), ...over })
+  const add = (over = {}) => ({ id: 'x1', user_id: 'owner', seq: 1, op: 'history_add', item_key: 'movie:1', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', watched_at: AT }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR), ...over })
   const tables = (outbox, watches = [{ id: 'w1', user_id: 'owner', kind: 'movie', movie_entry_id: 'e1', watched_at: AT, trakt_history_id: null, source: 'app' }]) => library(1, { trakt_outbox: outbox, media_watches: watches })
   const start = (t, tb) => loadFunction('trakt-api', { env: { ...TRAKT_ENV, MDBLIST_API_KEY: '' }, tables: tb, answer: t.answer })
   {
@@ -402,6 +405,7 @@ async function traktWrites() {
     const f = start(t, tables([add()]))
     let r = await f.call({ action: 'sync', full: true })
     check('the add is lost: the row stays, counted as sent, the error is said', t.adds === 1 && f.tables.trakt_outbox.length === 1 && f.tables.trakt_outbox[0].attempts === 1 && /took too long/.test(JSON.stringify(r.json)), r.json ?? r.text)
+    f.clock.skip(HOUR)
     r = await f.call({ action: 'sync', full: true })
     check('the next sync finds the play on Trakt: not sent again, one play there', t.adds === 1 && t.plays.length === 1 && f.tables.trakt_outbox.length === 0 && r.json?.drained?.alreadyOnTrakt === 1, { adds: t.adds, r: r.json })
     check('…and the watch here is linked to it, not doubled', f.tables.media_watches.length === 1 && f.tables.media_watches[0].trakt_history_id === 9000, f.tables.media_watches)
@@ -440,7 +444,7 @@ async function traktWrites() {
   }
   {
     const t = traktAccount({ over: r => (r.path === '/notes' ? DOWN : undefined) })
-    const f = start(t, { ...tables([{ id: 'n1', user_id: 'owner', seq: 1, op: 'note_set', item_key: 'note:movie:1', payload: { type: 'movie', tmdb: 1 }, attempts: 1, last_error: 'Trakt took too long to answer — try again in a few minutes', created_at: iso(-HOUR) }]) })
+    const f = start(t, { ...tables([{ id: 'n1', user_id: 'owner', seq: 1, op: 'note_set', item_key: 'note:movie:1', payload: { type: 'movie', tmdb: 1 }, attempts: 1, last_error: 'Trakt took too long to answer — try again in a few minutes', created_at: iso(-HOUR), next_retry_at: iso(-HOUR) }]) })
     f.tables.user_movie_entries[0].personal_note = 'Seen with Ola'
     await f.call({ action: 'sync' })
     const posts = f.calls.filter(c => c.path === '/notes' && c.method === 'POST').length, reads = f.calls.findIndex(c => c.path === '/users/me/notes/movies'), first = f.calls.findIndex(c => c.path === '/notes')
@@ -466,8 +470,10 @@ async function traktWrites() {
   }
   m = await mirror(r => (r.path === '/sync/watched/movies' ? { body: [] } : undefined))
   check('[] for the watched films while 6 are here: the removals wait for the owner\'s confirm', m.films === 6 && m.r.json?.heldBack === 6, m.r.json)
+  await m.f.call({ action: 'sync', full: true, force: true })
+  check('…and the owner\'s Review still applies them', m.f.tables.user_movie_entries.length === 0)
   m = await mirror(r => (r.path === '/sync/watched/movies' ? { body: [] } : undefined), { action: 'sync', full: true, force: true })
-  check('…and the owner\'s "Review and apply" still applies them', m.films === 0, m.r.json)
+  check('…but an OK to nothing asked covers nothing: it asks first', m.films === 6 && m.r.json?.heldBack === 6, m.r.json)
   m = await mirror(r => (r.path === '/sync/ratings/movies' ? { body: [] } : undefined))
   check('[] for the ratings while 6 are here: the ratings stay', m.ratings === 6)
   m = await mirror(r => (r.path === '/sync/watched/movies' ? { headers: { 'X-Pagination-Page-Count': '3' }, body: r.query.get('page') === '2' ? [] : watched(3) } : undefined))
@@ -553,7 +559,387 @@ async function games() {
   check('PlayStation: Sony\'s own "Expired token" is still "sign in again"', p.r.json?.error === 'reauth_required', p.r.json)
 }
 
-// ─── 5. The browser ─────────────────────────────────────────────────────────
+// ─── 5. The second review's sequences (24.12.2026) ──────────────────────────
+/** A Trakt list answer with its paging headers, `limit` rows a page. */
+const paged = (rows, r, over = {}) => {
+  const limit = Number(r.query.get('limit')), page = Number(r.query.get('page'))
+  return { headers: { 'X-Pagination-Page-Count': String(Math.max(1, Math.ceil(rows.length / limit))), 'X-Pagination-Item-Count': String(rows.length), ...over.headers }, body: over.body ?? rows.slice((page - 1) * limit, page * limit) }
+}
+
+async function hevyPages() {
+  console.log('\n== Hevy: a page left out in the middle ==')
+  const KEY = { HEVY_API_KEY: 'hevy-key' }
+  const ids = n => Array.from({ length: n }, (_, i) => `x${String(i).padStart(2, '0')}`)
+  /** 35 rows here and in Hevy, 10 a page; `odd(page)` replaces a page's answer. */
+  const run = async (list, odd, fn = 'hevy-incremental-sync') => {
+    const mine = ids(35)
+    const events = [{ type: 'updated', workout: null }, { type: 'updated', workout: null }, { type: 'deleted', id: 'gone', deleted_at: 'x' }]
+    const f = loadFunction(fn, { env: KEY, tables: { hevy_workout_events_cursor: [{ user_id: 'owner', last_events_since: 'before' }], hevy_workouts: [{ id: 'gone', user_id: 'owner' }], hevy_routines: mine.map(id => ({ id, user_id: 'owner' })), hevy_pinned_notes: mine.map(id => ({ id, user_id: 'owner' })) }, answer: r => {
+      const key = r.path.split('/').pop(), page = Number(r.query.get('page')), size = Number(r.query.get('pageSize'))
+      if (key === list) { const o = odd(page); if (o) return o }
+      if (key === 'events') return { body: { page, page_count: 3, events: [events[page - 1]] } }
+      if (key === 'routines' || key === 'pinned_notes') { const rows = mine.map(id => ({ id, title: id, exercises: [], exercise_template_id: 'T1', content: 'x' })); return { body: { page, page_count: Math.ceil(35 / size), [key]: rows.slice((page - 1) * size, page * size) } } }
+      if (key === 'workouts' && fn === 'hevy-initial-sync') return { body: { page, page_count: 3, workouts: [] .concat(page <= 3 ? [{ id: `w${page}`, title: 'x', exercises: [] }] : []) } }
+      return hevyRest(r)
+    } })
+    const r = await f.call({})
+    return { r, f, routines: f.tables.hevy_routines.length, notes: f.tables.hevy_pinned_notes.length, cursor: f.tables.hevy_workout_events_cursor[0].last_events_since, workouts: f.tables.hevy_workouts.map(w => w.id) }
+  }
+  const body = (key, page_count, rows = []) => ({ body: { page: 0, page_count, [key]: rows } })
+  let h = await run('none', () => null)
+  check('(35 routines and 35 notes, every page there: all stay, the deletion on page 3 of the events is made, the cursor moves)', h.routines === 35 && h.notes === 35 && !h.workouts.includes('gone') && h.cursor !== 'before', h.r.json)
+  for (const [what, odd] of [['a 404', { status: 404, body: {} }], ['an empty page', body('routines', 4)], ['an empty page that now says 2 pages', body('routines', 2)]]) {
+    h = await run('routines', p => (p === 2 ? odd : null))
+    check(`routines, page 2 of 4 is ${what}: none of the 35 is deleted, and the sync says so`, h.routines === 35 && h.r.status === 502 && h.cursor === 'before', { left: h.routines, r: h.r.json })
+  }
+  h = await run('routines', p => (p === 2 ? body('routines', 2, ids(20).slice(10).map(id => ({ id, title: id, exercises: [] }))) : null))
+  check('routines, page 2 suddenly says there are only 2 pages: pages 3 and 4 are still read', h.routines === 35, { left: h.routines, r: h.r.json })
+  for (const [what, odd] of [['a 404', { status: 404, body: {} }], ['an empty page', body('events', 3)]]) {
+    h = await run('events', p => (p === 2 ? odd : null))
+    check(`events, page 2 of 3 is ${what}: the cursor stays, so the deletion on page 3 is read next time`, h.cursor === 'before' && h.r.status === 502, { cursor: h.cursor, r: h.r.json })
+  }
+  h = await run('workouts', p => (p === 2 ? { status: 404, body: {} } : null), 'hevy-initial-sync')
+  check('Import, page 2 of 3 of the workouts is a 404: an error, and the cursor is not set past what nobody read', h.r.status === 502 && h.cursor === 'before', { cursor: h.cursor, r: h.r.json })
+  const notes = loadFunction('hevy-incremental-sync', { env: KEY, tables: { hevy_pinned_notes: ids(250).map(id => ({ id, user_id: 'owner' })) }, answer: r => {
+    const page = Number(r.query.get('page'))
+    if (r.path.endsWith('pinned_notes')) return page === 2 ? { status: 404, body: {} } : body('pinned_notes', 3, ids(250).slice((page - 1) * 100, page * 100).map(id => ({ id, exercise_template_id: 'T1', content: 'x' })))
+    return r.path.endsWith('events') ? body('events', 1) : hevyRest(r)
+  } })
+  const nr = await notes.call({})
+  check('pinned notes, page 2 of 3 is a 404: none of the 250 is deleted, and the Sync says they were not read', notes.tables.hevy_pinned_notes.length === 250 && nr.json?.pinned_notes === null, { left: notes.tables.hevy_pinned_notes.length, r: nr.json })
+}
+
+/** Trakt with notes: one film (tmdb 1) and the notes written on it. `lose` the first answer to a new note. */
+function traktNotes({ lose = 0, notes = [] } = {}) {
+  let changed = 0
+  const t = { notes, posts: 0 }
+  const touch = () => { changed++ }
+  const listed = () => t.notes.map(n => ({ attached_to: { type: 'movie' }, type: 'movie', movie: film(1), note: { id: n.id, notes: n.text, updated_at: iso(0) } }))
+  t.over = r => {
+    if (r.path === '/sync/last_activities') return { body: { all: `all-${changed}`, notes: { updated_at: `notes-${changed}` } } }
+    if (r.path === '/users/me/notes/movies') return paged(listed(), r)
+    if (r.path === '/notes' && r.method === 'POST') {
+      t.posts++; touch()
+      const n = { id: 500 + t.posts, text: JSON.parse(r.body).notes }
+      t.notes.push(n)
+      return lose-- > 0 ? LOST : { status: 201, body: { id: n.id, notes: n.text } }
+    }
+    const one = /^\/notes\/(\d+)$/.exec(r.path)
+    if (!one) return undefined
+    const n = t.notes.find(x => x.id === Number(one[1]))
+    if (!n) return { status: 404, body: {} }
+    if (r.method === 'PUT') { n.text = JSON.parse(r.body).notes; touch() }
+    if (r.method === 'DELETE') { t.notes = t.notes.filter(x => x !== n); touch(); return { status: 204 } }
+    return { body: { id: n.id, notes: n.text } }
+  }
+  return t
+}
+const TRAKT_ONLY = { ...TRAKT_ENV, MDBLIST_API_KEY: '' }
+
+async function traktSequences() {
+  console.log('\n== Trakt: a note whose first answer was lost, then changed here ==')
+  const row = (id, seq, op = 'note_set') => ({ id, user_id: 'owner', seq, op, item_key: 'note:movie:1', payload: { type: 'movie', tmdb: 1, ...(op === 'note_remove' ? { note_id: null } : {}) }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) })
+  const noted = async (change, { via = 'outbox' } = {}) => {
+    const t = traktNotes({ lose: 1 })
+    const account = traktAccount({ over: t.over, movies: [{ plays: 1, last_watched_at: null, movie: film(1) }], ratings: [{ rating: 8, movie: film(1) }] })
+    const tables = library(1, { trakt_outbox: via === 'outbox' ? [row('n1', 1)] : [] })
+    tables.user_movie_entries[0].personal_note = 'A'
+    if (via === 'comparison') tables.trakt_sync_state[0].notes_synced_at = null
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    await f.call({ action: 'sync' })
+    change(f.tables)
+    f.clock.skip(HOUR)
+    for (let i = 0; i < 3; i++) { await f.call({ action: 'sync' }); f.clock.skip(HOUR) }
+    return { here: f.tables.user_movie_entries[0].personal_note, there: t.notes.map(n => n.text), posts: t.posts, left: f.tables.trakt_outbox.length }
+  }
+  for (const via of ['outbox', 'comparison']) {
+    let n = await noted(tb => { tb.user_movie_entries[0].personal_note = 'B'; tb.trakt_outbox.push(row('n2', 2)) }, { via })
+    check(`${via}: "A" was sent and its answer lost, "B" is written here: "B" stays here and is on Trakt, one note`, n.here === 'B' && n.there.join() === 'B' && n.left === 0, n)
+    n = await noted(() => {}, { via })
+    check(`${via}: nothing changed since: linked, still one note`, n.here === 'A' && n.there.join() === 'A' && n.posts === 1 && n.left === 0, n)
+    n = await noted(tb => { tb.user_movie_entries[0].personal_note = null; tb.trakt_outbox.push(row('n2', 2, 'note_remove')) }, { via })
+    check(`${via}: the note is deleted here before the answer is known: it goes on Trakt too, and does not come back`, n.here == null && n.there.length === 0 && n.left === 0, n)
+  }
+
+  {
+    // A note Trakt refuses (the account's limit) was not made: nothing is remembered as sent. And the list of notes also
+    // holds the ones on single plays of a film: two rows of one film are two rows, not a cut list.
+    const t = traktNotes()
+    const listed = [1, 2].map(id => ({ attached_to: { type: id === 1 ? 'movie' : 'history' }, type: 'movie', movie: film(2), note: { id, notes: 'x', updated_at: iso(0) } }))
+    const account = traktAccount({ movies: [1, 2].map(n => ({ plays: 1, last_watched_at: null, movie: film(n) })), ratings: [1, 2].map(n => ({ rating: 8, movie: film(n) })), over: r => (r.path === '/users/me/notes/movies' ? paged(listed, r) : r.path === '/notes' ? { status: 420, body: {} } : t.over(r)) })
+    const tables = library(2, { trakt_outbox: [row('n1', 1)] })
+    Object.assign(tables.user_movie_entries[0], { personal_note: 'A' })
+    tables.trakt_sync_state[0].notes_synced_at = null
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    const r = await f.call({ action: 'sync' })
+    check('a note over Trakt\'s limit: it stays here, and nothing is remembered as sent', f.tables.user_movie_entries[0].personal_note === 'A' && f.tables.user_movie_entries[0].trakt_note_text === null && /limit/.test(r.json?.notes?.warning ?? ''), f.tables.user_movie_entries[0])
+    check('two notes of one film in the list: a whole list', !/stopped early/.test(r.json?.notes?.warning ?? '') && f.tables.user_movie_entries[1].personal_note === 'x', r.json?.notes)
+  }
+
+  console.log('\n== Trakt: a watch deleted here while its add waits out a failed try ==')
+  const AT = '2026-12-20T20:15:00.000Z'
+  const add = { id: 'x1', user_id: 'owner', seq: 1, op: 'history_add', item_key: 'movie:1', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', watched_at: AT }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) }
+  // As the database queues them: one watch removed (held 7 days for an older function), or the whole film unmarked.
+  const single = { ...add, id: 'x2', seq: 2, op: 'history_remove_play', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', history_id: null, watched_at: AT }, next_retry_at: iso(7 * 24 * HOUR) }
+  const whole = { ...add, id: 'x2', seq: 2, op: 'history_remove', payload: { type: 'movie', tmdb: 1 } }
+  for (const [how, removal] of [['the watch deleted', single], ['the whole film unmarked', whole]]) for (const [first, lost] of [['landed, its answer lost', LOST], ['never arrived', DOWN]]) {
+    let tries = 0
+    const account = traktAccount({ over: r => {
+      if (r.path === '/sync/history' && r.method === 'POST' && tries++ === 0) { if (lost === LOST) account.plays.push({ id: 9000, watched_at: AT, type: 'movie', movie: film(1) }); return lost }
+      if (r.path === '/sync/history/remove' && JSON.parse(r.body).movies) { account.plays = []; return { body: { deleted: { movies: 1 }, not_found: {} } } }
+      if (r.path === '/sync/watched/movies') return { body: account.plays.length ? [{ plays: account.plays.length, last_watched_at: AT, movie: film(1) }] : [] }
+      if (r.path.startsWith('/sync/history/') && r.method === 'GET') return { body: account.plays }
+      return undefined
+    } })
+    const tables = library(1, { trakt_outbox: [structuredClone(add)], media_watches: [{ id: 'w1', user_id: 'owner', kind: 'movie', movie_entry_id: 'e1', watched_at: AT, trakt_history_id: null, source: 'app' }] })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    await f.call({ action: 'sync' })
+    f.tables.media_watches = []
+    Object.assign(f.tables.user_movie_entries[0], { status: 'wishlist' })
+    f.tables.trakt_outbox.push(structuredClone(removal))
+    for (let i = 0; i < 3; i++) { await f.call({ action: 'sync' }); f.clock.skip(HOUR) }
+    check(`the add ${first}, then ${how}: no play on Trakt, no watch here, nothing left to send`, account.plays.length === 0 && f.tables.media_watches.length === 0 && f.tables.trakt_outbox.length === 0, { plays: account.plays, here: f.tables.media_watches, left: f.tables.trakt_outbox.map(o => o.op) })
+  }
+  {
+    const account = traktAccount({ over: r => (r.path === '/sync/ratings' ? DOWN : undefined) })
+    const rate = (id, seq, op, over) => ({ ...add, id, seq, op, payload: { type: 'movie', tmdb: 1, rating: 9 }, ...over })
+    const tables = library(1, { trakt_outbox: [rate('r1', 1, 'rating_add', { attempts: 1, last_error: 'x', next_retry_at: iso(HOUR) }), rate('r2', 2, 'rating_remove')] })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    await f.call({ action: 'sync' })
+    check('a rating taken away while its rating still waits is not sent ahead of it', !f.calls.some(c => c.path === '/sync/ratings/remove') && f.tables.trakt_outbox.length === 2, f.tables.trakt_outbox.map(o => o.op))
+  }
+
+  console.log('\n== Trakt: an answer that is short ==')
+  const watched = n => Array.from({ length: n }, (_, i) => ({ plays: 1, last_watched_at: null, movie: film(i + 1) }))
+  const rated = n => Array.from({ length: n }, (_, i) => ({ rating: 8, movie: film(i + 1) }))
+  const mirror = async (n, answers, body = { action: 'sync', full: true }) => {
+    const account = traktAccount({ over: r => (answers[r.path] ? answers[r.path](r) : r.path === '/sync/watched/movies' ? paged(watched(n), r) : r.path === '/sync/ratings/movies' ? paged(rated(n), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(n), answer: account.answer })
+    const r = await f.call(body)
+    return { r, f, films: f.tables.user_movie_entries.length, ratings: f.tables.user_movie_entries.filter(e => e.rating === 8).length, held: r.json?.heldBack }
+  }
+  let m = await mirror(300, {})
+  check('(300 films over two pages, all there: nothing changes, nothing is asked)', m.films === 300 && m.ratings === 300 && !m.held, m.r.json ?? m.r.text)
+  m = await mirror(260, { '/sync/watched/movies': () => ({ body: watched(260).slice(0, 250) }) })
+  check('exactly a full page and no paging header: it may not be all, so the 10 films it lacks wait', m.films === 260 && m.held === 10, m.r.json)
+  m = await mirror(260, { '/sync/watched/movies': r => paged(watched(260), r, { body: Number(r.query.get('page')) === 1 ? watched(240) : watched(260).slice(250) }) })
+  check('a page 10 rows short of what Trakt itself counts: the 10 films wait', m.films === 260 && m.held === 10, m.r.json)
+  m = await mirror(260, { '/sync/ratings/movies': r => paged(rated(260), r, { body: Number(r.query.get('page')) === 1 ? rated(240) : rated(260).slice(250) }) })
+  check('…the same for ratings: none is cleared', m.ratings === 260 && m.held === 10, { ratings: m.ratings, held: m.held })
+  m = await mirror(700, { '/sync/watched/movies': r => paged(watched(700), r, { headers: { 'X-Pagination-Page-Count': Number(r.query.get('page')) === 1 ? '2' : '3' } }) })
+  check('a list that grows by a page while it is read: the new page is read too', m.films === 700 && !m.held && m.f.calls.some(c => c.path === '/sync/watched/movies' && c.query.get('page') === '3'), { films: m.films, held: m.held })
+  m = await mirror(40, { '/sync/ratings/movies': r => paged(rated(25), r) })
+  check('15 of 40 ratings gone in a whole answer: more than a sync clears by itself, so they wait like removals', m.ratings === 40 && m.held === 15, { ratings: m.ratings, held: m.held })
+  m = await mirror(40, { '/sync/ratings/movies': r => paged(rated(38), r) })
+  check('2 ratings really taken away on Trakt go here', m.ratings === 38 && !m.held, { ratings: m.ratings, held: m.held })
+  for (const [what, headers] of [['by its own count', { 'X-Pagination-Item-Count': '4' }], ['by the watched list, which says 4 plays', {}]]) {
+    const plays = [1, 2, 3, 4].map(i => ({ id: i, watched_at: `202${i}-01-01T20:00:00.000Z`, type: 'movie', movie: film(1) }))
+    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? { body: [{ plays: 4, last_watched_at: plays[3].watched_at, movie: film(1) }] } : r.path.startsWith('/sync/history/movies') ? { headers, body: [plays[3]] } : undefined) })
+    const tables = library(1, { media_watches: plays.map(p => ({ id: `w${p.id}`, user_id: 'owner', kind: 'movie', movie_entry_id: 'e1', watched_at: p.watched_at, trakt_history_id: p.id, source: 'trakt' })) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    const r = await f.call({ action: 'sync', full: true })
+    check(`one film's history comes with 1 of its 4 plays (seen ${what}): no watch here is removed, the 3 wait`, f.tables.media_watches.length === 4 && r.json?.heldBack === 3, { left: f.tables.media_watches.length, r: r.json?.heldBack })
+    await f.call({ action: 'sync', full: true, force: true })
+    check('…and go when the owner says yes to those 3', f.tables.media_watches.length === 1 && f.tables.trakt_sync_state[0].last_result?.heldBack === 0, { left: f.tables.media_watches.length, held: f.tables.trakt_sync_state[0].last_result?.held })
+  }
+
+  console.log('\n== Trakt: watched films come back as nothing, and the question stays ==')
+  const listed = n => Array.from({ length: n }, (_, i) => ({ rank: i + 1, listed_at: null, type: 'movie', movie: film(i + 1) }))
+  const seen = tables => { for (const e of tables.user_movie_entries) Object.assign(e, { repeat_count: 2, watched_at: '2025-05-05T20:00:00.000Z' }); return tables }
+  for (const [what, extra] of [['on the watch list too', { '/sync/watchlist/movies/rank/asc': r => paged(listed(6), r) }], ['half-watched too', { '/sync/playback/movies': r => paged(Array.from({ length: 6 }, (_, i) => ({ id: i + 1, progress: 40, type: 'movie', movie: film(i + 1) })), r) }]]) {
+    const account = traktAccount({ ratings: rated(6), over: r => (extra[r.path] ? extra[r.path](r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: seen(library(6)), answer: account.answer })
+    const r = await f.call({ action: 'sync', full: true })
+    check(`[] for the watched films, all 6 ${what}: every film stays Completed with its date and its plays, and the owner is asked`, f.tables.user_movie_entries.every(e => e.status === 'completed' && e.repeat_count === 2 && e.watched_at) && r.json?.heldBack === 6, { e: f.tables.user_movie_entries.slice(0, 2), held: r.json?.heldBack })
+  }
+  {
+    let gone = true, all = 0
+    const account = traktAccount({ over: r => (r.path === '/sync/last_activities' ? { body: { all: `v${all}` } } : r.path === '/sync/watched/movies' ? paged(gone ? watched(20) : watched(40), r) : r.path === '/sync/ratings/movies' ? paged(rated(40), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(40), answer: account.answer })
+    const stored = () => f.tables.trakt_sync_state[0].last_result?.heldBack
+    await f.call({ action: 'sync' })
+    const first = stored()
+    await f.call({ action: 'sync' }); await f.call({ action: 'sync' })
+    check('20 removals wait; two syncs with nothing new on Trakt later the question is still there', first === 20 && stored() === 20, { first, later: stored() })
+    gone = false; all = 1
+    await f.call({ action: 'sync' })
+    check('…and it goes when Trakt lists the films again', stored() === 0 && f.tables.user_movie_entries.length === 40, stored())
+    gone = true; all = 2
+    await f.call({ action: 'sync' })
+    await f.call({ action: 'sync', full: true, force: true })
+    check('…or when the owner answers it', stored() === 0 && f.tables.user_movie_entries.length === 20, { stored: stored(), films: f.tables.user_movie_entries.length })
+  }
+  {
+    let empty = true
+    const account = traktAccount({ over: r => (r.path === '/sync/last_activities' ? { body: { all: 'same' } } : r.path === '/sync/watched/movies' ? paged(watched(6), r) : r.path === '/sync/ratings/movies' ? paged(empty ? [] : rated(6), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(6), answer: account.answer })
+    let r = await f.call({ action: 'sync' })
+    const says = JSON.stringify(f.tables.trakt_sync_state[0].last_result?.held ?? null)
+    check('no rating at all from Trakt while 6 are here: they stay, and the result says which kind and why', f.tables.user_movie_entries.every(e => e.rating === 8) && r.json?.heldBack === 6 && says.includes('"filmRatings"') && says.includes('"empty"'), r.json?.held)
+    empty = false
+    await f.call({ action: 'sync' })
+    check('an outage over: the next sync looks again by itself, and the question goes', f.tables.trakt_sync_state[0].last_result?.heldBack === 0, f.tables.trakt_sync_state[0].last_result)
+    empty = true
+    await f.call({ action: 'sync', full: true })
+    const during = f.tables.trakt_sync_state[0].last_result?.heldBack
+    empty = false
+    await f.call({ action: 'sync' })
+    check('…also when the owner\'s own Sync now met it and nothing changed on Trakt since', during === 6 && f.tables.trakt_sync_state[0].last_result?.heldBack === 0, { during, after: f.tables.trakt_sync_state[0].last_result?.heldBack })
+    empty = true
+    await f.call({ action: 'sync', full: true })
+    r = await f.call({ action: 'sync', full: true, force: true })
+    check('the owner accepts that Trakt has no ratings: they are cleared here', f.tables.user_movie_entries.every(e => e.rating === null) && r.json?.heldBack === 0, r.json?.heldBack)
+  }
+  {
+    let films = 38, ratings = 40
+    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? paged(watched(films), r, films === 37 ? { headers: { 'X-Pagination-Item-Count': '40' } } : {}) : r.path === '/sync/ratings/movies' ? paged(rated(ratings), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(40), answer: account.answer })
+    films = 37
+    const first = await f.call({ action: 'sync', full: true })
+    ratings = 0
+    const forced = await f.call({ action: 'sync', full: true, force: true })
+    check('the owner says yes to 3 films, and Trakt\'s ratings come back empty in that very run: the 3 films go, no rating does, and it asks about those', first.json?.heldBack === 3 && f.tables.user_movie_entries.length === 37 && f.tables.user_movie_entries.every(e => e.rating === 8) && forced.json?.heldBack === 37 && forced.json.held.length === 1, { first: first.json?.held, forced: forced.json?.held, films: f.tables.user_movie_entries.length })
+    ratings = 40
+    await f.call({ action: 'sync' })
+    check('…and with the ratings back, nothing is left to ask', f.tables.user_movie_entries.length === 37 && f.tables.trakt_sync_state[0].last_result.heldBack === 0, { films: f.tables.user_movie_entries.length, held: f.tables.trakt_sync_state[0].last_result.held })
+  }
+  {
+    // The other things a cut list could take: hearts, notes, a remove that thinks its play is gone, a first import.
+    const cutAt = (path, rows) => r => (r.path === path ? { headers: { 'X-Pagination-Page-Count': '1', 'X-Pagination-Item-Count': '9' }, body: rows } : undefined)
+    const heart = traktAccount({ movies: watched(3), ratings: rated(3), over: cutAt('/sync/favorites/movies', [{ movie: film(1) }]) })
+    const tables = library(3)
+    for (const e of tables.user_movie_entries) e.is_favorite = true
+    let f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: heart.answer })
+    await f.call({ action: 'sync', full: true })
+    check('the favorites come cut: no heart is taken away here', f.tables.user_movie_entries.every(e => e.is_favorite))
+    const t = traktNotes({ notes: [{ id: 501, text: 'one' }] })
+    const noted = traktAccount({ movies: watched(3), ratings: rated(3), over: r => cutAt('/users/me/notes/movies', [{ attached_to: { type: 'movie' }, type: 'movie', movie: film(1), note: { id: 501, notes: 'one', updated_at: iso(0) } }])(r) ?? t.over(r) })
+    const withNotes = library(3)
+    withNotes.user_movie_entries.forEach((e, i) => Object.assign(e, { personal_note: ['one', 'two', 'three'][i], trakt_note_id: 501 + i, trakt_note_text: ['one', 'two', 'three'][i] }))
+    withNotes.trakt_sync_state[0].notes_synced_at = null
+    f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: withNotes, answer: noted.answer })
+    const nr = await f.call({ action: 'sync' })
+    check('the notes come cut: the ones left out stay here, it says so, and they are read again next time', f.tables.user_movie_entries.map(e => e.personal_note).join() === 'one,two,three' && /stopped early/.test(nr.json?.notes?.warning ?? '') && !f.tables.trakt_sync_state[0].notes_synced_at, nr.json?.notes)
+    const plays = traktAccount({ movies: watched(1), ratings: rated(1), over: cutAt('/sync/history/movies/101', []) })
+    f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(1, { trakt_outbox: [{ id: 'x1', user_id: 'owner', seq: 1, op: 'history_remove_play', item_key: 'movie:1', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', history_id: null, watched_at: AT }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) }] }), answer: plays.answer })
+    await f.call({ action: 'sync' })
+    check('a removed watch whose play a cut history does not show: the remove waits, it is not "gone already"', f.tables.trakt_outbox.length === 1, f.tables.trakt_outbox)
+    const cutImport = traktAccount({ movies: [], over: cutAt('/sync/watched/movies', watched(1)) })
+    f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(3, { trakt_sync_state: [{ user_id: 'owner' }] }), answer: cutImport.answer })
+    const ir = await f.call({ action: 'import' })
+    check('the first import with a cut watched list: nothing is sent to Trakt as a new play, and it says why', !f.calls.some(c => c.path === '/sync/history' && c.method === 'POST') && /stopped early/.test(ir.json?.error ?? ''), ir.json)
+  }
+  {
+    // 6 ratings gone as "nothing at all", and one film really removed: the film goes, the ratings wait.
+    const m2 = await mirror(6, { '/sync/watched/movies': r => paged(watched(5), r), '/sync/ratings/movies': r => paged([], r) })
+    check('one empty kind does not hold back a single real removal of another', m2.films === 5 && m2.ratings === 5 && m2.held === 5, { films: m2.films, ratings: m2.ratings, held: m2.held })
+  }
+}
+
+async function googleSequences() {
+  console.log('\n== Google Tasks: a lost create, then something else happens here ==')
+  const start = (tables, g, extra = {}) => {
+    const f = loadFunction('google-tasks-sync', { env: GOOGLE_ENV, tables, rpc: googleRpc, answer: g.answer, ...extra })
+    g.now = () => new Date(f.clock.now()).toISOString()
+    return f
+  }
+  const lost = () => { let n = 1; return r => r.method === 'POST' && !r.path.endsWith('/move') && n-- > 0 }
+  for (const [what, change] of [['the task is deleted here', t => { t.tasks = [] }], ['Google sync is turned off for it', t => { t.tasks[0].google_sync_enabled = false }], ['the task is cancelled', t => { t.tasks[0].status = 'cancelled' }]]) {
+    const g = googleTasks({ lose: lost() })
+    const f = start(googleDb(), g)
+    await f.call({ force: true })
+    change(f.tables)
+    const mine = f.tables.tasks.length
+    await f.call({ force: true }); await f.call({ force: true, full: true })
+    check(`${what}: the task on Google goes too, and none comes back`, g.lists.L1.length === 0 && f.tables.tasks.length === mine && f.tables.google_tasks_outbox.length === 0, { google: g.lists.L1, here: f.tables.tasks.map(t => t.id), left: f.tables.google_tasks_outbox })
+  }
+  {
+    const g = googleTasks({ lists: { L1: [], L2: [] }, lose: lost() })
+    const f = start(googleDb({ google_task_lists: [{ id: 'local-L1', user_id: 'owner', google_id: 'L1', is_default: true }, { id: 'local-L2', user_id: 'owner', google_id: 'L2', is_default: false }] }), g)
+    await f.call({ force: true })
+    f.tables.tasks[0].google_tasklist_id = 'local-L2'
+    await f.call({ force: true })
+    check('the task is moved to another list: linked, and moved on Google too', g.posts === 1 && g.lists.L2.length === 1 && g.lists.L1.length === 0 && f.tables.tasks[0].google_task_id === 'g1' && f.tables.google_tasks_outbox.length === 0, { lists: g.lists, left: f.tables.google_tasks_outbox })
+  }
+  {
+    const g = googleTasks({ lose: lost() })
+    let hidden = true // Google took it, and its list does not show it yet
+    const f = start(googleDb(), { ...g, answer: (r, c) => (hidden && r.method === 'GET' && r.query.get('updatedMin') ? { body: { kind: 'tasks#tasks' } } : g.answer(r, c)) })
+    g.now = () => new Date(f.clock.now()).toISOString()
+    await f.call({ force: true })
+    const waiting = f.tables.google_tasks_outbox[0]?.payload.create_sent
+    if (waiting) waiting.at = new Date(f.clock.now() - 10_000).toISOString()
+    await f.call({ force: true })
+    check('not found ten seconds after it was sent: waited for, not sent again', g.posts === 1 && f.tables.google_tasks_outbox.length === 1, g.posts)
+    hidden = false
+    await f.call({ force: true })
+    check('…and found the next time', g.posts === 1 && f.tables.tasks[0].google_task_id === 'g1')
+  }
+  for (const status of [400, 403, 410]) {
+    const g = googleTasks({ lists: { L1: [{ id: 'new', title: 'From the phone', status: 'needsAction', updated: iso(0) }] } })
+    const f = start(googleDb({ google_tasks_outbox: [], tasks: [], google_task_lists: [{ id: 'local-L1', user_id: 'owner', google_id: 'L1', title: 'L1' }, { id: 'local-L2', user_id: 'owner', google_id: 'L2', title: 'L2' }] }), { ...g, answer: (r, c) => (r.path.endsWith('/users/@me/lists/L2') ? { status, body: { error: { message: 'odd' } } } : g.answer(r, c)) })
+    g.now = () => new Date(f.clock.now()).toISOString()
+    const r = await f.call({ full: true })
+    check(`one deleted list answers ${status} about itself: the other lists' tasks still come in`, f.tables.tasks.some(t => t.title === 'From the phone'), r.json)
+  }
+  {
+    const g = googleTasks()
+    const f = start(googleDb({ steal: true }), g)
+    await f.call({ force: true })
+    check('a row another worker took over meanwhile is left to it: nothing is sent', g.posts === 0 && f.tables.google_tasks_outbox[0]?.claimed_at === 'another worker', { posts: g.posts, row: f.tables.google_tasks_outbox[0] })
+  }
+}
+
+async function smaller() {
+  console.log('\n== Sign-ins, redirects, ids ==')
+  for (const s of [
+    { name: 'Trakt', fn: 'trakt-api', body: { action: 'playback' }, table: 'trakt_tokens', env: TRAKT_ENV, tables: () => ({ trakt_tokens: traktTokens(60_000) }), renew: r => r.url === 'https://auth.trakt.tv/oauth/token', rest: { body: [] }, ok: r => Array.isArray(r.json?.items), other: { access_token: 'other', refresh_token: 'other', expires_at: iso(48 * HOUR) } },
+    { name: 'PlayStation', fn: 'psn-api', body: { action: 'played_games' }, table: 'psn_tokens', packages: PSN_PACKAGE, tables: () => ({ psn_tokens: psnRow(60_000) }), renew: r => r.path.endsWith('/oauth/token'), rest: { body: { titles: [] } }, ok: r => Array.isArray(r.json?.titles), other: { access_token: 'other', refresh_token: 'other', access_token_expires_at: iso(HOUR) } },
+  ]) {
+    const f = loadFunction(s.fn, { env: s.env, tables: s.tables(), packages: s.packages, answer: r => {
+      if (!s.renew(r)) return s.rest
+      setTimeout(() => Object.assign(f.tables[s.table][0], s.other), 20_000 / 100) // the other renewal's slow answer, 20 s later
+      return { status: 400, body: { error: 'invalid_grant' } }
+    } })
+    const r = await f.call(s.body)
+    check(`${s.name}: refused while another request's slow renewal is still on its way (20 s): that sign-in is used, no notice`, s.ok(r) && notices(f).length === 0, r)
+  }
+  const redirects = []
+  for (const s of READS) { const f = loadFunction(s.fn, { ...s.make(), packages: s.packages, answer: r => s.first?.(r) ?? s.good }); await f.call(s.body ?? {}); redirects.push(...f.calls) }
+  for (const [fn, body, make] of [['calendar-oauth', { code: 'c' }, { env: GOOGLE_ENV }], ['trakt-api', { action: 'playback' }, { env: TRAKT_ENV, tables: { trakt_tokens: traktTokens(60_000) } }], ['psn-api', { action: 'played_games' }, { packages: PSN_PACKAGE, tables: { psn_tokens: psnRow(60_000) } }]]) {
+    const f = loadFunction(fn, { ...make, answer: r => (/token$/.test(r.path) ? TOKEN_ANSWER : { body: r.url.includes('playstation') ? { titles: [] } : [] }) }); await f.call(body); redirects.push(...f.calls)
+  }
+  const carrying = redirects.filter(r => /oauth2?\/token$|\/token$/.test(r.path) || r.headers['x-webapi-key'] || r.headers['api-key'])
+  check('every sign-in request and every call with a key in its own header refuses a redirect', new Set(carrying.map(r => new URL(r.url).host)).size >= 6 && carrying.every(r => r.redirect === 'error'), carrying.filter(r => r.redirect !== 'error').map(r => r.url))
+  for (const [action, payload] of [['update_workout', { id: '../routines/1', title: 'x' }], ['update_routine', { id: 'a?b', title: 'x' }], ['upsert_body_measurement', { date: '2026-12-24/../x', weight_kg: 80 }], ['upsert_body_measurement', { date: '24.12.2026', weight_kg: 80 }]]) {
+    const f = loadFunction('hevy-api', { env: { HEVY_API_KEY: 'hevy-key' }, answer: () => ({ body: {} }) })
+    const r = await f.call({ action, payload })
+    check(`hevy-api ${action} with ${JSON.stringify(payload.id ?? payload.date)}: refused before Hevy is asked`, f.calls.length === 0 && r.status >= 400, { calls: f.calls.map(c => c.url), r: r.json })
+  }
+  const rates = loadFunction('shop-price', { answer: r => (r.url.includes('norges-bank') ? HALF('{"data":') : { status: 404 }) })
+  const rr = await rates.call({ action: 'day_rates', pairs: [{ currency: 'EUR', day: '2026-12-01' }] })
+  check('shop-price: Norges Bank stopping halfway through its answer ends inside its 10 s, not at the platform\'s 150', rates.calls.length === 1 && rr.seconds < 20 && rr.json?.error === 'Norges Bank took too long to answer', rr)
+
+  console.log('\n== Hevy: a list that is really empty can be accepted ==')
+  const KEY = { HEVY_API_KEY: 'hevy-key' }
+  const make = () => ({ hevy_workout_events_cursor: [{ user_id: 'owner', last_events_since: 'before' }], hevy_routines: ['a', 'b', 'c', 'd'].map(id => ({ id, user_id: 'owner' })), hevy_pinned_notes: ['n1', 'n2', 'n3'].map(id => ({ id, user_id: 'owner' })) })
+  const answer = r => (r.path.endsWith('/events') ? { body: { page: 1, page_count: 1, events: [] } } : hevyRest(r))
+  let f = loadFunction('hevy-incremental-sync', { env: KEY, tables: make(), answer })
+  let r = await f.call({})
+  check('Sync names what it kept: 4 routines and 3 notes', r.json?.routines_kept?.map(k => k.id).join() === 'a,b,c,d' && r.json?.pinned_notes_kept === 3 && f.tables.hevy_routines.length === 4 && f.tables.hevy_pinned_notes.length === 3, r.json)
+  r = await f.call({ accept_no_notes: true })
+  check('the owner accepts it for the notes: they go here too, the routines wait for their own answer', f.tables.hevy_pinned_notes.length === 0 && f.tables.hevy_routines.length === 4 && r.json?.pinned_notes_kept === 0, r.json)
+  for (const [what, bad] of [['a failed answer', { status: 503 }], ['a list that stops early', { body: { page: 1, page_count: 2, pinned_notes: [] } }]]) {
+    f = loadFunction('hevy-incremental-sync', { env: KEY, tables: make(), answer: r2 => (r2.path.endsWith('/pinned_notes') ? bad : answer(r2)) })
+    r = await f.call({ accept_no_notes: true })
+    check(`…accepting never deletes on ${what}`, f.tables.hevy_pinned_notes.length === 3 && r.json?.pinned_notes === null, r.json)
+  }
+  f = loadFunction('hevy-initial-sync', { env: KEY, tables: make(), answer })
+  r = await f.call({})
+  check('Import says it kept the 3 notes, and deletes no routine', r.json?.pinned_notes_kept === 3 && f.tables.hevy_routines.length === 4, r.json)
+}
+
+// ─── 6. The browser ─────────────────────────────────────────────────────────
 async function browser() {
   console.log('\n== The browser: its own Google Tasks outbox, after a lost answer ==')
   // The app's modules as they are; only the Supabase client and the error log are stand-ins, and a file that reads
@@ -567,7 +953,8 @@ async function browser() {
   }
   const currency = require.resolve('../src/features/home/api/currencyApi.ts')
   const compile = Module._extensions['.ts']
-  Module._extensions['.ts'] = (m, file) => (file === currency ? m._compile(transform(fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '({ VITE_OXR_APP_ID: "x" })'), { transforms: ['typescript', 'imports'] }).code, file) : compile(m, file))
+  const client = require.resolve('../src/integrations/supabase/client.ts')
+  Module._extensions['.ts'] = (m, file) => ([currency, client].includes(file) ? m._compile(transform(fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '({ VITE_OXR_APP_ID: "x", VITE_SUPABASE_URL: "https://project.example", VITE_SUPABASE_PUBLISHABLE_KEY: "key" })'), { transforms: ['typescript', 'imports'] }).code, file) : compile(m, file))
   const realFetch = global.fetch
   const answers = (answer) => {
     const asked = []
@@ -614,6 +1001,52 @@ async function browser() {
       const r = await drainGoogleTasksOutbox('tok', { force: true })
       check('a move whose answer is lost is found in its new list, moved once', r.drained === 1 && g.moves === 1 && tables.google_tasks_outbox.length === 0)
     }
+    for (const [what, change] of [['deleted', t => { t.tasks = [] }], ['no longer synced', t => { t.tasks[0].google_sync_enabled = false }]]) {
+      let lost = 1
+      const g = googleTasks({ lose: r => r.method === 'POST' && lost-- > 0 })
+      g.now = () => new Date().toISOString()
+      const tables = googleDb()
+      db = memoryDb({ tables, rpc: googleRpc })
+      answers(g.answer)
+      await drainGoogleTasksOutbox('tok', { force: true })
+      change(tables)
+      const r = await drainGoogleTasksOutbox('tok', { force: true })
+      check(`a lost create, then the task is ${what} here: the one on Google goes too`, g.lists.L1.length === 0 && r.drained === 1 && tables.google_tasks_outbox.length === 0, { google: g.lists.L1, r })
+    }
+    {
+      let lost = 1
+      const g = googleTasks({ lists: { L1: [], L2: [] }, lose: r => r.method === 'POST' && !r.path.endsWith('/move') && lost-- > 0 })
+      g.now = () => new Date().toISOString()
+      const tables = googleDb({ google_task_lists: [{ id: 'local-L2', user_id: 'owner', google_id: 'L2' }] })
+      db = memoryDb({ tables, rpc: googleRpc })
+      answers(g.answer)
+      await drainGoogleTasksOutbox('tok', { force: true })
+      tables.tasks[0].google_tasklist_id = 'local-L2'
+      await drainGoogleTasksOutbox('tok', { force: true })
+      check('…then moved to another list: linked, and moved on Google too', g.posts === 1 && g.lists.L2.length === 1 && g.lists.L1.length === 0 && tables.tasks[0].google_task_id === 'g1', g.lists)
+    }
+    {
+      const g = googleTasks()
+      const tables = googleDb({ steal: true })
+      db = memoryDb({ tables, rpc: googleRpc })
+      answers(g.answer)
+      const r = await drainGoogleTasksOutbox('tok', { force: true })
+      check('a row another drain took over meanwhile: nothing is sent, nothing is reported as failed, the row is left to it', g.posts === 0 && r.failed === 0 && tables.google_tasks_outbox[0].claimed_at === 'another worker' && tables.google_tasks_outbox[0].attempts === 0, { posts: g.posts, r })
+    }
+    {
+      const g = googleTasks()
+      const tables = googleDb({ tasks: Array.from({ length: 12 }, (_, i) => TASK({ id: `t${i}`, title: `T${i}` })), google_tasks_outbox: Array.from({ length: 12 }, (_, i) => ({ id: `o${i}`, user_id: 'owner', task_id: `t${i}`, operation: 'create', payload: {}, attempts: 0 })) })
+      db = memoryDb({ tables, rpc: googleRpc })
+      const now = Date.now
+      let later = 0
+      g.now = () => new Date(now()).toISOString()
+      answers((r, c) => { if (r.method === 'POST') later += 25_000; return g.answer(r, c) })
+      Date.now = () => now() + later
+      let r
+      try { r = await drainGoogleTasksOutbox('tok', { force: true }) } finally { Date.now = now }
+      const rows = tables.google_tasks_outbox
+      check('a slow Google (25 s a create): the drain stops after its 60 s, the rows not started are given back untouched', r.drained === 3 && r.failed === 0 && rows.length === 9 && rows.every(x => x.claimed_at === null && x.attempts === 0), { r, left: rows.length })
+    }
     {
       const lists = require('../src/features/todo/api/googleTaskListsApi')
       db = Object.assign(memoryDb({ tables: { google_task_lists: [{ id: 'local-L1', user_id: 'owner', google_id: 'L1', title: 'Old' }] }, rpc: googleRpc }))
@@ -627,6 +1060,21 @@ async function browser() {
     const asks = async (status, body) => refreshCalendarToken(invoke(status, body)).then(() => 'token', e => `${e instanceof GoogleSignInNeeded ? 'sign in' : 'trouble'}: ${e.message}`)
     check('no stored sign-in, or one Google refused: sign in', /^sign in/.test(await asks(404, { error: 'not_connected' })) && /^sign in/.test(await asks(401, { error: 'Google refused the stored sign-in', reconnect_required: true })))
     check('Google down: its own words, not "sign in"', await asks(502, { error: 'Google took too long to answer — try again in a few minutes', reconnect_required: false }) === 'trouble: Google took too long to answer — try again in a few minutes')
+    const offline = { functions: { invoke: async () => ({ data: null, error: Object.assign(new Error('Failed to send a request to the Edge Function'), { context: new TypeError('Load failed') }) }) } }
+    check('no connection to our server: plain words, never supabase-js\' own', await refreshCalendarToken(offline).then(() => '', e => e.message) === 'Google could not be reached — try again in a moment')
+    {
+      // The app's real client: only the 160 s are shortened.
+      const timeout = AbortSignal.timeout
+      AbortSignal.timeout = () => timeout.call(AbortSignal, 20)
+      const awake = setInterval(() => {}, 10) // Node does not wait for a signal's own timer
+      try {
+        global.fetch = (_u, init) => new Promise((_, no) => { init.signal.addEventListener('abort', () => no(init.signal.reason)) })
+        const app = require(client).supabase
+        check('a function that never answers: the app\'s client says "the server took too long", where the owner reads it', await refreshCalendarToken(app).then(() => '', e => e.message) === 'The server took too long to answer — try again in a moment')
+        global.fetch = async () => { throw new TypeError('Load failed') }
+        check('…and one that can\'t be reached is plain words too', await refreshCalendarToken(app).then(() => '', e => e.message) === 'Google could not be reached — try again in a moment')
+      } finally { AbortSignal.timeout = timeout; clearInterval(awake) }
+    }
     const fails = async (read, a) => { answers(() => a); return read().then(() => 'an answer', e => e.message) }
     const { fetchWeather } = require('../src/features/home/api/weatherApi')
     check('the forecast: an HTML page and an answer without a forecast are failures in plain words', await fails(() => fetchWeather(59.9, 10.7), HTML) === 'The weather service sent an answer this app could not read' && await fails(() => fetchWeather(59.9, 10.7), { body: { properties: {} } }) === 'The weather service sent no forecast')
@@ -637,6 +1085,8 @@ async function browser() {
     check('…an answer without one of them is a failure, never a rate of 1.00', await fails(fetchCurrencyData, { body: { ...rates, rates: {} } }) === 'Open Exchange Rates sent no rates')
     const { lookupBarcode } = require('../src/features/recipes/api/openFoodFactsApi')
     check('a scanned code: 404 is "not found"; 503 is "busy", never "not found"', await fails(() => lookupBarcode('7000000000035'), { status: 404 }) === 'an answer' && /busy right now/.test(await fails(() => lookupBarcode('7000000000035'), { status: 503 })))
+    const { barcodeTrouble } = require('../src/features/recipes/api/openFoodFactsApi')
+    check('…no connection is said in plain words, and an error of the browser\'s own is never shown', await fails(() => lookupBarcode('7000000000035').catch(e => { throw new Error(barcodeTrouble(e)) }), DOWN) === 'Open Food Facts could not be reached — try again in a moment' && barcodeTrouble(new TypeError('Load failed')) === 'Barcode lookup failed — try again')
   } finally {
     global.fetch = realFetch
     Module._load = load
@@ -644,15 +1094,15 @@ async function browser() {
   }
 }
 
-;(async () => {
+async function reads() {
   console.log('\n== The same troubles for every function that reads ==')
   for (const s of READS) await troubles(s)
-  await signIns()
-  await googleWrites()
-  await traktWrites()
-  await hevy()
-  await games()
-  await browser()
+}
+
+const PARTS = { reads, signIns, googleWrites, traktWrites, hevy, games, hevyPages, traktSequences, googleSequences, smaller, browser }
+const wanted = process.argv.slice(2)
+;(async () => {
+  for (const [name, run] of Object.entries(PARTS)) if (!wanted.length || wanted.includes(name)) await run()
   finished = true
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

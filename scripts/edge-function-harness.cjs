@@ -3,44 +3,51 @@
  * everything around it made up: the outside services answer from a script (never, half a body, a page of HTML, a lost
  * answer …), the database is a small in-memory one, and the clock runs fast, so a 20 s limit takes a fraction of one.
  * No network. Used by verify-service-answers.cjs (not a check by itself).
+ *
+ * EDGE_FUNCTIONS=<folder> runs another version's functions (`git archive origin/main supabase/functions | tar x -C <folder>`):
+ * how a new case shows that the version before a fix fails it.
  */
 const fs = require('node:fs')
 const path = require('node:path')
 const { transform } = require('sucrase')
 
-const root = path.join(__dirname, '..')
+const root = process.env.EDGE_FUNCTIONS || path.join(__dirname, '..')
 
 // ── The clock: `speed` seconds pass in the function for each real one ────────
 function fastClock(speed) {
   const start = Date.now()
-  const now = () => start + (Date.now() - start) * speed
+  let skipped = 0
+  const now = () => start + (Date.now() - start) * speed + skipped
   class FastDate extends Date {
     constructor(...a) { if (a.length) super(...a); else super(now()) }
     static now() { return now() }
   }
-  return { now, FastDate, setTimeout: (fn, ms, ...rest) => setTimeout(fn, (ms ?? 0) / speed, ...rest) }
+  return { now, skip: ms => { skipped += ms }, FastDate, setTimeout: (fn, ms, ...rest) => setTimeout(fn, (ms ?? 0) / speed, ...rest) }
 }
 
 // ── The services ─────────────────────────────────────────────────────────────
 // `answer(request)` gives one of: { status, headers, body (text, bytes or an object → JSON) }, NEVER (takes the call,
 // says nothing), HALF (a status and half a body, then nothing), LOST (the service did it, the answer never came), DOWN
 // (no connection).
+// The platform stops a run at 150 s; here a call that nothing else ends is ended then, so a check never hangs.
+const PLATFORM_MS = 150_000
 const NEVER = { kind: 'never' }, DOWN = { kind: 'down' }, LOST = { kind: 'lost' }
 const HALF = (text = '{"items":[{"id":"a"') => ({ kind: 'half', text })
 const HTML = { status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>Maintenance</title>' }
 
-function serviceFetch(answer, calls) {
+function serviceFetch(answer, calls, speed) {
   return async (input, init = {}) => {
     const url = String(input)
     const request = { url, path: new URL(url).pathname, query: new URL(url).searchParams, method: (init.method ?? 'GET').toUpperCase(), headers: init.headers ?? {}, body: init.body ? String(init.body) : '', redirect: init.redirect, timed: !!init.signal }
     calls.push(request)
-    const aborted = () => new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(new DOMException('The signal has been aborted', 'AbortError'))) })
+    const stopped = (end) => { const t = setTimeout(() => end(new Error('STOPPED BY THE PLATFORM')), PLATFORM_MS / speed); init.signal?.addEventListener('abort', () => { clearTimeout(t); end(new DOMException('The signal has been aborted', 'AbortError')) }) }
+    const aborted = () => new Promise((_, reject) => { stopped(reject) })
     const a = await answer(request, calls)
     if (a === undefined) throw new Error(`the test has no answer for ${request.method} ${url}`)
     if (a.kind === 'never' || a.kind === 'lost') return aborted()
     if (a.kind === 'down') throw new TypeError(`error sending request for url (${url}): client error (Connect)`)
     if (a.kind === 'half') {
-      const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(a.text)); init.signal?.addEventListener('abort', () => { try { c.error(new DOMException('aborted', 'AbortError')) } catch { /* cancelled already */ } }) } })
+      const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(a.text)); stopped(e => { try { c.error(e) } catch { /* cancelled already */ } }) } })
       return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } })
     }
     const status = a.status ?? 200
@@ -64,6 +71,34 @@ function parseColumns(text) {
   return out.filter(Boolean)
 }
 
+/** PostgREST's `or=(…)`: comma-separated `column.operator.value`, a value maybe in quotes, and `and(…)` / `or(…)` inside. */
+function orTests(text) {
+  const terms = []
+  let depth = 0, quoted = false, from = 0
+  for (let i = 0; i <= text.length; i++) {
+    const c = text[i]
+    if (i === text.length || (c === ',' && depth === 0 && !quoted)) { terms.push(text.slice(from, i)); from = i + 1 }
+    else if (c === '"') quoted = !quoted
+    else if (!quoted && c === '(') depth++
+    else if (!quoted && c === ')') depth--
+  }
+  return terms.map(term => {
+    const group = /^(and|or)\((.*)\)$/s.exec(term)
+    if (group) { const inner = orTests(group[2]); return r => (group[1] === 'and' ? inner.every(t => t(r)) : inner.some(t => t(r))) }
+    const m = /^(\w+)\.(eq|neq|gt|gte|lt|lte|is)\.(.*)$/s.exec(term)
+    if (!m) throw new Error(`the harness can't read this or(): ${term}`)
+    const [, column, op, raw] = m
+    const value = raw.replace(/^"(.*)"$/s, '$1')
+    return r => {
+      const x = r[column]
+      if (op === 'is') return value === 'null' ? x == null : String(x) === value
+      if (x == null) return false
+      const v = typeof x === 'number' ? Number(value) : value
+      return { eq: x === v, neq: x !== v, gt: x > v, gte: x >= v, lt: x < v, lte: x <= v }[op]
+    }
+  })
+}
+
 function memoryDb({ tables, rpc = {}, users = { 'owner-jwt': 'owner' }, fail = () => null, log = [] }) {
   let seq = 0
   const embed = (row, columns) => {
@@ -84,7 +119,7 @@ function memoryDb({ tables, rpc = {}, users = { 'owner-jwt': 'owner' }, fail = (
     f('eq', (x, v) => x === v); f('neq', (x, v) => x !== v); f('gt', (x, v) => x > v); f('gte', (x, v) => x >= v); f('lt', (x, v) => x < v); f('lte', (x, v) => x <= v)
     f('in', (x, v) => v.map(String).includes(String(x))); f('is', (x, v) => (v === null ? x == null : x === v)); f('not', (x, op, v) => (op === 'is' ? !(v === null ? x == null : x === v) : true))
     b.in = (c, v) => { q.filters.push(r => { const x = c.includes('->>') ? c.split(/->>?/).reduce((o, k) => (o == null ? o : o[k]), r) : at(r, c); return v.map(String).includes(String(x)) }); return b }
-    b.or = () => b
+    b.or = (text) => { const tests = orTests(text); q.filters.push(r => tests.some(t => t(r))); return b }
     b.order = (c) => { q.order ??= c; return b }
     b.limit = (n) => { q.limit = n; return b }
     b.range = (a, z) => { q.range = [a, z]; return b }
@@ -157,7 +192,7 @@ function loadFunction(name, { env = {}, tables = {}, rpc, users, fail, answer, s
   const db = memoryDb({ tables, rpc, users, fail, log })
   const write = (kind) => (...a) => { logs.push(`${kind} ${a.map(x => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}`) }
   // `globalThis` is the function's own, so one that wraps the global fetch (psn-api) wraps only this one.
-  const world = { fetch: serviceFetch(answer, calls) }
+  const world = { fetch: serviceFetch(answer, calls, speed) }
   let handler
   const names = Object.keys(packages)
   new Function('Deno', 'createClient', 'console', 'Date', 'setTimeout', 'globalThis', ...names, `with (globalThis) {\n${code}\n}`)(
