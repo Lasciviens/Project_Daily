@@ -6,10 +6,11 @@ import { useSetPlayStatus } from '../../hooks/useGames'
 import { useMergeCopies, useMergeGames } from '../../hooks/useMergeGames'
 import { playSeconds, type TgGame } from '../testGameModel'
 import { planMerge, type MergeNote } from '../tgMergeModel'
-import { pickKeeper } from '../tgSureDuplicates'
+import { pickKeeper, planGroup } from '../tgSureDuplicates'
 import { TgCover } from './TgCover'
 import { TgConfirmDialog } from './TgConfirmDialog'
 import { LIBRARY_LABEL, compareRows, dupMeta, mergedGame } from './tgMergeFormat'
+import { TgMergeReason } from './TgMergeReason'
 
 interface Props {
   /** The duplicate group being compared; null closes the popup. */
@@ -90,6 +91,8 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
 
   const plan = useMemo(() => (keep && drop ? planMerge(keep, drop) : null), [keep, drop])
   const rows = useMemo(() => (keep && drop && plan ? compareRows(keep, drop, mergedGame(keep, drop, plan.merged)) : []), [keep, drop, plan])
+  // Why this copy is kept and what the merge drops, in the Duplicates list's own words (one model for both).
+  const why = useMemo(() => (keep && drop && plan && !plan.blocked ? planGroup([keep, drop], keep.id) : null), [keep, drop, plan])
 
   function pickKeep(id: string) {
     if (!current) return
@@ -152,6 +155,8 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
               ))}
             </div>
           </section>
+
+          {why && <TgMergeReason reason={why.reason} losses={why.steps[0]?.losses ?? []} className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-panel-2)] px-3 py-2" />}
 
           {plan.notes.length > 0 && (
             <ul aria-label="Checks" className="flex flex-col gap-1.5">

@@ -20,7 +20,7 @@ export interface MergeResult {
 /** Why an undo was refused (migration 246's header lists them). */
 export type UndoRefusal = 'gone' | 'already_undone' | 'kept_gone' | 'removed_exists' | 'kept_changed' | 'variants_changed' | 'record_changed'
 export type UndoAnswer =
-  | { status: 'restored'; kept: string; removed: string; moved_platforms: number; relinked_tasks: number }
+  | { status: 'restored'; kept: string; removed: string; moved_platforms: number; relinked_tasks: number; reopened_plans?: number }
   | { status: 'refused'; reason: UndoRefusal; fields?: string[]; kept?: string; removed?: string }
 
 /** A merge that can still be undone, as the browser may read it (never its snapshot). */
@@ -83,11 +83,15 @@ export async function fetchMergeCopies(ids: readonly string[]): Promise<MergeCop
   return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
 }
 
-/** The merges that can still be undone, newest first. Before 246 there are none. */
+/** How long a merge can be undone. The same 30 days as `undo_game_merge` (migration 246), which refuses an older one. */
+export const MERGE_UNDO_DAYS = 30
+
+/** The merges that can still be undone — not undone, not older than 30 days — newest first. Before 246 there are none. */
 export async function fetchMergeJournal(): Promise<MergeJournalRow[]> {
+  const since = new Date(Date.now() - MERGE_UNDO_DAYS * 86_400_000).toISOString()
   const { data, error } = await supabase.from('game_merge_journal')
     .select('id, run_id, kept_id, removed_id, removed_title, created_at')
-    .is('undone_at', null).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200)
+    .is('undone_at', null).gte('created_at', since).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200)
   if (error) { if (isMissingTable(error)) return []; throw error }
   return (data ?? []) as MergeJournalRow[]
 }

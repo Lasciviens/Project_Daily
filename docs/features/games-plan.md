@@ -132,10 +132,12 @@ older one") was replaced by the owner's rule above. What was built, and where it
 - **Every merge can be undone** (migration 246): the popup's and Merge all's, each merge on its own and a run with
   one press, for 30 days; an undo that would overwrite something newer is refused with the reason.
 - Different platforms are never merged automatically; only retro games merge; no model is used anywhere.
+- **Decided by the lead, 24.12.2026** (the owner has been told and may change it): a hack, homebrew, aftermarket,
+  pirate, unlicensed, prototype, beta, demo or sample is never folded into the original automatically.
 - **Decided by the builder, not by the owner** (open to change): "more data" counts the owner's own facts first
   (a status other than Backlog, rating, notes, log, queue place), then all filled facts; identical copies keep the
   older one; a row whose merge drops a rating or status is still part of Merge all (it is marked, and the question
-  counts such rows); the journal is kept 30 days; an undo is refused once the kept game's merged fields changed,
+  counts such rows); a merge can be undone for 30 days; an undo is refused once the kept game's merged fields changed,
   new play from the handheld included.
 - **Still open:** the board cannot know that a file was deleted from the Odin's card after its last sync (the sync
   only stops mentioning it). If "it exists" must mean "on the card now", the Odin's program has to report its files —

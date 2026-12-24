@@ -587,8 +587,11 @@ among the account's own games for the same game:
   (`system`), compared as lower-case letters and digits. A copy named "Super Nintendo" with no ES-DE folder is NOT
   "snes" for the sync; the Duplicates list, which knows the platforms' names, lists that pair;
 - **a retro game that is not hidden.** A Steam or PlayStation row, a hidden game, a game with no variant and another
-  account's game never match. A title that normalizes to nothing (only a tag, a script the rule does not fold) never
-  matches.
+  account's game never match. A title that normalizes to nothing never matches: only a tag, a letter the rule
+  cannot fold to a–z (ゼルダ, ø — dropping them made two Japanese titles both read "iii"), or over 300 characters;
+- **not a hack or the like** — a title whose bracket tags name a hack, homebrew, aftermarket, pirate, unlicensed
+  ("Unl"), prototype ("Proto"), beta, demo or sample never matches, as the new file or as the game in the library
+  (the lead's decision, 24.12.2026). Region, revision, disc and translation tags keep matching.
 
 | Found | What the sync does |
 |---|---|

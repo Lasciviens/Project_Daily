@@ -433,7 +433,9 @@ export const qk = {
     /** The copies of a merge, whole rows read by id (under ['games']: any library change refreshes them). */
     mergeCopies: (ids: readonly string[]) => ['games', 'merge-copies', ...ids] as const,
     /** The merges that can still be undone (migration 246's journal). */
-    merges: ['game-merges'] as const },
+    merges: ['game-merges'] as const,
+    /** A running "Merge all": how far it is (written by the run, read by the list — it outlives the list's component). */
+    mergeRun: ['game-merge-run'] as const },
   logs: {
     errors: () => ['error-logs'] as const,
     audit: (filter?: object) => (filter ? ['audit-logs', filter] as const : ['audit-logs'] as const),

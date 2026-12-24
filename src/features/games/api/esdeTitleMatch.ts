@@ -6,18 +6,43 @@
 // verify scripts (scripts/verify-esde-title-match.cjs), which also run the function's own copy.
 
 // <esde-title-match>
-/** "The Legend of Zelda: Ocarina of Time (USA) [!]" → "legend of zelda ocarina of time" */
+/** A title longer than this is never compared: the tag pattern below is slow on a long run of unclosed brackets. */
+const TITLE_MATCH_MAX = 300
+
+/**
+ * "The Legend of Zelda: Ocarina of Time (USA) [!]" → "legend of zelda ocarina of time".
+ * '' means "never the same as anything": a title over 300 characters, one that is only tags or symbols, and one
+ * with a letter the rule cannot fold to a–z (ゼルダ, Ω, ø) — dropping such letters would make "ドラゴンクエスト III"
+ * and "ファイナルファンタジー III" both read "iii".
+ */
 export function normalizeTitle(title: string): string {
-  return title
+  if (title.length > TITLE_MATCH_MAX) return ''
+  const folded = title
     // Before NFKD, which would spell ™ out as the letters "TM".
     .replace(/[™®©]/g, '')
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[([{][^)\]}]*[)\]}]/g, ' ')
+  if (/[^a-z\P{L}]/u.test(folded)) return ''
+  return folded
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/^(the|a|an) /, '')
     .trim()
+}
+
+/**
+ * A copy that is not the original game, by its bracket tags: a hack, homebrew, an aftermarket or pirate release, an
+ * unlicensed one ("Unl"), a prototype ("Proto"), a beta, a demo or a sample. Such a title is never matched to the
+ * original automatically — not by the sync, not as a "sure" duplicate (the lead's decision, 24.12.2026); it still
+ * reads as the same title in the ordinary Duplicates group, where the owner compares one pair at a time. Region,
+ * revision, disc and translation tags are not on this list: those are the same game.
+ */
+const OFFSHOOT_TAG = /\b(?:hack(?:ed)?|homebrew|aftermarket|pirate[d]?|unl|unlicensed|proto(?:type)?|beta|demo|sample)\d*\b/i
+export function isOffshootTitle(title: string): boolean {
+  if (title.length > TITLE_MATCH_MAX) return false
+  const tags = title.match(/[([{][^)\]}]*[)\]}]/g) ?? []
+  return tags.some(tag => OFFSHOOT_TAG.test(tag))
 }
 
 /** A system as anyone wrote it ("snes", "SNES", "Wii U") → lower-case letters and digits. */
@@ -42,7 +67,8 @@ export type TitleMatchPlan = { do: 'attach'; gameId: string } | { do: 'create' }
  * of its variants is on the same system (the ES-DE folder, or the name the variant carries). Exactly one match →
  * attach. None → create, and a later file of the same batch with the same title and system joins that new game.
  * Several → create, as before: the copies show in Duplicates and the owner decides. A title that normalizes to
- * nothing (only symbols, or a script the rule does not fold) never matches.
+ * nothing (only tags or symbols, a letter the rule cannot fold to a–z, over 300 characters) never matches, and
+ * neither does a hack, prototype, beta or the like (`isOffshootTitle`) — as the new file or as the game in the library.
  */
 export function planTitleMatches(
   entries: readonly { system: string; name: string }[],
@@ -59,7 +85,7 @@ export function planTitleMatches(
   const byTitle = new Map<string, string[]>()
   for (const g of games) {
     if (typeof g.id !== 'string' || typeof g.title !== 'string') continue
-    if (g.library !== 'retro' || g.play_status === 'hidden') continue
+    if (g.library !== 'retro' || g.play_status === 'hidden' || isOffshootTitle(g.title)) continue
     const title = normalizeTitle(g.title)
     if (!title) continue
     const list = byTitle.get(title)
@@ -68,7 +94,7 @@ export function planTitleMatches(
   const firstOfBatch = new Map<string, number>()
   return entries.map((e, i): TitleMatchPlan => {
     const title = normalizeTitle(e.name), system = titleMatchSystem(e.system)
-    if (!title || !system) return { do: 'create' }
+    if (!title || !system || isOffshootTitle(e.name)) return { do: 'create' }
     const found = (byTitle.get(title) ?? []).filter(id => systemsOf.get(id)?.has(system))
     if (found.length === 1) return { do: 'attach', gameId: found[0] }
     if (found.length > 1) return { do: 'create' }

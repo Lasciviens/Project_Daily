@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
@@ -74,15 +73,24 @@ export interface MergePair { keepId: string; dropId: string; title: string }
 /** `finishedAt`: when the last merge answered (ms), so the list can tell a journal read made after the run. */
 export interface MergeRun { runId: string; outcomes: MergeOutcome[]; finishedAt: number }
 
+/** How far a running "Merge all" is. */
+export interface MergeProgress { done: number; total: number }
+const MERGE_ALL_KEY = ['games', 'merge-all'] as const
+
 /**
  * "Merge all": the pairs one after another under one run id, with progress. A pair that fails is named in the
  * result and the others still run; the run's Undo (and each merge's own) stays in the list afterwards.
+ *
+ * The run belongs to the app, not to the list that started it: whether one is running, how far it is and what the
+ * last one did are read from the mutation cache and the query cache, so leaving the Duplicates tab and coming back
+ * shows the same run and the button cannot start a second one over it.
  */
 export function useMergeAllGames() {
   const qc = useQueryClient()
   const undo = useUndoGameMerges()
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const setProgress = (p: MergeProgress | null) => { qc.setQueryData<MergeProgress | null>(qk.games.mergeRun, p) }
   const run = useMutationWithFeedback<MergeRun, MergePair[]>({
+    mutationKey: MERGE_ALL_KEY,
     action: 'merge_games_all',
     silent: 'the Duplicates list shows the progress and the result; the toast carries the run\'s Undo',
     mutationFn: async pairs => {
@@ -111,5 +119,13 @@ export function useMergeAllGames() {
     },
     onSettled: () => setProgress(null),
   })
-  return { ...run, progress }
+  // Every run of this session, oldest first, whichever component started it.
+  const runs = useMutationState<{ status: string; data: MergeRun | undefined }>({
+    filters: { mutationKey: MERGE_ALL_KEY },
+    select: m => ({ status: m.state.status, data: m.state.data as MergeRun | undefined }),
+  })
+  const busy = runs.some(r => r.status === 'pending')
+  const progress = useQuery<MergeProgress | null>({ queryKey: qk.games.mergeRun, queryFn: () => null, enabled: false, staleTime: Infinity, gcTime: Infinity }).data ?? null
+  const last = [...runs].reverse().find(r => r.status === 'success')?.data ?? null
+  return { start: (pairs: MergePair[]) => { if (!busy) run.mutate(pairs) }, busy, progress: busy ? progress : null, last }
 }

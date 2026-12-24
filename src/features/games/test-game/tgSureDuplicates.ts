@@ -1,4 +1,4 @@
-import { normalizeTitle } from '../api/esdeTitleMatch'
+import { isOffshootTitle, normalizeTitle } from '../api/esdeTitleMatch'
 import { NO_PLATFORM, STATUS_TEXT, type TgStatusFilter } from './testGameModel'
 import { mergeFields, type MergeGame } from './tgMergeModel'
 
@@ -20,13 +20,13 @@ export interface SureGroup<G extends SureListGame = SureListGame> {
 
 /**
  * Retro games that read as the same title (`normalizeTitle`, the sync's own rule) on the same platform. Hidden
- * games, Steam and PlayStation rows and games without a platform are never in it — those stay in the list below,
- * one pair at a time.
+ * games, Steam and PlayStation rows, games without a platform and a hack, prototype, beta or the like
+ * (`isOffshootTitle`) are never in it — those stay in the list below, one pair at a time.
  */
 export function findSureDuplicates<G extends SureListGame>(games: readonly G[]): SureGroup<G>[] {
   const m = new Map<string, G[]>()
   for (const g of games) {
-    if (g.library !== 'retro' || g.hidden || !g.platformKey || g.platformKey === NO_PLATFORM) continue
+    if (g.library !== 'retro' || g.hidden || !g.platformKey || g.platformKey === NO_PLATFORM || isOffshootTitle(g.title)) continue
     const title = normalizeTitle(g.title)
     if (!title) continue
     const key = JSON.stringify([g.platformKey, title])
@@ -113,10 +113,22 @@ const REAL_STATUS = new Set(['playing', 'completed', 'dropped', 'wishlist'])
 const statusText = (s: string) => STATUS_TEXT[s as TgStatusFilter] ?? s
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim()
 
+/** Text and pictures a merge fills only while the kept game's are empty: the removed copy's own are discarded. */
+const NOT_KEPT: [keyof KeeperGame, string][] = [
+  ['description', 'description'], ['storyline', 'story'], ['developer', 'developer'], ['publisher', 'publisher'], ['series_name', 'series'],
+  ['players', 'players'], ['age_rating', 'age rating'], ['release_year', 'year'], ['primary_cover_url', 'cover'], ['screenshot_url', 'screenshot'],
+  ['fanart_url', 'fan art'],
+]
+const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`)
+
+/** The kinds of the owner's own work a loss line can name — the Merge all question lists exactly these. */
+export const OWN_LOSS_KINDS = 'a rating, status, tier or co-op notes'
+
 /**
- * What of the removed copy the merge does NOT carry over (tgMergeModel's rules: text fills only empty fields, the
- * kept rating and status stay, the kept title never changes). Notes and the log are joined, play figures summed and
- * the better queue place kept, so those are never in this list.
+ * What of the removed copy the merge does NOT carry over (tgMergeModel's rules: text and pictures fill only empty
+ * fields, the kept rating and status stay, the kept title never changes) — the one wording for the Duplicates list
+ * and the Compare & merge popup. Notes and the log are joined, play figures summed and the better queue place kept,
+ * so those are never in this list.
  */
 export function mergeLosses(keep: KeeperGame, drop: KeeperGame): MergeLoss[] {
   const out: MergeLoss[] = []
@@ -132,7 +144,13 @@ export function mergeLosses(keep: KeeperGame, drop: KeeperGame): MergeLoss[] {
     out.push({ own: false, text: `ScreenScraper match #${String(drop.ss_jeu_id).trim()} is dropped (kept: #${String(keep.ss_jeu_id).trim()})` })
   }
   if (keep.igdb_id != null && drop.igdb_id != null && keep.igdb_id !== drop.igdb_id) out.push({ own: false, text: 'Its IGDB match is dropped' })
-  if (!same(keep.title, drop.title)) out.push({ own: false, text: `The title "${drop.title.trim()}" is not kept` })
+  const differs = (f: keyof KeeperGame) => filled(keep[f]) && filled(drop[f])
+    && (typeof keep[f] === 'string' && typeof drop[f] === 'string' ? !same(keep[f] as string, drop[f] as string) : keep[f] !== drop[f])
+  const notKept = NOT_KEPT.filter(([f]) => differs(f)).map(([, word]) => word)
+  if (notKept.length) out.push({ own: false, text: `Its ${listed(notKept)} ${notKept.length === 1 && notKept[0] !== 'players' ? 'is' : 'are'} not kept` })
+  // Two spellings of one title ("… (USA)" and "… (Europe)") are not a loss; a different title is.
+  const kt = normalizeTitle(keep.title), dt = normalizeTitle(drop.title)
+  if (!same(keep.title, drop.title) && (kt === '' || kt !== dt)) out.push({ own: false, text: `The title "${drop.title.trim()}" is not kept` })
   return out
 }
 

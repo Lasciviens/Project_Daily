@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
-import { AlertTriangle, GitMerge } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { GitMerge } from 'lucide-react'
 import { Truncate } from '../../../../shared/ui/Truncate'
 import { useMergeAllGames, useMergeCopies, useMergeJournal, type MergePair } from '../../hooks/useMergeGames'
 import type { MergeCopy } from '../../api/gameMerge'
 import { platformInfo, type TgGame } from '../testGameModel'
 import { runSummary } from '../tgMergeUndo'
-import { hasOdinFile, planGroup, type GroupPlan, type SureGroup } from '../tgSureDuplicates'
+import { useDupChoices } from '../tgDupChoices'
+import { OWN_LOSS_KINDS, hasOdinFile, planGroup, type GroupPlan, type SureGroup } from '../tgSureDuplicates'
 import { TgConfirmDialog } from './TgConfirmDialog'
 import { TgCover } from './TgCover'
 import { sureMeta } from './tgMergeFormat'
+import { TgMergeReason } from './TgMergeReason'
 
 const SMALL_BTN = 'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(pointer:coarse)]:min-h-[44px]'
 
@@ -64,15 +66,7 @@ function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }:
           />
         ))}
       </ul>
-      <div className="flex flex-col gap-1 border-t border-[var(--tg-border)] px-3 py-2 text-[12.5px] leading-snug">
-        <p className="tg-muted">{plan ? `Kept because: ${plan.reason}` : 'Reading the copies…'}</p>
-        {losses.map(l => (
-          <p key={l.text} className={`flex gap-1.5 ${l.own ? 'text-[var(--tg-text)]' : 'tg-muted'}`}>
-            {l.own && <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--tg-star)]" />}
-            <span>{l.text}</span>
-          </p>
-        ))}
-      </div>
+      <TgMergeReason reason={plan?.reason ?? null} losses={losses} className="border-t border-[var(--tg-border)] px-3 py-2" />
     </li>
   )
 }
@@ -81,31 +75,38 @@ function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }:
  * The sure duplicates — the same game twice on one platform — in one list (owner, 23.12.2026: "List, then one
  * button"). Each row says which copy is kept and why (tgSureDuplicates: the owner's rule of 24.12.2026) and what the
  * merge would drop; the owner can keep the other copy or take the row out, then one Merge all. Nothing is written
- * before that button's question is answered.
+ * to the library before that button's question is answered; Keep and Take out are remembered on this device until
+ * the group is merged or is no longer a duplicate (tgDupChoices).
  */
 export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<TgGame>[]; onOpenDetail: (id: string) => void }) {
   const ids = useMemo(() => groups.flatMap(g => g.games.map(x => x.id)), [groups])
   const copies = useMergeCopies(ids)
   const run = useMergeAllGames()
-  const [picked, setPicked] = useState<Record<string, string>>({})
-  const [out, setOut] = useState<Record<string, boolean>>({})
+  const choices = useDupChoices(s => s.choices)
+  const choose = useDupChoices(s => s.choose)
+  const keepOnly = useDupChoices(s => s.keepOnly)
   const [confirm, setConfirm] = useState(false)
+  // A choice lives as long as its group: merged, or no longer a duplicate, and it is forgotten. (The list is only
+  // drawn from a loaded library, so an empty list here means there are none.)
+  const groupKeys = useMemo(() => groups.map(g => g.key), [groups])
+  useEffect(() => { keepOnly(groupKeys) }, [keepOnly, groupKeys])
 
   const byId = useMemo(() => new Map((copies.data ?? []).map(c => [c.id, c])), [copies.data])
   const plans = useMemo(() => new Map(groups.map(g => {
     const whole = g.games.map(x => byId.get(x.id)).filter((c): c is MergeCopy => !!c)
-    return [g.key, whole.length === g.games.length ? planGroup(whole, picked[g.key]) : null] as const
-  })), [groups, byId, picked])
+    return [g.key, whole.length === g.games.length ? planGroup(whole, choices[g.key]?.keep) : null] as const
+  })), [groups, byId, choices])
 
-  const steps = groups.filter(g => !out[g.key]).flatMap(g => plans.get(g.key)?.steps ?? [])
+  const steps = groups.filter(g => !choices[g.key]?.out).flatMap(g => plans.get(g.key)?.steps ?? [])
   const pairs: MergePair[] = steps.map(s => ({ keepId: s.keepId, dropId: s.dropId, title: s.dropTitle }))
   const dropping = steps.filter(s => s.losses.some(l => l.own)).length
-  const busy = run.isPending
+  const busy = run.busy
   const n = pairs.length
+  const often = groups.some(g => g.games.length > 2) ? 'more than once' : 'twice'
   // The run's result stays until one of its merges is undone: then the journal (read again after the run) no longer
   // has it, and "5 merged" would no longer be true.
   const journal = useMergeJournal()
-  const finished = run.data && !busy ? run.data : null
+  const finished = !busy ? run.last : null
   const undoneSince = !!finished && !!journal.data && journal.dataUpdatedAt > finished.finishedAt
     && finished.outcomes.some(o => o.journalId && !journal.data.some(r => r.id === o.journalId))
   const done = finished && !undoneSince ? runSummary(finished.outcomes) : null
@@ -116,17 +117,18 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {groups.length > 0 && (
           <p className="min-w-[14rem] flex-1 text-[13.5px] leading-snug text-[var(--tg-text-2)]">
-            {`${groups.length} game${groups.length === 1 ? ' is' : 's are'} in your library twice on one platform. Each merge keeps the copy marked Kept.`}
+            {`${groups.length} game${groups.length === 1 ? ' is' : 's are'} in your library ${often} on one platform. Each merge keeps the copy marked Kept.`}
           </p>
         )}
-        {groups.length > 0 && (
+        {/* No button with nothing to merge (every row taken out, or a run just merged the rest). */}
+        {groups.length > 0 && (n > 0 || copies.isPending || busy) && (
           <button
             type="button" disabled={n === 0 || busy || copies.isPending} onClick={() => setConfirm(true)}
-            title={`Merge all ${n} duplicate${n === 1 ? '' : 's'} into the copies marked Kept`}
-            aria-label={`Merge all ${n} duplicate${n === 1 ? '' : 's'} into the copies marked Kept`}
+            title={n > 0 ? `Merge all ${n} duplicate${n === 1 ? '' : 's'} into the copies marked Kept` : 'Merge all duplicates into the copies marked Kept'}
+            aria-label={n > 0 ? `Merge all ${n} duplicate${n === 1 ? '' : 's'} into the copies marked Kept` : 'Merge all duplicates into the copies marked Kept'}
             className="tg-btn tg-btn-primary shrink-0 disabled:opacity-50"
           >
-            <GitMerge aria-hidden className="h-4 w-4" /> {`Merge all (${n})`}
+            <GitMerge aria-hidden className="h-4 w-4" /> {n > 0 ? `Merge all (${n})` : 'Merge all'}
           </button>
         )}
       </div>
@@ -153,9 +155,9 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
         <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
           {groups.map(g => (
             <Row
-              key={g.key} group={g} copies={byId} plan={plans.get(g.key) ?? null} out={!!out[g.key]} busy={busy} onOpenDetail={onOpenDetail}
-              onKeep={id => setPicked(p => ({ ...p, [g.key]: id }))}
-              onToggle={() => setOut(o => ({ ...o, [g.key]: !o[g.key] }))}
+              key={g.key} group={g} copies={byId} plan={plans.get(g.key) ?? null} out={!!choices[g.key]?.out} busy={busy} onOpenDetail={onOpenDetail}
+              onKeep={id => choose(g.key, { keep: id })}
+              onToggle={() => choose(g.key, { out: !choices[g.key]?.out })}
             />
           ))}
         </ul>
@@ -165,12 +167,12 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
         title={`Merge ${n} duplicate${n === 1 ? '' : 's'}?`}
         message={[
           `${n === 1 ? '1 copy is' : `${n} copies are`} merged into the copy marked Kept and removed.`,
-          dropping > 0 ? `${dropping} of them drop${dropping === 1 ? 's' : ''} a rating, status or tier of the removed copy (marked in the list).` : null,
+          dropping > 0 ? `${dropping} of them drop${dropping === 1 ? 's' : ''} ${OWN_LOSS_KINDS} of the removed copy (marked in the list).` : null,
           'Undo brings each one back: for 30 days, while the kept game stays as the merge left it.',
         ].filter(Boolean).join('\n')}
         confirmLabel="Merge all"
         onClose={() => setConfirm(false)}
-        onConfirm={() => run.mutate(pairs)}
+        onConfirm={() => run.start(pairs)}
       />
     </section>
   )

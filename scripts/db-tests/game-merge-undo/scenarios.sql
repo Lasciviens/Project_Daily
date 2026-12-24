@@ -371,6 +371,74 @@ set local time zone 'UTC';
 select t_same('start', 'zones', '6i and every time is back as it was');
 rollback;
 
+-- 6j. A plan of the KEPT game that the merge itself closes (211's trigger reads the merged play figures as play):
+--     the undo reopens it. The times are relative to now, as the trigger's own checks are.
+begin;
+insert into public.tasks (id, user_id, title, game_id, created_at) values ('c1000000-0000-4000-8000-000000000002', :'u1', 'Play Chrono Quest on the Odin', :'A1', now() - interval '20 days');
+update public.games set last_played_at = now() - interval '10 days' where id = :'A2';
+select public.t_keep('with-plan');
+set local role authenticated;
+select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
+reset role;
+select t_ok((select status = 'done' and completed_at is not null from public.tasks where id = 'c1000000-0000-4000-8000-000000000002')
+            and (select jsonb_array_length(snapshot -> 'closed_tasks') = 1 and snapshot -> 'closed_tasks' -> 0 ->> 'status' = 'open'
+                        and snapshot -> 'closed_tasks' -> 0 -> 'completed_at' = 'null'::jsonb and snapshot -> 'closed_tasks' -> 0 ->> 'closed_at' is not null
+                   from public.game_merge_journal where id = :'j'),
+            '6j the merge ticks an open plan of the kept game (the merged play time reads as play) and the journal records it');
+set local role authenticated;
+select public.undo_game_merge(:'j') as u \gset
+reset role;
+select t_ok(:'u'::jsonb @> '{"status": "restored", "reopened_plans": 1}'::jsonb
+            and (select status = 'open' and completed_at is null from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6j the undo reopens the plan the merge closed');
+select t_same('with-plan', 'plan-back', '6j and everything else is as before the merge');
+rollback;
+
+-- 6k. The owner touched that plan since (reopened it and ticked it again: another completed_at): it stays done.
+begin;
+insert into public.tasks (id, user_id, title, game_id, created_at) values ('c1000000-0000-4000-8000-000000000002', :'u1', 'Play Chrono Quest on the Odin', :'A1', now() - interval '20 days');
+update public.games set last_played_at = now() - interval '10 days' where id = :'A2';
+set local role authenticated;
+select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
+update public.tasks set completed_at = completed_at + interval '1 minute' where id = 'c1000000-0000-4000-8000-000000000002';
+select public.undo_game_merge(:'j') as u \gset
+reset role;
+select t_ok(:'u'::jsonb @> '{"status": "restored", "reopened_plans": 0}'::jsonb
+            and (select status = 'done' from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6k a plan the owner closed anew since the merge stays done');
+rollback;
+
+-- 6l. The undo's own UPDATE never ticks a plan: a plan dated on the kept game's earlier last-played day, which the
+--     last-played time going back would close (211), is open after the undo as it was before it.
+begin;
+update public.games set last_played_at = now() - interval '5 days' where id = :'A1';
+update public.games set last_played_at = now() - interval '2 days', play_seconds = null where id = :'A2';
+insert into public.tasks (id, user_id, title, game_id, created_at) values ('c1000000-0000-4000-8000-000000000003', :'u1', 'A plan from before that play', :'A1', now() - interval '9 days');
+insert into public.time_blocks (id, user_id, date, title, start_time, duration_minutes, task_id)
+values ('c2000000-0000-4000-8000-000000000003', :'u1', ((now() - interval '5 days') at time zone 'Europe/Oslo')::date, 'A plan from before that play', '19:00', 60, 'c1000000-0000-4000-8000-000000000003');
+set local role authenticated;
+select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
+reset role;
+select t_ok((select status = 'open' from public.tasks where id = 'c1000000-0000-4000-8000-000000000003'), '6l the merge leaves this plan open (its day is not the merged last-played day)');
+set local role authenticated;
+select public.undo_game_merge(:'j') as u \gset
+reset role;
+select t_ok(:'u'::jsonb ->> 'status' = 'restored' and (select status = 'open' and completed_at is null from public.tasks where id = 'c1000000-0000-4000-8000-000000000003'),
+            '6l the undo, which sets the last-played time back to that day, does not tick it');
+rollback;
+
+-- 6m. The last-line guard: a snapshot whose removed game is not a retro game is not one a merge wrote.
+begin;
+set local role authenticated;
+select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
+reset role;
+update public.game_merge_journal set snapshot = jsonb_set(snapshot, '{removed,library}', '"steam"') where id = :'j';
+set local role authenticated;
+select t_refused(format('select public.undo_game_merge(%L)', :'j'), '22023', '6m a snapshot that would bring back a Steam row is refused');
+reset role;
+update public.game_merge_journal set snapshot = jsonb_set(jsonb_set(snapshot, '{removed,library}', '"retro"'), '{kept,before,title}', '"Forged"') where id = :'j';
+set local role authenticated;
+select t_refused(format('select public.undo_game_merge(%L)', :'j'), '22023', '6m and one that names a column the merge never sets (the title)');
+rollback;
+
 -- ── 7. Whose merge it is ─────────────────────────────────────────────────────
 begin;
 set local role authenticated;
@@ -408,6 +476,21 @@ set local role authenticated;
 select public.merge_games(:'B1', :'B2') ->> 'journal_id' as j2 \gset
 select t_ok(public.undo_game_merge(:'j') = '{"status": "refused", "reason": "gone"}'::jsonb and public.undo_game_merge(:'j2') ->> 'status' = 'restored',
             '8 a merge older than 30 days is removed from the journal by the next merge and can no longer be undone; the new one can');
+rollback;
+-- The 30 days hold in the undo itself, with no later merge to delete the row.
+begin;
+set local role authenticated;
+select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
+reset role;
+select public.t_keep('merged-45');
+update public.game_merge_journal set created_at = now() - interval '45 days' where id = :'j';
+set local role authenticated;
+select t_ok(public.undo_game_merge(:'j') = '{"status": "refused", "reason": "gone"}'::jsonb, '8 a 45-day-old merge is refused as gone, though its row is still there');
+reset role;
+select t_same('merged-45', 'still-merged', '8 and nothing was written');
+update public.game_merge_journal set created_at = now() - interval '29 days' where id = :'j';
+set local role authenticated;
+select t_ok(public.undo_game_merge(:'j') ->> 'status' = 'restored', '8 a 29-day-old merge is undone');
 rollback;
 
 -- ── 9. What the catalogue says ───────────────────────────────────────────────

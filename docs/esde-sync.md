@@ -118,6 +118,9 @@ on the same system, among the retro games that are not hidden:
   synced" like any game the sync updates.
 - **none found** — a new game, as before.
 - **several found** — a new game, as before; they are listed in Games → Advanced → Duplicates.
+- **never matched:** a hack, homebrew, prototype, beta, demo or the like (by the tags in its name),
+  and a title in letters the rule cannot read as a–z (Japanese, for one). Those come in as their own
+  game.
 
 The copies that already exist are merged there, with one **Merge all** button and Undo
 (`docs/features/games.md`). The rule lives on the server; the Odin's program did not change and

@@ -45,10 +45,14 @@ const row = (id, title, platformKey, over = {}) => ({ id, title, library: 'retro
     row('k1', 'ゼルダ', 'snes'), row('k2', 'ゼルダ', 'snes'),
     row('b1', 'Tiny Kart', 'gba'), row('b2', 'Tiny Kart [!]', 'gba'), row('b3', 'tiny kart', 'gba'),
     row('c1', 'Alone', 'nes'),
+    row('o1', 'Mario World (USA)', 'snes'), row('o2', 'Mario World (Hack)', 'snes'), row('o3', 'Mario World (Beta)', 'snes'),
+    row('j1', 'ドラゴンクエスト III', 'snes'), row('j2', 'ファイナルファンタジー III', 'snes'),
   ])
   eq(groups.map(g => g.games.map(x => x.id)), [['a1', 'a2'], ['b1', 'b2', 'b3']], 'the same title on the same platform, retro only; A–Z')
   eq(groups.every(g => !g.games.some(x => ['a3', 'h1', 's1', 'p1', 'n1', 'n2', 'k1', 'k2', 'c1'].includes(x.id))), true,
     'another platform, a hidden game, Steam, PlayStation, no platform and a title that folds to nothing are never sure')
+  eq(groups.some(g => g.games.some(x => ['o1', 'o2', 'o3', 'j1', 'j2'].includes(x.id))), false,
+    'a hack or a beta is never a sure duplicate of the original (the lead\'s decision, 24.12.2026), and two titles in another script are never the same')
   eq(new Set(groups.map(g => g.key)).size, 2, 'each group has its own key')
   eq(S.findSureDuplicates([]).length, 0, 'an empty library has none')
 }
@@ -99,8 +103,23 @@ const rich = over => game('rich', { play_status: 'completed', rating: 9, play_no
   const losses = S.mergeLosses(keep, drop)
   eq(losses.filter(l => l.own).map(l => l.text), ['Rating 9/10 is dropped (kept: 7/10)', 'Status Completed is dropped (kept: Playing)', 'Tier A is dropped (kept: B)', 'Its co-op notes are dropped'],
     'the owner\'s own work a merge would drop is named')
-  eq(losses.filter(l => !l.own).map(l => l.text), ['ScreenScraper match #200 is dropped (kept: #100)', 'Its IGDB match is dropped', 'The title "Chrono Quest (Europe)" is not kept'],
-    'and the matches and the title')
+  eq(losses.filter(l => !l.own).map(l => l.text), ['ScreenScraper match #200 is dropped (kept: #100)', 'Its IGDB match is dropped'],
+    'and the matches; "Chrono Quest (Europe)" beside "Chrono Quest" is one title in two spellings, not a loss')
+  eq(S.mergeLosses(game('k', { title: 'Chrono Quest' }), game('d', { title: 'Chrono Quest II' })).map(l => l.text), ['The title "Chrono Quest II" is not kept'],
+    'a different title (a same-cover pair in the popup) is named')
+  eq(S.mergeLosses(game('k', { title: 'ゼルダ' }), game('d', { title: 'ゼルダ 2' })).map(l => l.text), ['The title "ゼルダ 2" is not kept'], 'two titles the rule cannot read are different titles')
+  const text = { description: 'kept words', developer: 'A', publisher: 'P', players: '1', release_year: 1994, primary_cover_url: 'k.png', screenshot_url: 'ks.png', fanart_url: 'kf.png',
+    storyline: 's', series_name: 'S', age_rating: '7' }
+  eq(S.mergeLosses(game('k', text), game('d', { ...text, description: 'other words', primary_cover_url: 'd.png' })).map(l => [l.own, l.text]), [[false, 'Its description and cover are not kept']],
+    'both copies have their own description and cover: the removed copy\'s are named as not kept')
+  eq(S.mergeLosses(game('k', text), game('d', { description: 'x', storyline: 'x', developer: 'x', publisher: 'x', series_name: 'x', players: '2', age_rating: '12', release_year: 1995,
+    primary_cover_url: 'x', screenshot_url: 'x', fanart_url: 'x' })).map(l => l.text),
+    ['Its description, story, developer, publisher, series, players, age rating, year, cover, screenshot and fan art are not kept'], 'every text and picture a merge fills only when empty')
+  eq(S.mergeLosses(game('k', text), game('d', { primary_cover_url: 'd.png' })).map(l => l.text), ['Its cover is not kept'], 'one of them reads "is"')
+  eq(S.mergeLosses(game('k', text), game('d', { ...text, description: ' kept words ' })), [], 'the same text and pictures on both are no loss')
+  eq(S.mergeLosses(game('k', { description: '  ' }), game('d', { description: 'd', primary_cover_url: 'c' })), [], 'what the kept copy lacks is filled, not lost')
+  eq(S.OWN_LOSS_KINDS, 'a rating, status, tier or co-op notes', 'the question names every kind of the owner\'s own work a row can drop')
+  eq(losses.filter(l => l.own).length, S.OWN_LOSS_KINDS.split(/, | or /).length, 'one kind per own loss line')
   eq(S.mergeLosses(game('k'), game('d', { play_status: 'completed', rating: 9, tier: 'A', coop_notes: 'x', ss_jeu_id: '2', igdb_id: 2, play_notes: 'n' })), [],
     'into an empty kept copy nothing is dropped (status, rating, tier, notes and matches are taken over)')
   eq(S.mergeLosses(game('k', { rating: 8, play_status: 'completed' }), game('d', { rating: 8, play_status: 'completed' })), [], 'the same rating and status are no loss')
@@ -118,8 +137,8 @@ const rich = over => game('rich', { play_status: 'completed', rating: 9, play_no
   const old = rich({ id: 'old', title: 'Chrono Quest (Europe)' })
   const plan = S.planGroup([old, odin])
   eq([plan.keepId, plan.why, plan.reason], ['odin', 'odin', 'Odin file'], 'the plan keeps the rule\'s copy and says why')
-  eq(plan.steps.map(s => [s.keepId, s.dropId, s.dropTitle, s.losses.map(l => l.text)]), [['odin', 'old', 'Chrono Quest (Europe)', ['The title "Chrono Quest (Europe)" is not kept']]],
-    'one merge, and what it drops')
+  eq(plan.steps.map(s => [s.keepId, s.dropId, s.dropTitle, s.losses.map(l => l.text)]), [['odin', 'old', 'Chrono Quest (Europe)', []]],
+    'one merge; into the Odin\'s empty copy nothing is dropped')
   const flipped = S.planGroup([old, odin], 'old')
   eq([flipped.keepId, flipped.why, flipped.reason, flipped.steps[0].dropId], ['old', 'picked', 'your pick', 'odin'], 'the owner flips the row: the other copy is kept')
   eq(S.planGroup([old, odin], 'odin').why, 'odin', 'picking the rule\'s own copy is not a flip')
@@ -155,9 +174,36 @@ eq(U.runSummary([{ title: 'A', journalId: 'j1' }, { title: 'B', journalId: 'j2' 
 eq(U.runSummary([{ title: 'A', journalId: 'j1' }, { title: 'B', error: 'the other game was not found' }]), { ok: false, text: '1 merged · 1 failed — B: the other game was not found' },
   'a failed merge is named with its reason')
 
+// ── 8. Keep and Take out are remembered, until the group is gone ─────────────
+{
+  const C = require('../src/features/games/test-game/tgDupChoices.ts')
+  const fs = require('node:fs'), path = require('node:path')
+  let c = C.patchChoice({}, 'g1', { out: true })
+  eq(c, { g1: { out: true } }, 'Take out is remembered for its group')
+  c = C.patchChoice(c, 'g1', { keep: 'a2' })
+  eq(c, { g1: { keep: 'a2', out: true } }, 'Keep beside it')
+  c = C.patchChoice(c, 'g2', { keep: 'b1' })
+  eq(C.patchChoice(c, 'g1', { out: false }), { g2: { keep: 'b1' }, g1: { keep: 'a2' } }, 'Put back drops only that')
+  eq(C.patchChoice({ g1: { out: true } }, 'g1', { out: false }), {}, 'a group with nothing chosen is not stored')
+  eq(C.liveChoices(c, ['g2', 'g9']), { g2: { keep: 'b1' } }, 'a group that was merged or is no longer a duplicate is forgotten')
+  eq(C.liveChoices(c, ['g1', 'g2']) === c, true, 'nothing gone: the same object (no write)')
+  eq(C.DUP_CHOICES_KEY, 'lasci.games.dupChoices', 'the store\'s own key')
+  const account = fs.readFileSync(path.join(__dirname, '../src/security/accountState.ts'), 'utf8')
+  eq(account.includes(`const DUP_CHOICES_KEY = '${C.DUP_CHOICES_KEY}'`) && account.includes('localStorage.removeItem(DUP_CHOICES_KEY)'), true,
+    'signing out removes the remembered choices (they name the account\'s games)')
+
+  // The 30 days are the same number in the list's read and in the database's undo.
+  const apiText = fs.readFileSync(path.join(__dirname, '../src/features/games/api/gameMerge.ts'), 'utf8')
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/246_game_merge_undo.sql'), 'utf8')
+  eq(/export const MERGE_UNDO_DAYS = 30\n/.test(apiText), true, 'a merge can be undone for 30 days')
+  eq(/\.gte\('created_at', since\)/.test(apiText) && /MERGE_UNDO_DAYS \* 86_400_000/.test(apiText), true, 'the Merged list reads only merges of the last 30 days')
+  eq((sql.match(/interval '30 days'/g) || []).length, 2, 'the undo refuses an older merge, and the next merge deletes it (30 days in both)')
+  eq(/where id = p_journal and user_id = uid and created_at >= now\(\) - interval '30 days' for update;/.test(sql), true, 'the undo\'s own lookup is bounded')
+}
+
 if (failures.length) {
   console.error(`\n${failures.length} FAILED of ${passed + failures.length}:\n`)
   for (const f of failures) console.error(`  ✗ ${f}\n`)
   process.exit(1)
 }
-console.log(`✓ ${passed} passed (sure duplicates, the kept copy, what a merge drops, what an undo says)`)
+console.log(`✓ ${passed} passed (sure duplicates, the kept copy, what a merge drops, what an undo says, remembered choices, the 30 days)`)

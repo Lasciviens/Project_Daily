@@ -14,8 +14,12 @@
 --      record                     the removed copy's ScreenScraper record: moved to the kept game, or its row;
 --      decisions                  the removed copy's scrape history rows;
 --      tasks                      the ids of the tasks that planned the removed copy (their link is emptied by the
---                                 foreign key, 210).
---    The snapshot is emptied once the merge is undone. Rows older than 30 days go when the account merges again.
+--                                 foreign key, 210);
+--      closed_tasks               the open plans of the KEPT game that the merge's own UPDATE closed: 211's
+--                                 trg_game_play_closes_plan reads the merged play figures as play. Each with the
+--                                 status and completed_at it had, and the completed_at the close gave it.
+--    The snapshot is emptied once the merge is undone. A merge can be undone for 30 days: an older row is refused
+--    by the undo and deleted when the account merges again.
 --    No foreign key to games on purpose: app_delete_rows (144) follows every foreign key as the caller, and the
 --    caller may not read `snapshot`, so deleting a game would fail. Not audited: a machine-written journal, like
 --    scrape_decisions since 104 — an audited copy would also be offered to Activity's Undo.
@@ -25,7 +29,8 @@
 -- 3. undo_game_merge(p_journal) — puts one merge back: the removed game with its own id and every value it had, its
 --    variants back on it (primary as before), the kept game's changed columns as before, the ScreenScraper record,
 --    the scrape history and the tasks' links. It REFUSES (an answer with a reason, nothing written) when:
---      gone             no such merge of this account (never made, another account's, or older than 30 days);
+--      gone             no such merge of this account (never made, another account's, or older than 30 days —
+--                       the lookup itself is bounded, so the 30 days hold without waiting for the next merge);
 --      already_undone   it was undone before;
 --      kept_gone        the kept game no longer exists;
 --      removed_exists   a game with the removed copy's id exists again;
@@ -35,6 +40,9 @@
 --      variants_changed a moved variant is gone, on another game, or its "primary" flag changed;
 --      record_changed   the moved ScreenScraper record was replaced (the game was scraped again).
 --    `updated_at` is the trigger's (002): the rows the undo updates get a new one.
+--    Plans: a plan the merge closed is reopened (its status and completed_at as before) while it is still done with
+--    exactly the completed_at the merge's close gave it — one the owner closed, reopened or changed since stays as
+--    it is. And the undo's own UPDATE of the kept game never ticks a plan: one it closes is put back at once.
 --
 -- What a caller controlling each input could do, and why it can't:
 --   * keep_id / drop_id - as before (131): both rows must be the caller's own retro games; everything is scoped to
@@ -118,6 +126,8 @@ declare
   v_record     jsonb;
   v_decisions  jsonb;
   v_tasks      jsonb;
+  v_open       jsonb;
+  v_closed     jsonb;
   v_before     jsonb;
   v_after      jsonb;
   v_journal    uuid;
@@ -148,6 +158,11 @@ begin
     into v_decisions from public.scrape_decisions s where s.game_id = drop_id and s.user_id = uid;
   select coalesce(jsonb_agg(t.id order by t.id), '[]'::jsonb)
     into v_tasks from public.tasks t where t.game_id = drop_id and t.user_id = uid;
+
+  -- The kept game's open plans, as they are before its row changes.
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'completed_at', t.completed_at) order by t.id), '[]'::jsonb)
+    into v_open from public.tasks t
+   where t.game_id = keep_id and t.user_id = uid and t.status in ('open', 'in_progress', 'waiting');
 
   -- ── Platform variants ────────────────────────────────────────────────────
   keep_primary := exists (select 1 from public.game_platforms where game_id = keep_id and user_id = uid and is_primary_variant);
@@ -253,6 +268,12 @@ begin
     play_order        = least(k.play_order, d.play_order)
   where id = keep_id and user_id = uid;
 
+  -- The plans that UPDATE closed (211: summed play time or a later last play reads as play), for the undo.
+  select coalesce(jsonb_agg(o.item || jsonb_build_object('closed_at', t.completed_at) order by t.id), '[]'::jsonb)
+    into v_closed
+    from jsonb_array_elements(v_open) o(item) join public.tasks t on t.id = (o.item ->> 'id')::uuid
+   where t.user_id = uid and t.status = 'done';
+
   -- ── The removed copy (cascades scrape_decisions and an unmoved record) ───
   delete from public.games where id = drop_id and user_id = uid;
 
@@ -276,7 +297,8 @@ begin
     'record', jsonb_build_object('moved', record_moved, 'row', case when record_moved then null else v_record end,
                                  'fetched_at', case when record_moved then v_record -> 'fetched_at' end),
     'decisions', v_decisions,
-    'tasks', v_tasks))
+    'tasks', v_tasks,
+    'closed_tasks', v_closed))
   returning id into v_journal;
 
   return jsonb_build_object(
@@ -320,6 +342,8 @@ declare
   v_task    uuid;
   v_moved   integer := 0;
   v_tasks   integer := 0;
+  v_plans   integer := 0;
+  v_open    jsonb;
   -- Every column merge_games sets on the kept row; nothing else is ever written back.
   c_cols    constant text[] := array[
     'description', 'storyline', 'developer', 'publisher', 'series_name', 'players', 'age_rating', 'primary_cover_url',
@@ -335,7 +359,9 @@ begin
   if uid is null then
     raise exception 'undo_game_merge: not signed in' using errcode = '42501';
   end if;
-  select * into j from public.game_merge_journal where id = p_journal and user_id = uid for update;
+  -- Thirty days, held here: an older merge is gone whether or not a later merge has deleted its row yet.
+  select * into j from public.game_merge_journal
+   where id = p_journal and user_id = uid and created_at >= now() - interval '30 days' for update;
   if not found then return jsonb_build_object('status', 'refused', 'reason', 'gone'); end if;
   if j.undone_at is not null or j.snapshot is null then
     return jsonb_build_object('status', 'refused', 'reason', 'already_undone', 'kept', j.kept_id, 'removed', j.removed_id);
@@ -394,7 +420,7 @@ begin
   -- ── Put it back ──────────────────────────────────────────────────────────
   -- The removed game, as it was. Only a row that is this account's and carries the journal's id.
   gone := jsonb_populate_record(null::public.games, j.snapshot -> 'removed');
-  if gone.id is distinct from j.removed_id or gone.user_id is distinct from uid then
+  if gone.id is distinct from j.removed_id or gone.user_id is distinct from uid or gone.library is distinct from 'retro' then
     raise exception 'undo_game_merge: the journal row is not one a merge wrote' using errcode = '22023';
   end if;
   insert into public.games select (gone).*;
@@ -405,6 +431,11 @@ begin
      where p.id = (v_item ->> 'id')::uuid and p.user_id = uid and p.game_id = j.kept_id;
     v_moved := v_moved + 1;
   end loop;
+
+  -- The kept game's open plans before its row changes: this UPDATE is not play, and must not tick one (below).
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'completed_at', t.completed_at) order by t.id), '[]'::jsonb)
+    into v_open from public.tasks t
+   where t.game_id = j.kept_id and t.user_id = uid and t.status in ('open', 'in_progress', 'waiting');
 
   -- The kept game's changed columns, as they were (a column the merge left alone keeps today's value).
   r := jsonb_populate_record(k, v_before);
@@ -427,6 +458,28 @@ begin
     last_played_at = r.last_played_at, started_at = r.started_at, first_played_at = r.first_played_at,
     finished_at = r.finished_at, synced_at = r.synced_at, created_at = r.created_at, play_order = r.play_order
   where id = j.kept_id and user_id = uid;
+
+  -- Plans. First any this undo's own UPDATE just closed (211's trigger, on a last-played time going back): as they
+  -- were. Then the ones the merge closed: reopened while still done with exactly the merge's completed_at, and only
+  -- to a status a plan can be open in. A second open plan of one game (210's index) leaves a task as it is.
+  for v_item in
+    select o.item from jsonb_array_elements(v_open) o(item) join public.tasks t on t.id = (o.item ->> 'id')::uuid
+     where t.user_id = uid and t.status = 'done'
+  loop
+    update public.tasks t set status = v_item ->> 'status', completed_at = (v_item ->> 'completed_at')::timestamptz
+     where t.id = (v_item ->> 'id')::uuid and t.user_id = uid;
+  end loop;
+  for v_item in select c.item from jsonb_array_elements(coalesce(j.snapshot -> 'closed_tasks', '[]'::jsonb)) c(item) loop
+    continue when (v_item ->> 'status') is null or (v_item ->> 'status') not in ('open', 'in_progress', 'waiting');
+    begin
+      update public.tasks t set status = v_item ->> 'status', completed_at = (v_item ->> 'completed_at')::timestamptz
+       where t.id = (v_item ->> 'id')::uuid and t.user_id = uid and t.game_id = j.kept_id and t.status = 'done'
+         and t.completed_at is not distinct from (v_item ->> 'closed_at')::timestamptz;
+      if found then v_plans := v_plans + 1; end if;
+    exception when check_violation or unique_violation then
+      null;
+    end;
+  end loop;
 
   -- The ScreenScraper record: moved back, or made again from its copy.
   if coalesce((v_record ->> 'moved')::boolean, false) then
@@ -457,7 +510,7 @@ begin
   update public.game_merge_journal set undone_at = now(), snapshot = null where id = j.id;
 
   return jsonb_build_object('status', 'restored', 'kept', j.kept_id, 'removed', j.removed_id,
-                            'moved_platforms', v_moved, 'relinked_tasks', v_tasks);
+                            'moved_platforms', v_moved, 'relinked_tasks', v_tasks, 'reopened_plans', v_plans);
 end;
 $$;
 
