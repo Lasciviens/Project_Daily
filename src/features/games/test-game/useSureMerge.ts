@@ -32,8 +32,8 @@ export function useSureMerge(groups: SureGroup<TgGame>[], read: boolean) {
     && finished.outcomes.some(o => o.journalId && !journal.data.some(r => r.id === o.journalId))
   return {
     copies, byId, plans, choices, pairs,
-    /** How many of the merges drop something of the owner's own. */
-    dropping: steps.filter(s => s.losses.some(l => l.own)).length,
+    /** The merges that drop something of the owner's own, by the removed copy's title. */
+    dropping: steps.filter(s => s.losses.some(l => l.own)).map(s => s.dropTitle),
     busy: run.busy, progress: run.progress, start: () => run.start(pairs),
     done: finished && !undoneSince ? runSummary(finished.outcomes) : null,
   }

@@ -26,16 +26,18 @@ export function GameProgress({ game }: { game: TgGame }) {
   const mustDecide = autoHidden || (game.notAGame && hiddenByStatus)
   const pick = (s: PlayStatus) => { haptic('light'); setStatus(s) }
   return (
-    <div ref={box} {...guard} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    // Held sideways a phone leaves about 160px between the popup's head and its buttons: the six statuses and the stars
+    // take them, the facts come after.
+    <div ref={box} {...guard} className="flex flex-col gap-4 [@media(max-height:499px)]:gap-1.5">
+      <div className="flex flex-wrap items-center gap-2 [@media(max-height:499px)]:order-last">
         {seconds > 0 && <span className={CHIP} title="Play time, all together"><Timer aria-hidden />{formatPlaytime(seconds / 60)}</span>}
         {/* No date is "nothing recorded", not "never": ES-DE counts only what it launched, and old Steam games have hours without a date. */}
         {(last || seconds === 0) && <span className={CHIP}><CalendarDays aria-hidden />{last ? `Last played ${formatDay(last)}` : 'No recorded play'}</span>}
         <PlannedChip kind="game" id={game.id} />
       </div>
       <section>
-        <h3 className="section-label mb-1.5">Status</h3>
-        <div role="group" aria-label="Status" className="grid grid-cols-3 gap-2 md:grid-cols-2">
+        <h3 className="section-label mb-1.5 [@media(max-height:499px)]:sr-only">Status</h3>
+        <div role="group" aria-label="Status" className="grid grid-cols-3 gap-2 md:grid-cols-2 [@media(max-height:499px)]:grid-cols-3 [@media(max-height:499px)]:gap-1.5 [@media(max-height:499px)]:[&>button]:h-10">
           {OPTIONS.map(s => (
             <button
               key={s} type="button" data-tone={PLAY_STATUS_TONE[s]} aria-pressed={status === s} onClick={() => pick(s)}

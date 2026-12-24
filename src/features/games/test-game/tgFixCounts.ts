@@ -3,12 +3,15 @@
 import type { DupChoice } from './tgDupChoices'
 
 export interface FixCounts {
-  /** Retro games never matched on ScreenScraper — Not scraped's own list. */
+  /** Retro games never matched on ScreenScraper that Fix all can still look up. */
   unscraped: number
+  /** …and the ones it leaves alone: not found last time, or answered "None of these". */
+  notFound: number
   /** Copies "Merge all" would merge away: the sure duplicates' extra copies, without the groups the owner took out. */
   duplicates: number
   /** Games in Needs review. */
   review: number
+  /** What can still be done, each game counted once however many of the lists it is in. */
   total: number
 }
 
@@ -16,15 +19,24 @@ export interface FixCounts {
 export const isScraped = (g: { ss_jeu_id?: string | null; external_source?: string | null }) =>
   !!g.ss_jeu_id || g.external_source === 'screenscraper'
 
-interface CountedGame { library: string; ss_jeu_id?: string | null; external_source?: string | null }
-interface CountedGroup { key: string; games: readonly unknown[] }
+interface CountedGame { id: string; library: string; ss_jeu_id?: string | null; external_source?: string | null }
+interface CountedGroup { key: string; games: readonly { id: string }[] }
 
 export function fixCounts(
-  games: readonly CountedGame[], sure: readonly CountedGroup[], choices: Readonly<Record<string, DupChoice>>, review: number,
+  games: readonly CountedGame[], sure: readonly CountedGroup[], choices: Readonly<Record<string, DupChoice>>, review: ReadonlySet<string>, leftAlone: ReadonlySet<string>,
 ): FixCounts {
-  const unscraped = games.reduce((n, g) => n + (g.library === 'retro' && !isScraped(g) ? 1 : 0), 0)
-  const duplicates = sure.reduce((n, g) => n + (choices[g.key]?.out ? 0 : g.games.length - 1), 0)
-  return { unscraped, duplicates, review, total: unscraped + duplicates + review }
+  const raw = games.filter(g => g.library === 'retro' && !isScraped(g))
+  const todo = raw.filter(g => !leftAlone.has(g.id))
+  const listed = new Set([...todo.map(g => g.id), ...review])
+  let duplicates = 0, total = listed.size
+  for (const g of sure) {
+    if (choices[g.key]?.out) continue
+    const extra = g.games.length - 1
+    duplicates += extra
+    // A copy that waits in another list too is that game's one entry already.
+    total += Math.max(0, extra - g.games.filter(x => listed.has(x.id)).length)
+  }
+  return { unscraped: todo.length, notFound: raw.length - todo.length, duplicates, review: review.size, total }
 }
 
 /** The first names of a list that fit one line of a card with "and N more" after them: one at least, three at most. */

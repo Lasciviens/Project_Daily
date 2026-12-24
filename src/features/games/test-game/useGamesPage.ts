@@ -1,14 +1,11 @@
 import { useCallback, useDeferredValue, useMemo } from 'react'
 import { useTestGameStore } from './testGameStore'
 import {
-  ALL_PLATFORMS, applyStatus, foldGenres, needsReviewReasons, platformCounts, platformGroups, queueOrder, queueRanks, scopeGames, sortGames,
+  ALL_PLATFORMS, applyStatus, foldGenres, platformCounts, platformGroups, queueOrder, queueRanks, scopeGames, sortGames,
   statusCounts, studioOptions, type PlatformGroup, type StatusCounts, type TgGame,
 } from './testGameModel'
 import type { TestGameLibrary } from './useTestGameLibrary'
 import { countedGames } from '../prefs/gamesPrefs'
-import { findSureDuplicates, type SureGroup } from './tgSureDuplicates'
-import { useDupChoices } from './tgDupChoices'
-import { fixCounts, type FixCounts } from './tgFixCounts'
 
 // What the page shows, derived from the library and the page state. The page only renders it.
 //  - useGamesFrame: what every screen shares (the platforms, the queue's numbering, the tabs' counts).
@@ -22,10 +19,6 @@ export interface GamesFrame {
   ranks: Map<string, number>
   queued: number
   hidden: number
-  /** What is left to fix, as the Fix tab counts it; null until it has been counted once. */
-  fix: FixCounts | null
-  /** The same game twice on one platform, group by group. */
-  sure: SureGroup<TgGame>[]
 }
 
 export function useGamesFrame(lib: TestGameLibrary): GamesFrame {
@@ -34,15 +27,8 @@ export function useGamesFrame(lib: TestGameLibrary): GamesFrame {
   const counted = lib.countedGames
   const queued = useMemo(() => queueRanks(counted).size, [counted])
   const hidden = useMemo(() => statusCounts(counted).hidden, [counted])
-  // The Fix tab's number may come a moment after the games: working out the duplicates is not worth a slower start.
-  const settled = useDeferredValue(counted, NOTHING)
-  const choices = useDupChoices(s => s.choices)
-  const review = useMemo(() => settled.reduce((n, g) => n + (needsReviewReasons(g).length > 0 ? 1 : 0), 0), [settled])
-  const sure = useMemo(() => findSureDuplicates(settled), [settled])
-  const fix = useMemo(() => (settled === NOTHING ? null : fixCounts(settled, sure, choices, review)), [settled, sure, choices, review])
-  return { groups, ranks, queued, hidden, fix, sure }
+  return { groups, ranks, queued, hidden }
 }
-const NOTHING: TgGame[] = []
 
 /** The Library's platform; a kept one with no games any more (a renamed system) falls back to All — once every library has landed. */
 function livePlatform(lib: TestGameLibrary, platform: string): string {

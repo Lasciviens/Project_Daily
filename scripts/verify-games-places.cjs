@@ -92,14 +92,15 @@ ok(up(undefined, 0), { sort: 'recent', section: 'library', statuses: [], view: '
 
 // ── 3. The Fix tab's number ─────────────────────────────────────────────────
 {
-  const games = [
-    { library: 'retro', ss_jeu_id: null }, { library: 'retro', ss_jeu_id: '12' }, { library: 'retro', ss_jeu_id: null, external_source: 'screenscraper' },
-    { library: 'steam', ss_jeu_id: null }, { library: 'retro', ss_jeu_id: undefined },
-  ]
-  const sure = [{ key: 'a', games: [1, 2] }, { key: 'b', games: [1, 2, 3] }, { key: 'c', games: [1, 2] }]
-  const c = F.fixCounts(games, sure, { c: { out: true }, a: { keep: 'x' } }, 9)
-  ok([c.unscraped, c.duplicates, c.review, c.total], [2, 3, 9, 14], 'unscraped retro games + the copies Merge all would merge (not the ones taken out) + Needs review')
-  ok(F.fixCounts([], [], {}, 0).total, 0, 'an empty library has nothing to fix')
+  const g = (id, o = {}) => ({ id, library: 'retro', ss_jeu_id: null, ...o })
+  const games = [g('raw'), g('new', { ss_jeu_id: '12' }), g('old', { external_source: 'screenscraper' }), g('steam', { library: 'steam' }), g('raw2', { ss_jeu_id: undefined }), g('gone')]
+  const pair = (key, ...ids) => ({ key, games: ids.map(id => ({ id })) })
+  const count = (sure, choices, review) => F.fixCounts(games, sure, choices, new Set(review), new Set(['gone']))
+  const c = count([pair('a', 'new', 'old'), pair('b', 'x', 'y', 'z'), pair('c', 'p', 'q')], { c: { out: true }, a: { keep: 'x' } }, ['m', 'n'])
+  ok([c.unscraped, c.notFound, c.duplicates, c.review, c.total], [2, 1, 3, 2, 7], 'what Fix all can still look up + the copies Merge all would merge (not the ones taken out) + Needs review; a game not found last time is not in the number')
+  ok(count([], {}, ['raw', 'm']).total, 3, 'a game that is not scraped and needs review counts once')
+  ok([count([pair('a', 'raw', 'new')], {}, []).total, count([pair('a', 'raw', 'raw2', 'new')], {}, []).total, count([pair('a', 'raw', 'x', 'new')], {}, ['raw']).total], [2, 2, 3], '…and so does a duplicate whose copy waits in another list')
+  ok(F.fixCounts([], [], {}, new Set(), new Set()).total, 0, 'an empty library has nothing to fix')
   yes(/export \{ isScraped \} from '\.\.\/\.\.\/tgFixCounts'/.test(read('components/scrape/tgScrapeModel.ts')), 'Not scraped\'s own list asks the same "is it scraped?"')
 }
 
@@ -146,11 +147,12 @@ yes(/<PageContainer/.test(page) && /<GamesHeader/.test(page), 'the app\'s own pa
 yes(!/id: 'games'[^}]*fullHeight/.test(nav), 'the page scrolls in the app\'s <main>, not in a box of its own')
 yes(/\{runner && <Suspense fallback=\{null\}><TgScrapeQueueRunner /.test(page) && !/section === '\w+' && <TgScrapeQueueRunner|TgScrapeQueueRunner/.test(code('page/GameScreen.tsx')), 'a Fix all run is carried by the page, on every screen')
 yes(/run\.label/.test(code('page/GamesHeader.tsx')) && /setSection\(tab\)/.test(code('page/GamesHeader.tsx')) && /<FixAllRun\b/.test(code('page/FixHome.tsx')), 'and shows on the Fix tab, whose first screen has its card')
+yes(/known && \(drawn \|\| section === 'fix'\) && <Suspense fallback=\{null\}><FixCounter /.test(page) && /useEffect\(\(\) => whenSettled\(qc, /.test(page), 'the tab\'s number is worked out once the library is drawn')
 yes(/const FixHome = lazyPart\(/.test(page) && /AHEAD = \[GAME_POPUP, FixHome\]/.test(page), 'that screen is no part of the first download, and is there before the first tap')
 // The Fix tab's three cards: each opens its list, and its button does the whole job.
 const fix = code('page/FixHome.tsx')
 for (const [what, re] of Object.entries({
-  'Not scraped': /setSection\('unscraped'\)/, Duplicates: /setSection\('duplicates'\)/, 'Needs review': /setSection\('review'\)/, 'Fix all': /useFixAll\(games, false\)[\s\S]*onClick=\{start\}>Fix all</,
+  'Not scraped': /setSection\('unscraped'\)/, Duplicates: /setSection\('duplicates'\)/, 'Needs review': /setSection\('review'\)/, 'Fix all, on every unscraped game and never on a filter left over from the list': /useFixAll\(games, false, EVERY_UNSCRAPED\)[\s\S]*onClick=\{start\}>Fix all</, 'the Replace warning': /<ReplaceNote\b/,
   'Merge all, which asks first': /<MergeAllQuestion merge=\{merge\} open=\{asked &&/, 'All done': />All done</,
 })) yes(re.test(fix), `the Fix tab has ${what}`)
 yes(/<MergeAllQuestion\b/.test(code('components/TgSureDuplicates.tsx')) && (code('components/MergeAll.tsx').match(/<ConfirmDialog\b/g) ?? []).length === 1 && !/merge\.start/.test(fix + code('components/TgSureDuplicates.tsx')), 'both Merge all buttons ask the one question, and only its answer starts the merges')

@@ -1,11 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigationType } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { GAME_POPUP } from '../../../shared/modals/registry'
 import { PageContainer, SkeletonTab } from '../../../shared/ui'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { lazyWithReload } from '../../../shared/utils/lazyWithReload'
+import { whenSettled } from '../../../shared/utils/whenIdle'
 import { toast } from '../../../app/store'
 import { openGame } from '../openGame'
 import { useTestGameStore } from './testGameStore'
@@ -41,6 +43,8 @@ const TgScrapeQueueRunner = lazy(() => import('./components/scrape/TgScrapeQueue
 const keptRun = () => { try { return !!localStorage.getItem('lasci.games.scrapeQueue')?.includes('"queue":{') } catch { return false } }
 /** Fix's first screen: most visits only browse the library. */
 const FixHome = lazyPart('games-fix', () => import('./page/FixHome').then(m => m.FixHome), ChunkFailed)
+// The tab's number: worked out once the library is drawn. (Plain lazy, as above: without it there is no number.)
+const FixCounter = lazy(() => import('./page/FixHome').then(m => ({ default: m.FixCounter }), () => ({ default: () => null })))
 /** No part of the page's first download: their code comes once the library is drawn, so the first tap finds it. */
 const AHEAD = [GAME_POPUP, FixHome] as const
 
@@ -86,17 +90,22 @@ export function TestGamePage() {
   const textsRoot = useTextsReadAhead({ games: lib.games, active: isGameSection && !lib.isLoading })
   const known = !lib.isLoading && !lib.isError
 
+  const qc = useQueryClient()
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => whenSettled(qc, () => setDrawn(true)), [qc])
+  const fixLeft = useTestGameStore(s => s.fixLeft)
+
   return (
     <ArrivedContext.Provider value={arrived}>
       <div ref={textsRoot}>
         <PageContainer>
           <GamesHeader
-            phone={phone} queued={known ? frame.queued : null} toFix={known ? frame.fix?.total ?? null : null}
+            phone={phone} queued={known ? frame.queued : null} toFix={known ? fixLeft : null}
             more={<GamesMore phone={phone} hidden={frame.hidden} onRandom={onRandom} />}
           />
           {section === 'library' ? <GamesLibrary lib={lib} frame={frame} phone={phone} />
             : section === 'queue' ? <GamesQueue lib={lib} frame={frame} phone={phone} />
-            : section === 'fix' ? <Suspense fallback={<SkeletonTab />}><FixHome lib={lib} frame={frame} /></Suspense>
+            : section === 'fix' ? <Suspense fallback={<SkeletonTab />}><FixHome lib={lib} /></Suspense>
             : <GameScreen lib={lib} phone={phone} section={section} />}
         </PageContainer>
       </div>
@@ -104,6 +113,7 @@ export function TestGamePage() {
       <TgExcludedPlatformsDialog groups={frame.groups} />
       {fieldsUsed && <Suspense fallback={null}><TgScrapeSettings open={fieldsOpen} onClose={() => setFieldsOpen(false)} /></Suspense>}
       {runner && <Suspense fallback={null}><TgScrapeQueueRunner games={retroCounted} loading={lib.isLoading} /></Suspense>}
+      {known && (drawn || section === 'fix') && <Suspense fallback={null}><FixCounter games={lib.countedGames} /></Suspense>}
       <AddGame />
     </ArrivedContext.Provider>
   )

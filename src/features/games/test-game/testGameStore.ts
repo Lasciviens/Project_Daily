@@ -84,6 +84,9 @@ interface TgState {
    *  itself (its code loads apart from the page); not persisted — the run keeps its own place on the device. */
   scrapeRun: ScrapeRunMark | null
   setScrapeRun: (run: ScrapeRunMark | null) => void
+  /** What is left to fix, for the Fix tab; null until it is counted (its code comes after the library). Not persisted. */
+  fixLeft: number | null
+  setFixLeft: (n: number | null) => void
   /** Opens Fix → Not scraped at the run's waiting picks (the Fix all card's Pick); the list clears it when it is there. */
   picksAsked: boolean
   openPicks: () => void
@@ -152,6 +155,8 @@ export const useTestGameStore = create<TgState>()(
       scrapeBatch: EMPTY_BATCH,
       scrapeRun: null,
       setScrapeRun: (scrapeRun) => set(s => (s.scrapeRun?.text === scrapeRun?.text && s.scrapeRun?.paused === scrapeRun?.paused && s.scrapeRun?.label === scrapeRun?.label ? {} : { scrapeRun })),
+      fixLeft: null,
+      setFixLeft: (fixLeft) => set({ fixLeft }),
       picksAsked: false,
       openPicks: () => set(s => ({ ...move(s, 'unscraped'), picksAsked: true })),
       clearPicksAsked: () => set({ picksAsked: false }),

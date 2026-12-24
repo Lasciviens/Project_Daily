@@ -4,16 +4,17 @@ import { platformInfo, type TgGame } from '../../testGameModel'
 import { useTestGameStore } from '../../testGameStore'
 import type { FindResult } from '../../../scraper/ssApi'
 import { EXACT_BASES, modeCounts } from '../../../scraper/ssPlan'
-import { useAfterScrapeWrite, useApplyBatch, useFindBatch, useKnownNoMatches, useScrapePrefs, useUndoScrape } from '../../../scraper/useScrape'
+import { useAfterScrapeWrite, useApplyBatch, useFindBatch, useKnownNoMatches, useScrapePrefs, useUndoScrapeRun } from '../../../scraper/useScrape'
 import { toast } from '../../../../../app/store'
 import { Button, Truncate, cx } from '../../../../../shared/ui'
 import { Fold } from '../../../popup/Fold'
 import { GameThumb } from '../GameThumb'
 import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips } from './TgScrapeParts'
 import { TgRetroMark } from './TgRetroMark'
+import { ReplaceNote } from './ReplaceNote'
 import { WhichGames } from './WhichGames'
 import { playsRetroAchievements, primaryVariant } from './tgScrapeModel'
-import { batchMatches as matches, readStopped } from './tgScrapeQueueModel'
+import { UNDO_CHUNK, batchMatches as matches, readStopped } from './tgScrapeQueueModel'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
 
 const FIND_CHUNK = 10
@@ -56,7 +57,7 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
   const find = useFindBatch()
   const applyBatch = useApplyBatch()
   const refreshAfter = useAfterScrapeWrite()
-  const undo = useUndoScrape()
+  const undo = useUndoScrapeRun()
   const noMatches = useKnownNoMatches(true)
   // "Fix all" sends one call at a time: while it runs (or its last call is
   // still out), the buttons here wait — and it waits for theirs.
@@ -64,7 +65,6 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
   const running = useScrapeQueueStore(s => !!s.queue)
   const { prefs } = useScrapePrefs()
   const counts = modeCounts(prefs)
-  const replaceFields = Object.entries(prefs.fields).filter(([, p]) => p === 'replace').length
 
   // Rows touched this session stay put (a saved game no longer matches "Not
   // scraped", but its confirmation must not vanish).
@@ -150,8 +150,8 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
       {running && <WhichGames games={games} />}
       <p className="text-meta text-fg-muted">
         {loading ? 'Loading…' : `${list.length} game${list.length === 1 ? '' : 's'}${earlierMisses.length ? ` · ${earlierMisses.length} not found last time (set apart)` : ''}.`}{' '}
-        Saves use “What to save”: {counts.store} image types copied, {counts.on_demand} online{prefs.snapshot ? ', raw answer kept' : ''};
-        {replaceFields ? <b className="font-semibold text-danger"> {replaceFields} field{replaceFields === 1 ? ' is' : 's are'} set to Replace</b> : ' fields only fill empty ones'}.
+        Saves use “What to save”: {counts.store} image types copied, {counts.on_demand} online{prefs.snapshot ? ', raw answer kept' : ''};{' '}
+        <ReplaceNote none="fields only fill empty ones" />.
       </p>
       <div className="grid grid-cols-2 gap-2 @[40rem]:flex">
         <Button icon={<Search className={cx(finding && 'animate-pulse')} />} onClick={() => findNext()} disabled={!next.length || finding || queueBusy} title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'}>
@@ -166,7 +166,7 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
           </Button>
         )}
         {runId && savedIds.length > 0 && (
-          <Button variant="ghost" icon={<Undo2 />} title={`Undo batch — put back the ${savedIds.length} saved here`} disabled={undo.isPending} onClick={() => undo.mutate({ runId, gameIds: savedIds, scope: 'run' }, { onSuccess: (r) => {
+          <Button variant="ghost" icon={<Undo2 />} title={`Undo batch — put back the ${savedIds.length} saved here`} disabled={undo.isPending} onClick={() => undo.mutate({ runId, gameIds: savedIds, chunk: UNDO_CHUNK }, { onSuccess: (r) => {
             // Exactly the games the server reverted leave the Saved list; a
             // game it kept (edited since, newer scrape) stays marked Saved.
             const reverted = new Set(r.reverted_ids ?? [])

@@ -191,6 +191,7 @@ export function TgScrapeView({ games, counted, loading, layout }: {
       <FixAllPicks games={retroCounted} onOpenGame={id => openFromBatch(id, null)} />
       <FixAllLists games={retroCounted} onOpenGame={id => openFromBatch(id, null)} />
       <ScrapeByHand games={retroCounted} loading={loading} onOpenGame={openFromBatch} />
+      <TgScrapeRecent />
     </div>
   )
 

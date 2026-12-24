@@ -120,7 +120,7 @@ export function GamePopup({ opened, nav, near, onBack, onOpen, onClose }: {
       >
         <div ref={top} />
         {/* `relative`: what is placed absolutely in here (a word for screen readers) scrolls with it, never stretches the panel. */}
-        <div key={game.id} className="relative flex flex-col gap-5 px-4 pb-5 pt-3 sm:px-5 md:grid md:grid-cols-[19rem_minmax(0,1fr)] md:items-start md:gap-x-6">
+        <div key={game.id} className="relative flex flex-col gap-5 px-4 pb-5 pt-3 sm:px-5 md:grid md:grid-cols-[19rem_minmax(0,1fr)] md:items-start md:gap-x-6 [@media(max-height:499px)]:pt-2 [@media(max-height:499px)]:md:grid-cols-[22rem_minmax(0,1fr)]">
           <div className="contents md:flex md:min-w-0 md:flex-col md:gap-5">
             <div className="order-1"><GameProgress game={game} /></div>
             <div className="order-3"><GameNotes game={game} /></div>

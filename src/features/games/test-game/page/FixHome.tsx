@@ -4,39 +4,48 @@ import { Button, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../../s
 import { GameThumb } from '../components/GameThumb'
 import { MergeAllQuestion, MergeAllState } from '../components/MergeAll'
 import { FixAllRun } from '../components/scrape/FixAllRun'
-import { useFixAll } from '../components/scrape/useFixAll'
+import { ReplaceNote } from '../components/scrape/ReplaceNote'
+import { EVERY_UNSCRAPED, useFixAll } from '../components/scrape/useFixAll'
 import { needsReviewList, type TgGame } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
-import { fewNames, isScraped } from '../tgFixCounts'
+import { fewNames, isScraped, type FixCounts } from '../tgFixCounts'
 import { useDupChoices } from '../tgDupChoices'
 import type { SureGroup } from '../tgSureDuplicates'
-import type { GamesFrame } from '../useGamesPage'
+import { useFixCounts, useFixLeft } from '../useFixCounts'
 import { useSureMerge } from '../useSureMerge'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { LibraryFailed } from './GamesStates'
 import { useScreenScroll } from './useScreenScroll'
 
 /** The Fix tab (the owner's pick, docs/design/games-look/C-phone-fix.png): what the library still needs, one card per kind with its one button, and under them the Fix all that runs. */
-export function FixHome({ lib, frame }: { lib: TestGameLibrary; frame: GamesFrame }) {
+export function FixHome({ lib }: { lib: TestGameLibrary }) {
   const root = useRef<HTMLElement>(null)
   useScreenScroll(root, 'fix')
   const retro = useMemo(() => lib.countedGames.filter(g => g.library === 'retro'), [lib.countedGames])
+  const fix = useFixCounts(lib.countedGames)
   if (lib.isError) return <section ref={root} className="card"><LibraryFailed lib={lib} /></section>
-  const counts = lib.isLoading ? null : frame.fix
+  const counts = lib.isLoading ? null : fix.counts
   return (
     <section ref={root} aria-label="Fix" className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 @[44rem]/page:grid-cols-2 @[58rem]/page:grid-cols-3">
         {counts ? (
           <>
-            <NotScraped games={retro} count={counts.unscraped} />
-            <Duplicates groups={frame.sure} count={counts.duplicates} />
+            <NotScraped games={retro} counts={counts} />
+            <Duplicates groups={fix.sure} count={counts.duplicates} />
             <NeedsReview games={lib.countedGames} count={counts.review} />
           </>
         ) : [0, 1, 2].map(i => <Skeleton key={i} className="h-[92px] !rounded-card" />)}
       </div>
-      <FixAllRun games={retro} />
+      {/* Held sideways a phone shows one card's height: the run stands first there, with Pause in reach. */}
+      <div className="empty:hidden [@media(max-height:499px)]:order-first"><FixAllRun games={retro} /></div>
     </section>
   )
+}
+
+/** Draws nothing: it keeps the Fix tab's number while the page is open. */
+export function FixCounter({ games }: { games: TgGame[] }) {
+  useFixLeft(games)
+  return null
 }
 
 /** The three buttons are one width, as in the picture. */
@@ -66,28 +75,31 @@ function FixCard({ title, count, open, tip, action, className, children }: {
   )
 }
 
-function NotScraped({ games, count }: { games: TgGame[]; count: number }) {
+/** It runs exactly what it counts: every game not scraped, on every system — never a filter left over from the list. */
+function NotScraped({ games, counts }: { games: TgGame[]; counts: FixCounts }) {
   const setSection = useTestGameStore(s => s.setSection)
-  const { queue, scope, line, ready, start } = useFixAll(games, false)
-  const names = useMemo(() => fewNames(games.filter(g => !isScraped(g)).map(g => g.title).sort((a, b) => a.localeCompare(b))), [games])
+  const { queue, scope, line, ready, start } = useFixAll(games, false, EVERY_UNSCRAPED)
+  const count = counts.unscraped, missed = counts.notFound
+  const names = useMemo(() => {
+    const todo = new Set(scope.ids)
+    return fewNames(games.filter(g => !isScraped(g) && todo.has(g.id)).map(g => g.title).sort((a, b) => a.localeCompare(b)))
+  }, [games, scope])
   const open = () => setSection('unscraped')
   const n = scope.ids.length
-  const out = scope.skipped.length
-  // The filter used last may still find games when every one is scraped (No cover, Old matches).
-  const idle = count === 0 && n === 0
   return (
     <FixCard
       title="Not scraped" count={count} open={open} tip="Not scraped — the list, which games, and by hand"
-      action={idle ? undefined : queue || !n
-        ? <Button size="sm" className={WIDTH} tip="Open the list" onClick={open}>Open</Button>
-        : <Button size="sm" className={WIDTH} variant="primary" disabled={!ready} tip={`Fix all — ${line}: a match by the game’s own file is saved, a name match waits for your tap`} onClick={start}>Fix all</Button>}
+      action={queue ? <Button size="sm" className={WIDTH} tip="Open the list" onClick={open}>Open</Button>
+        : n > 0 ? <Button size="sm" className={WIDTH} variant="primary" disabled={!ready} tip={`Fix all — ${line}: a match by the game’s own file is saved, a name match waits for your tap`} onClick={start}>Fix all</Button> : undefined}
     >
-      {!idle && (
+      {(count > 0 || missed > 0) && (
         <div className="min-w-0">
-          {names.length > 0 && (
-            <Truncate as="p" className="text-body text-fg-muted">{`${names.join(', ')}${count > names.length ? ` and ${(count - names.length).toLocaleString('en-GB')} more` : ''}`}</Truncate>
-          )}
-          {!queue && <p className="text-meta text-fg-faint">{n ? line : `Nothing new to look up · ${out} not found last time`}</p>}
+          {names.length > 0 && <Truncate as="p" className="text-body text-fg-muted">{`${names.join(', ')}${count > names.length ? ` and ${(count - names.length).toLocaleString('en-GB')} more` : ''}`}</Truncate>}
+          {!queue && n > 0 && <p className="text-meta text-fg-muted">Looks up {n.toLocaleString('en-GB')} game{n === 1 ? '' : 's'} · exact matches are saved</p>}
+          <p className="text-meta text-fg-muted empty:hidden">
+            {missed > 0 && `${missed.toLocaleString('en-GB')} not found last time`}
+            {!queue && n > 0 && <ReplaceNote before={missed > 0 ? ' · ' : ''} />}
+          </p>
         </div>
       )}
     </FixCard>

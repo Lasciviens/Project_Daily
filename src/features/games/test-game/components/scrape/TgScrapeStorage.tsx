@@ -7,7 +7,7 @@ import type { Tone } from '../../../../../shared/ui/Tone'
 
 const PLAN_BYTES = 1024 * 1024 * 1024
 const CATEGORY: Record<string, { label: string; note: string; tone: Tone }> = {
-  esde_original: { label: 'ES-DE originals', note: 'full-size cover images uploaded by the handheld — it keeps them on its SD card too', tone: 'highlight' },
+  esde_original: { label: 'ES-DE originals', note: 'full-size cover images the old handheld uploaded', tone: 'highlight' },
   esde_cover: { label: 'ES-DE covers', note: 'the small covers the library shows', tone: 'info' },
   screenscraper: { label: 'ScreenScraper', note: 'copies saved by Scrape', tone: 'success' },
   pending: { label: 'Old previews', note: "left over from the old scraper's review", tone: 'neutral' },
@@ -77,7 +77,7 @@ export function TgScrapeStorage({ budgetMb, enabled }: { budgetMb: number; enabl
       </ul>
       {(byCat.get('esde_original')?.bytes ?? 0) > 100 * 1024 * 1024 && (
         <p className="rounded-row bg-surface-2 px-3 py-2 text-meta text-fg-muted">
-          The biggest win is the ES-DE originals: they duplicate the small covers and live on the handheld's SD card anyway. Stop uploading them from the RP6 widget (covers-only sync) and they can be cleared — that is the handheld's setting, not this page's.
+          The biggest part is the ES-DE originals. They only repeat the small covers, and nothing uploads them any more (since 21.12.2026).
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

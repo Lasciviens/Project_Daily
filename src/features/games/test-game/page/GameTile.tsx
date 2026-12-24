@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Star, WandSparkles } from 'lucide-react'
+import { Star } from 'lucide-react'
 import { ToneDot } from '../../../../shared/ui'
 import { CoverBand, CoverTile } from '../../../../shared/ui/CoverTile'
 import type { Tone } from '../../../../shared/ui/Tone'
@@ -36,9 +36,9 @@ export const GameTile = memo(function GameTile({ game, sort, tabIndex, onOpen }:
   const figure = sortFigure(game, sort)
   const more = extraVariants(game)
   const platform = platformInfo(game.platformKey)
-  // A game the owner has done something with keeps its status; the plain Backlog of an unscraped one says what is missing.
-  const unscraped = status.status === 'backlog' && neverScraped(game)
-  const tone: Tone = unscraped ? 'warn' : PLAY_STATUS_TONE[status.status as PlayStatus] ?? 'neutral'
+  // Said on the empty cover, so the line under it always is the game's status.
+  const unscraped = neverScraped(game)
+  const tone: Tone = PLAY_STATUS_TONE[status.status as PlayStatus] ?? 'neutral'
   // The tooltip has the whole of what the band and the status line may cut (fixed words, so no <Truncate> each: a grid
   // puts dozens of tiles into the page at once and each one measures).
   const facts = [
@@ -58,7 +58,7 @@ export const GameTile = memo(function GameTile({ game, sort, tabIndex, onOpen }:
       coverClassName={game.hidden ? 'opacity-60' : undefined}
       cover={(
         <>
-          <TgCover game={game} mode="tile" empty={<NoCover game={game} band />} />
+          <TgCover game={game} mode="tile" empty={<NoCover game={game} band unscraped={unscraped} />} />
           {game.needs_review && <span data-tone="warn" className="tone-solid absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface" />}
           <CoverBand className="justify-center">
             <span className="truncate">{more > 0 ? `${platform.short} +${more}` : platform.short}</span>
@@ -68,8 +68,8 @@ export const GameTile = memo(function GameTile({ game, sort, tabIndex, onOpen }:
       line={(
         <span className="flex items-center justify-between gap-1">
           <span data-tone={tone} className="tone-text flex min-w-0 items-center gap-1 font-medium">
-            {unscraped ? <WandSparkles aria-hidden className="h-2.5 w-2.5 shrink-0" strokeWidth={2.2} /> : <ToneDot tone={tone} className="!h-1.5 !w-1.5" />}
-            <span className="truncate">{unscraped ? 'Not scraped' : status.label}</span>
+            <ToneDot tone={tone} className="!h-1.5 !w-1.5" />
+            <span className="truncate">{status.label}</span>
           </span>
           {figure != null
             ? <span className="shrink-0 font-medium text-fg-2">{figure}</span>

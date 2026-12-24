@@ -86,7 +86,7 @@ function Record({ game, data, onScrape }: { game: TgGame; data: GameScrapeData; 
       title: `Undo the last scrape of ${game.title}?`,
       message: 'Only this game: its fields go back to what they were before (anything you changed since is kept) and the copies that scrape made are deleted.',
       confirmLabel: 'Undo', destructive: false,
-    })) undo.mutate({ runId, gameIds: [game.id], scope: 'game' })
+    })) undo.mutate({ runId, gameIds: [game.id] })
   }
 
   return (

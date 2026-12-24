@@ -1,7 +1,9 @@
 import { ListChecks, RotateCcw } from 'lucide-react'
 import type { TgGame } from '../../testGameModel'
+import { useTestGameStore } from '../../testGameStore'
 import { Button } from '../../../../../shared/ui'
 import { TgScrapeCard } from './TgScrapeParts'
+import { ReplaceNote } from './ReplaceNote'
 import { WhichGames } from './WhichGames'
 import { useFixAll } from './useFixAll'
 
@@ -11,7 +13,8 @@ import { useFixAll } from './useFixAll'
  * tap. While a run is there, FixAllRun stands in its place.
  */
 export function FixAllStart({ games, loading }: { games: TgGame[]; loading: boolean }) {
-  const { queue, scope, line, ready, start, retry } = useFixAll(games, loading)
+  const choice = useTestGameStore(s => s.scrapeBatch)
+  const { queue, scope, line, ready, start, retry } = useFixAll(games, loading, choice)
   if (queue) return null
   const n = scope.ids.length, out = scope.skipped.length
   return (
@@ -26,7 +29,7 @@ export function FixAllStart({ games, loading }: { games: TgGame[]; loading: bool
         </Button>
       </div>
       <p className="mt-2.5 text-meta text-fg-muted">
-        {loading ? 'Loading…' : n ? `${line}. A match by the game’s own file is saved; the rest waits for your pick.` : 'Nothing to look up in this list.'}
+        {loading ? 'Loading…' : n ? <>{line}. A match by the game’s own file is saved; the rest waits for your pick. <ReplaceNote /></> : 'Nothing to look up in this list.'}
       </p>
       {out > 0 && (
         <div className="mt-1 flex items-center justify-between gap-3">

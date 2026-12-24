@@ -190,7 +190,7 @@ export function useAfterScrapeWrite() {
 }
 
 /**
- * Undoes a "Fix all" run in parts (25 games a call), so a long run's undo
+ * Undoes a run — Fix all's, a by-hand batch, one under Recent saves — in parts (25 games a call), so a long run's undo
  * never depends on one call finishing in time. One summary at the end; a part
  * that fails stops it and says how far it got — what was undone stays undone.
  */
@@ -226,18 +226,13 @@ export function useFindBatch() {
   return useMutationWithFeedback({ action: 'screenscraper_find_batch', silent: 'a lookup: the list shows what it found', mutationFn: (ids: string[]) => findBatch(ids) })
 }
 
-/**
- * `scope: 'game'` undoes only `gameIds` in the run (the detail, the Saved
- * screen); `'run'` undoes the whole run (Recent saves, the batch). Every game
- * the server actually reverted is refreshed.
- */
+/** Undoes these games' save in the run (the detail, the Saved screen) — never the rest of its batch: a whole run goes through useUndoScrapeRun. */
 export function useUndoScrape() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'screenscraper_undo',
     silent: 'undoFeedback reports what was really undone',
-    mutationFn: ({ runId, gameIds, scope }: { runId: string; gameIds: string[]; scope: 'game' | 'run' }) =>
-      undoScrape(runId, scope === 'game' ? gameIds : undefined),
+    mutationFn: ({ runId, gameIds }: { runId: string; gameIds: string[] }) => undoScrape(runId, gameIds),
     onSuccess: (r, v) => { undoFeedback(r); afterWrite(qc, [...new Set([...v.gameIds, ...(r.reverted_ids ?? [])])]) },
   })
 }

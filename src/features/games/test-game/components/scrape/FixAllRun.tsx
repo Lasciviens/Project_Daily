@@ -3,6 +3,7 @@ import { Pause, Play, Pointer, RotateCcw, Search, Undo2, X } from 'lucide-react'
 import { platformInfo, type TgGame } from '../../testGameModel'
 import { useTestGameStore } from '../../testGameStore'
 import { useUndoScrapeRun } from '../../../scraper/useScrape'
+import { toast } from '../../../../../app/store'
 import { ConfirmDialog } from '../../../../../shared/components/ConfirmDialog'
 import { Button, ToneDot, TonePill, Truncate, cx } from '../../../../../shared/ui'
 import { queueActions } from './useScrapeQueue'
@@ -13,6 +14,8 @@ import {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const nf = (n: number) => n.toLocaleString('en-GB')
+/** Where a closed run's Undo is. */
+const UNDO_AT = 'Fix → Not scraped → Recent saves'
 
 /**
  * The running "Fix all" (owner, 23.12.2026): how far it is, what waits, what is being looked up, and its buttons. The
@@ -39,6 +42,8 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
   const running = queue.status === 'running'
   const inFlight = !!queue.step
   const which = [queue.filter === 'todo' ? null : FILTER_LABEL[queue.filter], queue.system ? platformInfo(queue.system).name : null].filter(Boolean).join(' · ')
+  // Its saves outlive the card, and so does their Undo.
+  const end = () => { close(); if (c.undoable > 0) toast.info(`Closed. Undo is under ${UNDO_AT}.`) }
   const share = (n: number) => `${Math.min(100, (n / Math.max(1, c.total)) * 100)}%`
 
   return (
@@ -85,7 +90,7 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
               <Button size="sm" variant="primary" icon={<Play />} tip="Resume — go on from the same place" disabled={inFlight || manualBusy} onClick={resume}>Resume</Button>
             )}
             {!running && (
-              <Button size="sm" icon={<X />} tip="Close — end this run (what was saved stays)" disabled={inFlight} onClick={() => (c.left > 0 || c.waiting > 0 ? setConfirm('close') : close())}>Close</Button>
+              <Button size="sm" icon={<X />} tip="Close — end this run (what was saved stays)" disabled={inFlight} onClick={() => (c.left > 0 || c.waiting > 0 ? setConfirm('close') : end())}>Close</Button>
             )}
           </div>
         </div>
@@ -96,6 +101,8 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
           {c.undoable > 0 && (
             <Button size="sm" variant="ghost" icon={<Undo2 />} tip={`Undo run — put back the ${plural(c.undoable, 'game')} this run saved`} disabled={undo.isPending || inFlight || running} onClick={() => setConfirm('undo')}>Undo run</Button>
           )}
+          {/* A greyed button shows no words on a touch: say what it waits for. */}
+          {c.undoable > 0 && running && <span className="-ml-2 text-meta text-fg-muted">Pause first</span>}
           {c.unconfirmed > 0 && (
             <Button size="sm" variant="ghost" icon={<RotateCcw />} disabled={inFlight || manualBusy} onClick={recheck}
               tip={`Check again — the save of ${plural(c.unconfirmed, 'game')} was cut off and the library does not show it: look ${c.unconfirmed === 1 ? 'it' : 'them'} up afresh`}>Check again</Button>
@@ -120,7 +127,7 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
       <ConfirmDialog
         open={confirm === 'close'} destructive={false}
         title="End this Fix all run?"
-        message={`${c.left > 0 ? `${plural(c.left, 'game')} ${c.left === 1 ? 'is' : 'are'} not finished` : 'Every game was looked up'}${c.waiting > 0 ? `, and ${plural(c.waiting, 'pick')} ${c.waiting === 1 ? 'waits' : 'wait'} for you` : ''}. What was saved stays — its Undo is under ⋯ → Scrape one → Recent saves.`}
+        message={`${c.left > 0 ? `${plural(c.left, 'game')} ${c.left === 1 ? 'is' : 'are'} not finished` : 'Every game was looked up'}${c.waiting > 0 ? `, and ${plural(c.waiting, 'pick')} ${c.waiting === 1 ? 'waits' : 'wait'} for you` : ''}.${c.undoable > 0 ? ` What was saved stays — its Undo is under ${UNDO_AT}.` : ''}`}
         confirmLabel="End run"
         onConfirm={close}
         onClose={() => setConfirm(null)}

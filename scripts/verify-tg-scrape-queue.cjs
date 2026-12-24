@@ -430,8 +430,13 @@ eq([Q.scopeLine(41, 'no_cover', 'Super Nintendo'), Q.scopeLine(1, 'todo', null),
   eq([Q.handBusy({}, null), Q.handBusy({ [uid(1)]: 'find', [uid(2)]: 'find' }, own), Q.handBusy({ [uid(1)]: 'find' }, null), Q.handBusy({ [uid(1)]: 'find', [uid(9)]: 'save' }, own)], [false, false, true, true],
     'a pick can be accepted while the run looks others up; a lookup or save by hand still holds it back')
 }
+ok(/EVERY_UNSCRAPED: FixAllChoice = \{ filter: 'todo', system: '' \}/.test(CARDS), 'the Fix tab\'s button runs every unscraped game on every system')
+{
+  const undoers = ['FixAllRun', 'TgScrapeRecent', 'ScrapeByHand'].map(f => read(`src/features/games/test-game/components/scrape/${f}.tsx`))
+  ok(undoers.every(t => /useUndoScrapeRun\(\)/.test(t) && /chunk: UNDO_CHUNK/.test(t) && !/useUndoScrape\(\)/.test(t)) && /game_ids: gameIds \}\)/.test(read('src/features/games/scraper/ssApi.ts')), 'a whole run is undone in parts wherever it is undone, and no call undoes a run it does not name the games of')
+}
 ok(/<FixAllRun\b/.test(read('src/features/games/test-game/page/FixHome.tsx')) && /<FixAllRun\b/.test(read('src/features/games/test-game/components/scrape/TgScrapeView.tsx')), 'the run has one card, on the Fix tab\'s first screen and on Not scraped')
-ok(/ready: !loading && !noMatches\.isPending && !manualBusy/.test(CARDS) && (CARDS.match(/disabled=\{!ready/g) ?? []).length === 2, 'Fix all waits until it has read which games it must not ask about again')
+ok(/ready: !loading && !noMatches\.isPending && !handBusy\(inFlight, queue\)/.test(CARDS) && (CARDS.match(/disabled=\{!ready/g) ?? []).length === 2, 'Fix all waits until it has read which games it must not ask about again')
 
 if (failures.length) {
   console.log(`\n${failures.length} FAILED:\n`)

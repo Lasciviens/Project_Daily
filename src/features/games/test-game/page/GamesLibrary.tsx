@@ -31,14 +31,14 @@ function Nothing() {
   return <EmptyState icon={<Inbox aria-hidden />} title="Nothing here yet" description={what ? `No ${what} games here. A game shows up once you give it that status.` : 'No games on this platform.'} action={all} />
 }
 
-/** Under the bar only while something narrows the list, or on a Steam / PlayStation list, which syncs from here. */
+/** Under the bar only while it says something the bar doesn't: the list is narrowed, some of its games count nowhere, or it is a Steam / PlayStation list, which syncs from here. */
 function ListLine({ lib, platform, shown, total, uncounted }: { lib: TestGameLibrary; platform: string; shown: number; total: number; uncounted: number }) {
   const narrowed = useTestGameStore(s => s.statuses.length > 0 || s.genres.length > 0 || s.studios.length > 0 || s.search.trim() !== '' || s.libraryScope != null)
   const scope = useTestGameStore(s => s.libraryScope)
   const clearFilters = useTestGameStore(s => s.clearFilters)
   const setSearch = useTestGameStore(s => s.setSearch)
   const provider = platform === 'steam' || platform === 'playstation' ? platform : null
-  if (!narrowed && !provider) return null
+  if (!narrowed && !provider && uncounted === 0) return null
   return (
     <div className="flex min-h-[28px] flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
       <Truncate className="tabular-nums">{`${narrowed ? `${n(shown)} of ` : ''}${n(total)} game${total === 1 ? '' : 's'}${uncounted > 0 ? ` · ${n(uncounted)} more on left-out platforms` : ''}${scope ? ` · from Stats: ${scope.label}` : ''}`}</Truncate>

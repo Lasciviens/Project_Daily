@@ -141,8 +141,8 @@ export async function applyScrape(req: ApplyRequest): Promise<{ status: 'ok'; ru
 export interface UndoResponse { status: 'ok' | 'no_journal'; reverted?: number; reverted_ids?: string[]; skipped?: { game_id: string; reason: string }[]; message?: string }
 /** Undoes a run — or, with `gameIds`, only those games' applies in it (a
  *  game's own "Undo last scrape" never touches the rest of its batch). */
-export const undoScrape = (runId: string, gameIds?: string[]) =>
-  invoke<UndoResponse>({ action: 'undo', run_id: runId, ...(gameIds?.length ? { game_ids: gameIds } : {}) })
+export const undoScrape = (runId: string, gameIds: string[]) =>
+  invoke<UndoResponse>({ action: 'undo', run_id: runId, game_ids: gameIds })
 
 // ─── Batch ───────────────────────────────────────────────────────────────────
 
@@ -196,7 +196,7 @@ export async function fetchRecentRuns(limit = 12): Promise<RecentRun[]> {
 
 /** Game ids whose last automatic lookup found nothing (so a batch can set them apart). */
 export async function fetchKnownNoMatches(): Promise<Set<string>> {
-  const { data, error } = await supabase.from('scrape_decisions').select('game_id, decision, created_at')
+  const { data, error } = await supabase.from('scrape_decisions').select('game_id, decision')
     .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).limit(3000)
   if (error) return new Set()
   const seen = new Set<string>()

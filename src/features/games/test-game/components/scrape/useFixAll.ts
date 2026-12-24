@@ -4,14 +4,20 @@ import { useTestGameStore } from '../../testGameStore'
 import { useKnownNoMatches } from '../../../scraper/useScrape'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
 import { queueActions } from './useScrapeQueue'
-import { handBusy, queueScope, scopeLine } from './tgScrapeQueueModel'
+import { handBusy, queueScope, scopeLine, type BatchFilter } from './tgScrapeQueueModel'
+
+export interface FixAllChoice { filter: BatchFilter; system: string }
+/** What the Fix tab's card counts and runs, whatever was last chosen on Not scraped. */
+export const EVERY_UNSCRAPED: FixAllChoice = { filter: 'todo', system: '' }
 
 /**
- * What Fix all would do right now, for its two buttons (the Fix tab's first card and Not scraped): the games of the
- * filter and system last used, without the ones it must not ask about again by itself.
+ * What Fix all would do right now, for its two buttons: the games of `choice` (Not scraped: the filter and system chosen
+ * there; the Fix tab's card: every one not scraped), without the ones it must not ask about again by itself.
  */
-export function useFixAll(games: TgGame[], loading: boolean) {
-  const { filter, system, saved, inFlight } = useTestGameStore(s => s.scrapeBatch)
+export function useFixAll(games: TgGame[], loading: boolean, choice: FixAllChoice) {
+  const { filter, system } = choice
+  const saved = useTestGameStore(s => s.scrapeBatch.saved)
+  const inFlight = useTestGameStore(s => s.scrapeBatch.inFlight)
   const queue = useScrapeQueueStore(s => s.queue)
   const rejected = useScrapeQueueStore(s => s.rejected)
   const noMatches = useKnownNoMatches(true)
@@ -20,11 +26,10 @@ export function useFixAll(games: TgGame[], loading: boolean) {
     filter, system, known: known ?? new Set(), rejected: new Set(rejected),
     handled: new Set(Object.keys(saved).filter(id => saved[id].outcome === 'applied')),
   }), [games, filter, system, known, rejected, saved])
-  const manualBusy = handBusy(inFlight, queue)
   return {
-    queue, filter, system, scope, manualBusy,
+    queue, scope,
     /** Which games it must not ask about again has been read: starting before that would look them up all the same. */
-    ready: !loading && !noMatches.isPending && !manualBusy,
+    ready: !loading && !noMatches.isPending && !handBusy(inFlight, queue),
     line: scopeLine(scope.ids.length, filter, system ? platformInfo(system).name : null),
     start: () => queueActions.start(scope.ids, filter, system),
     /** The games left out (not found last time, "None of these"), asked about again on purpose. */

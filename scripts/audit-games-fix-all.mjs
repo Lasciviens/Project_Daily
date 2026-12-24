@@ -272,6 +272,7 @@ async function runFlow(browser, size) {
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
   await settled(page, /^Saving$/)
   await settled(page, /^\+9$/)
+  note(await card(page).getByRole('button', { name: /^Undo run/ }).isDisabled() && await card(page).getByText('Pause first').isVisible(), 'while it runs Undo run is greyed and says "Pause first" beside it')
   const beforeReload = { calls: ss.calls.length, saved: store.rows('games').filter(g => g.ss_jeu_id).length }
   const keptBefore = await kept(page)
   hold.gen++ // the lookup that is out is lost with the page
@@ -405,6 +406,23 @@ async function runFlow(browser, size) {
   await settled(page, /Finished/, 30_000)
   c = await counters(page)
   note(c.total === 4 && ss.calls.filter(x => x.action === 'find_batch').at(-1).ids.includes(uid(15)), 'Retry: only when the owner asks are those four looked up again')
+
+  // Accept one, close the finished run: Close says where its Undo is, and it is there — the whole run, in parts.
+  await press(phone, picks.getByRole('button', { name: /^Accept/ }).first())
+  await savedIs(page, 1)
+  await press(phone, card(page).getByRole('button', { name: 'Close' }))
+  const last = page.getByRole('dialog')
+  if (await last.count()) await press(phone, last.getByRole('button', { name: 'End run' }))
+  else await page.getByText('Closed. Undo is under Fix → Not scraped → Recent saves.').first().waitFor({ timeout: 5000 })
+  const recent = page.getByRole('button', { name: /^Recent saves/ })
+  await press(phone, recent)
+  const back = page.locator('section', { has: recent }).getByRole('button', { name: 'Undo' }).first()
+  await back.waitFor({ timeout: 10_000 })
+  await shot(page, `${name}-36-recent-saves`, back)
+  await press(phone, back)
+  await press(phone, page.getByRole('dialog').getByRole('button', { name: 'Undo', exact: true }))
+  for (let i = 0; i < 40 && store.rows('games').some(g => g.ss_jeu_id); i++) await page.waitForTimeout(250)
+  note(store.rows('games').every(g => !g.ss_jeu_id) && ss.calls.filter(x => x.action === 'undo').every(x => x.ids.length > 0 && x.ids.length <= 25), 'a closed run is undone from Recent saves on the same screen, also in parts')
 
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
@@ -667,7 +685,7 @@ async function landingFlow(browser, size) {
   await start.waitFor({ timeout: 20_000 })
   await page.waitForTimeout(1500)
   const text = async title => (await area(title).innerText()).replace(/\s+/g, ' ')
-  note(/^Not scraped 57 .*and 5\d more Looks up 56 games · All systems Fix all$|^Not scraped 57 Fix all .*and 5\d more Looks up 56 games · All systems$/.test(await text('Not scraped')), `Not scraped says how many, a few names and what one tap does: "${await text('Not scraped')}"`)
+  note(/^Not scraped 56 Fix all .*and 5\d more Looks up 56 games · exact matches are saved 1 not found last time$/.test(await text('Not scraped')), `Not scraped says how many, a few names and what one tap does: "${await text('Not scraped')}"`)
   note(/Duplicates 1/.test(await text('Duplicates')) && /Needs review \d+/.test(await text('Needs review')), 'Duplicates and Needs review have their counts and buttons')
   note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch'), 'opening it looks nothing up')
   const wide = await laidOut(page)
@@ -680,10 +698,22 @@ async function landingFlow(browser, size) {
   await press(phone, ask.getByRole('button', { name: 'Cancel' }))
   await ask.waitFor({ state: 'detached', timeout: 5000 })
 
+  // A filter chosen on Not scraped (or by Needs review's Fix covers) is that screen's: this button runs what it counts.
+  await press(phone, area('Needs review').getByRole('button', { name: /^Needs review/ }))
+  await press(phone, page.getByRole('button', { name: 'Fix covers' }))
+  await page.getByRole('button', { name: 'Which games: No cover' }).waitFor({ timeout: 10_000 })
+  await press(phone, page.getByRole('button', { name: /^Fix — back/ }))
+  await start.waitFor({ timeout: 10_000 })
+  note(/Looks up 56 games · exact/.test(await text('Not scraped')) && /^Fix all — Looks up 56 games · All systems/.test(await start.getAttribute('aria-label')), 'after Fix covers the card still counts and runs every unscraped game')
+
   // One tap starts it; the run's card stands under the three.
   hold.ms = 1200
   await press(phone, start)
   await settled(page, /^(Looking up|Saving)$/)
+  const q0 = (await kept(page)).queue
+  note(q0.filter === 'todo' && q0.system === '' && q0.total === 56, `the run is what the card said: ${q0.total} games, ${q0.filter}, every system`)
+  const pause = await card(page).getByRole('button', { name: 'Pause' }).boundingBox()
+  if (size.h < 500) note(pause.y >= 0 && pause.y + pause.height <= size.h - 60, `held sideways the run stands first: Pause is on screen (at ${Math.round(pause.y)}px of ${size.h})`)
   note((await card(page).getByRole('button', { name: 'Pause' }).count()) === 1 && (await start.count()) === 0, 'one tap on Fix all starts the run here; its card stands under the three, and no second one can start')
   for (let i = 0; i < 120 && ((await counters(page)).pick ?? 0) < 2; i++) await page.waitForTimeout(250)
   await shot(page, `${name}-34-landing-running`, card(page))
