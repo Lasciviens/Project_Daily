@@ -28,9 +28,10 @@ check('anything else is left out', [row({ connection: 'strava' }), row({ connect
 console.log('what the line says')
 const r = W.watchedFromRow(row()), never = W.watchedFromRow(row({ last_worked_at: null, stopped: false }))
 check('the database\'s time and verdict', W.lastWorked(r, undefined), { at: T1, stopped: true })
-check('the same time read by the card itself (another notation) changes nothing', W.lastWorked(r, '2026-12-21T13:30:00.000Z'), { at: T1, stopped: true })
-check('a newer time of the card\'s own (Sync now just worked) counts, and it has not stopped', W.lastWorked(r, T2), { at: T2, stopped: false })
-check('an older one does not', W.lastWorked(r, '2026-12-01T00:00:00Z'), { at: T1, stopped: true })
+check('a time the card reads for itself, newer or older, never overrules it: it knows of the part that failed', [W.lastWorked(r, T2), W.lastWorked(r, '2026-12-01T00:00:00Z'), W.lastWorked(never, T2)],
+  [{ at: T1, stopped: true }, { at: T1, stopped: true }, { at: null, stopped: false }])
+check('the words: a sync of which a part can fail is "not fully synced", the others have stopped', W.WATCHED.map(c => [W.lineWords(c, true), W.lineWords(c, false)].join('/')).join(' '),
+  W.WATCHED.map(c => `${['google', 'icloud', 'trakt'].includes(c) ? 'Not fully synced since' : 'Stopped · last worked'}/Last worked`).join(' '))
 check('not watched (or a database before 248): the card\'s own time, never a verdict', W.lastWorked(undefined, T1), { at: T1, stopped: false })
 check('not watched and nothing known: no line; set up but never worked: said so', [W.lastWorked(undefined, undefined), W.lastWorked(never, undefined), W.lastWorked(undefined, null), W.lastWorked(undefined, 'x')],
   [null, { at: null, stopped: false }, { at: null, stopped: false }, null])
@@ -56,6 +57,8 @@ check('the line is rendered by the card and the "Runs by itself" list alone, fro
 check('Trakt, Apple Calendar and Google Tasks no longer say it in words of their own', [/Last sync/.test(trakt), /last read \$\{/.test(icloud), /Google Tasks synced \$\{/.test(google)], [false, false, false])
 check('…and keep their problems: Trakt\'s last error, each Apple calendar\'s, Google\'s failed or partial run',
   [/s\.lastError && \(/.test(trakt), /<ReadBackProblems readBack=\{s\?\.readBack\} \/>/.test(icloud), /Sync failed \$\{formatDateTime\(health\.at\)\}: \$\{health\.error\}/.test(google), /Not everything synced: \$\{health\.error\}/.test(google)], [true, true, true, true])
+check('when a card\'s own time moves (Sync now, a disconnect) the database is asked again; Trakt\'s stamp counts only when its run had no problem',
+  [/useWatchFollows\(known\)/.test(line), /invalidateQueries\(\{ queryKey: qk\.connections\.watch\(\) \}\)/.test(read('src/features/developer/hooks/useConnectionWatch.ts')), /known=\{s\?\.lastError \? undefined : s\?\.lastSyncAt \?\? undefined\}/.test(trakt)], [true, true, true])
 check('Strava\'s card has no such line (owner, 24.12.2026: "Skip Strava")', /watch=/.test(tab.slice(tab.indexOf('function StravaCard()'), tab.indexOf('function PlayStationCard()'))), false)
 check('the page says when the daily check itself has not run, or the times could not be read', [/<WatchNote \/>/.test(tab), /check\?\.stopped && check\.lastWorkedAt/.test(line), /watch\.isError \?/.test(line)], [true, true, true])
 check('the answer is never kept on the device ("Stopped" is true only when read)', /'connections'/.test(read('src/shared/query/persistRules.ts').match(/NEVER_KEPT[\s\S]*?\]\)/)[0]), true)

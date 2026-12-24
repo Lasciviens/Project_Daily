@@ -25,11 +25,12 @@ const fail = msg => { console.error(`verify-db-connection-watch: ${msg}`); proce
   const ts = readFileSync(join(root, 'src/features/notifications/notificationKinds.ts'), 'utf8')
   const problems = []
   if (/^\s*(begin|commit|rollback|savepoint)\s*;/im.test(sql)) problems.push('a top-level BEGIN/COMMIT (the deploy runs it as one transaction)')
-  if (/drop (table|column|function|policy|trigger)/i.test(sql)) problems.push('a drop of a table, column, function, policy or trigger')
+  if (/drop (table|column|function|policy|trigger)/i.test(sql.replace(/drop trigger if exists (trg_\w+_last_ok) on (public\.\w+);\s*create trigger \1 /g, ''))) problems.push('a drop of a table, column, function, policy or trigger (but the two it makes again)')
   if (/\bnet\.http_|\bvault\./i.test(sql)) problems.push('an outside call or a secret (the check only reads the database)')
   if (/delete from/i.test(sql)) problems.push('a delete (a notice is archived, never deleted)')
   if (/alter table public\.notifications add column/i.test(sql)) problems.push('a new column on notifications (no free text, no URL)')
-  if (/last_error(?! is null)/.test(sql.replace(/raise exception '[^;]*;/g, ''))) problems.push('a service\'s error text is read')
+  // Error texts are only asked whether there is one.
+  if (/last_error(?! is (?:not )?null)/.test(sql.replace(/(?:raise exception|comment on) [^;]*;/g, ''))) problems.push('a service\'s error text is read')
 
   // Rights: every function closed to everyone first; the browser gets connections_status() alone, the one DEFINER.
   const made = [...sql.matchAll(/create or replace function (public\.\w+)\(([^)]*)\)/g)]
@@ -74,6 +75,10 @@ const fail = msg => { console.error(`verify-db-connection-watch: ${msg}`); proce
   if (sorted(shape) !== sorted(noCheck(watched)) || sorted(registry) !== sorted(shape)) problems.push(`the notice's connections differ: shape ${sorted(shape)}, registry ${sorted(registry)}`)
   if (sorted(services) !== sorted(names) || services.includes('daily_check')) problems.push(`the services differ: SQL ${sorted(services)}, registry ${sorted(names)}`)
   if (watched.includes('strava') || shape.includes('strava')) problems.push('Strava is watched (owner, 24.12.2026: "Skip Strava")')
+  // Every time a browser may write is checked where it is read, and the last guard stands over all of them.
+  for (const [t, n] of [['r.synced_at', 1], ['l.synced_at', 1], ['w.last_ok_at', 1], ['a.updated_at', 1], ['j.updated_at', 1], ['e.created_at', 1], ['b.created_at', 1], ['t.worked', 1], ['t.since', 1]]) {
+    if (sql.split(`isfinite(${t}) and ${t} <= p_now + interval '1 hour'`).length - 1 !== n) problems.push(`${t} is not checked to be a real moment, not ahead of now`)
+  }
   // The check runs after the night's prices and before the morning push.
   if (!/cron\.schedule\('lascis-connections-check', '50 5 \* \* \*'/.test(sql)) problems.push('the daily check is not at 05:50 UTC')
   if (problems.length) fail(`migration 248 has ${problems.join('; ')}`)
@@ -97,8 +102,19 @@ psql(url, ['-c', `create database ${name}`])
 try {
   const a = withDb(url, name)
   step('base', () => psql(a, ['-f', join(root, 'scripts/db-tests/definer-path/base.sql')]))
-  migrationRunner({ migDir, scratch, psql, step })(a, 0, Infinity)
+  const applyMigrations = migrationRunner({ migDir, scratch, psql, step })
+  applyMigrations(a, 0, 247)
+  // A Trakt that fails in part while 248 is deployed: its clock starts there, and a second run of 248 doesn't move it.
+  const trakt = "(select concat_ws('|', last_ok_at at time zone 'UTC', last_sync_at at time zone 'UTC') from public.trakt_sync_state)"
+  const is = want => step(`Trakt's clock (${want})`, () => psql(a, ['-c', `do $$ begin if ${trakt} is distinct from '${want}' then raise exception 'FAIL  it is %', ${trakt}; end if; end $$`]))
+  step('a failing Trakt before 248', () => psql(a, ['-c', "insert into public.trakt_sync_state (user_id, last_sync_at, last_error) values ('00000000-0000-0000-0000-000000000002', '2026-12-24 05:37+00', 'made-up')"]))
+  applyMigrations(a, 248, 248)
+  is('2026-12-24 05:37:00|2026-12-24 05:37:00')
+  step('it goes on failing', () => psql(a, ['-c', "update public.trakt_sync_state set last_sync_at = '2026-12-25 05:37+00'"]))
   step('248 second run', () => psql(a, ['--single-transaction', '-f', mig248]))
+  is('2026-12-24 05:37:00|2026-12-25 05:37:00')
+  step('put back', () => psql(a, ['-c', 'delete from public.trakt_sync_state']))
+  applyMigrations(a, 249, Infinity)
   step('scenarios', () => {
     const run = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q'], { encoding: 'utf8', maxBuffer: 1 << 28, input: `begin;\n\\i ${join(root, 'scripts/db-tests/connection-watch/scenarios.sql')}\nrollback;\n` })
     passed = (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length

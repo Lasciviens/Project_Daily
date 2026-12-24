@@ -1,15 +1,16 @@
 import { ToneDot, cx } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
-import { useConnectionWatch } from '../hooks/useConnectionWatch'
-import { lastWorked, type Watched } from '../connectionWatch'
+import { useConnectionWatch, useWatchFollows } from '../hooks/useConnectionWatch'
+import { lastWorked, lineWords, type Watched } from '../connectionWatch'
 
 /**
  * "Last worked 24.12.2026 14:30" — the one line every watched card on Settings → Subscriptions says it with, and that
- * the connection has stopped when the database says so (248's connection_watch, which the daily check reads too).
- * `known`: the time the card reads for itself (lastWorked). Nothing for a connection that is not watched.
+ * the connection has stopped when the database says so (248's connection_watch, which the daily check reads too); a sync of
+ * which only a part may fail says "Not fully synced since …". `known`: the time the card reads for itself (lastWorked). Nothing for a connection that is not watched.
  */
 export function LastWorked({ connection, known }: { connection: Watched; known?: string | null }) {
   const watch = useConnectionWatch()
+  useWatchFollows(known)
   const row = watch.data?.find(w => w.connection === connection)
   const line = lastWorked(row, known)
   // Its room is kept while the answer is on its way: the card doesn't grow when it lands.
@@ -18,7 +19,7 @@ export function LastWorked({ connection, known }: { connection: Watched; known?:
     <p className={cx('mt-1 flex items-center gap-1.5 text-meta tabular-nums', line.stopped ? 'font-semibold text-warn' : 'text-fg-2')}
       title={row ? `The app tells you when it has been silent for ${row.silentDays === 1 ? 'a day' : `${row.silentDays} days`}` : undefined}>
       <ToneDot tone={line.stopped ? 'warn' : line.at ? 'success' : 'neutral'} className="shrink-0" />
-      {!line.at ? 'Has not worked yet' : `${line.stopped ? 'Stopped · last' : 'Last'} worked ${formatDateTime(line.at)}`}
+      {!line.at ? 'Has not worked yet' : `${lineWords(connection, line.stopped)} ${formatDateTime(line.at)}`}
     </p>
   )
 }

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { fetchConnectionWatch } from '../api/connectionWatchApi'
 import { cardFromSearch } from '../connectionWatch'
@@ -8,6 +8,17 @@ import { cardFromSearch } from '../connectionWatch'
 /** When each watched connection last worked: one read for every card on Settings → Subscriptions. */
 export function useConnectionWatch() {
   return useQuery({ queryKey: qk.connections.watch(), queryFn: fetchConnectionWatch, staleTime: STALE.live })
+}
+
+/** The card's own time moved (a Sync now went through, a disconnect): the database is asked again, so the line follows. */
+export function useWatchFollows(known: string | null | undefined) {
+  const qc = useQueryClient()
+  const last = useRef(known)
+  useEffect(() => {
+    if (last.current === known) return
+    last.current = known
+    void qc.invalidateQueries({ queryKey: qk.connections.watch() })
+  }, [known, qc])
 }
 
 /** How long the landed card is held in place while the cards above it load. */

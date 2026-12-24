@@ -4,33 +4,42 @@
 -- the lead's and the builder's reading (docs/features/notifications.md → "A connection that stopped").
 --
 -- 1. connection_watch(user, now) — the one model: for each watched connection, is it set up, when did it last work, since
---    when is it silent, how many days may it be, has it stopped. The daily check, the settling and the cards in Settings →
---    Subscriptions all read this one function, so they can never disagree. It reads only what the syncs already store.
--- 2. connections_status() — the browser's read of it: the caller's own rows, only what is set up, no more than a code, a
+--    when is it silent, how many days may it be, has it stopped, does an open sign-in notice already say why. The daily
+--    check, the settling and the cards in Settings → Subscriptions all read this one function, so they can never disagree.
+-- 2. "Worked" = went through whole. A sync that runs but always fails, one calendar that can't be read, or one change that
+--    never gets out is a stop too: trakt_sync_state and icloud_import_calendars get last_ok_at, kept by a trigger when a
+--    run is stamped with no problem (their own stamps move on a run with problems too; no sync changes), and a change
+--    that waits in a queue after a failed try counts from the day it was queued.
+-- 3. connections_status() — the browser's read of it: the caller's own rows, only what is set up, no more than a code, a
 --    time, a number of days and yes or no.
--- 3. The notice kind connection_stopped (242's lists plus one): the connection's code in `service`, the Oslo day it has
---    been silent since in `due_on`. Morning by default: one line in the morning push, never at night.
--- 4. connections_check() — once a day, before the morning push: one notice per stopped connection, none while a sign-in
---    notice of the same service is unread (that one says what to do), no second push within a week of the last notice
---    of that connection. connections_settle() — every 15 minutes while such a notice is unread: archives it once the
---    connection works again, is disconnected or switched off, or its sign-in notice came.
--- 5. connection_checks — when the daily check last finished, one row per account. Why a table: nothing the app stores
+-- 4. The notice kind connection_stopped (242's lists plus one): the connection's code in `service`, the Oslo day it has
+--    been silent since in `due_on`. Morning by default: it leads the morning push, never at night.
+-- 5. connections_check() — once a day, before the morning push: one notice per stopped connection, one push per silence.
+--    A stop that begins within a week of the last pushed one is told in the app at once and pushed when that week is over,
+--    if it still lasts. connections_settle() — every 15 minutes while such a notice is unread: archives it once it is no
+--    longer true. Each account is checked on its own: one account's error is written down and stops no other's check.
+-- 6. connection_checks — when the daily check last finished, one row per account. Why a table: nothing the app stores
 --    says that the check itself ran (pg_cron's own log depends on Supabase's rights and clean-up, and can't be tested
 --    here), and a watch nobody watches is the quiet stop all over again.
 --
 -- Security (AGENTS.md → the warning; what an attacker controlling each input could do):
 -- · Who can call what: the browser only connections_status(), which takes no argument — it answers for auth.uid(), an app
---   user, and nobody else. connection_watch, connections_check and connections_settle are the server's (pg_cron, the
---   service role): a call from the browser is refused.
+--   user, and nobody else. connection_watch, connections_check and connections_settle (and their one-account halves) are
+--   the server's (pg_cron, the service role): a call from the browser is refused.
 -- · connections_status() is SECURITY DEFINER because the sign-in tables are closed to the browser. What leaves it: no
 --   token, no account name, no error text, no address — nothing that came from an outside service.
--- · Some traces are tables the browser may write (health_metrics, the shop's items, the AI switches): a stolen session
---   could make a connection look alive, switched off or silent — at worst a notice too many or too few in the owner's own
---   bell. Nothing here writes to a service or uses a stored address.
+-- · Some traces are rows the browser may write (health_metrics, the shop's items and its price history through its Undo,
+--   google_tasks_outbox, the films, the AI switches, a notice's read_at). Every such time is INPUT: one that is not a real
+--   moment (±infinity) or lies in the future is not a trace at all, so it can neither break the check nor hide a stop for
+--   good (guardian, 24.12.2026: a health row stamped -infinity stopped the check for every account, one stamped 2099 hid
+--   a real stop). What is left to a stolen session: a row stamped with a real, recent time makes a connection look alive
+--   for its limit of days, one stamped long ago makes a notice too many — in the owner's own bell, and one push.
+-- · One account's failure is caught on its own, with a line in Developer → Errors (its SQLSTATE, never data); that
+--   account's connection_checks stays old, so its page says after two days that the check has not run.
 -- · The notice holds a code from a fixed list and a day. Its words are the registry's (notificationKinds.ts).
 -- · connection_checks has no grant and no policy for the browser, and the owner lock.
 -- Audit: connection_checks is the server's bookkeeping, written once a day: no audit trigger.
--- Safe to re-run. Changes no existing row. No BEGIN/COMMIT: the deploy runs it as one transaction.
+-- Safe to re-run. Changes no existing row but its own new columns. No BEGIN/COMMIT: the deploy runs it as one transaction.
 
 -- ── 1. When the daily check last finished ────────────────────────────────────
 
@@ -48,17 +57,59 @@ comment on table public.connection_checks is
 -- From today on: a check that never runs after this deploy is noticed too.
 insert into public.connection_checks (user_id) select a.user_id from public.app_allowed_users a on conflict (user_id) do nothing;
 
--- ── 2. The one model ─────────────────────────────────────────────────────────
+-- ── 2. The last run without a problem ────────────────────────────────────────
+
+-- trakt-api stamps last_sync_at also on a run whose watch dates, notes or queue failed (it names them in last_error), and
+-- icloud-calendar stamps last_read_at also on a failed read. The trigger keeps the last one that had no problem.
+alter table public.trakt_sync_state add column if not exists last_ok_at timestamptz;
+alter table public.icloud_import_calendars add column if not exists last_ok_at timestamptz;
+comment on column public.trakt_sync_state.last_ok_at is '248: last_sync_at of the last run stamped without a last_error (trigger sync_last_ok). connection_watch reads it.';
+comment on column public.icloud_import_calendars.last_ok_at is '248: last_read_at of the last read stamped without a last_error (trigger sync_last_ok). connection_watch reads it.';
+
+create or replace function public.sync_last_ok()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.last_error is not null then return new; end if;
+  if tg_table_name = 'trakt_sync_state' then
+    if tg_op = 'INSERT' or new.last_sync_at is distinct from old.last_sync_at then new.last_ok_at := new.last_sync_at; end if;
+  elsif tg_op = 'INSERT' or new.last_read_at is distinct from old.last_read_at then
+    new.last_ok_at := new.last_read_at;
+  end if;
+  return new;
+end
+$$;
+revoke all on function public.sync_last_ok() from public, anon, authenticated;
+drop trigger if exists trg_trakt_sync_state_last_ok on public.trakt_sync_state;
+create trigger trg_trakt_sync_state_last_ok before insert or update of last_sync_at on public.trakt_sync_state
+  for each row execute function public.sync_last_ok();
+drop trigger if exists trg_icloud_import_calendars_last_ok on public.icloud_import_calendars;
+create trigger trg_icloud_import_calendars_last_ok before insert or update of last_read_at on public.icloud_import_calendars
+  for each row execute function public.sync_last_ok();
+
+-- Before the first such stamp: today's trace, once. A sync that has been failing for weeks starts its clock today — its
+-- real last good run is not on record.
+update public.trakt_sync_state set last_ok_at = last_sync_at where last_ok_at is null and last_sync_at is not null;
+update public.icloud_import_calendars set last_ok_at = last_read_at where last_ok_at is null and last_read_at is not null;
+
+-- ── 3. The one model ─────────────────────────────────────────────────────────
 
 -- One row per watched connection. The code is also the notice's `service` (google is Google Tasks, anthropic the Diary's
 -- day notes, tmdb the daily film and TV watch), so a sign-in notice of the same service is found by it.
 --   set_up          its sign-in is stored (or its device has called) and its job has something to do
---   last_worked_at  the last run that went through, as the sync itself stored it; null = none on record
---   silent_since    last_worked_at, or the moment it was connected again when that is later
+--   last_worked_at  the last time all of it went through, from what the sync itself stored; null = none on record
+--   silent_since    last_worked_at, or the moment it was connected or switched on again when that is later
 --   stopped         silent for longer than silent_days. Never without a last good run: "has not worked yet" is not
 --                   "has stopped", and a trace that is simply missing must never raise an alarm.
+--   sign_in_open    a notice of its service made since then already says the sign-in was refused: unread, or archived by
+--                   hand within the last day (the next run writes a new one if it is still refused). An older one, made
+--                   unread again, says nothing about this silence.
 create or replace function public.connection_watch(p_user uuid, p_now timestamptz default now())
-returns table (connection text, set_up boolean, last_worked_at timestamptz, silent_since timestamptz, silent_days integer, stopped boolean)
+returns table (connection text, set_up boolean, last_worked_at timestamptz, silent_since timestamptz, silent_days integer,
+               stopped boolean, sign_in_open boolean)
 language sql
 stable
 security invoker
@@ -79,28 +130,48 @@ as $$
     select (select h.metric_name from public.health_metrics h where h.user_id = p_user and h.metric_name > m.name order by h.metric_name limit 1)
       from metric m where m.name is not null
   ),
-  -- A row here = set up. `since`: when its sign-in was last given (a reconnect starts the clock again).
+  -- A row here = set up. `since`: when its sign-in was last given or its job switched on (the clock starts again).
+  -- A time the browser may have written counts only when it is a real moment, not one ahead of now.
   trace (connection, since, worked) as (
-    -- Google Tasks (every 20 minutes): the last run without a problem in a list.
-    select 'google', t.updated_at, s.last_success_at
+    -- Google Tasks (every 20 minutes): the last run without a problem in a list, but not after a change was queued that
+    -- has been tried and is still not at Google.
+    select 'google', t.updated_at, case when s.last_success_at is not null then least(s.last_success_at,
+             (select min(o.created_at) from public.google_tasks_outbox o
+               where o.user_id = p_user and o.attempts > 0 and isfinite(o.created_at))) end
       from public.user_calendar_tokens t left join public.google_tasks_sync_state s on s.user_id = t.user_id
      where t.user_id = p_user
     union all
-    -- Apple Calendar (every 5 minutes while connected, 208): the newest clean read of any of its calendars — the app's own,
-    -- or an iPhone calendar the owner picked. One calendar in trouble is on the card; this is about all of them.
-    select 'icloud', c.connected_at, greatest(
+    -- Apple Calendar (every 5 minutes while connected, 208): the newest clean read of any calendar — the app's own, or
+    -- an iPhone calendar the owner picked —, but not after the last clean read of one that now fails (and is still
+    -- read), nor after an event was queued that is still not in iCloud although it was tried or is due. A delete held
+    -- for the owner's answer, and an iPhone event waiting for the owner's Send, are not the connection's.
+    select 'icloud', c.connected_at, case when g.good is not null then least(g.good,
+             (select min(s.synced_at) from public.icloud_sync_state s
+               where s.user_id = p_user and s.last_error is not null and s.sync_token is not null and c.area_calendars -> s.area ->> 'url' is not null),
+             (select min(i.last_ok_at) from public.icloud_import_calendars i where i.user_id = p_user and i.picked and i.last_error is not null),
+             (select min(o.created_at) from public.icloud_outbox o
+               where o.user_id = p_user and o.held_at is null and (o.attempts > 0 or (o.import_fields is null and o.next_try_at <= p_now)))) end
+      from public.icloud_credentials c
+      cross join lateral (select greatest(
              (select max(s.synced_at) from public.icloud_sync_state s where s.user_id = p_user),
-             (select max(i.last_read_at) from public.icloud_import_calendars i where i.user_id = p_user and i.picked and i.last_error is null))
-      from public.icloud_credentials c where c.user_id = p_user
+             (select max(i.last_ok_at) from public.icloud_import_calendars i where i.user_id = p_user and i.picked)) as good) g
+     where c.user_id = p_user
     union all
-    -- Trakt (twice an hour): before the first import the timer has nothing to do.
-    select 'trakt', t.connected_at, s.last_sync_at
+    -- Trakt (twice an hour; before the first import the timer has nothing to do): the last run without a problem, but not
+    -- after a change was queued that has been tried and is still not at Trakt. Not a removed play that waits up to a week
+    -- for Trakt's own id, nor a note (a free account's note limit refuses those for good; the card says it).
+    select 'trakt', t.connected_at, case when s.last_ok_at is not null then least(s.last_ok_at,
+             (select min(o.created_at) from public.trakt_outbox o
+               where o.user_id = p_user and o.attempts > 0 and o.op not in ('history_remove_play', 'note_set', 'note_remove'))) end
       from public.trakt_tokens t join public.trakt_sync_state s on s.user_id = t.user_id
      where t.user_id = p_user and s.imported_at is not null
     union all
     -- The Diary's day notes (every morning; Developer → AI switches them off): the night's own rows. A day with too
     -- little to tell is a night that worked; notes the owner had written again count by the text they replaced.
-    select 'anthropic', null, n.at
+    select 'anthropic', greatest(
+             (select a.updated_at from public.ai_settings a where a.user_id = p_user and isfinite(a.updated_at) and a.updated_at <= p_now + interval '1 hour'),
+             (select j.updated_at from public.ai_job_settings j
+               where j.user_id = p_user and j.job = 'day_story' and isfinite(j.updated_at) and j.updated_at <= p_now + interval '1 hour')), n.at
       from (select max(greatest(case when d.made_by = 'schedule' and (d.status = 'skipped' or d.content is not null) then d.ready_at end,
                                 d.previous_ready_at)) as at
               from public.ai_day_stories d where d.user_id = p_user) n
@@ -109,8 +180,12 @@ as $$
        and coalesce((select j.enabled from public.ai_job_settings j where j.user_id = p_user and j.job = 'day_story'), true)
     union all
     -- The daily film and TV watch: every film is read every day, a show only when TMDB says it changed — so an account
-    -- with no film has quiet days that mean nothing, and is not watched.
-    select 'tmdb', null, (select max(m.checked_at) from public.media_title_state m where m.user_id = p_user)
+    -- with no film has quiet days that mean nothing, and is not watched. Its clock starts with the oldest film it has: a
+    -- first film after a time with shows only waits for its first morning.
+    select 'tmdb', least(
+             (select min(e.created_at) from public.user_movie_entries e where e.user_id = p_user and isfinite(e.created_at) and e.created_at <= p_now + interval '1 hour'),
+             (select min(b.created_at) from public.media_bookmarks b where b.user_id = p_user and isfinite(b.created_at) and b.created_at <= p_now + interval '1 hour')),
+           (select max(m.checked_at) from public.media_title_state m where m.user_id = p_user)
      where exists (select 1 from public.media_watch_targets(p_user) x where x.media_type = 'movie')
     union all
     -- Shop prices (once a day): the newest price read of a link the daily check still follows (shop-price's dueItems)
@@ -119,6 +194,7 @@ as $$
       from (select max(w.last_ok_at) as at
               from public.shop_items i join public.shop_price_watch w on w.item_id = i.id and w.url = i.url
              where i.user_id = p_user and i.list = 'wishlist' and i.kind = 'item' and w.status <> 'not_allowed'
+               and isfinite(w.last_ok_at) and w.last_ok_at <= p_now + interval '1 hour'
                and (i.status = 'wishlist'
                     or (i.status = 'bought' and i.disposal is null and i.return_by >= (p_now at time zone 'Europe/Oslo')::date))
                and (i.status <> 'wishlist' or i.option_for is null
@@ -126,14 +202,17 @@ as $$
      where p.at is not null
     union all
     -- Apple Health (Health Auto Export posts from the iPhone): when the newest day of any metric last arrived. Never a
-    -- night typed in by hand.
+    -- night typed in by hand, nor a row whose day or arrival can't be true.
     select 'apple_health', null, h.at
       from (select max(d.synced_at) as at
               from metric m cross join lateral (
                      select r.synced_at from public.health_metrics r
                       where r.user_id = p_user and r.metric_name = m.name and r.source_family = 'apple' and r.source <> 'manual'
+                        and isfinite(r.synced_at) and r.synced_at <= p_now + interval '1 hour'
                         and r.date = (select l.date from public.health_metrics l
                                        where l.user_id = p_user and l.metric_name = m.name and l.source_family = 'apple' and l.source <> 'manual'
+                                         and isfinite(l.synced_at) and l.synced_at <= p_now + interval '1 hour'
+                                         and l.date <= (p_now at time zone 'Europe/Oslo')::date + 1
                                        order by l.date desc limit 1)) d) h
      where h.at is not null
     union all
@@ -149,18 +228,32 @@ as $$
     union all
     -- The daily check itself (connections_check writes it as it ends).
     select 'daily_check', null, c.checked_at from public.connection_checks c where c.user_id = p_user
+  ),
+  -- The last guard, for every trace alike: a time that is no real moment, or ahead of now, is no trace.
+  safe as (
+    select t.connection,
+           case when isfinite(t.worked) and t.worked <= p_now + interval '1 hour' then t.worked end as worked,
+           case when isfinite(t.since) and t.since <= p_now + interval '1 hour' then t.since end as since
+      from trace t
+  ),
+  seen as (
+    select w.connection, w.silent_days, t.connection is not null as set_up, t.worked,
+           case when t.worked is not null then greatest(t.worked, t.since) end as silent
+      from watched w left join safe t on t.connection = w.connection
   )
   -- Hours, not days: "3 days" is 72 hours on the night the clocks change too.
-  select w.connection, t.connection is not null, t.worked,
-         case when t.worked is not null then greatest(t.worked, t.since) end,
-         w.silent_days,
-         coalesce(greatest(t.worked, t.since) < p_now - make_interval(hours => 24 * w.silent_days), false) and t.worked is not null
-    from watched w left join trace t on t.connection = w.connection
+  select x.connection, x.set_up, x.worked, x.silent, x.silent_days,
+         coalesce(x.silent < p_now - make_interval(hours => 24 * x.silent_days), false),
+         exists (select 1 from public.notifications n
+                  where n.user_id = p_user and n.service = x.connection and n.kind in ('sign_in_failed', 'claude_key_rejected')
+                    and n.created_at > x.silent
+                    and (n.read_at is null or n.read_at between p_now - interval '24 hours' and p_now + interval '1 hour'))
+    from seen x
 $$;
 revoke all on function public.connection_watch(uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.connection_watch(uuid, timestamptz) to service_role;
 comment on function public.connection_watch(uuid, timestamptz) is
-  '248: for one account, each watched connection: set up, last worked, silent since, how many days it may be silent, stopped. The daily check, the settling and connections_status() read this one. Server only.';
+  '248: for one account, each watched connection: set up, last worked, silent since, how many days it may be silent, stopped, and whether its open sign-in notice already says why. The daily check, the settling and connections_status() read this one. Server only.';
 
 -- The cards' read (Settings → Subscriptions): the caller's own connections that are set up.
 create or replace function public.connections_status()
@@ -179,7 +272,7 @@ grant execute on function public.connections_status() to authenticated;
 comment on function public.connections_status() is
   '248: the caller''s own watched connections (connection_watch), only those set up: a code, when it last worked, its limit, stopped. No token, account name or error text.';
 
--- ── 3. The notice kind ───────────────────────────────────────────────────────
+-- ── 4. The notice kind ───────────────────────────────────────────────────────
 
 -- 242's lists, carried forward so this file holds every list the registry is compared with, plus connection_stopped.
 alter table public.notifications drop constraint if exists notifications_kind_check;
@@ -284,11 +377,11 @@ $$;
 revoke all on function public.notification_default_channel(text) from public, anon;
 grant execute on function public.notification_default_channel(text) to authenticated, service_role;
 
--- ── 4. The daily check and the settling ──────────────────────────────────────
+-- ── 5. The daily check and the settling ──────────────────────────────────────
 
--- Archives each unread connection_stopped notice that is no longer true: the connection worked (or was connected) after
--- the day it names, is disconnected or switched off, or its service now has an unread sign-in notice.
-create or replace function public.connections_settle(p_now timestamptz default now())
+-- One account: archives each unread connection_stopped notice that is no longer true — the connection worked (or was
+-- connected, or switched on) after the day it names, is disconnected or switched off, or its sign-in notice came.
+create or replace function public.connections_settle_for(p_user uuid, p_now timestamptz)
 returns integer
 language plpgsql
 security invoker
@@ -298,23 +391,48 @@ declare
   v_n integer;
 begin
   update public.notifications n set read_at = p_now
-   where n.kind = 'connection_stopped' and n.read_at is null
-     and (not exists (select 1 from public.connection_watch(n.user_id, p_now) w
-                       where w.connection = n.service and w.stopped and (w.silent_since at time zone 'Europe/Oslo')::date = n.due_on)
-          or exists (select 1 from public.notifications s
-                      where s.user_id = n.user_id and s.service = n.service and s.read_at is null
-                        and s.kind in ('sign_in_failed', 'claude_key_rejected')));
+   where n.user_id = p_user and n.kind = 'connection_stopped' and n.read_at is null
+     and not exists (select 1 from public.connection_watch(p_user, p_now) w
+                      where w.connection = n.service and w.stopped and not w.sign_in_open and isfinite(w.silent_since)
+                        and (w.silent_since at time zone 'Europe/Oslo')::date = n.due_on);
   get diagnostics v_n = row_count;
+  return v_n;
+end
+$$;
+revoke all on function public.connections_settle_for(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.connections_settle_for(uuid, timestamptz) to service_role;
+
+-- Every account with such a notice, each on its own. A failure here is only a warning in the database's log: the daily
+-- check meets the same one and writes it down.
+create or replace function public.connections_settle(p_now timestamptz default now())
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  r   record;
+  v_n integer := 0;
+begin
+  for r in select distinct n.user_id from public.notifications n where n.kind = 'connection_stopped' and n.read_at is null loop
+    begin
+      v_n := v_n + public.connections_settle_for(r.user_id, p_now);
+    exception when others then
+      raise warning 'connections_settle: an account could not be settled (%)', sqlstate;
+    end;
+  end loop;
   return v_n;
 end
 $$;
 revoke all on function public.connections_settle(timestamptz) from public, anon, authenticated;
 grant execute on function public.connections_settle(timestamptz) to service_role;
 
--- One notice per stopped connection. Its dedupe key is the connection and the Oslo day it has been silent since: the same
--- silence is said once, also after the owner archived it by hand. A connection that worked for an hour and stopped again
--- is told in the app, but not pushed, while its last notice is less than a week old (stamped as pushed here).
-create or replace function public.connections_check(p_now timestamptz default now())
+-- One account: one notice per silence. Its dedupe key is the connection and the Oslo day it has been silent since, so the
+-- same silence is said once, also after the owner archived it by hand. A push for a connection that already had one within
+-- the last week waits: the stop is told in the app at once by a notice with ':quiet' on its key (stamped as pushed, so no
+-- push-send run takes it), and when the week is over and it still lasts, the notice proper takes its place and is pushed.
+-- One the owner archived meanwhile was seen; one whose kind goes In app only has nothing to wait for.
+create or replace function public.connections_check_for(p_user uuid, p_now timestamptz)
 returns integer
 language plpgsql
 security invoker
@@ -322,37 +440,66 @@ set search_path = ''
 as $$
 declare
   r       record;
+  v_key   text;
+  v_quiet record;
   v_id    uuid;
-  v_quiet boolean;
   v_n     integer := 0;
 begin
-  perform public.connections_settle(p_now);
+  perform public.connections_settle_for(p_user, p_now);
   for r in
-    select a.user_id, w.connection, (w.silent_since at time zone 'Europe/Oslo')::date as since
-      from public.app_allowed_users a
-      cross join lateral public.connection_watch(a.user_id, p_now) w
+    select w.connection, (w.silent_since at time zone 'Europe/Oslo')::date as since
+      from public.connection_watch(p_user, p_now) w
      -- The check does not judge itself: the Subscriptions page does, from the same row.
-     where w.stopped and w.connection <> 'daily_check'
-       and not exists (select 1 from public.notifications n
-                        where n.user_id = a.user_id and n.service = w.connection and n.read_at is null
-                          and n.kind in ('sign_in_failed', 'claude_key_rejected', 'connection_stopped'))
-     order by a.user_id, w.connection
+     where w.stopped and not w.sign_in_open and isfinite(w.silent_since) and w.connection <> 'daily_check'
+     order by w.connection
   loop
-    v_quiet := exists (select 1 from public.notifications n
-                        where n.user_id = r.user_id and n.kind = 'connection_stopped' and n.service = r.connection
-                          and n.created_at > p_now - interval '168 hours');
-    v_id := public.notify_row(r.user_id, 'connection_stopped', null, null, r.connection, r.since,
-              'connection_stopped:' || r.connection || ':' || to_char(r.since, 'YYYY-MM-DD'));
-    if v_id is not null then
-      v_n := v_n + 1;
-      if v_quiet then
-        update public.notifications n set pushed_at = p_now where n.id = v_id and n.user_id = r.user_id;
+    v_key := 'connection_stopped:' || r.connection || ':' || to_char(r.since, 'YYYY-MM-DD');
+    continue when exists (select 1 from public.notifications n where n.user_id = p_user and n.dedupe_key = v_key);
+    select n.id, n.read_at into v_quiet from public.notifications n where n.user_id = p_user and n.dedupe_key = v_key || ':quiet';
+    if exists (select 1 from public.notifications n
+                where n.user_id = p_user and n.kind = 'connection_stopped' and n.service = r.connection
+                  and n.dedupe_key not like '%:quiet' and n.created_at > p_now - interval '168 hours') then
+      if v_quiet.id is null then
+        v_id := public.notify_row(p_user, 'connection_stopped', null, null, r.connection, r.since, v_key || ':quiet');
+        update public.notifications n set pushed_at = p_now where n.id = v_id and n.user_id = p_user;
+        v_n := v_n + 1;
       end if;
+      continue;
     end if;
+    continue when v_quiet.id is not null
+      and (v_quiet.read_at is not null or public.notification_channel(p_user, 'connection_stopped') = 'in_app');
+    update public.notifications n set read_at = p_now where n.id = v_quiet.id and n.user_id = p_user;
+    if public.notify_row(p_user, 'connection_stopped', null, null, r.connection, r.since, v_key) is not null then v_n := v_n + 1; end if;
   end loop;
-  insert into public.connection_checks (user_id, checked_at)
-  select a.user_id, p_now from public.app_allowed_users a
+  insert into public.connection_checks (user_id, checked_at) values (p_user, p_now)
   on conflict (user_id) do update set checked_at = excluded.checked_at;
+  return v_n;
+end
+$$;
+revoke all on function public.connections_check_for(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.connections_check_for(uuid, timestamptz) to service_role;
+
+-- Every account, each on its own: an error in one undoes that account's part only, is written down (Developer → Errors:
+-- the SQLSTATE, never data) and leaves its connection_checks as it was, so its Subscriptions page says so after two days.
+create or replace function public.connections_check(p_now timestamptz default now())
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  r   record;
+  v_n integer := 0;
+begin
+  for r in select a.user_id from public.app_allowed_users a order by a.user_id loop
+    begin
+      v_n := v_n + public.connections_check_for(r.user_id, p_now);
+    exception when others then
+      raise warning 'connections_check: an account could not be checked (%)', sqlstate;
+      insert into public.app_error_logs (user_id, message, context)
+      values (r.user_id, 'The daily connection check failed (' || sqlstate || ')', jsonb_build_object('source', 'connections_check', 'sqlstate', sqlstate));
+    end;
+  end loop;
   return v_n;
 end
 $$;
@@ -381,7 +528,8 @@ do $$
 declare
   f text;
 begin
-  foreach f in array array['public.connection_watch(uuid, timestamptz)', 'public.connections_check(timestamptz)', 'public.connections_settle(timestamptz)'] loop
+  foreach f in array array['public.connection_watch(uuid, timestamptz)', 'public.connections_check(timestamptz)', 'public.connections_check_for(uuid, timestamptz)',
+                          'public.connections_settle(timestamptz)', 'public.connections_settle_for(uuid, timestamptz)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
       raise exception 'Migration 248 assertion failed: the browser can call %', f;
     end if;
@@ -395,6 +543,9 @@ begin
      or not (select c.relrowsecurity from pg_class c where c.oid = 'public.connection_checks'::regclass)
      or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'connection_checks' and policyname = 'app_owner_lock') then
     raise exception 'Migration 248 assertion failed: connection_checks is open to the browser';
+  end if;
+  if (select count(*) from pg_trigger t where t.tgname in ('trg_trakt_sync_state_last_ok', 'trg_icloud_import_calendars_last_ok') and not t.tgisinternal) <> 2 then
+    raise exception 'Migration 248 assertion failed: the last good run is not kept';
   end if;
   if public.notification_default_channel('connection_stopped') <> 'push_morning' then
     raise exception 'Migration 248 assertion failed: the default channel of connection_stopped';

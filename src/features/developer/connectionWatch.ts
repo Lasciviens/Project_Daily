@@ -26,16 +26,21 @@ export function watchedFromRow(r: Record<string, unknown>): WatchedConnection | 
 }
 
 /**
- * What a card's line says; null: no line (not watched, and the card knows nothing itself). `known` is the time the card
- * read for itself — the very column the database's answer comes from, and newer right after a Sync now: then that one
- * counts, and the connection has not stopped. `known: null` = the card knows it has never worked.
+ * What a card's line says; null: no line (not watched, and the card knows nothing itself). The database's answer is the
+ * one that counts: it knows of the calendar, the change or the run that failed. `known`, the time the card reads for
+ * itself, stands in only where there is no answer. `known: null` = the card knows it has never worked.
  */
 export function lastWorked(row: WatchedConnection | undefined, known: string | null | undefined): { at: string | null; stopped: boolean } | null {
-  const own = known ? Date.parse(known) : NaN
-  const base = row?.lastWorkedAt ? Date.parse(row.lastWorkedAt) : NaN
-  if (Number.isFinite(own) && !(base >= own)) return { at: known!, stopped: false }
-  if (Number.isFinite(base)) return { at: row!.lastWorkedAt, stopped: row!.stopped }
-  return row || known === null ? { at: null, stopped: false } : null
+  if (row) return { at: row.lastWorkedAt, stopped: row.stopped }
+  if (known === null) return { at: null, stopped: false }
+  return known && Number.isFinite(Date.parse(known)) ? { at: known, stopped: false } : null
+}
+
+/** The syncs of which a part can fail while the rest goes on: "stopped" would say too much. */
+const IN_PARTS: ReadonlySet<Watched> = new Set(['google', 'icloud', 'trakt'])
+/** The line's words, before the time. */
+export function lineWords(connection: Watched, stopped: boolean): string {
+  return !stopped ? 'Last worked' : IN_PARTS.has(connection) ? 'Not fully synced since' : 'Stopped · last worked'
 }
 
 /** The card a notice's address names (`card=<code>`), or null: only one of the codes above, never the check itself. */

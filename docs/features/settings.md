@@ -95,14 +95,17 @@ The Trakt card in Settings → Subscriptions has a **Titles to match** part (con
 
 - **One line, one component:** each watched card says **Last worked 24.12.2026 14:30**, or **Stopped · last worked
   21.12.2026 14:30** in the warning tone, or "Has not worked yet" (`LastWorked`, rendered by `ConnectionCard`'s `watch`).
+  Google Tasks, Apple Calendar and Trakt say **Not fully synced since 21.12.2026 14:30** instead of "Stopped": one
+  calendar, one kind of data or one change can fail while the rest goes on. "Last worked" is always the last time all of it
+  went through, so it can be older than the last run ("The last sync failed" stands under it).
   Its tooltip says how long the connection may be silent. The database decides (`connections_status()`, 248), from the
   same function as the daily check and its notice (`docs/features/notifications.md` → A connection that stopped, with the
   table of what counts as "worked" and the days).
 - Google, Trakt and Apple Calendar said it in words of their own before; those are gone, and what they said besides stays:
   Google's failed or partial run ("Sync failed …", "Not everything synced: …"), Trakt's last error, each Apple calendar's
   problem. The Kobo's "Last sync" is this line now too; its new reading rows stay a fact.
-- `known` is the time the card reads for itself (the same column): newer right after **Sync now**, so the line follows at
-  once; and it is all there is when the connection is not watched.
+- `known` is the time the card reads for itself. It never overrules the database's answer; when it moves (**Sync now**, a
+  disconnect) the database is asked again, and it is all there is when the connection is not watched.
 - **Runs by itself** (`WatchedCard`): the watched things with nothing to connect — the Odin 3, the day notes, the film and
   TV news, the Shop prices — a line each, only for what is set up. The day notes are here and not on the Anthropic card,
   which is about the key (a builder's decision).

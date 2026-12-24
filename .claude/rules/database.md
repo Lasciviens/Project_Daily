@@ -56,5 +56,5 @@ Full background and history: `docs/backend/database.md`.
 
 ## The assistant and cron
 - The Claude assistant has no table catalogue (`ai-proxy`'s `DB_CATALOG` went in phase 5): its reads are fixed tools and `ask_database` (a read-only RPC with the owner's rights, `ai_run_read_query`); its writes are two confirmed proposals. A new table is out of its reach until a reviewed tool names it.
-- A sync that changes where it writes its last good run (a new column, a new table, a stamp that moves on a failed run too) changes `connection_watch()` (248) in the same PR: it reads eleven features' traces, and a moved stamp is a false alarm or a stop nobody hears of. `verify-db-connection-watch` runs it on every migration.
+- A sync that changes where it writes its last good run (a new column, a new table, a stamp that moves on a failed run too) changes `connection_watch()` (248) in the same PR: it reads eleven features' traces, and a moved stamp is a false alarm or a stop nobody hears of. A job that loops over accounts gives each its own `begin … exception` and writes the failure down: one row stamped `-infinity` must not stop everyone's (guardian, 24.12.2026). `verify-db-connection-watch` runs it on every migration.
 - pg_cron: idempotent `cron.unschedule` + `cron.schedule`; read secrets from Vault inside the job, never inline; pg_cron runs in UTC.

@@ -176,10 +176,11 @@ function trainingCandidatesFrom(input: {
 // (`noticeLine`, the push_morning rows) — a wish period starting today is one since 217. Which summary lines go is the
 // owner's (217's notification_morning_lines: no row = all of them). Every title a browser wrote passes noticePlain
 // (guardian, 03.12.2026: printable only, cut) before it reaches the lock screen.
-async function buildMorning(userId: string, noticeLine = ''): Promise<{ title: string; lines: string[] }> {
+// A connection that stopped (`stopLine`, 248) comes before everything: a lock screen cuts a push at its end.
+async function buildMorning(userId: string, noticeLine = '', stopLine = ''): Promise<{ title: string; lines: string[] }> {
   const today = todayUTC()
   const want = await morningLines(userId)
-  const lines: string[] = []
+  const lines: string[] = stopLine ? [stopLine] : []
   if (want.tasks) {
     let tasksLine = 'no tasks planned today'
     try {
@@ -489,11 +490,12 @@ export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
 }
 
 /** The connections the daily check watches (248's connection_watch, the same codes): the name a stop is told by, what has
- *  not happened since it last worked and, where its card is not the place to look, the second line. */
+ *  not happened since it last worked and, where its card is not the place to look, the second line. "Not fully" where a
+ *  part of the sync can fail while the rest goes on: true when nothing gets through too. */
 export const NOTICE_WATCHED: Partial<Record<NoticeService, readonly [name: string, not: string, next?: string]>> = {
-  google: ['Google Tasks', 'has not synced'],
-  icloud: ['Apple Calendar', 'has not synced'],
-  trakt: ['Trakt', 'has not synced'],
+  google: ['Google Tasks', 'has not fully synced'],
+  icloud: ['Apple Calendar', 'has not fully synced'],
+  trakt: ['Trakt', 'has not fully synced'],
   apple_health: ['Apple Health', 'has sent nothing', 'Open Health Auto Export on the iPhone'],
   kobo: ['Kobo', 'has not synced', 'Not in use? Then all is well'],
   odin: ['Odin 3', 'has not synced', 'Not in use? Then all is well'],
@@ -755,7 +757,7 @@ function noticeFold(items: readonly NoticeFacts[], line: (n: NoticeFacts) => str
   const names = items.flatMap(n => (n.kind === 'connection_stopped' ? [watched(n.service)?.[0] ?? 'another'] : []))
   if (!names.length) return items.map(line)
   const rest = items.filter(n => n.kind !== 'connection_stopped').map(line)
-  return [names.length > 1 ? `${names.length} connections have stopped: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+  return [names.length > 1 ? `${names.length} connections need a look: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
     : line(items.find(n => n.kind === 'connection_stopped')!), ...rest]
 }
 
@@ -791,13 +793,20 @@ export function noticePushSubject(s: string | null): string | null {
   return noticePlain(s, NOTICE_PUSH_SUBJECT_MAX)
 }
 
-/** The morning push's one line for the notices sent to the morning ('' when none): the first two titles, a title that
- *  repeats counted once ("Wish period starts today (3)"), then how many more. A stopped connection comes first (248: this
- *  line is its one push, so it is never only part of the "+2"); several are one title that says how many. */
-export function noticeMorningLine(items: readonly NoticeFacts[], today: string): string {
+/** The morning push's line for the connections that have stopped ('' when none). It is the push's FIRST line (248): it is
+ *  their one push, and a lock screen cuts a push at its end. */
+export function noticeStopLine(items: readonly NoticeFacts[], today: string): string {
+  const stops = items.filter(n => n.kind === 'connection_stopped')
+  return stops.length ? `🔔 ${noticeFold(stops, n => noticeTitle(n, today))[0]}` : ''
+}
+
+/** The morning push's one line for the other notices sent to the morning ('' when none): the first two titles, a title
+ *  that repeats counted once ("Wish period starts today (3)"), then how many more. */
+export function noticeMorningLine(all: readonly NoticeFacts[], today: string): string {
+  const items = all.filter(n => n.kind !== 'connection_stopped')
   if (items.length === 0) return ''
   const counts = new Map<string, number>()
-  for (const t of noticeFold(items, n => noticeTitle(n, today))) counts.set(t, (counts.get(t) ?? 0) + 1)
+  for (const n of items) { const t = noticeTitle(n, today); counts.set(t, (counts.get(t) ?? 0) + 1) }
   const titles = [...counts].map(([t, c]) => (c > 1 ? `${t} (${c})` : t))
   return ` · 🔔 ${titles.slice(0, 2).join(', ')}${titles.length > 2 ? ` +${titles.length - 2}` : ''}`
 }
@@ -919,7 +928,7 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
   const stamp = new Date().toISOString()
   const today = osloToday()
   const notices = await claimNotices(userId, 'push_morning', stamp)
-  const morning = await buildMorning(userId, noticeMorningLine(notices, today))
+  const morning = await buildMorning(userId, noticeMorningLine(notices, today), noticeStopLine(notices, today))
   // Nothing to say (every line switched off, no Morning notice): no blank "Good morning", no record. Now still goes.
   if (morning.lines.length === 0) return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'empty' }
   // The devices first: when they can't be read nothing goes, so no "delivered" record is written for it (fails closed).

@@ -713,16 +713,22 @@ The Diary's "Check your day" questions (owner, 11.12.2026: "if something is miss
 ## When a connection last worked (migration 248) — `connection_watch`, `connection_checks`
 
 - `connection_watch(p_user, p_now)` (SECURITY INVOKER, server only) is the one model: per watched connection `set_up`,
-  `last_worked_at`, `silent_since`, `silent_days`, `stopped`. What counts for each one, and its days, are in
-  `docs/features/notifications.md` → A connection that stopped. It adds no trace of its own: it reads the stamps the syncs
-  write, so **a sync that moves its stamp changes this function in the same PR**.
+  `last_worked_at`, `silent_since`, `silent_days`, `stopped`, `sign_in_open`. What counts for each one, and its days, are
+  in `docs/features/notifications.md` → A connection that stopped. It reads the stamps the syncs write, so **a sync that
+  moves its stamp changes this function in the same PR**.
+- `trakt_sync_state.last_ok_at` and `icloud_import_calendars.last_ok_at` (trigger `sync_last_ok`): the stamp of the last run
+  or read without a `last_error`. The syncs don't know of them.
+- A time from a table the browser can write counts only when `isfinite(t) and t <= now + 1 hour`, checked **inside** each
+  `max` / `min` (one forged row would hide the others) and once more over every trace. `to_char` of an infinite date is null,
+  so an unchecked one fails the whole statement.
 - The silence is compared in hours (`24 * days`), never `interval 'N days'`: a day is 23 or 25 hours on the nights the
   clocks change when the session's time zone has them.
 - `health_metrics` is read by its index: the metrics' names one step at a time, then only the newest day of each (5 ms on
   340,000 made-up rows, where `max(synced_at)` reads them all). No index on `synced_at`: every upsert changes it.
 - `connections_status()` (SECURITY DEFINER, `authenticated`, no argument) is the browser's read.
-- `connections_check()` (05:50 UTC) and `connections_settle()` (every 15 minutes, only while such a notice is unread) write
-  the notices through `notify_row()`; neither calls anything outside.
+- `connections_check()` (05:50 UTC) and `connections_settle()` (every 15 minutes, only while such a notice is unread) go
+  through the accounts, each in its own exception block (`…_for(user, now)`), and write the notices through `notify_row()`;
+  neither calls anything outside.
 - `connection_checks` (account → when the check last finished): server only, no policy, no audit trigger.
 - `scripts/db-tests/every-migration.mjs` builds a database from every migration (moved out of `verify-db-definer-path`, which
   uses it too): the way to test a function that reads many features' tables.

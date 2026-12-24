@@ -72,11 +72,12 @@ export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
 }
 
 /** The connections the daily check watches (248's connection_watch, the same codes): the name a stop is told by, what has
- *  not happened since it last worked and, where its card is not the place to look, the second line. */
+ *  not happened since it last worked and, where its card is not the place to look, the second line. "Not fully" where a
+ *  part of the sync can fail while the rest goes on: true when nothing gets through too. */
 export const NOTICE_WATCHED: Partial<Record<NoticeService, readonly [name: string, not: string, next?: string]>> = {
-  google: ['Google Tasks', 'has not synced'],
-  icloud: ['Apple Calendar', 'has not synced'],
-  trakt: ['Trakt', 'has not synced'],
+  google: ['Google Tasks', 'has not fully synced'],
+  icloud: ['Apple Calendar', 'has not fully synced'],
+  trakt: ['Trakt', 'has not fully synced'],
   apple_health: ['Apple Health', 'has sent nothing', 'Open Health Auto Export on the iPhone'],
   kobo: ['Kobo', 'has not synced', 'Not in use? Then all is well'],
   odin: ['Odin 3', 'has not synced', 'Not in use? Then all is well'],
@@ -338,7 +339,7 @@ function noticeFold(items: readonly NoticeFacts[], line: (n: NoticeFacts) => str
   const names = items.flatMap(n => (n.kind === 'connection_stopped' ? [watched(n.service)?.[0] ?? 'another'] : []))
   if (!names.length) return items.map(line)
   const rest = items.filter(n => n.kind !== 'connection_stopped').map(line)
-  return [names.length > 1 ? `${names.length} connections have stopped: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+  return [names.length > 1 ? `${names.length} connections need a look: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
     : line(items.find(n => n.kind === 'connection_stopped')!), ...rest]
 }
 
@@ -374,13 +375,20 @@ export function noticePushSubject(s: string | null): string | null {
   return noticePlain(s, NOTICE_PUSH_SUBJECT_MAX)
 }
 
-/** The morning push's one line for the notices sent to the morning ('' when none): the first two titles, a title that
- *  repeats counted once ("Wish period starts today (3)"), then how many more. A stopped connection comes first (248: this
- *  line is its one push, so it is never only part of the "+2"); several are one title that says how many. */
-export function noticeMorningLine(items: readonly NoticeFacts[], today: string): string {
+/** The morning push's line for the connections that have stopped ('' when none). It is the push's FIRST line (248): it is
+ *  their one push, and a lock screen cuts a push at its end. */
+export function noticeStopLine(items: readonly NoticeFacts[], today: string): string {
+  const stops = items.filter(n => n.kind === 'connection_stopped')
+  return stops.length ? `🔔 ${noticeFold(stops, n => noticeTitle(n, today))[0]}` : ''
+}
+
+/** The morning push's one line for the other notices sent to the morning ('' when none): the first two titles, a title
+ *  that repeats counted once ("Wish period starts today (3)"), then how many more. */
+export function noticeMorningLine(all: readonly NoticeFacts[], today: string): string {
+  const items = all.filter(n => n.kind !== 'connection_stopped')
   if (items.length === 0) return ''
   const counts = new Map<string, number>()
-  for (const t of noticeFold(items, n => noticeTitle(n, today))) counts.set(t, (counts.get(t) ?? 0) + 1)
+  for (const n of items) { const t = noticeTitle(n, today); counts.set(t, (counts.get(t) ?? 0) + 1) }
   const titles = [...counts].map(([t, c]) => (c > 1 ? `${t} (${c})` : t))
   return ` · 🔔 ${titles.slice(0, 2).join(', ')}${titles.length > 2 ? ` +${titles.length - 2}` : ''}`
 }
@@ -423,7 +431,7 @@ export type NoticeTone = 'danger' | 'warn' | 'success' | 'info' | 'upcoming' | '
 export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'sign_in_failed', label: 'A sign-in stopped working', hint: 'Trakt, Strava, Google, Apple Calendar or PlayStation refused the stored sign-in: connect it again (or TMDB refused the server’s key: film and TV alerts pause).', defaultChannel: 'push_now', group: 'accounts', tone: 'danger', waits: true },
   { kind: 'sign_in_expiring', label: 'A sign-in ends soon', hint: 'PlayStation’s sign-in token: 14, 7 and 1 days before it ends.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn' },
-  { kind: 'connection_stopped', label: 'A connection went quiet', hint: 'A service on Settings → Subscriptions stopped updating. Said once, and gone when it works again.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn', waits: true },
+  { kind: 'connection_stopped', label: 'A connection went quiet', hint: 'A service on Settings → Subscriptions stopped updating, wholly or in part. Said once, and gone when it works again.', defaultChannel: 'push_morning', group: 'accounts', tone: 'warn', waits: true },
   { kind: 'icloud_series_new', label: 'New repeating iPhone event', hint: 'A picked iPhone calendar has a repeating event the app has not asked about: Accept brings it in as a repeat, Decline never asks again.', defaultChannel: 'push_now', group: 'calendar', tone: 'info', waits: true },
   { kind: 'icloud_held', label: 'iPhone deletes held back', hint: 'More than 20 deletes at once, on the iPhone or from the app, were held back: the iPhone calendars card in Settings → Calendar shows them.', defaultChannel: 'push_now', group: 'calendar', tone: 'warn', waits: true },
   { kind: 'icloud_import_changed', label: 'iPhone calendar let go', hint: 'A picked calendar is gone from the iPhone (its items stay, hidden), an accepted repeat changed into one the app can’t follow (it stays as it was), or the app deleted iPhone events today (said once a day).', defaultChannel: 'in_app', group: 'calendar', tone: 'warn' },
@@ -451,7 +459,7 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
 
 /** The type filter's choices, in order, with the kinds each one shows. */
 export const NOTICE_GROUPS: readonly { group: NoticeGroup; label: string }[] = [
-  { group: 'accounts', label: 'Sign-ins' },
+  { group: 'accounts', label: 'Connections' },
   { group: 'calendar', label: 'Calendar' },
   { group: 'ai', label: 'AI' },
   { group: 'media', label: 'Films & TV' },
