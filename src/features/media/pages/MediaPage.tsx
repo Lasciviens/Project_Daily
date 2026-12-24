@@ -156,7 +156,7 @@ export function MediaPage() {
       </PageHeader>
 
       {view === 'library'
-        ? <LibraryView items={items} mediaType={mediaType} typeSwitch={typePills()} bucket={bucket} onBucketChange={setBucket} onOpenDetail={openDetail} />
+        ? <LibraryView items={items} mediaType={mediaType} onTypeChange={setMediaType} bucket={bucket} onBucketChange={setBucket} onOpenDetail={openDetail} />
         : view === 'lists'
         ? <ListsView onOpenDetail={openDetail} />
         : view === 'stats'

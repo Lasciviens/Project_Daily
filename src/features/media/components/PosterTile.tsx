@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, Heart, Ticket } from 'lucide-react'
+import { Check, Clock, Film, Heart, ListPlus, Pause, Play, Star, Ticket, X, type LucideIcon } from 'lucide-react'
 import { posterUrl } from '../../../integrations/tmdb/client'
 import { CoverBand, CoverTile } from '../../../shared/ui/CoverTile'
 import { Truncate } from '../../../shared/ui/Truncate'
@@ -24,6 +24,8 @@ export const POSTER_GRID = 'scroll-rise grid grid-cols-[repeat(auto-fill,minmax(
 export const DISCOVER_GRID = `${POSTER_GRID} @[70rem]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] @[70rem]:gap-4`
 
 interface Props {
+  look?: 'A' | 'B'
+  rating?: number | null
   posterPath: string | null
   title: string
   /** One line under the title (year, type…). Your own rating is never on the cover. */
@@ -49,29 +51,40 @@ interface Props {
 }
 
 /** One cover (`CoverTile`, shared with Games): status ribbon top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
-export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, releaseDate, bookmark }: Props) {
+const STATUS_ICON: Record<LibraryBucket, LucideIcon> = { completed: Check, watching: Play, paused: Pause, coming: Clock, wishlist: ListPlus, dropped: X }
+
+export function PosterTile({ look, rating, posterPath, title, meta, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, releaseDate, bookmark }: Props) {
   const lang = compact ? null : coverLanguage(language)
   const showRt = rt != null && !compact
   const soonDate = bucket === 'coming' && releaseDate ? formatDate(releaseDate) : null
   return (
     <div className="relative min-w-0">
-      <CoverTile onClick={onOpen} title={title} line={meta} cover={(
+      <CoverTile onClick={onOpen} title={title} line={look !== 'B' ? meta : (
+        <span className="flex items-center justify-between gap-1">
+          <span>{soonDate ?? meta}</span>
+          {rating != null && <span className="flex items-center gap-0.5 font-semibold text-fg-2"><Star aria-label="Your rating" className="h-3 w-3 fill-current text-star" />{rating}</span>}
+        </span>
+      )} cover={(
         <>
-          <img
+          {!posterPath && <span className="absolute inset-0 grid place-items-center text-fg-faint"><Film aria-hidden className="h-7 w-7" /></span>}
+          {posterPath && <img
             src={posterUrl(posterPath, compact ? 'w185' : 'w342')}
             alt=""
             loading="lazy"
             decoding="async"
             className={`h-full w-full object-cover transition-[filter] duration-150 group-hover:brightness-90 ${dimmed ? 'grayscale' : ''}`}
-          />
-          {bucket && !compact && (
+          />}
+          {bucket && !compact && look === 'B' && (() => { const I = STATUS_ICON[bucket]; return (
+            <span aria-hidden data-tone={BUCKET_TONE[bucket]} title={BUCKET_LABEL[bucket]} className="poster-belt absolute left-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full shadow"><I className="h-3.5 w-3.5" strokeWidth={2.75} /></span>
+          ) })()}
+          {bucket && !compact && look !== 'B' && (
             // The status as a belt across the top-left corner. Sized in cqw
             // (the cover's own width) so its centre sits on the corner's 45°
             // line at every cover size and the label never meets an edge.
             <span
               aria-hidden
               data-tone={BUCKET_TONE[bucket]}
-              className="poster-belt pointer-events-none absolute left-[25cqw] top-[25cqw] w-[110cqw] -translate-x-1/2 -translate-y-1/2 -rotate-45 py-[3px] text-center text-micro font-bold uppercase leading-none tracking-[0.04em] shadow"
+              className="poster-belt pointer-events-none absolute left-[25cqw] top-[25cqw] w-[110cqw] -translate-x-1/2 -translate-y-1/2 -rotate-45 py-[3px] text-center text-[length:min(0.6875rem,8.4cqw)] font-bold uppercase leading-none tracking-[0.04em] shadow"
             >
               {RIBBON[bucket]}
               {soonDate && <span className="mt-0.5 block text-[0.85em] font-semibold normal-case tracking-normal tabular-nums">{soonDate}</span>}
@@ -95,7 +108,10 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
               )}
               {lang && <span className="sr-only">Original language </span>}
               {lang && (
-                <Truncate className="min-w-0 font-semibold" fullText={`Original language: ${lang}`}>{lang}</Truncate>
+                <>
+                  {showRt && <span className="font-semibold uppercase @[8rem]:hidden">{language}</span>}
+                  <Truncate className={showRt ? 'hidden min-w-0 font-semibold @[8rem]:block' : 'min-w-0 font-semibold'} fullText={`Original language: ${lang}`}>{lang}</Truncate>
+                </>
               )}
             </CoverBand>
           )}
