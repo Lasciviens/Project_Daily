@@ -293,7 +293,8 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
 
 - **Page sizes.** `pageSize` is at most 10 everywhere except `exercise_templates` (100); more is a 400
   ("Invalid page size"). Every list is read page by page through `hevyListAll` in the shared block, up to the highest
-  `page_count` any page named; an empty page or a 404 before that is an error (24.12.2026).
+  `page_count` any page named; an empty page or a 404 before that is an error (24.12.2026). A page in the middle that is
+  short but not empty can't be noticed: Hevy names no number of rows for a list.
 - **Routine folders were read as one page.** An old comment said the endpoint takes no `pageSize`; the spec
   pages it at 10, so an account with more than 10 folders never got the rest. Both syncs now read every page
   (14.10.2026).

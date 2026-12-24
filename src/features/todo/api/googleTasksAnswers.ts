@@ -10,6 +10,18 @@
 import { dateToGoogleDue, googleDueToDate } from './googleTasksRules'
 
 // <google-tasks-answers>
+/** An id's own characters. The rows the ids come from (google_tasks_outbox, tasks, google_task_lists) can be written by the
+ *  browser, and the call carries the owner's sign-in: an id with a slash or a dot in it leads to any other Google address. */
+const GOOGLE_ID = /^[A-Za-z0-9_@=-]{1,200}$/
+export function googleId(id: unknown): string {
+  if (typeof id !== 'string' || !GOOGLE_ID.test(id)) throw new Error('A Google Tasks id stored here is not an id Google gives, so nothing was sent')
+  return id
+}
+/** The only places an id joins an address (verify-google-tasks.cjs). */
+export const listAt = (list: unknown): string => `/users/@me/lists/${googleId(list)}`
+export const tasksOf = (list: unknown): string => `/lists/${googleId(list)}/tasks`
+export const taskAt = (list: unknown, task: unknown): string => `${tasksOf(list)}/${googleId(task)}`
+
 /** What a create row remembers of a task it sent to Google (`payload.create_sent`), written BEFORE it is sent. The Tasks
  *  API takes no id of ours, so a create sent twice is a second task: when the answer never came (a limit, a lost
  *  connection, a closed tab), the next try first looks for a task like this one. */
@@ -26,7 +38,7 @@ export function createToSend(
 export function createSentOf(payload: Record<string, unknown> | null | undefined): CreateSent | null {
   const s = payload?.create_sent as Partial<CreateSent> | null | undefined
   if (!s || typeof s !== 'object' || typeof s.at !== 'string' || !Number.isFinite(Date.parse(s.at))) return null
-  if (typeof s.list !== 'string' || !/^[A-Za-z0-9_@=-]{1,200}$/.test(s.list) || typeof s.title !== 'string') return null
+  if (typeof s.list !== 'string' || !GOOGLE_ID.test(s.list) || typeof s.title !== 'string') return null
   const text = (v: unknown) => (typeof v === 'string' ? v : null)
   return { at: s.at, list: s.list, title: s.title, notes: text(s.notes) ?? '', due: text(s.due), parent: text(s.parent) }
 }
@@ -34,6 +46,11 @@ export function createSentOf(payload: Record<string, unknown> | null | undefined
 /** Google may take a moment to show a task it just took in: one sent less than this ago and not found is waited for. */
 export const GOOGLE_SHOWS_WITHIN_MS = 2 * 60_000
 export const isJustSent = (sent: CreateSent, nowMs: number): boolean => nowMs - Date.parse(sent.at) < GOOGLE_SHOWS_WITHIN_MS
+
+/** Whether a task found for an unanswered create is surely the one it made: last changed when it was sent. The same words
+ *  typed in Google Tasks later, or ours changed there since, is the owner's own task: never deleted from here. */
+export const isSurelyOurs = (remote: { updated?: string | null }, sent: CreateSent): boolean =>
+  Math.abs(Date.parse(remote.updated ?? '') - Date.parse(sent.at)) <= GOOGLE_SHOWS_WITHIN_MS
 
 /** Google's clock and ours may differ by this much. */
 export const GOOGLE_CREATE_MARGIN_MS = 5 * 60_000

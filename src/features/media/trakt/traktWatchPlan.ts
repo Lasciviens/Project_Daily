@@ -316,11 +316,17 @@ export function titleItemKeys(snap: TraktSnapshot, title: SummaryTitle): string[
 /**
  * A pull never removes a big part of the watches here by itself: more than
  * max(10, 10 %) of them at once waits for the owner's confirm (the Trakt
- * card's "Sync anyway"), like the library's own removals.
+ * card's Review), like the library's own removals.
  */
-export function watchRemovalsNeedConfirm(plan: WatchPlan, localCount: number): boolean {
-  return plan.removes.length > Math.max(10, Math.floor(localCount * 0.1))
+export function watchRemovalsNeedConfirm(removes: number, localCount: number): boolean {
+  return removes > Math.max(10, Math.floor(localCount * 0.1))
 }
+
+/** A held-back watch, as the question remembers it: its title, then its Trakt play (its own id when it has none). */
+export const heldWatchId = (title: string, w: { id: string; historyId: number | null }) => `${title}|${w.historyId ?? w.id}`
+export const heldWatchTitle = (id: string) => id.slice(0, id.indexOf('|'))
+/** The title ('movie:<tmdb>' | 'show:<tmdb>') of an item key. */
+export const titleOfItem = (key: string) => (key.startsWith('ep:') ? `show:${key.split(':')[1]}` : key)
 
 /** Every item Trakt's watched summary lists, by key. */
 export function summaryKeys(snap: TraktSnapshot): Set<string> {
@@ -432,6 +438,37 @@ export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: s
     }
   }
   return out
+}
+
+export interface OutboxChange { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null }
+
+/** What a change is about: `history`, `rating`, `watchlist`, `dropped`, `favorite`. Two families never wait for each other. */
+export const changeFamily = (op: string) => op.split('_')[0]
+
+/** Whether `later` must stay behind `earlier`: both change one item's plays, and they are about the same watch, or one of
+ *  them is about every play of it. Another watch of the same film is its own play. */
+export function mustFollow(earlier: OutboxChange, later: OutboxChange): boolean {
+  if (earlier.item_key !== later.item_key || changeFamily(earlier.op) !== 'history' || changeFamily(later.op) !== 'history') return false
+  return earlier.op === 'history_remove' || later.op === 'history_remove' || earlier.payload?.watch_id === later.payload?.watch_id
+}
+
+/** The changes that wait behind one that must go first: `stuck` itself, and what follows it (in send order). */
+export function waitBehind(rows: OutboxChange[], isStuck: (r: OutboxChange) => boolean): Set<string> {
+  const stuck: OutboxChange[] = []
+  for (const r of rows) if (isStuck(r) || stuck.some(s => mustFollow(s, r))) stuck.push(r)
+  return new Set(stuck.map(r => r.id))
+}
+
+/**
+ * Of everything but plays, only the last change of an item counts: a rating, a place on the watch list, a dropped show or
+ * a heart is one state, not a count. The earlier ones go unsent — also one Trakt refuses for good (the account's
+ * limit), which would otherwise be tried for ever, and one whose answer was lost: the last change says it all again.
+ */
+export function supersededRows(rows: OutboxChange[]): string[] {
+  const last = new Map<string, string>()
+  const state = rows.filter(r => ['rating', 'watchlist', 'dropped', 'favorite'].includes(changeFamily(r.op)))
+  for (const r of state) last.set(`${r.item_key}|${changeFamily(r.op)}`, r.id)
+  return state.filter(r => last.get(`${r.item_key}|${changeFamily(r.op)}`) !== r.id).map(r => r.id)
 }
 
 /**

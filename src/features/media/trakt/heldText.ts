@@ -33,13 +33,14 @@ export function heldLines(total: number, held: readonly Held[] = []): string[] {
   ]
 }
 
-/** The question behind Review: what exactly would go. */
-export function heldQuestion(total: number, held: readonly Held[] = []): { title: string; message: string } {
+/** The question behind Review: what exactly would go. A list that stopped early is not asked about: no yes covers it. */
+export function heldQuestion(all: readonly Held[] = []): { title: string; message: string } {
+  const held = all.filter(h => h.why !== 'short')
   const what = held.map(h => plural(h.count, ...NAMES[h.what])).join(', ')
-  const maybeDown = held.some(h => h.why !== 'many')
+  const maybeDown = held.some(h => h.why === 'empty')
   return {
-    title: `Remove ${plural(total, 'item')} here too?`,
-    message: `Trakt no longer has these${what ? `: ${what}` : ''}. Check trakt.tv first: what goes here can only come back by adding it again.`
+    title: `Remove ${plural(held.reduce((n, h) => n + h.count, 0), 'item')} here too?`,
+    message: `Trakt no longer has these: ${what}. Check trakt.tv first: what goes here can only come back by adding it again.`
       + (maybeDown ? ' If Trakt was only down, leave them: the next sync looks again.' : ''),
   }
 }

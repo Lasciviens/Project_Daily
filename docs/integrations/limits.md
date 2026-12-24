@@ -54,13 +54,15 @@ and a sign-in are waited for longer, because cutting one off costs more than wai
 
 | Write | Before | Now |
 |---|---|---|
-| Google Tasks: create | sent again by the outbox: a second task on Google, and the pull brought the first in as a new task here | the row remembers what it sends **before** the POST (`create_sent`); the next try looks for that task on Google and links it, moving it when it was moved here since; the pull leaves it alone meanwhile. Deleted, cancelled or taken off Google here since: the one on Google is deleted. Not found within 2 minutes of the POST: waited for. The row is written only while this drain's claim on it stands, so two drains never both send |
+| Google Tasks: create | sent again by the outbox: a second task on Google, and the pull brought the first in as a new task here | the row remembers what it sends **before** the POST (`create_sent`); the next try looks for that task on Google and links it, moving it when it was moved here since; the pull leaves it alone meanwhile. Deleted, cancelled or taken off Google here since: the one on Google is deleted, when it was last changed within 2 minutes of the POST; else it may be one the owner typed there, and it comes in with the next pull. A create Google refused (4xx) is not remembered as sent. Not found within 2 minutes of the POST: waited for. The row is written only while this drain's claim on it stands, so two drains never both send |
 | Google Tasks: update, complete, delete | sent again: harmless (the same fields; a 404 = gone) | the same |
 | Google Tasks: move to another list | the next try got a 404 in the old list and failed for good, holding up the task's later changes | looked for in the new list, not moved again |
 | Google Tasks: a new list | "Add" again made a second list of that name | the error says to press Sync now first; the list then shows and the name is refused |
 | Trakt: a watch (`history_add`) | sent again: a second play (Trakt doesn't check duplicates) | counted as sent before it goes; the next try reads the title's history and skips it when a play in that minute is there. The look failing, or a history that may not be whole, sends nothing. Any later change of the same film or episode waits until then |
-| Trakt: a watch added, unanswered, then deleted here | both dropped unsent: the play came back with the next pull | the removal waits for the add's next try; the play is looked for and removed, and an add Trakt never got is not sent at all. The same for unmarking the whole film (that one went wrong before 24.12.2026 too) |
-| Trakt: ratings, watch list, favorites, dropped, list items, removals | sent again: harmless (a set, not a count) | the same |
+| Trakt: a watch added, unanswered, then deleted here | both dropped unsent: the play came back with the next pull | the removal waits for the add's next try; the play is looked for and removed, and an add Trakt never got is not sent at all. The same for unmarking the whole film (that one went wrong before 24.12.2026 too). Another watch of the film, a rating or the watch list never waits for it |
+| Trakt: ratings, watch list, favorites, dropped | sent again: harmless (a set, not a count) | only the last change of an item is sent: an earlier one that waits is dropped |
+| Trakt: list items, removals | sent again: harmless | the same |
+| Trakt: a change it **refuses** (the account's limit, a value it won't take: 4xx) | the run stopped there, and it was tried for ever | tried again as before, but it stops nothing else: a refused bundle is halved until the change it means stands alone, and the Trakt card names it ("Not taken by Trakt: …") |
 | Trakt: a new note | sent again: maybe a second note | its text is stored before the POST (`trakt_note_text` with no note id); the full comparison reads Trakt's notes first and knows it by that text: linked, brought up to what is written here now, or deleted with the note here |
 | Trakt: a new list | pressed again: a second list (never the Queue, which is looked up first) | the error says to look at the lists first |
 | Hevy: a new workout, routine, exercise, folder | the error said nothing; saving again made a second one | "It may be saved in Hevy already: press Sync before saving it again" |
@@ -91,16 +93,28 @@ sync deletes what a service no longer lists:
   plays — is counted per list of Trakt's (`holdBack` in `traktSyncPlan.ts`) and **held back** when that list
   - is **empty** while 3 or more here come from it (the notes' own number),
   - **stopped early**: fewer rows than Trakt's own `X-Pagination-Item-Count`, a count that changed from page to page, or
-    no paging headers and exactly a full page (`getList`); a title's history also when it has fewer plays than Trakt's
+    no such count and several pages, or exactly a full one (`getList`); a title's history also when it has fewer plays than Trakt's
     watched summary counts (`shortHistories`), or
   - together with the rest takes more than max(10, 10 %) of the library.
 
   One list held back holds back nothing of another. The Trakt card says how many removals wait for the owner's OK, or
-  that Trakt listed none and what is here was kept; **Review** names them and asks. The yes covers what was asked, list
-  by list: if Trakt leaves out more in that very run, it asks again. The question stays through syncs that find nothing
-  new on Trakt, and after an empty or cut list the next sync reads Trakt again by itself, so an outage's question goes
-  away with the outage. A cut list also takes no heart and no note away, "removes" no play twice, and stops the first
-  import (a title it left out would be sent to Trakt as a new play).
+  that Trakt listed none and what is here was kept; **Review** names them and asks; **Keep** is the other answer.
+  - **What a yes covers.** The run stores the ids of what waits (`last_result.held[].ids`, at most 2,000 of one list; the
+    card gets the numbers only) and a mark of them (`question`). Review sends that mark back. It counts only while it is
+    still the question's, only for those ids, and only for what a whole list still lacks in that very run; a show goes whole
+    or waits whole. Anything else is judged as if there had been no yes. A cut list is never answered by one, and no yes
+    outlives its run: `history_force` is no longer set.
+  - **Keep** (the builder's choice, 24.12.2026) only silences that same question: what waits stays here, nothing goes to
+    Trakt, and a question about other ids asks again. The sync has never put things back on Trakt by itself; only the first
+    import does.
+  - Watches are counted over the whole run and over a whole-history read under way, not ten titles at a time (until then
+    ten could go with every ten titles). A question about them gathers over the runs of such a read.
+  - The question stays through syncs that find nothing new on Trakt, and after an empty or cut list the next sync reads
+    Trakt again by itself, so an outage's question goes away with the outage.
+  - A cut list also takes no heart and no note away, and "removes" no play twice. The **first import** goes on after one,
+    but looks up every film or show it would send plays of by that title's own history first (`withoutPlaysOnTrakt`):
+    nothing here can be lost yet, but a title the list left out would get a second play on Trakt that stays there.
+  - `last_result.short` names the lists that were not taken as whole, after every sync and import.
 - **Hevy:** every list goes through `hevyListAll`, which reads up to the most pages Hevy named on any page; an empty page
   or a 404 before that is an error. Routines and pinned notes are pruned, and the events cursor moves, only after that. A
   whole but empty list while 3 or more are here keeps them, and Sync asks: routines go with an Undo, notes with "This
@@ -117,6 +131,9 @@ The helpers, the limits and everything above. The two reviews of the same day fo
 cases in `verify-service-answers` ("the second review's sequences"): a page missing in the middle, a note or a watch
 changed while its first try waits, a lost create followed by a delete or a move, two workers on one row, films that come
 back as nothing, and a question that vanished before it was answered. **Not seen live:** what Trakt's
-`X-Pagination-Item-Count` counts on each list (taken to be that list's own rows). If it ever counts something else, that
-list's removals wait for Review each time instead of going by themselves; the import would say the list stopped early.
-Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).
+`X-Pagination-Item-Count` counts on each list (taken to be that list's own rows). If it ever counts something else,
+`last_result.short` names that list after every sync, and what Trakt no longer has of it stays here (no yes covers it).
+The security review's second pass (also 24.12.2026) found that a change Trakt refuses for good held up every later change
+of its film, that a yes covered a number and not the things themselves, that an unanswered create could take the owner's
+own task for ours, and (on main too) that a stored Google id was put into an address as it was. Their cases: "the security
+review's second pass". Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).

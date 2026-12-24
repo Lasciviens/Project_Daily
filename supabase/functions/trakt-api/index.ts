@@ -307,7 +307,7 @@ const json = (body: unknown, status = 200) =>
 
 type AnyRec = Record<string, unknown>
 type Action = 'authorize_url' | 'connect' | 'status' | 'disconnect' | 'snapshot' | 'import' | 'sync'
-  | 'ratings' | 'follows_check' | 'playback' | 'playback_remove' | 'calendar' | 'lists' | 'list_items' | 'list_create' | 'list_delete' | 'list_add' | 'list_remove' | 'list_reorder'
+  | 'ratings' | 'follows_check' | 'playback' | 'playback_remove' | 'calendar' | 'lists' | 'list_items' | 'list_create' | 'list_delete' | 'list_add' | 'list_remove' | 'list_reorder' | 'held_keep'
 
 const API = 'https://api.trakt.tv'
 // Trakt's OpenAPI gives every /oauth/* path the server https://auth.trakt.tv:
@@ -405,7 +405,7 @@ function rowKey(r: AnyRec): string {
  * error. The page count is the latest one Trakt named: a list may grow while it is read. `whole` is false when
  *   · Trakt counted another number of rows than came (X-Pagination-Item-Count; a row that came twice counts once), or
  *     its count changed from page to page: a row may have moved to a page read before;
- *   · nothing says how long the list is and exactly a full page came.
+ *   · nothing says how many rows there are, and the list has several pages or exactly a full one.
  * Then nothing may be removed because it is missing here (holdBack, shortHistories, notes, favorites).
  */
 async function getList(path: string, token: Access, limit = 250): Promise<{ rows: AnyRec[]; whole: boolean }> {
@@ -425,7 +425,7 @@ async function getList(path: string, token: Access, limit = 250): Promise<{ rows
     if (!r.data.length && (n > 1 || (pages ?? 1) > 1)) throw new Error(`Trakt left out page ${n} of ${pages} for ${clean} — nothing was changed`)
     rows.push(...r.data as AnyRec[])
   }
-  const whole = counts.size ? counts.size === 1 && counts.has(new Set(rows.map(rowKey)).size) : pages !== null || rows.length !== limit
+  const whole = counts.size ? counts.size === 1 && counts.has(new Set(rows.map(rowKey)).size) : (pages ?? 1) <= 1 && (pages !== null || rows.length !== limit)
   return { rows, whole }
 }
 
@@ -695,7 +695,8 @@ interface TraktSnapshot {
 type HeldKind = 'films' | 'shows' | 'filmWishes' | 'showWishes' | 'filmRatings' | 'showRatings' | 'watches'
 /** Why it waits: Trakt listed nothing at all of it, its list stopped early, or it is more than a sync removes by itself. */
 type HeldWhy = 'empty' | 'short' | 'many'
-interface Held { what: HeldKind; why: HeldWhy; count: number }
+/** `ids`: what exactly would go, so a yes covers that and nothing else. They stay on the server (trakt_sync_state). */
+interface Held { what: HeldKind; why: HeldWhy; count: number; ids?: string[] }
 
 interface TraktStatus {
   connected: boolean
@@ -710,6 +711,10 @@ interface TraktStatus {
     kind: 'import' | 'sync'; at: string; drained?: { left: number; notFound: number }
     /** What a sync would remove here and waits for the owner's OK with: how many, and which lists they come from (24.12.2026). */
     heldBack?: number; held?: Held[]
+    /** The mark of the question about them (null: nothing to answer), and the question the owner answered with Keep. */
+    question?: string | null; keep?: string | null
+    /** The lists that were not taken as whole: they stay as they are here, and no yes covers them. */
+    short?: HeldKind[]
     /** Notes (migration 136): `warning` says why some stay in the app only (e.g. Trakt's note limit); `left` wait for the next sync. */
     notes?: { warning?: string | null; error?: string | null; left?: number } | null
     /** The Queue's sweep (207): Completed films it took out; a failure is in the last error. */
@@ -717,6 +722,8 @@ interface TraktStatus {
   } | null
   /** Changes made here, waiting to be sent to Trakt. */
   pending: number
+  /** Of those, the ones Trakt did not take when they were tried: which titles, and why. */
+  stuck?: string | null
   syncing?: boolean
   /** Trakt's whole history has been read since migration 149 (or the last connect): placeholders no longer wait for its dates. */
   historyLinked?: boolean
@@ -1522,62 +1529,82 @@ function buildSyncPlan(snap: TraktSnapshot, local: LocalLibrary, info: Map<numbe
 const leavesCompleted = (w: MovieWrite, l: LocalMovie) => l.status === 'completed' && w.status !== 'completed' && w.status !== 'dropped'
 const losesRating = (w: { rating: number | null }, l: { rating: number | null }) => w.rating === null && l.rating != null
 
-/** What a plan takes away here, by the list of Trakt's it was missing from: titles, episodes, ratings, and films that leave Completed. */
-function lossesOf(p: SyncPlan, local: LocalLibrary): Record<HeldKind, number> {
-  const n: Record<HeldKind, number> = { films: 0, shows: p.episodeDeletes.length, filmWishes: 0, showWishes: 0, filmRatings: 0, showRatings: 0, watches: 0 }
+/** What a plan takes away here, by the list of Trakt's it was missing from, then by title: the ids of what goes (a title's
+ *  TMDB id; an episode as `<show>:<season>:<episode>`). */
+type Losses = Map<HeldKind, Map<string, string[]>>
+function lossesOf(p: SyncPlan, local: LocalLibrary): Losses {
+  const out: Losses = new Map()
+  const lose = (what: HeldKind, title: number, id = String(title)) => {
+    const titles = out.get(what) ?? new Map<string, string[]>()
+    titles.set(String(title), [...(titles.get(String(title)) ?? []), id])
+    out.set(what, titles)
+  }
   const films = new Map(local.movies.map(m => [m.tmdbId, m]))
   const shows = new Map(local.shows.map(x => [x.tmdbId, x]))
-  for (const id of p.movieDeletes) n[filmList(films.get(id))]++
   const watched = new Set(local.episodes.map(e => e.tmdbId))
-  for (const id of p.showDeletes) n[watched.has(id) ? 'shows' : 'showWishes']++
+  for (const id of p.movieDeletes) lose(filmList(films.get(id)), id)
+  for (const id of p.showDeletes) lose(watched.has(id) ? 'shows' : 'showWishes', id)
+  for (const e of p.episodeDeletes) lose('shows', e.tmdbId, `${e.tmdbId}:${e.season}:${e.episode}`)
   for (const w of p.movies) {
     const l = films.get(w.tmdbId)
-    if (l && leavesCompleted(w, l)) n.films++
-    if (l && losesRating(w, l)) n.filmRatings++
+    if (l && leavesCompleted(w, l)) lose('films', w.tmdbId)
+    if (l && losesRating(w, l)) lose('filmRatings', w.tmdbId)
   }
-  for (const w of p.shows) { const l = shows.get(w.tmdbId); if (l && losesRating(w, l)) n.showRatings++ }
-  return n
+  for (const w of p.shows) { const l = shows.get(w.tmdbId); if (l && losesRating(w, l)) lose('showRatings', w.tmdbId) }
+  return out
 }
 const filmList = (l: LocalMovie | undefined): HeldKind => (l?.status === 'completed' ? 'films' : 'filmWishes')
 
 /**
- * The plan without what it would take away from these lists; everything else in it stays. A show whose status was
- * counted without the removed episodes gets the status it has with them (usually: no change at all), so a held-back
- * removal never moves a show's status.
+ * The plan without what it would take away from these titles of these lists; everything else in it stays. A show whose
+ * status was counted without the removed episodes gets the status it has with them (usually: no change at all), so a
+ * held-back removal never moves a show's status.
  */
-function withoutLosses(p: SyncPlan, local: LocalLibrary, kinds: ReadonlySet<HeldKind>): SyncPlan {
+function withoutLosses(p: SyncPlan, local: LocalLibrary, held: ReadonlyMap<HeldKind, ReadonlySet<string>>): SyncPlan {
   const films = new Map(local.movies.map(m => [m.tmdbId, m]))
   const lShows = new Map(local.shows.map(x => [x.tmdbId, x]))
   const watched = new Set(local.episodes.map(e => e.tmdbId))
+  const waits = (what: HeldKind, title: number) => held.get(what)?.has(String(title)) === true
   const rankOf = (l: LocalMovie | LocalShow) => l.watchlistRank ?? null
   const movies = p.movies.flatMap(w => {
     const l = films.get(w.tmdbId)
     if (!l) return [w]
     let out = w
-    if (kinds.has('films') && leavesCompleted(w, l)) out = { ...out, status: l.status, repeatCount: l.repeatCount, watchedAt: l.watchedAt ?? null, watchlistRank: rankOf(l) }
-    if (kinds.has('filmRatings') && losesRating(w, l)) out = { ...out, rating: l.rating }
+    if (waits('films', w.tmdbId) && leavesCompleted(w, l)) out = { ...out, status: l.status, repeatCount: l.repeatCount, watchedAt: l.watchedAt ?? null, watchlistRank: rankOf(l) }
+    if (waits('filmRatings', w.tmdbId) && losesRating(w, l)) out = { ...out, rating: l.rating }
     const same = out.status === l.status && out.rating === (l.rating ?? null) && out.repeatCount === l.repeatCount && sameTime(out.watchedAt, l.watchedAt) && out.watchlistRank === rankOf(l)
     return out !== w && same ? [] : [out]
   })
-  const held = kinds.has('shows') ? p.showsWithoutRemovals : {}
-  const shows = [...p.shows.filter(w => !(w.tmdbId in held)), ...Object.values(held).filter((w): w is ShowWrite => w !== null)].flatMap(w => {
+  const kept = Object.entries(p.showsWithoutRemovals).filter(([id]) => waits('shows', Number(id)))
+  const shows = [...p.shows.filter(w => !kept.some(([id]) => Number(id) === w.tmdbId)), ...kept.flatMap(([, w]) => w ?? [])].flatMap(w => {
     const l = lShows.get(w.tmdbId)
-    if (!l || !kinds.has('showRatings') || !losesRating(w, l)) return [w]
+    if (!l || !waits('showRatings', w.tmdbId) || !losesRating(w, l)) return [w]
     return w.status === l.status && w.watchlistRank === rankOf(l) ? [] : [{ ...w, rating: l.rating }]
   })
   return {
     ...p, movies, shows,
-    movieDeletes: p.movieDeletes.filter(id => !kinds.has(filmList(films.get(id)))),
-    showDeletes: p.showDeletes.filter(id => !kinds.has(watched.has(id) ? 'shows' : 'showWishes')),
-    episodeDeletes: kinds.has('shows') ? [] : p.episodeDeletes,
+    movieDeletes: p.movieDeletes.filter(id => !waits(filmList(films.get(id)), id)),
+    showDeletes: p.showDeletes.filter(id => !waits(watched.has(id) ? 'shows' : 'showWishes', id)),
+    episodeDeletes: p.episodeDeletes.filter(e => !waits('shows', e.tmdbId)),
   }
 }
 
+/** The most one question asks about of one list: its ids are kept with the run's result. The rest is the next question. */
+const HELD_IDS_MAX = 2000
+/** One list's part of the question: whole titles, as many as fit. */
+function heldOf(what: HeldKind, why: Held['why'], titles: Iterable<string[]>): Held {
+  const ids: string[] = []
+  for (const t of titles) {
+    if (ids.length && ids.length + t.length > HELD_IDS_MAX) break
+    ids.push(...t)
+  }
+  return { what, why, count: ids.length, ids }
+}
 const heldTotal = (held: readonly Held[]) => held.reduce((n, h) => n + h.count, 0)
-/** How many of each list the owner was asked about: what a yes to that question covers. */
-function askedAbout(held: readonly Held[] | null | undefined): Map<HeldKind, number> {
-  const out = new Map<HeldKind, number>()
-  for (const h of Array.isArray(held) ? held as Held[] : []) out.set(h.what, (out.get(h.what) ?? 0) + (Number(h.count) || 0))
+/** What the owner was asked about, list by list: all a yes to that question can cover. Never a list that stopped early. */
+function askedAbout(held: readonly Held[] | null | undefined): Map<HeldKind, Set<string>> {
+  const out = new Map<HeldKind, Set<string>>()
+  for (const h of Array.isArray(held) ? held as Held[] : []) if (h.why !== 'short' && Array.isArray(h.ids)) out.set(h.what, new Set(h.ids))
   return out
 }
 /** The most a sync takes away by itself, of `here` titles and episodes. */
@@ -1586,25 +1613,30 @@ const removalLimit = (here: number) => Math.max(10, Math.floor(here * 0.1))
 /**
  * What of a plan runs now and what waits for the owner's OK (`held`, by list). A sync never takes a big part of the
  * library away by itself, and never anything read from an answer that may not be whole:
- *   · `empty`: Trakt listed nothing at all of a kind several here are of (an outage answers the same);
  *   · `short`: its list did not hold as many rows as Trakt itself counts;
+ *   · `empty`: Trakt listed nothing at all of a kind several here are of (an outage answers the same);
  *   · `many`: the rest is together more than max(10, 10 %) of the library.
- * One list held back holds back nothing of another. `approved`: how many of each list the owner was asked about and said
- * yes to; a run that would take more of a list than that asks again.
+ * One list held back holds back nothing of another. `approved`: the ids the owner was asked about and said yes to. They
+ * go when they are still missing from a list that came whole, a title only when all it would lose was asked about; what
+ * else is missing is judged as if there had been no yes, and asked about anew.
  */
-function holdBack(p: SyncPlan, local: LocalLibrary, snap: TraktSnapshot, approved: ReadonlyMap<HeldKind, number> = new Map()): { plan: SyncPlan; held: Held[] } {
-  const losses = Object.entries(lossesOf(p, local)).filter(([, count]) => count > 0) as [HeldKind, number][]
+function holdBack(p: SyncPlan, local: LocalLibrary, snap: TraktSnapshot, approved: ReadonlyMap<HeldKind, ReadonlySet<string>> = new Map()): { plan: SyncPlan; held: Held[] } {
   const empty = emptyKinds(snap, local)
-  const doubtful: Held[] = []
-  for (const [what, count] of losses) {
-    if (empty.has(what)) doubtful.push({ what, why: 'empty', count })
-    else if (snap.short?.includes(what)) doubtful.push({ what, why: 'short', count })
+  const waits: Losses = new Map(), open: Losses = new Map()
+  const why = new Map<HeldKind, Held['why']>()
+  for (const [what, titles] of lossesOf(p, local)) {
+    const short = snap.short?.includes(what) === true
+    const rest = new Map([...titles].filter(([, ids]) => short || !ids.every(id => approved.get(what)?.has(id))))
+    if (!rest.size) continue
+    if (short || empty.has(what)) { waits.set(what, rest); why.set(what, short ? 'short' : 'empty') } else open.set(what, rest)
   }
-  const rest = losses.filter(([what]) => !doubtful.some(h => h.what === what))
   const size = local.movies.length + local.shows.length + local.episodes.length
-  if (rest.reduce((n, [, count]) => n + count, 0) > removalLimit(size)) for (const [what, count] of rest) doubtful.push({ what, why: 'many', count })
-  const held = doubtful.filter(h => h.count > (approved.get(h.what) ?? 0))
-  return { plan: held.length ? withoutLosses(p, local, new Set(held.map(h => h.what))) : p, held }
+  if ([...open.values()].flatMap(t => [...t.values()]).flat().length > removalLimit(size)) for (const [what, titles] of open) { waits.set(what, titles); why.set(what, 'many') }
+  if (!waits.size) return { plan: p, held: [] }
+  return {
+    plan: withoutLosses(p, local, new Map([...waits].map(([what, titles]) => [what, new Set(titles.keys())]))),
+    held: [...waits].map(([what, titles]) => heldOf(what, why.get(what)!, titles.values())),
+  }
 }
 
 /**
@@ -1946,11 +1978,17 @@ function titleItemKeys(snap: TraktSnapshot, title: SummaryTitle): string[] {
 /**
  * A pull never removes a big part of the watches here by itself: more than
  * max(10, 10 %) of them at once waits for the owner's confirm (the Trakt
- * card's "Sync anyway"), like the library's own removals.
+ * card's Review), like the library's own removals.
  */
-function watchRemovalsNeedConfirm(plan: WatchPlan, localCount: number): boolean {
-  return plan.removes.length > Math.max(10, Math.floor(localCount * 0.1))
+function watchRemovalsNeedConfirm(removes: number, localCount: number): boolean {
+  return removes > Math.max(10, Math.floor(localCount * 0.1))
 }
+
+/** A held-back watch, as the question remembers it: its title, then its Trakt play (its own id when it has none). */
+const heldWatchId = (title: string, w: { id: string; historyId: number | null }) => `${title}|${w.historyId ?? w.id}`
+const heldWatchTitle = (id: string) => id.slice(0, id.indexOf('|'))
+/** The title ('movie:<tmdb>' | 'show:<tmdb>') of an item key. */
+const titleOfItem = (key: string) => (key.startsWith('ep:') ? `show:${key.split(':')[1]}` : key)
 
 /** Every item Trakt's watched summary lists, by key. */
 function summaryKeys(snap: TraktSnapshot): Set<string> {
@@ -2062,6 +2100,37 @@ function cancelledOutboxRows(rows: { id: string; op: string; item_key?: string |
     }
   }
   return out
+}
+
+interface OutboxChange { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null }
+
+/** What a change is about: `history`, `rating`, `watchlist`, `dropped`, `favorite`. Two families never wait for each other. */
+const changeFamily = (op: string) => op.split('_')[0]
+
+/** Whether `later` must stay behind `earlier`: both change one item's plays, and they are about the same watch, or one of
+ *  them is about every play of it. Another watch of the same film is its own play. */
+function mustFollow(earlier: OutboxChange, later: OutboxChange): boolean {
+  if (earlier.item_key !== later.item_key || changeFamily(earlier.op) !== 'history' || changeFamily(later.op) !== 'history') return false
+  return earlier.op === 'history_remove' || later.op === 'history_remove' || earlier.payload?.watch_id === later.payload?.watch_id
+}
+
+/** The changes that wait behind one that must go first: `stuck` itself, and what follows it (in send order). */
+function waitBehind(rows: OutboxChange[], isStuck: (r: OutboxChange) => boolean): Set<string> {
+  const stuck: OutboxChange[] = []
+  for (const r of rows) if (isStuck(r) || stuck.some(s => mustFollow(s, r))) stuck.push(r)
+  return new Set(stuck.map(r => r.id))
+}
+
+/**
+ * Of everything but plays, only the last change of an item counts: a rating, a place on the watch list, a dropped show or
+ * a heart is one state, not a count. The earlier ones go unsent — also one Trakt refuses for good (the account's
+ * limit), which would otherwise be tried for ever, and one whose answer was lost: the last change says it all again.
+ */
+function supersededRows(rows: OutboxChange[]): string[] {
+  const last = new Map<string, string>()
+  const state = rows.filter(r => ['rating', 'watchlist', 'dropped', 'favorite'].includes(changeFamily(r.op)))
+  for (const r of state) last.set(`${r.item_key}|${changeFamily(r.op)}`, r.id)
+  return state.filter(r => last.get(`${r.item_key}|${changeFamily(r.op)}`) !== r.id).map(r => r.id)
 }
 
 /**
@@ -2602,6 +2671,10 @@ async function readHistory(path: string, token: Access, matches?: Map<string, nu
 
 const WATCH_BATCH = 10
 
+/** What syncWatches did, and what of the watches waits for the owner. `lost`: removals an earlier run held back can't be
+ *  named any more (it was stopped before it stored them): the titles are read again by the next run. */
+interface WatchRun { result: { read: number; wholeHistory: boolean; finished: boolean; applied: { linked: number; added: number; removed: number; waiting: number; staleLinks: number }; heldBack: number; unreadable: number; skipped: number; noTraktId: number; error: string | null }; held: Held[]; lost: boolean }
+
 /**
  * Trakt → watches, title by title (traktWatchPlan.ts), after the library
  * writes (so a new title already has its entry and the summary's
@@ -2611,125 +2684,137 @@ const WATCH_BATCH = 10
  * by title too, keeping its place in trakt_sync_state.history_cursor, so it
  * resumes in the next run and never depends on one run's time. A pull never
  * removes many watches by itself (watchRemovalsNeedConfirm), nor any that a
- * history that may not be whole left out (shortHistories): the count waits in
- * trakt_sync_state.history_held_back for the owner's Review (`force`, for as
- * many as it asked about: `approved`), which a whole-history read keeps
- * (history_force) until it ends — for whole histories only.
+ * history that may not be whole left out (shortHistories): those wait for the
+ * owner's Review by their own ids (`held`), the ones of titles not read in
+ * this run carried over from the run before (`before`). `approved`: the ids
+ * the owner said yes to; their titles are read first, and only what a whole
+ * history still lacks of them goes. No yes outlives its run
+ * (trakt_sync_state.history_force is no longer set).
  * A play another watch still holds (23505) is skipped and counted. Items
  * whose only waiting change is a single-play remove (`linkOnly`) are read
  * and linked only, so that remove can be told before it is dropped.
  */
 async function syncWatches(db: Db, userId: string, token: Access, snap: TraktSnapshot, lib: LocalLibrary, pending: Set<string>,
-  opts: { full: boolean; force?: boolean; approved?: number; deadline: number; linkOnly?: Set<string>; matches?: Map<string, number> }) {
-  const { data: st, error: stError } = await db.from('trakt_sync_state').select('history_synced_at, history_cursor, history_force, history_held_back').eq('user_id', userId).maybeSingle()
+  opts: { full: boolean; approved?: ReadonlySet<string>; before?: readonly Held[]; deadline: number; linkOnly?: Set<string>; matches?: Map<string, number> }): Promise<WatchRun> {
+  const { data: st, error: stError } = await db.from('trakt_sync_state').select('history_synced_at, history_cursor, history_held_back').eq('user_id', userId).maybeSingle()
   if (stError) throw stError
   const state = (st ?? {}) as AnyRec
   let cursor = (state.history_cursor as string | null) ?? null
   const linkOnly = opts.linkOnly ?? new Set<string>()
-  const result = { read: 0, wholeHistory: false, finished: false, applied: { linked: 0, added: 0, removed: 0, waiting: 0, staleLinks: 0 }, heldBack: 0, heldShort: 0, unreadable: 0, skipped: 0, noTraktId: 0, error: null as string | null }
-  // The Review asked during a whole-history read holds until it ends.
-  const carried = !opts.force && cursor != null && !!state.history_force
-  const force = !!opts.force || carried
-  // How many more removals the owner's answer in this run covers.
-  let approved = opts.force ? opts.approved ?? 0 : 0
-  const covers = (n: number) => { if (n > approved) return false; approved -= n; return true }
-  // Removals held back by the whole-history read under way, from its earlier runs.
-  let heldBefore = cursor != null ? Number(state.history_held_back ?? 0) : 0
+  const approved = opts.approved ?? new Set<string>()
+  const result: WatchRun['result'] = { read: 0, wholeHistory: false, finished: false, applied: { linked: 0, added: 0, removed: 0, waiting: 0, staleLinks: 0 }, heldBack: 0, unreadable: 0, skipped: 0, noTraktId: 0, error: null }
+  const summary = new Map(summaryTitles(snap).map(t => [t.key, t]))
+  // What waits, by title read in this run; and what an earlier run left waiting.
+  const held = new Map<string, { many: string[]; short: string[] }>()
+  const earlier = (short: boolean) => (opts.before ?? []).filter(h => h.what === 'watches' && (h.why === 'short') === short).flatMap(h => h.ids ?? [])
+  // A whole read under way whose stored count says more than the question names: a run was ended before it could store it.
+  const nameless = cursor == null ? 0 : Math.max(0, Number(state.history_held_back ?? 0) - earlier(true).length - earlier(false).length)
+  // The watches read and the ones Trakt lacks without the owner knowing, over the whole run and the whole read under way —
+  // not title by title: ten titles at a time, ten watches each time would never ask.
+  let here = 0, lacking = cursor == null ? 0 : nameless + earlier(false).length
+  // An earlier run's ids stand while their title is on Trakt and was not read now: in a whole read always, else only when
+  // there was no time for it (a title that no longer differs has nothing left to remove).
+  let missed = new Set<string>()
+  const stands = (id: string) => { const t = heldWatchTitle(id); return !held.has(t) && summary.has(t) && (result.wholeHistory || missed.has(t)) }
+  const waitsNow = () => (['short', 'many'] as const)
+    .map(why => heldOf('watches', why, [...earlier(why === 'short').filter(stands), ...[...held.values()].flatMap(h => h[why])].map(id => [id]))).filter(h => h.count > 0)
+  // The titles whose history was read from a list that may not be whole.
+  const cut = new Set<string>()
 
-  let titles: SummaryTitle[]
+  const settle = async (batch: SummaryTitle[], batchPlays: KeyedPlay[], keepsPlace: boolean) => {
+    if (!batch.length) return
+    const read = new Set(batch.flatMap(t => titleItemKeys(snap, t)))
+    const local = await loadWatches(db, userId, batch.filter(t => t.kind === 'movie').map(t => t.tmdb), batch.filter(t => t.kind === 'show').map(t => t.tmdb))
+    const names = new Map([...local.byKey].flatMap(([key, ws]) => ws.map(w => [w.id, heldWatchId(titleOfItem(key), w)] as const)))
+    const plays = playsByKey(batchPlays)
+    let plan = buildWatchPlan({ watched: read, local: local.byKey, plays, read, pending, linkOnly, short: shortHistories(snap, batch, plays, cut) })
+    result.skipped += plan.skipped.length
+    for (const t of batch) held.set(t.key, { many: [], short: [] })
+    const wait = (ids: string[], why: 'many' | 'short') => { for (const id of ids) { const name = names.get(id)!; held.get(heldWatchTitle(name))?.[why].push(name) } }
+    // What the owner said yes to goes; the rest is judged as if there had been no yes. A cut history is never answered by one.
+    const unasked = plan.removes.filter(id => !approved.has(names.get(id)!))
+    here += local.rows.size
+    lacking += unasked.length
+    if (unasked.length && watchRemovalsNeedConfirm(lacking, here)) {
+      wait(unasked, 'many')
+      const stay = new Set(unasked)
+      plan = { ...plan, removes: plan.removes.filter(id => !stay.has(id)) }
+    }
+    wait(plan.held, 'short')
+    const done = await applyWatchPlan(db, userId, local, plan)
+    for (const k of Object.keys(result.applied) as (keyof typeof result.applied)[]) result.applied[k] += done[k]
+    result.read += batch.length
+    if (keepsPlace) {
+      cursor = batch[batch.length - 1].key
+      const { error } = await db.from('trakt_sync_state').update({ history_cursor: cursor, history_held_back: nameless + heldTotal(waitsNow()) }).eq('user_id', userId)
+      if (error) throw error
+    }
+  }
+  /** Reads and settles these titles; answers the ones there was no time for. */
+  const readTitles = async (titles: SummaryTitle[], keepsPlace: boolean): Promise<SummaryTitle[]> => {
+    // Many films: their whole history at once (a few pages).
+    const films = titles.filter(t => t.kind === 'movie')
+    const atOnce = films.length > (keepsPlace ? 1 : HISTORY_TARGET_MAX)
+    if (atOnce) {
+      const h = await readHistory('/sync/history/movies', token, opts.matches)
+      result.unreadable += h.unreadable
+      const wanted = new Set(films.map(t => watchKey.movie(t.tmdb)))
+      if (!h.whole) films.forEach(t => cut.add(t.key))
+      await settle(films, h.plays.filter(p => wanted.has(p.key)), keepsPlace)
+    }
+    const unread: SummaryTitle[] = []
+    let batch: SummaryTitle[] = [], plays: KeyedPlay[] = []
+    for (const t of titles) {
+      if (atOnce && t.kind === 'movie') continue
+      if (Date.now() > opts.deadline) { unread.push(t); continue }
+      batch.push(t)
+      if (!(t.trakt > 0)) { result.noTraktId++; continue }
+      const h = await readHistory(`/sync/history/${t.kind === 'movie' ? 'movies' : 'shows'}/${t.trakt}`, token, opts.matches)
+      result.unreadable += h.unreadable
+      plays.push(...h.plays.filter(p => (t.kind === 'movie' ? p.key === watchKey.movie(t.tmdb) : p.kind === 'episode' && p.tmdbId === t.tmdb)))
+      if (!h.whole) cut.add(t.key)
+      if (batch.length >= WATCH_BATCH) { await settle(batch, plays, keepsPlace); batch = []; plays = [] }
+    }
+    await settle(batch, plays, keepsPlace)
+    return unread
+  }
+
+  // The owner's yes first, title by title.
+  const said = [...new Set([...approved].map(heldWatchTitle))].flatMap(key => summary.get(key) ?? [])
+  let unread = await readTitles(said, false)
+
+  let titles: SummaryTitle[] = []
   if (cursor == null && !opts.full && state.history_synced_at) {
     const targets = historyTargets(snap, await loadLocalPlays(db, userId, lib), pending, linkOnly)
     if (!targets.needsFull && targets.shows.size + targets.movies.size <= HISTORY_TARGET_MAX) {
       titles = [
         ...[...targets.movies].map(([tmdb, trakt]) => ({ key: `movie:${tmdb}`, kind: 'movie' as const, tmdb, trakt })),
         ...[...targets.shows].map(([tmdb, trakt]) => ({ key: `show:${tmdb}`, kind: 'show' as const, tmdb, trakt })),
-      ]
+      ].filter(t => !held.has(t.key))
     } else cursor = ''
   } else if (cursor == null) cursor = ''
   if (cursor != null) {
     result.wholeHistory = true
-    titles = titlesAfter(summaryTitles(snap), cursor)
-    // A new read counts its held-back removals afresh.
-    if (cursor === '') heldBefore = 0
-    const { error } = await db.from('trakt_sync_state').update({ history_cursor: cursor, history_force: force, history_held_back: heldBefore }).eq('user_id', userId)
+    titles = titlesAfter([...summary.values()], cursor)
+    const { error } = await db.from('trakt_sync_state').update({ history_cursor: cursor, history_force: false }).eq('user_id', userId)
     if (error) throw error
   }
+  const left = await readTitles(titles, result.wholeHistory)
+  unread = [...unread, ...left]
 
-  let batch: SummaryTitle[] = []
-  const batchPlays: KeyedPlay[] = []
-  // The titles whose history was read from a list that may not be whole.
-  const cut = new Set<string>()
-  const flush = async () => {
-    if (!batch.length) return
-    const read = new Set(batch.flatMap(t => titleItemKeys(snap, t)))
-    const local = await loadWatches(db, userId, batch.filter(t => t.kind === 'movie').map(t => t.tmdb), batch.filter(t => t.kind === 'show').map(t => t.tmdb))
-    const plays = playsByKey(batchPlays)
-    let plan = buildWatchPlan({ watched: read, local: local.byKey, plays, read, pending, linkOnly, short: shortHistories(snap, batch, plays, cut) })
-    result.skipped += plan.skipped.length
-    if (!carried && watchRemovalsNeedConfirm(plan, local.rows.size) && !covers(plan.removes.length)) {
-      result.heldBack += plan.removes.length
-      plan = { ...plan, removes: [] }
-    }
-    if (plan.held.length) {
-      if (covers(plan.held.length)) plan = { ...plan, removes: [...plan.removes, ...plan.held] }
-      else { result.heldBack += plan.held.length; result.heldShort += plan.held.length }
-    }
-    const done = await applyWatchPlan(db, userId, local, plan)
-    for (const k of Object.keys(result.applied) as (keyof typeof result.applied)[]) result.applied[k] += done[k]
-    result.read += batch.length
-    if (cursor != null) {
-      cursor = batch[batch.length - 1].key
-      const { error } = await db.from('trakt_sync_state').update({ history_cursor: cursor, history_held_back: heldBefore + result.heldBack }).eq('user_id', userId)
-      if (error) throw error
-    }
-    batch = []
-    batchPlays.length = 0
-  }
-
-  // Movies of a whole-history read: their whole history at once (a few pages).
-  const movieTitles = titles!.filter(t => t.kind === 'movie')
-  if (result.wholeHistory && movieTitles.length > 1) {
-    const h = await readHistory('/sync/history/movies', token, opts.matches)
-    result.unreadable += h.unreadable
-    const wanted = new Set(movieTitles.map(t => watchKey.movie(t.tmdb)))
-    batchPlays.push(...h.plays.filter(p => wanted.has(p.key)))
-    if (!h.whole) movieTitles.forEach(t => cut.add(t.key))
-    batch = movieTitles
-    await flush()
-  }
-  let left = 0
-  for (const t of titles!) {
-    if (result.wholeHistory && movieTitles.length > 1 && t.kind === 'movie') continue
-    if (Date.now() > opts.deadline) { left++; continue }
-    if (!(t.trakt > 0)) { result.noTraktId++; batch.push(t); continue }
-    const h = await readHistory(`/sync/history/${t.kind === 'movie' ? 'movies' : 'shows'}/${t.trakt}`, token, opts.matches)
-    result.unreadable += h.unreadable
-    batchPlays.push(...h.plays.filter(p => (t.kind === 'movie' ? p.key === watchKey.movie(t.tmdb) : p.kind === 'episode' && p.tmdbId === t.tmdb)))
-    if (!h.whole) cut.add(t.key)
-    batch.push(t)
-    if (batch.length >= WATCH_BATCH) await flush()
-  }
-  await flush()
-  // What waits for the owner: the whole read's count (every run of it so
-  // far), or what this targeted read held back — a title that no longer
-  // differs has nothing left to remove.
-  const heldBack = heldBefore + result.heldBack
-  if (result.wholeHistory && left === 0) {
+  missed = new Set(unread.map(t => t.key))
+  const waits = waitsNow()
+  result.heldBack = heldTotal(waits)
+  if (result.wholeHistory && left.length === 0) {
     result.finished = true
     // history_synced_at set: the placeholders this read didn't link become ordinary watches (149's trigger).
-    const { error } = await db.from('trakt_sync_state').update({ history_synced_at: new Date().toISOString(), history_cursor: null, history_force: false, history_held_back: heldBack }).eq('user_id', userId)
+    const { error } = await db.from('trakt_sync_state').update({ history_synced_at: new Date().toISOString(), history_cursor: null, history_held_back: result.heldBack }).eq('user_id', userId)
     if (error) throw error
   } else if (!result.wholeHistory) {
-    const { error } = await db.from('trakt_sync_state').update({ history_held_back: heldBack }).eq('user_id', userId)
+    const { error } = await db.from('trakt_sync_state').update({ history_held_back: result.heldBack }).eq('user_id', userId)
     if (error) throw error
   }
-  return { ...result, heldBack }
-}
-
-/** What waits of the watches, as the Trakt card's question names it. */
-function heldWatches(count: number, short: number): Held[] {
-  const many = Math.max(0, count - short)
-  return [...(short ? [{ what: 'watches' as const, why: 'short' as const, count: short }] : []), ...(many ? [{ what: 'watches' as const, why: 'many' as const, count: many }] : [])]
+  return { result, held: waits, lost: nameless > 0 }
 }
 
 /** Rows one at a time after a chunk hit 23505 (a play another watch still holds): those are skipped and counted. */
@@ -3065,11 +3150,11 @@ const notFoundCount = (res: AnyRec) => Object.values((res.not_found ?? {}) as An
  * remove K2, add K2" goes as one remove and one add, and each item's own rows
  * still go in order.
  */
-function pickBatch(rows: AnyRec[]): AnyRec[] {
+function pickBatch(rows: AnyRec[], most = 100): AnyRec[] {
   const op = rows[0].op
   const batch = [rows[0]]
   const blocked = new Set<string>()
-  for (let k = 1; k < rows.length && batch.length < 100; k++) {
+  for (let k = 1; k < rows.length && batch.length < most; k++) {
     const r = rows[k]
     const key = String(r.item_key)
     if (r.op === op && !blocked.has(key)) batch.push(r)
@@ -3167,9 +3252,10 @@ async function playIdsToRemove(db: Db, userId: string, token: Access, rows: AnyR
 /** What the drain does with a run of adds: `skip` — Trakt already has it (a tick's add with a play of that day, 216; an
  *  add sent before without an answer, with a play of that minute): not sent; `later` — not checked before the run's
  *  deadline (stays in the outbox for the next run); `undone` — sent before, not on Trakt, and taken away here since: not
- *  sent, only to be removed again; `reads` — the Trakt calls made for it, history reads and Trakt id
+ *  sent, only to be removed again; `unsure` — sent before, and not in a history that may not be whole: not sent on a
+ *  guess, looked for again later; `reads` — the Trakt calls made for it, history reads and Trakt id
  *  lookups (counted in the run's call budget). */
-interface AddCheck { skip: Set<string>; later: Set<string>; undone: Set<string>; reads: number }
+interface AddCheck { skip: Set<string>; later: Set<string>; undone: Set<string>; unsure: Set<string>; reads: number }
 
 /** An outbox row that went out before: its answer may have been lost, so what it asked for may be done. */
 const wentOut = (r: AnyRec) => Number(r.attempts ?? 0) > 0 && r.last_error !== WAITING_FOR_IDS
@@ -3186,7 +3272,7 @@ const wentOut = (r: AnyRec) => Number(r.attempts ?? 0) > 0 && r.last_error !== W
  * the title. A dead sign-in (401) always stops the run.
  */
 async function addsOnTrakt(db: Db, userId: string, token: Access, rows: AnyRec[], deadline: number, takenAway: ReadonlySet<string>, picks?: Map<string, number>): Promise<AddCheck> {
-  const out: AddCheck = { skip: new Set(), later: new Set(), undone: new Set(), reads: 0 }
+  const out: AddCheck = { skip: new Set(), later: new Set(), undone: new Set(), unsure: new Set(), reads: 0 }
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const titled = rows.filter(r => {
     const p = (r.payload ?? {}) as AnyRec
@@ -3230,33 +3316,48 @@ async function addsOnTrakt(db: Db, userId: string, token: Access, rows: AnyRec[]
       const others = own < 0 ? all : all.filter((_, i) => i !== own)
       const add = { watchedAt: (p.watched_at as string) ?? null }
       if ((ticks.has(String(p.watch_id)) && tickPlayOnTrakt(add, mine, others)) || (wentOut(r) && sentAddOnTrakt(add, mine, others))) out.skip.add(String(r.id))
-      // Not found in a history that may not be whole: not sent on a guess either.
-      else if (wentOut(r) && !whole) throw new Error('Trakt’s watch history stopped early — a watch sent before is looked for again before it is sent a second time')
+      else if (wentOut(r) && !whole) out.unsure.add(String(r.id))
       else if (wentOut(r) && takenAway.has(String(r.id))) out.undone.add(String(r.id))
     }
   }
   return out
 }
 
+/** Trakt read the change and said no (the account's limit, a value or a title it won't take): nothing was done, and the
+ *  same again gets the same answer. Trakt being down, busy or refusing the sign-in is none of these. */
+const isRefusal = (e: unknown): e is TraktError => e instanceof TraktError && [400, 404, 405, 409, 412, 420, 422].includes(e.status)
+
+/** These rows wait for their next try: 2, 4, 8 … at most 60 minutes. */
+async function putOff(db: Db, rows: AnyRec[], why: string) {
+  const attempts = Number(rows[0]?.attempts ?? 0) + 1
+  for (const part of chunk(rows.map(r => String(r.id)), 200)) {
+    await db.from('trakt_outbox').update({
+      attempts, last_error: why, next_retry_at: new Date(Date.now() + Math.min(2 ** attempts, 60) * 60_000).toISOString(),
+    }).in('id', part)
+  }
+}
+
+/** The rows as the pure rules read them (traktWatchPlan.ts). */
+const change = (r: AnyRec): OutboxChange => ({ id: String(r.id), op: String(r.op), item_key: String(r.item_key), payload: (r.payload ?? null) as AnyRec | null })
+
 async function drainOutbox(db: Db, userId: string, token: Access, deadline: number, linked: boolean, picks?: Map<string, number>) {
   const out = { sent: 0, notFound: 0, failed: 0, left: 0, waitingForIds: 0, dropped: 0, alreadyOnTrakt: 0, error: null as string | null, notes: null as NoteDrain | null }
   const sentKeys: string[] = []
   const all = await db.from('trakt_outbox').select('id, op, item_key, payload, attempts, last_error, next_retry_at').eq('user_id', userId).order('seq').limit(5000)
   if (all.error && !missingColumn(all.error)) throw all.error
-  const queue = (all.data ?? []) as AnyRec[]
+  let queue = (all.data ?? []) as AnyRec[]
   // A watch added and removed (or re-dated, or deleted and put back) before
   // anything was sent: those rows cancel out across EVERY waiting row, whatever
   // its next_retry_at — but never a row that went out before (its answer may
   // have been lost, so Trakt may hold it), and never across a whole-item remove
-  // of the same item between them.
+  // of the same item between them. Of everything but plays, only the last change of an item is sent.
   const history = queue.filter(r => ['history_add', 'history_remove_play', 'history_remove'].includes(String(r.op)))
-  const cancelled = cancelledOutboxRows(history.map(r => ({
-    id: String(r.id), op: String(r.op), item_key: String(r.item_key), payload: (r.payload ?? null) as AnyRec | null, sent: wentOut(r),
-  })))
-  for (const part of chunk(cancelled, 200)) {
+  const unsent = new Set([...cancelledOutboxRows(history.map(r => ({ ...change(r), sent: wentOut(r) }))), ...supersededRows(queue.map(change))])
+  for (const part of chunk([...unsent], 200)) {
     const { error } = await db.from('trakt_outbox').delete().in('id', part)
     if (error) throw error
   }
+  queue = queue.filter(r => !unsent.has(String(r.id)))
   // seq (migration 120) is the true insert order; created_at ties inside one trigger call.
   // A never-tried single-play remove is due at once: 149 queues it 7 days
   // ahead only so the trakt-api it replaced can't drop it mid-deploy.
@@ -3267,17 +3368,12 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
   let res = await base().order('seq').limit(500)
   if (res.error && missingColumn(res.error)) res = await base().order('created_at').order('id').limit(500)
   if (res.error) throw res.error
-  // An item's changes go out in the order they were made: one that waits out a failed try holds back every later one of
-  // its item. A remove sent before the add it takes back would leave that play on Trakt, and the next pull brings it here.
-  const heldItems = new Set<string>()
-  const before = new Set<string>() // made before their item's failed one, so still free to go
-  for (const r of queue) {
-    const key = String(r.item_key)
-    if (heldItems.has(key)) continue
-    if (wentOut(r) && Date.parse(String(r.next_retry_at)) > Date.parse(startedAt)) heldItems.add(key)
-    else before.add(String(r.id))
-  }
-  const waiting = ((res.data ?? []) as AnyRec[]).filter(r => NOTE_OPS.has(String(r.op)) || !heldItems.has(String(r.item_key)) || before.has(String(r.id)))
+  // The plays of one item go out in the order they were changed: a watch that waits out a failed try holds back what
+  // follows it (mustFollow). A remove sent before the add it takes back would leave that play on Trakt, and the next pull
+  // brings it here. Another watch, and everything that is not a play, never waits for it.
+  const later = new Set(queue.filter(r => wentOut(r) && Date.parse(String(r.next_retry_at)) > Date.parse(startedAt)).map(r => String(r.id)))
+  const behind = waitBehind(queue.map(change), r => later.has(r.id))
+  const waiting = ((res.data ?? []) as AnyRec[]).filter(r => !behind.has(String(r.id)))
   // The adds whose watch, or whole item, was taken away here again after they were queued.
   const takenAway = new Set<string>()
   history.forEach((r, i) => {
@@ -3290,8 +3386,10 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
   const noteRows = waiting.filter(r => NOTE_OPS.has(String(r.op)))
   let rows = waiting.filter(r => !NOTE_OPS.has(String(r.op)))
   let calls = 0
+  // How many rows of an op go together: halved while Trakt refuses them, until the one it means stands alone.
+  const most = new Map<string, number>()
   while (rows.length && calls < 40 && Date.now() < deadline) {
-    const batch = pickBatch(rows)
+    const batch = pickBatch(rows, most.get(String(rows[0].op)))
     const op = String(batch[0].op)
     let ids = batch.map(r => r.id)
     const path = OUTBOX_PATHS[op]
@@ -3333,8 +3431,14 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
       // a pull links the two. One not checked before the deadline waits in the outbox for the next run.
       const check = op === 'history_add' ? await addsOnTrakt(db, userId, token, batch, deadline, takenAway, picks) : null
       calls += check?.reads ?? 0
-      const send = check ? batch.filter(r => ![check.skip, check.later, check.undone].some(x => x.has(String(r.id)))) : batch
+      const send = check ? batch.filter(r => ![check.skip, check.later, check.undone, check.unsure].some(x => x.has(String(r.id)))) : batch
       if (check?.later.size) ids = ids.filter(id => !check.later.has(String(id)))
+      if (check?.unsure.size) {
+        await putOff(db, batch.filter(r => check.unsure.has(String(r.id))), 'Trakt’s history of it stopped early, so whether Trakt has this watch is looked up again before it is sent a second time')
+        ids = ids.filter(id => !check.unsure.has(String(id)))
+        const after = waitBehind(rows.map(change), r => check.unsure.has(r.id))
+        rows = rows.filter(r => !after.has(String(r.id)))
+      }
       if (path && send.length) {
         // An add is counted before it goes out: if no answer comes back, or this run is stopped, the next run looks on
         // Trakt for it instead of adding the play a second time.
@@ -3354,14 +3458,20 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       if (e instanceof TraktError && e.status === 401) throw e
-      const attempts = Number(batch[0].attempts ?? 0) + 1
-      await db.from('trakt_outbox').update({
-        attempts, last_error: message,
-        next_retry_at: new Date(Date.now() + Math.min(2 ** attempts, 60) * 60_000).toISOString(),
-      }).in('id', ids)
-      out.failed += batch.length
+      calls++
+      if (isRefusal(e) && batch.length > 1) { most.set(op, Math.ceil(batch.length / 2)); continue }
+      most.delete(op)
+      // The account is full: every other row of this op would hear the same.
+      const refused = isRefusal(e) && e.status === 420 ? rows.filter(r => r.op === op) : batch.filter(r => ids.includes(r.id))
+      await putOff(db, refused, message)
+      out.failed += refused.length
       out.error = message
-      break // keep the order: nothing after a failed change goes first
+      if (!isRefusal(e)) break // Trakt is down or busy: the rest waits for the next run
+      // A change refused for good stops only what must follow it.
+      const no = new Set(refused.map(r => String(r.id)))
+      const after = waitBehind(rows.map(change), r => no.has(r.id))
+      rows = rows.filter(r => !after.has(String(r.id)))
+      continue
     }
     const taken = new Set(ids)
     rows = rows.filter(r => !taken.has(r.id))
@@ -3374,6 +3484,26 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
   const { count } = await db.from('trakt_outbox').select('id', { count: 'exact', head: true }).eq('user_id', userId)
   out.left = count ?? 0
   return { ...out, sentKeys }
+}
+
+const FAMILY_NAME: Record<string, string> = { history: 'watched', rating: 'rating', watchlist: 'watchlist', dropped: 'dropped', favorite: 'favorite', note: 'note' }
+
+/** The changes Trakt did not take when they were tried, for the card: "Film 1 (watchlist), Film 2 (rating) — why". */
+async function stuckChanges(db: Db, userId: string): Promise<string | null> {
+  const { data, error } = await db.from('trakt_outbox').select('op, payload, last_error').eq('user_id', userId)
+    .gt('attempts', 0).neq('last_error', WAITING_FOR_IDS).order('seq').limit(200)
+  if (error || !data?.length) return null
+  const rows = (data as AnyRec[]).map(r => ({ p: (r.payload ?? {}) as AnyRec, family: FAMILY_NAME[changeFamily(String(r.op))] ?? 'change', why: String(r.last_error ?? '').split(' — ')[0] }))
+  const named = [...new Map(rows.map(r => [`${r.p.type === 'movie' ? 'movies' : 'tv_series'}|${Number(r.p.tmdb)}|${r.family}`, r])).entries()]
+  const titles = new Map<string, string>()
+  for (const table of ['movies', 'tv_series'] as const) {
+    const ids = named.slice(0, 3).filter(([k]) => k.startsWith(`${table}|`)).map(([, r]) => Number(r.p.tmdb))
+    if (!ids.length) continue
+    const found = await db.from(table).select('tmdb_id, title').in('tmdb_id', ids)
+    for (const r of (found.data ?? []) as AnyRec[]) titles.set(`${table}|${r.tmdb_id}`, String(r.title))
+  }
+  const names = named.slice(0, 3).map(([k, r]) => `${titles.get(k.slice(0, k.lastIndexOf('|'))) ?? 'A title'} (${r.family})`)
+  return `${names.join(', ')}${named.length > 3 ? ` and ${named.length - 3} more` : ''} — ${named[0][1].why}`
 }
 
 // ── Notes (migration 136): personal_note ↔ the Trakt note on a movie/show ────
@@ -4230,6 +4360,25 @@ async function fillFollowList(f: AnyRec, fresh: FollowTitle[], titles: FollowTit
   return { added: Math.max(0, attempt.accepted - attempt.notFound.length), pending, error }
 }
 
+// ── What waits for the owner's OK ────────────────────────────────────────────
+/** What a run leaves in last_result about it (its ids never leave the server: forCard). */
+interface Waiting { heldBack: number; held: Held[]; question: string | null; keep: string | null; short: HeldKind[]; readAgain: boolean }
+
+/** The mark of the question these removals ask: the same ids, the same question. null when there is nothing a yes could
+ *  answer (a list that stopped early only waits for a whole one). */
+async function questionOf(held: readonly Held[]): Promise<string | null> {
+  const asked = [...askedAbout(held)].map(([what, ids]) => `${what}:${[...ids].sort().join()}`).sort()
+  if (!asked.length) return null
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(asked.join('\n'))))
+  return [...digest.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** A run's result as the browser gets it: the numbers and the question's mark, not the ids. */
+function forCard<T>(result: T): T {
+  const r = result as AnyRec | null
+  return r && Array.isArray(r.held) ? { ...r, held: (r.held as Held[]).map(({ what, why, count }) => ({ what, why, count })) } as T : result
+}
+
 // ── The two runs ─────────────────────────────────────────────────────────────
 const summary = ({ sentKeys: _k, ...rest }: Awaited<ReturnType<typeof drainOutbox>>) => { void _k; return rest }
 
@@ -4254,7 +4403,7 @@ function queueFailure(e: unknown): { error: string } {
   return { error: e instanceof Error ? e.message : String(e) }
 }
 
-async function runSync(db: Db, userId: string, token: Access, username: string | null, opts: { full?: boolean; force?: boolean }) {
+async function runSync(db: Db, userId: string, token: Access, username: string | null, opts: { full?: boolean; yes?: string | null }) {
   const runStart = token.until - RUN_BUDGET_MS
   const deadline = runStart + 90_000
   const { data: state } = await db.from('trakt_sync_state').select('last_activities, last_result, history_synced_at, history_cursor, history_held_back').eq('user_id', userId).maybeSingle()
@@ -4271,26 +4420,29 @@ async function runSync(db: Db, userId: string, token: Access, username: string |
   const prev = ((state as AnyRec | null)?.last_activities ?? null) as AnyRec | null
   // What the last run left waiting for the owner's OK. It stands until a run reads Trakt again and counts it afresh — a
   // run right after one that met an empty list, or one that stopped early (`readAgain`), does so by itself: an outage's
-  // question goes away with the outage.
-  const before = ((state as AnyRec | null)?.last_result ?? null) as { heldBack?: number; held?: Held[]; readAgain?: boolean } | null
-  const again = before?.readAgain === true
+  // question goes away with the outage. (A result from before 24.12.2026 has no ids: read again, so it can be answered.)
+  const before = ((state as AnyRec | null)?.last_result ?? {}) as Partial<Waiting>
+  const again = before.readAgain === true || (Number(before.heldBack) > 0 && !before.held?.every(h => Array.isArray(h.ids)))
+  // The owner's yes counts for the question it was given to, and only while that is still the question.
+  const approved = askedAbout(opts.yes && opts.yes === before.question ? before.held : null)
   // Never read per play yet (the first run after migration 149, or a new
   // connection), or a whole-history read still under way: pull now.
   const historyDue = !linked || (state as AnyRec | null)?.history_cursor != null
   // Scores never fail a sync: MDBList being down or out of quota is only noted.
   const scores = await refreshLibraryScores(db, userId, token.until).catch(e => ({ error: e instanceof Error ? e.message : String(e) }))
   const follows = await checkFollows(db, userId, token, false, token.until).catch(e => ({ error: e instanceof Error ? e.message : String(e) }))
-  const change = lastActivitiesChange(prev, lastActivities)
+  const activity = lastActivitiesChange(prev, lastActivities)
   // Notes (136): compared in full when they changed on Trakt, on Sync now, or never yet.
   const ns = await notesState(db, userId)
-  const notesDue = ns.ready && (!!opts.full || change.reset || !ns.syncedAt || notesActivity(prev) !== notesActivity(lastActivities))
-  if (!opts.full && !change.changed && !historyDue && !picksChanged && !again) {
+  const notesDue = ns.ready && (!!opts.full || activity.reset || !ns.syncedAt || notesActivity(prev) !== notesActivity(lastActivities))
+  if (!opts.full && !opts.yes && !activity.changed && !historyDue && !picksChanged && !again) {
     const notes = notesDue ? await runNotes(db, userId, token, await pendingKeys(db, userId, drained.sentKeys), runStart) : null
     const queue = await sweepQueue(db, userId, token).catch(queueFailure)
-    return { pulled: false, drained: summary(drained), heldBack: Math.max(Number(before?.heldBack) || 0, Number((state as AnyRec | null)?.history_held_back) || 0), held: before?.held ?? [], readAgain: false, lastActivities, scores, follows, notes, queue }
+    const waits: Waiting = { heldBack: Number(before.heldBack) || 0, held: before.held ?? [], question: before.question ?? null, keep: before.keep ?? null, short: before.short ?? [], readAgain: false }
+    return { pulled: false, drained: summary(drained), applied: null, kept: 0, unmatched: null, ...waits, lastActivities, scores, follows, notes, queue }
   }
   // A watched-progress reset on Trakt re-checks every show, like Sync now.
-  const full = !!opts.full || change.reset
+  const full = !!opts.full || activity.reset
 
   const snap = await snapshot(token, username) as unknown as TraktSnapshot
   // The owner's picks for items Trakt has no TMDB id for (200): filled in before any plan reads the ids.
@@ -4302,19 +4454,18 @@ async function runSync(db: Db, userId: string, token: Access, username: string |
   // episodes; the timed one only for shows whose episodes changed.
   const needInfo = full ? showsNeedingInfo(snap, local.lib) : showsNeedingInfoForSync(snap, local.lib, pending)
   const { info, details } = await showInfo(needInfo, token.until)
-  // The owner's OK (`force`) covers what the card asked about, list by list: more than that, and it asks again.
-  const approved = askedAbout(opts.force ? before?.held : null)
   const { plan, held } = holdBack(buildSyncPlan(snap, local.lib, info, pending), local.lib, snap, approved)
   const { done: applied, unadded } = await applyWrites(db, userId, local, plan, details, token.until)
   await backfillIds(db, plan.ids)
   const unmatched = await recordUnmatched(db, userId, snap, unadded, manual.clashKeys)
   // Every play with its own date (149) — after the entries exist; a failure is reported, the rest stands.
   const linkOnly = await removeOnlyKeys(db, userId, drained.sentKeys)
-  const watches = await syncWatches(db, userId, token, snap, local.lib, pending, { full, force: opts.force, approved: approved.get('watches') ?? 0, deadline: runStart + 100_000, linkOnly, matches }).catch(e => {
+  const earlier = (before.held ?? []).filter(h => h.what === 'watches')
+  const { result: watches, held: heldWatches, lost } = await syncWatches(db, userId, token, snap, local.lib, pending, { full, approved: approved.get('watches'), before: earlier, deadline: runStart + 100_000, linkOnly, matches }).catch((e): Omit<WatchRun, 'result'> & { result: { error: string; heldBack: number } } => {
     if (e instanceof TraktError && e.status === 401) throw e
-    return { error: e instanceof Error ? e.message : String((e as AnyRec)?.message ?? e), heldBack: Number((state as AnyRec | null)?.history_held_back ?? 0), heldShort: 0 }
+    return { result: { error: e instanceof Error ? e.message : String((e as AnyRec)?.message ?? e), heldBack: heldTotal(earlier) }, held: earlier, lost: false }
   })
-  held.push(...heldWatches(watches.heldBack, watches.heldShort))
+  held.push(...heldWatches)
   const favChanged = full || again || (prev?.favorites as AnyRec | undefined)?.updated_at !== (lastActivities?.favorites as AnyRec | undefined)?.updated_at
   const favorites = favChanged ? await mirrorFavorites(db, userId, token, pending) : null
   // A title that just came in from Trakt may already have a note there.
@@ -4322,10 +4473,36 @@ async function runSync(db: Db, userId: string, token: Access, username: string |
   const notes = notesDue || (ns.ready && added) ? await runNotes(db, userId, token, pending, runStart) : null
   // After the watches came in: a film watched on Trakt leaves the Queue in the same run (207).
   const queue = await sweepQueue(db, userId, token).catch(queueFailure)
-  const readAgain = held.some(h => h.why !== 'many') || favorites?.whole === false
+  const question = await questionOf(held)
+  const keep = question !== null && before.keep === question ? question : null
+  const readAgain = held.some(h => h.why === 'short' || (h.why === 'empty' && !keep)) || favorites?.whole === false || lost
+  const waits: Waiting = { heldBack: heldTotal(held), held, question, keep, short: snap.short ?? [], readAgain }
   // The pick set this run used: the next run pulls again only when it changes (200).
   await storePickFingerprint(db, userId, fingerprint)
-  return { pulled: true, drained: summary(drained), applied, watches, favorites, heldBack: heldTotal(held), held, readAgain, kept: plan.kept.length, unmatched, lastActivities, scores, follows, notes, queue }
+  return { pulled: true, drained: summary(drained), applied, watches, favorites, ...waits, kept: plan.kept.length, unmatched, lastActivities, scores, follows, notes, queue }
+}
+
+/**
+ * What the first import would send as new plays, without the ones Trakt has already. A film or episode only here is one
+ * Trakt's list lacks; when that list may not be whole (`short`), Trakt may hold it all the same, and sending it would
+ * make a second play that stays there. So each of those titles is looked up by its own history first. Answers how many.
+ */
+async function withoutPlaysOnTrakt(db: Db, token: Access, push: PushPlan, short: HeldKind[], picks: Map<string, number>): Promise<number> {
+  const titles = [
+    ...(short.includes('films') ? [...new Set(push.history.movies.map(m => m.tmdb))].map(tmdb => ({ type: 'movie' as const, tmdb })) : []),
+    ...(short.includes('shows') ? [...new Set(push.history.episodes.map(e => e.tmdb))].map(tmdb => ({ type: 'show' as const, tmdb })) : []),
+  ]
+  const theirs = new Set<string>()
+  await pool(titles, 5, async t => {
+    const trakt = await traktIdOf(db, token, t.type, t.tmdb)
+    if (!trakt) return // Trakt does not know the title: it holds no play of it
+    const { plays } = await readHistory(`/sync/history/${t.type === 'movie' ? 'movies' : 'shows'}/${trakt}`, token, picks)
+      .catch(e => { if (e instanceof TraktError && e.status === 404) return { plays: [] as KeyedPlay[] }; throw e })
+    for (const p of plays) theirs.add(p.key)
+  })
+  push.history.movies = push.history.movies.filter(m => !theirs.has(watchKey.movie(m.tmdb)))
+  push.history.episodes = push.history.episodes.filter(e => !theirs.has(watchKey.episode(e.tmdb, e.season, e.episode)))
+  return titles.length
 }
 
 /**
@@ -4354,12 +4531,9 @@ async function runImport(db: Db, userId: string, token: Access, username: string
   // With each watch's own date: the import sends the app-only ones at their dates.
   const local = await loadLocal(db, userId, true)
   const pending = await pendingKeys(db, userId, drained.sentKeys)
-  // A watched title missing from a list that stopped early would be sent to Trakt as a new play, and stay there twice.
-  if (snap.short?.some(what => what === 'films' || what === 'shows')) {
-    throw new Error('Trakt’s list of what you have watched stopped early — nothing was imported or sent. Try again in a few minutes')
-  }
   const { info, details } = await showInfo(showsNeedingInfo(snap, local.lib), token.until)
   const plan = buildImportPlan(snap, local.lib, info, pending)
+  const lookedUp = await withoutPlaysOnTrakt(db, token, plan.push, snap.short ?? [], picks)
   const mine = await localFavorites(db, userId)
 
   const sent = pushCount(plan.push)
@@ -4369,9 +4543,9 @@ async function runImport(db: Db, userId: string, token: Access, username: string
   const { done: applied, unadded } = await applyWrites(db, userId, local, plan, details, token.until)
   // Every play with its own date (149): the whole history, once the entries exist.
   // A failure here is reported; the next sync reads the history again (no stamp).
-  const watches = await syncWatches(db, userId, token, snap, local.lib, pending, { full: true, deadline: runStart + 100_000, linkOnly: await removeOnlyKeys(db, userId, drained.sentKeys), matches }).catch(e => {
+  const { result: watches, held } = await syncWatches(db, userId, token, snap, local.lib, pending, { full: true, deadline: runStart + 100_000, linkOnly: await removeOnlyKeys(db, userId, drained.sentKeys), matches }).catch((e): { result: { error: string }; held: Held[] } => {
     if (e instanceof TraktError && e.status === 401) throw e
-    return { error: e instanceof Error ? e.message : String((e as AnyRec)?.message ?? e) }
+    return { result: { error: e instanceof Error ? e.message : String((e as AnyRec)?.message ?? e) }, held: [] }
   })
   const favoritesMarked = await markFavorites(db, userId, snap, pending)
   await backfillIds(db, plan.ids)
@@ -4383,7 +4557,8 @@ async function runImport(db: Db, userId: string, token: Access, username: string
   await storePickFingerprint(db, userId, matchesFingerprint(picks))
   const lastActivities = await readLastActivities(token)
   return {
-    applied, sent, tally, unmatched, drained: summary(drained), watches,
+    applied, sent, tally, unmatched, drained: summary(drained), watches, lookedUp,
+    waits: { heldBack: heldTotal(held), held, question: await questionOf(held), keep: null, short: snap.short ?? [], readAgain: held.some(h => h.why === 'short') } satisfies Waiting,
     favorites: { sent: fav.sent, marked: favoritesMarked, warning: fav.warning }, notes, lastActivities,
   }
 }
@@ -4467,7 +4642,7 @@ Deno.serve(async (req: Request) => {
   const key = serviceKey()
   const supabase = createClient(url, key)
 
-  let body: { action?: Action; code?: string; redirectUri?: string; state?: string; full?: boolean; force?: boolean
+  let body: { action?: Action; code?: string; redirectUri?: string; state?: string; full?: boolean; yes?: unknown; question?: unknown
     mediaType?: string; tmdbId?: number; listId?: string | number; name?: string; description?: string; items?: unknown
     rank?: unknown; id?: unknown } = {}
   try { body = await req.json() } catch { /* empty */ }
@@ -4577,10 +4752,11 @@ Deno.serve(async (req: Request) => {
         lastSyncAt: st.last_sync_at ?? null,
         lastError: st.last_error ?? null,
         needsReconnect: st.last_error === REAUTH_MESSAGE,
-        lastResult: st.last_result ?? null,
+        lastResult: forCard(st.last_result ?? null),
         // The first import has finished (sync runs only after it); before migration 124, last_full_at.
         imported: 'imported_at' in st ? !!st.imported_at : !!st.last_full_at,
         pending: count ?? 0,
+        stuck: count ? await stuckChanges(supabase, userId) : null,
         syncing: !!st.sync_started_at && Date.now() - new Date(String(st.sync_started_at)).getTime() < 5 * 60_000,
         // Trakt's whole history has been read since 149 (or the last connect): placeholders no longer wait.
         historyLinked: !!st.history_synced_at,
@@ -4597,7 +4773,8 @@ Deno.serve(async (req: Request) => {
         // maybe another account — compares every note again. Done before the
         // token goes, so a failure here can simply be retried.
         for (const table of Object.values(NOTE_TABLE)) {
-          const cleared = await supabase.from(table).update({ trakt_note_id: null, trakt_note_text: null }).eq('user_id', userId).not('trakt_note_id', 'is', null)
+          const cleared = await supabase.from(table).update({ trakt_note_id: null, trakt_note_text: null }).eq('user_id', userId)
+            .or('trakt_note_id.not.is.null,trakt_note_text.not.is.null') // a note sent and never answered has only its text
           if (cleared.error && !missingColumn(cleared.error)) throw cleared.error
         }
         await supabase.from('trakt_sync_state').update({ notes_synced_at: null }).eq('user_id', userId) // fails harmlessly before 136
@@ -4615,6 +4792,18 @@ Deno.serve(async (req: Request) => {
         await supabase.from('trakt_sync_state').update({ imported_at: null, last_activities: null }).eq('user_id', userId)
       }
       return json({ connected: false })
+    }
+
+    // Keep: the owner's other answer. What waits stays here and is not asked about again, until it is about something else.
+    // Nothing goes to Trakt. Only for the question that is there now; under the sync's lock, whose result holds it.
+    if (action === 'held_keep') {
+      if (!(await takeLock(supabase, userId))) return json({ busy: true })
+      const { data, error } = await supabase.from('trakt_sync_state').select('last_result').eq('user_id', userId).maybeSingle()
+      const last = (data as AnyRec | null)?.last_result as AnyRec | null
+      const same = !error && typeof body.question === 'string' && !!last?.question && last.question === body.question
+      await stamp(supabase, userId, same ? { last_result: { ...last, keep: last!.question } } : {})
+      if (error) throw error
+      return json({ kept: same })
     }
 
     if (!tok) return json(fromCron ? { skipped: 'not_connected' } : { error: 'not_connected' }, fromCron ? 200 : 400)
@@ -4727,7 +4916,7 @@ Deno.serve(async (req: Request) => {
         if (action === 'import') {
           const r = await runImport(db, userId, accessToken, username)
           const notes = notesResult(r.drained.notes, r.notes)
-          const result = { kind: 'import', at: now, applied: r.applied, sent: r.sent, tally: r.tally, unmatched: r.unmatched, drained: r.drained, watches: r.watches, favorites: r.favorites, notes }
+          const result = { kind: 'import', at: now, applied: r.applied, sent: r.sent, tally: r.tally, unmatched: r.unmatched, drained: r.drained, watches: r.watches, favorites: r.favorites, notes, ...r.waits, lookedUp: r.lookedUp }
           const problems = [r.favorites.warning && `Favorites not all sent: ${r.favorites.warning}`, r.watches.error && `Watch dates: ${r.watches.error}`, notes?.error && `Notes: ${notes.error}`].filter(Boolean)
           await stamp(db, userId, {
             last_sync_at: now, last_full_at: now, imported_at: now, last_activities: r.lastActivities,
@@ -4735,12 +4924,12 @@ Deno.serve(async (req: Request) => {
             ...(r.notes ? { notes_synced_at: r.notes.complete ? now : null } : {}),
             last_error: problems.length ? problems.join(' · ') : null, last_result: result,
           })
-          return json(result)
+          return json(forCard(result))
         }
-        const r = await runSync(db, userId, accessToken, username, { full: body.full, force: body.force })
+        const r = await runSync(db, userId, accessToken, username, { full: body.full, yes: typeof body.yes === 'string' ? body.yes : null })
         const notes = notesResult(r.drained.notes, r.notes)
         const watches = 'watches' in r ? r.watches : null
-        const result = { kind: 'sync', at: now, pulled: r.pulled, drained: r.drained, applied: r.applied ?? null, watches, heldBack: r.heldBack, held: r.held, readAgain: r.readAgain, kept: r.kept ?? 0, unmatched: r.unmatched ?? null, notes, queue: r.queue }
+        const result = { kind: 'sync', at: now, pulled: r.pulled, drained: r.drained, applied: r.applied ?? null, watches, heldBack: r.heldBack, held: r.held, question: r.question, keep: r.keep, short: r.short, readAgain: r.readAgain, kept: r.kept ?? 0, unmatched: r.unmatched ?? null, notes, queue: r.queue }
         const problems = [
           r.drained.error && `Sending to Trakt failed: ${r.drained.error}`,
           r.drained.dropped && `${r.drained.dropped} removed watch${r.drained.dropped === 1 ? '' : 'es'} could not be matched to one Trakt play in ${WAIT_FOR_IDS_DAYS} days and ${r.drained.dropped === 1 ? 'was' : 'were'} not removed there — Trakt may still have ${r.drained.dropped === 1 ? 'that play' : 'those plays'}`,
@@ -4752,7 +4941,7 @@ Deno.serve(async (req: Request) => {
           ...(r.notes ? { notes_synced_at: r.notes.complete ? now : null } : {}),
           last_error: problems.length ? problems.join(' · ') : null, last_result: result,
         })
-        return json(result)
+        return json(forCard(result))
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)
         await stamp(db, userId, { last_error: message }).catch(() => null)

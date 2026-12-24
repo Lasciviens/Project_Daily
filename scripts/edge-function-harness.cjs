@@ -85,6 +85,8 @@ function orTests(text) {
   return terms.map(term => {
     const group = /^(and|or)\((.*)\)$/s.exec(term)
     if (group) { const inner = orTests(group[2]); return r => (group[1] === 'and' ? inner.every(t => t(r)) : inner.some(t => t(r))) }
+    const not = /^(\w+)\.not\.is\.null$/.exec(term)
+    if (not) return r => r[not[1]] != null
     const m = /^(\w+)\.(eq|neq|gt|gte|lt|lte|is)\.(.*)$/s.exec(term)
     if (!m) throw new Error(`the harness can't read this or(): ${term}`)
     const [, column, op, raw] = m
@@ -116,7 +118,7 @@ function memoryDb({ tables, rpc = {}, users = { 'owner-jwt': 'owner' }, fail = (
     const q = { op: 'select', filters: [], columns: '*', single: false, head: false, range: null, order: null, limit: null, returning: false }
     const b = {}
     const f = (name, test) => { b[name] = (c, v, w) => { q.filters.push(r => test(at(r, c), v, w)); return b } }
-    f('eq', (x, v) => x === v); f('neq', (x, v) => x !== v); f('gt', (x, v) => x > v); f('gte', (x, v) => x >= v); f('lt', (x, v) => x < v); f('lte', (x, v) => x <= v)
+    f('eq', (x, v) => x === v); f('neq', (x, v) => x != null && x !== v); f('gt', (x, v) => x > v); f('gte', (x, v) => x >= v); f('lt', (x, v) => x < v); f('lte', (x, v) => x <= v)
     f('in', (x, v) => v.map(String).includes(String(x))); f('is', (x, v) => (v === null ? x == null : x === v)); f('not', (x, op, v) => (op === 'is' ? !(v === null ? x == null : x === v) : true))
     b.in = (c, v) => { q.filters.push(r => { const x = c.includes('->>') ? c.split(/->>?/).reduce((o, k) => (o == null ? o : o[k]), r) : at(r, c); return v.map(String).includes(String(x)) }); return b }
     b.or = (text) => { const tests = orTests(text); q.filters.push(r => tests.some(t => t(r))); return b }

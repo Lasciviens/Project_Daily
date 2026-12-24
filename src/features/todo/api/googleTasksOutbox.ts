@@ -3,10 +3,10 @@ import { logError } from '../../../shared/utils/logError'
 import {
   createGoogleTask, updateGoogleTask, deleteGoogleTask, moveGoogleTask,
   getGoogleTask, completeGoogleTask, reopenGoogleTask, googleTasksSince, isGoogleTaskNotFound,
-  type GoogleRemoteTask,
+  GoogleTasksApiError, type GoogleRemoteTask,
 } from './googleTasksApi'
 import { shouldSkipPendingCreate } from './googleTasksOutboxRules'
-import { createSentOf, createToSend, isJustSent, isTaskSent, lookFrom, type CreateSent } from './googleTasksAnswers'
+import { createSentOf, createToSend, googleId, isJustSent, isSurelyOurs, isTaskSent, lookFrom, type CreateSent } from './googleTasksAnswers'
 
 // Drains public.google_tasks_outbox — the queue migration 071's DB triggers
 // populate atomically alongside every tasks INSERT/UPDATE/DELETE. This is
@@ -60,14 +60,14 @@ async function resolveGoogleListId(googleTasklistId: string | null): Promise<str
   if (!googleTasklistId) return '@default'
   const { data, error } = await supabase.from('google_task_lists').select('google_id').eq('id', googleTasklistId).maybeSingle()
   if (error) throw error
-  return data?.google_id ?? '@default'
+  return googleId(data?.google_id ?? '@default')
 }
 
 async function resolveGoogleParentId(parentTaskId: string | null): Promise<string | undefined> {
   if (!parentTaskId) return undefined
   const { data, error } = await supabase.from('tasks').select('google_task_id').eq('id', parentTaskId).maybeSingle()
   if (error) throw error
-  return data?.google_task_id ?? undefined
+  return data?.google_task_id ? googleId(data.google_task_id) : undefined
 }
 
 async function fetchTask(taskId: string) {
@@ -232,7 +232,15 @@ export async function processCreate(token: string, row: OutboxRow): Promise<void
       const parent = await resolveGoogleParentId(task.parent_task_id)
       // Written before the POST: whatever happens to the answer, the next try knows one was sent.
       await patchPayload(row, { ...row.payload, create_sent: createToSend(task, listId, parent, Date.now()) })
-      remote = await createGoogleTask(token, listId, task, { parent })
+      try { remote = await createGoogleTask(token, listId, task, { parent }) } catch (err) {
+        // Google said no: nothing was made, so the next try has nothing to look for, and says Google's reason again.
+        if (err instanceof GoogleTasksApiError && err.status < 500 && err.status !== 408) {
+          const { create_sent: _none, ...rest } = row.payload
+          void _none
+          await patchPayload(row, rest).catch(() => {})
+        }
+        throw err
+      }
     }
 
     try {
@@ -246,8 +254,8 @@ export async function processCreate(token: string, row: OutboxRow): Promise<void
       // which is fixed at creation time, not re-derived later.
       await patchPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId })
     } catch (checkpointError) {
-      // The drain that took this row over finds the task by create_sent.
-      if (checkpointError instanceof RowTaken) throw checkpointError
+      // The drain that took this row over finds the task by create_sent; so does the next try of one that was found.
+      if (checkpointError instanceof RowTaken || wasReused) throw checkpointError
       logError(`Failed to checkpoint Google Task create: ${(checkpointError as Error).message}`, { taskId: row.task_id })
       await patchPayload(row, { ...row.payload, created_remote_task: remote, created_remote_tasklist: listId, abandon: true }).catch(() => {
         // Best-effort — if THIS also fails, the row still carries create_sent,
@@ -270,6 +278,9 @@ export async function processCreate(token: string, row: OutboxRow): Promise<void
   const stillWantsThisTask = !!liveTask && liveTask.google_sync_enabled && liveTask.status !== 'cancelled' && !linkedElsewhere
 
   if (!stillWantsThisTask) {
+    // Found by its words, and not surely ours: the owner may have typed it there. It stays, and the next pull brings it in.
+    const sent = createSentOf(row.payload)
+    if (sent && !isSurelyOurs(remote, sent)) return
     try {
       await deleteGoogleTask(token, listId!, remote.id)
       return // clean, in one pass — nothing to check on a later retry
@@ -317,10 +328,20 @@ export async function processCreate(token: string, row: OutboxRow): Promise<void
   }
 }
 
+/** "No list" (`@default`) and the default list by its own id are one list. */
+async function isSameList(a: string, b: string): Promise<boolean> {
+  if (a === b) return true
+  if (a !== '@default' && b !== '@default') return false
+  const { data, error } = await supabase.from('google_task_lists').select('google_id').eq('is_default', true).limit(1)
+  if (error) throw error
+  return data?.[0]?.google_id === (a === '@default' ? b : a)
+}
+
 /** Puts a task in the list and under the parent it has here; an id already there is left as it is (tasks.move has no
  *  documented no-op, and a retry used to move it again). A move to another list whose answer never came: the task is no
  *  longer in its old list, so it is looked for in the new one first (that 404 used to fail the row for good). */
 async function placeTask(token: string, id: string, from: string, to: string, parent: string | undefined): Promise<GoogleRemoteTask> {
+  if (await isSameList(from, to)) from = to
   let at = from
   let now: GoogleRemoteTask | null = null
   try { now = await getGoogleTask(token, from, id) } catch (err) {

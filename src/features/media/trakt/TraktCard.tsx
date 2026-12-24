@@ -49,6 +49,8 @@ export function TraktCard() {
           s?.connectedAt && `Since ${formatDate(s.connectedAt)}`,
           s?.lastSyncAt && `Last sync ${formatDateTime(s.lastSyncAt)}`,
           s?.connected && (s.pending ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to send` : 'Nothing waiting to send'),
+          s?.stuck && `Not taken by Trakt: ${s.stuck}`,
+          s?.lastResult?.keep && `${heldBack} kept here that Trakt no longer has`,
           // Notes Trakt did not take (e.g. a free account's note limit) stay in the app only.
           s?.connected && s.lastResult?.notes?.warning && `Notes: ${s.lastResult.notes.warning}`,
           s?.connected && !!s.lastResult?.notes?.left && `Notes: ${s.lastResult.notes.left} still to send to Trakt — the next sync goes on`,
@@ -59,9 +61,9 @@ export function TraktCard() {
         {s?.connected && s.lastError && (
           <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(s.lastError)} />
         )}
-        {s?.connected && heldBack > 0 && (
+        {s?.connected && heldBack > 0 && !s.lastResult?.keep && (
           <Suspense fallback={null}>
-            <TraktHeld total={heldBack} held={s.lastResult?.held} busy={sync.isPending} onApply={() => sync.mutate({ full: true, force: true })} />
+            <TraktHeld result={s.lastResult!} busy={sync.isPending} onYes={yes => sync.mutate({ yes })} />
           </Suspense>
         )}
         {s?.connected && s.tmdbToken === false && (

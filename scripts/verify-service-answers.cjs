@@ -470,10 +470,10 @@ async function traktWrites() {
   }
   m = await mirror(r => (r.path === '/sync/watched/movies' ? { body: [] } : undefined))
   check('[] for the watched films while 6 are here: the removals wait for the owner\'s confirm', m.films === 6 && m.r.json?.heldBack === 6, m.r.json)
-  await m.f.call({ action: 'sync', full: true, force: true })
+  await m.f.call(say(m.f))
   check('…and the owner\'s Review still applies them', m.f.tables.user_movie_entries.length === 0)
-  m = await mirror(r => (r.path === '/sync/watched/movies' ? { body: [] } : undefined), { action: 'sync', full: true, force: true })
-  check('…but an OK to nothing asked covers nothing: it asks first', m.films === 6 && m.r.json?.heldBack === 6, m.r.json)
+  m = await mirror(r => (r.path === '/sync/watched/movies' ? { body: [] } : undefined), { action: 'sync', full: true, force: true, yes: 'made up' })
+  check('…but a yes to nothing asked covers nothing: it asks first', m.films === 6 && m.r.json?.heldBack === 6, m.r.json)
   m = await mirror(r => (r.path === '/sync/ratings/movies' ? { body: [] } : undefined))
   check('[] for the ratings while 6 are here: the ratings stay', m.ratings === 6)
   m = await mirror(r => (r.path === '/sync/watched/movies' ? { headers: { 'X-Pagination-Page-Count': '3' }, body: r.query.get('page') === '2' ? [] : watched(3) } : undefined))
@@ -700,14 +700,6 @@ async function traktSequences() {
     for (let i = 0; i < 3; i++) { await f.call({ action: 'sync' }); f.clock.skip(HOUR) }
     check(`the add ${first}, then ${how}: no play on Trakt, no watch here, nothing left to send`, account.plays.length === 0 && f.tables.media_watches.length === 0 && f.tables.trakt_outbox.length === 0, { plays: account.plays, here: f.tables.media_watches, left: f.tables.trakt_outbox.map(o => o.op) })
   }
-  {
-    const account = traktAccount({ over: r => (r.path === '/sync/ratings' ? DOWN : undefined) })
-    const rate = (id, seq, op, over) => ({ ...add, id, seq, op, payload: { type: 'movie', tmdb: 1, rating: 9 }, ...over })
-    const tables = library(1, { trakt_outbox: [rate('r1', 1, 'rating_add', { attempts: 1, last_error: 'x', next_retry_at: iso(HOUR) }), rate('r2', 2, 'rating_remove')] })
-    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
-    await f.call({ action: 'sync' })
-    check('a rating taken away while its rating still waits is not sent ahead of it', !f.calls.some(c => c.path === '/sync/ratings/remove') && f.tables.trakt_outbox.length === 2, f.tables.trakt_outbox.map(o => o.op))
-  }
 
   console.log('\n== Trakt: an answer that is short ==')
   const watched = n => Array.from({ length: n }, (_, i) => ({ plays: 1, last_watched_at: null, movie: film(i + 1) }))
@@ -734,13 +726,17 @@ async function traktSequences() {
   check('2 ratings really taken away on Trakt go here', m.ratings === 38 && !m.held, { ratings: m.ratings, held: m.held })
   for (const [what, headers] of [['by its own count', { 'X-Pagination-Item-Count': '4' }], ['by the watched list, which says 4 plays', {}]]) {
     const plays = [1, 2, 3, 4].map(i => ({ id: i, watched_at: `202${i}-01-01T20:00:00.000Z`, type: 'movie', movie: film(1) }))
-    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? { body: [{ plays: 4, last_watched_at: plays[3].watched_at, movie: film(1) }] } : r.path.startsWith('/sync/history/movies') ? { headers, body: [plays[3]] } : undefined) })
+    let whole = false
+    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? { body: [{ plays: whole ? 1 : 4, last_watched_at: plays[3].watched_at, movie: film(1) }] } : r.path.startsWith('/sync/history/movies') ? { headers: whole ? { 'X-Pagination-Item-Count': '1' } : headers, body: [plays[3]] } : undefined) })
     const tables = library(1, { media_watches: plays.map(p => ({ id: `w${p.id}`, user_id: 'owner', kind: 'movie', movie_entry_id: 'e1', watched_at: p.watched_at, trakt_history_id: p.id, source: 'trakt' })) })
     const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
     const r = await f.call({ action: 'sync', full: true })
     check(`one film's history comes with 1 of its 4 plays (seen ${what}): no watch here is removed, the 3 wait`, f.tables.media_watches.length === 4 && r.json?.heldBack === 3, { left: f.tables.media_watches.length, r: r.json?.heldBack })
-    await f.call({ action: 'sync', full: true, force: true })
-    check('…and go when the owner says yes to those 3', f.tables.media_watches.length === 1 && f.tables.trakt_sync_state[0].last_result?.heldBack === 0, { left: f.tables.media_watches.length, held: f.tables.trakt_sync_state[0].last_result?.held })
+    await f.call(say(f))
+    check('…a yes never covers a cut history', f.tables.media_watches.length === 4, f.tables.media_watches.length)
+    whole = true
+    await f.call({ action: 'sync', full: true })
+    check('…a whole one that lacks them takes the three', f.tables.media_watches.length === 1 && f.tables.trakt_sync_state[0].last_result?.heldBack === 0, { left: f.tables.media_watches.length, held: f.tables.trakt_sync_state[0].last_result?.held })
   }
 
   console.log('\n== Trakt: watched films come back as nothing, and the question stays ==')
@@ -766,7 +762,7 @@ async function traktSequences() {
     check('…and it goes when Trakt lists the films again', stored() === 0 && f.tables.user_movie_entries.length === 40, stored())
     gone = true; all = 2
     await f.call({ action: 'sync' })
-    await f.call({ action: 'sync', full: true, force: true })
+    await f.call(say(f))
     check('…or when the owner answers it', stored() === 0 && f.tables.user_movie_entries.length === 20, { stored: stored(), films: f.tables.user_movie_entries.length })
   }
   {
@@ -787,24 +783,23 @@ async function traktSequences() {
     check('…also when the owner\'s own Sync now met it and nothing changed on Trakt since', during === 6 && f.tables.trakt_sync_state[0].last_result?.heldBack === 0, { during, after: f.tables.trakt_sync_state[0].last_result?.heldBack })
     empty = true
     await f.call({ action: 'sync', full: true })
-    r = await f.call({ action: 'sync', full: true, force: true })
+    r = await f.call(say(f))
     check('the owner accepts that Trakt has no ratings: they are cleared here', f.tables.user_movie_entries.every(e => e.rating === null) && r.json?.heldBack === 0, r.json?.heldBack)
   }
   {
-    let films = 38, ratings = 40
-    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? paged(watched(films), r, films === 37 ? { headers: { 'X-Pagination-Item-Count': '40' } } : {}) : r.path === '/sync/ratings/movies' ? paged(rated(ratings), r) : undefined) })
+    let ratings = 40
+    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? paged(watched(28), r) : r.path === '/sync/ratings/movies' ? paged(rated(ratings), r) : undefined) })
     const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(40), answer: account.answer })
-    films = 37
     const first = await f.call({ action: 'sync', full: true })
     ratings = 0
-    const forced = await f.call({ action: 'sync', full: true, force: true })
-    check('the owner says yes to 3 films, and Trakt\'s ratings come back empty in that very run: the 3 films go, no rating does, and it asks about those', first.json?.heldBack === 3 && f.tables.user_movie_entries.length === 37 && f.tables.user_movie_entries.every(e => e.rating === 8) && forced.json?.heldBack === 37 && forced.json.held.length === 1, { first: first.json?.held, forced: forced.json?.held, films: f.tables.user_movie_entries.length })
+    const forced = await f.call(say(f))
+    check('the owner says yes to 12 films, and Trakt\'s ratings come back empty in that very run: the 12 films go, no rating does, and it asks about those', first.json?.heldBack === 12 && f.tables.user_movie_entries.length === 28 && f.tables.user_movie_entries.every(e => e.rating === 8) && forced.json?.heldBack === 28 && forced.json.held.length === 1, { first: first.json?.held, forced: forced.json?.held, films: f.tables.user_movie_entries.length })
     ratings = 40
     await f.call({ action: 'sync' })
-    check('…and with the ratings back, nothing is left to ask', f.tables.user_movie_entries.length === 37 && f.tables.trakt_sync_state[0].last_result.heldBack === 0, { films: f.tables.user_movie_entries.length, held: f.tables.trakt_sync_state[0].last_result.held })
+    check('…and with the ratings back, nothing is left to ask', f.tables.user_movie_entries.length === 28 && f.tables.trakt_sync_state[0].last_result.heldBack === 0, { films: f.tables.user_movie_entries.length, held: f.tables.trakt_sync_state[0].last_result.held })
   }
   {
-    // The other things a cut list could take: hearts, notes, a remove that thinks its play is gone, a first import.
+    // The other things a cut list could take: hearts, notes, a remove that thinks its play is gone.
     const cutAt = (path, rows) => r => (r.path === path ? { headers: { 'X-Pagination-Page-Count': '1', 'X-Pagination-Item-Count': '9' }, body: rows } : undefined)
     const heart = traktAccount({ movies: watched(3), ratings: rated(3), over: cutAt('/sync/favorites/movies', [{ movie: film(1) }]) })
     const tables = library(3)
@@ -824,10 +819,6 @@ async function traktSequences() {
     f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(1, { trakt_outbox: [{ id: 'x1', user_id: 'owner', seq: 1, op: 'history_remove_play', item_key: 'movie:1', payload: { type: 'movie', tmdb: 1, watch_id: 'w1', history_id: null, watched_at: AT }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) }] }), answer: plays.answer })
     await f.call({ action: 'sync' })
     check('a removed watch whose play a cut history does not show: the remove waits, it is not "gone already"', f.tables.trakt_outbox.length === 1, f.tables.trakt_outbox)
-    const cutImport = traktAccount({ movies: [], over: cutAt('/sync/watched/movies', watched(1)) })
-    f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(3, { trakt_sync_state: [{ user_id: 'owner' }] }), answer: cutImport.answer })
-    const ir = await f.call({ action: 'import' })
-    check('the first import with a cut watched list: nothing is sent to Trakt as a new play, and it says why', !f.calls.some(c => c.path === '/sync/history' && c.method === 'POST') && /stopped early/.test(ir.json?.error ?? ''), ir.json)
   }
   {
     // 6 ratings gone as "nothing at all", and one film really removed: the film goes, the ratings wait.
@@ -939,6 +930,311 @@ async function smaller() {
   check('Import says it kept the 3 notes, and deletes no routine', r.json?.pinned_notes_kept === 3 && f.tables.hevy_routines.length === 4, r.json)
 }
 
+// ─── 5b. The security review's second pass (24.12.2026) ─────────────────────
+/** The owner's yes to the question the card shows now, or to `question`. (An older version only knew "force".) */
+const say = (f, question = f.tables.trakt_sync_state[0].last_result?.question) => ({ action: 'sync', yes: question, ...(process.env.EDGE_FUNCTIONS ? { full: true, force: true } : {}) })
+const waiting = f => f.tables.trakt_sync_state[0].last_result
+
+/** Ids that are none, in the rows the browser can write: a Calendar event, a Drive file. */
+const EVENT = '../../../../calendar/v3/calendars/primary/events/e1', FILE = '../../drive/v3/files/f1?x='
+const strays = calls => calls.filter(c => !c.url.includes('oauth2') && !/^\/tasks\/v1\/(lists\/[A-Za-z0-9_@=-]+\/tasks(\/[A-Za-z0-9_@=-]+(\/move)?)?|users\/@me\/lists(\/[A-Za-z0-9_@=-]+)?)$/.test(c.path)).map(c => `${c.method} ${c.path}`)
+const other = { id: 'o9', user_id: 'owner', task_id: 't9', operation: 'create', payload: {}, attempts: 0 }
+const lists = [{ id: 'local-L1', user_id: 'owner', google_id: 'L1', is_default: true }, { id: 'forged', user_id: 'owner', google_id: FILE }]
+const op = (operation, payload) => ({ id: 'o1', user_id: 'owner', task_id: 't1', operation, payload, attempts: 0 })
+const forged = [
+  ['a delete of a forged task id', [], op('delete', { google_task_id: EVENT, google_tasklist_id: 'local-L1' })],
+  ['a delete in a forged list', [], op('delete', { google_task_id: 'g5', google_tasklist_id: 'forged' })],
+  ['an update of a forged task id', [TASK({ google_task_id: EVENT })], op('update', { prev_google_tasklist_id: null, prev_parent_task_id: null })],
+  ['a move to a forged list', [TASK({ google_task_id: 'gx', google_tasklist_id: 'forged' })], op('update', { prev_google_tasklist_id: null, prev_parent_task_id: null })],
+  ['a create in a forged list', [TASK({ google_tasklist_id: 'forged' })], op('create', {})],
+  ['a create under a forged parent', [TASK({ parent_task_id: 'p' }), TASK({ id: 'p', google_task_id: EVENT })], op('create', {})],
+  ['a forged checkpoint', [], op('create', { created_remote_task: { id: EVENT }, created_remote_tasklist: FILE, abandon: true })],
+]
+
+async function secondPass() {
+  const HALF_HOUR = HOUR / 2
+  const row = (id, seq, op, tmdb = 1, over = {}) => ({ id, user_id: 'owner', seq, op, item_key: `movie:${tmdb}`, payload: { type: 'movie', tmdb, ...over }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) })
+  const AT = '2026-12-20T20:15:00.000Z'
+  const watched = (n, from = 1) => Array.from({ length: Math.max(0, n - from + 1) }, (_, i) => ({ plays: 1, last_watched_at: null, movie: film(i + from) }))
+  const rated = n => Array.from({ length: n }, (_, i) => ({ rating: 8, movie: film(i + 1) }))
+
+  console.log('\n== Trakt: a change it refuses for good ==')
+  for (const status of [420, 422]) {
+    const account = traktAccount({ over: r => (r.path === '/sync/watchlist' && r.method === 'POST' ? { status, body: {} } : r.path === '/sync/watched/movies' ? { body: account.plays.length ? [{ plays: 1, last_watched_at: AT, movie: film(1) }] : [] } : undefined) })
+    const tables = library(1, { trakt_outbox: [row('x1', 1, 'watchlist_add')] })
+    Object.assign(tables.user_movie_entries[0], { status: 'wishlist', rating: null })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    await f.call({ action: 'sync' }); f.clock.skip(HALF_HOUR)
+    const card = await f.call({ action: 'status' })
+    check(`HTTP ${status}: the card names the change that waits and why`, /^Film 1 \(watchlist\) — /.test(card.json?.stuck ?? '') && (status === 420 ? /account limit/ : /HTTP 422/).test(card.json.stuck), card.json?.stuck)
+    // The owner watches the film: as the database queues it.
+    Object.assign(f.tables.user_movie_entries[0], { status: 'completed', watched_at: AT })
+    f.tables.media_watches.push({ id: 'w1', user_id: 'owner', kind: 'movie', movie_entry_id: 'e1', watched_at: AT, trakt_history_id: null, source: 'app' })
+    f.tables.trakt_outbox.push(row('x2', 2, 'watchlist_remove'), row('x3', 3, 'history_add', 1, { watch_id: 'w1', watched_at: AT }))
+    let runs = 0
+    while (runs < 12 && !account.adds) { runs++; await f.call({ action: 'sync' }); f.clock.skip(HALF_HOUR) }
+    check(`…then the film is watched here: the watch reaches Trakt with the next sync, and nothing is left waiting`, runs === 1 && account.adds === 1 && f.tables.trakt_outbox.length === 0 && f.tables.media_watches.length === 1, { runs, adds: account.adds, left: f.tables.trakt_outbox.map(o => o.op) })
+  }
+  {
+    const took = []
+    const account = traktAccount({ over: r => {
+      if (r.path !== '/sync/ratings' && r.path !== '/sync/watchlist') return undefined
+      const ids = JSON.parse(r.body).movies.map(m => m.ids.tmdb)
+      if (r.path === '/sync/watchlist') return { status: 420, body: {} }
+      if (ids.includes(3)) return { status: 422, body: {} }
+      took.push(...ids)
+      return { status: 201, body: { added: { movies: ids.length }, not_found: {} } }
+    } })
+    const tables = library(9, { trakt_outbox: [row('l', 1, 'watchlist_add', 9), ...[1, 2, 3, 4, 5].map(n => row(`r${n}`, n + 1, 'rating_add', n, { rating: 9 })), row('w', 7, 'history_add', 7, { watch_id: 'w7', watched_at: AT })] })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    await f.call({ action: 'sync' })
+    check('one refused change stops nobody else in the same run: the other ratings and the watch arrive', took.sort().join() === '1,2,4,5' && account.adds === 1 && f.tables.trakt_outbox.map(o => o.id).sort().join() === 'l,r3', { took, adds: account.adds, left: f.tables.trakt_outbox.map(o => [o.id, o.last_error]) })
+  }
+  {
+    // Two watches of one film: Trakt won't take the first (a date it refuses). The second is its own play.
+    const account = traktAccount({ over: r => (r.path === '/sync/history' && r.method === 'POST' && r.body.includes('1890') ? { status: 422, body: {} } : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(1, { trakt_outbox: [row('a', 1, 'history_add', 1, { watch_id: 'w1', watched_at: '1890-01-01T00:00:00.000Z' })] }), answer: account.answer })
+    await f.call({ action: 'sync' }); f.clock.skip(60_000)
+    f.tables.trakt_outbox.push(row('b', 2, 'history_add', 1, { watch_id: 'w2', watched_at: AT }))
+    await f.call({ action: 'sync' })
+    check('a watch Trakt refuses does not hold back another watch of the same film', account.adds === 1 && f.tables.trakt_outbox.map(o => o.id).join() === 'a', { adds: account.adds, left: f.tables.trakt_outbox.map(o => o.id) })
+  }
+  {
+    // The first film's add got no answer, and its history comes cut every time: it can't be told. The second film's is new.
+    const account = traktAccount({ over: r => (/^\/sync\/history\/movies\/101$/.test(r.path) ? { headers: { 'X-Pagination-Item-Count': '9' }, body: [] } : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(2, { trakt_outbox: [{ ...row('a', 1, 'history_add', 1, { watch_id: 'w1', watched_at: AT }), attempts: 1, last_error: 'Trakt took too long to answer' }, row('b', 2, 'history_add', 2, { watch_id: 'w2', watched_at: AT })] }), answer: account.answer })
+    await f.call({ action: 'sync' })
+    const card = await f.call({ action: 'status' })
+    check('an add that can\'t be told from a cut history waits alone: it is not sent again, the other film\'s watch arrives, the card names the one', account.adds === 1 && f.tables.trakt_outbox.map(o => o.id).join() === 'a' && /^Film 1 \(watched\) — /.test(card.json?.stuck ?? ''), { adds: account.adds, left: f.tables.trakt_outbox.map(o => [o.id, o.attempts, o.last_error]), stuck: card.json?.stuck })
+  }
+  {
+    const theirs = new Set([1])
+    let down = true
+    const account = traktAccount({ over: r => {
+      if (!/^\/sync\/ratings(\/remove)?$/.test(r.path)) return undefined
+      if (down) return DOWN
+      if (r.path.endsWith('remove')) theirs.delete(1); else theirs.add(1)
+      return { status: 201, body: { not_found: {} } }
+    } })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: library(1, { trakt_outbox: [row('r1', 1, 'rating_add', 1, { rating: 9 })] }), answer: account.answer })
+    await f.call({ action: 'sync' }); f.clock.skip(60_000)
+    down = false
+    f.tables.trakt_outbox.push(row('r2', 2, 'rating_remove'))
+    for (let i = 0; i < 3; i++) { await f.call({ action: 'sync' }); f.clock.skip(HOUR) }
+    check('a rating taken away while its rating still waits: none on Trakt in the end, nothing left', theirs.size === 0 && f.tables.trakt_outbox.length === 0, { theirs: [...theirs], left: f.tables.trakt_outbox.map(o => o.op) })
+  }
+
+  console.log('\n== Trakt: a yes covers exactly what was asked ==')
+  /** `n` films here; Trakt lists films `from`…`to`, minus `lacks`, in a whole answer (or one that says it holds `counts`). */
+  const films = (n, extra = {}) => {
+    const t = { from: 1, to: n, lacks: [], counts: null, all: 0, ratings: n }
+    const listed = () => watched(t.to, t.from).filter(w => !t.lacks.includes(w.movie.ids.tmdb))
+    const account = traktAccount({ over: r => extra.over?.(r, t) ?? (r.path === '/sync/last_activities' ? { body: { all: `v${t.all}` } } : r.path === '/sync/watched/movies' ? paged(listed(), r, t.counts ? { headers: { 'X-Pagination-Item-Count': String(t.counts) } } : {}) : r.path === '/sync/ratings/movies' ? paged(rated(t.ratings), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: { ...library(n), ...extra.tables }, answer: account.answer })
+    const left = () => f.tables.user_movie_entries.map(e => Number(e.id.slice(1)))
+    return { t, f, left, account }
+  }
+  {
+    const { t, f, left } = films(60)
+    t.to = 48
+    await f.call({ action: 'sync', full: true })
+    const old = waiting(f)?.question
+    t.to = 20
+    await f.call({ action: 'sync', full: true })
+    const r = await f.call(say(f, old))
+    check('the card said 12, and 40 wait by the time the owner says yes: none goes, and the 40 are asked about', left().length === 60 && r.json?.heldBack === 40, { left: left().length, held: r.json?.heldBack })
+    await f.call(say(f))
+    check('…the yes to those 40 does them', left().length === 20 && waiting(f).heldBack === 0, left().length)
+  }
+  {
+    const { t, f, left } = films(40)
+    t.to = 28
+    await f.call({ action: 'sync', full: true })
+    Object.assign(t, { from: 13, to: 40, counts: 40 })
+    const r = await f.call(say(f))
+    check('asked about films 29–40; in the yes-run Trakt\'s list is cut and lacks 1–12 instead: nothing goes', left().length === 40 && r.json?.heldBack === 12, { left: left().length, held: r.json?.held })
+  }
+  {
+    const { t, f, left } = films(40)
+    t.to = 28
+    await f.call({ action: 'sync', full: true })
+    t.from = 13
+    const r = await f.call(say(f))
+    check('…and lacking 1–12 in a whole list: only the 12 asked about go, the other 12 are a new question', left().join() === Array.from({ length: 28 }, (_, i) => i + 1).join() && r.json?.heldBack === 12, { left: left(), held: r.json?.held })
+  }
+  {
+    const { t, f, left } = films(40)
+    t.to = 28
+    await f.call({ action: 'sync', full: true })
+    t.to = 34
+    await f.call(say(f))
+    check('six of the twelve are back on Trakt when the owner says yes: only the other six go', left().length === 34 && waiting(f).heldBack === 0, left().length)
+  }
+  /** 60 films watched three times each, every watch linked; Trakt holds `t.plays(film)` of them. */
+  const threeEach = () => {
+    const plays = Array.from({ length: 60 }, (_, i) => [1, 2, 3].map(k => ({ id: (i + 1) * 10 + k, watched_at: `202${k}-01-01T20:00:00.000Z`, type: 'movie', movie: film(i + 1) })))
+    const media_watches = plays.flat().map(p => ({ id: `w${p.id}`, user_id: 'owner', kind: 'movie', movie_entry_id: `e${p.movie.ids.tmdb}`, watched_at: p.watched_at, trakt_history_id: p.id, source: 'trakt' }))
+    const s = { keep: () => 3, down: false }
+    const theirs = t => plays.flatMap((ps, i) => (i + 1 <= t.to ? ps.slice(3 - s.keep(i + 1)) : []))
+    const { t, f, left, account } = films(60, { tables: { media_watches }, over: (r, x) => {
+      if (r.path === '/sync/watched/movies') return paged(Array.from({ length: x.to }, (_, i) => ({ plays: s.keep(i + 1), last_watched_at: plays[i][2].watched_at, movie: film(i + 1) })), r)
+      if (r.path === '/sync/history/movies') return s.down ? DOWN : paged(theirs(x), r)
+      const one = /^\/sync\/history\/movies\/(\d+)$/.exec(r.path)
+      return one ? (s.down ? DOWN : paged(theirs(x).filter(p => p.movie.ids.trakt === Number(one[1])), r)) : undefined
+    } })
+    for (const e of f.tables.user_movie_entries) Object.assign(e, { repeat_count: 2, watched_at: plays[0][2].watched_at })
+    return { t, f, left, s, account, watches: () => f.tables.media_watches.length }
+  }
+  {
+    const { t, f, s, watches } = threeEach()
+    t.to = 48
+    await f.call({ action: 'sync', full: true })
+    const asked = waiting(f).held?.map(h => h.what).join()
+    s.keep = n => (n <= 40 ? 1 : 3); s.down = true; t.all++
+    await f.call(say(f))
+    s.down = false
+    const before = watches()
+    await f.call({ action: 'sync' })
+    check('asked about films only, and Trakt\'s history fails in the yes-run: the next sync takes no watch unasked, it asks about the 80', asked === 'films' && watches() === before && waiting(f).held.some(h => h.what === 'watches' && h.count === 80), { asked, before, after: watches(), held: waiting(f).held?.map(h => [h.what, h.why, h.count]) })
+    await f.call(say(f))
+    check('…and the yes to those 80 takes exactly them', before - watches() === 80 && waiting(f).heldBack === 0, { gone: before - watches(), held: waiting(f).held?.map(h => [h.what, h.count]) })
+  }
+  {
+    const { f, s, watches } = threeEach()
+    s.keep = n => (n <= 40 ? 1 : 3)
+    await f.call({ action: 'sync', full: true })
+    s.keep = () => 1
+    await f.call(say(f))
+    check('asked about 80 watches, 40 more are gone at the yes: the 80 go, the 40 are asked about', watches() === 100 && waiting(f).heldBack === 40, { left: watches(), held: waiting(f).heldBack })
+  }
+  {
+    const { t, f, s, watches } = threeEach()
+    await f.call({ action: 'sync', full: true })
+    s.keep = n => (n <= 24 ? 2 : 3); t.all++
+    await f.call({ action: 'sync' })
+    check('24 films lost one watch each, read ten films at a time: ten go by themselves, not ten each time', watches() === 170 && waiting(f).heldBack === 14, { left: watches(), held: waiting(f).heldBack })
+  }
+  for (const stopped of [false, true]) {
+    // 30 shows, 6 episodes each, every episode watched twice here and once on Trakt: a whole read too long for one run.
+    // `stopped`: the first run is ended before it stores its result.
+    let lose = stopped ? 1 : 0
+    const show = n => ({ title: `Show ${n}`, year: 2020, ids: { trakt: 500 + n, tmdb: n } })
+    const each = [1, 2, 3, 4, 5, 6], shows = Array.from({ length: 30 }, (_, i) => i + 1)
+    const at = k => `202${k}-02-01T20:00:00.000Z`
+    const play = (n, e, k) => ({ id: n * 1000 + e * 10 + k, watched_at: at(k), type: 'episode', show: show(n), episode: { season: 1, number: e } })
+    const summary = shows.map(n => ({ plays: 6, last_watched_at: at(2), show: show(n), seasons: [{ number: 1, episodes: each.map(e => ({ number: e, plays: 1, last_watched_at: at(2) })) }] }))
+    const account = traktAccount({ over: r => {
+      if (r.path === '/sync/last_activities') return { body: { all: 'same' } }
+      if (r.path === '/sync/watched/shows') return paged(summary, r)
+      const one = /^\/sync\/history\/shows\/(\d+)$/.exec(r.path)
+      if (!one) return undefined
+      f.clock.skip(8_000)
+      return paged(each.map(e => play(Number(one[1]) - 500, e, 2)), r)
+    } })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, answer: account.answer, fail: q => (q.table === 'trakt_sync_state' && q.rows?.[0]?.last_result && lose-- > 0 ? { code: 'x', message: 'stopped' } : null), tables: { ...library(0),
+      tv_series: shows.map(n => ({ id: `s${n}`, tmdb_id: n, title: `Show ${n}`, trakt_id: 500 + n })),
+      user_tv_entries: shows.map(n => ({ id: `t${n}`, user_id: 'owner', tv_series_id: `s${n}`, status: 'watching', rating: null, watchlist_rank: null, personal_note: null, rewatch_round: null, is_favorite: false })),
+      user_tv_episodes: shows.flatMap(n => each.map(e => ({ id: `ep${n}-${e}`, user_id: 'owner', tv_entry_id: `t${n}`, tv_series_id: `s${n}`, season_number: 1, episode_number: e, watched_at: at(2), repeat_count: 1 }))),
+      media_watches: shows.flatMap(n => each.flatMap(e => [1, 2].map(k => ({ id: `w${n}-${e}-${k}`, user_id: 'owner', kind: 'episode', tv_series_id: `s${n}`, season_number: 1, episode_number: e, watched_at: at(k), trakt_history_id: n * 1000 + e * 10 + k, source: 'trakt' })))),
+    } })
+    const state = () => f.tables.trakt_sync_state[0], count = () => f.tables.media_watches.length
+    // The database keeps an episode's own count at what its watches say, whatever the sync writes there (149).
+    const cached = () => { for (const e of f.tables.user_tv_episodes) e.repeat_count = f.tables.media_watches.filter(w => w.id.startsWith(`w${e.id.slice(2)}-`)).length - 1 }
+    await f.call({ action: 'sync', full: true }); cached()
+    const first = waiting(f)?.heldBack ?? 0
+    let runs = 1
+    while ((state().history_cursor != null || waiting(f).readAgain) && runs < 20) { runs++; await f.call({ action: 'sync' }); cached() }
+    check(`a whole read over several runs${stopped ? ', the first ended before it stored what it held back' : ''}: the question gathers what each of them held back, nothing goes meanwhile`, runs > 1 && first < 180 && waiting(f).heldBack === 180 && count() === 360, { runs, first, all: waiting(f).heldBack, left: count() })
+    for (let i = 0; i < 6 && waiting(f).question; i++) { await f.call(say(f)); cached() }
+    check('…and the yes takes exactly those, as many titles at a time as a run has room for', count() === 180 && f.tables.media_watches.every(w => w.id.endsWith('-2')) && waiting(f).heldBack === 0, { left: count(), held: waiting(f).heldBack })
+  }
+  {
+    const { t, f, left } = films(60)
+    t.to = 48
+    await f.call({ action: 'sync', full: true })
+    const r = await f.call({ action: 'status' })
+    check('the ids stay on the server; the card gets the numbers and the question\'s own mark', waiting(f).held?.[0]?.ids?.length === 12 && r.json?.lastResult?.question && !JSON.stringify(r.json).includes('"ids"'), r.json?.lastResult)
+    const k = await f.call({ action: 'held_keep', question: waiting(f).question })
+    await f.call({ action: 'sync', full: true }); await f.call({ action: 'sync' })
+    check('Keep: the films stay, and the same question is answered through every later sync', left().length === 60 && !!waiting(f).keep && waiting(f).keep === waiting(f).question && k.json?.kept === true, { keep: waiting(f).keep, k: k.json })
+    t.to = 47
+    await f.call({ action: 'sync', full: true })
+    check('…until it is about something else: one more film gone asks again', waiting(f).heldBack === 13 && !waiting(f).keep, waiting(f))
+    const stale = await f.call({ action: 'held_keep', question: 'another question' })
+    check('…and Keep on a question that is not the one there answers nothing', stale.json?.kept === false && !waiting(f).keep, stale.json)
+  }
+
+  console.log('\n== Trakt: does its row count mean what we take it to mean ==')
+  {
+    const { t, f, left } = films(300, { over: (r, x) => (r.path === '/sync/watched/movies' ? { headers: { 'X-Pagination-Page-Count': '2' }, body: watched(x.to).slice(...(r.query.get('page') === '1' ? [0, 250] : [250, 300])) } : undefined) })
+    t.to = 295
+    await f.call({ action: 'sync', full: true })
+    check('two pages and no row count: it may not be all, so the 5 films it lacks wait', left().length === 300 && waiting(f).heldBack === 5, { left: left().length, held: waiting(f).heldBack })
+    check('…and the result says which lists were not taken as whole', waiting(f).short?.join() === 'films', waiting(f).short)
+  }
+  {
+    // A first import: 6 films watched here. Trakt's list says 9 and brings 2 of the 4 it has.
+    const plays = [1, 2, 3, 4].map(n => ({ id: n, watched_at: AT, type: 'movie', movie: film(n) }))
+    const account = traktAccount({ over: r => (r.path === '/sync/watched/movies' ? { headers: { 'X-Pagination-Item-Count': '9' }, body: watched(2) } : r.path === '/sync/history/movies' ? paged(plays, r) : /^\/sync\/history\/movies\/\d+$/.test(r.path) ? paged(plays.filter(p => p.movie.ids.trakt === Number(r.path.split('/').pop())), r) : undefined) })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: { ...library(6), trakt_sync_state: [{ user_id: 'owner' }] }, answer: account.answer })
+    const r = await f.call({ action: 'import' })
+    const sent = f.calls.filter(c => c.path === '/sync/history' && c.method === 'POST').flatMap(c => JSON.parse(c.body).movies.map(m => m.ids.tmdb)).sort()
+    check('a first import with a watched list that may not be whole goes on: films 3 and 4 are found on Trakt and not sent twice, 5 and 6 are sent', r.json?.kind === 'import' && sent.join() === '5,6' && f.tables.user_movie_entries.length === 6 && !!f.tables.trakt_sync_state[0].imported_at, { sent, r: r.json ?? r.text })
+    check('…and says that it looked', waiting(f)?.lookedUp === 4 && waiting(f)?.short?.join() === 'films', waiting(f))
+  }
+  {
+    const tables = library(2)
+    Object.assign(tables.user_movie_entries[0], { personal_note: 'A', trakt_note_id: null, trakt_note_text: 'A' })
+    Object.assign(tables.user_movie_entries[1], { personal_note: 'B', trakt_note_id: 5, trakt_note_text: 'B' })
+    const f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: traktAccount().answer })
+    await f.call({ action: 'disconnect' })
+    check('Disconnect forgets a note that was sent and never answered, too', f.tables.user_movie_entries.every(e => e.trakt_note_id === null && e.trakt_note_text === null && e.personal_note), f.tables.user_movie_entries.map(e => [e.trakt_note_id, e.trakt_note_text]))
+  }
+
+  console.log('\n== Google Tasks: whose task is it ==')
+  const google = (tables, g, extra = {}) => {
+    const f = loadFunction('google-tasks-sync', { env: GOOGLE_ENV, tables, rpc: googleRpc, answer: g.answer, ...extra })
+    g.now = () => new Date(f.clock.now()).toISOString()
+    return f
+  }
+  {
+    const g = googleTasks()
+    let refuse = 1
+    const f = google(googleDb(), g, { answer: (r, c) => (r.method === 'POST' && r.path.endsWith('/tasks') && refuse-- > 0 ? DOWN : g.answer(r, c)) })
+    await f.call({ force: true })
+    f.clock.skip(10 * 60_000)
+    g.lists.L1.push({ id: 'typed', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', status: 'needsAction', updated: g.now() })
+    f.tables.tasks = []
+    await f.call({ force: true })
+    await f.call({ force: true, full: true })
+    check('the create never arrived; the owner types the same words in Google Tasks and deletes the one here: Google\'s stays, and comes in', g.lists.L1.map(t => t.id).join() === 'typed' && f.tables.tasks.map(t => t.google_task_id).join() === 'typed' && f.tables.google_tasks_outbox.length === 0, { google: g.lists.L1.map(t => t.id), here: f.tables.tasks.map(t => t.google_task_id), left: f.tables.google_tasks_outbox.length })
+  }
+  {
+    const g = googleTasks()
+    const f = google(googleDb(), g, { answer: (r, c) => (r.method === 'POST' && r.path.endsWith('/tasks') ? { status: 400, body: { error: { code: 400, message: 'Invalid title' } } } : g.answer(r, c)) })
+    await f.call({ force: true })
+    await f.call({ force: true })
+    const left = f.tables.google_tasks_outbox[0]
+    check('Google refuses the create: nothing is remembered as sent, and the retry a moment later says Google\'s reason', !left?.payload.create_sent && /Invalid title/.test(left?.last_error ?? ''), left)
+  }
+  {
+    const g = googleTasks({ lists: { L1: [{ id: 'gx', title: 'Buy milk', status: 'needsAction', updated: '2026-12-01T00:00:00.000Z' }] } })
+    const f = google(googleDb({ google_task_lists: [{ id: 'local-L1', user_id: 'owner', google_id: 'L1', is_default: true }], tasks: [TASK({ google_task_id: 'gx', google_tasklist_id: 'local-L1' })],
+      google_tasks_outbox: [{ id: 'o1', user_id: 'owner', task_id: 't1', operation: 'update', attempts: 0, payload: { prev_google_tasklist_id: null, prev_parent_task_id: null } }] }), g)
+    await f.call({ force: true })
+    check('from "no list" to the default list by its own id: the same list, no move', g.moves === 0 && f.tables.google_tasks_outbox.length === 0 && g.lists.L1.length === 1, { moves: g.moves, left: f.tables.google_tasks_outbox })
+  }
+
+  console.log('\n== Google Tasks: an id that is not one ==')
+  for (const [what, tasks, bad] of forged) {
+    const g = googleTasks({ lists: { L1: [{ id: 'gx', title: 'x', status: 'needsAction', updated: '2026-12-01T00:00:00.000Z' }] } })
+    const f = google(googleDb({ google_task_lists: structuredClone(lists), tasks: [...structuredClone(tasks), TASK({ id: 't9', title: 'Other' })], google_tasks_outbox: structuredClone([bad, other]) }), g)
+    const r = await f.call({ force: true })
+    const kept = f.tables.google_tasks_outbox.find(o => o.id === 'o1')
+    check(`${what}: no call leaves Google Tasks, that row says why, the next row still goes`, strays(f.calls).length === 0 && /not an id Google/.test(kept?.last_error ?? '') && f.tables.tasks.find(t => t.id === 't9').google_task_id && r.status === 200, { strays: strays(f.calls), row: kept, r: r.json })
+  }
+}
+
 // ─── 6. The browser ─────────────────────────────────────────────────────────
 async function browser() {
   console.log('\n== The browser: its own Google Tasks outbox, after a lost answer ==')
@@ -1025,6 +1321,43 @@ async function browser() {
       await drainGoogleTasksOutbox('tok', { force: true })
       check('…then moved to another list: linked, and moved on Google too', g.posts === 1 && g.lists.L2.length === 1 && g.lists.L1.length === 0 && tables.tasks[0].google_task_id === 'g1', g.lists)
     }
+    for (const [what, tasks, bad] of forged) {
+      const g = googleTasks({ lists: { L1: [{ id: 'gx', title: 'x', status: 'needsAction', updated: '2026-12-01T00:00:00.000Z' }] } })
+      g.now = () => new Date().toISOString()
+      const tables = googleDb({ google_task_lists: structuredClone(lists), tasks: [...structuredClone(tasks), TASK({ id: 't9', title: 'Other' })], google_tasks_outbox: structuredClone([bad, other]) })
+      db = memoryDb({ tables, rpc: googleRpc })
+      const asked = answers(g.answer)
+      await drainGoogleTasksOutbox('tok', { force: true })
+      const kept = tables.google_tasks_outbox.find(o => o.id === 'o1')
+      check(`${what}: no call leaves Google Tasks, that row says why, the next one still goes`, strays(asked).length === 0 && /not an id Google/.test(kept?.last_error ?? '') && !!tables.tasks.find(t => t.id === 't9').google_task_id, { strays: strays(asked), row: kept })
+    }
+    {
+      const { deleteGoogleTaskList, renameGoogleTaskList } = require('../src/features/todo/api/googleTasksApi')
+      const asked = answers(() => ({ body: { id: 'x' } }))
+      const said = await Promise.all([deleteGoogleTaskList('tok', lists[1].google_id), renameGoogleTaskList('tok', lists[1].google_id, 'x')].map(p => p.then(() => 'done', e => e.message)))
+      check('…nor does deleting or renaming a forged list', asked.length === 0 && said.every(m => /not an id Google/.test(m)), said)
+    }
+    {
+      // The create never arrived; ten minutes later the owner types the same words in Google Tasks and deletes the one here.
+      const g = googleTasks()
+      g.now = () => new Date().toISOString()
+      const tables = googleDb({ tasks: [], google_tasks_outbox: [{ id: 'o1', user_id: 'owner', task_id: 't1', operation: 'create', attempts: 1, payload: { create_sent: { at: iso(-10 * 60_000), list: 'L1', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', parent: null } } }] })
+      g.lists.L1.push({ id: 'typed', title: 'Buy milk', notes: 'Oat', due: '2026-12-28T00:00:00.000Z', status: 'needsAction', updated: g.now() })
+      db = memoryDb({ tables, rpc: googleRpc })
+      answers(g.answer)
+      const r = await drainGoogleTasksOutbox('tok', { force: true })
+      check('the same words typed in Google Tasks later are the owner\'s own task: not deleted', g.lists.L1.length === 1 && r.drained === 1 && tables.google_tasks_outbox.length === 0, g.lists)
+    }
+    {
+      const g = googleTasks()
+      g.now = () => new Date().toISOString()
+      const tables = googleDb()
+      db = memoryDb({ tables, rpc: googleRpc })
+      answers((r, c) => (r.method === 'POST' ? { status: 400, body: { error: { code: 400, message: 'Invalid title' } } } : g.answer(r, c)))
+      await drainGoogleTasksOutbox('tok', { force: true }); await drainGoogleTasksOutbox('tok', { force: true })
+      const left = tables.google_tasks_outbox[0]
+      check('a create Google refuses: nothing remembered as sent, the retry says Google\'s reason', !left?.payload.create_sent && /Invalid title/.test(left?.last_error ?? ''), left)
+    }
     {
       const g = googleTasks()
       const tables = googleDb({ steal: true })
@@ -1099,7 +1432,7 @@ async function reads() {
   for (const s of READS) await troubles(s)
 }
 
-const PARTS = { reads, signIns, googleWrites, traktWrites, hevy, games, hevyPages, traktSequences, googleSequences, smaller, browser }
+const PARTS = { reads, signIns, googleWrites, traktWrites, hevy, games, hevyPages, traktSequences, googleSequences, smaller, secondPass, browser }
 const wanted = process.argv.slice(2)
 ;(async () => {
   for (const [name, run] of Object.entries(PARTS)) if (!wanted.length || wanted.includes(name)) await run()

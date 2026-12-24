@@ -280,62 +280,82 @@ export function buildSyncPlan(snap: TraktSnapshot, local: LocalLibrary, info: Ma
 const leavesCompleted = (w: MovieWrite, l: LocalMovie) => l.status === 'completed' && w.status !== 'completed' && w.status !== 'dropped'
 const losesRating = (w: { rating: number | null }, l: { rating: number | null }) => w.rating === null && l.rating != null
 
-/** What a plan takes away here, by the list of Trakt's it was missing from: titles, episodes, ratings, and films that leave Completed. */
-export function lossesOf(p: SyncPlan, local: LocalLibrary): Record<HeldKind, number> {
-  const n: Record<HeldKind, number> = { films: 0, shows: p.episodeDeletes.length, filmWishes: 0, showWishes: 0, filmRatings: 0, showRatings: 0, watches: 0 }
+/** What a plan takes away here, by the list of Trakt's it was missing from, then by title: the ids of what goes (a title's
+ *  TMDB id; an episode as `<show>:<season>:<episode>`). */
+export type Losses = Map<HeldKind, Map<string, string[]>>
+export function lossesOf(p: SyncPlan, local: LocalLibrary): Losses {
+  const out: Losses = new Map()
+  const lose = (what: HeldKind, title: number, id = String(title)) => {
+    const titles = out.get(what) ?? new Map<string, string[]>()
+    titles.set(String(title), [...(titles.get(String(title)) ?? []), id])
+    out.set(what, titles)
+  }
   const films = new Map(local.movies.map(m => [m.tmdbId, m]))
   const shows = new Map(local.shows.map(x => [x.tmdbId, x]))
-  for (const id of p.movieDeletes) n[filmList(films.get(id))]++
   const watched = new Set(local.episodes.map(e => e.tmdbId))
-  for (const id of p.showDeletes) n[watched.has(id) ? 'shows' : 'showWishes']++
+  for (const id of p.movieDeletes) lose(filmList(films.get(id)), id)
+  for (const id of p.showDeletes) lose(watched.has(id) ? 'shows' : 'showWishes', id)
+  for (const e of p.episodeDeletes) lose('shows', e.tmdbId, `${e.tmdbId}:${e.season}:${e.episode}`)
   for (const w of p.movies) {
     const l = films.get(w.tmdbId)
-    if (l && leavesCompleted(w, l)) n.films++
-    if (l && losesRating(w, l)) n.filmRatings++
+    if (l && leavesCompleted(w, l)) lose('films', w.tmdbId)
+    if (l && losesRating(w, l)) lose('filmRatings', w.tmdbId)
   }
-  for (const w of p.shows) { const l = shows.get(w.tmdbId); if (l && losesRating(w, l)) n.showRatings++ }
-  return n
+  for (const w of p.shows) { const l = shows.get(w.tmdbId); if (l && losesRating(w, l)) lose('showRatings', w.tmdbId) }
+  return out
 }
 const filmList = (l: LocalMovie | undefined): HeldKind => (l?.status === 'completed' ? 'films' : 'filmWishes')
 
 /**
- * The plan without what it would take away from these lists; everything else in it stays. A show whose status was
- * counted without the removed episodes gets the status it has with them (usually: no change at all), so a held-back
- * removal never moves a show's status.
+ * The plan without what it would take away from these titles of these lists; everything else in it stays. A show whose
+ * status was counted without the removed episodes gets the status it has with them (usually: no change at all), so a
+ * held-back removal never moves a show's status.
  */
-export function withoutLosses(p: SyncPlan, local: LocalLibrary, kinds: ReadonlySet<HeldKind>): SyncPlan {
+export function withoutLosses(p: SyncPlan, local: LocalLibrary, held: ReadonlyMap<HeldKind, ReadonlySet<string>>): SyncPlan {
   const films = new Map(local.movies.map(m => [m.tmdbId, m]))
   const lShows = new Map(local.shows.map(x => [x.tmdbId, x]))
   const watched = new Set(local.episodes.map(e => e.tmdbId))
+  const waits = (what: HeldKind, title: number) => held.get(what)?.has(String(title)) === true
   const rankOf = (l: LocalMovie | LocalShow) => l.watchlistRank ?? null
   const movies = p.movies.flatMap(w => {
     const l = films.get(w.tmdbId)
     if (!l) return [w]
     let out = w
-    if (kinds.has('films') && leavesCompleted(w, l)) out = { ...out, status: l.status, repeatCount: l.repeatCount, watchedAt: l.watchedAt ?? null, watchlistRank: rankOf(l) }
-    if (kinds.has('filmRatings') && losesRating(w, l)) out = { ...out, rating: l.rating }
+    if (waits('films', w.tmdbId) && leavesCompleted(w, l)) out = { ...out, status: l.status, repeatCount: l.repeatCount, watchedAt: l.watchedAt ?? null, watchlistRank: rankOf(l) }
+    if (waits('filmRatings', w.tmdbId) && losesRating(w, l)) out = { ...out, rating: l.rating }
     const same = out.status === l.status && out.rating === (l.rating ?? null) && out.repeatCount === l.repeatCount && sameTime(out.watchedAt, l.watchedAt) && out.watchlistRank === rankOf(l)
     return out !== w && same ? [] : [out]
   })
-  const held = kinds.has('shows') ? p.showsWithoutRemovals : {}
-  const shows = [...p.shows.filter(w => !(w.tmdbId in held)), ...Object.values(held).filter((w): w is ShowWrite => w !== null)].flatMap(w => {
+  const kept = Object.entries(p.showsWithoutRemovals).filter(([id]) => waits('shows', Number(id)))
+  const shows = [...p.shows.filter(w => !kept.some(([id]) => Number(id) === w.tmdbId)), ...kept.flatMap(([, w]) => w ?? [])].flatMap(w => {
     const l = lShows.get(w.tmdbId)
-    if (!l || !kinds.has('showRatings') || !losesRating(w, l)) return [w]
+    if (!l || !waits('showRatings', w.tmdbId) || !losesRating(w, l)) return [w]
     return w.status === l.status && w.watchlistRank === rankOf(l) ? [] : [{ ...w, rating: l.rating }]
   })
   return {
     ...p, movies, shows,
-    movieDeletes: p.movieDeletes.filter(id => !kinds.has(filmList(films.get(id)))),
-    showDeletes: p.showDeletes.filter(id => !kinds.has(watched.has(id) ? 'shows' : 'showWishes')),
-    episodeDeletes: kinds.has('shows') ? [] : p.episodeDeletes,
+    movieDeletes: p.movieDeletes.filter(id => !waits(filmList(films.get(id)), id)),
+    showDeletes: p.showDeletes.filter(id => !waits(watched.has(id) ? 'shows' : 'showWishes', id)),
+    episodeDeletes: p.episodeDeletes.filter(e => !waits('shows', e.tmdbId)),
   }
 }
 
+/** The most one question asks about of one list: its ids are kept with the run's result. The rest is the next question. */
+export const HELD_IDS_MAX = 2000
+/** One list's part of the question: whole titles, as many as fit. */
+export function heldOf(what: HeldKind, why: Held['why'], titles: Iterable<string[]>): Held {
+  const ids: string[] = []
+  for (const t of titles) {
+    if (ids.length && ids.length + t.length > HELD_IDS_MAX) break
+    ids.push(...t)
+  }
+  return { what, why, count: ids.length, ids }
+}
 export const heldTotal = (held: readonly Held[]) => held.reduce((n, h) => n + h.count, 0)
-/** How many of each list the owner was asked about: what a yes to that question covers. */
-export function askedAbout(held: readonly Held[] | null | undefined): Map<HeldKind, number> {
-  const out = new Map<HeldKind, number>()
-  for (const h of Array.isArray(held) ? held as Held[] : []) out.set(h.what, (out.get(h.what) ?? 0) + (Number(h.count) || 0))
+/** What the owner was asked about, list by list: all a yes to that question can cover. Never a list that stopped early. */
+export function askedAbout(held: readonly Held[] | null | undefined): Map<HeldKind, Set<string>> {
+  const out = new Map<HeldKind, Set<string>>()
+  for (const h of Array.isArray(held) ? held as Held[] : []) if (h.why !== 'short' && Array.isArray(h.ids)) out.set(h.what, new Set(h.ids))
   return out
 }
 /** The most a sync takes away by itself, of `here` titles and episodes. */
@@ -344,25 +364,30 @@ export const removalLimit = (here: number) => Math.max(10, Math.floor(here * 0.1
 /**
  * What of a plan runs now and what waits for the owner's OK (`held`, by list). A sync never takes a big part of the
  * library away by itself, and never anything read from an answer that may not be whole:
- *   · `empty`: Trakt listed nothing at all of a kind several here are of (an outage answers the same);
  *   · `short`: its list did not hold as many rows as Trakt itself counts;
+ *   · `empty`: Trakt listed nothing at all of a kind several here are of (an outage answers the same);
  *   · `many`: the rest is together more than max(10, 10 %) of the library.
- * One list held back holds back nothing of another. `approved`: how many of each list the owner was asked about and said
- * yes to; a run that would take more of a list than that asks again.
+ * One list held back holds back nothing of another. `approved`: the ids the owner was asked about and said yes to. They
+ * go when they are still missing from a list that came whole, a title only when all it would lose was asked about; what
+ * else is missing is judged as if there had been no yes, and asked about anew.
  */
-export function holdBack(p: SyncPlan, local: LocalLibrary, snap: TraktSnapshot, approved: ReadonlyMap<HeldKind, number> = new Map()): { plan: SyncPlan; held: Held[] } {
-  const losses = Object.entries(lossesOf(p, local)).filter(([, count]) => count > 0) as [HeldKind, number][]
+export function holdBack(p: SyncPlan, local: LocalLibrary, snap: TraktSnapshot, approved: ReadonlyMap<HeldKind, ReadonlySet<string>> = new Map()): { plan: SyncPlan; held: Held[] } {
   const empty = emptyKinds(snap, local)
-  const doubtful: Held[] = []
-  for (const [what, count] of losses) {
-    if (empty.has(what)) doubtful.push({ what, why: 'empty', count })
-    else if (snap.short?.includes(what)) doubtful.push({ what, why: 'short', count })
+  const waits: Losses = new Map(), open: Losses = new Map()
+  const why = new Map<HeldKind, Held['why']>()
+  for (const [what, titles] of lossesOf(p, local)) {
+    const short = snap.short?.includes(what) === true
+    const rest = new Map([...titles].filter(([, ids]) => short || !ids.every(id => approved.get(what)?.has(id))))
+    if (!rest.size) continue
+    if (short || empty.has(what)) { waits.set(what, rest); why.set(what, short ? 'short' : 'empty') } else open.set(what, rest)
   }
-  const rest = losses.filter(([what]) => !doubtful.some(h => h.what === what))
   const size = local.movies.length + local.shows.length + local.episodes.length
-  if (rest.reduce((n, [, count]) => n + count, 0) > removalLimit(size)) for (const [what, count] of rest) doubtful.push({ what, why: 'many', count })
-  const held = doubtful.filter(h => h.count > (approved.get(h.what) ?? 0))
-  return { plan: held.length ? withoutLosses(p, local, new Set(held.map(h => h.what))) : p, held }
+  if ([...open.values()].flatMap(t => [...t.values()]).flat().length > removalLimit(size)) for (const [what, titles] of open) { waits.set(what, titles); why.set(what, 'many') }
+  if (!waits.size) return { plan: p, held: [] }
+  return {
+    plan: withoutLosses(p, local, new Map([...waits].map(([what, titles]) => [what, new Set(titles.keys())]))),
+    held: [...waits].map(([what, titles]) => heldOf(what, why.get(what)!, titles.values())),
+  }
 }
 
 /**

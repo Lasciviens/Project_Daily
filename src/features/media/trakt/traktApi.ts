@@ -70,6 +70,9 @@ export interface TraktRunResult {
   watches?: { read?: number; wholeHistory?: boolean; finished?: boolean; heldBack?: number; error?: string | null; applied?: { linked: number; added: number; removed: number } | null } | null
   applied?: { movies: number; shows: number; episodes: number; removed: number; skippedNew: number } | null
   heldBack?: number
+  /** The question about them; none, or one answered with Keep, is nothing to say. */
+  question?: string | null
+  keep?: string | null
   kept?: number
   sent?: number
   /** Notes (migration 136): sent to Trakt, taken from Trakt, refused by Trakt (e.g. its note limit). */
@@ -81,10 +84,16 @@ export interface TraktRunResult {
 /**
  * One sync: the app's queued changes go to Trakt first, then Trakt is read
  * back and mirrored (only when it changed). `full` reads Trakt even when
- * nothing changed; `force` applies removals a big sync held back.
+ * nothing changed; `yes` is the owner's OK to the question the card shows, by
+ * its mark: removals here a sync held back.
  */
-export function syncTrakt(opts: { full?: boolean; force?: boolean } = {}): Promise<TraktRunResult> {
+export function syncTrakt(opts: { full?: boolean; yes?: string } = {}): Promise<TraktRunResult> {
   return invoke('sync', opts)
+}
+
+/** The owner's other answer: what waits stays here, and that same question is not asked again. */
+export function keepHeldTrakt(question: string): Promise<{ kept?: boolean; busy?: boolean }> {
+  return invoke('held_keep', { question })
 }
 
 /** The first import, run on the server: Trakt → library, then the app-only facts → Trakt. */

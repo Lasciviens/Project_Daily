@@ -163,9 +163,15 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   first — a play in its minute that no other watch here accounts for means Trakt has it (`sentAddOnTrakt`), and it is not
   sent again. When that look fails, nothing is sent and the outbox waits. Such a row is never cancelled with its remove:
   the play is found and removed instead.
-- **An item's changes go out in order** (24.12.2026): while a change that went out before waits for its next try, every
-  later one of the same item waits too. A remove sent ahead of its add removed nothing, and the add's next try put the
-  play back. An add the owner has taken back since, and that Trakt never got, is dropped instead of sent.
+- **What waits for what** (24.12.2026; `mustFollow`, `supersededRows` in `traktWatchPlan.ts`): while a watch that went out
+  before waits for its next try, only what follows it waits: a change of that same watch, or of every play of the item. A
+  remove sent ahead of its add removed nothing, and the add's next try put the play back. An add the owner has taken back
+  since, and that Trakt never got, is dropped instead of sent. Of a rating, a place on the watch list, a dropped show and a
+  heart only the last change is sent. Two families never wait for each other: a `watchlist_add` Trakt refuses for good (420,
+  the account's limit) once held up the film's watch for ever.
+- **A refusal stops only itself.** A 4xx that is not about the sign-in or the pace (400, 404, 405, 409, 412, 420, 422): the
+  bundle is halved until the refused change stands alone; after a 420 every waiting row of that kind waits. The rest of the
+  run goes on, and the card names what was refused (`stuckChanges`). Down, busy or a lost answer still ends the drain.
 - **A new note is remembered before it goes out** (24.12.2026): its text in `trakt_note_text`, no `trakt_note_id` yet
   (`isUnanswered`). Trakt holding exactly that text took it.
 - **A done movie or episode plan's watch (216).** The database writes it when a movie plan, a plan of one episode, or
@@ -214,7 +220,8 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 - **Unknown dates** come back as the epoch; movies store NULL, episodes keep the epoch (NULL there means not
   watched).
 - **Mass removals**: a pull never removes more than max(10, 10 %) of the watches it reads by itself; the rest
-  waits for **Review** on the Trakt card (`force`, for as many as it asked about; `limits.md` → What counts as an answer).
+  waits for **Review** on the Trakt card (`yes`: the mark of the question, for the ids it was about; `limits.md` → What
+  counts as an answer).
 - **The deploy order.** Migrations run before functions: 149 queues `history_remove_play` with
   `next_retry_at` 7 days ahead so the trakt-api from before 149 (which deletes an op it doesn't know
   without sending it) can't drop it; the current trakt-api sends a never-tried one at once.

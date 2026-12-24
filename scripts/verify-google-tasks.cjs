@@ -241,7 +241,20 @@ function lostCreateSection() {
     const mark = create.indexOf(`await ${save}(row, { ...row.payload, create_sent: createToSend(`), post = create.indexOf('await createGoogleTask(token, listId, task')
     check(`${who}: the row remembers the create before the POST, and a create sent before is looked for first`, mark > 0 && post > mark && /const sent = createSentOf\(row\.payload\)\s*\n\s*const found = sent \? await findTaskSent\(/.test(create) && create.indexOf('findTaskSent(') < mark)
     check(`${who}: …looked for before the row is settled as "nothing to create", and a note to the row lands only while its claim stands`, create.indexOf('await findTaskSent(') < create.indexOf('shouldSkipPendingCreate(task') && new RegExp(`async function ${save}\\(row: OutboxRow,[\\s\\S]{0,240}\\.eq\\('id', row\\.id\\)\\.eq\\('claimed_at', row\\.claimed_at\\)\\.select\\('id'\\)[\\s\\S]{0,120}throw new RowTaken\\(\\)`).test(text))
+    const calls = who === 'the browser' ? read('src/features/todo/api/googleTasksApi.ts') : text
+    const raw = [...calls.matchAll(/`[^`]*`|'[^'\n]*'/g)].map(m => m[0]).filter(t => /lists\/\$\{|tasks\/\$\{|^['`]\/lists\//.test(t))
+    const params = [...calls.matchAll(/qs\.set\('(?:parent|previous|destinationTasklist)', ([^\n]*)\)|URLSearchParams\(\{ parent: ([^}]*) \}\)/g)].map(m => m[1] ?? m[2])
+    check(`${who}: an id joins a Google address only through googleId (listAt, tasksOf, taskAt; every parent and target list too)`, raw.length === 0 && params.length >= 3 && params.every(x => /^googleId\(/.test(x)) && /googleId\(data\?\.google_id/.test(text) && /googleId\(data\.google_task_id\)/.test(text), { raw, params })
     check(`${who}: a move to another list that already landed is found there, not sent again`, /if \(from !== to && \(!now \|\| now\.deleted\)\) \{ now = await getGoogleTask\(token, to, id\); at = to \}/.test(text) && (text.match(/await placeTask\(token, /g) ?? []).length === 2)
+  }
+  {
+    const { googleId, listAt, taskAt, isSurelyOurs } = require('../src/features/todo/api/googleTasksAnswers')
+    const refused = x => { try { googleId(x); return false } catch (e) { return e.message === 'A Google Tasks id stored here is not an id Google gives, so nothing was sent' } }
+    check('googleId: Google\'s own ids pass; a slash, a dot, a query, a space, nothing, a number are refused, and the id is not said', ['MTIwMzk3MjY3NDQ4MDI0MjA4Mjg6MDow', 'aB-_9=', '@default'].every(x => googleId(x) === x)
+      && ['../x', 'a/b', '..', 'a.b', 'a?b', 'a#b', 'a%2Fb', 'a b', 'a\nb', '', 'x'.repeat(201), null, undefined, 5, {}].every(refused))
+    check('listAt / taskAt build the address, and never without a task id', listAt('L1') === '/users/@me/lists/L1' && taskAt('L1', 't') === '/lists/L1/tasks/t' && (() => { try { taskAt('L1', undefined); return false } catch { return true } })())
+    const sent = { at: '2026-12-24T10:00:00.000Z' }
+    check('isSurelyOurs: changed within two minutes of the POST, never without a date', isSurelyOurs({ updated: '2026-12-24T10:01:59.000Z' }, sent) && !isSurelyOurs({ updated: '2026-12-24T10:02:01.000Z' }, sent) && !isSurelyOurs({ updated: '2026-12-24T09:57:00.000Z' }, sent) && !isSurelyOurs({}, sent))
   }
   const lists = read('src/features/todo/api/googleTaskListsApi.ts')
   check('a new list whose answer never came says to sync before adding it again; a list already gone counts as deleted', /press Sync now before adding it again/.test(lists) && (lists.match(/await addGoogleList\(token, trimmed\)/g) ?? []).length === 2 && /if \(!isGoogleTaskNotFound\(err\)\) throw err/.test(lists))
