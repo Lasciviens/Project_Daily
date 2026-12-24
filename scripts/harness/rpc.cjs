@@ -362,6 +362,12 @@ const RPCS = {
     for (const r of store.rows('push_subscriptions')) if (ids.has(r.id) && r.removed_at) { r.removed_at = null; n++ }
     return n
   },
+  // 248: when each watched connection last worked. A test plays its own rows (`tables: { connections_status: [...] }`);
+  // by default the seed's Kobo and a daily check that ran this morning.
+  connections_status: (a, store) => store.tables.connections_status ?? [
+    ...store.rows('kobo_feed_state').filter(k => k.last_sync_at).map(k => ({ connection: 'kobo', last_worked_at: k.last_sync_at, silent_days: 30, stopped: Date.now() - Date.parse(k.last_sync_at) > 30 * DAY_MS })),
+    { connection: 'daily_check', last_worked_at: new Date(Date.now() - 6 * 36e5).toISOString(), silent_days: 2, stopped: false },
+  ],
   push_subscription_save: () => 'saved',
   push_subscription_forget: () => 0,
   // 223's rule for this device's kind (the database's push_device_kind): a computer shows "mobile devices only".

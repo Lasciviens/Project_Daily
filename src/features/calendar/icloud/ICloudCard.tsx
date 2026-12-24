@@ -193,18 +193,13 @@ function ReadResult({ result }: { result: ICloudRead }) {
   )
 }
 
-/** Changes from Apple Calendar (2c): when the app last read them, and a problem when there is one — never silent. */
-function ReadBackLine({ readBack }: { readBack: ICloudStatus['readBack'] }) {
-  const rows = Object.values(readBack ?? {}).filter((r): r is { syncedAt: string | null; problem: string | null } => !!r)
-  if (!rows.length) return null
-  const last = rows.map(r => r.syncedAt).filter((x): x is string => !!x).sort().pop()
-  const problems = [...new Set(rows.map(r => r.problem).filter((x): x is string => !!x))]
-  return (
-    <>
-      <p className="mt-2 text-meta text-fg-muted">Changes from Apple Calendar: {last ? `last read ${formatDateTime(last)}` : 'not read yet'}</p>
-      {problems.map(p => <p key={p} role="alert" className="text-meta text-danger">{p}</p>)}
-    </>
-  )
+/** Reading changes from Apple Calendar (2c): each problem said — never silent. When it was last read is the card's own line
+ *  (LastWorked); null: connected, and no calendar read yet. */
+const lastReadBack = (readBack: ICloudStatus['readBack']): string | null =>
+  Object.values(readBack ?? {}).map(r => r?.syncedAt).filter((x): x is string => !!x).sort().pop() ?? null
+function ReadBackProblems({ readBack }: { readBack: ICloudStatus['readBack'] }) {
+  const problems = [...new Set(Object.values(readBack ?? {}).map(r => r?.problem).filter((x): x is string => !!x))]
+  return problems.map(p => <p key={p} role="alert" className="mt-2 text-meta text-danger">{p}</p>)
 }
 
 /** Where the iPhone calendars are picked: their list moved to Settings → Calendar (11.12.2026, the lead's proposal "Move it
@@ -278,6 +273,7 @@ export function ICloudCard() {
     <ConnectionCard service="icloud" kind="user" icon={<Apple />} name="Apple Calendar (iCloud)" account={s?.appleId}
       description="Writes straight into Apple Calendar through iCloud, and brings in the iPhone calendars you pick. The check and the read test what iCloud keeps and what the app can see."
       status={status.isLoading || status.isError ? 'unknown' : connected ? 'connected' : 'disconnected'}
+      watch="icloud" known={connected ? lastReadBack(s?.readBack) : undefined}
       details={[
         s?.connectedAt ? `Since ${formatDateTime(s.connectedAt)}` : null,
         connected && s?.passwordSealed === false ? 'Password not encrypted yet' : null,
@@ -313,7 +309,7 @@ export function ICloudCard() {
               {s.notSent.count === 1 ? '1 event' : `${s.notSent.count} events`} not sent to Apple Calendar yet{s.notSent.reason ? ` — ${s.notSent.reason}` : ''}
             </p>
           )}
-          <ReadBackLine readBack={s?.readBack} />
+          <ReadBackProblems readBack={s?.readBack} />
           <IphoneCalendarsLine />
           {changes.data && <ChangesResult result={changes.data} />}
           {read.data && <ReadResult result={read.data} />}

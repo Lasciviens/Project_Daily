@@ -24,11 +24,12 @@
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-definer-path.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { migrationRunner } from './db-tests/every-migration.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const migDir = join(root, 'supabase/migrations')
@@ -124,16 +125,6 @@ const createDb = name => {
     }
   }
 }
-// A file's text with each named part replaced exactly once (a part that is no longer there stops the run).
-const adapted = (file, swaps) => {
-  let text = readFileSync(join(migDir, file), 'utf8')
-  for (const [a, b] of swaps) {
-    const found = typeof a === 'string' ? text.split(a).length - 1 : (text.match(new RegExp(a.source, a.flags.includes('g') ? a.flags : a.flags + 'g')) || []).length
-    if (found !== 1) throw new Error(`verify-db-definer-path: ${file} no longer has, once, what this runner replaces: ${String(a).slice(0, 70)}`)
-    text = text.replace(a, b)
-  }
-  return text
-}
 // One file in a transaction that is rolled back; answers the number of "ok" notices. Throws when a statement fails.
 const inRollback = (db, file, before = '') => {
   const run = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-q'], { encoding: 'utf8', input: `begin;\n${before}\n\\i ${file}\nrollback;\n`, maxBuffer: 1 << 28 })
@@ -142,37 +133,7 @@ const inRollback = (db, file, before = '') => {
 }
 
 const scratch = mkdtempSync(join(tmpdir(), 'definer-path-'))
-const migrations = readdirSync(migDir).filter(f => /^\d+_.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || (a < b ? -1 : 1))
-// The migrations numbered from..to, each as the deploy runs it. Three files meet something a plain Postgres has no
-// stand-in for; what is cut is named here and nothing else is.
-function applyMigrations(db, from, to) {
-  for (const file of migrations) {
-    const n = parseInt(file, 10)
-    if (n < from || n > to) continue
-    let path = join(migDir, file)
-    if (file === '065_ai_semantic_and_reviews.sql') {
-      // pgvector: the embedding column as text, no HNSW index, no search function (201 drops the function and the table's use).
-      path = join(scratch, file)
-      writeFileSync(path, adapted(file, [
-        ['create extension if not exists vector;', ''],
-        ['vector(768)', 'text'],
-        [/create index if not exists idx_ai_embeddings_hnsw[\s\S]*?;/, ''],
-        [/create or replace function public\.ai_semantic_search[\s\S]*?grant {2}execute on function public\.ai_semantic_search\(text, int\) to authenticated;/, ''],
-      ]))
-    } else if (file === '068_push_subscriptions.sql') {
-      // pg_cron and pg_net are base.sql's stand-in schemas, not extensions.
-      path = join(scratch, file)
-      writeFileSync(path, adapted(file, [['create extension if not exists pg_cron;', ''], ['create extension if not exists pg_net;', '']]))
-    } else if (file === '139_owner_lock.sql') {
-      // 139 finds the owner by the data an account owns; a new database has none, so the allow-list is seeded as 139's
-      // own message says to: account 1 is the owner, 2 a test account, 3 is outside the lock.
-      psql(db, ['-c', `insert into auth.users (id) values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002'), ('00000000-0000-0000-0000-000000000003');
-        create table if not exists public.app_allowed_users (user_id uuid primary key references auth.users (id) on delete cascade, note text, added_at timestamptz not null default now());
-        insert into public.app_allowed_users (user_id, note) values ('00000000-0000-0000-0000-000000000001', 'owner'), ('00000000-0000-0000-0000-000000000002', 'test account');`])
-    }
-    step(file, () => psql(db, [...(n > 140 ? ['--single-transaction'] : []), '-f', path]))
-  }
-}
+const applyMigrations = migrationRunner({ migDir, scratch, psql, step })
 
 // ── Reading the catalogue ──
 const SIG = "p.proname || '(' || coalesce((select string_agg(format_type(t, null), ', ' order by o) from unnest(p.proargtypes) with ordinality a(t, o)), '') || ')'"
