@@ -235,7 +235,7 @@ function checkSignOut() {
     'theme-preference': '{}', 'lasci.cutReport.settings': '{}',
   }
   const gone = {
-    'lasci-ai-chat': '[]', 'lasci.calendarSeries.pending': '[]', 'lasci.igdbBatch': '{}',
+    'lasci-ai-chat': '[]', 'lasci.calendarSeries.pending': '[]', 'lasci.igdbBatch': '{}', 'lasci.games.scrapeQueue': '{}',
     'lasci.games.autoSync.steam': '1', 'lasci.games.autoSync.playstation': '1', 'lasci.games.dupChoices': '{}',
   }
   const store = { ...kept, ...gone, 'calendar-token': JSON.stringify({ state: { accessToken: 't', expiresAt: 1, selectedCalendarIds: ['ola@example.com'] }, version: 0 }) }
@@ -258,13 +258,14 @@ function checkSignOut() {
     void clearAccountState() // its device writes all happen before its first await
     check('… and which areas are on Apple Calendar (the remembered copy of Settings → Calendar)', memory.rememberedCalendarPrefs(1e9) === null)
     const left = Object.keys(gone).filter(k => k in store)
-    check('sign-out clears the AI chat, an old Calendar retry list, the IGDB review list and every Games auto-sync mark', !left.length, left.join(', '))
+    check('sign-out clears the AI chat, an old Calendar retry list, the IGDB review list, the Fix all run and every Games auto-sync mark', !left.length, left.join(', '))
     const cal = JSON.parse(store['calendar-token'] ?? '{}').state ?? {}
     check('… and the Google token, and the Google calendars an older version kept (their ids name the account)', cal.accessToken === null && !('selectedCalendarIds' in cal), JSON.stringify(cal))
     const lost = Object.keys(kept).filter(k => !(k in store))
     check('… while typed drafts (Dev Requests, a Shop chain) and device settings stay', !lost.length, lost.join(', '))
     check('… under the names the Games stores really use',
       read('src/features/games/igdb/igdbBatchStore.ts').includes("name: 'lasci.igdbBatch'")
+      && read('src/features/games/test-game/components/scrape/tgScrapeQueueStore.ts').includes("SCRAPE_QUEUE_KEY = 'lasci.games.scrapeQueue'")
       && read('src/features/games/test-game/useProviderSync.ts').includes('`lasci.games.autoSync.${l}`'))
   } finally {
     Module._load = load

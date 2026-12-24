@@ -189,7 +189,7 @@ eq(U.runSummary([{ title: 'A', journalId: 'j1' }, { title: 'B', error: 'the othe
   eq(C.liveChoices(c, ['g1', 'g2']) === c, true, 'nothing gone: the same object (no write)')
   eq(C.DUP_CHOICES_KEY, 'lasci.games.dupChoices', 'the store\'s own key')
   const account = fs.readFileSync(path.join(__dirname, '../src/security/accountState.ts'), 'utf8')
-  eq(account.includes(`const DUP_CHOICES_KEY = '${C.DUP_CHOICES_KEY}'`) && account.includes('localStorage.removeItem(DUP_CHOICES_KEY)'), true,
+  eq(C.DUP_CHOICES_KEY.startsWith('lasci.games.') && account.includes("const GAMES_PREFIX = 'lasci.games.'") && account.includes('k?.startsWith(GAMES_PREFIX)'), true,
     'signing out removes the remembered choices (they name the account\'s games)')
 
   // The 30 days are the same number in the list's read and in the database's undo.

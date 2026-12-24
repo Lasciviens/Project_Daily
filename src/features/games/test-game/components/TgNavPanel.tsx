@@ -42,6 +42,8 @@ function useMoreBelow(ref: RefObject<HTMLElement | null>, active: boolean): bool
 export function TgNavPanel({ counts, groups }: { counts: TgNavCounts; groups: PlatformGroup[] }) {
   const section = useTestGameStore(s => s.section)
   const setSection = useTestGameStore(s => s.setSection)
+  const scrapeRun = useTestGameStore(s => s.scrapeRun)
+  const openScrapeRun = useTestGameStore(s => s.openScrapeRun)
   const collapsed = useTestGameStore(s => s.navCollapsed)
   const setCollapsed = useTestGameStore(s => s.setNavCollapsed)
   const navRef = useRef<HTMLDivElement>(null)
@@ -59,11 +61,13 @@ export function TgNavPanel({ counts, groups }: { counts: TgNavCounts; groups: Pl
         icon={<e.icon className={navIcon(active)} strokeWidth={2.2} />}
         label={e.label}
         count={sectionCount(e, counts)}
+        // A Fix all run shows on Scrape wherever the owner is on the page; its entry then opens the run's card.
+        badge={e.key === 'scrape' && scrapeRun ? scrapeRun : undefined}
         accentCount={e.count === 'queue'}
         active={active}
         // "Library" re-picked drops a platform or genre picked elsewhere (the
         // store's rule); re-picking Scrape keeps an open review.
-        onClick={() => setSection(e.key)}
+        onClick={() => (e.key === 'scrape' && scrapeRun ? openScrapeRun() : setSection(e.key))}
       />
     )
   }
