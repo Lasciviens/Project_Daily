@@ -70,7 +70,7 @@ const persist = src('src/shared/query/persist.ts')
 check('a copy is shown only through mayShowCopy, and deleted otherwise',
   /if \(!mayShowCopy\(copy, \{ userId: forUser, at: Date\.now\(\) \}\)\) \{ await deleteCopy\(\); return \}/.test(persist))
 check('the account is checked again after the read, before anything is put back',
-  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)/.test(persist))
+  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)\s+holdPacked\(/.test(persist))
 check('a start reads every kept answer again (they are marked out of date)',
   /qc\.invalidateQueries\(\{ refetchType: 'none', predicate: q => q\.state\.dataUpdatedAt <= savedAt \}\)/.test(persist))
 check('nothing is written while signed out or for another account',
@@ -78,7 +78,7 @@ check('nothing is written while signed out or for another account',
 check('only answers go into the copy: no mutations, and each query through keepsQuery',
   /shouldDehydrateMutation: \(\) => false/.test(persist) && /shouldDehydrateQuery: q => !unclonable\.has\(q\.queryHash\) && keepsQuery\(/.test(persist))
 check('forgetting drops the owner, a waiting copy, the pending save and the memory, and hands back the device delete',
-  /export function forgetKeptAnswers\(\): Promise<void> \{\s+owner = null\s+restoreWaits = false\s+firstUnsavedAt = 0\s+if \(saveTimer\) \{ clearTimeout\(saveTimer\); saveTimer = null \}\s+try \{ client\?\.clear\(\) \} catch \{[^}]*\}\s+openReads\(\)\s+return typeof indexedDB !== 'undefined' \? deleteCopy\(\) : Promise\.resolve\(\)/.test(persist))
+  /export function forgetKeptAnswers\(\): Promise<void> \{\s+owner = null\s+restoreWaits = false\s+firstUnsavedAt = 0\s+if \(saveTimer\) \{ clearTimeout\(saveTimer\); saveTimer = null \}\s+dropPacked\(\)\s+try \{ client\?\.clear\(\) \} catch \{[^}]*\}\s+openReads\(\)\s+return typeof indexedDB !== 'undefined' \? deleteCopy\(\) : Promise\.resolve\(\)/.test(persist))
 check('anyone but the owner signing in drops what is in memory and on the device first (also after a sign-out elsewhere left no owner)',
   /export function confirmAnswersOwner\(userId: string\): void \{\s+if \(owner !== userId\) void forgetKeptAnswers\(\)\s+owner = userId\s+if \(restoreWaits && client\) restoreNow\(client, userId\)/.test(persist))
 check('the copy goes in at the start only while the stored session\'s access is still running; an expired one waits for the real session',
@@ -128,11 +128,91 @@ check('every render error reaches the kept answers\' guard, and is still reporte
   && /onCaughtError: \(error\) => \{ keptAnswersRenderError\('caught'\); console\.error\(error\) \}/.test(main))
 check('the guard acts only while kept answers not read again are in memory',
   /const unread = \(q: [^)]*\) => q\.state\.dataUpdatedAt > 0 && q\.state\.dataUpdatedAt <= savedAt && q\.state\.isInvalidated\s+if \(!qc\.getQueryCache\(\)\.getAll\(\)\.some\(unread\)\) return/.test(persist))
-check('…then the device copy goes, a caught error reads the kept answers fresh, an uncaught one reloads',
-  /const gone = deleteCopy\(\)\s+if \(kind === 'caught'\) \{[^}]*void qc\.resetQueries\(\{ predicate: unread \}\)\s+return\s+\}/.test(persist) && /void gone\.then\(reload\)/.test(persist))
+check('…then the device copy goes, the packed answers with it, a caught error reads the kept answers fresh, an uncaught one reloads',
+  /dropPacked\(\)\s+const gone = deleteCopy\(\)\s+if \(kind === 'caught'\) \{[^}]*void qc\.resetQueries\(\{ predicate: unread \}\)\s+return\s+\}/.test(persist) && /void gone\.then\(reload\)/.test(persist))
 check('…once: a second error within a minute never reloads again (a real bug must not loop)',
   /if \(Date\.now\(\) - reloaded < RELOAD_ONCE_MS\) return\s+try \{ sessionStorage\.setItem\(RELOADED_KEY, String\(Date\.now\(\)\)\) \} catch \{ return \}/.test(persist))
 check('the backend connection opens with the page (preconnect, without cookies)',
   /<link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin \/>/.test(src('index.html')))
+
+// ── Health's raw points: packed on the device, rows again when asked (packedAnswers.ts) ──────────────────────
+{
+  const { packRows, unpackRows } = require('../src/shared/query/packRows.ts')
+  const again = v => unpackRows(structuredClone(packRows(v)))
+  const point = (i, over) => ({ id: `p${i}`, metric_name: 'step_count', date: `2026-11-${10 + (i % 9)}`, recorded_at: `2026-11-10T08:00:0${i % 10}+00:00`, unit: i % 3 ? 'count' : null, source: 'Ola\u2019s Apple\u00a0Watch|Ola\u2019s iPhone', value: { qty: i / 7 }, ...over })
+  const rows = Array.from({ length: 200 }, (_, i) => point(i))
+  const same = v => { assert.deepStrictEqual(again(v), v); return JSON.stringify(again(v)) === JSON.stringify(v) }
+  check('packed rows come back the same: every field, its order, null, texts beyond plain letters', same(rows))
+  check('…lists by metric too, an empty one among them', same({ step_count: rows, heart_rate: [point(1, { value: { Min: 1, Avg: 2.5, Max: 3 } })], vo2_max: [] }))
+  check('…and what is not even rows: a missing or extra field, another order, a list in a row, no rows, one value',
+    [[point(1), { ...point(2), extra: 1 }], [{ a: 1, b: 2 }, { b: 2, a: 1 }], [{ a: 1 }, {}], [{ a: [1] }, { a: [2] }], [], [1, null], null, 'x', [{}], {}, { a: 1 }].every(same))
+  check('an undefined field is left out, as JSON does, never turned into null', !('b' in again([{ a: 1, b: undefined }, { a: 2, b: undefined }])[0]))
+  check('…in fewer than half the bytes of the rows', packRows(rows).length < JSON.stringify(rows).length / 2)
+
+  const { QueryClient, QueryObserver, dehydrate } = require('@tanstack/react-query')
+  const P = require('../src/shared/query/packedAnswers.ts')
+  const T = Date.now()
+  const SERIES = ['health', 'metric-series', 'step_count', '2026-11-10', '2026-11-16'], BATCH = ['health', 'metric-batch', 'step_count', '2026-11-10', '2026-11-16'], TASKS = ['tasks', 'day', '2026-11-16']
+  check('only Health\'s raw points are packed', R.packsAnswer(SERIES) && R.packsAnswer(BATCH) && !R.packsAnswer(TASKS) && !R.packsAnswer(['health', 'bodyweight', 'latest', 'now']) && !R.packsAnswer(['health']))
+  check('…under the names keys.ts gives them', keys.includes("['health', 'metric-series', metric, from, to]") && keys.includes("['health', 'metric-batch', "))
+  // gcTime Infinity: no clean-up timer keeps this script running.
+  const make = () => { const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } }); P.watchPacked(qc); return qc }
+  const pack = (qc, at = T) => P.packAnswers(dehydrate(qc).queries, at)
+  const cached = (qc, key) => qc.getQueryCache().find({ queryKey: key })
+  const first = make()
+  first.setQueryData(SERIES, rows, { updatedAt: T - 5000 }); first.setQueryData(BATCH, { step_count: rows }, { updatedAt: T - 5000 }); first.setQueryData(TASKS, [{ id: 't' }], { updatedAt: T - 5000 })
+  const saved = structuredClone(pack(first))
+  check('the copy holds the points as bytes and everything else as before', saved.packed.length === 2 && saved.packed.every(p => p.bytes instanceof Uint8Array && !('data' in p.state)) && saved.queries.length === 1 && saved.queries[0].state.data[0].id === 't')
+  const bytes = pack(first).packed[0].bytes
+  check('a save packs nothing again while the rows are the same ones', pack(first).packed[0].bytes === bytes)
+  first.setQueryData(SERIES, rows.slice(1), { updatedAt: T - 4000 })
+  { const p = pack(first).packed.find(x => x.queryKey[1] === 'metric-series'); check('…and new rows are packed anew', p.bytes !== bytes && unpackRows(p.bytes).length === 199 && p.state.dataUpdatedAt === T - 4000) }
+  P.dropPacked()
+
+  const start = make()
+  P.holdPacked(start, saved.packed, T)
+  check('a start unpacks nothing by itself', start.getQueryCache().getAll().length === 0 && P.holdsPacked(SERIES) && !P.holdsPacked(TASKS))
+  check('…and a save before anyone asked keeps the packed answers', pack(start).packed.length === 2)
+  const seen = new QueryObserver(start, { queryKey: SERIES, queryFn: () => rows, enabled: false }).getCurrentResult()
+  check('a screen\'s first drawing has the kept rows: no loading copy', seen.status === 'success' && !seen.isPending && seen.data.length === 200 && seen.dataUpdatedAt === T - 5000)
+  assert.deepStrictEqual(seen.data, rows)
+  check('…out of date, so the screen reads them again, as every kept answer', cached(start, SERIES).state.isInvalidated && cached(start, SERIES).isStaleByTime(DAY))
+  check('…and only what was asked: the other stays packed', !P.holdsPacked(SERIES) && P.holdsPacked(BATCH) && !cached(start, BATCH))
+  check('…and nothing is lost or doubled in the next save', pack(start).packed.map(p => p.queryKey[1]).sort().join() === 'metric-batch,metric-series')
+  start.removeQueries({ queryKey: SERIES })
+  check('an answer that left the cache leaves the copy', pack(start).packed.length === 1)
+  check('a packed answer older than a week leaves the copy', pack(start, T - 5000 + R.KEEP_MS + 1).packed.length === 0)
+  P.dropPacked()
+  check('dropped (sign-out, or kept answers that can\'t be drawn): nothing packed is left, to show or to save',
+    !P.holdsPacked(BATCH) && pack(start).packed.length === 0 && new QueryObserver(start, { queryKey: BATCH, queryFn: () => ({}), enabled: false }).getCurrentResult().isPending)
+
+  // The opened page asks before the copy has been read: its answer goes in when the copy lands — a newer one stays.
+  const late = make()
+  const waiting = new QueryObserver(late, { queryKey: SERIES, queryFn: () => rows, enabled: false })
+  late.setQueryData(BATCH, { step_count: [] }, { updatedAt: T + 10 })
+  P.holdPacked(late, saved.packed, T)
+  waiting.updateResult()
+  check('a question asked before the copy was read gets its rows with it', waiting.getCurrentResult().data?.length === 200 && cached(late, SERIES).state.isInvalidated)
+  check('…and an answer read meanwhile is neither replaced nor marked out of date', late.getQueryData(BATCH).step_count.length === 0 && !cached(late, BATCH).state.isInvalidated)
+  P.dropPacked()
+  const broken = make()
+  P.holdPacked(broken, [{ ...saved.packed[0], bytes: new Uint8Array([1, 2]) }], T)
+  const pending = new QueryObserver(broken, { queryKey: saved.packed[0].queryKey, queryFn: () => rows, enabled: false }).getCurrentResult()
+  check('bytes that can\'t be read are an answer the device doesn\'t have: the screen reads it', pending.isPending && !P.holdsPacked(saved.packed[0].queryKey))
+  P.dropPacked()
+  const open = make()
+  P.holdPacked(open, saved.packed.map(p => ({ ...p, state: { ...p.state, dataUpdatedAt: Date.now() - R.KEEP_MS - 1000 } })), T)
+  check('an app left open past the week shows no packed answer older than that, and does not count it as held',
+    new QueryObserver(open, { queryKey: SERIES, queryFn: () => rows, enabled: false }).getCurrentResult().isPending && !P.holdsPacked(BATCH) && pack(open, Date.now()).packed.length === 0)
+  P.dropPacked()
+  check('a copy from before the packing opens as it did: its points sit with the rest, and none is packed',
+    /hydrate\(qc, copy\.state\)\s+holdPacked\(qc, copy\.packed \?\? \[\], copy\.savedAt\)/.test(persist) && /packed\?: PackedAnswer\[\]/.test(persist))
+  const A = require('../src/features/diary/readAheadRules.ts')
+  const asked = []
+  P.holdPacked(late, saved.packed.filter(p => p.queryKey[1] === 'metric-series').map(p => ({ ...p, queryKey: [...SERIES.slice(0, 4), 'x'], queryHash: JSON.stringify([...SERIES.slice(0, 4), 'x']) })), T)
+  void A.missingOnly({ getQueryData: () => undefined, prefetchQuery: o => { asked.push(o.queryKey); return Promise.resolve() } }).prefetchQuery({ queryKey: [...SERIES.slice(0, 4), 'x'] })
+  check('the Diary\'s read-ahead asks for no answer the device holds packed', asked.length === 0)
+  P.dropPacked()
+}
 
 console.log(`${n} passed, 0 failed`)

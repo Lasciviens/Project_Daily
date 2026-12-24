@@ -188,7 +188,10 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
   them. The session popup draws the frames at once from `media_kinds` (fixed squares, so nothing moves) and asks
   `hevy-api`'s `workout_pictures` action for that one workout's addresses — only for a workout that has pictures,
   never for one without. Storing the addresses never fails a workout: if it fails, the row is set back to "never
-  read" (no frames for pictures that are not there) and the next read of the workout tries again.
+  read" (no frames for pictures that are not there) and the next read of the workout tries again — a Sync reads only
+  what changed in Hevy since the last one, so that is when the workout changes there, or Import all. Each address is
+  written over its own place and the places past the last are then deleted (23.12.2026): deleting first and
+  inserting after failed when the webhook and a Sync stored one workout at once, and hid its pictures.
 - **The `workout_pictures` action** takes the owner's token and `HEVY_USER_ID` and one workout id of the id
   pattern, reads only the caller's own rows, passes each address through `cleanHevyPictureUrl` again on its way
   out, never calls Hevy and logs nothing.

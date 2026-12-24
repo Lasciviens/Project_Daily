@@ -29,7 +29,7 @@ All three steps are done. Each one went: build → database tests → guardian +
 - XXL's "Prismatch" was left out, because its page doesn't say against whom.
 - Elkjøp's November price guarantee fits no rule shape.
 - Tise's search address is a best guess: check it once (`docs/deploy-checklist.md`).
-- Remind the owner when planning: Supabase key steps 2/3 and 3/3 (`docs/deploy-checklist.md`); the major upgrades (Tailwind 4, TypeScript 7, vite-plugin-pwa 2) wait as their own projects.
+- Remind the owner when planning: Supabase key steps 2/3 and 3/3 (`docs/deploy-checklist.md`); the major upgrades wait as their own projects (`CLAUDE.md` → Major upgrades waiting).
 
 ## Next, outside the Shop
 
