@@ -152,9 +152,12 @@ export const AI_VIEW_BOARDS: ReadonlyArray<BoardLayouts<string>> = [AI_OVERVIEW_
 // Anthropic (20.11.2026, the Claude layer) is the last server-side card: its
 // key is a server secret, so it only says whether the key is set. The invite
 // test (25.11.2026, a one-off) sits right under Apple Calendar while iCloud is
-// connected.
+// connected. 'watched' (24.12.2026) comes before it: the things that run by
+// themselves, with nothing to connect (the Odin 3, the day notes, the daily
+// film and price checks) — a card of about Kobo's height, so 2450's second
+// row stays even and Anthropic, the tallest, ends alone.
 export const CONNECTION_SECTIONS = [
-  'intro', 'google', 'icloud', 'inviteTest', 'strava', 'psn', 'trakt', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'anthropic',
+  'intro', 'google', 'icloud', 'inviteTest', 'strava', 'psn', 'trakt', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'watched', 'anthropic',
   'accountsLabel', 'serverLabel', 'serverCards', 'otherSubs',
 ] as const
 export type ConnectionSection = typeof CONNECTION_SECTIONS[number]
@@ -163,8 +166,8 @@ const ACCOUNTS = ['accountsLabel', 'google', 'icloud', 'inviteTest', 'strava', '
 const SERVER = ['serverLabel', 'serverCards', 'otherSubs'] as const
 
 export const CONNECTIONS_BOARD: BoardLayouts<ConnectionSection> = {
-  1: ['intro', 'google', 'icloud', 'inviteTest', 'strava', 'psn', 'trakt', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'anthropic', 'otherSubs'],
-  2: { top: ['intro'], columns: [ACCOUNTS, ['serverLabel', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'anthropic', 'otherSubs']] },
+  1: ['intro', 'google', 'icloud', 'inviteTest', 'strava', 'psn', 'trakt', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'watched', 'anthropic', 'otherSubs'],
+  2: { top: ['intro'], columns: [ACCOUNTS, ['serverLabel', 'steam', 'igdb', 'hevy', 'health', 'kobo', 'watched', 'anthropic', 'otherSubs']] },
   3: { top: ['intro'], main: '42rem', columns: [ACCOUNTS, { stack: SERVER, span: 2 }] },
   4: { top: ['intro'], main: '42rem', columns: [ACCOUNTS, { stack: SERVER, span: 3 }] },
 }

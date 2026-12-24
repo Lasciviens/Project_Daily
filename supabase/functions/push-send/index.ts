@@ -433,8 +433,9 @@ export type NoticeKind =
   | 'wish_period_start' | 'morning_summary' | 'weekly_digest'
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival' | 'digital_release'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
-  | 'day_story_ready'
+  | 'day_story_ready' | 'connection_stopped'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
+  | 'apple_health' | 'kobo' | 'odin' | 'shop_prices'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
 
 /** Every kind once, as the values a database filter takes: push-send counts the unread notices of exactly these for the
@@ -448,7 +449,7 @@ const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
   season_announced: true, season_premiere: true, title_trailer: true, cinema_date: true, streaming_arrival: true,
   digital_release: true,
   icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
-  day_story_ready: true,
+  day_story_ready: true, connection_stopped: true,
 }
 export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 
@@ -457,7 +458,7 @@ export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
   /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release (in cinemas, or digitally), a dose's day, a
-   *  report's week, a wish's start, the day a day story tells. */
+   *  report's week, a wish's start, the day a day story tells, the day a stopped connection last worked. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -484,6 +485,21 @@ export interface NoticeFacts {
 
 export const NOTICE_SERVICE_NAMES: Record<NoticeService, string> = {
   psn: 'PlayStation', trakt: 'Trakt', strava: 'Strava', google: 'Google', icloud: 'Apple Calendar', anthropic: 'Anthropic', tmdb: 'TMDB',
+  apple_health: 'Apple Health', kobo: 'Kobo', odin: 'Odin 3', shop_prices: 'Shop prices',
+}
+
+/** The connections the daily check watches (248's connection_watch, the same codes): the name a stop is told by, what has
+ *  not happened since it last worked and, where its card is not the place to look, the second line. */
+export const NOTICE_WATCHED: Partial<Record<NoticeService, readonly [name: string, not: string, next?: string]>> = {
+  google: ['Google Tasks', 'has not synced'],
+  icloud: ['Apple Calendar', 'has not synced'],
+  trakt: ['Trakt', 'has not synced'],
+  apple_health: ['Apple Health', 'has sent nothing', 'Open Health Auto Export on the iPhone'],
+  kobo: ['Kobo', 'has not synced', 'Not in use? Then all is well'],
+  odin: ['Odin 3', 'has not synced', 'Not in use? Then all is well'],
+  tmdb: ['Film and TV news', 'has not been checked'],
+  shop_prices: ['Shop prices', 'have not been read'],
+  anthropic: ['Day notes', 'have not been written', 'Yesterday’s Diary says why'],
 }
 
 const noticeDays = (today: string, day: string) =>
@@ -525,6 +541,7 @@ function releaseWords(today: string, day: string): string {
   return `comes out ${left === 1 ? 'tomorrow' : left >= 28 ? 'in about a month' : left >= 7 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : `in ${left} days`}`
 }
 
+const watched = (s?: NoticeService | null) => (s && Object.hasOwn(NOTICE_WATCHED, s) ? NOTICE_WATCHED[s] : undefined)
 const serviceName = (s: NoticeService | null) => (s ? NOTICE_SERVICE_NAMES[s] ?? 'A service' : 'A service')
 
 /** The notice's one line, in English (`today` is the reader's day, YYYY-MM-DD). */
@@ -544,6 +561,11 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
     case 'weekly_report_failed': return 'The weekly report could not be made'
     case 'ai_rolled_back': return 'AI learning rolled back'
     case 'day_story_ready': return 'Your day’s notes are ready'
+    // 248: "Apple Health has sent nothing since 21.12.2026".
+    case 'connection_stopped': {
+      const [name, not] = watched(n.service) ?? ['A connection', 'has not worked']
+      return `${name} ${not} ${n.due_on ? `since ${noticeDate(n.due_on)}` : 'for a while'}`
+    }
     case 'wish_period_start': {
       // The old morning line's words: "This winter starts today — 3 things on your list".
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
@@ -611,6 +633,7 @@ export function noticeDetail(n: NoticeFacts): string {
     case 'ai_rolled_back': return `A change${n.subject ? ` for ${n.subject}` : ''} made more corrections, so the earlier setup is back`
     // 226: the day the story tells; the row opens that day's Diary.
     case 'day_story_ready': return n.due_on ? noticeDate(n.due_on) : 'In the Diary'
+    case 'connection_stopped': return watched(n.service)?.[2] ?? 'See its card in Settings → Subscriptions'
     // The title says it all (its name and count): no second line.
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
@@ -657,8 +680,8 @@ export function noticeDetail(n: NoticeFacts): string {
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD: a dose's, a day story's), the
- *  weekly report's uuid and a repeating iPhone event's uuid. */
-export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind'>): string {
+ *  weekly report's uuid, a repeating iPhone event's uuid and a watched connection's code (one of NOTICE_WATCHED's). */
+export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind'> & { service?: NoticeService | null }): string {
   // A film or TV notice lands in the center on its own row, open (owner, 21.12.2026: "those should show more info when
   // clicked (takes me to notification center)"): its push adds notice=<id> (withNoticeId), the center opens that row.
   if (NOTICE_MEDIA_KINDS.has(n.kind)) return '/notifications'
@@ -680,6 +703,8 @@ export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' |
       return n.link_kind === 'icloud_import_series' && n.link_id && NOTICE_UUID.test(n.link_id)
         ? `/settings?tab=calendar&series=${n.link_id.toLowerCase()}` : '/settings?tab=calendar'
     case 'icloud_held': case 'icloud_import_changed': return '/settings?tab=calendar'
+    // 248: its card on Settings → Subscriptions (the page looks for it by the same code).
+    case 'connection_stopped': return `/settings?tab=subscriptions${watched(n.service) ? `&card=${n.service}` : ''}`
     // The sign-in and key notices: their cards are on Settings → Subscriptions.
     default: return '/settings?tab=subscriptions'
   }
@@ -724,10 +749,20 @@ export function noticePush(items: readonly NoticeFacts[], digest: 'now' | 'weekl
   }
 }
 
-/** A combined push's lines: the first four notices, then how many more. */
+/** A push's notices as its lines: two or more stopped connections are one line that says how many, never one each (248:
+ *  when the phone was off or the database was down they stop together), and stops come first. */
+function noticeFold(items: readonly NoticeFacts[], line: (n: NoticeFacts) => string): string[] {
+  const names = items.flatMap(n => (n.kind === 'connection_stopped' ? [watched(n.service)?.[0] ?? 'another'] : []))
+  if (!names.length) return items.map(line)
+  const rest = items.filter(n => n.kind !== 'connection_stopped').map(line)
+  return [names.length > 1 ? `${names.length} connections have stopped: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+    : line(items.find(n => n.kind === 'connection_stopped')!), ...rest]
+}
+
+/** A combined push's lines: the first four, then how many more. */
 export function noticePushLines(items: readonly NoticeFacts[], today: string): string[] {
-  const lines = items.slice(0, 4).map(n => noticeLine(n, today))
-  return items.length > 4 ? [...lines, `+${items.length - 4} more`] : lines
+  const lines = noticeFold(items, n => noticeLine(n, today))
+  return lines.length > 4 ? [...lines.slice(0, 4), `+${lines.length - 4} more`] : lines
 }
 
 /** A notice as one line of a digest: its title, and the thing's name when the title doesn't carry it already. */
@@ -757,11 +792,12 @@ export function noticePushSubject(s: string | null): string | null {
 }
 
 /** The morning push's one line for the notices sent to the morning ('' when none): the first two titles, a title that
- *  repeats counted once ("Wish period starts today (3)"), then how many more. */
+ *  repeats counted once ("Wish period starts today (3)"), then how many more. A stopped connection comes first (248: this
+ *  line is its one push, so it is never only part of the "+2"); several are one title that says how many. */
 export function noticeMorningLine(items: readonly NoticeFacts[], today: string): string {
   if (items.length === 0) return ''
   const counts = new Map<string, number>()
-  for (const n of items) { const t = noticeTitle(n, today); counts.set(t, (counts.get(t) ?? 0) + 1) }
+  for (const t of noticeFold(items, n => noticeTitle(n, today))) counts.set(t, (counts.get(t) ?? 0) + 1)
   const titles = [...counts].map(([t, c]) => (c > 1 ? `${t} (${c})` : t))
   return ` · 🔔 ${titles.slice(0, 2).join(', ')}${titles.length > 2 ? ` +${titles.length - 2}` : ''}`
 }

@@ -18,6 +18,7 @@ Migration `223` (09.12.2026, the full check of the center) keeps one push subscr
 mobile devices, lists the devices in Settings, closes the push table to the browser, re-opens a dose notice when a
 repeat reminder really went out as a push and archives a missed dose's notice the next morning (**Devices** and **Dose
 notices** below).
+Migration `248` (24.12.2026) adds one kind: a connection that has quietly stopped (**A connection that stopped** below).
 
 ## The push inventory (03.12.2026: before → after)
 
@@ -180,7 +181,9 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   - `supplement_due`: the dose taken or skipped (217's settle triggers), or 223's night job the day after;
   - `icloud_series_new`: its answer, Accept or Decline (or the series or calendar removed; a calendar's grouped notice
     when none of its series waits), 221;
-  - `icloud_held`: its answer, Send or Keep, or the hold ending by itself (221).
+  - `icloud_held`: its answer, Send or Keep, or the hold ending by itself (221);
+  - `connection_stopped`: the connection's next good run, a reconnect or a disconnect, its job switched off, or its
+    service's sign-in notice (248's `connections_settle`, every 15 minutes).
   Not these: `sign_in_expiring` and `claude_key_expiring` (their settle fires only when a new end date is written, and
   each 14/7/1-day mark is a new notice, so they would pile up in Unread), `weekly_report_failed` (only a re-run of that
   week archives it), and the film news (opening it is seeing it: one "read" with What's new).
@@ -222,6 +225,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 |---|---|---|---|
 | `sign_in_failed` | Trakt (401 / `invalid_grant`), Strava (a 401 to the refresh — a 400's body is undocumented, `docs/integrations/strava.md`), Google (`google-tasks-sync`, `calendar-token`: `invalid_grant`), Apple Calendar (the iCloud timer: Apple refused the password), PlayStation (214: `psn-api`'s refresh answered without an access token), TMDB (218: `media-watch` when TMDB refuses or lacks the server's read token — "TMDB needs a working key"; the next stored batch archives it) — through `notify_service_problem`. "PlayStation needs you to sign in again · Connect it again in Settings → Subscriptions" | Now | Settings → Subscriptions |
 | `sign_in_expiring` | The nightly job: PlayStation's `psn_tokens.npsso_expires_at`, 14, 7 and 1 days before | Morning | Settings → Subscriptions |
+| `connection_stopped` | 248: `connections_check`, once a day (05:50 UTC) — a watched connection has been silent longer than it may be (**A connection that stopped** below). One per silence: its code in `service`, the Oslo day it has been silent since in `due_on`. "Apple Health has sent nothing since 21.12.2026 · Open Health Auto Export on the iPhone" | Morning (the lead's reading of the owner's answer, 24.12.2026) | its card on Settings → Subscriptions (`&card=<code>`) |
 | `claude_key_rejected` | `claude` when Anthropic rejects the key | Now | Settings → Subscriptions |
 | `claude_key_expiring` | The nightly job: the key's end day as typed, 14, 7 and 1 days before | Morning | Settings → Subscriptions |
 | `shop_bought_draft` | 211's plan-effect trigger (a ticked Shop plan bought the thing) | In app | the Shop thing's popup |
@@ -338,7 +342,7 @@ saw the push, so it adds no daily badge, and every past one stays readable there
 The registry is `src/features/notifications/notificationKinds.ts` (`NOTICE_KINDS`: label, hint, default, type group,
 tone). Its text
 block (`<notification-text>`: titles, second lines, routes, the push and the morning line) is copied verbatim into
-`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 242);
+`push-send`; `verify-notifications` compares them. The defaults are also SQL's `notification_default_channel` (the newest migration that lists them, 248);
 `verify-db-notification-center`, `verify-db-media-alerts` and `verify-db-icloud-import-notices` compare them and the kind lists.
 
 **The iPhone calendar kinds (221)** read their names from the import's server-only tables (220: the browser has no right
@@ -425,6 +429,64 @@ have/should have the log so its fine").
   without an access token counts, a 429 or 5xx with a body too; it heals by itself at the next refresh that works (the
   trigger reads the notice). The notice call is in try/catch: a failed notice never turns `reauth_required` into a 500. The nightly 14/7/1-day
   warnings (`sign_in_expiring`) still come before the npsso's own end day.
+
+## A connection that stopped (248, 24.12.2026)
+
+> Owner, 24.12.2026: "Continue to make the connections, apis and integrations better and bullet proof". The lead offered a
+> daily check that notices when a sync has stopped, a notice that clears by itself when it works again, and the time each
+> last worked on its card in Settings → Subscriptions, and asked how it should tell. The owner: "In the app plus one push
+> to my phone". And: "Skip Strava".
+
+Everything below is the lead's or the builder's reading, not the owner's words.
+
+- **One model, in the database:** `connection_watch(user, now)` answers for each watched connection: is it set up, when
+  did it last work, since when is it silent, how many days may it be, has it stopped. The daily check, the settling and
+  the cards (`connections_status()`, `docs/features/settings.md` → Last worked) read this one function. It reads only
+  what the syncs already store.
+
+  | Connection (its code) | Last worked = | Watched when | May be silent |
+  |---|---|---|---|
+  | Google Tasks (`google`, every 20 min) | `google_tasks_sync_state.last_success_at`: a run without a problem in a list | its sign-in is stored | 1 day |
+  | Apple Calendar (`icloud`, every 5 min) | the newest clean read of any calendar: `icloud_sync_state.synced_at`, or a picked iPhone calendar's `last_read_at` with no error | connected | 1 day |
+  | Trakt (`trakt`, twice an hour) | `trakt_sync_state.last_sync_at` | connected and imported once | 1 day |
+  | Day notes (`anthropic`, each morning) | the night's own row in `ai_day_stories` that is ready, or skipped because the day had too little to tell; never notes written by hand | it worked once; AI and the job are on (Developer → AI) | 3 days |
+  | Film and TV news (`tmdb`, once a day) | `media_title_state.checked_at` | there is a film: a show is read only when TMDB changed it, so with shows alone a quiet day means nothing | 3 days |
+  | Shop prices (`shop_prices`, once a day) | `shop_price_watch.last_ok_at`: a price was read | a followed link had a price before (`shop-price`'s own rule for what it follows; not a shop the app may not read) | 3 days |
+  | Apple Health (`apple_health`) | when the newest day of any metric last arrived (`health_metrics.synced_at`), never a night typed in by hand | something arrived once | 3 days |
+  | Odin 3 (`odin`) | `esde_sync_runs`: when a run that went well last reached the server | one did | 14 days |
+  | Kobo (`kobo`) | `kobo_feed_state.last_sync_at`, else the last catalogue read | either once | 30 days |
+
+  The days are the lead's; they stand in that function alone. A nightly job's three are two missed nights and the one not
+  due yet. The devices' are long because leaving them alone is no fault: the notice says so ("Not in use? Then all is
+  well").
+- **Not watched, and why:** PlayStation, Steam, IGDB, the weather, currency, news and trains are read when a page opens:
+  no rhythm, so no alarm. **Hevy:** its only trace of a run (`hevy_workout_events_cursor`) moves when the owner presses
+  Sync, and its webhook only calls when a workout is saved — nothing says "it works" on a quiet day. **Strava:** the
+  owner's word above.
+- **Never an alarm** for a connection never set up or disconnected, for one whose job is switched off, for one with **no
+  good run on record** ("has not worked yet" is on its card; a trace that is merely missing raises nothing), and for one
+  whose sign-in notice is unread (`sign_in_failed`, `claude_key_rejected`: that one says what to do). A reconnect starts
+  the clock again.
+- **The notice:** one per silence. Its dedupe key is the connection and the Oslo day it has been silent since, so it is
+  not repeated the next day, nor after the owner archived it by hand. It waits in Unread (`waits`) and is archived by
+  `connections_settle`, every 15 minutes while one is unread, once it is no longer true. So opening the app clears it
+  within those 15 minutes when opening is what made the sync run — the app itself writes nothing.
+- **The push:** Morning, so a line in the morning push (07:00 UTC) — the check runs at 05:50 UTC, before it and after the
+  night's price check (05:23), never at night. A stopped connection comes **first** in that line, because the line is its
+  one push; several are one: "5 connections have stopped: Google Tasks, Trakt, Apple Health +2". Set to Now, they
+  are the same one line in one push.
+- **A flapping connection** — it worked for an hour and stopped again — is told in the app, but not pushed while its last
+  such notice is less than a week old (the week is the builder's number): the row is written already stamped as pushed.
+- **Who watches the watcher:** `connections_check` writes when it finished (`connection_checks`, one row per account).
+  It is the tenth row of the model (`daily_check`, 2 days), so when the database's timers stop, Settings → Subscriptions
+  says "The daily check last ran …: no notice comes when a connection stops", and the cards still tell the truth: they
+  are worked out when the page is opened. A table for one time: nothing else the app stores says that the check ran, and
+  pg_cron's own log depends on Supabase's rights and clean-up.
+- **Its card:** the address carries the connection's code (`/settings?tab=subscriptions&card=odin`), one of a fixed list
+  on both sides.
+- **Checks:** `verify-db-connection-watch` builds a database from **every** migration (the real tables of eleven
+  features) and runs 92 scenarios with the clock as an argument; `verify-connection-watch` the page's side;
+  `verify-notifications` the words. **Not checked anywhere:** a real morning on the live database, a real push on the phone.
 
 ## Devices (223, 09.12.2026)
 
@@ -785,6 +847,16 @@ it clears, has run nowhere real.
     the count (guardian, 22.12.2026).
   - The count travels inside the encrypted push, to the owner's own devices. A failed count is logged by its error
     code only ("no count" when it has none). No new table, column, function or grant.
+- **A stopped connection (248):**
+  - *Who can call what:* the browser only `connections_status()`. It takes no argument and answers for the signed-in app
+    user alone: a code from a fixed list, a time, a number of days, yes or no — no token, account name, address or error
+    text. It is SECURITY DEFINER because the sign-in tables are closed to the browser. `connection_watch`,
+    `connections_check` and `connections_settle` are the server's; `connection_checks` has no grant and no policy.
+  - *A stolen browser session* can write some of the traces (health points, the shop's items, the AI switches): it could
+    hide a stop or cause one notice too many in the owner's own bell. Nothing is sent to a service, and no stored address
+    is used.
+  - *A row's `service`* is one of the codes the table's check allows; `noticeRoute` puts it in the address only when it is
+    one of `NOTICE_WATCHED`'s own, and the page compares `card=` with its own list before it looks for the card.
 - **Ask AI** has no tool that writes these tables. Its read-only `ask_database` runs with the owner's own rights, so it
   reads the notification tables as the app does, and `push_subscriptions` refuses it (42501, 223's revoke). It can read
   the device list through `push_devices` (safe fields only); its read-only transaction refuses the four writers; the

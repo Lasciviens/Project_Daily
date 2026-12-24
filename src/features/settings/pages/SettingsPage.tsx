@@ -57,8 +57,8 @@ export function SettingsPage() {
   }, [landed, landedKind, noticeIn, params, setParams])
 
   function selectTab(next: Tab) {
-    // Keep other params (a Strava OAuth return lands on ?tab=subscriptions&code=…).
-    setParams(p => { p.set('tab', next); return p }, { replace: true })
+    // Keep other params (a Strava OAuth return lands on ?tab=subscriptions&code=…), but not the card a notice landed on.
+    setParams(p => { p.set('tab', next); p.delete('card'); return p }, { replace: true })
   }
 
   return (
