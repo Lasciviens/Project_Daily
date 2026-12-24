@@ -1,6 +1,8 @@
 // RSS feeds are blocked by CORS when fetched directly from GitHub Pages.
 // We proxy through a Supabase Edge Function that fetches server-side and adds CORS headers.
 // The Edge Function validates the target domain against a fixed allowlist — not an open proxy.
+import { EDGE_LIMIT_MS, fetchWithin } from '../../../shared/net/fetchWithin'
+
 const PROXY_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/news-proxy`
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -156,7 +158,7 @@ export function proxied(url: string): string {
 export async function fetchNews(feedKey: string, count = 8): Promise<NewsItem[]> {
   const feed = NEWS_FEEDS.find(f => f.key === feedKey) ?? NEWS_FEEDS[0]
 
-  const res = await fetch(PROXY_URL, {
+  const res = await fetchWithin(EDGE_LIMIT_MS, 'The news', PROXY_URL, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body:    JSON.stringify({ url: feed.url }),

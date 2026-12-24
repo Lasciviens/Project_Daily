@@ -13,8 +13,8 @@
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const {
-  parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove,
-  cancelledOutboxRows, linkOnlyKeys, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
+  parseHistory, playsByKey, matchItem, buildWatchPlan, historyTargets, summaryKeys, playToRemove, shortHistories, supersededRows, waitBehind,
+  cancelledOutboxRows, linkOnlyKeys, sentAddOnTrakt, storedWatchedAt, sameMinute, watchKey, HISTORY_TARGET_MAX,
   localPlays, summaryTitles, titlesAfter, titleItemKeys, watchRemovalsNeedConfirm, tickPlayOnTrakt, osloWatchDay,
 } = require('../src/features/media/trakt/traktWatchPlan')
 
@@ -117,7 +117,7 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   const unread = buildWatchPlan({ watched: all, local, plays, read: new Set(['ep:1399:1:3']), pending: new Set() })
   ok([unread.updates.length, unread.inserts.length], [0, 1], 'only items whose history was read are matched')
   const gone = buildWatchPlan({ watched: new Set(), local, plays, read: all, pending: new Set() })
-  ok(gone, { updates: [], inserts: [], removes: [], skipped: [] }, 'items Trakt\'s summary no longer lists are the summary plan\'s (held-back guard), not this one\'s')
+  ok(gone, { updates: [], inserts: [], removes: [], skipped: [], held: [] }, 'items Trakt\'s summary no longer lists are the summary plan\'s (held-back guard), not this one\'s')
 }
 
 // ── Which titles to read ─────────────────────────────────────────────────────
@@ -269,7 +269,7 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   const src = fs.readFileSync(path.join(__dirname, '../src/features/media/trakt/traktWatchPlan.ts'), 'utf8')
   const fn = fs.readFileSync(path.join(__dirname, '../supabase/functions/trakt-api/index.ts'), 'utf8')
   ok([src, fn].map(t => /sameSecond|secondOf|\/ 1000\) \* 1000/.test(t)), [false, false], 'no by-the-second helper is left in traktWatchPlan.ts or in trakt-api')
-  const helper = fn.slice(fn.indexOf('async function tickAddsOnTrakt'), fn.indexOf('async function drainOutbox'))
+  const helper = fn.slice(fn.indexOf('async function addsOnTrakt'), fn.indexOf('const isRefusal'))
   ok(/const own = all\.findIndex\(w => w\.historyId == null && sameMinute\(w\.watchedAt, \(p\.watched_at as string\) \?\? null\)\)/.test(helper), true,
     'the drain knows a tick\'s own watch by its minute')
 }
@@ -335,13 +335,39 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   ]).sort(), ['1', '2', '3', '4'], 'moved and moved back before the drain: Trakt is left alone')
 }
 
+// ── What waits for what in the outbox (24.12.2026, the security review's second pass) ─────────────────────────────────
+{
+  const c = (id, op, watch, key = 'movie:1') => ({ id, op, item_key: key, payload: watch ? { watch_id: watch } : {} })
+  const behind = (rows, stuck) => [...waitBehind(rows, r => stuck.includes(r.id))]
+  ok(behind([c('a', 'history_add', 'w1'), c('b', 'history_remove_play', 'w1'), c('d', 'history_add', 'w2')], ['a']), ['a', 'b'], 'a watch\'s removal waits for its add; another watch of the film does not')
+  ok(behind([c('a', 'history_add', 'w1'), c('b', 'history_remove'), c('d', 'history_add', 'w2')], ['a']), ['a', 'b', 'd'], 'the whole film unmarked waits for it, and what comes after that waits too')
+  ok(behind([c('a', 'watchlist_add'), c('b', 'history_add', 'w1'), c('d', 'rating_add')], ['a']), ['a'], 'a place on the watch list Trakt refuses holds back no watch and no rating')
+  ok(behind([c('a', 'history_add', 'w1'), c('b', 'history_add', 'w1', 'movie:2')], ['a']), ['a'], 'another film never waits')
+  ok(supersededRows([c('a', 'watchlist_add'), c('b', 'rating_add'), c('d', 'watchlist_remove'), c('e', 'history_add', 'w1'), c('f', 'history_add', 'w2'), c('g', 'rating_add', null, 'movie:2'), c('h', 'note_set'), c('i', 'note_set')]), ['a'],
+    'of a state only the last change is sent; watches, notes and other films are left alone')
+}
+
+// ── A history that may lack plays (24.12.2026, the second review) ────────────
+{
+  const mine = [w('a', D('2021-01-01'), 1), w('b', D('2022-01-01'), 2), w('c', D('2023-01-01'))]
+  const cut = matchItem('movie', mine, [play(3, D('2024-01-01'))], { short: true })
+  ok([cut.updates, cut.inserts, cut.removes, cut.held.length], [[], [], [], 2], 'one play of a cut history: no watch goes, no date moves; what the whole one would have removed is named')
+  const more = matchItem('movie', [w('a', D('2021-01-01'), 1)], [play(1, D('2021-01-01')), play(3, D('2024-01-01'))], { short: true })
+  ok([more.inserts.length, more.held], [1, []], 'a play more than here is still added when every watch here has its own')
+  const film = tmdb => ({ type: 'movie', ids: { trakt: tmdb, tmdb } })
+  const s = { watchedMovies: [{ item: film(1), plays: 4 }, { item: film(2), plays: 1 }], watchedShows: [{ item: film(9), episodes: [[1, 1, 2, null], [1, 2, 1, null]] }] }
+  const titles = [{ key: 'movie:1', kind: 'movie', tmdb: 1, trakt: 1 }, { key: 'movie:2', kind: 'movie', tmdb: 2, trakt: 2 }, { key: 'show:9', kind: 'show', tmdb: 9, trakt: 9 }]
+  const plays = new Map([['movie:1', [play(1, D('2021-01-01'))]], ['movie:2', [play(2, D('2021-01-01'))]], ['ep:9:1:1', [play(3, D('2021-01-01'))]], ['ep:9:1:2', [play(4, D('2021-01-01'))]]])
+  ok([...shortHistories(s, titles, plays, new Set())].sort(), ['ep:9:1:1', 'movie:1'], 'fewer plays than Trakt\'s own summary counts: that history is short')
+  ok([...shortHistories(s, titles, plays, new Set(['movie:2']))].sort(), ['ep:9:1:1', 'movie:1', 'movie:2'], '…and so is one from a list that stopped early')
+}
+
 // ── A pull never removes many watches by itself ──────────────────────────────
 {
-  const plan = n => ({ updates: [], inserts: [], removes: Array.from({ length: n }, (_, i) => `w${i}`), skipped: [] })
-  ok(watchRemovalsNeedConfirm(plan(10), 50), false, 'up to 10 removals go through')
-  ok(watchRemovalsNeedConfirm(plan(11), 50), true, 'more than max(10, 10 %) wait for a confirm')
-  ok(watchRemovalsNeedConfirm(plan(200), 3000), false, '10 % of a big history is still allowed')
-  ok(watchRemovalsNeedConfirm(plan(301), 3000), true, 'past it, they wait')
+  ok(watchRemovalsNeedConfirm(10, 50), false, 'up to 10 removals go through')
+  ok(watchRemovalsNeedConfirm(11, 50), true, 'more than max(10, 10 %) wait for a confirm')
+  ok(watchRemovalsNeedConfirm(200, 3000), false, '10 % of a big history is still allowed')
+  ok(watchRemovalsNeedConfirm(301, 3000), true, 'past it, they wait')
 }
 
 // ── A done movie plan's watch (216): the echo, and a play Trakt already has that day ──
@@ -374,22 +400,38 @@ ok(sameMinute(EPOCH, '2026-01-01T12:00:00.000Z'), false, 'an unknown date is nev
   ok(paired.updates, [{ id: 't', watchedAt: owners.watchedAt, historyId: 6001, source: 'app' }], 'the next pull links the tick\'s watch to the owner\'s play, at Trakt\'s time')
 }
 
-// The drain holds back only a tick's add, known from the ledger only the database writes (never a payload flag).
+// The drain looks up a tick's add, known from the ledger only the database writes (never a payload flag), and an add that
+// went out before without an answer; every other add is sent as it is.
 {
   const fn = require('node:fs').readFileSync(require('node:path').join(__dirname, '../supabase/functions/trakt-api/index.ts'), 'utf8')
-  const helper = fn.slice(fn.indexOf('async function tickAddsOnTrakt'), fn.indexOf('async function drainOutbox'))
+  const helper = fn.slice(fn.indexOf('async function addsOnTrakt'), fn.indexOf('const isRefusal'))
   ok(/from\('task_link_effects'\)\.select\('after'\)\.eq\('user_id', userId\)\.in\('effect', \['movie_watched', 'episode_watched'\]\)/.test(helper)
     && /tickPlayOnTrakt\(/.test(helper) && !/\.(delete|update|insert|upsert)\(/.test(helper), true,
-    'tickAddsOnTrakt reads the ledger (the user\'s own movie / episode watch rows) and Trakt\'s history, and writes nothing')
-  ok(/const check = op === 'history_add' \? await tickAddsOnTrakt\(db, userId, token, batch, deadline, picks\)/.test(fn)
+    'addsOnTrakt reads the ledger (the user\'s own movie / episode watch rows) and Trakt\'s history, and writes nothing')
+  ok(/const check = op === 'history_add' \? await addsOnTrakt\(db, userId, token, batch, deadline, takenAway, picks\)/.test(fn)
     && /calls \+= check\?\.reads \?\? 0/.test(fn) && /outboxBody\(op, send\)/.test(fn)
     && /ids = ids\.filter\(id => !check\.later\.has\(String\(id\)\)\)/.test(fn), true,
     'the drain counts the reads in its call budget, sends every add but the held-back ones, and leaves the unchecked ones for the next run')
   ok(/byTitle\.set\(title/.test(helper) && /if \(Date\.now\(\) >= deadline\) \{ for \(const r of list\) out\.later\.add/.test(helper)
-    && /if \(e instanceof TraktError && e\.status === 401\) throw e\s*continue/.test(helper)
+    && /if \(e instanceof TraktError && e\.status === 401\) throw e\s*const refused = [^\n]*\n\s*if \(!refused && list\.some\(wentOut\)\) throw e\s*continue/.test(helper)
     && /traktIdOf\(db, token, type as 'movie' \| 'show', Number\(tmdb\), \(\) => \{ out\.reads\+\+ \}\)/.test(helper)
     && /if \(known > 0\) return known\s*\/\/[^\n]*\n\s*onTraktCall\?\.\(\)\s*const found = \(await get\(/.test(fn), true,
-    'one history read per title (its Trakt id lookup counted too), none after the deadline, and a failed read sends the add as before (only a dead sign-in stops)')
+    'one history read per title (its Trakt id lookup counted too), none after the deadline, and a failed read sends a tick\'s add as before (a dead sign-in stops, and so does an add that went out before: it is never sent on a guess)')
+}
+
+// ── An add sent before whose answer never came (24.12.2026) ──────────────────
+{
+  const T = '2026-12-20T20:15:37.000Z'
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, '2026-12-20T20:15:00.000Z')], []), true, 'a play in its own minute: Trakt has it, not sent again')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, '2026-12-20T20:16:00.000Z')], []), false, 'another minute the same day is another watch: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T)], [{ historyId: 1, watchedAt: T }]), false, 'the play of a watch linked here is that watch\'s: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T)], [{ historyId: null, watchedAt: T }]), false, 'another unlinked watch in that minute claims the one play: sent')
+  ok(sentAddOnTrakt({ watchedAt: T }, [play(1, T), play(2, T)], [{ historyId: null, watchedAt: T }]), true, 'two plays, one other claim: Trakt has it')
+  ok(sentAddOnTrakt({ watchedAt: null }, [play(1, '1970-01-01T00:00:00.000Z')], []), true, 'an unknown date (the epoch on Trakt) is matched too')
+  const add = { id: 'a', op: 'history_add', item_key: 'movie:1', payload: { watch_id: 'W', watched_at: T } }, remove = { id: 'r', op: 'history_remove_play', item_key: 'movie:1', payload: { watch_id: 'W', watched_at: T } }
+  ok(cancelledOutboxRows([add, remove]), ['a', 'r'], 'an add never sent, then its remove: both go')
+  ok(cancelledOutboxRows([{ ...add, sent: true }, remove]), [], 'an add that may have reached Trakt is never dropped with its remove: that play would come back')
+  ok(cancelledOutboxRows([{ ...remove, sent: true }, add]), [], 'a remove that may have reached Trakt is never dropped with the add that puts the watch back: that play would be missing')
 }
 
 console.log(`verify-trakt-watch-plan: ${n} assertions passed`)

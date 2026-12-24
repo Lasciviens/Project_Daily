@@ -16,7 +16,7 @@ import { ensureValidCalendarToken } from '../calendar/api/calendarTokenSync'
 import { settleItemGoogle } from '../calendar/api/itemCalendar'
 import { drainICloudSoon } from '../calendar/areas/appleAreas'
 import { linkedTimeBlockQuery, useDeleteScheduleBlock, useDeleteTimeBlock } from '../daily/hooks/useSchedule'
-import { resolveOrCreateGoogleTaskListId } from '../todo/api/googleTaskListsApi'
+import { googleTaskListsApi } from '../todo/api/googleTasksSync'
 import { fetchTaskById } from '../todo/api/tasksApi'
 import { liveSection, sectionForDay } from '../todo/taskRules'
 import { lateTickStep, syncGoogleTasksSoon, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
@@ -45,9 +45,10 @@ async function resolveTaskList(input: ItemInput): Promise<string | null> {
   if (!list) return null
   if (UUID.test(list)) return list
   if (!googleConnected() || (input.google !== 'tasks' && input.google !== 'both')) return null
-  const token = await ensureValidCalendarToken()
-  if (!token) return null
   try {
+    const token = await ensureValidCalendarToken()
+    if (!token) return null
+    const { resolveOrCreateGoogleTaskListId } = await googleTaskListsApi()
     return await resolveOrCreateGoogleTaskListId(token, list)
   } catch (err) {
     toast.warning(`Couldn't set up "${list}" on Google — saved in the default list: ${(err as Error).message}`)

@@ -17,6 +17,235 @@ const serviceKey = () => supabaseKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_R
 const publishableKey = () => supabaseKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
 // </supabase-keys>
 
+// <service-call>
+// GENERATED from src/shared/net/serviceCall.ts by scripts/sync-service-call.mjs.
+// Do not edit here — edit the source and re-run the script.
+/* eslint-disable @typescript-eslint/no-unused-vars -- a function uses only part of this module (linted in src/) */
+
+// One call to an outside service from an edge function, with a limit (24.12.2026). The one source: this file is copied
+// into each function between the `// <service-call>` markers by scripts/sync-service-call.mjs (a function carries no
+// shared import), so edit it here. The browser has its own, much smaller one: fetchWithin.ts.
+//
+// - The limit covers the whole answer, its body too, and a second try: a service that takes the call and then says
+//   nothing can't hold the function until the platform stops it at 150 s.
+// - Only a call that may be repeated is tried again, once, after a short pause (`again`).
+// - An error names the service in plain words, never an address, a key or the service's own text.
+
+/** Why a call failed, for the code that must tell "sign in again" from "it is down". */
+type ServiceFailureKind =
+  | 'busy'          // 429: too many requests
+  | 'down'          // 5xx
+  | 'slow'          // no whole answer inside the limit
+  | 'unreachable'   // the network failed
+  | 'refused'       // 401 / 403
+  | 'rejected'      // another status that is not a success
+  | 'unreadable'    // an answer this app can't read
+
+class ServiceError extends Error {
+  readonly service: string
+  readonly kind: ServiceFailureKind
+  /** The HTTP status, 0 when there was no answer. */
+  readonly status: number
+  /** The service may have done what was asked, although no good answer came. A write is then never sent again blindly. */
+  readonly maybeDone: boolean
+  constructor(service: string, kind: ServiceFailureKind, message: string, status = 0, maybeDone = false) {
+    super(message)
+    this.name = 'ServiceError'
+    this.service = service
+    this.kind = kind
+    this.status = status
+    this.maybeDone = maybeDone
+  }
+}
+
+/** Down, busy, slow or unreadable: it passes by itself, and says nothing about the sign-in. */
+const isPassing = (e: unknown): boolean => e instanceof ServiceError && e.kind !== 'refused' && e.kind !== 'rejected'
+
+interface ServiceCall {
+  /** The name a person reads in an error. */
+  service: string
+  /** The whole call ends within this, its second try and the pause before it included. */
+  limitMs: number
+  /** When the run making the call must have ended (ms since 1970): no call lasts past it, and none starts after it. */
+  until?: number
+  /**
+   * What may be tried once more: 'read' — a network failure, a 5xx or a 429; 'busy' — only a 429 (the service did
+   * nothing); 'never'. A GET is a 'read', anything else 'never', unless said here.
+   */
+  again?: 'read' | 'busy' | 'never'
+  /** What a 401 or 403 means here: 'sign-in' (the default) or 'API key'. */
+  proof?: string
+  /** The largest answer read (20 MB). */
+  maxBytes?: number
+  /** Asked before the body is read: false leaves it unread (a redirect, a file of another type). */
+  wantsBody?: (status: number, headers: Headers) => boolean
+  /** The fetch to use when it is not the global one. */
+  fetch?: typeof fetch
+}
+
+interface ServiceAnswer {
+  service: string
+  status: number
+  ok: boolean
+  headers: Headers
+  bytes: ArrayBuffer
+  text: () => string
+  /** The body as JSON; an HTML page, an empty or a half body is a failure in plain words. */
+  json: () => unknown
+}
+
+const SERVICE_PAUSE_MS = 1_500
+/** A service that asks for a longer wait than this is not waited for: the caller hears how long it is. */
+const SERVICE_WAIT_MAX_MS = 10_000
+const SERVICE_MAX_BYTES = 20 * 1024 * 1024
+
+const unreadableAnswer = (service: string, status = 200, maybeDone = true) =>
+  new ServiceError(service, 'unreadable', `${service} sent an answer this app could not read — try again in a few minutes`, status, maybeDone)
+
+/** `Retry-After` in ms: a number of seconds or an HTTP date; null when it is absent or neither. */
+function retryAfterMs(headers: Headers, now = Date.now()): number | null {
+  const raw = headers.get('retry-after')?.trim()
+  if (!raw) return null
+  const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - now
+  return Number.isFinite(ms) ? Math.max(0, ms) : null
+}
+
+function inWords(ms: number | null): string {
+  if (ms === null) return 'in a few minutes'
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  if (minutes > 120) return `in ${Math.ceil(minutes / 60)} hours`
+  return `in ${minutes} minute${minutes === 1 ? '' : 's'}`
+}
+
+/** A status that is not a success, in plain words. */
+function serviceFailure(answer: Pick<ServiceAnswer, 'service' | 'status' | 'headers'>, proof = 'sign-in'): ServiceError {
+  const { service, status, headers } = answer
+  if (status === 429) return new ServiceError(service, 'busy', `${service} is busy (too many requests) — try again ${inWords(retryAfterMs(headers))}`, status)
+  if (status >= 500) return new ServiceError(service, 'down', `${service} has a problem on its side (HTTP ${status}) — try again in a few minutes`, status, true)
+  if (status === 401 || status === 403) return new ServiceError(service, 'refused', `${service} refused the ${proof} (HTTP ${status})`, status)
+  return new ServiceError(service, 'rejected', `${service} did not accept the request (HTTP ${status})`, status)
+}
+
+async function readWithin(res: Response, call: ServiceCall): Promise<ArrayBuffer> {
+  const max = call.maxBytes ?? SERVICE_MAX_BYTES
+  const tooLarge = () => new ServiceError(call.service, 'unreadable', `${call.service} sent more than this app reads`, res.status, true)
+  if (!res.body) return new ArrayBuffer(0)
+  if (call.wantsBody && !call.wantsBody(res.status, res.headers)) { await res.body.cancel(); return new ArrayBuffer(0) }
+  if (Number(res.headers.get('content-length')) > max) { await res.body.cancel(); throw tooLarge() }
+  const reader = res.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > max) { await reader.cancel(); throw tooLarge() }
+    parts.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out.buffer
+}
+
+async function askOnce(url: string, init: RequestInit, call: ServiceCall, end: number): Promise<ServiceAnswer> {
+  const { service } = call
+  const left = end - Date.now()
+  if (left <= 0) throw new ServiceError(service, 'slow', `There was no time left to ask ${service} — try again in a few minutes`)
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ServiceError(service, 'slow', `${service} took too long to answer — try again in a few minutes`, 0, true))
+      abort.abort()
+    }, left)
+  })
+  const ask = async (): Promise<ServiceAnswer> => {
+    const res = await (call.fetch ?? fetch)(url, { ...init, signal: abort.signal })
+    const bytes = await readWithin(res, call)
+    const text = () => new TextDecoder().decode(bytes)
+    const json = () => { try { return JSON.parse(text()) as unknown } catch { throw unreadableAnswer(service, res.status) } }
+    return { service, status: res.status, ok: res.ok, headers: res.headers, bytes, text, json }
+  }
+  try {
+    return await Promise.race([ask(), late])
+  } catch (e) {
+    if (e instanceof ServiceError) throw e
+    // The network's own error quotes the address, and some addresses hold a key: only the service is named.
+    throw new ServiceError(service, 'unreachable', `${service} could not be reached — try again in a few minutes`, 0, true)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * One call. Answers whatever status the service gave; throws a ServiceError only when there is no whole answer. The
+ * second try, when there is one, starts inside the same limit.
+ */
+async function callService(url: string, init: RequestInit, call: ServiceCall): Promise<ServiceAnswer> {
+  const end = Math.min(Date.now() + call.limitMs, call.until ?? Infinity)
+  const again = call.again ?? ((init.method ?? 'GET').toUpperCase() === 'GET' ? 'read' : 'never')
+  for (let last = again === 'never'; ; last = true) {
+    let answer: ServiceAnswer | null = null
+    let failure: unknown = null
+    try { answer = await askOnce(url, init, call, end) } catch (e) { failure = e }
+    const status = answer?.status ?? 0
+    const mayRepeat = answer
+      ? status === 429 || (status >= 500 && again === 'read')
+      : again === 'read' && failure instanceof ServiceError && failure.kind === 'unreachable'
+    const wait = (status === 429 && answer ? retryAfterMs(answer.headers) : null) ?? SERVICE_PAUSE_MS
+    // At least a second must be left for the second try.
+    if (last || !mayRepeat || wait > SERVICE_WAIT_MAX_MS || Date.now() + wait + 1_000 > end) {
+      if (answer) return answer
+      throw failure
+    }
+    await new Promise(resolve => { setTimeout(resolve, wait) })
+  }
+}
+
+/** One call whose success is a JSON body: any other status, and a body that isn't JSON, throws a ServiceError. */
+async function callForJson(url: string, init: RequestInit, call: ServiceCall): Promise<unknown> {
+  const answer = await callService(url, init, call)
+  if (!answer.ok) throw serviceFailure(answer, call.proof)
+  return answer.json()
+}
+
+/**
+ * A database write that must land, tried four times over about 3 s: a renewed sign-in whose old refresh token is dead
+ * already can't be asked for twice, so the save is repeated, never the renewal. Answers the last error, or null.
+ */
+async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise<unknown> {
+  let problem: unknown = null
+  for (const wait of [0, 300, 900, 2_000]) {
+    if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
+    try { problem = (await write()).error ?? null } catch (e) { problem = e ?? new Error('no answer') }
+    if (problem === null) return null
+  }
+  return problem
+}
+
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
+/**
+ * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
+ */
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
+    if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
+    const stored = await read()
+    if (stored !== null && isRenewed(stored)) return stored
+  }
+  refusedForGood.add(refused)
+  return null
+}
+
+/* eslint-enable @typescript-eslint/no-unused-vars */
+// </service-call>
+
 // ── Inlined from the former _shared/hevySync.ts ─────────────────────────────
 // Kept as a per-function copy because Supabase Dashboard deploys don't bundle
 // sibling _shared/ files. If this Hevy upsert logic ever changes, update the
@@ -367,23 +596,37 @@ export async function upsertExerciseTemplatesToDb(
   }
 }
 
-/** A GET with the key in its header. `data` is null on an empty or non-JSON body. */
-export async function hevyGetJson(path: string, hevyApiKey: string): Promise<{ status: number; data: unknown }> {
-  // `redirect: 'error'`: the key rides in a custom header, which a followed redirect would carry to another host.
-  const res = await fetch(`https://api.hevyapp.com${path}`, { headers: { 'api-key': hevyApiKey }, redirect: 'error' })
-  const text = await res.text().catch(() => '')
-  let data: unknown
-  try { data = text ? JSON.parse(text) : null } catch { data = null }
-  return { status: res.status, data }
+/** The owner's Hevy key, and when the run that uses it must have ended: no call starts after it, none lasts past it. */
+export interface HevyAccess { key: string; until: number }
+
+// One read's limit, its second try included.
+const HEVY_READ_MS = 15_000
+
+/** Asks Hevy, with the key in its header. `redirect: 'error'`: the key rides in a custom header, which a followed
+ *  redirect would carry to another host. Every call to Hevy in the four functions goes through here. */
+export function askHevy(path: string, hevy: HevyAccess, init: RequestInit = {}, again?: ServiceCall['again'], limitMs = HEVY_READ_MS): Promise<ServiceAnswer> {
+  return callService(`https://api.hevyapp.com${path}`, {
+    ...init,
+    headers: { 'api-key': hevy.key, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+    redirect: 'error',
+  }, { service: 'Hevy', limitMs, until: hevy.until, again })
+}
+
+/** One read: Hevy's JSON, or a 404 (`data` null) for the caller to judge. Down, busy, too slow, a refused key, a page
+ *  that is no JSON: each throws a ServiceError that says so in plain words. */
+export async function hevyGetJson(path: string, hevy: HevyAccess): Promise<{ status: number; data: unknown }> {
+  const answer = await askHevy(path, hevy)
+  if (answer.status === 404) return { status: 404, data: null }
+  if (!answer.ok) throw serviceFailure(answer, 'API key')
+  return { status: answer.status, data: answer.json() }
 }
 
 /** GET /v1/exercise_templates/{id}. The spec answers the template itself; a
  *  wrapped { exercise_template } (or a one-element array) is tolerated.
  *  null when Hevy has no such template (404) or sent something else. */
-export async function fetchExerciseTemplateById(id: string, hevyApiKey: string): Promise<HevyTemplateRow | null> {
-  const { status, data } = await hevyGetJson(`/v1/exercise_templates/${encodeURIComponent(id)}`, hevyApiKey)
+export async function fetchExerciseTemplateById(id: string, hevy: HevyAccess): Promise<HevyTemplateRow | null> {
+  const { status, data } = await hevyGetJson(`/v1/exercise_templates/${encodeURIComponent(id)}`, hevy)
   if (status === 404) return null
-  if (status < 200 || status >= 300) throw new Error(`Hevy API ${status}: GET /v1/exercise_templates/{id}`)
   const raw = isRecord(data) ? data.exercise_template ?? data : data
   return cleanExerciseTemplate(Array.isArray(raw) ? raw[0] : raw)
 }
@@ -396,7 +639,7 @@ export async function ensureExerciseTemplates(
   supabase: SupabaseClient,
   userId: string,
   workouts: Array<{ exercises?: Array<{ exercise_template_id?: unknown }> }>,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<number> {
   const wanted = [...new Set(workouts.flatMap((w) => (w?.exercises ?? []).map((e) => hevyTemplateId(e?.exercise_template_id)))
     .filter((id): id is string => !!id))]
@@ -412,7 +655,7 @@ export async function ensureExerciseTemplates(
   for (const id of wanted) {
     if (known.has(id)) continue
     try {
-      const t = await fetchExerciseTemplateById(id, hevyApiKey)
+      const t = await fetchExerciseTemplateById(id, hevy)
       if (t) found.push(t)
     } catch (err) {
       console.warn(`hevy template ${id} not fetched: ${(err as Error).message}`)
@@ -460,15 +703,15 @@ export function cleanWorkoutCount(body: unknown): number | null {
 export async function refreshHevyAccount(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<{ ok: boolean; hevy_workout_count: number | null; error: string | null }> {
   const brief = (err: unknown) => String((err as Error)?.message ?? err ?? 'unknown error').slice(0, 120)
   const problems: string[] = []
   const row: Record<string, unknown> = { user_id: userId }
   let count: number | null = null
   try {
-    const info = await hevyGetJson('/v1/user/info', hevyApiKey)
-    const answered = info.status >= 200 && info.status < 300
+    const info = await hevyGetJson('/v1/user/info', hevy)
+    const answered = info.status !== 404
     const user = answered ? cleanUserInfo(info.data) : null
     if (user) Object.assign(row, user, { synced_at: new Date().toISOString() })
     else problems.push(answered ? 'user info: unexpected shape' : `user info: Hevy answered ${info.status}`)
@@ -479,8 +722,8 @@ export async function refreshHevyAccount(
     // Taken before the request: the app compares the count with the
     // workouts Hevy created up to this moment.
     const checkedAt = new Date().toISOString()
-    const counted = await hevyGetJson('/v1/workouts/count', hevyApiKey)
-    const answered = counted.status >= 200 && counted.status < 300
+    const counted = await hevyGetJson('/v1/workouts/count', hevy)
+    const answered = counted.status !== 404
     count = answered ? cleanWorkoutCount(counted.data) : null
     if (count != null) Object.assign(row, { hevy_workout_count: count, count_checked_at: checkedAt })
     else problems.push(answered ? 'count: unexpected shape' : `count: Hevy answered ${counted.status}`)
@@ -500,42 +743,63 @@ export async function refreshHevyAccount(
   return { ok: error === null, hevy_workout_count: count, error }
 }
 
-/** Every page of a Hevy list (`page`, `page_count`, the list under `key`).
- *  `complete` is false when a page came back in another shape or the run
- *  stopped early — a caller that prunes must not prune then. */
+/** This many rows stored here while Hevy lists none at all is read as an outage, not as "all deleted". */
+export const HEVY_EMPTY_HERE = 3
+
+/** One page of a Hevy list: the rows under `key` and how many pages there are (null when this answer does not say). An
+ *  answer without that list is a failure, never "no rows". */
+export async function hevyPage(path: string, key: string, page: number, pageSize: number, hevy: HevyAccess): Promise<{ items: unknown[]; pageCount: number | null }> {
+  const { status, data } = await hevyGetJson(`${path}${path.includes('?') ? '&' : '?'}page=${page}&pageSize=${pageSize}`, hevy)
+  // Past the last page some lists answer 404 ("Page not found") instead of an empty list. Whether this page is past the
+  // last one, hevyListAll knows.
+  if (status === 404 && page > 1) return { items: [], pageCount: null }
+  const body: Record<string, unknown> = isRecord(data) ? data : {}
+  if (status === 404) throw new ServiceError('Hevy', 'rejected', 'Hevy did not accept the request (HTTP 404)', 404)
+  if (!Array.isArray(body[key])) throw unreadableAnswer('Hevy')
+  const count = Number(body.page_count ?? NaN)
+  return { items: body[key] as unknown[], pageCount: Number.isFinite(count) ? count : null }
+}
+
+/** A list with a page missing in the middle. What it left out may still be in Hevy, so nobody may prune by it or move a
+ *  cursor past it. */
+export class HevyListStopped extends ServiceError {
+  constructor() { super('Hevy', 'unreadable', 'Hevy’s list stopped early — try again in a few minutes') }
+}
+
+/** Every page of a Hevy list: the ONE place that knows when such a list ends. The number of pages is the most Hevy named
+ *  on any page (a smaller number later on never ends the list), and an empty page or a 404 before the last one throws
+ *  HevyListStopped. So a caller that is told `complete` has read everything. `complete` is false only when Hevy listed
+ *  nothing at all and did not say how many pages there are. */
 export async function hevyListAll(
   path: string,
   key: string,
   pageSize: number,
-  hevyApiKey: string,
+  hevy: HevyAccess,
   onPage: (items: unknown[]) => Promise<void>,
 ): Promise<{ complete: boolean; total: number }> {
   let total = 0
+  let pages: number | null = null
   for (let page = 1; page <= 1000; page++) {
-    const sep = path.includes('?') ? '&' : '?'
-    const { status, data } = await hevyGetJson(`${path}${sep}page=${page}&pageSize=${pageSize}`, hevyApiKey)
-    // Past the last page some lists answer 404 ("Page not found") instead of an empty list.
-    if (status === 404 && page > 1) return { complete: true, total }
-    if (status < 200 || status >= 300) throw new Error(`Hevy API ${status}: GET ${path}`)
-    const body: Record<string, unknown> = isRecord(data) ? data : {}
-    const items = body[key]
-    if (!Array.isArray(items)) return { complete: false, total }
-    if (items.length > 0) await onPage(items)
+    const { items, pageCount } = await hevyPage(path, key, page, pageSize, hevy)
+    if (pageCount !== null) pages = Math.max(pages ?? 0, pageCount)
+    if (items.length === 0) {
+      if (pages !== null && pages > 1 && page <= pages) throw new HevyListStopped()
+      return { complete: pages !== null || page > 1, total }
+    }
+    await onPage(items)
     total += items.length
-    const pageCount = Number(body.page_count)
-    if (Number.isFinite(pageCount) ? page >= pageCount : items.length === 0) return { complete: true, total }
-    if (items.length === 0) return { complete: false, total }
+    if (pages !== null && page >= pages) return { complete: true, total }
   }
-  return { complete: false, total }
+  throw new HevyListStopped()
 }
 
 /** Every routine folder, page by page (at most 10 per page), stored. */
 export async function syncAllRoutineFolders(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<number> {
-  const { total } = await hevyListAll('/v1/routine_folders', 'routine_folders', 10, hevyApiKey, async (items) => {
+  const { total } = await hevyListAll('/v1/routine_folders', 'routine_folders', 10, hevy, async (items) => {
     const now = new Date().toISOString()
     const rows = items
       .filter((f): f is { id: number; title: string } =>
@@ -552,10 +816,10 @@ export async function syncAllRoutineFolders(
 export async function syncAllExerciseTemplates(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<number> {
   let stored = 0
-  await hevyListAll('/v1/exercise_templates', 'exercise_templates', 100, hevyApiKey, async (items) => {
+  await hevyListAll('/v1/exercise_templates', 'exercise_templates', 100, hevy, async (items) => {
     const templates = items.map(cleanExerciseTemplate).filter((t): t is HevyTemplateRow => !!t)
     await upsertExerciseTemplatesToDb(supabase, userId, templates)
     stored += templates.length
@@ -684,15 +948,25 @@ async function storedValues(
 /** Every note pinned to an exercise template (GET /v1/pinned_notes, 100 a
  *  page), stored. After a COMPLETE listing the stored notes Hevy no longer
  *  lists are deleted: a note deleted in Hevy leaves here with the next sync.
- *  An incomplete listing deletes nothing. */
+ *  Nothing is deleted after an incomplete listing, one with a row that has no
+ *  id, or an empty one while several notes are here (`kept` says how many, and
+ *  `acceptEmpty` is the owner's answer that they should go); a note Hevy lists
+ *  in a shape this app can't read is still listed, so its stored copy stays. */
 export async function syncAllPinnedNotes(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
-): Promise<{ stored: number; complete: boolean }> {
+  hevy: HevyAccess,
+  acceptEmpty = false,
+): Promise<{ stored: number; complete: boolean; kept: number }> {
   const seen = new Set<string>()
-  const { complete } = await hevyListAll('/v1/pinned_notes', 'pinned_notes', 100, hevyApiKey, async (items) => {
+  const listed = new Set<string>()
+  let allNamed = true
+  const { complete: whole } = await hevyListAll('/v1/pinned_notes', 'pinned_notes', 100, hevy, async (items) => {
     const now = new Date().toISOString()
+    for (const n of items) {
+      if (isRecord(n) && typeof n.id === 'string') listed.add(n.id)
+      else allNamed = false
+    }
     const byId = new Map<string, HevyPinnedNoteRow>()
     for (const n of items.map(cleanPinnedNote)) if (n) byId.set(n.id, n)
     if (byId.size === 0) return
@@ -701,13 +975,16 @@ export async function syncAllPinnedNotes(
     if (error) throw error
     for (const id of byId.keys()) seen.add(id)
   })
-  if (!complete) return { stored: seen.size, complete }
-  const gone = (await storedValues(supabase, 'hevy_pinned_notes', 'id', userId)).filter((id) => !seen.has(id))
+  const complete = whole && allNamed
+  if (!complete) return { stored: seen.size, complete, kept: 0 }
+  const here = await storedValues(supabase, 'hevy_pinned_notes', 'id', userId)
+  if (listed.size === 0 && here.length >= HEVY_EMPTY_HERE && !acceptEmpty) return { stored: 0, complete: false, kept: here.length }
+  const gone = here.filter((id) => !listed.has(id))
   for (let i = 0; i < gone.length; i += 100) {
     const { error } = await supabase.from('hevy_pinned_notes').delete().eq('user_id', userId).in('id', gone.slice(i, i + 100))
     if (error) throw error
   }
-  return { stored: seen.size, complete }
+  return { stored: seen.size, complete, kept: 0 }
 }
 
 // ── End of the shared Hevy block (scripts/verify-hevy-api.cjs compares the four copies) ──
@@ -723,14 +1000,9 @@ function corsHeaders(origin: string | null): Record<string, string> {
   }
 }
 
-async function hevyGet(path: string, hevyApiKey: string) {
-  const res = await fetch(`https://api.hevyapp.com${path}`, {
-    headers: { 'api-key': hevyApiKey, 'Content-Type': 'application/json' },
-    redirect: 'error', // the key never follows a redirect to another host
-  })
-  if (!res.ok) throw new Error(`Hevy API error ${res.status}: ${path}`)
-  return res.json()
-}
+// No call to Hevy lasts past this (the platform stops a run at 150 s); what comes after it is the database's.
+// The import is the long one (120–150 s with a big library), and one that is cut starts from the first page again.
+const RUN_MS = 140_000
 
 // ---------------------------------------------------------------------------
 // Steps 1 and 2: Exercise Templates and Routine Folders
@@ -745,31 +1017,12 @@ async function hevyGet(path: string, hevyApiKey: string) {
 async function syncRoutines(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<number> {
-  let page = 1
-  let totalSynced = 0
-
-  while (true) {
-    const data = await hevyGet(
-      `/v1/routines?page=${page}&pageSize=10`,
-      hevyApiKey,
-    )
-    const routines: HevyRoutine[] = data.routines ?? []
-
-    if (routines.length === 0) break
-
-    for (const routine of routines) {
-      await upsertRoutineToDb(supabase, userId, routine)
-    }
-
-    totalSynced += routines.length
-
-    if (page >= data.page_count) break
-    page++
-  }
-
-  return totalSynced
+  const { total } = await hevyListAll('/v1/routines', 'routines', 10, hevy, async (items) => {
+    for (const routine of items as HevyRoutine[]) await upsertRoutineToDb(supabase, userId, routine)
+  })
+  return total
 }
 
 // ---------------------------------------------------------------------------
@@ -778,36 +1031,20 @@ async function syncRoutines(
 async function syncWorkouts(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<{ synced: number; picturesRefused: number }> {
-  let page = 1
-  let totalSynced = 0
   // Workout picture addresses left out because they are not on Hevy's own picture host (243).
   let picturesRefused = 0
-
-  while (true) {
-    const data = await hevyGet(
-      `/v1/workouts?page=${page}&pageSize=10`,
-      hevyApiKey,
-    )
-    const workouts: HevyWorkout[] = data.workouts ?? []
-
-    if (workouts.length === 0) break
-
+  const { total } = await hevyListAll('/v1/workouts', 'workouts', 10, hevy, async (items) => {
+    const workouts = items as HevyWorkout[]
     for (const workout of workouts) {
       picturesRefused += (await upsertWorkoutToDb(supabase, userId, workout)).pictures_refused
     }
     // A workout naming an exercise the library read above didn't return
     // (a deleted custom one, say) gets it by id when Hevy still has it.
-    await ensureExerciseTemplates(supabase, userId, workouts, hevyApiKey)
-
-    totalSynced += workouts.length
-
-    if (page >= data.page_count) break
-    page++
-  }
-
-  return { synced: totalSynced, picturesRefused }
+    await ensureExerciseTemplates(supabase, userId, workouts, hevy)
+  })
+  return { synced: total, picturesRefused }
 }
 
 // ---------------------------------------------------------------------------
@@ -816,17 +1053,10 @@ async function syncWorkouts(
 async function syncBodyMeasurements(
   supabase: SupabaseClient,
   userId: string,
-  hevyApiKey: string,
+  hevy: HevyAccess,
 ): Promise<number> {
-  let page = 1
-  let totalSynced = 0
-
-  while (true) {
-    const data = await hevyGet(
-      `/v1/body_measurements?page=${page}&pageSize=10`,
-      hevyApiKey,
-    )
-    const measurements: Array<{
+  const { total } = await hevyListAll('/v1/body_measurements', 'body_measurements', 10, hevy, async (items) => {
+    const measurements = items as Array<{
       date: string
       weight_kg: number | null
       lean_mass_kg: number | null
@@ -853,9 +1083,7 @@ async function syncBodyMeasurements(
       left_calf_cm?: number | null
       right_calf?: number | null
       right_calf_cm?: number | null
-    }> = data.body_measurements ?? []
-
-    if (measurements.length === 0) break
+    }>
 
     const now = new Date().toISOString()
 
@@ -887,20 +1115,15 @@ async function syncBodyMeasurements(
         { onConflict: 'user_id,date' },
       )
     if (error) throw error
-
-    totalSynced += measurements.length
-
-    if (page >= data.page_count) break
-    page++
-  }
-
-  return totalSynced
+  })
+  return total
 }
 
 // ---------------------------------------------------------------------------
 // Main handler
 // ---------------------------------------------------------------------------
 Deno.serve(async (req) => {
+  const started = Date.now()
   const origin = req.headers.get('origin')
   const headers = corsHeaders(origin)
 
@@ -965,23 +1188,30 @@ Deno.serve(async (req) => {
     // in Hevy during the (long) import is read again by the next Sync rather
     // than skipped.
     const importStartedAt = new Date().toISOString()
+    const hevy: HevyAccess = { key: hevyApiKey, until: started + RUN_MS }
     let exerciseTemplates: number
     let routineFolders: number
     let routines: number
     let workouts: { synced: number; picturesRefused: number }
     let bodyMeasurements: number
+    // Hevy listed no routine at all while several are here: the import deletes none, and the app asks about them.
+    let routinesKept: Array<{ id: string; title: string | null }> = []
 
     try {
-      exerciseTemplates = await syncAllExerciseTemplates(supabase, user.id, hevyApiKey)
-      routineFolders = await syncAllRoutineFolders(supabase, user.id, hevyApiKey)
-      routines = await syncRoutines(supabase, user.id, hevyApiKey)
-      workouts = await syncWorkouts(supabase, user.id, hevyApiKey)
-      bodyMeasurements = await syncBodyMeasurements(supabase, user.id, hevyApiKey)
+      exerciseTemplates = await syncAllExerciseTemplates(supabase, user.id, hevy)
+      routineFolders = await syncAllRoutineFolders(supabase, user.id, hevy)
+      routines = await syncRoutines(supabase, user.id, hevy)
+      if (routines === 0) {
+        const { data, error } = await supabase.from('hevy_routines').select('id, title').eq('user_id', user.id)
+        if (error) throw error
+        const here = (data ?? []) as typeof routinesKept
+        if (here.length >= HEVY_EMPTY_HERE) routinesKept = here.map(({ id, title }) => ({ id, title }))
+      }
+      workouts = await syncWorkouts(supabase, user.id, hevy)
+      bodyMeasurements = await syncBodyMeasurements(supabase, user.id, hevy)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? JSON.stringify(err)
-      // 'Hevy API error …' (hevyGet) and 'Hevy API <status>: …' (the shared block).
-      if (msg.includes('Hevy API')) {
-        return new Response(JSON.stringify({ error: msg }), {
+      if (err instanceof ServiceError) {
+        return new Response(JSON.stringify({ error: err.message }), {
           status: 502,
           headers: { ...headers, 'Content-Type': 'application/json' },
         })
@@ -991,10 +1221,13 @@ Deno.serve(async (req) => {
 
     // --- Step 5b: The notes pinned to exercises (243) ---
     // On their own: they never fail the import. `pinned_notes: null` tells the app they weren't (fully) read.
+    // `pinned_notes_kept`: Hevy listed none at all while that many are here (the app asks what to do with them).
     let pinnedNotes: number | null = null
+    let notesKept = 0
     try {
-      const notes = await syncAllPinnedNotes(supabase, user.id, hevyApiKey)
+      const notes = await syncAllPinnedNotes(supabase, user.id, hevy)
       pinnedNotes = notes.complete ? notes.stored : null
+      notesKept = notes.kept
     } catch (err) {
       console.warn(`hevy-initial-sync: pinned notes not read: ${(err as Error).message}`)
     }
@@ -1009,7 +1242,7 @@ Deno.serve(async (req) => {
     if (cursorErr) throw cursorErr
 
     // --- Step 7: The account (user info and Hevy's workout count, 154) ---
-    const account = await refreshHevyAccount(supabase, user.id, hevyApiKey)
+    const account = await refreshHevyAccount(supabase, user.id, hevy)
 
     return new Response(
       JSON.stringify({
@@ -1018,7 +1251,9 @@ Deno.serve(async (req) => {
         routines,
         workouts: workouts.synced,
         body_measurements: bodyMeasurements,
+        routines_kept: routinesKept,
         pinned_notes: pinnedNotes,
+        pinned_notes_kept: notesKept,
         pictures_refused: workouts.picturesRefused,
         account_checked: account.ok,
         account_error: account.error,
