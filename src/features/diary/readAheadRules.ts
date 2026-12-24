@@ -5,6 +5,7 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import { addDaysIso } from '../health/healthWindowStats'
+import { holdsPacked } from '../../shared/query/packedAnswers'
 
 /** The one day read ahead: the day before the shown one. A day read ahead never reads its own day before — only a
  *  day the owner has stepped to does (no chain of days). */
@@ -35,6 +36,6 @@ export type ReadsClient = Pick<QueryClient, 'prefetchQuery'>
  */
 export function missingOnly(qc: Pick<QueryClient, 'prefetchQuery' | 'getQueryData'>): ReadsClient {
   const prefetchQuery: QueryClient['prefetchQuery'] = options =>
-    (qc.getQueryData(options.queryKey) !== undefined ? Promise.resolve() : qc.prefetchQuery(options))
+    (qc.getQueryData(options.queryKey) !== undefined || holdsPacked(options.queryKey) ? Promise.resolve() : qc.prefetchQuery(options))
   return { prefetchQuery }
 }

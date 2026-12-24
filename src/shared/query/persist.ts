@@ -1,5 +1,6 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
 import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
+import { dropPacked, holdPacked, packAnswers, watchPacked, type PackedAnswer } from './packedAnswers'
 import { keepsQuery, keptData, mayShowCopy, type KeptCopyFacts } from './persistRules'
 
 // The device copy of the app's last answers (owner, 16.11.2026: "the first time app loads takes too much time").
@@ -31,7 +32,9 @@ const SAVE_QUIET_MS = 2000
 /** … and never trails the first unsaved change by more than this. */
 const SAVE_LATEST_MS = 10_000
 
-interface KeptCopy extends KeptCopyFacts { state: DehydratedState }
+/** `packed`: Health's raw points, unpacked when asked for (packedAnswers.ts); a copy from before 23.12.2026 has none
+ *  and holds them in `state` with the rest. */
+interface KeptCopy extends KeptCopyFacts { state: DehydratedState; packed?: PackedAnswer[] }
 
 let client: QueryClient | null = null
 /** The account the answers in memory belong to. */
@@ -84,7 +87,9 @@ async function restore(qc: QueryClient, forUser: string): Promise<void> {
   if (owner !== forUser || storedSessionUserId() !== forUser) return
   try {
     hydrate(qc, copy.state)
+    holdPacked(qc, copy.packed ?? [], copy.savedAt)
   } catch {
+    dropPacked()
     await deleteCopy()
     return
   }
@@ -112,6 +117,7 @@ export function keptAnswersRenderError(kind: 'uncaught' | 'caught'): void {
   restoredSavedAt = 0
   firstUnsavedAt = 0
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  dropPacked()
   const gone = deleteCopy()
   if (kind === 'caught') {
     // The page is alive around the failed part: its kept answers go back to loading and are read now.
@@ -127,7 +133,7 @@ export function keptAnswersRenderError(kind: 'uncaught' | 'caught'): void {
   setTimeout(reload, 500)
 }
 
-function keptState(qc: QueryClient, now: number): DehydratedState {
+function keptState(qc: QueryClient, now: number): Pick<KeptCopy, 'state' | 'packed'> {
   const state = dehydrate(qc, {
     shouldDehydrateMutation: () => false,
     shouldDehydrateQuery: q => !unclonable.has(q.queryHash) && keepsQuery({
@@ -135,7 +141,8 @@ function keptState(qc: QueryClient, now: number): DehydratedState {
     }, now),
   })
   // The copy keeps only what the app reads of each answer (keptData: the library's TMDB answers).
-  return { ...state, queries: state.queries.map(q => ({ ...q, state: { ...q.state, data: keptData(q.queryKey, q.state.data) } })) }
+  const { queries, packed } = packAnswers(state.queries, now)
+  return { state: { ...state, queries: queries.map(q => ({ ...q, state: { ...q.state, data: keptData(q.queryKey, q.state.data) } })) }, packed }
 }
 
 async function save(): Promise<void> {
@@ -145,14 +152,14 @@ async function save(): Promise<void> {
   // Signed out, or the answers in memory are another account's: nothing is written.
   if (!qc || !userId || userId !== owner) return
   const now = Date.now()
-  const write = (state: DehydratedState) => withStore('readwrite', s => s.put({ build: __BUILD_ID__, userId, savedAt: now, state } satisfies KeptCopy, KEY))
-  const state = keptState(qc, now)
+  const write = (kept: Pick<KeptCopy, 'state' | 'packed'>) => withStore('readwrite', s => s.put({ build: __BUILD_ID__, userId, savedAt: now, ...kept } satisfies KeptCopy, KEY))
+  const kept = keptState(qc, now)
   try {
-    await write(state)
+    await write(kept)
   } catch (err) {
     if (!(err instanceof DOMException) || err.name !== 'DataCloneError') return
     // Find what can't be copied, leave it out from now on, and write the rest.
-    for (const q of state.queries) {
+    for (const q of kept.state.queries) {
       try { structuredClone(q.state.data) } catch { unclonable.add(q.queryHash) }
     }
     if (owner !== userId) return
@@ -193,6 +200,7 @@ export function startQueryPersistence(qc: QueryClient): Promise<void> {
   owner = storedSessionUserId()
   if (typeof indexedDB === 'undefined') return Promise.resolve()
   const reads = new Promise<void>(resolve => { openReads = resolve })
+  watchPacked(qc)
   qc.getQueryCache().subscribe(event => {
     if (event.type === 'removed' || (event.type === 'updated' && event.action.type === 'success')) scheduleSave()
   })
@@ -238,6 +246,7 @@ export function forgetKeptAnswers(): Promise<void> {
   restoreWaits = false
   firstUnsavedAt = 0
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  dropPacked()
   try { client?.clear() } catch { /* */ }
   openReads()
   return typeof indexedDB !== 'undefined' ? deleteCopy() : Promise.resolve()
