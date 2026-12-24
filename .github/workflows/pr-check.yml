@@ -747,6 +747,17 @@ jobs:
         run: node scripts/verify-db-health-points.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+      # Migration 248 (a connection that has quietly stopped says so), on a database built from EVERY migration: each of
+      # the nine connections fresh, silent, never worked, never set up, disconnected or switched off; one notice each,
+      # once, none beside a sign-in notice; nine stopped at once claimed as one morning push; settled by itself; a
+      # flapping hour not pushed again; Oslo's midnight, summer time, any session zone; the check's own trace; another
+      # account, one outside the owner lock and the browser get nothing of it. 248 runs twice.
+      - name: Connection watch database scenarios
+        run: node scripts/verify-db-connection-watch.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 244 (no SECURITY DEFINER function with a plain search_path = public), on one database built from
       # EVERY migration in order: pg_proc and the files name the same functions; 244 lists exactly the ones without ''
       # and runs twice changing only their search_path (and media_watch_reconcile's body: a cache-column write is read

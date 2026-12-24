@@ -103,7 +103,7 @@ const TONES = ['success', 'warn', 'danger']
   const { lookupBarcode, searchFoodsByName } = require('../src/features/recipes/api/openFoodFactsApi')
   const calls = []
   let answer = null
-  global.fetch = async (url, init) => { calls.push({ url: String(url), init }); return answer }
+  global.fetch = async (url, init) => { calls.push({ url: String(url), init }); return new Response(JSON.stringify(await answer.json()), { status: answer.status }) }
   const ok = body => ({ ok: true, status: 200, json: async () => body })
   const SCORE_FIELDS = ['nutriscore_grade', 'nova_group', 'ecoscore_grade', 'environmental_score_grade']
 

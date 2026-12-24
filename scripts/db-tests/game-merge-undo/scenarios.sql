@@ -371,39 +371,38 @@ set local time zone 'UTC';
 select t_same('start', 'zones', '6i and every time is back as it was');
 rollback;
 
--- 6j. A plan of the KEPT game that the merge itself closes (211's trigger reads the merged play figures as play):
---     the undo reopens it. The times are relative to now, as the trigger's own checks are.
+-- 6j. A merge ticks no plan (owner, 24.12.2026: "merge shouldn't tick plans"): the merged play figures would read as
+--     play to 211's trigger. The times are relative to now, as the trigger's own checks are.
 begin;
 insert into public.tasks (id, user_id, title, game_id, created_at) values ('c1000000-0000-4000-8000-000000000002', :'u1', 'Play Chrono Quest on the Odin', :'A1', now() - interval '20 days');
 update public.games set last_played_at = now() - interval '10 days' where id = :'A2';
 select public.t_keep('with-plan');
+select to_jsonb(t) as plan from public.tasks t where id = 'c1000000-0000-4000-8000-000000000002' \gset
+select coalesce(play_seconds, 0) as before_s from public.games where id = :'A1' \gset
 set local role authenticated;
 select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
 reset role;
-select t_ok((select status = 'done' and completed_at is not null from public.tasks where id = 'c1000000-0000-4000-8000-000000000002')
-            and (select jsonb_array_length(snapshot -> 'closed_tasks') = 1 and snapshot -> 'closed_tasks' -> 0 ->> 'status' = 'open'
-                        and snapshot -> 'closed_tasks' -> 0 -> 'completed_at' = 'null'::jsonb and snapshot -> 'closed_tasks' -> 0 ->> 'closed_at' is not null
-                   from public.game_merge_journal where id = :'j'),
-            '6j the merge ticks an open plan of the kept game (the merged play time reads as play) and the journal records it');
+select t_ok((select coalesce(play_seconds, 0) >= :before_s and last_played_at > now() - interval '11 days' from public.games where id = :'A1'),
+            '6j the merged play figures did grow on the kept game');
+select t_ok((select to_jsonb(t) = :'plan'::jsonb from public.tasks t where id = 'c1000000-0000-4000-8000-000000000002'),
+            '6j and its open plan was not touched at all: not ticked, not written');
 set local role authenticated;
 select public.undo_game_merge(:'j') as u \gset
 reset role;
-select t_ok(:'u'::jsonb @> '{"status": "restored", "reopened_plans": 1}'::jsonb
-            and (select status = 'open' and completed_at is null from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6j the undo reopens the plan the merge closed');
+select t_ok(:'u'::jsonb ->> 'status' = 'restored' and (select to_jsonb(t) = :'plan'::jsonb from public.tasks t where id = 'c1000000-0000-4000-8000-000000000002'), '6j nor by the undo');
 select t_same('with-plan', 'plan-back', '6j and everything else is as before the merge');
 rollback;
 
--- 6k. The owner touched that plan since (reopened it and ticked it again: another completed_at): it stays done.
+-- 6k. Only the merge's own write is left alone: real play right after it, even in the same transaction, ticks the plan.
 begin;
 insert into public.tasks (id, user_id, title, game_id, created_at) values ('c1000000-0000-4000-8000-000000000002', :'u1', 'Play Chrono Quest on the Odin', :'A1', now() - interval '20 days');
 update public.games set last_played_at = now() - interval '10 days' where id = :'A2';
 set local role authenticated;
 select public.merge_games(:'A1', :'A2') ->> 'journal_id' as j \gset
-update public.tasks set completed_at = completed_at + interval '1 minute' where id = 'c1000000-0000-4000-8000-000000000002';
-select public.undo_game_merge(:'j') as u \gset
 reset role;
-select t_ok(:'u'::jsonb @> '{"status": "restored", "reopened_plans": 0}'::jsonb
-            and (select status = 'done' from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6k a plan the owner closed anew since the merge stays done');
+select t_ok((select status = 'open' from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6k open after the merge');
+update public.games set play_seconds = coalesce(play_seconds, 0) + 900, last_played_at = now() where id = :'A1';
+select t_ok((select status = 'done' and completed_at is not null from public.tasks where id = 'c1000000-0000-4000-8000-000000000002'), '6k real play after the merge ticks the plan, as before');
 rollback;
 
 -- 6l. The undo's own UPDATE never ticks a plan: a plan dated on the kept game's earlier last-played day, which the

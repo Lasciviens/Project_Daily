@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Verification — notifications (migrations 212, 217, 218, 221, 226, docs/features/notifications.md), the app's side — every push is a
+/* Verification — notifications (migrations 212, 217, 218, 221, 226, 248, docs/features/notifications.md), the app's side — every push is a
  * notification row first (217: only push-send signs a Web Push, and only from rows): the registry's words
  * and addresses (notificationKinds.ts, copied verbatim into push-send), the check every row passes before it shows
  * (notificationsApi.noticeFromRow), the Claude key's end day (keyExpiry.ts, the same days verify-db-notifications
@@ -50,7 +50,7 @@ check('the second line: the thing\'s name, else what to do', [K.noticeDetail(f('
   ['Dune', 'Connect it again in Settings → Subscriptions', 'Ends 03.12.2026 · make a new key in the Anthropic Console'])
 const REPORT = '33333333-3333-4333-8333-333333333333'
 check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KINDS.map(k => [k.kind, K.noticeRoute({ kind: k.kind, due_on: '2026-12-02', link_id: REPORT })]),
-  [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'],
+  [['sign_in_failed', '/settings?tab=subscriptions'], ['sign_in_expiring', '/settings?tab=subscriptions'], ['connection_stopped', '/settings?tab=subscriptions'],
     ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
@@ -58,8 +58,8 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
     ['season_announced', '/notifications'], ['season_premiere', '/notifications'], ['cinema_date', '/notifications'], ['title_trailer', '/notifications'],
     ['streaming_arrival', '/notifications'], ['digital_release', '/notifications'], ['morning_summary', '/home'],
     ['weekly_digest', '/notifications'], ['wish_period_start', '/wishes']])
-check('noticeRoute reads only the kind, a day, the report\'s uuid and a repeating iPhone event\'s uuid — each checked again: anything else falls back to the fixed page (21.12.2026: no TMDB id or type any more)',
-  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind'>\)/.test(read('src/features/notifications/notificationKinds.ts')),
+check('noticeRoute reads only the kind, a day, the report\'s uuid, a repeating iPhone event\'s uuid and a watched connection\'s code (248) — each checked again: anything else falls back to the fixed page (21.12.2026: no TMDB id or type any more)',
+  [/export function noticeRoute\(n: Pick<NoticeFacts, 'kind' \| 'due_on' \| 'link_id' \| 'link_kind'> & \{ service\?: NoticeService \| null \}\)/.test(read('src/features/notifications/notificationKinds.ts')),
     K.noticeRoute({ kind: 'weekly_report_ready', link_id: 'https://evil.example/x' }), K.noticeRoute({ kind: 'weekly_report_ready', link_id: `${REPORT}&next=//evil.example` }),
     K.noticeRoute({ kind: 'supplement_due', due_on: '2026-12-02&x=1' }), K.noticeRoute({ kind: 'sign_in_failed', link_id: REPORT, due_on: '2026-12-02' })],
   [true, '/home', '/home', '/recipes', '/settings?tab=subscriptions'])
@@ -72,6 +72,26 @@ check('several: one push with the first four and a count, to the Notifications p
 check('none: no push', K.noticePush([], 'now', today), null)
 check('the morning line: two titles and a count, or nothing', [K.noticeMorningLine([], today), K.noticeMorningLine([f('sign_in_failed', { service: 'trakt' }), f('claude_key_rejected'), f('follow_trailer')], today)],
   ['', ' · 🔔 Trakt needs you to sign in again, Anthropic rejected the Claude API key +1'])
+// 248 (owner, 24.12.2026: "In the app plus one push to my phone"): a connection that stopped, in the morning push's one line.
+const stop = (service, due_on = '2026-11-21') => f('connection_stopped', { service, due_on, id: REPORT })
+check('a stopped connection: its name, the day it last worked, what to do, its own card',
+  [K.noticeTitle(stop('apple_health'), today), K.noticeDetail(stop('apple_health')), K.noticeRoute(stop('apple_health')), K.noticeTitle(stop('shop_prices'), today), K.noticeTitle(stop('google', null), today)],
+  ['Apple Health has sent nothing since 21.11.2026', 'Open Health Auto Export on the iPhone', '/settings?tab=subscriptions&card=apple_health', 'Shop prices have not been read since 21.11.2026', 'Google Tasks has not fully synced for a while'])
+check('a stop of anything not watched keeps plain words and the page itself (never a code from a row in the address)',
+  [K.noticeTitle(stop('constructor'), today), K.noticeRoute(stop('constructor')), K.noticeRoute(stop('google&next=//evil.example')), K.noticeRoute(stop('psn'))],
+  ['A connection has not worked since 21.11.2026', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions'])
+check('a sync of which a part can fail never says that nothing syncs: true for the whole and for a part',
+  ['google', 'icloud', 'trakt'].map(s => K.noticeTitle(stop(s), today)), ['Google Tasks', 'Apple Calendar', 'Trakt'].map(n => `${n} has not fully synced since 21.11.2026`))
+const psnEnds = f('sign_in_expiring', { service: 'psn', due_on: today })
+check('the morning push: stopped connections have a line of their own (one that says how many), the other notices keep theirs',
+  [K.noticeStopLine([psnEnds, stop('trakt')], today), K.noticeStopLine([psnEnds, stop('google'), stop('trakt'), stop('apple_health'), stop('kobo'), stop('odin')], today), K.noticeStopLine([psnEnds], today),
+    K.noticeMorningLine([psnEnds, stop('trakt')], today), K.noticeMorningLine([stop('trakt')], today)],
+  ['🔔 Trakt has not fully synced since 21.11.2026', '🔔 5 connections need a look: Google Tasks, Trakt, Apple Health +2', '', ' · 🔔 PlayStation sign-in ends today', ''])
+check('the owner chose Now: one push for several, naming how many and which; one alone opens its card; among others, one line of the push and of the digest',
+  [K.noticePush([stop('google'), stop('trakt')], 'now', today), K.noticePush([stop('odin')], 'now', today).url,
+    K.noticePush([f('sign_in_failed', { service: 'strava' }), stop('google'), stop('trakt')], 'now', today).body, K.noticePushLines([stop('google'), stop('trakt'), stop('kobo'), stop('odin'), stop('tmdb')], today)],
+  [{ title: '🔔 2 notifications', body: '2 connections need a look: Google Tasks, Trakt', url: '#/notifications', tag: `notices:${REPORT}` }, `#/settings?tab=subscriptions&card=odin&notice=${REPORT}`,
+    '2 connections need a look: Google Tasks, Trakt · Strava needs you to sign in again', ['5 connections need a look: Google Tasks, Trakt, Kobo +2']])
 check('a name in a push: printable only (no control, bidi or line-break characters), spaces folded, at most 60',
   [K.noticePushSubject('Dune\u202E\u0007\nPart\u2028Two\u200F'), K.noticePushSubject('x'.repeat(80)).length, K.noticePushSubject('x'.repeat(80)).endsWith('…'),
     K.noticePushSubject('\u202E\u0000 '), K.noticePushSubject(null), K.noticePushSubject('Jernbanetorget 🎬')],
@@ -113,9 +133,10 @@ console.log('the producers')
 check('Strava: only a 401 refresh answer is "sign in again" (a 400\'s body is not documented — docs/integrations/strava.md)',
   /if \(res\.status === 401\) await notifySignInFailed\(supabase, userId\)/.test(read('supabase/functions/strava-activities/index.ts')) && !/res\.status === 400/.test(read('supabase/functions/strava-activities/index.ts')), true)
 const psnApi = read('supabase/functions/psn-api/index.ts')
-check('PlayStation: a refresh answered without an access token is "sign in again" (psn-api 2.18.1 returns Sony\'s answer unchecked); a failed notice never changes the answer; nothing is written then',
-  /if \(typeof refreshed\.accessToken !== 'string' \|\| !refreshed\.accessToken\) \{\n(\s+\/\/[^\n]*\n)*\s+try \{ await notifySignInFailed\(supabase, userId\) \} catch \{ console\.error\('psn-api: the sign-in notice was not written'\) \}\n\s+return json\(\{ error: 'reauth_required'/.test(psnApi)
-    && psnApi.indexOf('await notifySignInFailed(supabase, userId)') < psnApi.indexOf("await supabase.from('psn_tokens').update({"), true)
+check('PlayStation: a refresh answered without an access token, that nobody else renewed, is "sign in again" (psn-api 2.18.1 returns Sony\'s answer unchecked); a failed notice never changes the answer; nothing is written then. A busy or broken Sony throws before it gets there (verify-service-answers runs both)',
+  /if \(typeof refreshed\.accessToken !== 'string' \|\| !refreshed\.accessToken\) \{[\s\S]*?if \(!renewed\) \{\n\s+\/\/[^\n]*\n\s+try \{ await notifySignInFailed\(supabase, userId\) \} catch \{ console\.error\('psn-api: the sign-in notice was not written'\) \}\n\s+return json\(\{ error: 'reauth_required'/.test(psnApi)
+    && /if \(answer\.status === 429 \|\| answer\.status >= 500\) throw serviceFailure\(answer\)/.test(psnApi)
+    && psnApi.indexOf('await notifySignInFailed(supabase, userId)') < psnApi.indexOf("supabase.from('psn_tokens').update({"), true)
 const producers = [['trakt-api', 'trakt'], ['strava-activities', 'strava'], ['google-tasks-sync', 'google'], ['calendar-token', 'google'], ['icloud-calendar', 'icloud'], ['psn-api', 'psn']]
 check('each sync function tells the database which service refused its sign-in (a code, never text)',
   producers.map(([fn, svc]) => new RegExp(`rpc\\('notify_service_problem', \\{ p_user: userId, p_service: '${svc}' \\}\\)`).test(read(`supabase/functions/${fn}/index.ts`))
@@ -142,7 +163,7 @@ const serveAt = pushSend.indexOf('Deno.serve(')
 const morningCase = pushSend.slice(pushSend.indexOf("if (body.trigger !== 'morning')"))
 check('the morning push: release reminders become notices first, carries the morning notices as one line, then sends the Now ones, then a digest no device took',
   [/const releases = await makeReleaseNotices\(userId\)/.test(pushSend), /const notices = await claimNotices\(userId, 'push_morning', stamp\)/.test(pushSend),
-    /buildMorning\(userId, noticeMorningLine\(notices, today\)\)/.test(pushSend), /const notices = noticeLine\.replace\(\/\^ · \/, ''\)\n\s+if \(notices\) lines\.push\(notices\)/.test(pushSend),
+    /buildMorning\(userId, noticeMorningLine\(notices, today\), noticeStopLine\(notices, today\)\)/.test(pushSend), /const notices = noticeLine\.replace\(\/\^ · \/, ''\)\n\s+if \(notices\) lines\.push\(notices\)/.test(pushSend),
     morningCase.indexOf('makeReleaseNotices(userId)') < morningCase.indexOf('sendMorning(userId)') && morningCase.indexOf('sendMorning(userId)') < morningCase.indexOf("sendNotices(userId, 'now')")
       && morningCase.indexOf("sendNotices(userId, 'now')") < morningCase.indexOf('retryWeeklyDigest(userId)'), serveAt > 0],
   [true, true, true, true, true, true])
@@ -637,7 +658,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     [null, [row.id, '11111112-1111-1111-1111-111111111111']])
 
   // 4. The kinds that wait for an answer or a fix.
-  const WAITS = ['claude_key_rejected', 'icloud_held', 'icloud_series_new', 'sign_in_failed', 'supplement_due']
+  const WAITS = ['claude_key_rejected', 'connection_stopped', 'icloud_held', 'icloud_series_new', 'sign_in_failed', 'supplement_due']
   check('4. the kinds that wait for an answer or a fix: one list in the registry', [...K.NOTICE_WAITS].sort(), WAITS)
   const mig = (n) => read(`supabase/migrations/${fs.readdirSync(path.join(root, 'supabase/migrations')).find(f => f.startsWith(`${n}_`))}`)
   check('4. …each has a path in the database that archives it (its answer or its settle), so none sits in Unread for ever',
@@ -646,8 +667,9 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
       /function public\.supplement_taken_settle\(\)[\s\S]*?n\.kind = 'supplement_due' and n\.read_at is null/.test(mig(217)) && /function public\.supplement_skipped_settle\(\)[\s\S]*?n\.kind = 'supplement_due'/.test(mig(217)),
       /trg_icloud_import_series_answered/.test(mig(221)) && /n\.kind = 'icloud_series_new'/.test(mig(221)),
       /Send or Keep \(or the hold ending by itself\) archives that direction's held notice/.test(mig(221)) && /n\.kind = 'icloud_held' and n\.link_id is not distinct from p_calendar and n\.read_at is null/.test(mig(221)),
+      /function public\.connections_settle_for\([\s\S]*?n\.kind = 'connection_stopped' and n\.read_at is null/.test(mig(248)),
       ['sign_in_expiring', 'claude_key_expiring', 'weekly_report_failed'].every(k => !K.NOTICE_WAITS.has(k))],
-    [true, true, true, true, true, true])
+    [true, true, true, true, true, true, true])
   calls.length = 0
   const updates = []
   fakeSupabase.from = () => { const c = []; updates.push(c); const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (res) => res({ error: null }) : (...a) => { c.push([k, ...a]); return q }) }); return q }
@@ -789,6 +811,14 @@ async function pushSendRuns() {
   check('the morning push: no ids in its address, the day\'s tag, recorded before it goes',
     [mp?.url, mp?.tag, r.idx(x => x[0] === 'notify_delivery' && x[1].p_kind === 'morning_summary') < r.idx(x => x[0] === 'send'), /🔔 PlayStation sign-in ends in 7 days/.test(mp?.body ?? '')],
     ['#/home', 'morning:2026-12-09', true, true])
+  // 248: a stopped connection leads the push, before the owner's own lines (a lock screen cuts a push at its end).
+  r = await run({ at: WED, body: morning, digestOnRecord: true, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' }),
+    notice(N1, 'connection_stopped', { service: 'trakt', due_on: '2026-12-07' })] } })
+  const stopped = r.sent.find(p => p.title === '🌅 Good morning')
+  check('the morning push with a stopped connection: it comes first, the rest as always; its record says the same',
+    [stopped?.body, r.rpcs.find(x => x[0] === 'notify_delivery')?.[1].p_lines],
+    ['🔔 Trakt has not fully synced since 07.12.2026 · no tasks planned today · 🔔 PlayStation sign-in ends in 7 days',
+      ['🔔 Trakt has not fully synced since 07.12.2026', 'no tasks planned today', '🔔 PlayStation sign-in ends in 7 days']])
   r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, delivery: { data: null, error: null }, digestOnRecord: true })
   const back = r.rpcs.find(x => x[0] === 'notifications_unclaim')
   check('6. a second morning run the same day (notify_delivery answers null) sends no second morning push; the Morning notices it claimed wait for tomorrow; Now still goes',

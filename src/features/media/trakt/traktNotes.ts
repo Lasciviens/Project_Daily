@@ -16,6 +16,12 @@
 // whose note change is still waiting in the outbox (key note:<type>:<tmdb>)
 // is left alone until it has gone out.
 //
+// A new note's text is stored as trakt_note_text BEFORE it goes out, with no
+// note id yet (24.12.2026): when Trakt's answer is lost, the next comparison
+// knows whose text it is. Trakt holding exactly that text took it, and it is
+// this title's note (linked, or brought up to what is written here now, or
+// deleted when the note is gone here). Trakt holding nothing never got it.
+//
 // Length: Trakt keeps notes up to 500 characters. A longer note goes to Trakt
 // cut to its first 499 characters + "…" (never splitting an emoji); the app
 // keeps the whole note, and the two count as the same note.
@@ -99,9 +105,13 @@ export interface LocalNote {
   note: string | null
   /** trakt_note_id — the Trakt note it is linked to. */
   noteId: number | null
-  /** trakt_note_text — the note as both sides held it at the last sync (null = no note on either side). */
+  /** trakt_note_text — the note as both sides held it at the last sync (null = no note on either side); without a
+   *  note id, the text of a new note whose answer never came. */
   synced: string | null
 }
+
+/** A new note that was sent, and Trakt's answer never came. */
+export const isUnanswered = (n: { noteId: number | null; synced: string | null }) => n.noteId === null && noteForTrakt(n.synced) !== null
 
 type NoteRef = { type: TraktNoteType; tmdb: number }
 
@@ -133,7 +143,7 @@ export interface NotePlan {
   outage: TraktNoteType | null
 }
 
-export function buildNotePlan(trakt: TraktNote[], local: LocalNote[], pending: Set<string>): NotePlan {
+export function buildNotePlan(trakt: TraktNote[], local: LocalNote[], pending: Set<string>, short: ReadonlySet<TraktNoteType> = new Set()): NotePlan {
   const plan: NotePlan = { actions: [], kept: [], same: 0, conflicts: 0, replaced: 0, notInLibrary: 0, outage: null }
   for (const type of ['movie', 'show'] as const) {
     const linked = local.filter(l => l.type === type && l.noteId !== null).length
@@ -149,7 +159,10 @@ export function buildNotePlan(trakt: TraktNote[], local: LocalNote[], pending: S
     const ref: NoteRef = { type: l.type, tmdb: l.tmdb }
     const here = noteForTrakt(l.note)
     const there = t ? noteForTrakt(t.text) : null
-    const base = noteForTrakt(l.synced)
+    // Trakt's list stopped early: a note it lacks is not a note that is gone.
+    if (there === null && short.has(l.type)) { plan.kept.push(key); continue }
+    // An unanswered new note Trakt holds nothing of never arrived: there is no last sync to compare with.
+    const base = there === null && isUnanswered(l) ? null : noteForTrakt(l.synced)
 
     if (here === there) {
       if (there === null) { if (l.noteId !== null || base !== null) plan.actions.push({ ...ref, kind: 'unlink' }) }

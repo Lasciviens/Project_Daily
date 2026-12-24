@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Card, ToneDot, TonePill, type Tone } from '../../../shared/ui'
 import { CardSubscriptions } from '../../settings/components/SubscriptionBits'
+import type { Watched } from '../connectionWatch'
+import { LastWorked } from './LastWorked'
 
 // One integration's card on Settings → Subscriptions (ConnectionsTab).
 
@@ -36,7 +38,7 @@ const KIND_HINT: Record<Kind, string> = {
   server: 'Uses a key stored on the server (Supabase Vault). There is nothing to sign in to or revoke here.',
 }
 
-export function ConnectionCard({ icon, name, kind, description, status, statusNote, details, children, footer, service, account }: {
+export function ConnectionCard({ icon, name, kind, description, status, statusNote, details, children, footer, service, account, watch, known }: {
   icon: ReactNode
   /** service_subscriptions key whose subscriptions are listed on this card. */
   service: string
@@ -48,14 +50,18 @@ export function ConnectionCard({ icon, name, kind, description, status, statusNo
   description: string
   status: Status
   statusNote?: string
-  /** Short facts already known (last sync, since…), shown in one muted line. */
+  /** Its code when the daily check watches it: the card says when it last worked, and that it has stopped (LastWorked).
+   *  `known`: the time the card reads for itself. */
+  watch?: Watched
+  known?: string | null
+  /** Short facts already known (since…), shown in one muted line. */
   details?: (string | null | undefined | false)[]
   children?: ReactNode
   footer?: ReactNode
 }) {
   const facts = [account ? `Account: ${account}` : null, ...(details ?? [])].filter(Boolean) as string[]
   return (
-    <Card>
+    <Card data-connection={watch} className="scroll-mt-3">
       <div className="flex min-w-0 items-start gap-3">
         <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2 [&_svg]:h-[18px] [&_svg]:w-[18px]">{icon}</span>
         <div className="min-w-0 flex-1">
@@ -72,8 +78,9 @@ export function ConnectionCard({ icon, name, kind, description, status, statusNo
               <ToneDot tone={kind === 'user' ? 'info' : 'neutral'} />
               {KIND_TEXT[kind]}
             </span>
-            {facts.map(f => <span key={f} className="break-all">· {f}</span>)}
+            {facts.map(f => <span key={f} className="min-w-0 break-words">· {f}</span>)}
           </p>
+          {watch && <LastWorked connection={watch} known={known} />}
         </div>
       </div>
       {children && <div className="mt-3">{children}</div>}

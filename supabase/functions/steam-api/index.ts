@@ -43,6 +43,235 @@ const serviceKey = () => supabaseKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_R
 const publishableKey = () => supabaseKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
 // </supabase-keys>
 
+// <service-call>
+// GENERATED from src/shared/net/serviceCall.ts by scripts/sync-service-call.mjs.
+// Do not edit here — edit the source and re-run the script.
+/* eslint-disable @typescript-eslint/no-unused-vars -- a function uses only part of this module (linted in src/) */
+
+// One call to an outside service from an edge function, with a limit (24.12.2026). The one source: this file is copied
+// into each function between the `// <service-call>` markers by scripts/sync-service-call.mjs (a function carries no
+// shared import), so edit it here. The browser has its own, much smaller one: fetchWithin.ts.
+//
+// - The limit covers the whole answer, its body too, and a second try: a service that takes the call and then says
+//   nothing can't hold the function until the platform stops it at 150 s.
+// - Only a call that may be repeated is tried again, once, after a short pause (`again`).
+// - An error names the service in plain words, never an address, a key or the service's own text.
+
+/** Why a call failed, for the code that must tell "sign in again" from "it is down". */
+type ServiceFailureKind =
+  | 'busy'          // 429: too many requests
+  | 'down'          // 5xx
+  | 'slow'          // no whole answer inside the limit
+  | 'unreachable'   // the network failed
+  | 'refused'       // 401 / 403
+  | 'rejected'      // another status that is not a success
+  | 'unreadable'    // an answer this app can't read
+
+class ServiceError extends Error {
+  readonly service: string
+  readonly kind: ServiceFailureKind
+  /** The HTTP status, 0 when there was no answer. */
+  readonly status: number
+  /** The service may have done what was asked, although no good answer came. A write is then never sent again blindly. */
+  readonly maybeDone: boolean
+  constructor(service: string, kind: ServiceFailureKind, message: string, status = 0, maybeDone = false) {
+    super(message)
+    this.name = 'ServiceError'
+    this.service = service
+    this.kind = kind
+    this.status = status
+    this.maybeDone = maybeDone
+  }
+}
+
+/** Down, busy, slow or unreadable: it passes by itself, and says nothing about the sign-in. */
+const isPassing = (e: unknown): boolean => e instanceof ServiceError && e.kind !== 'refused' && e.kind !== 'rejected'
+
+interface ServiceCall {
+  /** The name a person reads in an error. */
+  service: string
+  /** The whole call ends within this, its second try and the pause before it included. */
+  limitMs: number
+  /** When the run making the call must have ended (ms since 1970): no call lasts past it, and none starts after it. */
+  until?: number
+  /**
+   * What may be tried once more: 'read' — a network failure, a 5xx or a 429; 'busy' — only a 429 (the service did
+   * nothing); 'never'. A GET is a 'read', anything else 'never', unless said here.
+   */
+  again?: 'read' | 'busy' | 'never'
+  /** What a 401 or 403 means here: 'sign-in' (the default) or 'API key'. */
+  proof?: string
+  /** The largest answer read (20 MB). */
+  maxBytes?: number
+  /** Asked before the body is read: false leaves it unread (a redirect, a file of another type). */
+  wantsBody?: (status: number, headers: Headers) => boolean
+  /** The fetch to use when it is not the global one. */
+  fetch?: typeof fetch
+}
+
+interface ServiceAnswer {
+  service: string
+  status: number
+  ok: boolean
+  headers: Headers
+  bytes: ArrayBuffer
+  text: () => string
+  /** The body as JSON; an HTML page, an empty or a half body is a failure in plain words. */
+  json: () => unknown
+}
+
+const SERVICE_PAUSE_MS = 1_500
+/** A service that asks for a longer wait than this is not waited for: the caller hears how long it is. */
+const SERVICE_WAIT_MAX_MS = 10_000
+const SERVICE_MAX_BYTES = 20 * 1024 * 1024
+
+const unreadableAnswer = (service: string, status = 200, maybeDone = true) =>
+  new ServiceError(service, 'unreadable', `${service} sent an answer this app could not read — try again in a few minutes`, status, maybeDone)
+
+/** `Retry-After` in ms: a number of seconds or an HTTP date; null when it is absent or neither. */
+function retryAfterMs(headers: Headers, now = Date.now()): number | null {
+  const raw = headers.get('retry-after')?.trim()
+  if (!raw) return null
+  const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - now
+  return Number.isFinite(ms) ? Math.max(0, ms) : null
+}
+
+function inWords(ms: number | null): string {
+  if (ms === null) return 'in a few minutes'
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  if (minutes > 120) return `in ${Math.ceil(minutes / 60)} hours`
+  return `in ${minutes} minute${minutes === 1 ? '' : 's'}`
+}
+
+/** A status that is not a success, in plain words. */
+function serviceFailure(answer: Pick<ServiceAnswer, 'service' | 'status' | 'headers'>, proof = 'sign-in'): ServiceError {
+  const { service, status, headers } = answer
+  if (status === 429) return new ServiceError(service, 'busy', `${service} is busy (too many requests) — try again ${inWords(retryAfterMs(headers))}`, status)
+  if (status >= 500) return new ServiceError(service, 'down', `${service} has a problem on its side (HTTP ${status}) — try again in a few minutes`, status, true)
+  if (status === 401 || status === 403) return new ServiceError(service, 'refused', `${service} refused the ${proof} (HTTP ${status})`, status)
+  return new ServiceError(service, 'rejected', `${service} did not accept the request (HTTP ${status})`, status)
+}
+
+async function readWithin(res: Response, call: ServiceCall): Promise<ArrayBuffer> {
+  const max = call.maxBytes ?? SERVICE_MAX_BYTES
+  const tooLarge = () => new ServiceError(call.service, 'unreadable', `${call.service} sent more than this app reads`, res.status, true)
+  if (!res.body) return new ArrayBuffer(0)
+  if (call.wantsBody && !call.wantsBody(res.status, res.headers)) { await res.body.cancel(); return new ArrayBuffer(0) }
+  if (Number(res.headers.get('content-length')) > max) { await res.body.cancel(); throw tooLarge() }
+  const reader = res.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > max) { await reader.cancel(); throw tooLarge() }
+    parts.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out.buffer
+}
+
+async function askOnce(url: string, init: RequestInit, call: ServiceCall, end: number): Promise<ServiceAnswer> {
+  const { service } = call
+  const left = end - Date.now()
+  if (left <= 0) throw new ServiceError(service, 'slow', `There was no time left to ask ${service} — try again in a few minutes`)
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ServiceError(service, 'slow', `${service} took too long to answer — try again in a few minutes`, 0, true))
+      abort.abort()
+    }, left)
+  })
+  const ask = async (): Promise<ServiceAnswer> => {
+    const res = await (call.fetch ?? fetch)(url, { ...init, signal: abort.signal })
+    const bytes = await readWithin(res, call)
+    const text = () => new TextDecoder().decode(bytes)
+    const json = () => { try { return JSON.parse(text()) as unknown } catch { throw unreadableAnswer(service, res.status) } }
+    return { service, status: res.status, ok: res.ok, headers: res.headers, bytes, text, json }
+  }
+  try {
+    return await Promise.race([ask(), late])
+  } catch (e) {
+    if (e instanceof ServiceError) throw e
+    // The network's own error quotes the address, and some addresses hold a key: only the service is named.
+    throw new ServiceError(service, 'unreachable', `${service} could not be reached — try again in a few minutes`, 0, true)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * One call. Answers whatever status the service gave; throws a ServiceError only when there is no whole answer. The
+ * second try, when there is one, starts inside the same limit.
+ */
+async function callService(url: string, init: RequestInit, call: ServiceCall): Promise<ServiceAnswer> {
+  const end = Math.min(Date.now() + call.limitMs, call.until ?? Infinity)
+  const again = call.again ?? ((init.method ?? 'GET').toUpperCase() === 'GET' ? 'read' : 'never')
+  for (let last = again === 'never'; ; last = true) {
+    let answer: ServiceAnswer | null = null
+    let failure: unknown = null
+    try { answer = await askOnce(url, init, call, end) } catch (e) { failure = e }
+    const status = answer?.status ?? 0
+    const mayRepeat = answer
+      ? status === 429 || (status >= 500 && again === 'read')
+      : again === 'read' && failure instanceof ServiceError && failure.kind === 'unreachable'
+    const wait = (status === 429 && answer ? retryAfterMs(answer.headers) : null) ?? SERVICE_PAUSE_MS
+    // At least a second must be left for the second try.
+    if (last || !mayRepeat || wait > SERVICE_WAIT_MAX_MS || Date.now() + wait + 1_000 > end) {
+      if (answer) return answer
+      throw failure
+    }
+    await new Promise(resolve => { setTimeout(resolve, wait) })
+  }
+}
+
+/** One call whose success is a JSON body: any other status, and a body that isn't JSON, throws a ServiceError. */
+async function callForJson(url: string, init: RequestInit, call: ServiceCall): Promise<unknown> {
+  const answer = await callService(url, init, call)
+  if (!answer.ok) throw serviceFailure(answer, call.proof)
+  return answer.json()
+}
+
+/**
+ * A database write that must land, tried four times over about 3 s: a renewed sign-in whose old refresh token is dead
+ * already can't be asked for twice, so the save is repeated, never the renewal. Answers the last error, or null.
+ */
+async function saveFirmly(write: () => PromiseLike<{ error: unknown }>): Promise<unknown> {
+  let problem: unknown = null
+  for (const wait of [0, 300, 900, 2_000]) {
+    if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
+    try { problem = (await write()).error ?? null } catch (e) { problem = e ?? new Error('no answer') }
+    if (problem === null) return null
+  }
+  return problem
+}
+
+/** Refresh tokens this running copy of the function already looked for in full: their refusal is real. */
+const refusedForGood = new Set<string>()
+
+/**
+ * After a refused renewal: two requests can renew one sign-in at the same moment, and the service then takes the first
+ * and refuses the second, whose refresh token died with the first. Reads the stored sign-in until it is no longer the
+ * `refused` one, for about 33 s: the other request's renewal may take its whole 30 s and must still be saved. null when
+ * nobody renewed it, so the refusal is real — and the next request on this copy, refused with the same token, looks once.
+ */
+async function renewedMeanwhile<T>(refused: string, read: () => Promise<T | null>, isRenewed: (stored: T) => boolean): Promise<T | null> {
+  for (const wait of refusedForGood.has(refused) ? [0] : [0, 1_500, 1_500, 3_000, 6_000, 10_000, 11_000]) {
+    if (wait) await new Promise(resolve => { setTimeout(resolve, wait) })
+    const stored = await read()
+    if (stored !== null && isRenewed(stored)) return stored
+  }
+  refusedForGood.add(refused)
+  return null
+}
+
+/* eslint-enable @typescript-eslint/no-unused-vars */
+// </service-call>
+
 // Owner lock (security audit 10.10.2026, migration 139): this function serves
 // only the owner (HEVY_USER_ID) and accounts listed in app_allowed_users (for
 // example a test account). The owner never needs the table, so the check also
@@ -79,22 +308,26 @@ type Action =
 
 type AnyRec = Record<string, unknown>
 
-// A network failure's message quotes the request URL; the caller sees only
-// which service failed (security audit 10.10.2026). The key left the URL on
-// 26.10.2026 (steamGet), but the guard stays.
-async function fetchHidingUrl(url: string, init: RequestInit | undefined, what: string): Promise<Response> {
-  try { return await fetch(url, init) } catch { throw new Error(`${what} could not be reached (network error)`) }
+// How long one Steam call gets, a second try included (every call here only reads).
+const STEAM_CALL_MS = 15_000
+// The platform stops a run at 150 s; the store calls go one after another and stop asking before that.
+const RUN_MS = 100_000
+
+type Json = any // eslint-disable-line @typescript-eslint/no-explicit-any -- loose outside JSON, read field by field all through this function
+
+/** One Steam read. An answer that is not an object (an error page, `null`) is a failure, never "nothing there". */
+async function steamRead(url: string, init: RequestInit = {}, until?: number): Promise<Json> {
+  const body = await callForJson(url, init, { service: 'Steam', limitMs: STEAM_CALL_MS, until, proof: 'API key' })
+  if (!body || typeof body !== 'object') throw unreadableAnswer('Steam')
+  return body
 }
 
 // The key travels in Valve's `x-webapi-key` header, never in the URL —
 // partner.steamgames.com/doc/webapi_overview/auth (checked 26.10.2026): "In
 // cases where an API key is required, it can be provided either as a standard
 // parameter or by setting the 'x-webapi-key' request header value."
-async function steamGet(path: string, params: Record<string, string>, key?: string) {
-  const init = key ? { headers: { 'x-webapi-key': key } } : undefined
-  const r = await fetchHidingUrl(`${STEAM}${path}?${new URLSearchParams(params).toString()}`, init, 'Steam')
-  if (!r.ok) throw new Error(`steam ${r.status}`)
-  return r.json()
+function steamGet(path: string, params: Record<string, string>, key?: string): Promise<Json> {
+  return steamRead(`${STEAM}${path}?${new URLSearchParams(params).toString()}`, key ? { headers: { 'x-webapi-key': key }, redirect: 'error' } : {})
 }
 
 function db() {
@@ -105,24 +338,20 @@ function db() {
 // `appdetails` returns { "<appid>": { success, data } }. `success:false` is
 // a real, common answer (delisted or region-blocked app) — cache a row for
 // it anyway so we don't retry a dead appid on every page load.
-async function fetchAppDetails(appid: number, cc: string): Promise<AnyRec | null> {
-  const url = `${STORE}/api/appdetails?appids=${appid}&cc=${encodeURIComponent(cc)}&l=english`
-  const r = await fetch(url)
-  if (!r.ok) throw new Error(`appdetails ${r.status}`)
-  const body = await r.json()
-  const entry = body?.[String(appid)]
-  return entry?.success ? (entry.data ?? null) : null
+async function fetchAppDetails(appid: number, cc: string, until: number): Promise<AnyRec | null> {
+  const body = await steamRead(`${STORE}/api/appdetails?appids=${appid}&cc=${encodeURIComponent(cc)}&l=english`, {}, until)
+  const entry = body[String(appid)]
+  // Without the app's own entry nothing was said about it: caching that would call a game delisted for two weeks.
+  if (!entry || typeof entry.success !== 'boolean') throw unreadableAnswer('Steam')
+  return entry.success ? (entry.data ?? null) : null
 }
 
 async function fetchAppReviews(appid: number): Promise<AnyRec | null> {
   // `filter` is deliberately left at its default (relevance): with
   // `recent`/`updated` Steam drops the aggregate totals from query_summary
   // and returns only num_reviews, which is the one thing we don't want.
-  const url = `${STORE}/appreviews/${appid}?json=1&num_per_page=0&language=all&purchase_type=all`
-  const r = await fetch(url)
-  if (!r.ok) throw new Error(`appreviews ${r.status}`)
-  const body = await r.json()
-  return body?.query_summary ?? null
+  const body = await steamRead(`${STORE}/appreviews/${appid}?json=1&num_per_page=0&language=all&purchase_type=all`)
+  return body.query_summary ?? null
 }
 
 function detailsRow(appid: number, data: AnyRec | null) {
@@ -139,6 +368,7 @@ function detailsRow(appid: number, data: AnyRec | null) {
 }
 
 Deno.serve(async (req: Request) => {
+  const until = Date.now() + RUN_MS
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   // Owner lock: platform JWT verification only proves "some project JWT"
@@ -164,7 +394,8 @@ Deno.serve(async (req: Request) => {
     switch (action) {
       case 'profile': {
         const r = await steamGet('/ISteamUser/GetPlayerSummaries/v2/', { steamids: steamId! }, apiKey!)
-        return json({ player: r?.response?.players?.[0] ?? null })
+        if (!Array.isArray(r.response?.players)) throw unreadableAnswer('Steam')
+        return json({ player: r.response.players[0] ?? null })
       }
 
       case 'owned_games': {
@@ -174,7 +405,9 @@ Deno.serve(async (req: Request) => {
           steamid: steamId!,
           include_appinfo: '1', include_played_free_games: '1', include_extended_appinfo: '1',
         }, apiKey!)
-        const games = r?.response?.games ?? []
+        // A private profile answers an empty `response`; no `response` at all is no answer about the library.
+        if (!r.response || typeof r.response !== 'object') throw unreadableAnswer('Steam')
+        const games = r.response.games ?? []
         return json({ games, count: r?.response?.game_count ?? games.length })
       }
 
@@ -192,7 +425,12 @@ Deno.serve(async (req: Request) => {
         const [achRes, schemaRes, globalRes] = await Promise.all([
           steamGet('/ISteamUserStats/GetPlayerAchievements/v1/', {
             steamid: steamId!, appid: String(appid), l: 'english',
-          }, apiKey!).catch(() => null),
+          }, apiKey!).catch((e: unknown) => {
+            // Steam says no to a private profile and to a game without achievements (400/403): that is the note below.
+            // Steam being down, busy or slow is said as such, never as "private profile".
+            if (isPassing(e)) throw e
+            return null
+          }),
           steamGet('/ISteamUserStats/GetSchemaForGame/v2/', {
             appid: String(appid), l: 'english',
           }, apiKey!).catch(() => null),
@@ -233,10 +471,14 @@ Deno.serve(async (req: Request) => {
       }
 
       case 'level_badges': {
+        const failed: unknown[] = []
+        const orNull = (e: unknown) => { failed.push(e); return null }
         const [levelRes, badgesRes] = await Promise.all([
-          steamGet('/IPlayerService/GetSteamLevel/v1/', { steamid: steamId! }, apiKey!).catch(() => null),
-          steamGet('/IPlayerService/GetBadges/v1/', { steamid: steamId! }, apiKey!).catch(() => null),
+          steamGet('/IPlayerService/GetSteamLevel/v1/', { steamid: steamId! }, apiKey!).catch(orNull),
+          steamGet('/IPlayerService/GetBadges/v1/', { steamid: steamId! }, apiKey!).catch(orNull),
         ])
+        // One missing is shown without it; both because Steam is down is said, not shown as "no level".
+        if (failed.length === 2 && isPassing(failed[0])) throw failed[0]
         return json({
           level: levelRes?.response?.player_level ?? null,
           badges: badgesRes?.response?.badges ?? [],
@@ -277,7 +519,7 @@ Deno.serve(async (req: Request) => {
         const failed: number[] = []
         for (const id of toFetch) {
           try {
-            const data = await fetchAppDetails(id, cc)
+            const data = await fetchAppDetails(id, cc, until)
             const row = detailsRow(id, data)
             byId.set(id, { ...(byId.get(id) ?? {}), ...row })
             if (cacheOk) await supabase.from('steam_apps').upsert(row, { onConflict: 'appid' })
@@ -343,6 +585,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: 'unknown action' }, 400)
     }
   } catch (e) {
-    return json({ error: String((e as Error).message ?? e) }, 502)
+    // 200 for what Steam did: the app reads `error` from a 200 and shows it; from a 502 it only sees "non-2xx".
+    return json({ error: String((e as Error).message ?? e) }, e instanceof ServiceError ? 200 : 502)
   }
 })

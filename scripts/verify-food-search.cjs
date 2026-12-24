@@ -134,7 +134,7 @@ console.log('\n5 · Recents read every page of the 30 days')
     const { searchFoodsByName } = require('../src/features/recipes/api/openFoodFactsApi')
     const urls = []
     let answer = []
-    global.fetch = async url => { urls.push(String(url)); return { ok: true, status: 200, json: async () => ({ products: answer }) } }
+    global.fetch = async url => { urls.push(String(url)); return new Response(JSON.stringify({ products: answer }), { status: 200 }) }
     const off = (code, name, nameEn, brands, kcal) => ({ code, product_name: name, product_name_en: nameEn, brands, nutriments: kcal == null ? {} : { 'energy-kcal_100g': kcal } })
     // What /api/v2/search answered on 03.11.2026 for "skyr", "chicken breast" and
     // every other query: the most-scanned products (count 4,892,295 = all of OFF).
@@ -187,7 +187,7 @@ console.log('\n5 · Recents read every page of the 30 days')
     try { await searchFoodsByName('skyr') } catch (e) { said = e.message }
     check('a request the browser reports as failed is tried 3 times, then says OFF is busy', calls === 3 && /busy/.test(said), `${calls} calls · ${said}`)
     calls = 0
-    global.fetch = async () => { calls++; if (calls < 2) throw new TypeError('Load failed'); return { ok: true, status: 200, json: async () => ({ products: [off('1', 'Skyr naturell', 'Skyr', 'Q', 63)] }) } }
+    global.fetch = async () => { calls++; if (calls < 2) throw new TypeError('Load failed'); return new Response(JSON.stringify({ products: [off('1', 'Skyr naturell', 'Skyr', 'Q', 63)] }), { status: 200 }) }
     const again = await searchFoodsByName('skyr')
     check('…and a later try that answers is used', calls === 2 && again.length === 1 && again[0].name === 'Skyr', JSON.stringify(again.map(p => p.name)))
   }
