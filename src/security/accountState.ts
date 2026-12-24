@@ -20,6 +20,8 @@ import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
 // checks the stores still use these names.
 const IGDB_BATCH_KEY = 'lasci.igdbBatch'
 const AUTO_SYNC_PREFIX = 'lasci.games.autoSync.'
+// …and the Duplicates list's remembered Keep / Take out (tgDupChoices' DUP_CHOICES_KEY: it names the account's games).
+const DUP_CHOICES_KEY = 'lasci.games.dupChoices'
 const SHOP_HANDOVER_TICKS_KEY = 'lasci.shop.handover'
 // Kept here as text too (useOwnedLayout's OWNED_LAYOUT_KEY): the shell never loads the Shop's code.
 const SHOP_OWNED_VIEW_KEY = 'lasci.shop.ownedView'
@@ -103,6 +105,7 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
   // Games: the IGDB review list (this account's games) and the daily auto-sync marks.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
+  try { localStorage.removeItem(DUP_CHOICES_KEY) } catch { /* */ }
   try {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
     for (const k of keys) if (k?.startsWith(AUTO_SYNC_PREFIX)) localStorage.removeItem(k)
