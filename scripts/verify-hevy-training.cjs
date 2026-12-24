@@ -330,6 +330,14 @@ console.log('\n== hevyAccountModel ==')
       === ' · exercise library not read · new exercises not checked · Hevy account not read (count: Hevy answered 500)')
   check('Sync toast notes: nothing to add when all was read, or from a function older than 154',
     hevySyncNotes({ exercise_templates: 412, templates_added: 0, account_checked: true, account_error: null }) === '' && hevySyncNotes({}) === '')
+  const { keptByEmptyList, keptNotesQuestion, keptRoutinesQuestion } = require('../src/features/training/hevyKept')
+  const kept = [{ id: 'a', title: 'Upper A' }, { id: 'b', title: 'Lower' }, { id: 'c', title: null }, { id: 'd', title: 'Legs' }]
+  check('Hevy listed no routines: the question names what was kept and says it may be an outage (24.12.2026)', keptRoutinesQuestion(kept).title === 'Remove your 4 routines here too?'
+    && /Hevy listed no routines, so yours were kept: Upper A, Lower, a routine with no name and 1 more\. .*Hevy may just be down/.test(keptRoutinesQuestion(kept).message) && keptRoutinesQuestion(kept).done === '4 routines deleted', keptRoutinesQuestion(kept))
+  check('…and the pinned notes the same way; nothing is asked after an ordinary Sync', /no pinned notes, so yours were kept/.test(keptNotesQuestion(3).message) && keptByEmptyList({ pinned_notes_kept: 3 }) && keptByEmptyList({ routines_kept: kept })
+    && !keptByEmptyList({ routines_kept: [], pinned_notes_kept: 0, pinned_notes: 3 }) && !keptByEmptyList({}))
+  const hooks = require('fs').readFileSync(require('path').join(__dirname, '../src/features/training/hooks/useHevySyncRuns.ts'), 'utf8')
+  check('…the answer is asked for before anything goes: routines through the shared delete (Undo), notes through confirmDelete', /await routines\.run\(kept\.map/.test(hooks) && /await confirmDelete\(\{\s*\.\.\.keptNotesQuestion/.test(hooks))
 }
 
 // ─── History from Hevy ──────────────────────────────────────────────────────

@@ -58,6 +58,9 @@ A search result is kept only when its `product_name_en`, `product_name` and `bra
 - **The scores are anyone's edit, and wider than A–E.** Green-Score has `"a-plus"` and `"f"`; every grade can be `"unknown"` or `"not-applicable"`; NOVA's key is simply missing when unknown. Its field name depends on the API version (`ecoscore_grade` on v2, `environmental_score_grade` from v3.1: the reader takes both). Green-Score also depends on the country asked from: OFF's code swaps in the grade of the address's country when it has one, else the world one (`EnvironmentalScore.pm`, `localize_environmental_score`), so our `world.` address gets the world grade; the per-country grades are in `*_data.grades`, unused.
 
 ## Log
+### 24.12.2026 — limits, and "busy" is not "not found"
+A code lookup ends at 20 s, a name search with its three tries at 30 s (`limits.md`). A scan answered by anything but a 404 or a success used to say "Product not found"; it now says Open Food Facts is busy. Not tried live.
+
 ### 22.12.2026 — the three scores as marks on a reviewed product
 The owner, 22.12.2026: "Also do a check for api and integrations if there some sort of updates or New features we can use add them and update the files". From that check's list the owner picked the option the lead described as "Nutri-Score badge — Nutri-Score, NOVA (processing level) and Green-Score shown as a small badge on scanned foods."
 

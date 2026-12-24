@@ -38,8 +38,8 @@ older endpoints for completeness. How the feature works: `docs/features/media.md
 | Endpoint | Called by | When | Limits |
 |---|---|---|---|
 | `GET /sync/history/movies` (paged) | `trakt-api` `syncWatches` | a whole-history read: first sync after 149, after a reconnect, Sync now, a progress reset, more than 25 differing titles | page size clamped by Trakt ("often 250"); more than 200 pages is an error, never partial data |
-| `GET /sync/history/shows/{trakt id}` (paged) | `syncWatches`, `playIdsToRemove`, `tickAddsOnTrakt` | a show whose plays differ from the summary; a whole-history read, title by title (resumable: `trakt_sync_state.history_cursor`); a single-play remove without a play id; before a done episode plan's watch is sent (216): does Trakt already have a play of it that day? | GET: 500 calls / 5 min |
-| `GET /sync/history/movies/{trakt id}` (paged) | `syncWatches`, `playIdsToRemove`, `tickAddsOnTrakt` | the same, for a movie; and before a done movie plan's watch is sent (216): does Trakt already have a play of it that day? | |
+| `GET /sync/history/shows/{trakt id}` (paged) | `syncWatches`, `playIdsToRemove`, `addsOnTrakt` | a show whose plays differ from the summary; a whole-history read, title by title (resumable: `trakt_sync_state.history_cursor`); a single-play remove without a play id; before a done episode plan's watch is sent (216): does Trakt already have a play of it that day? | GET: 500 calls / 5 min |
+| `GET /sync/history/movies/{trakt id}` (paged) | `syncWatches`, `playIdsToRemove`, `addsOnTrakt` | the same, for a movie; and before a done movie plan's watch is sent (216): does Trakt already have a play of it that day? | |
 | `POST /sync/history` `{movies, shows: [{ids, seasons: [{number, episodes: [{number, watched_at}]}]}]}` | outbox drain (`history_add`), import push | a watch added here — on the Media page, or by a done movie or episode plan (216: the database writes the watch, 149's trigger queues it; the drain sends it like any other) | POST: one per second; Trakt does not check duplicates |
 | `POST /sync/history/remove` `{ids: [history id, …]}` | outbox drain (`history_remove_play`) | a watch removed or re-dated here — that one play | |
 | `POST /sync/history/remove` `{movies \| shows: [{ids, seasons…}]}` | outbox drain (`history_remove`) | an item unmarked entirely ("Not watched", Wishlist, removed from the library) — every play of it | |
@@ -158,12 +158,27 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   dates — try again after the next Trakt sync"); when the read finishes, the ones it didn't link become
   ordinary watches.
 - **Trakt doesn't check duplicates** on add; a watch added and removed (or deleted and put back by Undo)
-  before the drain cancels out in the outbox instead of being sent twice.
+  before the drain cancels out in the outbox instead of being sent twice. **An add whose answer never came** (24.12.2026):
+  the row's `attempts` is raised before the add goes out, and an add with attempts is looked up in the title's history
+  first — a play in its minute that no other watch here accounts for means Trakt has it (`sentAddOnTrakt`), and it is not
+  sent again. When that look fails, nothing is sent and the outbox waits. Such a row is never cancelled with its remove:
+  the play is found and removed instead.
+- **What waits for what** (24.12.2026; `mustFollow`, `supersededRows` in `traktWatchPlan.ts`): while a watch that went out
+  before waits for its next try, only what follows it waits: a change of that same watch, or of every play of the item. A
+  remove sent ahead of its add removed nothing, and the add's next try put the play back. An add the owner has taken back
+  since, and that Trakt never got, is dropped instead of sent. Of a rating, a place on the watch list, a dropped show and a
+  heart only the last change is sent. Two families never wait for each other: a `watchlist_add` Trakt refuses for good (420,
+  the account's limit) once held up the film's watch for ever.
+- **A refusal stops only itself.** A 4xx that is not about the sign-in or the pace (400, 404, 405, 409, 412, 420, 422): the
+  bundle is halved until the refused change stands alone; after a 420 every waiting row of that kind waits. The rest of the
+  run goes on, and the card names what was refused (`stuckChanges`). Down, busy or a lost answer still ends the drain.
+- **A new note is remembered before it goes out** (24.12.2026): its text in `trakt_note_text`, no `trakt_note_id` yet
+  (`isUnanswered`). Trakt holding exactly that text took it.
 - **A done movie or episode plan's watch (216).** The database writes it when a movie plan, a plan of one episode, or
   a plan of a whole show (its next episode) is ticked (no new endpoint: the outbox's `history_add`, an episode in the shows / seasons / episodes shape). Two
   duplicates are guarded. (1) The film or episode already has a watch on the tick's day here (marked on the Media page,
   or on Trakt and pulled): no watch is written. (2) Marked on Trakt and not pulled yet: before the
-  drain sends an add, `tickAddsOnTrakt` checks whether it is a tick's watch — from the ledger `task_link_effects`
+  drain sends an add, `addsOnTrakt` (until 24.12.2026 `tickAddsOnTrakt`) checks whether it is a tick's watch — from the ledger `task_link_effects`
   (`effect` `movie_watched` / `episode_watched`, `after.watch_id`), which only the database's trigger writes, never
   from the payload — and if so reads `GET /sync/history/movies/{trakt id}` (an episode: `/sync/history/shows/{trakt id}`,
   that episode's plays); when Trakt has a play of the item on that Oslo day that no
@@ -198,18 +213,35 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
   dated before the round's start second and is not of the round; the app's own watch stored at that minute still is
   (it counts by when it was added). Found by 149's scenario "a play scrobbled on Trakt finishes a movie's round",
   which wrote the play with seconds; `verify-db-watch-minute` runs it with the round started on a whole minute.
-- **Page counts.** `getAll` reads `X-Pagination-Page-Count`; a limit above the endpoint's maximum is clamped,
-  not refused. More than 200 pages throws (a mirror reading half a list would remove the other half).
+- **Page counts.** `getList` reads `X-Pagination-Page-Count` (the latest one: a list can grow meanwhile) and compares the
+  different rows that came with `X-Pagination-Item-Count`; a limit above the endpoint's maximum is clamped,
+  not refused. More than 200 pages throws (a mirror reading half a list would remove the other half). A list that may not
+  be whole removes nothing here (`limits.md`); `getAll` is the same read for lists that never remove anything.
 - **Unknown dates** come back as the epoch; movies store NULL, episodes keep the epoch (NULL there means not
   watched).
 - **Mass removals**: a pull never removes more than max(10, 10 %) of the watches it reads by itself; the rest
-  waits for "Review and apply" on the Trakt card (`force`).
+  waits for **Review** on the Trakt card (`yes`: the mark of the question, for the ids it was about; `limits.md` → What
+  counts as an answer).
 - **The deploy order.** Migrations run before functions: 149 queues `history_remove_play` with
   `next_retry_at` 7 days ahead so the trakt-api from before 149 (which deletes an op it doesn't know
   without sending it) can't drop it; the current trakt-api sends a never-tried one at once.
-- **429 / 5xx**: one retry (a 5xx after 1.5 s, a 429 after `Retry-After`); writes are paced at one per second.
+- **429 / 5xx / no answer** (24.12.2026, `limits.md`): a read is tried once more (a 5xx or a lost connection after 1.5 s, a
+  429 after `Retry-After` when that is at most 10 s — before, any wait Trakt named was sat out); a write only after such a
+  429, which did nothing; writes are paced at one per second.
 
 ## Log
+
+### 24.12.2026 — limits, lost answers, and an empty answer
+- Limits, second tries, the sign-in (asked once, its save repeated; two renewals at the same moment; a wrong client
+  secret; a refused code at Connect) and what a lost answer does to each write: `limits.md`.
+- An answer that is no list, or a page Trakt counts that comes back empty, is an error. An empty list, or one that stopped
+  early, holds its removals and rating clears back for **Review** on the Trakt card (`holdBack` in `traktSyncPlan.ts`,
+  `limits.md`). Until now ten removals or fewer went through, an empty ratings answer cleared every rating, and
+  completed films that were also on the watch list went back to it with their dates and plays gone. A held-back question
+  stayed about 30 minutes: the next sync with nothing new on Trakt cleared it.
+- A TMDB answer without the title's own id decides nothing (a show's aired count of 0 moved a Completed show to Watching).
+- Not seen live: any of it. `X-Pagination-Page-Count` and `X-Pagination-Item-Count` on an endpoint filtered by type are
+  taken to count that type's pages and rows.
 
 ### 22.12.2026 — re-checked against the provider
 

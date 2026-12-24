@@ -78,7 +78,7 @@ export function ConnectionCard({ icon, name, kind, description, status, statusNo
               <ToneDot tone={kind === 'user' ? 'info' : 'neutral'} />
               {KIND_TEXT[kind]}
             </span>
-            {facts.map(f => <span key={f} className="break-all">· {f}</span>)}
+            {facts.map(f => <span key={f} className="min-w-0 break-words">· {f}</span>)}
           </p>
           {watch && <LastWorked connection={watch} known={known} />}
         </div>

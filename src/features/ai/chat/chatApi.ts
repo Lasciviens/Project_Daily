@@ -1,4 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
+import { fetchStarting, ServiceTrouble } from '../../../shared/net/fetchWithin'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
 import { requireUser } from '../../../shared/utils/requireUser'
 import { isSessionRefusal, parseSse, readChatEvent, sendWithSession, type ChatEvent, type ChatMode, type StoredMessageRow, type StoredProposalRow } from './chatRules'
@@ -9,6 +10,10 @@ import { isSessionRefusal, parseSse, readChatEvent, sendWithSession, type ChatEv
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
 const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string
+
+/** The function begins its answer as soon as it has read the message and checked the sign-in; the photos go up within this
+ *  time too. How long the answer itself takes has no limit here: the owner's Stop and the function's own end it. */
+const CHAT_STARTS_MS = 90_000
 
 /** A chat that could not be started or ended in the middle: the function's own sentence, or ours. */
 export class ChatError extends Error {
@@ -32,7 +37,7 @@ export async function streamChat(input: { conversationId: string | null; text: s
     res = await sendWithSession({
       currentToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
       refreshedToken: async () => (await supabase.auth.refreshSession()).data.session?.access_token ?? null,
-      send: token => fetch(`${SUPABASE_URL}/functions/v1/claude`, {
+      send: token => fetchStarting(CHAT_STARTS_MS, 'Ask AI', `${SUPABASE_URL}/functions/v1/claude`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: SUPABASE_KEY },
         body: JSON.stringify({ action: 'chat', stream: true, conversation_id: input.conversationId, text: input.text, ...(input.images?.length ? { images: input.images } : {}), ...(input.conversationId === null && input.mode === 'coach' ? { mode: 'coach' } : {}) }),
@@ -41,6 +46,7 @@ export async function streamChat(input: { conversationId: string | null; text: s
     })
   } catch (error) {
     if ((error as Error)?.name === 'AbortError') return
+    if (error instanceof ServiceTrouble && /too long/.test(error.message)) throw new ChatError('error', error.message)
     throw new ChatError('error', 'The AI function could not be reached — check the connection and try again.')
   }
   if (!res || isSessionRefusal(res.status)) throw new ChatError('error', 'Session error — refresh the page and sign in again.')

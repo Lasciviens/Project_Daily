@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Clapperboard } from 'lucide-react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { Button } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { toast } from '../../../app/store'
-import { entityModal } from '../../../shared/modals'
 import { ConnectionCard, type Status } from '../../developer/components/ConnectionCard'
 import { takePendingTrakt } from './traktCallback'
 import { useDisconnectTrakt, useFinishTraktConnect, useStartTraktConnect, useSyncTrakt, useTraktStatus } from './useTrakt'
 import { TraktMatchList } from './TraktMatchList'
 import { TraktPreviewSheet } from './TraktPreviewSheet'
+
+const TraktHeld = lazy(() => import('./TraktHeld').then(m => ({ default: m.TraktHeld })))
 
 // Trakt on Settings → Subscriptions: connect, sync status + Sync now, the
 // import preview, disconnect (docs/trakt/REFERENCE.md). The Connections rule: this
@@ -37,14 +38,6 @@ export function TraktCard() {
   const s = status.data
   const state: Status = status.isLoading || finish.isPending ? 'unknown' : s?.connected ? 'connected' : 'disconnected'
   const heldBack = s?.lastResult?.heldBack ?? 0
-  const applyRemovals = async () => {
-    const ok = await entityModal.confirm({
-      title: `Remove ${heldBack} item${heldBack === 1 ? '' : 's'} Trakt no longer has?`,
-      message: 'A sync found more removals than usual and waited for you — titles, episodes or single watches Trakt no longer has. Check trakt.tv first if this looks wrong: they can only come back by adding them again.',
-      confirmLabel: 'Remove them', destructive: true,
-    })
-    if (ok) sync.mutate({ full: true, force: true })
-  }
   return (
     <>
       <ConnectionCard
@@ -56,6 +49,8 @@ export function TraktCard() {
         details={[
           s?.connectedAt && `Since ${formatDate(s.connectedAt)}`,
           s?.connected && (s.pending ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to send` : 'Nothing waiting to send'),
+          s?.stuck && `Not taken by Trakt: ${s.stuck}`,
+          !!s?.lastResult?.keptHere && `${s.lastResult.keptHere} kept here that Trakt doesn't have`,
           // Notes Trakt did not take (e.g. a free account's note limit) stay in the app only.
           s?.connected && s.lastResult?.notes?.warning && `Notes: ${s.lastResult.notes.warning}`,
           s?.connected && !!s.lastResult?.notes?.left && `Notes: ${s.lastResult.notes.left} still to send to Trakt — the next sync goes on`,
@@ -67,10 +62,9 @@ export function TraktCard() {
           <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(s.lastError)} />
         )}
         {s?.connected && heldBack > 0 && (
-          <div className="flex w-fit flex-col gap-2 rounded-control bg-surface-2 px-3 py-2 text-meta text-fg" data-tone="warn">
-            <p>{heldBack} removal{heldBack === 1 ? '' : 's'} from Trakt are waiting — more than a sync makes on its own.</p>
-            <Button size="sm" variant="secondary" className="w-fit" onClick={applyRemovals} disabled={sync.isPending} tip="Review and apply">Review</Button>
-          </div>
+          <Suspense fallback={null}>
+            <TraktHeld result={s.lastResult!} busy={sync.isPending} onYes={yes => sync.mutate({ yes })} />
+          </Suspense>
         )}
         {s?.connected && s.tmdbToken === false && (
           <p className="w-fit rounded-control bg-surface-2 px-3 py-2 text-meta text-fg" data-tone="warn">

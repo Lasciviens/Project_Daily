@@ -428,9 +428,14 @@ const errorOf = async (res) => { try { return (await res.json()).error } catch {
   res = await postFeed('file:///etc/passwd', {})
   check('a non-http(s) feed URL is refused without a fetch', res.status >= 400 && res.status < 500 && calls.length === 0, String(res.status))
 
-  const src = fnSource('news-proxy')
-  const fetches = src.match(/\bfetch\(/g)?.length ?? 0
-  check('news-proxy calls fetch in one place, with redirect: manual', fetches === 1 && /fetch\(url\.toString\(\), \{ headers, redirect: 'manual' \}\)/.test(src), `${fetches} fetch calls`)
+  res = await postFeed(FEED, { [FEED]: { status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>Down for maintenance</title>' } })
+  check('an HTML page answered as a feed is a failure (502), never an empty feed', res.status === 502 && /not a feed/.test(await errorOf(res)), String(res.status))
+
+  // The shared helper (its region is generated and checked by verify-service-limits) makes the one call, by hand (redirect: manual).
+  const own = fnSource('news-proxy').replace(/\/\/ <service-call>[\s\S]*\/\/ <\/service-call>/, '')
+  const callsMade = own.match(/\bcallService\(/g)?.length ?? 0
+  check('news-proxy asks in one place, with redirect: manual, a size cap and a limit, and never with a bare fetch', callsMade === 1 && !/\bfetch\(/.test(own)
+    && /callService\(url\.toString\(\), \{ headers, redirect: 'manual' \}, \{\s*service: 'The source', limitMs: PROXY_MS, until, maxBytes,/.test(own), `${callsMade} calls`)
 
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
