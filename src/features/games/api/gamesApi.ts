@@ -39,6 +39,20 @@ export async function fetchGameTexts(id: string, signal?: AbortSignal): Promise<
   })
 }
 
+/**
+ * The long texts of several games in ONE request (the read-ahead of the games on screen), by game id — each in
+ * the shape `fetchGameTexts` gives. A game that is gone is simply not in the answer.
+ */
+export async function fetchGameTextsFor(ids: readonly string[], signal?: AbortSignal): Promise<Map<string, GameTexts>> {
+  if (!ids.length) return new Map()
+  return withListColumns(GAME_TEXT_COLUMNS, async cols => {
+    const q = supabase.from('games').select(cols).in('id', ids)
+    const { data, error } = await (signal ? q.abortSignal(signal) : q).overrideTypes<(Partial<GameTexts> & { id: string })[], { merge: false }>()
+    if (error) { if (isMissingTable(error)) return new Map(); throw error }
+    return new Map((data ?? []).map(row => [row.id, textsOf(row)]))
+  })
+}
+
 // ─── Writes — games ──────────────────────────────────────────────────────────
 
 export async function createGame(input: CreateGameInput): Promise<Game> {

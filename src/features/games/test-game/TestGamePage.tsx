@@ -11,6 +11,7 @@ import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialo
 import { useTgLibraryView } from './useTgLibraryView'
 import { useTgUrlSync } from './useTgUrlSync'
 import { useScrapeGames } from './useScrapeGames'
+import { useTextsReadAhead } from './useTextsReadAhead'
 import { TG_SHORT_SCREEN, useTgMatch } from './useTgMatch'
 import type { TgGame } from './testGameModel'
 import type { TgActions } from './tgTypes'
@@ -186,6 +187,9 @@ export function TestGamePage() {
   // does not change it, so those keep the scroll position.
   const listKey = [section, effectivePlatform, effectiveScopePlatform, statuses.join(','), pickedGenres.join(','), pickedStudios.join(','), libraryScope?.label ?? '', sort, search.trim()].join('|')
 
+  // The words of the games on screen, and of a pressed card, are read before a game is opened.
+  const textsRoot = useTextsReadAhead({ games: lib.games, active: isGameSection && !lib.isLoading, listKey, selected })
+
   // Phone: every section shares one scroller. Each section's depth is kept,
   // so Queue → Library returns to the same card; a new filter starts at the top.
   const phoneScroll = useRef<HTMLDivElement>(null)
@@ -254,7 +258,7 @@ export function TestGamePage() {
     <TgRanksContext.Provider value={ranks}>
     <TgGamesContext.Provider value={lib.games}>
       {phone ? (
-        <div key="phone" className="tg-root relative flex h-full flex-col overflow-hidden">
+        <div key="phone" ref={textsRoot} className="tg-root relative flex h-full flex-col overflow-hidden">
           <div className={`grid shrink-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${rowsHidden ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
             <div className="min-h-0 overflow-hidden">
               <TgMobileHeader
@@ -276,7 +280,7 @@ export function TestGamePage() {
           </div>
         </div>
       ) : (
-        <div key="wide" className="tg-root flex h-full overflow-hidden">
+        <div key="wide" ref={textsRoot} className="tg-root flex h-full overflow-hidden">
           <TgNavPanel counts={navCounts} groups={groups} />
           <div className="relative flex min-w-0 flex-1 flex-col">
             <TgDetailOverlayBackdrop selected={selected} games={lib.games} />

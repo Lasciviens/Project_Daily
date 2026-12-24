@@ -6,6 +6,8 @@
  * page builds from the narrow rows — the shelves, filters, sorts, counts, search, Needs review, Duplicates, IGDB
  * and every Analytics tab — equals what the full rows gave. The words arrive when a game is opened (one small
  * read), and the detail's record and the merge preview built from the row plus that read equal the full rows'.
+ * So that opening a game is not slower for it, the texts of the games on screen are read ahead in one request
+ * and a pressed card starts its own read (hooks/gameTexts.ts): checked here too.
  * Also: the pages of a long list go out together once the list's size is known, Steam's type chunks go out
  * together, and the before-migration answers still work.
  *
@@ -146,6 +148,9 @@ const { planMerge } = require('../src/features/games/test-game/tgMergeModel.ts')
 const F = require('../src/features/games/test-game/components/tgMergeFormat.ts')
 const { detailSections, platformVariants } = require('../src/features/games/test-game/components/tgDetailFieldsModel.ts')
 const { patchGameData } = require('../src/features/games/api/gameCachePatch.ts')
+const { QueryClient, QueryObserver } = require('@tanstack/react-query')
+const T = require('../src/features/games/hooks/gameTexts.ts')
+const { keepsQuery } = require('../src/shared/query/persistRules.ts')
 const { countedGames } = require('../src/features/games/prefs/gamesPrefs.ts')
 Module._load = load
 
@@ -269,6 +274,66 @@ async function main() {
   check('…and joins both notes and both logs', plan.merged.play_notes === 'Kept notes.\n\n— From the merged copy —\nOther notes.' && plan.merged.game_log.endsWith('Other log.') && plan.merged.storyline === drop.storyline)
   same(F.compareRows(keep, drop, F.mergedGame(keep, drop, plan.merged)), F.compareRows(tgFull(keep.id), tgFull(drop.id), F.mergedGame(tgFull(keep.id), tgFull(drop.id), planFull.merged)), 'the comparison table is the same')
   check('…and shows the description and the notes', F.compareRows(keep, drop, F.mergedGame(keep, drop, plan.merged)).some(r => r.label === 'Notes' && r.keep === 'Kept notes.'))
+
+  // ── The texts are read ahead: the games on screen in one request, a pressed card by itself ───────────────────
+  {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    same(await T.readGameTextsAhead(qc, retro.slice(0, 40)), 0, 'no page watches the store: nothing is read ahead')
+    const unwatch = new QueryObserver(qc, T.aheadStoreQuery(qc)).subscribe(() => {}) // as the page does: the store is dropped unwatched
+    // Every write the query cache hears of makes the device's kept copy save itself (persist.ts): reading ahead must make none.
+    let heard = 0
+    const deaf = qc.getQueryCache().subscribe(e => { if (e.type === 'removed' || (e.type === 'updated' && e.action.type === 'success')) heard++ })
+    const some = retro.filter(g => g.play_status !== 'hidden')
+    const withText = some.filter(T.hasAnyText).slice(0, 12), without = some.filter(g => !T.hasAnyText(g)).slice(0, 5)
+    check('the library has games with and without long texts', withText.length === 12 && without.length === 5)
+    asked = []
+    same(await T.readGameTextsAhead(qc, without), 0, 'games without long texts: nothing to read ahead')
+    check('…and nothing is asked', asked.length === 0)
+    T.startGameTexts(qc, without[0])
+    check('…nor when one of them is pressed', asked.length === 0 && qc.getQueryCache().find({ queryKey: [...T.TEXTS_QK, without[0].id] }) === undefined)
+    same(await T.readGameTextsAhead(qc, [...without, ...withText]), 12, 'the games on screen: the twelve with a text are asked for')
+    check('…in one request, by id, for the text columns only', asked.length === 1 && asked[0].table === 'games' && asked[0].select.replace(/\s/g, '') === ['id', ...LONG].join(',')
+      && asked[0].url.searchParams.get('id') === `in.(${withText.map(g => g.id).join(',')})`, asked[0]?.url.search)
+    for (const g of withText) same(T.aheadTexts(qc, g)?.texts, await api.fetchGameTexts(g.id), `read ahead: the same texts as the game's own read (${g.title})`)
+    same([...(await api.fetchGameTextsFor(withText.map(g => g.id))).entries()].sort(), (await Promise.all(withText.map(async g => [g.id, await api.fetchGameTexts(g.id)]))).sort(), 'the batched read answers each game as its single read does')
+    same((await api.fetchGameTextsFor([])).size, 0, 'no ids: no request, no texts')
+    same([...(await api.fetchGameTextsFor([uuid('9a3e', 999999), withText[0].id])).keys()], [withText[0].id], 'a game that is gone is not in the answer')
+    same(heard, 0, 'reading ahead is no write the query cache hears of (the kept copy is not saved again for it)')
+    deaf()
+    asked = []
+    same(await T.readGameTextsAhead(qc, withText), 0, 'read ahead once: the same screen asks nothing again')
+    T.startGameTexts(qc, withText[0])
+    check('…and a press on one of them asks nothing', asked.length === 0)
+    // A row that changed since (its updated_at moved, or a text was added) no longer owns what was read for it.
+    check('a changed row does not get the old texts', T.aheadTexts(qc, withText[1]) !== null && T.aheadTexts(qc, { ...withText[1], updated_at: iso(0) }) === null
+      && T.aheadTexts(qc, { ...withText[2], description: hasText(withText[2].description) ? null : 'D' }) === null)
+    T.forgetAhead(qc, withText[3].id)
+    check('an edited game\'s read-ahead is dropped, the others stay', T.aheadTexts(qc, withText[3]) === null && T.aheadTexts(qc, withText[4]) !== null)
+    check('more than a screen: at most thirty in one request', T.AHEAD_MAX === 30 && await T.readGameTextsAhead(qc, some.filter(T.hasAnyText).slice(12, 80)) === 30 && asked.at(-1).url.searchParams.get('id').split(',').length === 30)
+    // Never on the device: the store's entry is one the kept copy leaves out.
+    same(qc.getQueryCache().find({ queryKey: T.AHEAD_QK })?.gcTime, 0, 'the read-ahead store is dropped the moment nothing watches it')
+    check('…so it is never written to the device\'s kept copy', keepsQuery({ queryKey: T.AHEAD_QK, status: 'success', dataUpdatedAt: Date.now(), gcTime: 0 }, Date.now()) === false
+      && keepsQuery({ queryKey: [...T.TEXTS_QK, 'x'], status: 'success', dataUpdatedAt: Date.now(), gcTime: 86_400_000 }, Date.now()) === true)
+    // A press on a card not read ahead: its own read starts, and answers the opened game.
+    const cold = some.filter(T.hasAnyText)[100]
+    asked = []
+    T.startGameTexts(qc, cold)
+    await new Promise(r => setTimeout(r, 20))
+    check('a pressed card starts its own read', asked.length === 1 && asked[0].url.searchParams.get('id') === `eq.${cold.id}`)
+    same(qc.getQueryData([...T.TEXTS_QK, cold.id]), await api.fetchGameTexts(cold.id), '…whose answer is the opened game\'s texts')
+    // A read ahead that fails: nothing kept, no error raised — and the game's own read still answers.
+    const later = some.filter(T.hasAnyText).slice(110, 115)
+    refuse = r => (/^in\./.test(r.url.searchParams.get('id') ?? '') ? { code: '57014', message: 'canceling statement due to statement timeout' } : null)
+    same(await T.readGameTextsAhead(qc, later), 5, 'a failed read ahead is asked for…')
+    check('…keeps nothing and raises nothing', later.every(g => T.aheadTexts(qc, g) === null))
+    same(await qc.fetchQuery(T.gameTextsQuery(later[0].id)), Object.fromEntries(LONG.map(t => [t, byId.get(later[0].id)[t]])), '…and the game\'s own read answers all the same')
+    refuse = null
+    same(await T.readGameTextsAhead(qc, later), 4, 'the next quiet moment asks again for those not opened meanwhile')
+    unwatch()
+    await new Promise(r => setTimeout(r, 20))
+    check('unwatched (the page left), the store is gone', qc.getQueryData(T.AHEAD_QK) === undefined)
+    qc.clear()
+  }
 
   // ── An edit keeps a list row's shape ─────────────────────────────────────────────────────────────────────────
   const edited = patchGameData(retro, g1.id, { play_notes: 'New notes.', rating: 7 })

@@ -3,14 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import {
-  fetchGameDetail, fetchGameTexts,
+  fetchGameDetail,
   createGame, updateGame, reorderQueue, addToQueue, removeFromQueue, removeManyFromQueue,
   addPlatform, updatePlatform, setPrimaryVariant, setPlayStatus,
 } from '../api/gamesApi'
-import { LIBRARY_STALE_MS, QUEUE_QK, STATS_QK } from './useGameLibrary'
+import { QUEUE_QK, STATS_QK } from './useGameLibrary'
 import { nextQueuePosition, patchGameData, statusPatch } from '../api/gameCachePatch'
 import { textsOf, textsPatch } from '../api/gameColumns'
-import { LONG_TEXTS, hasText, type Game, type GamePatch, type GameTexts, type CreateGameInput, type GamePlatformInput, type PlayStatus } from '../types'
+import { TEXTS_QK, aheadTexts, forgetAhead, gameTextsQuery, hasAnyText, type TextsRow } from './gameTexts'
+import type { Game, GamePatch, GameTexts, CreateGameInput, GamePlatformInput, PlayStatus } from '../types'
 
 // The library's lists and the small reads other pages show live in useGameLibrary.ts, so Home, Daily, the Diary and
 // the plan popup don't download this file; the Games page imports them from here as before.
@@ -19,7 +20,6 @@ export {
   useGameStats, usePlayQueue, useLastPlayed, lastPlayedQuery,
 } from './useGameLibrary'
 
-const TEXTS_QK  = ['games', 'texts']
 
 // Every mutation below reaches the WHOLE 'games' namespace rather than one
 // narrow key — the same reasoning this app applies to schedule mutations
@@ -58,17 +58,21 @@ export interface OpenedTexts {
 /**
  * The long texts of an opened game (description, storyline, notes, game log): the lists hold only their first
  * character (types.ts → TextStart), so the words are one small read per game, kept for the session. A row whose
- * starts are all empty has no long text: that is the answer at once, and nothing is asked. `game` is the list row
+ * starts are all empty has no long text: that is the answer at once, and nothing is asked. The read is usually
+ * answered before it is needed — started by the press on the card, or found among the texts read ahead for the
+ * games on screen (gameTexts.ts) — so the words are there with the rest of the detail. `game` is the list row
  * (null: nothing open).
  */
-export function useGameTexts(game: Pick<Game, 'id' | 'description' | 'storyline' | 'play_notes' | 'game_log'> | null): OpenedTexts {
+export function useGameTexts(game: TextsRow | null): OpenedTexts {
+  const qc = useQueryClient()
   const id = game?.id ?? null
-  const has = !!game && LONG_TEXTS.some(k => hasText(game[k]))
+  const has = !!game && hasAnyText(game)
   const q = useQuery({
-    queryKey: [...TEXTS_QK, id],
-    queryFn: ({ signal }) => fetchGameTexts(id!, signal),
+    ...gameTextsQuery(id ?? ''),
     enabled: has,
-    staleTime: LIBRARY_STALE_MS,
+    // What was read ahead for this row is the read's first answer (and its age: an old one is read again).
+    initialData: () => (game && has ? aheadTexts(qc, game)?.texts : undefined),
+    initialDataUpdatedAt: () => (game && has ? aheadTexts(qc, game)?.at : undefined),
   })
   const { data, isError, refetch } = q
   return useMemo(() => {
@@ -112,19 +116,26 @@ function patchGameCaches(qc: QC, id: string, patch: object): Promise<EditCtx> {
 
 /**
  * A long text edited (notes, a description): the opened game's texts get it too — the lists hold only a text's
- * start. On a game whose row says it has no long text (so its texts were never asked for) the answer is written
- * here — all empty, plus the edit — before the row's start becomes non-empty: otherwise the first read of the
- * texts would race the save and could show the text from before it. Returns the key it wrote for the first time.
+ * start. On a game not opened yet whose texts are known all the same — its row says it has none, or they were
+ * read ahead — the answer is written here (those texts plus the edit) before the row's start changes: otherwise
+ * the first read of the texts would race the save and could show the text from before it. Returns the key it
+ * wrote for the first time.
  */
 function patchTexts(qc: QC, id: string, patch: object): readonly unknown[] | null {
   const edit = textsPatch(patch)
   if (!edit) return null
   const key = [...TEXTS_QK, id]
+  const row = cachedRow(qc, id)
+  // What was read ahead for the game is from before this edit: used once here at most, then dropped.
+  const ahead = row ? aheadTexts(qc, row)?.texts : undefined
+  forgetAhead(qc, id)
   const known = qc.getQueryData<GameTexts>(key)
   if (known) { qc.setQueryData<GameTexts>(key, { ...known, ...edit }); return null }
-  const row = cachedRow(qc, id)
-  if (!row || LONG_TEXTS.some(k => hasText(row[k]))) return null
-  qc.setQueryData<GameTexts>(key, { ...NO_TEXTS, ...edit })
+  if (!row) return null
+  // Not opened yet, but its texts are known: read ahead for this row, or none at all.
+  const before = ahead ?? (hasAnyText(row) ? null : NO_TEXTS)
+  if (!before) return null
+  qc.setQueryData<GameTexts>(key, { ...before, ...edit })
   return key
 }
 
