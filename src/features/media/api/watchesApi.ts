@@ -154,3 +154,15 @@ export async function fetchWatchesInRange(fromIso: string, toIso: string): Promi
     ...unwatched(episodes, 'episode', r => ({ title: titleOf(r.tv_series), tmdbId: idOf(r.tv_series), season: num(r.season_number), episode: num(r.episode_number) })),
   ]
 }
+
+/** The watches of library films, by their entries: before and after several are changed at once. */
+export async function fetchMovieWatches(entryIds: readonly string[]): Promise<Map<string, { id: string; watched_at: string | null; trakt_history_id: number | null; source: 'app' | 'trakt' | 'backfill'; created_at: string }[]>> {
+  const out: Awaited<ReturnType<typeof fetchMovieWatches>> = new Map(entryIds.map(id => [id, []]))
+  for (let i = 0; i < entryIds.length; i += 100) {
+    const ids = entryIds.slice(i, i + 100)
+    const rows = await pages<{ movie_entry_id: string; id: string; watched_at: string | null; trakt_history_id: number | null; source: 'app' | 'trakt' | 'backfill'; created_at: string }>((from, to) => supabase.from('media_watches')
+      .select(`movie_entry_id, ${WATCH_COLUMNS}`).in('movie_entry_id', ids).order('id', { ascending: true }).range(from, to))
+    for (const { movie_entry_id, ...w } of rows) out.get(movie_entry_id)?.push(w)
+  }
+  return out
+}

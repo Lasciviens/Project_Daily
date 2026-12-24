@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Heart, Star, Ticket } from 'lucide-react'
+import type { MouseEvent, ReactNode } from 'react'
+import { Check, Heart, Star, Ticket } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { CoverBand, CoverTile } from '../../../shared/ui/CoverTile'
 import { Truncate } from '../../../shared/ui/Truncate'
@@ -34,7 +34,11 @@ interface Props {
   rt?: number | null
   favorite?: boolean
   cinema?: boolean
-  onOpen: () => void
+  onOpen: (e: MouseEvent) => void
+  /** While titles are being selected: whether this one is. Its tick takes the place of the marks and buttons at the top right. */
+  ticked?: boolean
+  /** A press and hold does something here (useHoldPress), so it shows no tip. */
+  hold?: boolean
   /** A corner action (e.g. remove from a list), drawn over the top right. */
   corner?: ReactNode
   dimmed?: boolean
@@ -47,12 +51,12 @@ interface Props {
 }
 
 /** One cover (`CoverTile`, shared with Games): the status's mark top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
-export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, bookmark }: Props) {
+export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, bookmark, ticked, hold }: Props) {
   const lang = compact ? null : coverLanguage(language)
   const showRt = rt != null && !compact
   return (
     <div className="relative min-w-0">
-      <CoverTile onClick={onOpen} title={title} coverTip={bucket ? BUCKET_LABEL[bucket] : undefined} line={rating == null ? meta : (
+      <CoverTile onClick={onOpen} aria-pressed={ticked} data-hold={hold ? '' : undefined} title={title} coverTip={bucket ? BUCKET_LABEL[bucket] : undefined} line={rating == null ? meta : (
         <span className="flex items-center justify-between gap-1">
           <span>{meta}</span>
           <span className="flex shrink-0 items-center gap-0.5 font-semibold text-fg-2"><Star aria-hidden className="h-3 w-3 fill-star text-star" strokeWidth={0} /><span className="sr-only">Your rating </span>{rating}</span>
@@ -81,7 +85,13 @@ export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favori
               )}
             </CoverBand>
           )}
-          {(cinema || favorite) && (
+          {ticked != null && (
+            <>
+              {ticked && <span aria-hidden className="absolute inset-0 rounded-md bg-accent-500/10 ring-2 ring-inset ring-accent-500" />}
+              <span aria-hidden className={`absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full shadow ring-2 ring-white ${ticked ? 'bg-accent-500 text-on-accent' : 'bg-scrim/55'}`}>{ticked && <Check className="h-4 w-4" strokeWidth={3} />}</span>
+            </>
+          )}
+          {ticked == null && (cinema || favorite) && (
             <span className="absolute right-1 top-1 flex flex-col items-end gap-1">
               {favorite && <span title="Favorite" className="grid h-6 w-6 place-items-center rounded-full bg-scrim/65 text-white"><Heart aria-label="Favorite" className="h-3 w-3 fill-current" /></span>}
               {cinema && <span title="Watched at a cinema" className="grid h-6 w-6 place-items-center rounded-full bg-scrim/65 text-white"><Ticket aria-label="Watched at a cinema" className="h-3.5 w-3.5" /></span>}
@@ -89,7 +99,7 @@ export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favori
           )}
         </>
       )} />
-      {(corner || bookmark) && (
+      {ticked == null && (corner || bookmark) && (
         <div className={`absolute ${cinema || favorite ? 'right-8' : 'right-1'} top-1 flex items-start gap-1`}>
           {bookmark && <BookmarkToggle film={bookmark} look="cover" />}
           {corner}

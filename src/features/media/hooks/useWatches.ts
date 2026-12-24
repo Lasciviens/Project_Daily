@@ -7,6 +7,7 @@ import { addWatches, isBefore161, NEEDS_149, NEEDS_149_DATES, setWatchDates, sta
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
 import { updateMovieEntry } from '../api/moviesApi'
+import { putMovieWatchesBack, takeMovieWatches, type WatchesTaken } from '../api/notWatchedApi'
 import { updateTVEntry } from '../api/tvApi'
 import type { UserMovieEntry } from '../types'
 import { isPlaceholder } from '../watches'
@@ -86,22 +87,14 @@ export function useMovieNotWatched() {
   const clear = useMutationWithFeedback({
     action: 'movie_not_watched',
     silent: 'the delete flow reports the result',
-    mutationFn: async (entry: UserMovieEntry) => {
-      // Before 149 (no watch list) the cache columns are still the data.
-      await updateMovieEntry(entry.id, entry.watches ? { status: 'wishlist' } : { status: 'wishlist', watched_at: null, repeat_count: 0 })
-      return { dates: (entry.watches ?? []).map(w => w.watched_at), status: entry.status }
-    },
+    mutationFn: takeMovieWatches,
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
   const putBack = useMutationWithFeedback({
     action: 'movie_not_watched_undo',
     silent: 'the delete flow reports the result',
-    mutationFn: async ({ entry, was }: { entry: UserMovieEntry; was: { dates: (string | null)[]; status: UserMovieEntry['status'] } }) => {
-      // The first watch makes it Completed again; another status it had comes back after.
-      await addWatches(was.dates.map(at => ({ target: { kind: 'movie' as const, movieEntryId: entry.id }, at })))
-      if (was.status !== 'completed') await updateMovieEntry(entry.id, { status: was.status })
-    },
+    mutationFn: ({ entry, was }: { entry: UserMovieEntry; was: WatchesTaken }) => putMovieWatchesBack(entry.id, was),
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
@@ -111,7 +104,7 @@ export function useMovieNotWatched() {
       return Promise.resolve(null)
     }
     const n = entry.watches?.length ?? 1 + Math.max(0, entry.repeat_count ?? 0)
-    return confirmDelete<{ dates: (string | null)[]; status: UserMovieEntry['status'] }>({
+    return confirmDelete<WatchesTaken>({
       title: 'Mark as not watched?',
       message: `Removes ${n === 1 ? 'its watch' : `all ${n} watches`} here and EVERY play of it on Trakt — the ones the app doesn't know too. It goes back to your Wishlist.`,
       confirmLabel: 'Mark not watched',
@@ -144,8 +137,9 @@ export function useStartRewatch() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'start_rewatch',
-    successMessage: (r: RewatchStart) => rewatchStartedText(r),
-    mutationFn: async ({ kind, id, round }: { kind: 'movie' | 'tv'; id: string; round?: number }): Promise<RewatchStart> => {
+    successMessage: (r: RewatchStart, v) => (v.quiet ? undefined : rewatchStartedText(r)),
+    // `quiet`: one of several, the caller says the result.
+    mutationFn: async ({ kind, id, round }: { kind: 'movie' | 'tv'; id: string; round?: number; quiet?: boolean }): Promise<RewatchStart> => {
       try {
         return await startRewatch(kind, id)
       } catch (e) {

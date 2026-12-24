@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Play } from 'lucide-react'
 import { SectionLabel, Truncate } from '../../../shared/ui'
 import type { TMDBMovieFull, TMDBTVFull, TMDBCastMember } from '../types'
@@ -7,6 +7,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { languageName } from '../discoverModel'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { newestTrailer, nextEpisodeToAir, nextEpisodeWords } from '../titleFacts'
+import { PersonFace } from './PersonFace'
 import { TrailerFrame } from './TrailerFrame'
 import { TitleWatchFacts } from './TitleWatchFacts'
 
@@ -20,24 +21,26 @@ const formatMoney = (amount: number) => `$${(amount / 1_000_000).toFixed(1)}M`
 const formatDay = (iso: string) =>
   formatDate(iso)
 
-function CastMember({ member }: { member: TMDBCastMember }) {
-  const initials = member.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+type OpenPerson = ((id: number) => void) | undefined
+
+function CastMember({ member, onOpen }: { member: TMDBCastMember; onOpen: OpenPerson }) {
   return (
-    <div className="flex w-16 shrink-0 snap-start flex-col items-center gap-1">
-      {member.profile_path ? (
-        <img
-          src={`https://image.tmdb.org/t/p/w185${member.profile_path}`}
-          alt=""
-          className="h-12 w-12 rounded-full bg-surface-2 object-cover"
-          loading="lazy"
-        />
-      ) : (
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-surface-2 text-meta font-semibold text-fg-muted">{initials}</div>
-      )}
-      <Truncate as="p" lines={2} className="text-center text-micro font-medium leading-tight text-fg-2">{member.name}</Truncate>
-      <Truncate as="p" className="text-center text-micro leading-tight text-fg-muted">{member.character}</Truncate>
-    </div>
+    <button type="button" title={`${member.name} — films and shows`} disabled={!onOpen} onClick={() => onOpen?.(member.id)} className="press-feedback flex w-16 shrink-0 snap-start flex-col items-center gap-1 rounded-row">
+      <PersonFace path={member.profile_path} name={member.name} />
+      <Truncate lines={2} className="text-center text-micro font-medium leading-tight text-fg-2">{member.name}</Truncate>
+      <Truncate className="max-w-full text-center text-micro leading-tight text-fg-muted">{member.character}</Truncate>
+    </button>
   )
+}
+
+/** Names in a fact's line, each a way to that person's page. */
+function PeopleNames({ people, onOpen }: { people: readonly { id: number; name: string }[]; onOpen: OpenPerson }) {
+  return people.map((p, i) => (
+    <Fragment key={p.id}>
+      {i > 0 && ', '}
+      <button type="button" title={`${p.name} — films and shows`} disabled={!onOpen} onClick={() => onOpen?.(p.id)} className="relative font-semibold text-accent-600 after:absolute after:-inset-2 after:content-[''] hover:text-accent-700">{p.name}</button>
+    </Fragment>
+  ))
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -46,7 +49,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 /** Read-only TMDB facts: overview, genres, dates, cast, the cinema and where to watch (TitleWatchFacts, the one answer
  *  the notification center's panel shows too), crew, the next episode, the trailer. */
-export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMovieFull | TMDBTVFull; isMovie: boolean; afterMeta?: ReactNode }) {
+export function MediaDetailInfo({ detail, isMovie, afterMeta, onOpenPerson }: { detail: TMDBMovieFull | TMDBTVFull; isMovie: boolean; afterMeta?: ReactNode; onOpenPerson?: (id: number) => void }) {
   const [showTrailer, setShowTrailer] = useState(false)
   const movie = isMovie ? (detail as TMDBMovieFull) : null
   const tv = !isMovie ? (detail as TMDBTVFull) : null
@@ -111,7 +114,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
         <div>
           <SectionLabel className="mb-2">Cast</SectionLabel>
           <PagedStrip noun="cast" className="snap-x-mandatory flex gap-3 pb-1">
-            {cast.map(m => <CastMember key={m.id} member={m} />)}
+            {cast.map(m => <CastMember key={m.id} member={m} onOpen={onOpenPerson} />)}
           </PagedStrip>
         </div>
       )}
@@ -120,14 +123,14 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta }: { detail: TMDBMo
 
       {hasFacts && (
         <div className="flex flex-col gap-1">
-          {director && <Fact label="Director">{director.name}</Fact>}
+          {director && <Fact label="Director"><PeopleNames people={[director]} onOpen={onOpenPerson} /></Fact>}
           {hasBudget && (
             <Fact label="Budget">
               {formatMoney(movie!.budget!)}
               {(movie!.revenue ?? 0) > 0 && <><span className="text-fg-faint"> · </span><span className="text-fg-muted">Revenue </span>{formatMoney(movie!.revenue!)}</>}
             </Fact>
           )}
-          {tv?.created_by?.length ? <Fact label="Created by">{tv.created_by.map(c => c.name).join(', ')}</Fact> : null}
+          {tv?.created_by?.length ? <Fact label="Created by"><PeopleNames people={tv.created_by} onOpen={onOpenPerson} /></Fact> : null}
           {tv?.networks?.length ? <Fact label="Network">{tv.networks.map(n => n.name).join(', ')}</Fact> : null}
           {next && <p className="text-meta font-medium text-accent-600">Next: {nextEpisodeWords(next)}</p>}
           {trailer && !showTrailer && (

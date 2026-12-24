@@ -5,9 +5,10 @@ import { confirmDelete } from '../../../shared/modals'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import {
-  addToTraktList, createTraktList, deleteTraktList, fetchMediaScores, fetchTraktCalendar, fetchTraktListItems,
+  createTraktList, deleteTraktList, fetchMediaScores, fetchTraktCalendar, fetchTraktListItems,
   fetchTraktLists, fetchTraktPlayback, removeTraktPlayback, removeFromTraktList, type ListItemRef, type MediaScores, type TraktList, type TraktPlaybackItem,
 } from './traktApi'
+import { addAllToTraktList } from './listAdds'
 import { useTraktStatus } from './useTrakt'
 import { QUEUE_NAME_TAKEN, isQueueName } from './traktQueue'
 
@@ -91,7 +92,7 @@ export function useCreateTraktList() {
     mutationFn: ({ name, description, items }: { name: string; description?: string; items?: ListItemRef[] }) =>
       // The name "Queue" is the Queue's own (207): New list never makes or reuses it.
       isQueueName(name) ? Promise.reject(new Error(QUEUE_NAME_TAKEN)) : createTraktList(name, description).then(async list => {
-        if (items?.length) await addToTraktList(list.id, items)
+        if (items?.length) await addAllToTraktList(list.id, items)
         return list
       }),
     invalidates: [qk.trakt.lists()],
@@ -114,10 +115,10 @@ export function useChangeTraktList() {
   return useMutationWithFeedback({
     action: 'trakt_list_change',
     mutationFn: async ({ listId, items, remove }: { listId: number; items: ListItemRef[]; remove?: boolean; quiet?: boolean }) => {
-      await (remove ? removeFromTraktList(listId, items) : addToTraktList(listId, items))
-      return true
+      return remove ? removeFromTraktList(listId, items).then(r => r.notFound ?? 0) : addAllToTraktList(listId, items)
     },
-    successMessage: (_r, v) => (v.quiet ? undefined : v.remove ? 'Removed from list' : 'Added to list'),
+    successMessage: (unknown, v) => (v.quiet ? undefined : v.remove ? 'Removed from list'
+      : v.items.length > 1 ? `${v.items.length - unknown} titles added${unknown > 0 ? ` · ${unknown} not on Trakt` : ''}` : 'Added to list'),
     onSuccess: (_r, v) => { void qc.invalidateQueries({ queryKey: qk.trakt.listItems(v.listId) }) },
     invalidates: [qk.trakt.lists()],
   })

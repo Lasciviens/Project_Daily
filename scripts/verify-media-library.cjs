@@ -184,8 +184,8 @@ yes(/export const posterUrl = \(path: string, size: string\): string =>/.test(cl
 const { posterUrl } = (() => { const js = require('sucrase').transform(/export const posterUrl =.*/.exec(client)[0].replace('export ', '') + '\nmodule.exports = { posterUrl }', { transforms: ['typescript'] }).code; const m = { exports: {} }; new Function('module', 'IMAGE_BASE', js)(m, 'https://image.tmdb.org/t/p'); return m.exports })()
 ok(posterUrl('/a.jpg', 'w92'), 'https://image.tmdb.org/t/p/w92/a.jpg', 'the address of one that is')
 const POSTER = /posterUrl\((?!logoPath|p\.logo_path)/
-ok(src.filter(f => /\.tsx$/.test(f) && POSTER.test(code(f))).map(f => path.basename(f)).sort(), ['MediaDetailModal.tsx', 'NoticeMediaPanel.tsx', 'NotificationList.tsx', 'Poster.tsx', 'PosterLightbox.tsx'],
-  'every other poster is drawn by Poster (the icon when there is none): these four show none at all without one')
+ok(src.filter(f => /\.tsx$/.test(f) && POSTER.test(code(f))).map(f => path.basename(f)).sort(), ['NoticeMediaPanel.tsx', 'NotificationList.tsx', 'PersonFace.tsx', 'Poster.tsx', 'PosterLightbox.tsx', 'TitleHero.tsx'],
+  'every other poster is drawn by Poster (the icon when there is none): these four show none at all without one, and a face is no poster (initials)')
 yes(/if \(path && gone !== path\)/.test(code('src/integrations/tmdb/Poster.tsx')) && /onError=\{\(\) => setGone\(path\)\}/.test(code('src/integrations/tmdb/Poster.tsx')) && /<Film /.test(code('src/integrations/tmdb/Poster.tsx')), 'none, or a file that is gone, is the film icon in the same box')
 
 // The services' read: one for the library, films and shows, past 1,000 rows; a database without 218 is "not checked".

@@ -38,6 +38,8 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 |---|---|---|
 | `GET /3/search/movie`, `/3/search/tv` | Media search, and the Trakt match picker (`TraktMatchSheet`) | typing a title (200 ms after the last key; the picker: title + year, 400 ms); once more with the year as a parameter when a typed year is in none of the titles found (below) |
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
+| `GET /3/search/person?query=` | the overview's search (`searchPeople`, 24.12.2026) | with the titles' search, only for words that can be a name (letters, four or more) |
+| `GET /3/person/{id}?append_to_response=combined_credits` | a person's page (`getPerson`, 24.12.2026); one request for the person and all their films and shows | opening it |
 | the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel and the title popup's cinema and where to watch (21.12.2026, below) | opening a film or TV notice's row, or a title |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
 | discover / collection / person / company / keyword reads | `trakt-api` Follows (`tmdbQ()`) | the daily follow check, Check now |
@@ -49,6 +51,28 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 The ones the Media code types in `src/features/media/types.ts`. The Trakt match picker reads only `id`, `title` / `name`,
 `release_date` / `first_air_date`, `poster_path` and `overview` of a search result, shows them as text, and keeps only the `id` (a positive
 integer) when a pick is saved.
+
+### People (24.12.2026)
+
+Read on 24.12.2026 in TMDB's own reference (`developer.themoviedb.org/openapi/tmdb-api.json`: the schemas and their example,
+person 31); `people.ts` was run on that example. No live call.
+
+| Field | Shape in the reference | Used for |
+|---|---|---|
+| search `results[].id`, `name`, `profile_path` | integer · string · `"/xndW….jpg"` or null | the row: opening the page, the name, the picture or initials |
+| search `results[].known_for_department` | `"Acting"`, `"Directing"`, … | Actor / Director under the name |
+| search `results[].known_for[].vote_count` | integer, on up to three titles | how widely somebody is known: no row of strangers |
+| person `id`, `name`, `profile_path`, `known_for_department` | as above | the page's header and what it opens on |
+| `combined_credits.cast[]` / `.crew[]`: `media_type` | `"movie"` or `"tv"` | which list; anything else is left out |
+| … `id`; `title` + `release_date` (film), `name` + `first_air_date` (show) | a date is `"1994-06-23"`, or `""` when there is none | the cover, its year, what is out |
+| … `poster_path`, `original_language`, `vote_count`, `genre_ids`, `adult`, `video` | as in every list of titles | the cover; Known's order; what is not a feature, and talk shows (10767) and news (10763) |
+| cast `character`, `episode_count` | `"Forrest Gump"`, `""` on a talk show · integer, shows only | what is not a role; a guest part |
+| crew `job`, `department` | `"Director"` in `"Directing"`, `"Creator"` in `"Creator"`, `"Screenplay"` in `"Writing"` | Directing and Writing |
+| title page: `credits.cast[].id`, `credits.crew[].id`, tv `created_by[].id` | integers | opening the person from a title |
+
+Deliberately unused: `popularity` (a week's traffic, not how known somebody is), `biography`, `birthday`, `deathday`, `gender`,
+`place_of_birth`, `also_known_as`, `imdb_id`, `homepage`; a credit's `overview`, `backdrop_path`, `order`, `credit_id`.
+An `id` joins an address only as a positive whole number (`getPerson`); names are drawn as text.
 
 ## Watch providers: JustWatch attribution required
 

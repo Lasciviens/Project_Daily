@@ -1,30 +1,27 @@
-import { useEffect, useRef, useState, type TouchEvent } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useMovieFull, useTVFull } from '../hooks/useTMDB'
-import { MediaDetailBody } from './MediaDetailBody'
-import { PosterLightbox } from './PosterLightbox'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton as Bone } from '../../../shared/ui'
-import { posterUrl } from '../../../integrations/tmdb/client'
-import type { MediaType, UserMovieEntry, UserTVEntry, OpenMediaDetail } from '../types'
+import { useMovieFull, useTVFull } from '../hooks/useTMDB'
+import type { MediaPopupRef, MediaType, OpenMediaDetail, UserMovieEntry, UserTVEntry } from '../types'
+import { MediaDetailBody } from './MediaDetailBody'
+import { PersonHero, PersonPage, type PersonPlaces } from './PersonPage'
+import { TitleHero } from './TitleHero'
 
-interface Props {
-  tmdbId: number
-  mediaType: MediaType
+interface Props extends MediaPopupRef {
   userEntry?: UserMovieEntry | UserTVEntry | null
   onClose: () => void
   onRemoved?: () => void
   onOpenDetail?: OpenMediaDetail
-  /** Shown when titles were opened inside this popup: back to the previous one. */
+  /** Somebody in the cast, the director, a creator. */
+  onOpenPerson?: (id: number) => void
+  /** Shown when something was opened inside this popup: back to the one before. */
   onBack?: () => void
   /** Previous / next title of the list this popup was opened from. */
-  nav?: { position: number; total: number; onPrev?: () => void; onNext?: () => void }
+  nav?: ComponentProps<typeof TitleHero>['nav']
+  /** Where each person's page of this popup was left; `place` is this one's. */
+  places: PersonPlaces
+  place: string
 }
-
-const NAV_BTN = 'absolute bottom-3 z-10 grid h-11 w-11 place-items-center sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 rounded-full bg-scrim/55 text-white backdrop-blur-sm transition-colors hover:bg-scrim/80 disabled:pointer-events-none disabled:opacity-0'
-
-/** Hero height; MediaDetailBody's sticky rail subtracts it to fit under it. */
-const HERO_H = 'h-36 sm:h-56'
 
 function Skeleton() {
   return (
@@ -40,39 +37,8 @@ function Skeleton() {
   )
 }
 
-export function MediaDetailModal({ tmdbId, mediaType, userEntry, onClose, onRemoved, onOpenDetail, onBack, nav }: Props) {
-  // Phones: both arrows sit bottom-right, clear of the close button; sm+: one on each side.
-  // ← / → step through the list, except while typing (the note, a date).
-  const navRef = useRef(nav)
-  useEffect(() => { navRef.current = nav })
-  // The header poster opens big; while it is open the arrows don't step titles.
-  const [zoom, setZoom] = useState(false)
-  const zoomRef = useRef(zoom)
-  useEffect(() => { zoomRef.current = zoom })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (zoomRef.current || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (e.key === 'ArrowLeft' && navRef.current?.onPrev) { e.preventDefault(); navRef.current.onPrev() }
-      if (e.key === 'ArrowRight' && navRef.current?.onNext) { e.preventDefault(); navRef.current.onNext() }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  // A horizontal swipe on the picture does the same on a touch screen.
-  const swipe = useRef<{ x: number; y: number } | null>(null)
-  const onSwipeStart = (e: TouchEvent) => { const t = e.touches[0]; swipe.current = { x: t.clientX, y: t.clientY } }
-  const onSwipeEnd = (e: TouchEvent) => {
-    const start = swipe.current
-    swipe.current = null
-    const t = e.changedTouches[0]
-    if (!start || !t) return
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    if (dx > 0) navRef.current?.onPrev?.()
-    else navRef.current?.onNext?.()
-  }
+/** What the header's title is about: your controls, TMDB's facts, the episodes. */
+function TitlePage({ tmdbId, mediaType, userEntry, onRemoved, onOpenDetail, onOpenPerson }: Pick<Props, 'tmdbId' | 'userEntry' | 'onRemoved' | 'onOpenDetail' | 'onOpenPerson'> & { mediaType: MediaType }) {
   // A new title in the same popup starts at its top.
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => { top.current?.parentElement?.scrollTo({ top: 0 }) }, [tmdbId, mediaType])
@@ -80,71 +46,9 @@ export function MediaDetailModal({ tmdbId, mediaType, userEntry, onClose, onRemo
   const tvQ    = useTVFull(mediaType === 'tv' ? tmdbId : null)
   const query = mediaType === 'movie' ? movieQ : tvQ
   const detail = query.data
-
-  const title = movieQ.data?.title ?? tvQ.data?.name ?? ''
-  const year = (movieQ.data?.release_date ?? tvQ.data?.first_air_date)?.slice(0, 4) ?? ''
-
-  const backdrop = detail?.backdrop_path
-    ? `https://image.tmdb.org/t/p/w780${detail.backdrop_path}`
-    : null
-
-  // The backdrop hero is the header (poster, title, rating); ModalShell floats
-  // its close button over it. Phones: bottom sheet; sm+: centered dialog.
   return (
-    <ModalShell
-      onClose={onClose}
-      size="xl"
-      bodyClassName=""
-      hero={
-        <div className={`relative ${HERO_H} shrink-0 bg-scrim`} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
-          {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover object-[center_25%]" />}
-          {/* The picture loses its light from top to bottom: 90 % at the top, none at the bottom edge. */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(var(--scrim)/0.1)_0%,rgb(var(--scrim)/0.45)_55%,rgb(var(--scrim)/1)_100%)]" />
-          {nav && (
-            <>
-              <button type="button" onClick={nav.onPrev} disabled={!nav.onPrev} aria-label="Previous title" className={`${NAV_BTN} right-14 sm:left-2 sm:right-auto`}>
-                <ChevronLeft aria-hidden className="h-5 w-5" />
-              </button>
-              <button type="button" onClick={nav.onNext} disabled={!nav.onNext} aria-label="Next title" className={`${NAV_BTN} right-2`}>
-                <ChevronRight aria-hidden className="h-5 w-5" />
-              </button>
-              <span className="absolute left-3 top-3 rounded-full bg-scrim/55 px-2 py-0.5 text-micro font-semibold text-white tabular-nums">
-                {nav.position} / {nav.total}
-              </span>
-            </>
-          )}
-          {onBack && (
-            <button type="button" onClick={onBack} className="absolute left-3 top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface">
-              <ChevronLeft aria-hidden className="h-4 w-4" /> Back
-            </button>
-          )}
-          <div className={`absolute bottom-0 left-0 p-4 ${nav ? 'pr-28 sm:px-14' : ''}`}>
-            <div className="flex items-end gap-3">
-              {detail?.poster_path && (
-                <button
-                  type="button"
-                  onClick={() => setZoom(true)}
-                  aria-label={`Show the ${title} poster bigger`}
-                  title="Show the poster bigger"
-                  className="relative w-10 shrink-0 overflow-hidden rounded-md ring-1 ring-white/20 transition hover:ring-white/70 after:absolute after:-inset-1 after:content-['']"
-                >
-                  <img src={posterUrl(detail.poster_path, 'w92')} alt="" className="block w-full" />
-                </button>
-              )}
-              <div>
-                {title && <h2 className="text-title font-semibold leading-tight text-white">{title}</h2>}
-                <div className="flex items-center gap-2 text-meta text-white/70 tabular-nums">
-                  {year && <span>{year}</span>}
-                  {detail?.vote_average ? <span title="Average rating from TMDB users, out of 10">TMDB ★ {detail.vote_average.toFixed(1)}/10</span> : null}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      }
-    >
+    <>
       <div ref={top} />
-      {zoom && detail?.poster_path && <PosterLightbox path={detail.poster_path} title={title} onClose={() => setZoom(false)} />}
       {query.isError ? (
         <div className="flex flex-col items-start gap-3 p-5">
           <p className="text-body text-fg-2">Couldn't load this title from TMDB.</p>
@@ -161,8 +65,28 @@ export function MediaDetailModal({ tmdbId, mediaType, userEntry, onClose, onRemo
           userEntry={userEntry}
           onRemoved={onRemoved}
           onOpenDetail={onOpenDetail}
+          onOpenPerson={onOpenPerson}
         />
       )}
+    </>
+  )
+}
+
+/**
+ * The popup of a film, a show or a person: one sheet for all three (Back steps through what was opened inside it, so the
+ * sheet itself stays). The hero is the header; ModalShell floats its close button over it. Phones: bottom sheet; sm+:
+ * centered dialog.
+ */
+export function MediaDetailModal({ tmdbId, mediaType, userEntry, onClose, onRemoved, onOpenDetail, onOpenPerson, onBack, nav, places, place }: Props) {
+  const person = mediaType === 'person'
+  return (
+    <ModalShell
+      onClose={onClose} size="xl" bodyClassName="" ariaLabel={person ? 'Person' : undefined}
+      hero={person ? <PersonHero id={tmdbId} onBack={onBack} /> : <TitleHero tmdbId={tmdbId} mediaType={mediaType} onBack={onBack} nav={nav} />}
+    >
+      {person
+        ? <PersonPage key={place} id={tmdbId} places={places} place={place} onOpenDetail={onOpenDetail} />
+        : <TitlePage tmdbId={tmdbId} mediaType={mediaType} userEntry={userEntry} onRemoved={onRemoved} onOpenDetail={onOpenDetail} onOpenPerson={onOpenPerson} />}
     </ModalShell>
   )
 }

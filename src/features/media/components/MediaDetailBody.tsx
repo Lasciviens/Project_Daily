@@ -15,9 +15,10 @@ interface Props {
   userEntry?: UserMovieEntry | UserTVEntry | null
   onRemoved?: () => void
   onOpenDetail?: OpenMediaDetail
+  onOpenPerson?: (id: number) => void
 }
 
-export function MediaDetailBody({ detail, mediaType, userEntry, onRemoved, onOpenDetail }: Props) {
+export function MediaDetailBody({ detail, mediaType, userEntry, onRemoved, onOpenDetail, onOpenPerson }: Props) {
   const isMovie = mediaType === 'movie'
   const tv = !isMovie ? (detail as TMDBTVFull) : null
   const tvEntryId = !isMovie && userEntry ? userEntry.id : null
@@ -52,6 +53,7 @@ export function MediaDetailBody({ detail, mediaType, userEntry, onRemoved, onOpe
         <MediaDetailInfo
           detail={detail}
           isMovie={isMovie}
+          onOpenPerson={onOpenPerson}
           afterMeta={<>
             <MediaScoresRow mediaType={mediaType} tmdbId={detail.id} stored={stored} />
             {isMovie && <CollectionListButton movie={detail as TMDBMovieFull} onOpenDetail={onOpenDetail} />}

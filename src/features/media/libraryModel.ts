@@ -14,6 +14,9 @@ import { stageTones, type Stage } from '../../shared/theme/stage'
 export type LibraryBucket = 'coming' | 'wishlist' | 'watching' | 'paused' | 'completed' | 'dropped'
 export type LibrarySort = 'added' | 'title' | 'year' | 'release' | 'rating' | 'rt' | 'length' | 'watched'
 
+/** The most titles that can be selected, so one action takes: a bigger library is done in two goes. */
+export const MOST_TITLES = 200
+
 export interface LibraryItem {
   mediaType: MediaType
   tmdbId: number

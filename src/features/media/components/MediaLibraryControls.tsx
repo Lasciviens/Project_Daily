@@ -16,7 +16,8 @@ import { useAddTV, useDeleteTV, useUpdateTV } from '../hooks/useTVSeries'
 import { useNextEpisode } from '../hooks/useNextEpisode'
 import { useAddMovieWatch, useMovieNotWatched, useStartRewatch, WAITS_FOR_TRAKT } from '../hooks/useWatches'
 import { useWatchesWaitForTrakt } from '../trakt/useTrakt'
-import { airedRegularEpisodes, cacheWatches, isPlaceholder, rewatchStartRound, rewatchTotals, watchCounts } from '../watches'
+import { cacheWatches, isPlaceholder, rewatchStartRound, rewatchTotals, watchCounts } from '../watches'
+import { airedUnwatched, allAiredWatched, atTheirTime, completedMovie, completedShow, movieStep, regularEpisodes, showStep } from '../statusRules'
 import { PlanThisButton } from './PlanThisButton'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
 import { StarRating } from './StarRating'
@@ -237,15 +238,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   // with the chosen time — Release date = its own air date), like Trakt.
   async function markAllAired(when: Parameters<typeof resolveWatchedAt>[0], tvEntryId = tvEntry?.id, watched = watchedRows) {
     if (!tvEntryId || !tv) return
-    const refs = (tv.seasons ?? []).filter(x => x.season_number > 0)
-      .flatMap(x => Array.from({ length: x.episode_count }, (_, i) => ({ season: x.season_number, episode: i + 1 })))
-    const dates = await episodeAirDates(qc, tv.id, refs)
-    const today = todayStr()
-    const have = new Set(watched.map(w => `${w.season_number}x${w.episode_number}`))
-    const now = new Date().toISOString()
-    const todo = refs
-      .filter(r => { const d = dates.get(`${r.season}x${r.episode}`); return !!d && d <= today && !have.has(`${r.season}x${r.episode}`) })
-      .map(r => ({ ...r, at: resolveWatchedAt(when, dates.get(`${r.season}x${r.episode}`), 'episode', now)! }))
+    const all = regularEpisodes(tv)
+    const todo = atTheirTime(airedUnwatched(all, await episodeAirDates(qc, tv.id, all), watched, todayStr()), when, new Date().toISOString())
     if (todo.length) await markWatched.mutateAsync({ tvEntryId, episodes: todo })
   }
 
@@ -268,57 +262,40 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
     await withProgress(() => addMovieWatch.mutateAsync({ entry: movieEntry, at }).then(() => true), { loading: 'Adding a watch…', success: 'Watched again · Completed' })
   }
 
-  /** Every aired regular episode of the show has a watch, by TMDB's live data on this page. */
-  function allAiredWatched(): boolean {
-    const aired = tv ? airedRegularEpisodes(tv) : []
-    const have = new Set(watchedRows.map(w => `${w.season_number}x${w.episode_number}`))
-    return aired.length > 0 && aired.every(e => have.has(`${e.season}x${e.episode}`))
-  }
   // A show on Watching or Paused with every aired episode watched and no round: watching it
   // again starts here (161's app_start_rewatch — any title being watched may start one).
-  const canStartRewatch = !!tvEntry && (tvEntry.status === 'watching' || tvEntry.status === 'paused') && rewatchRound == null && allAiredWatched()
+  const canStartRewatch = !!tvEntry && (tvEntry.status === 'watching' || tvEntry.status === 'paused') && rewatchRound == null && allAiredWatched(tv, watchedRows)
 
+  // What a status does is statusRules' — the same for several titles at once (useManyTitles).
   async function handleStatusChange(status: MediaStatus) {
-    if (status === 'completed' && rewatchRound != null) {
-      // Ending a rewatch: a movie gets its new watch; a show simply goes back to Completed.
-      if (movieEntry) return finishMovieRewatch()
-      void withProgress(() => patchEntry({ status: 'completed' }), { loading: 'Updating status…', success: 'Rewatch ended · Completed' })
-      return
-    }
-    // Watching on a finished title is watching it again (161): the round starts in one write and
-    // says which ("Watching again · round 3"). A show only when every aired episode is watched by
-    // TMDB's live data here — one back on Watching for a new season is plain watching.
-    if (status === 'watching' && userEntry?.status === 'completed' && (movieEntry || (tv && allAiredWatched()))) return handleWatchAgain()
-    // Wishlist on a watched movie removes every watch: the Not watched question and its Undo.
-    if (movieEntry && (status === 'wishlist' || status === 'upcoming') && (movieEntry.watches ?? cacheWatches(movieEntry)).length > 0
-        && (movieEntry.watches || movieEntry.status === 'completed')) {
-      await movieNotWatched.run(movieEntry, traktWaits)
-      return
-    }
     const now = new Date().toISOString()
-    const patch: EntryPatch = { status }
-    if (movieEntry && status === 'completed' && movieEntry.status !== 'completed') {
+    const step = movieEntry ? movieStep(movieEntry, status) : tvEntry ? showStep(tvEntry, status, () => allAiredWatched(tv, watchedRows), now) : null
+    if (!step) return
+    const save = (patch: EntryPatch, success = 'Status updated') => { void withProgress(() => patchEntry(patch), { loading: 'Updating status…', success }) }
+    switch (step.do) {
+      // Ending a rewatch: a movie gets its new watch; a show simply goes back to Completed.
+      case 'finish-rewatch': return finishMovieRewatch()
+      case 'end-rewatch': return save(step.patch, 'Rewatch ended · Completed')
+      // The round starts in one write and says which ("Watching again · round 3").
+      case 'start-rewatch': return handleWatchAgain()
+      // The Not watched question and its Undo.
+      case 'not-watched': await movieNotWatched.run(movieEntry!, traktWaits); return
+      case 'patch': return save(step.patch)
+      case 'complete': break
+    }
+    if (movieEntry) {
       const when = await ask({ title: movie!.title, releaseLabel: movie!.release_date ? formatDate(movie!.release_date) : null })
-      if (!when) return
-      patch.watched_at = resolveWatchedAt(when, movie!.release_date, 'movie', now)
+      if (when) save(completedMovie(when, movie!.release_date, now))
+      return
     }
-    if (tvEntry && status === 'completed' && tvEntry.status !== 'completed') {
-      const when = await askMany({ title: tv!.name, subtitle: 'Marks every aired episode you haven’t marked yet.', releaseLabel: 'each air date' })
-      if (!when) return
-      if (when.kind === 'spread') {
-        setSpreadFor({ tvEntryId: tvEntry.id, startedAt: tvEntry.started_at ?? null })
-        return
-      }
-      const ok = await withProgress(() => markAllAired(when).then(() => true), { loading: 'Marking every aired episode…' })
-      if (!ok) return
-      const d = seriesWatchedDates(when, tv!.first_air_date, lastAired, now)
-      patch.finished_at = d.finished_at
-      if (!tvEntry.started_at) patch.started_at = d.started_at
+    const when = await askMany({ title: tv!.name, subtitle: 'Marks every aired episode you haven’t marked yet.', releaseLabel: 'each air date' })
+    if (!when) return
+    if (when.kind === 'spread') {
+      setSpreadFor({ tvEntryId: tvEntry!.id, startedAt: tvEntry!.started_at ?? null })
+      return
     }
-    // Completing stamps finished_at, and the first Watching stamps started_at —
-    // otherwise watch-hours and "recently finished" undercount.
-    if (tvEntry && status === 'watching' && !tvEntry.started_at) patch.started_at = now
-    void withProgress(() => patchEntry(patch), { loading: 'Updating status…', success: 'Status updated' })
+    const ok = await withProgress(() => markAllAired(when).then(() => true), { loading: 'Marking every aired episode…' })
+    if (ok) save(completedShow(tvEntry!, when, tv!.first_air_date, lastAired, now))
   }
 
   const spreadDialog = spreadFor && tv ? (
@@ -374,7 +351,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
           {bookmark}
           {bell}
-          <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
+          <AddToListMenu items={[{ type: isMovie ? 'movie' : 'show', tmdb: detail.id, title: isMovie ? movie!.title : tv!.name }]} />
         </div>
       </div>
     )
@@ -498,7 +475,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         <QueueButton type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
         {bookmark}
         {bell}
-        <AddToListMenu type={isMovie ? 'movie' : 'show'} tmdb={detail.id} title={isMovie ? movie!.title : tv!.name} />
+        <AddToListMenu items={[{ type: isMovie ? 'movie' : 'show', tmdb: detail.id, title: isMovie ? movie!.title : tv!.name }]} />
         {/* Icon-only on phones so the row fits one line at 393px. */}
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-danger max-sm:px-2.5" onClick={handleRemove}
           aria-label="Remove from library" disabled={removeMovie.busy || removeTV.busy}>

@@ -33,6 +33,8 @@ export interface WatchedWhenAsk {
   title: string
   subtitle?: string
   releaseLabel?: string | null
+  /** Said over the answers, whole: what they will write (several titles at once). */
+  note?: string
   /**
    * More than one episode (a selection, Up to here, completing a series): also
    * offer "Spread over dates…" (the Spread watched dates popup) as the 5th option.
@@ -59,6 +61,7 @@ export function WatchedWhenSheet({ ask, onDone }: { ask: WatchedWhenAsk; onDone:
   const hint = (kind: WatchedWhenOption) => (kind === 'release' ? ask.releaseLabel : kind === 'spread' ? 'Between two days' : null)
   return (
     <ModalShell onClose={() => onDone(null)} size="xs" layer="confirm" title={ask.title} subtitle={ask.subtitle ?? 'When did you watch it?'} bodyClassName="p-2">
+      {!picking && ask.note && <p className="px-2 pb-2 text-meta text-fg-2 tabular-nums">{ask.note}</p>}
       {!picking ? (
         <div className="divide-y divide-line overflow-hidden rounded-row border border-line">
           {watchedWhenOptions(!!ask.allowSpread).map(kind => (
