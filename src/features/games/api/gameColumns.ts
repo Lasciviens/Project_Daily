@@ -41,7 +41,8 @@ const GAME: Columns<Omit<Game, 'platforms'>> = {
 }
 
 // Not here, on purpose: `esde_source` (100, the parsed gamelist XML of every variant), `esde_source_hash` and
-// `user_id` — nothing in the app reads them.
+// `user_id` — nothing in the app reads them — and `esde_rom_hashes` (247): One game reads the picked game's alone
+// (scraper/ssApi.ts, fetchRomHashes).
 const PLATFORM: Columns<GamePlatform> = {
   id: true, game_id: true, system: true, emulator: true, emulator_type: true, performance: true, performance_notes: true,
   cover_url: true, region: true, rom_status: true, rom_url: true, folder_path: true, is_primary_variant: true, version_title: true,

@@ -9,10 +9,12 @@
 //   const ss = screenScraperMock({ entries: { [gameId]: 'name' }, allowance: 5000 })
 //   installMocks(context, { functions: { 'screenscraper-sync': ss, 'screenscraper-media': screenScraperMedia } })
 //   ss.calls          every call it answered: { action, ids }
-//   ss.state          { left, breakNextSave, copiesLeft, reach, started }: change it mid-test (the allowance runs out, a call breaks)
+//   ss.state          { left, breakNextSave, copiesLeft, reach, started, refuse, servers }: change it mid-test (the
+//                     allowance runs out, a call breaks, ScreenScraper refuses after n games, its servers are busy)
 //
 // A game's entry (default 'file'):
 //   'file'         found by its exact file (verified) — saved by Fix all by itself
+//   'hash'         found by a hash of its file, a dump that works with RetroAchievements
 //   'name'         found by name only            'previous'   its earlier match, by id
 //   'guess'        ScreenScraper's file name guess   'hack'    found by file, flagged as a hack
 //   'none'         ScreenScraper does not know it    'unmatchable'  nothing to search with
@@ -63,20 +65,34 @@ function screenScraperMock(opts = {}) {
     saves: 0,
     /** Every game a save really started on, in order (a game twice here was sent twice). */
     started: [],
+    /** ScreenScraper refuses: { kind, message, after }: `after` games of the next call are still answered, the rest wait. */
+    refuse: null,
+    /** What the function says about ScreenScraper's servers ({ state, cpu }), beside every answer. */
+    servers: opts.servers ?? null,
   }
   const calls = []
   const kindOf = id => entries[id] ?? 'file'
   const jeuOf = g => String(1000 + (parseInt(String(g.id).slice(-6), 10) || 0))
 
+  /** Their record of a game's own file, for a match by hash. */
+  const dump = g => ({
+    id: '9001', filename: `${g.title}.sfc`, size: 1048576, crc: '7b905383', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), serial: null, type: 'rom', support_type: null,
+    disc: null, discs: null, regions: ['eu'], languages: ['en'], flags: ['best', 'retroachievement'], clone_of: null,
+  })
+
   const candidate = (g, by, flags = [], jeu = jeuOf(g)) => ({
     jeu_id: jeu, rom_id: null, system: SYSTEM, publisher_id: null, developer_id: null, matched_by: by,
     values: { title: `${cleanTitle(g.title)} (ScreenScraper)`, release_year: 1994, description: `A made-up description of ${cleanTitle(g.title)}.` },
     names: [], synopses: [], dates: [], classifications: [], genres: [], modes: [], families: [], numbers: [], themes: [], styles: [],
-    note20: null, top_staff: false, not_a_game: false, rotation: null, resolution: null, clone_of: null, rom: null, roms: [], roms_total: 0,
+    note20: null, top_staff: false, not_a_game: false, rotation: null, resolution: null, clone_of: null, rom: by[0] === 'hash' ? dump(g) : null, roms: [], roms_total: 0,
     hacks_total: 0, actions_total: 0, controls: null, colours: null, tips: [], hacks: [], actions: [], flags,
     media: [{ type: 'box-2D', region: 'eu', support: null, format: 'png', size: 40000, crc: null, md5: null, sha1: null, token: 'box-2D(eu)', ep: 'img' }],
     extra_media: [], media_sig: 'mocksignaturemocksignature012345', media_exp: Math.floor(Date.now() / 1000) + 7 * 86400,
   })
+
+  const waiting = id => ({ game_id: id, outcome: 'error', reason: state.refuse.message, waiting: true })
+  /** What every answer says beside its own: a refusal that ended it, and the servers' status. */
+  const said = () => ({ ...(state.refuse ? { stopped: { kind: state.refuse.kind, message: state.refuse.message } } : {}), ...(state.servers ? { servers: state.servers } : {}) })
 
   const refused = () => (state.left < FLOOR
     ? { status: 'quota_exhausted', remaining_today: Math.max(0, state.left), message: `Only ${Math.max(0, state.left)} ScreenScraper requests left today — keeping the last ${FLOOR} for the handheld.` }
@@ -90,7 +106,7 @@ function screenScraperMock(opts = {}) {
     const file = fileOf(variantOf(store, g)?.esde_path)
     const base = { game_id: id, rom_filename: file, system: SYSTEM }
     const kind = String(kindOf(id)).split(':')[0]
-    state.left -= kind === 'file' || kind === 'previous' ? 1 : 2
+    state.left -= kind === 'file' || kind === 'hash' || kind === 'previous' ? 1 : 2
     if (kind === 'error') return { game_id: id, outcome: 'error', reason: 'ScreenScraper is busy — try again later' }
     if (kind === 'unmatchable') {
       store.rows('scrape_decisions').push({ id: randomUUID(), user_id: g.user_id, run_id: runId, game_id: id, decision: 'unmatchable', matched_title: null, created_at: new Date().toISOString(), written_values: null })
@@ -100,7 +116,7 @@ function screenScraperMock(opts = {}) {
       store.rows('scrape_decisions').push({ id: randomUUID(), user_id: g.user_id, run_id: runId, game_id: id, decision: 'no_match', matched_title: null, created_at: new Date().toISOString(), written_values: null })
       return { game_id: id, outcome: 'no_match', basis: 'filename' }
     }
-    const by = kind === 'name' ? ['name'] : kind === 'previous' ? ['previous'] : kind === 'guess' ? ['filename_guess'] : ['filename']
+    const by = kind === 'name' ? ['name'] : kind === 'hash' ? ['hash'] : kind === 'previous' ? ['previous'] : kind === 'guess' ? ['filename_guess'] : ['filename']
     // A previous match is the entry the game already points at.
     const jeu = kind === 'previous' ? String(g.ss_jeu_id ?? g.external_ref ?? jeuOf(g)) : jeuOf(g)
     return { ...base, outcome: 'match', basis: by[0], candidate: candidate(g, by, kind === 'hack' ? ['hack'] : [], jeu) }
@@ -175,7 +191,8 @@ function screenScraperMock(opts = {}) {
         const no = refused()
         if (no) return no
         const runId = randomUUID()
-        return { status: 'ok', results: ids.map(id => findOne(store, id, runId)).filter(Boolean), requests: ids.length, remaining_today: Math.max(0, state.left) }
+        const reach = state.refuse?.after ?? ids.length
+        return { status: 'ok', results: ids.map((id, i) => (i < reach ? findOne(store, id, runId) : waiting(id))).filter(Boolean), requests: ids.length, remaining_today: Math.max(0, state.left), ...said() }
       }
       case 'apply_batch': {
         const items = (Array.isArray(body.items) ? body.items : []).slice(0, 5)
@@ -184,10 +201,11 @@ function screenScraperMock(opts = {}) {
         const no = refused()
         if (no) return no
         const runId = typeof body.run_id === 'string' ? body.run_id : randomUUID()
-        const results = items.slice(0, state.reach).map(it => applyOne(store, it, runId))
+        const until = state.refuse?.after ?? items.length
+        const results = items.slice(0, state.reach).map((it, i) => (i < until ? applyOne(store, it, runId) : waiting(String(it.game_id))))
         const notStarted = items.slice(state.reach).map(i => String(i.game_id))
         if (state.breakNextSave) { state.breakNextSave = false; return reply(504, { error: 'The connection was lost before the save answered' }) }
-        return { status: 'ok', run_id: runId, results, not_started: notStarted, requests: results.length * 3, remaining_today: Math.max(0, state.left) }
+        return { status: 'ok', run_id: runId, results, not_started: notStarted, requests: results.length * 3, remaining_today: Math.max(0, state.left), ...said() }
       }
       case 'apply': {
         // One game's own save (the review): one game, the entry the owner chose.
@@ -203,14 +221,17 @@ function screenScraperMock(opts = {}) {
         return undo(store, String(body.run_id ?? ''), gameIds)
       }
       case 'search': {
-        calls.push({ action })
+        calls.push({ action, rom: body.rom ?? null, game: body.game_id ?? null })
         const no = refused()
         if (no) return no
+        // Refused at the status call: no lookup was sent.
+        if (state.refuse && !state.refuse.after) return { status: 'ok', candidates: [], outcomes: ['filename', 'name'].map(kind => ({ kind, status: 'skipped', count: 0, message: 'not asked' })), system: SYSTEM, requests: 1, remaining_today: null, ...said() }
         state.left -= 2
         const g = retro.find(x => cleanTitle(x.title) === String(body.name ?? '')) ?? retro[0]
-        const first = g ? candidate(g, ['name']) : null
+        const byHash = !!g && kindOf(g.id) === 'hash' && !!body.rom?.crc
+        const first = g ? candidate(g, byHash ? ['hash', 'name'] : ['name']) : null
         const more = g ? [2, 3].map(n => ({ ...candidate(g, ['name']), jeu_id: String(Number(jeuOf(g)) + 5000 * n), values: { title: `${cleanTitle(g.title)} ${n === 2 ? 'II' : '(Prototype)'}`, release_year: 1993 + n } })) : []
-        return { status: 'ok', candidates: first ? [first, ...more] : [], outcomes: [{ kind: 'name', status: 'ok', count: first ? 3 : 0 }], system: SYSTEM, requests: 2, remaining_today: Math.max(0, state.left) }
+        return { status: 'ok', candidates: first ? [first, ...more] : [], outcomes: [...(byHash ? [{ kind: 'hash', status: 'ok', count: 1 }] : []), { kind: 'name', status: 'ok', count: first ? 3 : 0 }], system: SYSTEM, requests: 2, remaining_today: Math.max(0, state.left), ...said() }
       }
       case 'candidate':
         return { status: 'not_found', error: 'ScreenScraper has no such entry' }

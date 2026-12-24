@@ -29,7 +29,7 @@ rebuilds the screens they change.
 ## What the lead checked in the code (main b939ec76) — check again before building
 
 - **Scraping many games today** (`TgScrapeBatch`, `screenscraper-sync`): "Find matches for the next 10" (`find_batch`,
-  at most 10), tick, "Save N ticked" (`apply_batch`, at most 5 a call, 95 s deadline). A library is worked through ten
+  at most 10), tick, "Save N ticked" (`apply_batch`, at most 5 a call, 60 s deadline). A library is worked through ten
   at a time by hand. A lookup's order is previous id → file name (verified) → name; `EXACT_BASES` in `ssPlan.ts` are
   hash, file name, serial and id. Lookups stop below 300 requests or 50 misses left for the day (the account's
   allowance is shared with the handheld's own scraper). A game ScreenScraper does not know is remembered in the

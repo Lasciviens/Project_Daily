@@ -50,7 +50,11 @@ ok(/game_ids\.map\(String\)\.filter\(\(x: string\) => UUID\.test\(x\)\)\.slice\(
 
 // ── What is sure ──
 eq(Q.classifyFind(found(1, ['filename'])), 'sure', 'a verified file name is sure')
-eq(Q.classifyFind(found(1, ['hash'])), 'sure', 'a hash that was asked for is sure')
+eq(Q.classifyFind(found(1, ['hash'])), 'sure', 'a hash of the game\'s own file is sure, on its own system')
+eq(Q.classifyFind(found(1, ['hash'], { candidate: { system: { id: 1, name: 'Megadrive' } } })), 'pick', 'a hash filed under another system waits for a tap')
+eq([Q.classifyFind(found(1, ['hash'], { result: { system: null } })), Q.classifyFind(found(1, ['hash'], { candidate: { system: { id: null, name: null } } }))], ['pick', 'pick'], '…and when either system is not known')
+eq(Q.classifyFind(found(1, ['hash'], { candidate: { flags: ['system not confirmed'] } })), 'pick', 'the function\'s own marker for it is a warning like the others (what an older app goes by)')
+eq(Q.classifyFind(found(1, ['hash'], { candidate: { rom: { flags: ['retroachievement'] } } })), 'sure', 'a RetroAchievements dump is no warning')
 eq(Q.classifyFind(found(1, ['filename'], { candidate: { flags: ['best dump'] } })), 'sure', '"best dump" is not a warning')
 eq(Q.classifyFind(found(1, ['name'])), 'pick', 'a name match waits for the owner')
 eq(Q.classifyFind(found(1, ['filename_guess'])), 'pick', 'a file name ScreenScraper only guessed waits')
@@ -158,9 +162,59 @@ let floor = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'quota_exha
 eq([floor.status, floor.reason, floor.pending.length, floor.remainingToday], ['stopped', 'allowance', 13, 280], 'at the floor nothing was looked up and the run stops for the day')
 eq(Q.stopLine(floor), 'Today’s ScreenScraper allowance is used — continue tomorrow.', '…with the reason in the owner\'s words')
 eq(Q.nextStep(Q.resumeQueue(floor), 1).ids[0], uid(11), '…and tomorrow it resumes from the same place')
-let floorSave = Q.beginStep(Q.acceptPick(floor, uid(7)), Q.nextStep(Q.acceptPick(floor, uid(7)), 1))
-floorSave = Q.saveRefused(floorSave, 'Only 280 left')
-eq([floorSave.picks.length, floorSave.picks[0].accepted, floorSave.sending.length, Q.nextStep(floorSave, 1)], [1, false, 0, null], 'a save refused at the floor started nothing: the pick waits for a new tap, and is not sent in a loop')
+const held = Q.acceptPick(floor, uid(7))
+eq([held.picks[0].accepted, Q.nextStep(held, 1)], [true, null], 'a pick accepted while ScreenScraper refuses is remembered, not sent into the same refusal')
+let floorSave = Q.resumeQueue(held)
+floorSave = Q.saveRefused(Q.beginStep(floorSave, Q.nextStep(floorSave, 1)), 'Only 280 left')
+eq([floorSave.picks.length, floorSave.picks[0].accepted, floorSave.sending.length, Q.nextStep(floorSave, 1)], [1, true, 0, null], 'a save refused at the floor started nothing: the pick keeps its Accept, and is not sent in a loop')
+eq(Q.nextStep(Q.resumeQueue(floorSave), 1).items.map(i => i.item.game_id), [uid(7)], '…Resume saves it without a second tap')
+
+// ── The first refusal ──
+{
+  const REASON = 'ScreenScraper is closed right now (their servers are overloaded) — try again later.'
+  const stopped = { kind: 'closed', message: REASON }
+  const waits = n => ({ game_id: uid(n), outcome: 'error', reason: REASON, waiting: true })
+  const start = () => Q.startQueue(Array.from({ length: 15 }, (_, i) => uid(i + 1)), { runId: RUN, filter: 'todo', system: '', now: 1 })
+  const round = Q.nextStep(start(), 1)
+  let r = Q.findAnswered(Q.beginStep(start(), round), round.ids, { status: 'ok', stopped, results: [found(1, ['hash']), found(2, ['name']), { game_id: uid(3), outcome: 'no_match' }, ...[4, 5, 6, 7, 8, 9, 10].map(waits)] }, ['eu'])
+  eq([r.status, r.reason, Q.stopLine(r)], ['stopped', 'refused', `Stopped: ${REASON}`], 'a refusal in the middle of a round stops the run, with ScreenScraper\'s reason in plain words')
+  eq([r.pending.length, r.sure.length, r.picks.length, r.misses.length, r.failed.length, r.skipped], [12, 1, 1, 1, 0, 0], 'the three that were answered are filed; the seven refused wait with the rest — none failed, none skipped')
+  eq([Q.queueAccounted(r), Q.nextStep(r, 1)], [15, null], 'every game is in one place, and nothing is sent')
+  const kept = Q.restoreQueue(JSON.parse(JSON.stringify(Q.queueToKeep(r))))
+  eq([kept.status, kept.reason, kept.message], ['stopped', 'refused', REASON], 'a reload keeps the stop and its reason')
+  const on = Q.resumeQueue(r)
+  eq([on.status, Q.nextStep(on, 1).kind], ['running', 'save'], 'Resume goes on where it was')
+  eq(Q.nextStep(Q.saveAnswered(Q.beginStep(on, Q.nextStep(on, 1)), { results: [applied(1)] }), 1).ids[0], uid(4), '…with the first game that waited')
+
+  for (const [kind, reason] of [['quota', 'allowance'], ['ko_quota', 'allowance'], ['login', 'refused'], ['blocked', 'refused']]) {
+    const x = Q.findAnswered(Q.beginStep(start(), round), round.ids, { status: 'ok', stopped: { kind, message: 'Words.' }, results: round.ids.map((_, i) => waits(i + 1)) }, ['eu'])
+    eq([x.status, x.reason, x.message, x.pending.length], ['stopped', reason, 'Words.', 15], `${kind}: stopped (${reason}), all fifteen still wait`)
+  }
+  const away = Q.findAnswered(Q.pauseQueue(Q.beginStep(start(), round), 'away', 'x'), round.ids, { status: 'ok', stopped, results: round.ids.map((_, i) => waits(i + 1)) }, ['eu'])
+  eq([away.status, Q.canContinue(away)], ['stopped', false], 'refused while the run had paused itself: it does not go on by itself into the same refusal')
+
+  let s = { ...start(), pending: [], sure: [1, 2, 3].map(n => ({ game_id: uid(n), jeu_id: String(100 + n), system: 4, rom_filename: 'a', matched_by: ['hash'] })), picks: [4, 5, 6].map(n => ({ ...Q.slimPick(found(n, ['name']), ['eu']), accepted: true })), total: 6 }
+  const step5 = Q.nextStep(s, 1)
+  s = Q.saveAnswered(Q.beginStep(s, step5), { results: [applied(1), waits(2), waits(3), waits(4), waits(5)], stopped: { kind: 'quota', message: 'Used up.' } })
+  eq([s.status, s.reason, s.savedIds.length, s.sure.map(i => i.game_id), s.picks.map(p => p.game_id), s.failed.length], ['stopped', 'allowance', 1, [uid(2), uid(3)], [uid(4), uid(5), uid(6)], 0],
+    'a refusal in the middle of a save round: what was saved counts, the others go back where they were')
+  eq([s.picks.every(p => p.accepted), Q.nextStep(s, 1)], [true, null], 'the owner\'s Accept is kept, and the stopped run sends nothing by itself')
+  eq(Q.queueAccounted(s), 6, 'nothing is lost')
+  eq(Q.nextStep(Q.resumeQueue(s), 1).items.map(i => i.item.game_id), [uid(2), uid(3), uid(4), uid(5), uid(6)], 'Resume saves the accepted picks with the rest, no second tap')
+  const later = Q.restoreQueue(JSON.parse(JSON.stringify(Q.queueToKeep(s))))
+  eq([later.picks.map(p => p.accepted), Q.nextStep(later, 1), Q.nextStep(Q.resumeQueue(later), 1).items.length], [[true, true, true], null, 5], '…also after a reload ("continue tomorrow"): opening the page still sends nothing')
+  const broke = Q.restoreQueue({ ...JSON.parse(JSON.stringify(Q.queueToKeep(s))), reason: 'error' })
+  eq([broke.picks.map(p => p.accepted), Q.nextStep(broke, 1)], [[false, false, false], null], 'a run stopped by anything else comes back with its picks waiting for a tap, as before')
+
+  const slow = Q.findAnswered(Q.beginStep(start(), round), round.ids, { status: 'ok', results: [found(1, ['hash']), ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ ...waits(n), reason: 'too slow' }))] }, ['eu'])
+  eq([slow.status, slow.pending.length, slow.failed.length], ['running', 14, 0], 'a round cut short by its deadline: the rest is asked again, the run goes on')
+  const none = Q.findAnswered(Q.beginStep(start(), round), round.ids, { status: 'ok', results: round.ids.map((_, i) => ({ ...waits(i + 1), reason: 'too slow' })) }, ['eu'])
+  eq([none.status, none.message, none.pending.length], ['stopped', 'too slow', 15], '…but a round without a single answer stops it (never an endless loop)')
+  eq([undefined, null, 'closed', {}, { kind: 'busy', message: 'x' }, { kind: '<b>' }].map(Q.readStopped), Array(6).fill(null), 'only a known refusal counts as one')
+  eq(Q.readStopped({ kind: 'login', message: 'y'.repeat(999), extra: 1 }), { kind: 'login', message: 'y'.repeat(240) }, '…its words cut to the card\'s length')
+  const old = Q.findAnswered(Q.beginStep(start(), round), round.ids, { status: 'ok', results: [found(1, ['filename']), { game_id: uid(2), outcome: 'error', reason: 'busy' }] }, ['eu'])
+  eq([old.status, old.failed.length, old.skipped], ['running', 1, 8], 'an answer of the function before this reads as it did')
+}
 
 // ── The storage budget ──
 let s1 = Q.findAnswered(Q.beginStep(q, step), step.ids, { status: 'ok', results: [11, 12].map(n => found(n, ['filename'])) }, ['eu'])

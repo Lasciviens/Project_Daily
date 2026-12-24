@@ -10,7 +10,7 @@
 // (ES-DE, Skyscraper, RomM, Batocera, Recalbox), recorded in
 // docs/games/screenscraper-integration.md §16 — not guessed.
 
-import type { MatchBasis, MediaEndpoint, SsCandidate, SsExtraMedia, SsHack, SsLocalized, SsMediaEntry, SsRomInfo } from './ssTypes'
+import type { MatchBasis, MediaEndpoint, SsCandidate, SsExtraMedia, SsHack, SsLocalized, SsMediaEntry, SsRomInfo, SsServers, SsStopKind } from './ssTypes'
 
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -166,7 +166,15 @@ export function ageRating(classifications: SsLocalized[]): string | null {
 
 // ─── ROMs ────────────────────────────────────────────────────────────────────
 
-const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay'] as const
+const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
+/** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
+export const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -280,7 +288,7 @@ export interface MapOptions { regions: string[]; languages: string[] }
 export function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best'))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -421,17 +429,26 @@ export const isRealJeu = (j: unknown): j is Rec => !!j && typeof j === 'object' 
 
 // ─── Their plain-text answers ────────────────────────────────────────────────
 
-export type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'login' | 'quota' | 'ko_quota' | 'closed' | 'busy' | 'bad_request' | 'other'
+export type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'busy' | 'bad_request' | 'other' | SsStopKind
+
+/** The kinds after which nothing more is sent (the day's allowance, their servers, the login, this app's name). */
+export const STOP_KINDS: readonly SsStopKind[] = ['quota', 'ko_quota', 'closed', 'login', 'blocked']
+export const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readonly unknown[]).includes(k)
 
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 export function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'
+  // 426 "Le logiciel de scrape utilisé a été blacklisté": the software name, not the account.
+  if (status === 426 || /blacklist/.test(b)) return 'blocked'
   if (status === 403 || /erreur de login|identifiants/.test(b)) return 'login'
   if (status === 431 || /non reconnu|roms? inconnu/.test(b)) return 'ko_quota'
   if (status === 430 || /quota/.test(b)) return 'quota'
@@ -450,6 +467,32 @@ export const TEXT_MESSAGE: Record<SsTextKind, string> = {
   ko_quota: 'Too many unrecognised lookups today (their separate allowance for misses); it resets at midnight CET.',
   closed: 'ScreenScraper is closed right now (their servers are overloaded) — try again later.',
   busy: 'ScreenScraper is busy (too many requests at once) — try again in a moment.',
+  blocked: "ScreenScraper has blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the block.",
   bad_request: 'ScreenScraper rejected the request as incomplete.',
   other: 'ScreenScraper answered with an error.',
+}
+
+// ─── Their server status ─────────────────────────────────────────────────────
+
+/** ScreenScraper's own line: over 60 % CPU it calls its servers saturated and shuts guests out (its error 401). */
+export const BUSY_CPU = 60
+
+/**
+ * `response.serveurs`, which rides along with every answer. Only the page's list of its fields is known, not a
+ * captured block, so a missing or odd field is simply unknown and a block that tells nothing is null.
+ *  - closed: shut to accounts that take without contributing (`closeforleecher`) — ours may be refused;
+ *  - busy: guests are shut out, a server is over their own line, or every member thread is taken.
+ */
+export function serverStatus(raw: unknown): SsServers | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const upTo = (v: unknown, max: number) => { const n = num(v); return n != null && n >= 0 && n <= max ? n : null }
+  const shut = (v: unknown) => { const s = str(v); return s === '1' ? true : s === '0' ? false : null }
+  const loads = [r.cpu1, r.cpu2, r.cpu3].map(v => upTo(v, 1000)).filter((n): n is number => n != null)
+  const cpu = loads.length ? Math.round(Math.max(...loads)) : null
+  const leechers = shut(r.closeforleecher), guests = shut(r.closefornomember)
+  const threads = upTo(r.threadformember, 1e6), most = upTo(r.maxthreadformember, 1e6)
+  if (leechers) return { state: 'closed', cpu }
+  if (guests || (cpu != null && cpu > BUSY_CPU) || (threads != null && !!most && threads >= most)) return { state: 'busy', cpu }
+  return cpu == null && leechers == null && guests == null ? null : { state: 'ok', cpu }
 }

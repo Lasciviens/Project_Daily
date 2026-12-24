@@ -9,7 +9,7 @@ import { Truncate } from '../../../../../shared/ui/Truncate'
 import { queueActions } from './useScrapeQueue'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
 import {
-  MISS_LABEL, PICKS_SHOWN, UNDO_CHUNK, afterUndo, pickCoverRef, queueCounters, queueScope, stepLine, stopLine,
+  MISS_LABEL, PICKS_SHOWN, UNDO_CHUNK, afterUndo, isHeld, pickCoverRef, queueCounters, queueScope, stepLine, stopLine,
   type BatchFilter, type QueuePick,
 } from './tgScrapeQueueModel'
 
@@ -144,7 +144,7 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
           {c.skipped > 0 && stat('Skipped', c.skipped)}
           {c.unconfirmed > 0 && stat('Not confirmed', c.unconfirmed)}
         </p>
-        <p role="status" aria-live="polite" className={`mt-2 text-[12.5px] leading-snug ${!working && (queue.reason === 'error' || queue.reason === 'allowance' || queue.reason === 'storage') ? 'font-semibold text-[var(--tg-red)]' : 'tg-muted'}`}>
+        <p role="status" aria-live="polite" className={`mt-2 text-[12.5px] leading-snug ${!working && (queue.reason === 'error' || queue.reason === 'refused' || queue.reason === 'allowance' || queue.reason === 'storage') ? 'font-semibold text-[var(--tg-red)]' : 'tg-muted'}`}>
           {working ?? why}
           {working && !running ? ' Then it pauses.' : ''}
           {!working && queue.reason === 'allowance' && queue.message
@@ -180,7 +180,7 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
           <ul className="flex flex-col gap-2">
             {shown.map(p => (
               <PickRow
-                key={p.game_id} pick={p} game={byId.get(p.game_id) ?? null} disabled={manualBusy}
+                key={p.game_id} pick={p} game={byId.get(p.game_id) ?? null} disabled={manualBusy} held={isHeld(queue)}
                 onAccept={() => accept(p.game_id)} onReject={() => reject(p.game_id)} onOthers={() => onOpenGame(p.game_id)}
               />
             ))}
@@ -230,8 +230,10 @@ export function TgScrapeQueue({ games, loading, filter, system, known, handled, 
   )
 }
 
-function PickRow({ pick, game, disabled, onAccept, onReject, onOthers }: {
+function PickRow({ pick, game, disabled, held, onAccept, onReject, onOthers }: {
   pick: QueuePick; game: TgGame | null; disabled: boolean
+  /** ScreenScraper refuses: an accepted pick is saved on Resume. */
+  held: boolean
   onAccept: () => void; onReject: () => void; onOthers: () => void
 }) {
   const { candidate, entry } = pickCoverRef(pick)
@@ -257,7 +259,7 @@ function PickRow({ pick, game, disabled, onAccept, onReject, onOthers }: {
         </span>
       </span>
       {pick.accepted ? (
-        <span className="px-2 text-[12px] font-semibold tg-muted">Saving…</span>
+        <span className="px-2 text-[12px] font-semibold tg-muted">{held ? 'Accepted — saved on Resume' : 'Saving…'}</span>
       ) : (
         <span className="flex shrink-0 gap-1.5">
           <button type="button" onClick={onAccept} disabled={disabled} title={`Accept — save ${what} to ${name}${pick.replaces ? ', in place of the entry it is matched to now' : ''}`} aria-label={`Accept: save ${what} to ${name}`} className={SMALL}>

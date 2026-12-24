@@ -8,8 +8,9 @@ import { useMutationWithFeedback } from '../../../../../shared/hooks/useMutation
 import { useHistoryDismiss } from '../../../../../shared/hooks/useHistoryDismiss'
 import { searchScreenScraper, type FindResult } from '../../../scraper/ssApi'
 import { modeCounts } from '../../../scraper/ssPlan'
-import { SS_KEYS, useScrapePrefs } from '../../../scraper/useScrape'
-import { formForGame, formProblem, formToRequest, type SearchForm } from './tgScrapeModel'
+import { SS_KEYS, useRomHashes, useScrapePrefs } from '../../../scraper/useScrape'
+import { formForGame, formProblem, formToRequest, primaryVariant, type SearchForm } from './tgScrapeModel'
+import { readStopped } from './tgScrapeQueueModel'
 import { TgScrapeTarget } from './TgScrapeTarget'
 import { TgScrapeSearchForm } from './TgScrapeSearchForm'
 import { TgScrapeResults } from './TgScrapeResults'
@@ -17,6 +18,7 @@ import { TgScrapeReview } from './TgScrapeReview'
 import { TgScrapeBatch } from './TgScrapeBatch'
 import { TgScrapeRecent } from './TgScrapeRecent'
 import { TgScrapeEmpty } from './TgScrapeParts'
+import { TgScrapeServers } from './TgScrapeServers'
 
 /**
  * Scrape, one game (More) or many (Fix → Not scraped): pick a game, search ScreenScraper by name and/or ROM, read
@@ -63,15 +65,27 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   const retroCounted = useMemo(() => counted.filter(g => g.library === 'retro'), [counted])
   const target = useMemo(() => retro.find(g => g.id === targetId) ?? null, [retro, targetId])
 
+  // The size and hashes the Odin sent for the picked game's file: read for this one game (no list carries them).
+  const variant = primaryVariant(target)
+  const fileRead = useRomHashes(variant?.esde_path ? variant.id : null)
+  const hashes = fileRead.data ?? null
+  const fileKnown = !variant?.esde_path || fileRead.isFetched
+
   // The form being edited — seeded from the target, or from the last search
   // when it was made for this target.
-  const [form, setForm] = useState<SearchForm>(() => (search && search.targetId === targetId ? search.form : formForGame(target)))
+  const [form, setForm] = useState<SearchForm>(() => (search && search.targetId === targetId ? search.form : formForGame(target, hashes)))
   const [formOpen, setFormOpen] = useState(() => !(search && search.targetId === targetId))
   const [seenTarget, setSeenTarget] = useState<string | null | undefined>(targetId)
   if (seenTarget !== targetId && (!targetId || target || !loading)) {
     setSeenTarget(targetId)
-    setForm(search && search.targetId === targetId ? search.form : formForGame(target))
+    setForm(search && search.targetId === targetId ? search.form : formForGame(target, hashes))
     setFormOpen(!(search && search.targetId === targetId))
+  }
+  // They arrive a moment after the game is picked, and join a form nothing was typed into yet.
+  const [filledFor, setFilledFor] = useState<string | null>(null)
+  if (target && hashes && filledFor !== target.id && seenTarget === target.id) {
+    setFilledFor(target.id)
+    if (JSON.stringify(form) === JSON.stringify(formForGame(target))) setForm(formForGame(target, hashes))
   }
 
   // Only the latest search may land, and only for the game it was made for:
@@ -81,17 +95,23 @@ export function TgScrapeView({ games, counted, loading, layout }: {
     mutationKey: SS_KEYS.searchByHand,
     action: 'screenscraper_search',
     silent: 'a lookup: the results are the answer',
-    mutationFn: async (v: { f: SearchForm; targetId: string | null; id: number }) => ({ ...v, response: await searchScreenScraper(formToRequest(v.f)) }),
+    mutationFn: async (v: { f: SearchForm; targetId: string | null; id: number }) => ({ ...v, response: await searchScreenScraper({ ...formToRequest(v.f), ...(v.targetId ? { game_id: v.targetId } : {}) }) }),
     onSuccess: ({ f, targetId: tid, id, response }) => {
       // Only the latest search, and only while its game is still the one
       // picked — even from an unmounted page (the store is the truth).
       if (id !== seq.current || tid !== useTestGameStore.getState().scrapeTargetId) return
+      // Refused before anything was found: that is no search result. The form
+      // stays as it is, the reason stands over it, and nothing is remembered.
+      if (response.stopped && !response.candidates.length) return
       setSearch({ targetId: tid, form: f, response })
       setReview(null)
       if (!wide) setFormOpen(false)
     },
   })
   const searching = runSearchMut.isPending
+  // ScreenScraper's no to the last search of this game (a search that starts clears it).
+  const last = runSearchMut.data
+  const refused = (last && last.targetId === targetId ? readStopped(last.response.stopped) : null)?.message ?? null
   const doSearch = useCallback((f: SearchForm) => {
     if (formProblem(f)) return
     seq.current += 1
@@ -99,16 +119,18 @@ export function TgScrapeView({ games, counted, loading, layout }: {
   }, [runSearchMut, targetId])
 
   // A new target runs its own search once — never on a mode switch, a remount
-  // or a return to the page when the stored results are already for it.
+  // or a return to the page when the stored results are already for it. It
+  // waits for the file's hashes (a small read; a failed one counts as none), so
+  // what is asked is what the form shows.
   const autoFor = useRef<string | null>(search?.targetId ?? null)
   useEffect(() => {
-    if (!target || !one || autoFor.current === target.id) return
+    if (!target || !one || !fileKnown || autoFor.current === target.id) return
     autoFor.current = target.id
     seq.current += 1 // anything in flight for the previous game is now stale
     if (search?.targetId === target.id) return
-    const f = formForGame(target)
+    const f = formForGame(target, hashes)
     if (!formProblem(f)) runSearchMut.mutate({ f, targetId: target.id, id: seq.current })
-  }, [target, one, search?.targetId, runSearchMut])
+  }, [target, one, search?.targetId, runSearchMut, fileKnown, hashes])
 
   const results = search && search.targetId === targetId ? search.response : null
   const searchForm = search && search.targetId === targetId ? search.form : form
@@ -198,13 +220,15 @@ export function TgScrapeView({ games, counted, loading, layout }: {
         games={retroCounted} target={target} loading={loading} onPick={(id) => setTarget(id)}
         footer={target ? folded : null}
       />
+      {/* Over the form, not under it: on a phone the results' place is below the fold. */}
+      {refused && <p role="alert" className="rounded-lg bg-[var(--tg-red-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--tg-red)]">{refused}</p>}
       {/* Browsing without a game: the folded search (with Edit) sits on its own. */}
       {!target && folded && <div className="tg-panel p-3">{folded}</div>}
       {(formOpen || !results) && (
         <TgScrapeSearchForm form={form} onChange={setForm} onSearch={() => doSearch(form)} searching={searching} hasTarget={!!target} open onOpen={() => setFormOpen(true)} />
       )}
       <TgScrapeResults
-        response={results} searching={searching} error={runSearchMut.error?.message ?? null}
+        response={results} searching={searching} error={runSearchMut.error?.message ?? null} refused={refused}
         pickedId={picked?.jeu_id ?? null} onPick={pick} canApply={!!target} systemHint={results?.system ?? null}
       />
       <TgScrapeRecent />
@@ -215,7 +239,8 @@ export function TgScrapeView({ games, counted, loading, layout }: {
     // One game on a wide screen is two panes side by side, each with its own scroll and the review's Save bar in
     // reach: the one screen of the page that sizes itself to the window (its top bar, the tabs and the bar above it).
     return (
-      <div ref={topRef}>
+      <div ref={topRef} className="flex flex-col gap-4">
+        <TgScrapeServers />
         {batch}
         {one && (
           <div className="flex h-[calc(100dvh-12.5rem)] min-h-[26rem] flex-col gap-4">
@@ -234,6 +259,7 @@ export function TgScrapeView({ games, counted, loading, layout }: {
 
   return (
     <div ref={topRef} className="flex flex-col gap-4">
+      <TgScrapeServers />
       {batch}
       {one && (reviewEl ?? left)}
     </div>

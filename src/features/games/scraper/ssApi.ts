@@ -2,8 +2,9 @@ import { recentRuns, undoableApplies, type JournalRow, type RecentRun } from './
 import { requireUser } from '../../../shared/utils/requireUser'
 import { supabase } from '../../../integrations/supabase/client'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
-import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsMediaChoice, SsMediaEntry, SsPrefs, SsQueryOutcome, SsRomQuery } from './ssTypes'
-import { defaultPrefs, normalizePrefs } from './ssPlan'
+import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsMediaChoice, SsMediaEntry, SsPrefs, SsQueryOutcome, SsRomQuery, SsStopped } from './ssTypes'
+import { defaultPrefs, normalizePrefs, storedHashes } from './ssPlan'
+import { noteServers } from './ssServers'
 import { PROXY_PATH, proxyQuery, type ProxyRef } from './ssProxy'
 
 // Browser side of `screenscraper-sync` (search, apply, undo, batch) and of the
@@ -27,6 +28,7 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   if ((data as { status?: string } | null)?.status === 'not_configured') {
     throw new Error('ScreenScraper is not configured on the server (the SCREENSCRAPER_* secrets are missing).')
   }
+  noteServers((data as { servers?: unknown } | null)?.servers)
   return data as T
 }
 
@@ -54,6 +56,8 @@ export const refreshSystems = () => invoke<{ status: 'ok'; systems: number }>({ 
 // ─── Search ──────────────────────────────────────────────────────────────────
 
 export interface SearchRequest {
+  /** The picked game: with its own stored hashes in `rom`, the function looks it up as Fix all does. */
+  game_id?: string
   name?: string
   /** An ES-DE folder name ("snes") or their numeric id. */
   system?: string | number | null
@@ -72,6 +76,8 @@ export interface SearchResponse {
   system: { id: number; name: string } | null
   requests: number
   remaining_today: number | null
+  /** ScreenScraper refused part-way or at once: what is listed is not all there is. */
+  stopped?: SsStopped
 }
 
 export async function searchScreenScraper(req: SearchRequest): Promise<SearchResponse> {
@@ -118,6 +124,8 @@ export interface ApplyResult {
   media?: MediaResult[]
   bytes_stored?: number
   remaining_today?: number | null
+  /** Nothing was written: ScreenScraper refused, the game waits to be saved again. */
+  waiting?: boolean
 }
 
 export async function applyScrape(req: ApplyRequest): Promise<{ status: 'ok'; run_id: string; result: ApplyResult }> {
@@ -142,12 +150,14 @@ export interface FindResult {
   rom_filename?: string | null
   system?: { id: number; name: string } | null
   candidate?: SsCandidate
+  /** Not decided: ScreenScraper refused (`stopped` says why) or was too slow — the game waits to be looked up. */
+  waiting?: boolean
 }
 export const findBatch = (gameIds: string[]) =>
-  invoke<{ status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string }>({ action: 'find_batch', game_ids: gameIds })
+  invoke<{ status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }>({ action: 'find_batch', game_ids: gameIds })
 
 export interface BatchItem { game_id: string; jeu_id: string; system?: number | string | null; rom_filename?: string | null; matched_by: MatchBasis[] }
-export interface ApplyBatchAnswer { status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string }
+export interface ApplyBatchAnswer { status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }
 /** The save call's own answer — a refusal at the allowance floor included (Fix all reports that on its card). */
 export const applyBatchAnswer = (items: BatchItem[], runId?: string) =>
   invoke<ApplyBatchAnswer>({ action: 'apply_batch', items, run_id: runId })
@@ -288,6 +298,20 @@ export async function fetchGameScrapeData(gameId: string): Promise<GameScrapeDat
     .eq('game_id', gameId).in('decision', ['applied', 'undone']).order('created_at', { ascending: false }).limit(50)
   const undoableRun = journal.error ? null : undoableApplies((journal.data ?? []) as JournalRow[]).get(gameId)?.run_id ?? null
   return { provider, summary, raw, sig, legacy: null, undoableRun }
+}
+
+/**
+ * The hashes the Odin sent for one variant's file, for One game's form — read for the picked game only, never by a
+ * list (gameColumns.ts). Null when there are none; the search then goes by name, as before.
+ */
+export async function fetchRomHashes(variantId: string): Promise<SsFileHashes | null> {
+  const { data, error } = await supabase.from('game_platforms').select('esde_rom_hashes').eq('id', variantId).maybeSingle()
+  if (error) {
+    // Before migration 247 the column is not there. Goes when 247 has run.
+    if (error.code === '42703' || error.code === 'PGRST204') return null
+    throw error
+  }
+  return storedHashes(data?.esde_rom_hashes)
 }
 
 // ─── Systems ─────────────────────────────────────────────────────────────────

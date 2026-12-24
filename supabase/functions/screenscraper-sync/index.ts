@@ -34,7 +34,10 @@
 //     the owner reads in Developer → Errors.
 //  3. A redirect is followed at most once, by hand, and only to an https
 //     screenscraper.fr host (their credentials sit in the query string).
-//  4. The journal is written only here (migration 104 made it read-only for
+//  4. The hashes the Odin sent (game_platforms.esde_rom_hashes, 247) are read
+//     here, for the owner's own row, and checked again before use: the browser
+//     can write that table. A batch never takes a hash from the request.
+//  5. The journal is written only here (migration 104 made it read-only for
 //     the browser), and undo restores only columns an apply can write and
 //     deletes only this game's own stored copies.
 //
@@ -88,8 +91,9 @@ const FIND_MAX = 10
 const APPLY_BATCH_MAX = 5
 const API_TIMEOUT_MS = 20_000
 const MEDIA_TIMEOUT_MS = 30_000
-/** Wall clock is 150 s on the Free plan; stop starting new games well before. */
-const BATCH_DEADLINE_MS = 95_000
+/** Wall clock is 150 s on the Free plan: no further game of a lookup round or a save round is started after this.
+ *  One game can take five requests when nothing finds it, and a save its images on top. */
+const START_DEADLINE_MS = 60_000
 
 const DEVID = Deno.env.get('SCREENSCRAPER_DEVID') ?? ''
 const DEVPASSWORD = Deno.env.get('SCREENSCRAPER_DEVPASSWORD') ?? ''
@@ -242,6 +246,30 @@ interface SsRomQuery {
   sha1?: string | null
   serial?: string | null
 }
+
+/**
+ * What the Odin worked out about a variant's own file (`game_platforms.esde_rom_hashes`, migration 247): size and
+ * hashes of the file as it is, and for a ZIP that holds one file that file's size and CRC32, as the ZIP lists them.
+ */
+interface SsFileHashes {
+  size: number
+  crc32: string
+  md5: string
+  sha1: string
+  content_size?: number
+  content_crc32?: string
+}
+
+/** ScreenScraper's own server status, as far as the last answer told it. */
+interface SsServers {
+  state: 'closed' | 'busy' | 'ok'
+  /** The busiest of their servers, in percent (a 5-minute average). */
+  cpu: number | null
+}
+
+/** The answer after which nothing more is sent: every other request would meet the same. */
+interface SsStopped { kind: SsStopKind; message: string }
+type SsStopKind = 'quota' | 'ko_quota' | 'closed' | 'login' | 'blocked'
 
 interface SsQueryOutcome {
   kind: MatchBasis
@@ -573,7 +601,15 @@ function ageRating(classifications: SsLocalized[]): string | null {
 
 // ─── ROMs ────────────────────────────────────────────────────────────────────
 
-const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay'] as const
+const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
+/** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
+const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -687,7 +723,7 @@ interface MapOptions { regions: string[]; languages: string[] }
 function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best'))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -828,17 +864,26 @@ const isRealJeu = (j: unknown): j is Rec => !!j && typeof j === 'object' && str(
 
 // ─── Their plain-text answers ────────────────────────────────────────────────
 
-type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'login' | 'quota' | 'ko_quota' | 'closed' | 'busy' | 'bad_request' | 'other'
+type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'busy' | 'bad_request' | 'other' | SsStopKind
+
+/** The kinds after which nothing more is sent (the day's allowance, their servers, the login, this app's name). */
+const STOP_KINDS: readonly SsStopKind[] = ['quota', 'ko_quota', 'closed', 'login', 'blocked']
+const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readonly unknown[]).includes(k)
 
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'
+  // 426 "Le logiciel de scrape utilisé a été blacklisté": the software name, not the account.
+  if (status === 426 || /blacklist/.test(b)) return 'blocked'
   if (status === 403 || /erreur de login|identifiants/.test(b)) return 'login'
   if (status === 431 || /non reconnu|roms? inconnu/.test(b)) return 'ko_quota'
   if (status === 430 || /quota/.test(b)) return 'quota'
@@ -857,8 +902,34 @@ const TEXT_MESSAGE: Record<SsTextKind, string> = {
   ko_quota: 'Too many unrecognised lookups today (their separate allowance for misses); it resets at midnight CET.',
   closed: 'ScreenScraper is closed right now (their servers are overloaded) — try again later.',
   busy: 'ScreenScraper is busy (too many requests at once) — try again in a moment.',
+  blocked: "ScreenScraper has blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the block.",
   bad_request: 'ScreenScraper rejected the request as incomplete.',
   other: 'ScreenScraper answered with an error.',
+}
+
+// ─── Their server status ─────────────────────────────────────────────────────
+
+/** ScreenScraper's own line: over 60 % CPU it calls its servers saturated and shuts guests out (its error 401). */
+const BUSY_CPU = 60
+
+/**
+ * `response.serveurs`, which rides along with every answer. Only the page's list of its fields is known, not a
+ * captured block, so a missing or odd field is simply unknown and a block that tells nothing is null.
+ *  - closed: shut to accounts that take without contributing (`closeforleecher`) — ours may be refused;
+ *  - busy: guests are shut out, a server is over their own line, or every member thread is taken.
+ */
+function serverStatus(raw: unknown): SsServers | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const upTo = (v: unknown, max: number) => { const n = num(v); return n != null && n >= 0 && n <= max ? n : null }
+  const shut = (v: unknown) => { const s = str(v); return s === '1' ? true : s === '0' ? false : null }
+  const loads = [r.cpu1, r.cpu2, r.cpu3].map(v => upTo(v, 1000)).filter((n): n is number => n != null)
+  const cpu = loads.length ? Math.round(Math.max(...loads)) : null
+  const leechers = shut(r.closeforleecher), guests = shut(r.closefornomember)
+  const threads = upTo(r.threadformember, 1e6), most = upTo(r.maxthreadformember, 1e6)
+  if (leechers) return { state: 'closed', cpu }
+  if (guests || (cpu != null && cpu > BUSY_CPU) || (threads != null && !!most && threads >= most)) return { state: 'busy', cpu }
+  return cpu == null && leechers == null && guests == null ? null : { state: 'ok', cpu }
 }
 
 // ── ssProxy.ts ──
@@ -1297,18 +1368,107 @@ function verifyFilenameMatch(
 }
 
 /**
- * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it
- * does not know with its best guess by filename, so the answer counts as
- * exact only when its ROM carries one of the hashes asked for.
+ * Is their dump this file? The strongest hash both sides have decides: SHA1, then MD5. A CRC32 is short enough for two
+ * files to share one, so it decides only where neither of those is on both sides, and never against the sizes (or as
+ * all zeros, which is no hash).
  */
-function verifyHashMatch(
-  query: { crc?: string | null; md5?: string | null; sha1?: string | null },
-  c: Pick<SsCandidate, 'rom'>,
-): boolean {
-  if (!c.rom) return false
-  const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
+function sameDump(ours: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, theirs: SsRomInfo): boolean {
+  const hash = (v: string | null | undefined, kind: 'crc' | 'md5' | 'sha1') => { const h = (v ?? '').trim().toLowerCase(); return HEX[kind].test(h) ? h : null }
+  for (const kind of ['sha1', 'md5'] as const) {
+    const a = hash(ours[kind], kind), b = hash(theirs[kind], kind)
+    if (a && b) return a === b
+  }
+  const crc = hash(ours.crc, 'crc')
+  if (!crc || /^0+$/.test(crc) || crc !== hash(theirs.crc, 'crc')) return false
+  return ours.size == null || theirs.size == null || Number(ours.size) === theirs.size
 }
+
+/** An answer as the proofs read it: its matched dump, and EVERY dump they list for the game (no cap). */
+interface RomAnswer { rom: SsRomInfo | null; roms: SsRomInfo[]; system: SsCandidate['system'] }
+
+/**
+ * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it does not know with its best guess by
+ * filename — and whether that guess's `rom` block then repeats the hash it was asked with, nobody here has seen. So
+ * `rom` alone proves nothing: the same hash must also stand in `roms[]`, their own list of the game's known dumps.
+ * No list, no proof; the name decides then.
+ */
+function verifyHashMatch(query: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, c: Pick<RomAnswer, 'rom' | 'roms'>): boolean {
+  return !!c.rom && sameDump(query, c.rom) && c.roms.some(r => sameDump(query, r))
+}
+
+// ─── Looking a ROM up by what the Odin knows about its file ──────────────────
+
+/**
+ * `game_platforms.esde_rom_hashes`, checked again at the moment of use: the browser can write that table, so what is
+ * read back is input. Anything odd means "no hashes" and the file name is used alone, as before. An empty file has
+ * hashes too — everybody's — so it has none here.
+ */
+function storedHashes(raw: unknown): SsFileHashes | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const size = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+  const hex = (v: unknown, kind: 'crc' | 'md5' | 'sha1'): v is string => typeof v === 'string' && HEX[kind].test(v)
+  if (!size(r.size) || !hex(r.crc32, 'crc') || !hex(r.md5, 'md5') || !hex(r.sha1, 'sha1')) return null
+  const own: SsFileHashes = { size: r.size, crc32: r.crc32.toLowerCase(), md5: r.md5.toLowerCase(), sha1: r.sha1.toLowerCase() }
+  return size(r.content_size) && hex(r.content_crc32, 'crc') ? { ...own, content_size: r.content_size, content_crc32: r.content_crc32.toLowerCase() } : own
+}
+
+/** A variant's file and what the Odin worked out about it. */
+interface StoredFile { filename: string | null; hashes: SsFileHashes }
+
+interface RomLookups {
+  /** One `jeuInfos` request each, asked in turn until an answer is about this file. */
+  queries: PlannedQuery[]
+  filename: string | null
+  /** Every hash this file is known by: an answer that carries one of them is about this very file. */
+  proofs: SsRomQuery[]
+  /** Hashes typed by hand: the name check compares their size and CRC too (null = the Odin's, or none). */
+  typed: SsRomQuery | null
+}
+
+/**
+ * Which requests find one ROM. With the Odin's hashes: the file as it is first — the page defines crc/md5/sha1 and
+ * romtaille as those of the local file, and it carries all three hashes — then, for a ZIP, the file inside it (the
+ * same cartridge has another hash in every ZIP, and one inside), then the name alone, as it was asked before there
+ * were hashes: a hash must never cost a match the name found. Without them (or with other hashes typed by hand):
+ * the one request it always was.
+ */
+function planRomLookups(rom: SsRomQuery | null, systemId: number | null, stored: StoredFile | null): RomLookups | null {
+  if (!rom) return null
+  const filename = romFileName(rom.filename)
+  const h = stored?.hashes ?? null
+  const given = ([['crc', h?.crc32], ['md5', h?.md5], ['sha1', h?.sha1]] as const).filter(([k]) => (rom[k] ?? '').trim())
+  const own = !!h && (given.length
+    ? given.every(([k, v]) => (rom[k] ?? '').trim().toLowerCase() === v)
+    : !!filename && filename === romFileName(stored?.filename))
+  const file: SsRomQuery | null = own && h ? { filename, size: h.size, crc: h.crc32, md5: h.md5, sha1: h.sha1 } : null
+  const inside: SsRomQuery | null = own && h?.content_crc32 ? { filename, size: h.content_size, crc: h.content_crc32 } : null
+  const proofs = [file, inside].filter((q): q is SsRomQuery => !!q)
+  const asked = file ? [...proofs, { filename }] : [rom]
+  const queries = asked
+    .map(q => planSearch({ rom: q, systemId, useName: false }).queries.find(x => x.kind === 'hash' || x.kind === 'filename'))
+    .filter((q): q is PlannedQuery => !!q)
+  return { queries, filename, proofs: file ? proofs : [rom], typed: file ? null : rom }
+}
+
+/**
+ * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
+ * ScreenScraper's guess. A name is verified on the game's own system only, so not at all when that is unknown: two
+ * consoles have files of one name. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
+ */
+function romBasis(c: RomAnswer, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+  if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
+  const named = systemId != null && verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  return named ? 'filename' : 'filename_guess'
+}
+
+/** The marker of a hash match that is filed under another system than the game's (or the game's is not known). */
+const SYSTEM_FLAG = 'system not confirmed'
+
+/** Sure enough to stop asking: the verified name (its check includes the system), or a hash on the game's own system. */
+const romSettled = (basis: MatchBasis, c: Pick<SsCandidate, 'system'>, systemId: number | null): boolean =>
+  basis === 'filename' || (basis === 'hash' && systemId != null && c.system.id === systemId)
 
 /**
  * The stored-copy decision per media type for one game. A type is copied only
@@ -1422,6 +1582,18 @@ const now = () => new Date().toISOString()
 
 // ─── ScreenScraper calls ─────────────────────────────────────────────────────
 
+/**
+ * What one request to this function has learned about ScreenScraper. Made per
+ * request and passed along, never kept in the module: two requests can share it.
+ */
+interface Call {
+  /** Their first refusal: nothing more is sent after it, whatever had not started answers with it. */
+  stopped: SsStopped | null
+  /** Their own server status, from the newest answer that carried it. */
+  servers: SsServers | null
+}
+const newCall = (): Call => ({ stopped: null, servers: null })
+
 let issued = 0
 let lastUser: { used: number; max: number; koUsed: number; koMax: number } | null = null
 
@@ -1461,16 +1633,21 @@ function parseLenient(body: string): Rec | null {
   } catch { return null }
 }
 
-type ApiResult = { ok: true; data: Rec } | { ok: false; kind: SsTextKind; status: number; message: string }
+/** `unsent`: not asked at all, because an earlier answer had already refused. */
+type ApiFailure = { ok: false; kind: SsTextKind; status: number; message: string; unsent?: true }
+type ApiResult = { ok: true; data: Rec } | ApiFailure
 
 /**
  * One API call. Errors arrive as PLAIN TEXT, often with HTTP 200 (a failed
  * login is a 200 reading "Erreur de login…"), so the body decides, not the
  * status. A 404 is a normal answer ("not in their database"). "Busy" (thread
- * or per-minute limit) is retried once after a pause.
+ * or per-minute limit) is retried once after a pause. A refusal (the day's
+ * allowance, closed, the login, this app's name) stops the whole call: what is
+ * already out may finish, nothing else is sent.
  */
-async function callApi(endpoint: string, params: Record<string, string>): Promise<ApiResult> {
+async function callApi(endpoint: string, params: Record<string, string>, call: Call): Promise<ApiResult> {
   for (let attempt = 0; ; attempt++) {
+    if (call.stopped) return { ok: false, kind: call.stopped.kind, status: 0, message: call.stopped.message, unsent: true }
     issued++
     let res: Response
     try {
@@ -1488,9 +1665,11 @@ async function callApi(endpoint: string, params: Record<string, string>): Promis
           koUsed: Number(u.requestskotoday ?? 0), koMax: Number(u.maxrequestskoperday ?? 0),
         }
       }
+      call.servers = serverStatus(data?.response?.serveurs) ?? call.servers
       return { ok: true, data }
     }
     const kind = classifyText(res.status, body)
+    if (isStopKind(kind)) call.stopped ??= { kind, message: TEXT_MESSAGE[kind] }
     if (kind === 'busy' && attempt === 0) { await new Promise(r => setTimeout(r, 1500)); continue }
     return { ok: false, kind, status: res.status, message: TEXT_MESSAGE[kind] }
   }
@@ -1511,8 +1690,8 @@ async function inParallel<T, R>(items: T[], fn: (item: T, i: number) => Promise<
   return out
 }
 
-async function readQuota(): Promise<{ used: number; max: number; koUsed: number; koMax: number; threads: number; level: string } | { error: string }> {
-  const r = await callApi('ssuserInfos.php', {})
+async function readQuota(call: Call): Promise<{ used: number; max: number; koUsed: number; koMax: number; threads: number; level: string } | { error: string }> {
+  const r = await callApi('ssuserInfos.php', {}, call)
   if (!r.ok) return { error: r.message }
   const u = r.data?.response?.ssuser ?? {}
   return {
@@ -1525,9 +1704,10 @@ const remaining = () => (lastUser ? Math.max(0, lastUser.max - lastUser.used) : 
 
 /** Refuses to start when today's allowance (or the separate allowance for
  *  failed lookups) is nearly gone — the handheld needs it too. */
-async function quotaRefusal(): Promise<Response | null> {
-  const q = await readQuota()
-  if ('error' in q) return null // their status call failing is no reason to refuse; the real call will say
+async function quotaRefusal(call: Call): Promise<Response | null> {
+  const q = await readQuota(call)
+  // Their status call failing is no reason to refuse; the real call will say. A refusal is noted in `call`.
+  if ('error' in q) return null
   const left = q.max - q.used
   const koLeft = q.koMax > 0 ? q.koMax - q.koUsed : Infinity
   if (left < QUOTA_FLOOR || koLeft < KO_FLOOR) {
@@ -1588,7 +1768,8 @@ function urlsByToken(jeu: Rec): Map<string, string> {
 
 /** Downloads one image, resized by ScreenScraper itself (`maxwidth`,
  *  `outputformat`) — no CPU spent here. Only png/jpeg/webp/gif are accepted. */
-async function downloadImage(url: string, width: number | null, format: 'png' | 'jpg'): Promise<{ bytes: Uint8Array; type: string; ext: string } | { error: string }> {
+async function downloadImage(url: string, width: number | null, format: 'png' | 'jpg', call: Call): Promise<{ bytes: Uint8Array; type: string; ext: string } | { error: string }> {
+  if (call.stopped) return { error: call.stopped.message }
   issued++
   const u = new URL(url)
   if (width) u.searchParams.set('maxwidth', String(width))
@@ -1598,8 +1779,10 @@ async function downloadImage(url: string, width: number | null, format: 'png' | 
     const ct = res.headers.get('content-type') ?? ''
     const ext = imageExtension(ct)
     if (!res.ok || !ext) {
-      const body = await res.text().catch(() => '')
-      return { error: TEXT_MESSAGE[classifyText(res.status, body)] }
+      const kind = classifyText(res.status, await res.text().catch(() => ''))
+      // Not `login`: the lookup before this image was let in, so a 403 is about this one file.
+      if (isStopKind(kind) && kind !== 'login') call.stopped ??= { kind, message: TEXT_MESSAGE[kind] }
+      return { error: TEXT_MESSAGE[kind] }
     }
     return { bytes: new Uint8Array(await res.arrayBuffer()), type: ct.split(';')[0].trim(), ext }
   } catch (e) {
@@ -1907,18 +2090,63 @@ async function signed(c: SsCandidate): Promise<SsCandidate> {
   return { ...c, media_sig: await signMedia(MEDIA_KEY, c.jeu_id, c.system.id, exp), media_exp: exp }
 }
 
-/** A filename lookup's answer is ROM identity only when it names the same
- *  file; otherwise it is their guess, and says so. */
-function withVerifiedBasis(c: SsCandidate, kind: MatchBasis, rom: SsRomQuery | null, systemId: number | null): SsCandidate {
-  if (kind !== 'filename' && kind !== 'hash') return c
-  // A hash answer is exact only when its ROM carries a hash we asked for —
-  // otherwise it was ScreenScraper's filename guess, and is checked as one.
-  if (kind === 'hash' && verifyHashMatch({ crc: rom?.crc, md5: rom?.md5, sha1: rom?.sha1 }, c)) return c
-  const ok = verifyFilenameMatch({ filename: rom?.filename, systemId, size: rom?.size ?? null, crc: rom?.crc ?? null }, c)
-  return ok ? { ...c, matched_by: ['filename'] } : { ...c, matched_by: ['filename_guess'] }
+/** Nothing was decided about this game: it waits, to be asked about again (an older app reads an error, as before). */
+const waiting = (gameId: string, reason: string): Rec => ({ game_id: gameId, outcome: 'error', reason, waiting: true })
+
+interface RomFound {
+  jeu: Rec | null
+  basis: 'hash' | 'filename' | 'filename_guess' | null
+  /** The request that ended it without a real answer: what else could have been asked is still open. */
+  failure: ApiFailure | null
+  /** Why the last request was turned down (the ones before and after it were still asked). */
+  error: string | null
 }
 
-async function runSearch(body: Rec, prefs: SsPrefs) {
+/**
+ * Asks for one ROM, request by request (planRomLookups), until an answer is
+ * about this file; else the best of what came. `want` is the entry a save is
+ * for: another entry's answer is no answer, and which system it is on was
+ * settled when it was chosen. A request that got no real answer (busy, no
+ * connection, a refusal) ends it — the next one would meet the same.
+ */
+async function lookupRom(look: RomLookups, systemId: number | null, call: Call, want?: string): Promise<RomFound> {
+  const out: RomFound = { jeu: null, basis: null, failure: null, error: null }
+  for (const q of look.queries) {
+    const r = await callApi(q.endpoint, q.params, call)
+    if (!r.ok) {
+      if (r.kind === 'not_found') { out.error = null; continue }
+      if (isStopKind(r.kind) || r.kind === 'busy' || r.status === 0 || r.status >= 500) { out.failure = r; break }
+      out.error = r.message
+      continue
+    }
+    out.error = null
+    const jeu = r.data?.response?.jeu
+    if (!isRealJeu(jeu) || (want != null && String(jeu.id) !== want)) continue
+    const answered: RomAnswer = {
+      rom: romInfo(jeu.rom), roms: (Array.isArray(jeu.roms) ? jeu.roms : []).map(romInfo).filter((r: SsRomInfo | null): r is SsRomInfo => !!r),
+      system: { id: Number(jeu.systeme?.id ?? NaN) || null, name: null },
+    }
+    const basis = romBasis(answered, look, systemId)
+    const settled = want != null ? basis !== 'filename_guess' : romSettled(basis, answered, systemId)
+    if (settled || !out.jeu || (basis === 'hash' && out.basis !== 'hash')) { out.jeu = jeu; out.basis = basis }
+    if (settled) break
+  }
+  return out
+}
+
+/** A found ROM as a candidate; a hash match filed under another system than the game's says so (it waits for a tap). */
+function romCandidate(found: RomFound, systemId: number | null, opts: MapOptions, maxRoms?: number): SsCandidate {
+  const c = toCandidate(found.jeu!, [found.basis!], opts, maxRoms)
+  return found.basis === 'hash' && !romSettled('hash', c, systemId) ? { ...c, flags: [...c.flags, SYSTEM_FLAG] } : c
+}
+
+/** The file of the game's variant and the hashes the Odin sent for it, checked; null when there are none. */
+function storedFile(p: Rec | null | undefined): StoredFile | null {
+  const hashes = storedHashes(p?.esde_rom_hashes)
+  return hashes ? { filename: romFileName(p?.esde_path), hashes } : null
+}
+
+async function runSearch(userId: string, body: Rec, prefs: SsPrefs, call: Call) {
   const systems = await loadSystems()
   const sys = resolveSystem(systems, body.system)
   const rom = (body.rom && typeof body.rom === 'object' ? body.rom : null) as SsRomQuery | null
@@ -1929,22 +2157,45 @@ async function runSearch(body: Rec, prefs: SsPrefs) {
   const opts = { regions: prefs.regions, languages: prefs.languages }
   const outcomes: SsQueryOutcome[] = plan.notes.map(n => ({ kind: n.kind, status: 'skipped' as const, count: 0, message: n.message }))
   if (body.system && !sys) outcomes.push({ kind: 'name', status: 'skipped', count: 0, message: `"${body.system}" is not in the cached system list, so nothing was narrowed by system.` })
+  const failed = (kind: MatchBasis, r: ApiFailure) => outcomes.push(r.unsent
+    ? { kind, status: 'skipped', count: 0, message: 'not asked' }
+    : { kind, status: 'error', count: 0, message: r.message })
+
+  // The form holds the Odin's hashes of the picked game (or others, typed by
+  // hand): with its own, the ROM is looked up exactly as Fix all does it.
+  let stored: StoredFile | null = null
+  if (rom && (rom.crc || rom.md5 || rom.sha1) && UUID.test(String(body.game_id ?? ''))) {
+    stored = storedFile((await loadGame(userId, String(body.game_id))).platform)
+  }
+  const look = body.use_rom === false ? null : planRomLookups(rom, sys?.id ?? null, stored)
+  const byRom = plan.queries.find(q => q.kind === 'hash' || q.kind === 'filename')
 
   const groups = await inParallel(plan.queries, async (q) => {
+    if (q === byRom && look) {
+      const found = await lookupRom(look, sys?.id ?? null, call)
+      if (found.failure) failed(q.kind, found.failure)
+      if (found.jeu && found.basis) {
+        outcomes.push({ kind: found.basis, status: 'ok', count: 1 })
+        const c = sys ? romCandidate(found, sys.id, opts) : toCandidate(found.jeu, [found.basis], opts)
+        return { kind: found.basis as MatchBasis, items: [c] }
+      }
+      if (!found.failure) outcomes.push(found.error ? { kind: q.kind, status: 'error', count: 0, message: found.error } : { kind: q.kind, status: 'no_match', count: 0 })
+      return { kind: q.kind, items: [] as SsCandidate[] }
+    }
     // A prefilled id is "the previous match", not proof — label it so.
     const kind: MatchBasis = q.kind === 'id' && body.previous_id === true ? 'previous' : q.kind
-    const r = await callApi(q.endpoint, q.params)
+    const r = await callApi(q.endpoint, q.params, call)
     if (!r.ok) {
-      outcomes.push({ kind, status: r.kind === 'not_found' ? 'no_match' : 'error', count: 0, message: r.kind === 'not_found' ? undefined : r.message })
+      if (r.kind === 'not_found') outcomes.push({ kind, status: 'no_match', count: 0 })
+      else failed(kind, r)
       return { kind, items: [] as SsCandidate[] }
     }
     const list = q.endpoint === 'jeuRecherche.php'
       ? (Array.isArray(r.data?.response?.jeux) ? r.data.response.jeux : [])
       : [r.data?.response?.jeu]
-    const items = list.filter(isRealJeu).map((j: Rec) => withVerifiedBasis(toCandidate(j, [kind], opts), q.kind, rom, sys?.id ?? null))
-    const effective = items[0]?.matched_by[0] ?? kind
-    outcomes.push({ kind: effective, status: items.length ? 'ok' : 'no_match', count: items.length })
-    return { kind: effective, items }
+    const items: SsCandidate[] = list.filter(isRealJeu).map((j: Rec) => toCandidate(j, [kind], opts))
+    outcomes.push({ kind, status: items.length ? 'ok' : 'no_match', count: items.length })
+    return { kind, items }
   })
   const candidates = await Promise.all(mergeCandidates(groups).map(signed))
   return { candidates, outcomes, system: sys }
@@ -1976,7 +2227,7 @@ function estimateBytes(entry: SsMediaEntry, scale: number): number {
   return entry.size ? Math.min(entry.size, scaled) : scaled
 }
 
-async function applyOne(userId: string, input: ApplyInput): Promise<Rec> {
+async function applyOne(userId: string, input: ApplyInput, call: Call): Promise<Rec> {
   const loaded = await loadGame(userId, input.gameId)
   const loadErr = loaded.error
   let { game, platform } = loaded
@@ -1995,26 +2246,24 @@ async function applyOne(userId: string, input: ApplyInput): Promise<Rec> {
   let jeu: Rec | null = null
   let romVerified = false
   let hashVerified = false
-  const romPlan = input.rom
-    ? planSearch({ rom: input.rom, systemId: sys?.id ?? null, useName: false }).queries.find(q => q.kind === 'hash' || q.kind === 'filename')
-    : null
-  if (romPlan) {
-    const r = await callApi(romPlan.endpoint, romPlan.params)
-    if (r.ok && String(r.data?.response?.jeu?.id ?? '') === input.jeuId) {
-      jeu = r.data.response.jeu as Rec
-      const answered = { rom: romInfo(jeu.rom), system: { id: Number(jeu.systeme?.id ?? NaN) || null, name: null } }
-      // Exact only when the returned dump carries a hash we asked for (an
+  const refusedOr = (r: ApiFailure) => (isStopKind(r.kind)
+    ? waiting(input.gameId, r.message) // nothing was written: the game waits
+    : { game_id: input.gameId, outcome: r.kind === 'not_found' ? 'no_match' : 'error', reason: r.message })
+  const look = planRomLookups(input.rom, sys?.id ?? null, storedFile(platform))
+  if (look?.queries.length) {
+    const found = await lookupRom(look, sys?.id ?? null, call, input.jeuId)
+    if (found.failure && isStopKind(found.failure.kind)) return refusedOr(found.failure)
+    if (found.jeu) {
+      jeu = found.jeu
+      // Exact only when the returned dump carries a hash of this file (an
       // unknown hash is answered with a filename guess).
-      if (romPlan.kind === 'hash') hashVerified = verifyHashMatch({ crc: input.rom?.crc, md5: input.rom?.md5, sha1: input.rom?.sha1 }, answered)
-      if (!hashVerified) romVerified = verifyFilenameMatch(
-        { filename: input.rom?.filename, systemId: sys?.id ?? null, size: input.rom?.size ?? null, crc: input.rom?.crc ?? null },
-        answered,
-      )
+      hashVerified = found.basis === 'hash'
+      romVerified = found.basis === 'filename'
     }
   }
   if (!jeu) {
-    const r = await callApi('jeuInfos.php', { gameid: input.jeuId })
-    if (!r.ok) return { game_id: input.gameId, outcome: r.kind === 'not_found' ? 'no_match' : 'error', reason: r.message }
+    const r = await callApi('jeuInfos.php', { gameid: input.jeuId }, call)
+    if (!r.ok) return refusedOr(r)
     jeu = r.data?.response?.jeu ?? null
   }
   if (!jeu || String(jeu.id) !== input.jeuId) {
@@ -2130,7 +2379,7 @@ async function applyOne(userId: string, input: ApplyInput): Promise<Rec> {
     reserved += estimate // reserve before downloading, so parallel copies cannot all pass on one stale total
     const url = urls.get(entry.token)
     if (!url) { reserved -= estimate; mediaResults.push({ type: entry.type, mode: 'store', ok: false, reason: 'no file' }); return }
-    const got = await downloadImage(url, storeWidth(input.prefs, entry.type), outputFormatFor(entry.type, entry.size))
+    const got = await downloadImage(url, storeWidth(input.prefs, entry.type), outputFormatFor(entry.type, entry.size), call)
     if ('error' in got) { reserved -= estimate; mediaResults.push({ type: entry.type, mode: 'store', ok: false, reason: got.error }); return }
     reserved += got.bytes.byteLength - estimate
     if (usage!.total + reserved > budget) {
@@ -2279,24 +2528,32 @@ async function applyOne(userId: string, input: ApplyInput): Promise<Rec> {
 /** "Sonic The Hedgehog (USA, Europe) [!]" → "Sonic The Hedgehog" — what a name search wants. */
 const searchTitle = (t: string) => t.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/\s+/g, ' ').trim()
 
-async function findBatch(userId: string, gameIds: string[], prefs: SsPrefs): Promise<Rec[]> {
+async function findBatch(userId: string, gameIds: string[], prefs: SsPrefs, call: Call): Promise<Rec[]> {
   let games: Rec[] | null
   const first = await admin.from('games').select('id, title, ss_jeu_id').eq('user_id', userId).in('id', gameIds)
   games = first.data
   if (first.error && isMissingColumn(first.error)) games = (await admin.from('games').select('id, title').eq('user_id', userId).in('id', gameIds)).data
-  const { data: plats } = await admin.from('game_platforms').select('game_id, esde_path, esde_system, is_primary_variant').eq('user_id', userId).in('game_id', gameIds)
+  const variants = (columns: string) => admin.from('game_platforms').select(columns).eq('user_id', userId).in('game_id', gameIds)
+  let read = await variants('game_id, esde_path, esde_system, is_primary_variant, esde_rom_hashes')
+  // Before migration 247 there are no hashes: the file name alone, as then.
+  if (read.error && isMissingColumn(read.error)) read = await variants('game_id, esde_path, esde_system, is_primary_variant')
+  const plats = (read.data ?? []) as unknown as Rec[]
   const systems = await loadSystems()
   const opts = { regions: prefs.regions, languages: prefs.languages }
   const runId = crypto.randomUUID()
+  const started = Date.now()
   return inParallel(games ?? [], async (g: Rec) => {
-    const mine = (plats ?? []).filter((p: Rec) => p.game_id === g.id)
-    const p = mine.find((x: Rec) => x.is_primary_variant) ?? mine[0]
+    if (call.stopped) return waiting(g.id, call.stopped.message)
+    if (Date.now() - started > START_DEADLINE_MS) return waiting(g.id, 'ScreenScraper answers too slowly right now.')
+    const mine = plats.filter(p => p.game_id === g.id)
+    const p = mine.find(x => x.is_primary_variant) ?? mine[0]
     const sys = resolveSystem(systems, p?.esde_system)
     const file = romFileName(p?.esde_path)
 
     // Known id first (a game matched before): exact, one request.
     if (g.ss_jeu_id && /^\d+$/.test(String(g.ss_jeu_id))) {
-      const r = await callApi('jeuInfos.php', { gameid: String(g.ss_jeu_id) })
+      const r = await callApi('jeuInfos.php', { gameid: String(g.ss_jeu_id) }, call)
+      if (!r.ok && isStopKind(r.kind)) return waiting(g.id, r.message)
       if (r.ok && isRealJeu(r.data?.response?.jeu)) {
         const c = toCandidate(r.data.response.jeu, ['previous'], opts, 0)
         // Trusted (and pre-ticked) only on the game's own console; a previous
@@ -2307,32 +2564,37 @@ async function findBatch(userId: string, gameIds: string[], prefs: SsPrefs): Pro
       }
     }
     const plan = planSearch({ name: searchTitle(String(g.title ?? '')), systemId: sys?.id ?? null, rom: file ? { filename: file } : null })
-    const byFile = plan.queries.find(x => x.kind === 'filename')
+    const look = planRomLookups(file ? { filename: file } : null, sys?.id ?? null, storedFile(p))
+    const byRom = !!look?.queries.length
     const byName = plan.queries.find(x => x.kind === 'name')
-    if (!byFile && !byName) {
+    if (!byRom && !byName) {
       await journalInsert(userId, { game_id: g.id, run_id: runId, decision: 'unmatchable', system_used: sys?.name ?? p?.esde_system ?? null })
       return { game_id: g.id, outcome: 'unmatchable', reason: plan.notes[0]?.message ?? 'nothing to search with' }
     }
     let lastError: string | null = null
-    if (byFile) {
-      const r = await callApi(byFile.endpoint, byFile.params)
-      if (r.ok && isRealJeu(r.data?.response?.jeu)) {
-        const c = withVerifiedBasis(toCandidate(r.data.response.jeu, ['filename'], opts, 0), 'filename', { filename: file }, sys?.id ?? null)
-        return { game_id: g.id, outcome: 'match', basis: c.matched_by[0], rom_filename: file, system: sys, candidate: await signed(c) }
+    if (look && byRom) {
+      const found = await lookupRom(look, sys?.id ?? null, call)
+      // A request that failed later does not unmake a file already proven (a hash match under another system); a mere
+      // guess it does: the request that could have found the file is still open.
+      if (found.jeu && found.basis && (!found.failure || found.basis !== 'filename_guess')) {
+        const c = romCandidate(found, sys?.id ?? null, opts, 0)
+        return { game_id: g.id, outcome: 'match', basis: found.basis, rom_filename: file, system: sys, candidate: await signed(c) }
       }
-      if (!r.ok && r.kind !== 'not_found') lastError = r.message
+      if (found.failure && isStopKind(found.failure.kind)) return waiting(g.id, found.failure.message)
+      lastError = found.failure?.message ?? found.error
     }
-    // Their filename lookup did not know it: fall back to the title, as the
+    // Their ROM lookup did not know it: fall back to the title, as the
     // one-game search does. A name match is never pre-ticked.
     if (byName) {
-      const r = await callApi(byName.endpoint, byName.params)
+      const r = await callApi(byName.endpoint, byName.params, call)
       const jeu = r.ok ? (r.data?.response?.jeux ?? []).find(isRealJeu) : null
       if (jeu) return { game_id: g.id, outcome: 'match', basis: 'name', rom_filename: file, system: sys, candidate: await signed(toCandidate(jeu, ['name'], opts, 0)) }
+      if (!r.ok && isStopKind(r.kind)) return waiting(g.id, r.message)
       if (!r.ok && r.kind !== 'not_found') lastError = r.message
     }
     if (lastError) return { game_id: g.id, outcome: 'error', reason: lastError }
     await journalInsert(userId, { game_id: g.id, run_id: runId, decision: 'no_match', system_used: sys?.name ?? null })
-    return { game_id: g.id, outcome: 'no_match', basis: byFile ? 'filename' : 'name' }
+    return { game_id: g.id, outcome: 'no_match', basis: byRom ? 'filename' : 'name' }
   })
 }
 
@@ -2469,6 +2731,9 @@ Deno.serve(async (req) => {
   if (userId !== OWNER) return fail('ScreenScraper is set up for the owner account only.', 403)
   issued = 0
   lastUser = null
+  const call = newCall()
+  // Beside every answer that asked them: a refusal that ended it early, and their server status when they said it.
+  const said = () => ({ ...(call.stopped ? { stopped: call.stopped } : {}), ...(call.servers ? { servers: call.servers } : {}) })
 
   const body = await req.json().catch(() => ({})) as Rec
   const action = String(body.action ?? 'status')
@@ -2478,7 +2743,7 @@ Deno.serve(async (req) => {
       case 'status': {
         const games = () => admin.from('games').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('library', 'retro')
         const [quota, usage, saved, all, scrapedRes, noCover, noDesc, systems] = await Promise.all([
-          readQuota(), bucketBytes(), savedPrefs(userId),
+          readQuota(call), bucketBytes(), savedPrefs(userId),
           games(),
           games().not('ss_jeu_id', 'is', null),
           games().is('primary_cover_url', null),
@@ -2492,7 +2757,7 @@ Deno.serve(async (req) => {
           remaining_today: 'error' in quota ? null : Math.max(0, quota.max - quota.used),
           storage: usage ? { ...usage, budget_mb: Math.min(saved.budgetMb, HARD_CAP_MB), hard_cap_mb: HARD_CAP_MB } : null,
           library: { retro: all.count ?? 0, scraped: scrapedRes.error ? null : scrapedRes.count ?? 0, missing_cover: noCover.count ?? 0, missing_description: noDesc.count ?? 0 },
-          systems_known: systems.count ?? 0,
+          systems_known: systems.count ?? 0, ...said(),
         })
       }
 
@@ -2502,7 +2767,7 @@ Deno.serve(async (req) => {
       }
 
       case 'refresh_systems': {
-        const r = await callApi('systemesListe.php', {})
+        const r = await callApi('systemesListe.php', {}, call)
         if (!r.ok) return fail(`systemesListe: ${r.message}`, 502)
         const list = r.data?.response?.systemes
         if (!Array.isArray(list)) return fail('systemesListe returned no system list', 502)
@@ -2525,25 +2790,25 @@ Deno.serve(async (req) => {
       }
 
       case 'search': {
-        const refused = await quotaRefusal()
+        const refused = await quotaRefusal(call)
         if (refused) return refused
         const { prefs } = await loadPrefs(userId, null)
-        const out = await runSearch(body, prefs)
-        return json({ status: 'ok', ...out, requests: issued, remaining_today: remaining() })
+        const out = await runSearch(userId, body, prefs, call)
+        return json({ status: 'ok', ...out, requests: issued, remaining_today: remaining(), ...said() })
       }
 
       case 'candidate': {
         const jeuId = String(body.jeu_id ?? '')
         if (!/^\d{1,10}$/.test(jeuId)) return fail('candidate needs a numeric jeu_id', 400)
-        const refused = await quotaRefusal()
+        const refused = await quotaRefusal(call)
         if (refused) return refused
         const { prefs } = await loadPrefs(userId, null)
-        const r = await callApi('jeuInfos.php', { gameid: jeuId })
+        const r = await callApi('jeuInfos.php', { gameid: jeuId }, call)
         if (!r.ok) return json({ status: r.kind === 'not_found' ? 'not_found' : 'error', error: r.message })
         const jeu = r.data?.response?.jeu
         if (!isRealJeu(jeu)) return json({ status: 'not_found', error: TEXT_MESSAGE.not_found })
         const candidate = await signed(toCandidate(jeu, basisOf(body.matched_by), { regions: prefs.regions, languages: prefs.languages }, SNAPSHOT_CAPS.roms))
-        return json({ status: 'ok', candidate, record: stripCredentials({ ...jeu, medias: undefined }, SECRETS), remaining_today: remaining() })
+        return json({ status: 'ok', candidate, record: stripCredentials({ ...jeu, medias: undefined }, SECRETS), remaining_today: remaining(), ...said() })
       }
 
       case 'sign': {
@@ -2561,7 +2826,7 @@ Deno.serve(async (req) => {
         const gameId = String(body.game_id ?? '')
         const jeuId = String(body.jeu_id ?? '')
         if (!UUID.test(gameId) || !/^\d{1,10}$/.test(jeuId)) return fail('apply needs game_id and a numeric jeu_id', 400)
-        const refused = await quotaRefusal()
+        const refused = await quotaRefusal(call)
         if (refused) return refused
         const { prefs, budgetMb } = await loadPrefs(userId, body.prefs)
         const runId = typeof body.run_id === 'string' && UUID.test(body.run_id) ? body.run_id : crypto.randomUUID()
@@ -2569,24 +2834,24 @@ Deno.serve(async (req) => {
           gameId, jeuId, system: body.system, rom: body.rom && typeof body.rom === 'object' ? body.rom : null,
           fields: fieldPolicies(body.fields, prefs), media: explicitChoices(body.media), prefs, budgetMb, runId,
           basis: basisOf(body.matched_by), overrides: overridesOf(body.overrides),
-        })
-        return json({ status: 'ok', run_id: runId, result, requests: issued })
+        }, call)
+        return json({ status: 'ok', run_id: runId, result, requests: issued, ...said() })
       }
 
       case 'find_batch': {
         const ids = Array.isArray(body.game_ids) ? body.game_ids.map(String).filter((x: string) => UUID.test(x)).slice(0, FIND_MAX) : []
         if (!ids.length) return fail('find_batch needs game_ids', 400)
-        const refused = await quotaRefusal()
+        const refused = await quotaRefusal(call)
         if (refused) return refused
         const { prefs } = await loadPrefs(userId, null)
-        const results = await findBatch(userId, ids, prefs)
-        return json({ status: 'ok', results, requests: issued, remaining_today: remaining() })
+        const results = await findBatch(userId, ids, prefs, call)
+        return json({ status: 'ok', results, requests: issued, remaining_today: remaining(), ...said() })
       }
 
       case 'apply_batch': {
         const items = Array.isArray(body.items) ? body.items.slice(0, APPLY_BATCH_MAX) : []
         if (!items.length) return fail('apply_batch needs items', 400)
-        const refused = await quotaRefusal()
+        const refused = await quotaRefusal(call)
         if (refused) return refused
         const { prefs, budgetMb } = await loadPrefs(userId, null)
         const runId = typeof body.run_id === 'string' && UUID.test(body.run_id) ? body.run_id : crypto.randomUUID()
@@ -2596,16 +2861,18 @@ Deno.serve(async (req) => {
         // One game at a time: each already downloads its images in parallel.
         for (const it of items as Rec[]) {
           const gameId = String(it.game_id ?? '')
-          if (Date.now() - started > BATCH_DEADLINE_MS) { notStarted.push(gameId); continue }
+          if (call.stopped) { results.push(waiting(gameId, call.stopped.message)); continue }
+          if (Date.now() - started > START_DEADLINE_MS) { notStarted.push(gameId); continue }
           const jeuId = String(it.jeu_id ?? '')
           if (!UUID.test(gameId) || !/^\d{1,10}$/.test(jeuId)) { results.push({ game_id: gameId, outcome: 'error', reason: 'bad ids' }); continue }
           results.push(await applyOne(userId, {
             gameId, jeuId, system: it.system ?? null,
+            // The name only: the hashes come from the game's own row, never from the request.
             rom: it.rom_filename ? { filename: String(it.rom_filename) } : null,
             fields: fieldPolicies(null, prefs), media: null, prefs, budgetMb, runId, basis: basisOf(it.matched_by), overrides: null,
-          }))
+          }, call))
         }
-        return json({ status: 'ok', run_id: runId, results, not_started: notStarted, requests: issued, remaining_today: remaining() })
+        return json({ status: 'ok', run_id: runId, results, not_started: notStarted, requests: issued, remaining_today: remaining(), ...said() })
       }
 
       case 'undo': {

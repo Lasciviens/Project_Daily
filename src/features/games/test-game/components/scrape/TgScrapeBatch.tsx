@@ -9,8 +9,9 @@ import { toast } from '../../../../../app/store'
 import { TgDropdown } from '../TgDropdown'
 import { TgCover } from '../TgCover'
 import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips, TgScrapeCard } from './TgScrapeParts'
-import { primaryVariant } from './tgScrapeModel'
-import { batchMatches as matches } from './tgScrapeQueueModel'
+import { TgRetroMark } from './TgRetroMark'
+import { playsRetroAchievements, primaryVariant } from './tgScrapeModel'
+import { batchMatches as matches, readStopped } from './tgScrapeQueueModel'
 import { useScrapeQueueStore } from './tgScrapeQueueStore'
 import { TgScrapeQueue } from './TgScrapeQueue'
 import { PagedStrip } from '../../../../../shared/ui/ScrollPager'
@@ -106,9 +107,12 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
       if (r.status === 'quota_exhausted') { toast.warning(r.message ?? "Today's ScreenScraper allowance is nearly used up."); return }
       update(b => {
         const f = { ...b.found }; const t = { ...b.ticked }
-        for (const x of r.results ?? []) { f[x.game_id] = x; if (x.outcome === 'match') t[x.game_id] = safeToTick(x) }
+        // A game that waits was not decided: it stays "not looked up", for the next Find.
+        for (const x of r.results ?? []) { if (x.waiting) continue; f[x.game_id] = x; if (x.outcome === 'match') t[x.game_id] = safeToTick(x) }
         return { found: f, ticked: t }
       })
+      const why = readStopped(r.stopped)?.message ?? r.results?.find(x => x.waiting)?.reason
+      if (why) toast.warning(why)
     }).catch(() => { /* the mutation already toasted */ }).finally(() => mark(ids, null))
   }
 
@@ -127,8 +131,11 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
         })
         try {
           const r = await applyBatch.mutateAsync({ items, runId: run })
-          update(b => ({ saved: { ...b.saved, ...Object.fromEntries(r.results.map(x => [x.game_id, x])) } }))
+          update(b => ({ saved: { ...b.saved, ...Object.fromEntries(r.results.filter(x => !x.waiting).map(x => [x.game_id, x])) } }))
           mark(chunk.map(g => g.id), null)
+          // Refused: nothing more is sent, and the games not saved stay ticked.
+          const stopped = readStopped(r.stopped)
+          if (stopped) { toast.warning(stopped.message); break }
           if (r.not_started?.length) { toast.warning(`${r.not_started.length} game${r.not_started.length === 1 ? '' : 's'} not started (time limit) — press Save again.`); break }
         } catch { break } // the mutation already toasted
       }
@@ -172,7 +179,6 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
           {loading ? 'Loading…' : `${list.length} game${list.length === 1 ? '' : 's'}${earlierMisses.length ? ` · ${earlierMisses.length} had no match last time (set apart)` : ''}.`}{' '}
           Saves use “What to save”: {counts.store} image types copied, {counts.on_demand} online{prefs.snapshot ? ', raw answer kept' : ''};
           {replaceFields ? <b className="font-semibold text-[var(--tg-red)]"> {replaceFields} field{replaceFields === 1 ? ' is' : 's are'} set to Replace</b> : ' fields only fill empty ones'}.
-          Each lookup is one ScreenScraper request.
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <button title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'} type="button" onClick={() => findNext()} disabled={!next.length || finding || queueBusy} className="tg-btn tg-btn-secondary">
@@ -242,7 +248,7 @@ export function TgScrapeBatch({ games, loading, onOpenGame }: {
                         <span className="mt-0.5 flex flex-wrap gap-1">
                           {c.system.name && <TgChip tone={f?.system?.id != null && c.system.id === f.system.id ? 'good' : 'neutral'}>{c.system.name}</TgChip>}
                           {c.values.release_year ? <TgChip>{String(c.values.release_year)}</TgChip> : null}
-                          <TgBasisBadges basis={c.matched_by} /><TgFlagChips flags={c.flags} />
+                          <TgBasisBadges basis={c.matched_by} /><TgFlagChips flags={c.flags} />{playsRetroAchievements(c) && <TgRetroMark />}
                         </span>
                       </span>
                     </span>

@@ -5,10 +5,10 @@ import type { GameStorage } from '../../../scraper/ssApi'
 // scripts/verify-tg-scrape-model.cjs can require it through sucrase.
 
 import type { Game, GamePlatform } from '../../../types'
-import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsMediaEntry, SsPrefs, SsRomQuery } from '../../../scraper/ssTypes'
+import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsMediaEntry, SsPrefs, SsRomQuery, SsServers } from '../../../scraper/ssTypes'
 import { ALL_FIELDS, ESDE_CATEGORY, EXACT_BASES, FIELD_COLUMN, FIELD_LABEL, FIELD_MEDIA, isEmptyValue, mediaModeFor, romFileName, sameValue } from '../../../scraper/ssPlan'
 import { MEDIA_GROUPS, MEDIA_TYPES, canStore, mediaInfo, type MediaGroup, type MediaMode, type MediaTypeInfo } from '../../../scraper/ssMediaCatalog'
-import { pickMediaEntry } from '../../../scraper/ssRules'
+import { RETRO_ACHIEVEMENT_FLAG, pickMediaEntry } from '../../../scraper/ssRules'
 
 // ─── Words ───────────────────────────────────────────────────────────────────
 
@@ -61,8 +61,9 @@ export const scrapedId = (g: Pick<Game, 'external_source' | 'external_ref'> & { 
 export const cleanSearchName = (t: string) => t.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/\s+/g, ' ').trim()
 
 /** What the form starts with for a game: its cleaned title, its system, its
- *  ROM filename, and the id of its previous match. */
-export function formForGame(g: Game | null): SearchForm {
+ *  ROM filename with the size and hashes the Odin sent for that file, and the
+ *  id of its previous match. */
+export function formForGame(g: Game | null, hashes: SsFileHashes | null = null): SearchForm {
   if (!g) return { ...EMPTY_FORM, useRom: false }
   const p = primaryVariant(g)
   const filename = romFileName(p?.esde_path) ?? ''
@@ -72,9 +73,10 @@ export function formForGame(g: Game | null): SearchForm {
     name: cleanSearchName(g.title ?? ''),
     system: p?.esde_system ?? '',
     filename,
+    ...(hashes ? { size: String(hashes.size), crc: hashes.crc32, md5: hashes.md5, sha1: hashes.sha1 } : {}),
     jeuId: prev,
     previousId: !!prev,
-    useRom: !!filename || !!prev,
+    useRom: !!filename || !!prev || !!hashes,
   }
 }
 
@@ -131,6 +133,16 @@ export function formToRequest(f: SearchForm) {
   }
 }
 
+// ─── ScreenScraper's servers ─────────────────────────────────────────────────
+
+/** The one line Scrape shows when their servers say something is wrong; null when all is well or nothing is known. */
+export function serversLine(s: SsServers | null): { text: string; title: string } | null {
+  const cpu = s?.cpu != null ? ` Their busiest server is at ${s.cpu} % (5-minute average).` : ''
+  if (s?.state === 'closed') return { text: 'ScreenScraper is partly closed — lookups may be refused.', title: `By its own status it is closed right now to accounts that only take data.${cpu}` }
+  if (s?.state === 'busy') return { text: 'ScreenScraper is very busy — lookups are slow.', title: `Over 60 % it calls its servers saturated and shuts guests out; your account still gets answers.${cpu}` }
+  return null
+}
+
 // ─── Results ─────────────────────────────────────────────────────────────────
 
 export const BASIS_LABEL: Record<MatchBasis, string> = {
@@ -139,6 +151,17 @@ export const BASIS_LABEL: Record<MatchBasis, string> = {
 }
 /** Found by what identifies the ROM (or entry) itself, not a similar name. */
 export const isExact = (c: Pick<SsCandidate, 'matched_by'>) => c.matched_by.some(b => EXACT_BASES.includes(b))
+
+/**
+ * RetroAchievements work with the dump that was matched — said only when that dump is the game's own file by its hash
+ * (`byHash`; a saved game: `savedByHash`). RetroAchievements go by the exact file, and another file may carry the name.
+ */
+export const playsRetroAchievements = (c: Pick<SsCandidate, 'matched_by' | 'rom'>, byHash = c.matched_by.includes('hash')) =>
+  byHash && !!c.rom?.flags.includes(RETRO_ACHIEVEMENT_FLAG)
+
+/** Did a saved game's matched dump prove to be its file by hash? Found so, or "ROM verified" (only a hash writes that) — and proven again by the save. */
+export const savedByHash = (saved: { verified_rom?: boolean; matched_by?: MatchBasis[] }, game: Pick<Game, 'platforms'>): boolean =>
+  saved.verified_rom === true && (!!saved.matched_by?.includes('hash') || primaryVariant(game)?.rom_status === 'verified')
 
 export function candidateLine(c: SsCandidate): string {
   return [c.system.name, c.values.release_year].filter(v => v != null && v !== '').join(' · ')
