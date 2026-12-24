@@ -51,3 +51,30 @@ export function TgDetailDescription({ text, label, mode = 'clamped' }: Props) {
     </div>
   )
 }
+
+/**
+ * A text's place while its words are read (the list row says the game has one; the words are one small read when
+ * the game is opened). Eight lines in the paragraph's own type (so each is exactly one of its lines) — what the
+ * clamped text shows, so in the overlay the text lands where they stood — and when the read fails, a line that
+ * says so with a way to ask again.
+ */
+export function TgDetailTextWaiting({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (failed) {
+    return (
+      <p className="text-[12.5px] leading-[1.55] text-[var(--tg-muted)]">
+        The text couldn't be loaded.{' '}
+        <button type="button" onClick={onRetry} className="font-semibold text-[var(--tg-accent)] [@media(hover:hover)]:hover:underline">Try again</button>
+      </p>
+    )
+  }
+  return (
+    <div role="status" aria-label="Loading the description" className="flex flex-col text-[12.5px] leading-[1.55] 2xl:text-[13px]">
+      {Array.from({ length: 8 }, (_, i) => (
+        // The space gives the row a text line's height; the bar is centred on it.
+        <span key={i} className="flex items-center">
+          <span className={`tg-skeleton block h-2.5 rounded ${i % 4 === 3 ? 'w-1/2' : i % 4 === 2 ? 'w-3/4' : 'w-full'}`} />{'\u00a0'}
+        </span>
+      ))}
+    </div>
+  )
+}

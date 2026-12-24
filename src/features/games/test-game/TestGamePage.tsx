@@ -10,6 +10,7 @@ import { countedGames } from '../prefs/gamesPrefs'
 import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialog'
 import { useTgLibraryView } from './useTgLibraryView'
 import { useTgUrlSync } from './useTgUrlSync'
+import { useScrapeGames } from './useScrapeGames'
 import { TG_SHORT_SCREEN, useTgMatch } from './useTgMatch'
 import type { TgGame } from './testGameModel'
 import type { TgActions } from './tgTypes'
@@ -90,6 +91,8 @@ export function TestGamePage() {
   const {
     groups, effectivePlatform, effectiveScopePlatform, isGameSection, genres, studios, statusCounts: sCounts, shelfTotal, uncounted, visible, ranks, navCounts,
   } = useTgLibraryView(lib)
+
+  const scrape = useScrapeGames(lib.games, section === 'scrape')
 
   // Looked up in the whole library, not the current view: a status changed in
   // the details can take the game out of the open tab, and its details must
@@ -229,7 +232,10 @@ export function TestGamePage() {
         </ErrorBoundary>
       )
     }
-    if (section === 'scrape') return <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={lib.games} counted={lib.countedGames} loading={lib.isLoading} layout={layout} /></Suspense>
+    if (section === 'scrape') {
+      if (scrape.failed) return <TgErrorState error={new Error('The picked game could not be read.')} onRetry={scrape.retry} />
+      return <Suspense fallback={SECTION_FALLBACK}><TgScrapeView games={scrape.games} counted={lib.countedGames} loading={lib.isLoading || scrape.loading} layout={layout} /></Suspense>
+    }
     if (section === 'advanced') {
       return (
         <Suspense fallback={SECTION_FALLBACK}>

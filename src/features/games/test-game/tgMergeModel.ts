@@ -1,4 +1,4 @@
-import type { Game, GamePlatform } from '../types'
+import type { GamePlatform, GameRecord } from '../types'
 
 // Merging two copies of one retro game into one row: the PREDICTION the
 // Compare & merge popup shows before anything is written. Pure and
@@ -33,8 +33,9 @@ import type { Game, GamePlatform } from '../types'
 //    the earliest start, first play and "added"; the latest finish and sync.
 //  - Queue: the better (lower) place when either copy is queued.
 
-/** The fields a merge reads. Everything Game has, with the newer columns optional. */
-export type MergeGame = Pick<Game,
+/** The fields a merge reads. Everything a game has — its long texts whole (the lists hold only their starts:
+ *  the popup reads both copies' texts first, useGameTexts) — with the newer columns optional. */
+export type MergeGame = Pick<GameRecord,
   | 'id' | 'title' | 'library' | 'release_year' | 'publisher' | 'developer' | 'description' | 'storyline'
   | 'genres' | 'modes' | 'series_name' | 'play_status' | 'tier' | 'rating' | 'play_order'
   | 'is_coop' | 'coop_notes' | 'is_iconic' | 'play_notes' | 'game_log'
@@ -42,7 +43,7 @@ export type MergeGame = Pick<Game,
   | 'external_ref' | 'external_source' | 'synced_at' | 'needs_review'
   | 'play_seconds' | 'play_count' | 'last_played_at' | 'started_at' | 'finished_at'
   | 'esde_playcount' | 'esde_last_played' | 'esde_playtime_seconds' | 'created_at'
-> & Partial<Pick<Game,
+> & Partial<Pick<GameRecord,
   | 'media' | 'ss_jeu_id' | 'ss_scraped_at' | 'provider_kind' | 'first_played_at'
   | 'igdb_id' | 'igdb_slug' | 'igdb_url' | 'igdb_match' | 'igdb_fetched_at'
   | 'igdb_rating' | 'igdb_rating_count' | 'igdb_critic_rating' | 'igdb_critic_count'

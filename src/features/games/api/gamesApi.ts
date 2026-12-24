@@ -3,273 +3,40 @@ import { requireUser } from '../../../shared/utils/requireUser'
 import { shouldAutoMarkPlaying } from '../gameStats'
 import { providerUpdateFields, type ProviderExistingRow } from './providerImportRules'
 import { statusPatch } from './gameCachePatch'
+import { GAME_TEXT_COLUMNS, textsOf } from './gameColumns'
+import { NOT_MIGRATED, attachPlatforms, fetchAllPages, isMissingColumn, isMissingTable, withListColumns } from './gameRows'
 import type {
-  Game, GamePlatform, QueueGame, PlayStatus,
+  Game, GamePlatform, GameRecord, GameTexts, PlayStatus,
   CreateGameInput, GamePatch, GamePlatformInput, GameLibrary,
 } from '../types'
-import type { PlayStatRow, StatsRow } from '../gameStats'
+import type { PlayStatRow } from '../gameStats'
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-// Pre-migration-safe (this app's standing convention — see wishesApi.ts): a
-// missing-table READ degrades to an empty/default result instead of
-// crashing the whole page, a missing-table WRITE throws a named error naming
-// the migration explicitly rather than failing with an opaque Postgres
-// message. Genuinely load-bearing here, unlike most other tables this
-// pattern covers — Games used to read a fully-populated separate project,
-// so until migration 089 is applied AND the RP5 data is imported, every one
-// of these reads would otherwise 42P01 the entire page.
-const NOT_MIGRATED = 'Games database not set up yet (migration 089 not applied)'
-// 42703 / PGRST204 — "column does not exist", the shape every pre-migration
-// retry in this repo keys on (recipes.fiber_g's precedent).
-function isMissingColumn(e: unknown): boolean {
-  const x = e as { code?: string; message?: string } | null
-  return x?.code === '42703' || x?.code === 'PGRST204' || /column .* does not exist/i.test(x?.message ?? '')
-}
-
-function isMissingTable(e: unknown): boolean {
-  const x = e as { code?: string; message?: string } | null
-  return x?.code === '42P01' || x?.code === 'PGRST205' || /Could not find the table/i.test(x?.message ?? '')
-}
-
-// games + game_platforms are joined CLIENT-SIDE (this app's own established
-// pattern — see hevyApi.ts's own workouts/exercises/sets join — rather than a
-// SQL view. At this scale (a few hundred games, a few hundred platform rows)
-// two plain selects cost nothing meaningful, and every future tweak to the
-// shape is a normal code change instead of a hand-applied DROP/CREATE VIEW
-// migration).
-function attachPlatforms(games: Omit<Game, 'platforms'>[], platforms: GamePlatform[]): Game[] {
-  const byGame = new Map<string, GamePlatform[]>()
-  for (const p of platforms) {
-    const arr = byGame.get(p.game_id) ?? []
-    arr.push(p)
-    byGame.set(p.game_id, arr)
-  }
-  return games.map(g => ({
-    ...g,
-    // Primary first, then a fixed order, so a refetch that changed nothing
-    // yields an equal array and TanStack keeps the row's object.
-    platforms: (byGame.get(g.id) ?? []).sort((a, b) =>
-      Number(b.is_primary_variant) - Number(a.is_primary_variant) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-  }))
-}
-
-// PostgREST caps a single response at 1000 rows and answers a request whose URL
-// is too long with a plain 400. Both limits were invisible while this library
-// was RP5-sized (~321 games) and both broke the moment the real ES-DE import
-// landed 1225 — see the two helpers below. Neither is a Supabase quirk to work
-// around cleverly; they are ordinary limits any client this size has to respect.
-const PAGE_SIZE = 1000
-// 200 uuids ≈ 7.4 KB of query string, comfortably inside every gateway limit;
-// 1000 ≈ 37 KB, which is a measured 400 Bad Request.
-const IN_CHUNK = 200
-
-/**
- * Reads every row of a query, a page at a time, instead of silently keeping
- * whichever 1000 rows came back first.
- *
- * `hardCap` only exists so a server that never reports a short page cannot spin
- * forever; it is far above any real library size and hitting it is a bug, not a
- * limit to raise casually.
- *
- * Every caller orders by something that ends in `id`: without a TOTAL order
- * Postgres may return rows in a different order for each page's request, so a
- * row can land on two pages or on none once a read passes 1000 rows.
- */
-async function fetchAllPages<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
-  hardCap = 50_000,
-): Promise<T[]> {
-  const out: T[] = []
-  for (let from = 0; from < hardCap; from += PAGE_SIZE) {
-    const { data, error } = await page(from, from + PAGE_SIZE - 1)
-    if (error) { if (isMissingTable(error)) return out; throw error }
-    const rows = data ?? []
-    out.push(...rows)
-    if (rows.length < PAGE_SIZE) break
-  }
-  return out
-}
-
-// ─── List columns ────────────────────────────────────────────────────────────
-// List reads name every column EXCEPT the two heavy blobs nothing in a list
-// reads: `games.provider_data` (migration 099, a provider's raw payload) and
-// `game_platforms.esde_source` (migration 100, the full parsed gamelist XML of
-// every variant). Named one by one rather than narrowed to what the grids
-// show, because `['games','all']` feeds several views that read region,
-// rom_status, performance and more. Before a migration adds one of these
-// columns the named list 42703s, and `withListColumns` retries with `*`.
-// `fetchGameDetail` keeps `*`: one row, and the record modal may want it all.
-const IGDB_LIST_COLUMNS = [
-  'igdb_id', 'igdb_slug', 'igdb_url', 'igdb_match', 'igdb_fetched_at',
-  'igdb_rating', 'igdb_rating_count', 'igdb_critic_rating', 'igdb_critic_count', 'igdb_total_rating', 'igdb_total_count',
-  'ttb_main_seconds', 'ttb_extra_seconds', 'ttb_full_seconds', 'ttb_count',
-]
-/** Columns one migration added together: when one is missing, all are. */
-const COLUMN_GROUPS: readonly string[][] = [IGDB_LIST_COLUMNS]
-
-const GAME_LIST_COLUMNS = [
-  'id', 'user_id', 'title', 'release_year', 'publisher', 'developer', 'description', 'storyline',
-  'genres', 'series_name', 'play_status', 'tier', 'rating', 'play_order', 'is_coop', 'coop_notes',
-  'is_iconic', 'play_notes', 'game_log', 'primary_cover_url', 'age_rating', 'players', 'modes',
-  'screenshot_url', 'fanart_url', 'external_ref', 'external_source', 'synced_at', 'needs_review',
-  'esde_playcount', 'esde_last_played', 'esde_playtime_seconds', 'created_at', 'updated_at',
-  // 090 · 096 · 099
-  'started_at', 'finished_at', 'library', 'play_seconds', 'play_count', 'last_played_at', 'media',
-  // 104 — the ScreenScraper match marker (never external_source, which ES-DE keys on)
-  'ss_jeu_id', 'ss_scraped_at',
-  // 105 — PlayStation facts
-  'provider_kind', 'first_played_at',
-  // 121 — IGDB (its jsonb `igdb_data` is read per game by the detail, not here)
-  ...IGDB_LIST_COLUMNS,
-].join(', ')
-
-const PLATFORM_LIST_COLUMNS = [
-  'id', 'user_id', 'game_id', 'system', 'emulator', 'emulator_type', 'performance', 'performance_notes',
-  'cover_url', 'region', 'rom_status', 'rom_url', 'folder_path', 'is_primary_variant', 'version_title',
-  'rating', 'release_date', 'box_url', 'wheel_url', 'external_ref', 'external_source', 'synced_at',
-  'needs_review', 'created_at', 'updated_at',
-  // 093 · 100
-  'esde_system', 'esde_path', 'esde_playcount', 'esde_playtime_seconds', 'esde_last_played',
-  'esde_source_hash', 'esde_assets',
-].join(', ')
-
-/** Runs a list read with the named columns. When the database is older than
- *  one of them, that column is dropped and the read retried — `*` only as the
- *  last resort, since it also pulls the heavy provider/ES-DE blobs for every
- *  row. */
-async function withListColumns<T>(columns: string, read: (columns: string) => Promise<T>): Promise<T> {
-  let cols = columns
-  for (let attempt = 0; attempt < 6; attempt++) {
-    try {
-      return await read(cols)
-    } catch (e) {
-      if (!isMissingColumn(e)) throw e
-      const msg = (e as { message?: string }).message ?? ''
-      const missing = /column\s+(?:"?\w+"?\.)?"?(\w+)"?\s+does not exist/i.exec(msg)?.[1]
-        ?? /Could not find the '(\w+)' column/i.exec(msg)?.[1]
-      const list = cols.split(', ')
-      if (!missing || !list.includes(missing)) break
-      const group = COLUMN_GROUPS.find(g => g.includes(missing)) ?? [missing]
-      cols = list.filter(c => !group.includes(c)).join(', ')
-    }
-  }
-  return read('*')
-}
-
-/** Every platform row this user owns — RLS already scopes it, so no filter. */
-async function fetchAllPlatformRows(): Promise<GamePlatform[]> {
-  return withListColumns(PLATFORM_LIST_COLUMNS, cols => fetchAllPages<GamePlatform>((from, to) =>
-    supabase.from('game_platforms').select(cols).order('id', { ascending: true }).range(from, to).overrideTypes<GamePlatform[], { merge: false }>()))
-}
-
-/**
- * Platform rows for a SUBSET of games. Chunked: a single `.in()` carrying every
- * id is what made the whole Library page render as "your library is empty" —
- * the request 400s, the error is not a missing-table error so it propagates,
- * and the page had no error state to show it in.
- */
-async function fetchAllPlatformsFor(gameIds: string[]): Promise<GamePlatform[]> {
-  if (gameIds.length === 0) return []
-  const chunks: string[][] = []
-  for (let i = 0; i < gameIds.length; i += IN_CHUNK) chunks.push(gameIds.slice(i, i + IN_CHUNK))
-  return withListColumns(PLATFORM_LIST_COLUMNS, async cols => {
-    const results = await Promise.all(chunks.map(async chunk => {
-      const { data, error } = await supabase.from('game_platforms').select(cols).in('game_id', chunk)
-        .overrideTypes<GamePlatform[], { merge: false }>()
-      if (error) { if (isMissingTable(error)) return []; throw error }
-      return data ?? []
-    }))
-    return results.flat()
-  })
-}
-
-// (An explicit EMPTY_STATS constant used to live here for the pre-migration
-// case. fetchAllPages already degrades a missing table to no rows, and the
-// stats computed from no rows are that same all-zero result, so the constant
-// was a second copy of one answer rather than a second behaviour.)
+// The Games page's own reads (one game's record, an opened game's texts) and every write. The library's lists and
+// the small reads other pages show are in gameReadsApi.ts, with the helpers every read shares in gameRows.ts, so
+// Home, Daily, the Diary and the plan popup's game search don't download this file.
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
-/**
- * The RETRO library only (migration 096's `library` discriminator). Steam and
- * PlayStation rows live in the same table — they share every personal column
- * that matters — but the Retro Games tab is a view of one console library, not
- * of everything.
- *
- * Pre-096 the column does not exist, so the filter would 42703 the whole page.
- * It retries unscoped in that case: every row IS retro before the migration.
- */
-export async function fetchAllGames(): Promise<Game[]> {
-  // The two reads do not depend on each other, so they run side by side.
-  // Every game is wanted here, so the platform table is read whole rather
-  // than asking for 1225 ids by name.
-  const [rows, platforms] = await Promise.all([fetchRetroGameRows(), fetchAllPlatformRows()])
-  return attachPlatforms(rows, platforms)
-}
-
-async function fetchRetroGameRows(): Promise<Omit<Game, 'platforms'>[]> {
-  const read = (cols: string, scoped: boolean) => fetchAllPages<Omit<Game, 'platforms'>>((from, to) => {
-    const q = supabase.from('games').select(cols)
-    return (scoped ? q.eq('library', 'retro') : q).order('title', { ascending: true }).order('id', { ascending: true }).range(from, to)
-      .overrideTypes<Omit<Game, 'platforms'>[], { merge: false }>()
-  })
-  try {
-    return await withListColumns(GAME_LIST_COLUMNS, cols => read(cols, true))
-  } catch (e) {
-    if (!isMissingColumn(e)) throw e
-    // Pre-096: no `library` column to filter on, and every row IS retro.
-    return read('*', false)
-  }
-}
-
-export async function fetchGameDetail(id: string): Promise<Game> {
+export async function fetchGameDetail(id: string): Promise<GameRecord> {
   const { data: game, error } = await supabase.from('games').select('*').eq('id', id).single()
   if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED) : error
   const { data: platforms, error: pErr } = await supabase.from('game_platforms').select('*').eq('game_id', id)
   if (pErr) throw isMissingTable(pErr) ? new Error(NOT_MIGRATED) : pErr
-  return attachPlatforms([game], platforms ?? [])[0]
+  return attachPlatforms([game as Omit<GameRecord, 'platforms'>], platforms ?? [])[0]
 }
 
 /**
- * Raw rows for Home's Games widget, across EVERY library — retro, Steam and
- * PlayStation together (migration 096). The widget totals them itself
- * (`gameStats.ts::computeGameStats`), so this deliberately aggregates nothing.
+ * An opened game's long texts, whole — the description, storyline, notes and
+ * game log a list holds only the first character of. One small row; a game
+ * deleted meanwhile answers "none".
  */
-export async function fetchGameStats(): Promise<{ rows: StatsRow[]; platforms: { game_id: string; system: string; is_primary_variant?: boolean }[] }> {
-  // Paginated for the same reason as fetchAllGames: capped at one page, every
-  // total would silently stop counting at 1000.
-  const COLUMNS = 'id, title, play_status, is_iconic, is_coop, needs_review, rating, esde_playcount, esde_playtime_seconds, esde_last_played'
-  const WITH_096 = `${COLUMNS}, library, play_seconds, play_count, last_played_at`
-
-  let rows: StatsRow[]
-  try {
-    rows = await fetchAllPages<StatsRow>((from, to) => supabase.from('games').select(WITH_096).order('id', { ascending: true }).range(from, to))
-  } catch (e) {
-    // Pre-096 the three neutral columns and `library` do not exist yet; the
-    // ES-DE figures are then the only ones there are, and every row is retro.
-    if (!isMissingColumn(e)) throw e
-    rows = await fetchAllPages<StatsRow>((from, to) => supabase.from('games').select(COLUMNS).order('id', { ascending: true }).range(from, to))
-  }
-  // is_primary_variant decides which platform a game counts under (left-out platforms, migration 133).
-  const platforms = await fetchAllPages<{ game_id: string; system: string; is_primary_variant?: boolean }>((from, to) =>
-    supabase.from('game_platforms').select('game_id, system, is_primary_variant').order('id', { ascending: true }).range(from, to))
-  return { rows, platforms }
-}
-
-export async function fetchPlayQueue(): Promise<QueueGame[]> {
-  const rows = await withListColumns(GAME_LIST_COLUMNS, async cols => {
-    const { data, error } = await supabase
-      // Hidden games keep their play_order but take no place (the page's queue
-      // rule); ties number the same way everywhere (play order, title, id).
-      .from('games').select(cols).not('play_order', 'is', null).neq('play_status', 'hidden')
-      .order('play_order', { ascending: true }).order('title', { ascending: true }).order('id', { ascending: true })
-      .overrideTypes<Omit<Game, 'platforms'>[], { merge: false }>()
-    if (error) { if (isMissingTable(error)) return []; throw error }
-    return data ?? []
+export async function fetchGameTexts(id: string, signal?: AbortSignal): Promise<GameTexts> {
+  return withListColumns(GAME_TEXT_COLUMNS, async cols => {
+    const q = supabase.from('games').select(cols).eq('id', id)
+    const { data, error } = await (signal ? q.abortSignal(signal) : q).maybeSingle().overrideTypes<Partial<GameTexts> | null, { merge: false }>()
+    if (error) { if (isMissingTable(error)) return textsOf(null); throw error }
+    return textsOf(data)
   })
-  const platforms = await fetchAllPlatformsFor(rows.map(g => g.id))
-  return attachPlatforms(rows, platforms) as QueueGame[]
 }
 
 // ─── Writes — games ──────────────────────────────────────────────────────────
@@ -575,33 +342,4 @@ export async function fetchProviderRefs(library: GameLibrary): Promise<Set<strin
     if (isMissingColumn(e) || isMissingTable(e)) return new Set()
     throw e
   }
-}
-
-/** Every game in one provider library, newest-played first. */
-export async function fetchLibraryGames(library: GameLibrary): Promise<Game[]> {
-  try {
-    const rows = await withListColumns(GAME_LIST_COLUMNS, cols => fetchAllPages<Omit<Game, 'platforms'>>((from, to) =>
-      supabase.from('games').select(cols).eq('library', library)
-        .order('last_played_at', { ascending: false, nullsFirst: false }).order('id', { ascending: true }).range(from, to)
-        .overrideTypes<Omit<Game, 'platforms'>[], { merge: false }>()))
-    return attachPlatforms(rows, [])
-  } catch (e) {
-    if (isMissingColumn(e)) return []
-    throw e
-  }
-}
-
-/** The game played last up to the end of `day` — any library, whichever
- *  provider reported it (last_played_at, 096), never a hidden one (a launcher
- *  or a tool, like the queue) — or null. One row, never the whole library. */
-export async function fetchLastPlayed(day: string): Promise<{ title: string; last_played_at: string } | null> {
-  const end = new Date(`${day}T23:59:59.999`).toISOString()
-  const { data, error } = await supabase.from('games').select('title, last_played_at')
-    .not('last_played_at', 'is', null).lte('last_played_at', end).neq('play_status', 'hidden')
-    .order('last_played_at', { ascending: false }).limit(1).maybeSingle()
-  if (error) {
-    if (isMissingColumn(error) || isMissingTable(error)) return null
-    throw error
-  }
-  return data as { title: string; last_played_at: string } | null
 }
