@@ -198,6 +198,9 @@ When this session already has the phone's own position, the stop search sends it
 - **Journey Planner — a trip may hold a carpooling leg.** Entur's Journey Planner page (last modified 08.12.2026): "Trip results can include carpooling legs from our partner operators. A carpooling trip is offered by a private person." The live `Mode` list on 22.12.2026: `air`, `bicycle`, `bus`, `cableway`, `water`, `funicular`, `lift`, `rail`, `snowAndIce`, `metro`, `taxi`, `tram`, `trolleybus`, `monorail`, `coach`, `foot`, `car`, `scooter`, `carpool`. `transit-lookup.ts`'s `KNOWN_MODES` has no `carpool`, `scooter` or `snowAndIce`, so Ask AI's tool names such a leg "other". No carpooling leg was seen live, and how Home's trip list draws one was not checked.
 
 ## Log
+### 24.12.2026 — limits
+The browser's Entur requests end at 15 s (`limits.md`); a page that isn't JSON is a failure in plain words. No retry was added: after a 429 the quota's window is still waited out.
+
 ### 23.12.2026 — cleanup of the Home features PR
 The owner (23.12.2026): "Do the cleanups as well". From that PR's "To do later" list: the vehicle line's explanation opens on a tap (it was a hover-only title) and the line no longer repeats a delay the departure row already shows; a stop's id travels to the Journey Planner as a GraphQL variable ("A stop's id is a GraphQL variable"); a saved stop's automatic pin lookup searches without the position hint ("Nearby places first"); and the place search's answer is read with an own-key lookup for its layer (a layer named `constructor` or `__proto__` used to pass as a place with no real layer). No new request, no new field.
 

@@ -55,6 +55,7 @@ const PIC = n => `https://${HOST}/profile-images/olanordmann-${n}.jpg`
 const STILL = n => `https://${HOST}/workout-videos/olanordmann-${n}.jpg`
 const sharedJs = transform(shared, { transforms: ['typescript', 'imports'] }).code
 
+const hevy = key => ({ key, until: Infinity })
 /** The shared block with a fake Hevy: path → { status, body } or a function of the path. */
 function load(routes) {
   const calls = []
@@ -63,7 +64,7 @@ function load(routes) {
     calls.push({ url: String(url), path: p, headers: init?.headers ?? {}, redirect: init?.redirect })
     const hit = typeof routes === 'function' ? routes(p) : routes[p]
     const r = hit ?? { status: 404, body: { error: 'not found' } }
-    return { status: r.status, text: async () => (r.body == null ? '' : JSON.stringify(r.body)) }
+    return new Response(r.body == null ? null : JSON.stringify(r.body), { status: r.status })
   }
   const mod = { exports: {} }
   const warnings = []
@@ -282,7 +283,7 @@ const U = '00000000-0000-0000-0000-000000000001'
         ? [note({ id: 'n1', content: 'New words' }), note({ id: 'n2' }), { id: 'bad' }, note({ id: 'n2', content: 'Listed twice: the later one' })]
         : [note({ id: 'n3', exercise_template_id: 'D04AC939' })] } }
     })
-    const r = await m.syncAllPinnedNotes(db.client, U, 'KEY-0123')
+    const r = await m.syncAllPinnedNotes(db.client, U, hevy('KEY-0123'))
     const mine = db.tables.hevy_pinned_notes.filter(n => n.user_id === U)
     check('every page is read, 100 a page', calls.map(c => c.path).join() === '/v1/pinned_notes?page=1&pageSize=100,/v1/pinned_notes?page=2&pageSize=100', calls.map(c => c.path))
     check('the notes are stored for the account, a changed one replaced, a broken one skipped', r.stored === 3 && r.complete && mine.map(n => n.id).sort().join() === 'n1,n2,n3'
@@ -293,11 +294,25 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('only GET /v1/pinned_notes is asked: nothing is created, changed or deleted in Hevy', calls.every(c => /^\/v1\/pinned_notes\?/.test(c.path)) && !/method: 'POST'|method: 'PUT'|method: 'DELETE'/.test(shared.slice(shared.indexOf('Pinned notes and pictures'))))
   }
   {
+    // What Hevy lists but this app can't read, and an empty list while several notes are here (24.12.2026).
+    const stored = ids => { const db = fakeDb(); for (const id of ids) db.tables.hevy_pinned_notes.push({ user_id: U, id, exercise_template_id: '79D0BB3A', content: 'x' }); return db }
+    const page = pinned_notes => load({ '/v1/pinned_notes?page=1&pageSize=100': { status: 200, body: { page: 1, page_count: 1, pinned_notes } } }).m
+    let db = stored(['n1', 'n2'])
+    await page([{ id: 'n1', words: 'another shape' }]).syncAllPinnedNotes(db.client, U, hevy('K'))
+    check('a note listed in a shape this app can\'t read keeps its stored copy; one not listed goes', db.tables.hevy_pinned_notes.map(n => n.id).join() === 'n1')
+    db = stored(['n1', 'n2'])
+    let r = await page([{ content: 'no id' }]).syncAllPinnedNotes(db.client, U, hevy('K'))
+    check('a listed row without an id could be any of them: nothing is deleted', r.complete === false && db.tables.hevy_pinned_notes.length === 2)
+    db = stored(['n1', 'n2', 'n3'])
+    r = await page([]).syncAllPinnedNotes(db.client, U, hevy('K'))
+    check('no note at all from Hevy while 3 are here is read as an outage: nothing is deleted', r.complete === false && db.tables.hevy_pinned_notes.length === 3)
+  }
+  {
     // No notes at all in Hevy: a complete, empty listing clears what was stored.
     const db = fakeDb()
     db.tables.hevy_pinned_notes.push({ user_id: U, id: 'n1', exercise_template_id: '79D0BB3A', content: 'x' })
     const { m } = load({ '/v1/pinned_notes?page=1&pageSize=100': { status: 200, body: { page: 1, page_count: 0, pinned_notes: [] } } })
-    const r = await m.syncAllPinnedNotes(db.client, U, 'K')
+    const r = await m.syncAllPinnedNotes(db.client, U, hevy('K'))
     check('an account whose last note was deleted in Hevy has none here', r.complete && r.stored === 0 && db.tables.hevy_pinned_notes.length === 0)
   }
   for (const [label, routes] of [
@@ -307,23 +322,23 @@ const U = '00000000-0000-0000-0000-000000000001'
     const db = fakeDb()
     db.tables.hevy_pinned_notes.push({ user_id: U, id: 'keep-me', exercise_template_id: '79D0BB3A', content: 'x' })
     const { m } = load(routes)
-    const r = await m.syncAllPinnedNotes(db.client, U, 'K')
-    check(`${label}: the listing is not complete, so no stored note is deleted`, r.complete === false && db.tables.hevy_pinned_notes.some(n => n.id === 'keep-me'))
+    const r = await m.syncAllPinnedNotes(db.client, U, hevy('K')).then(() => null, e => e.message)
+    check(`${label}: an error the caller catches ("not read"), and no stored note is deleted`, /could not read/.test(r ?? '') && db.tables.hevy_pinned_notes.some(n => n.id === 'keep-me'), r)
   }
   {
     const db = fakeDb()
     db.tables.hevy_pinned_notes.push({ user_id: U, id: 'keep-me', exercise_template_id: '79D0BB3A', content: 'x' })
     const { m } = load({ '/v1/pinned_notes?page=1&pageSize=100': { status: 500, body: null } })
     let threw = null
-    try { await m.syncAllPinnedNotes(db.client, U, 'K') } catch (e) { threw = e.message }
-    check('Hevy answering 500 is an error the caller catches, with nothing deleted; its text names the path, not the key', threw === 'Hevy API 500: GET /v1/pinned_notes' && db.tables.hevy_pinned_notes.length === 1, threw)
+    try { await m.syncAllPinnedNotes(db.client, U, hevy('K')) } catch (e) { threw = e.message }
+    check('Hevy answering 500 is an error the caller catches, with nothing deleted; its text names Hevy, not the key or the address', threw === 'Hevy has a problem on its side (HTTP 500) — try again in a few minutes' && db.tables.hevy_pinned_notes.length === 1, threw)
   }
   {
     // More than 1,000 stored notes: the rows to delete are found past PostgREST's cap.
     const db = fakeDb()
     for (let i = 0; i < 1500; i++) db.tables.hevy_pinned_notes.push({ user_id: U, id: `old-${String(i).padStart(4, '0')}`, exercise_template_id: '79D0BB3A', content: 'x' })
     const { m } = load({ '/v1/pinned_notes?page=1&pageSize=100': { status: 200, body: { page: 1, page_count: 1, pinned_notes: [note({ id: 'only-one' })] } } })
-    await m.syncAllPinnedNotes(db.client, U, 'K')
+    await m.syncAllPinnedNotes(db.client, U, hevy('K'))
     check('1,500 stored notes Hevy no longer lists are all found (read 1,000 at a time) and deleted', db.tables.hevy_pinned_notes.map(n => n.id).join() === 'only-one', db.tables.hevy_pinned_notes.length)
   }
 
@@ -350,7 +365,7 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('the shared block reads picture_url only as a workout picture\'s own stored field (never off a measurement), and has no day pattern or measurement-picture helper left',
       !/\bm\.picture_url|measurement[^\n]*picture_url|body_measurements[^\n]*picture/.test(sharedCode) && !/HEVY_DAY|storeProgressPictures/.test(shared)
       && (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []).length === 3 && (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []).every(l => /HevyWorkoutPicture|pictures\.push\(|workout_id: workoutId/.test(l)), (sharedCode.match(/[^\n]*picture_url[^\n]*/g) || []))
-    check('neither sync asks Hevy for anything new about measurements: one list read each, as before', ['hevy-incremental-sync', 'hevy-initial-sync'].every(f => (src[f].match(/\/v1\/body_measurements\?page=/g) || []).length === 1)
+    check('neither sync asks Hevy for anything new about measurements: one list read each, as before', ['hevy-incremental-sync', 'hevy-initial-sync'].every(f => (src[f].match(/hevyListAll\('\/v1\/body_measurements', 'body_measurements', 10, hevy, /g) || []).length === 1)
       && !FUNCTIONS.some(f => /body_measurements\/[^'`"]*image/.test(src[f])))
     const healthFiles = walk('src/features/health')
     check('no file under Health reads a picture address, and the app reads picture_url only from the checked workout-pictures answer', healthFiles.filter(f => /picture_url|hevyPictureUrl|HevyPicture/.test(read(f))).length === 0
@@ -401,13 +416,13 @@ const U = '00000000-0000-0000-0000-000000000001'
         state.now += nowStep
         const r = routes(String(url).replace('https://api.hevyapp.com', ''))
         if (r instanceof Error) throw r
-        return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body, text: async () => (r.body == null ? '' : JSON.stringify(r.body)) }
+        return new Response(r.body == null ? null : JSON.stringify(r.body), { status: r.status })
       }
       const fakeConsole = { error: (...a) => state.logs.push(`error ${a.join(' ')}`), warn: (...a) => state.logs.push(`warn ${a.join(' ')}`), log: () => {} }
       class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(state.now) } static now() { return state.now } }
       const all = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', HEVY_API_KEY: API_KEY, HEVY_WEBHOOK_SECRET: SECRET, HEVY_USER_ID: U }
       new Function('Deno', 'createClient', 'fetch', 'console', 'EdgeRuntime', 'setTimeout', 'Date', hookJs)(
-        { env: { get: n => all[n] }, serve: fn => { state.handler = fn } }, () => db.client, fetch, fakeConsole, { waitUntil: p => { state.waited.push(p) } }, (fn) => setTimeout(fn, 0), Clock)
+        { env: { get: n => all[n] }, serve: fn => { state.handler = fn } }, () => db.client, fetch, fakeConsole, { waitUntil: p => { state.waited.push(p) } }, (fn, ms) => { const t = setTimeout(fn, ms === 20_000 || ms === 60_000 ? 0 : ms); return ms >= 10_000 && ms !== 20_000 && ms !== 60_000 ? t.unref() : t }, Clock)
       state.call = async () => {
         const res = await state.handler(new Request('https://test.invalid/hevy-sync', { method: 'POST', headers: { authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ workoutId: ID }) }))
         await Promise.all(state.waited)
@@ -443,7 +458,7 @@ const U = '00000000-0000-0000-0000-000000000001'
     const OWNER = U
     function api({ db = fakeDb(), env = {}, who = OWNER } = {}) {
       const state = { fetched: [], logs: [], handler: null, db }
-      const fetch = async (url) => { state.fetched.push(String(url)); return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' } }
+      const fetch = async (url) => { state.fetched.push(String(url)); return new Response('{}') }
       const fakeConsole = { error: (...a) => state.logs.push(a.join(' ')), warn: (...a) => state.logs.push(a.join(' ')), log: (...a) => state.logs.push(a.join(' ')) }
       const all = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', HEVY_API_KEY: 'hevy-key-abcdef', HEVY_USER_ID: OWNER, ...env }
       const client = { ...db.client, auth: { getUser: async (token) => (token === 'good-token' && who ? { data: { user: { id: who } }, error: null } : { data: { user: null }, error: { message: 'bad token' } }) } }

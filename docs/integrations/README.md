@@ -29,5 +29,8 @@ Real surprises: odd shapes, rate limits, error bodies, time zones.
 What this change added, fixed or re-checked against the provider (newest first).
 ```
 
+What holds for all of them — how long a call may take, what is tried again, what a lost answer does — is on one page:
+`limits.md` (24.12.2026).
+
 Every service page keeps that dated **Log** at its end (owner, 14.10.2026): each change to the integration adds
 an entry on top, so the page says what was checked or changed and when.

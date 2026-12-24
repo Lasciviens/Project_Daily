@@ -1,3 +1,5 @@
+import { fetchWithin, jsonOf } from '../../../shared/net/fetchWithin'
+
 const BASE = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
 
 /**
@@ -149,10 +151,11 @@ function computeDailyForecast(series: Timeseries[], daysAhead = 5): WeatherDay[]
 }
 
 export async function fetchWeather(lat: number, lon: number): Promise<WeatherData> {
-  const res = await fetch(`${BASE}?lat=${weatherCoord(lat)}&lon=${weatherCoord(lon)}`)
+  const res = await fetchWithin(15_000, 'The weather service', `${BASE}?lat=${weatherCoord(lat)}&lon=${weatherCoord(lon)}`)
   if (!res.ok) throw new Error(`Weather API ${res.status}`)
-  const json = await res.json()
-  const series: Timeseries[] = json.properties.timeseries
+  const json = await jsonOf('The weather service', res) as { properties?: { timeseries?: Timeseries[] } } | null
+  const series = json?.properties?.timeseries
+  if (!Array.isArray(series) || !series.length) throw new Error('The weather service sent no forecast')
 
   const now   = Date.now()
   const future = series.filter(s => new Date(s.time).getTime() >= now - 30 * 60_000)

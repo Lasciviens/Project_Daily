@@ -183,7 +183,7 @@ eq(I.readbackChangeOf(series, 'plan', uidOf('plan', 2), '', 'Asia/Tokyo').days, 
 
 // ── The client sends the zone to the data API only ──
 const client = src('src/integrations/supabase/client.ts')
-ok(/url\.origin === apiOrigin && url\.pathname\.startsWith\('\/rest\/v1\/'\)/.test(client) && /headers\.set\('x-time-zone', zone\)/.test(client),
+ok(/url\.origin === apiOrigin && url\.pathname\.startsWith\(path\)/.test(client) && /if \(isCallTo\('\/functions\/v1\/', input\)\) \{\s*return fetchWithin\(EDGE_LIMIT_MS,[\s\S]*if \(!zone \|\| !isCallTo\('\/rest\/v1\/', input\)\) return fetch\(input, init\)/.test(client) && /headers\.set\('x-time-zone', zone\)/.test(client),
   'the phone\'s zone goes as x-time-zone to the data API only (never to an edge function: their CORS lists fixed headers)')
 ok(/if \(zoneHeader === 'unknown' && !read\) return fetch\(input, init\)/.test(client) && /zoneHeader = 'refused'/.test(client),
   'writes carry it only once a read showed it passes; a read that fails with it and works without leaves it out — it never breaks the app')

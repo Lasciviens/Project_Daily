@@ -135,7 +135,7 @@ const snap = items => ({
   ok([...src.matchAll(/applyManualMatches\(snap(, picks| as unknown)/g)].length, 3, 'runSync, runImport and the snapshot action apply the picks')
   const sync = src.slice(src.indexOf('async function runSync'), src.indexOf('async function runImport'))
   assert.ok(/picksChanged = storedFp\.supported && storedFp\.value !== fingerprint/.test(sync), 'runSync compares the picks\' fingerprint with the stored one'); n++
-  assert.ok(/!opts\.full && !change\.changed && !historyDue && !picksChanged/.test(sync), 'a changed fingerprint stops runSync from returning early'); n++
+  assert.ok(/!opts\.full && !opts\.yes && !activity\.changed && !historyDue && !picksChanged/.test(sync), 'a changed fingerprint stops runSync from returning early'); n++
   assert.ok(/await storePickFingerprint\(db, userId, fingerprint\)\n\s+return \{ pulled: true/.test(sync), 'the fingerprint is stored only after a pull went through'); n++
   assert.ok(/drainOutbox\(db, userId, token, deadline, linked, picks\)/.test(sync), 'the picks reach the outbox drain (a play removal of a matched title)'); n++
   assert.ok(/recordUnmatched\(db, userId, snap, unadded, manual\.clashKeys\)/.test(sync), 'a refused pick is written to the unmatched list with its reason'); n++

@@ -108,8 +108,15 @@ export function notInHevyQuestion(list: readonly StoredWorkout[], added = 0): { 
   }
 }
 
+/** A routine kept here although Hevy listed none at all. */
+export interface KeptRoutine { id: string; title: string | null }
+
 /** What a Sync result adds to its toast when part of it couldn't be read. */
 export interface HevySyncParts {
+  /** 24.12.2026: Hevy listed no routine at all while several are here: these were kept (an outage looks the same). */
+  routines_kept?: KeptRoutine[]
+  /** …and the same for the notes pinned to exercises: how many were kept. */
+  pinned_notes_kept?: number
   exercise_templates?: number | null
   templates_added?: number | null
   account_checked?: boolean
@@ -126,7 +133,7 @@ export function hevySyncNotes(r: HevySyncParts): string {
   const notes: string[] = []
   if (r.exercise_templates === null) notes.push('exercise library not read')
   if (r.templates_added === null) notes.push('new exercises not checked')
-  if (r.pinned_notes === null) notes.push('pinned notes not read')
+  if (r.pinned_notes === null && !r.pinned_notes_kept) notes.push('pinned notes not read')
   if (typeof r.pictures_refused === 'number' && r.pictures_refused > 0) {
     notes.push(`${r.pictures_refused} picture${r.pictures_refused === 1 ? '' : 's'} not stored (not on Hevy's picture host)`)
   }
