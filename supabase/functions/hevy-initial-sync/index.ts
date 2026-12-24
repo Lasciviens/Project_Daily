@@ -620,21 +620,25 @@ export function cleanWorkoutMedia(raw: unknown): { pictures: HevyWorkoutPicture[
 }
 
 /** One workout's picture addresses in hevy_workout_pictures (243; only the
- *  service role reads it), replaced whole: the old rows out, the new ones in,
- *  in Hevy's order. */
+ *  service role reads it), replaced whole, in Hevy's order: each written over
+ *  its own place, then the places past the last one deleted. Never delete
+ *  first and insert after: the webhook and a Sync can store the same workout
+ *  at once, and the second insert then failed on the first one's rows. */
 export async function replaceWorkoutPictures(
   supabase: SupabaseClient,
   userId: string,
   workoutId: string,
   pictures: HevyWorkoutPicture[],
 ) {
-  const { error: delErr } = await supabase.from('hevy_workout_pictures').delete().eq('user_id', userId).eq('workout_id', workoutId)
-  if (delErr) throw delErr
-  if (pictures.length === 0) return
-  const now = new Date().toISOString()
-  const { error } = await supabase.from('hevy_workout_pictures').insert(pictures.map((p, index) => ({
-    user_id: userId, workout_id: workoutId, index, type: p.type, picture_url: p.picture_url, synced_at: now,
-  })))
+  if (pictures.length > 0) {
+    const now = new Date().toISOString()
+    const { error } = await supabase.from('hevy_workout_pictures').upsert(pictures.map((p, index) => ({
+      user_id: userId, workout_id: workoutId, index, type: p.type, picture_url: p.picture_url, synced_at: now,
+    })), { onConflict: 'user_id,workout_id,index' })
+    if (error) throw error
+  }
+  const { error } = await supabase.from('hevy_workout_pictures').delete()
+    .eq('user_id', userId).eq('workout_id', workoutId).gte('index', pictures.length)
   if (error) throw error
 }
 

@@ -75,10 +75,11 @@ function load(routes) {
 /** A small database: the calls the new helpers make (upsert, update, delete, select … order … range). */
 function fakeDb({ missing = {}, fail = {} } = {}) {
   const tables = { hevy_workouts: [], hevy_workout_exercises: [], hevy_sets: [], hevy_pinned_notes: [], hevy_workout_pictures: [] }
+  const unique = { hevy_workout_pictures: ['user_id', 'workout_id', 'index'] } // 243's primary key
   const log = []
   const from = (table) => {
     const q = { op: 'select', filters: [], range: null, order: null, input: null, opts: null, column: null }
-    const match = r => q.filters.every(([c, v]) => (Array.isArray(v) ? v.includes(r[c]) : r[c] === v))
+    const match = r => q.filters.every(([c, v, op]) => (op === 'gte' ? r[c] >= v : Array.isArray(v) ? v.includes(r[c]) : r[c] === v))
     const run = async () => {
       log.push({ op: q.op, table, input: q.input, filters: q.filters })
       if (fail[table] && fail[table](q)) return { data: null, error: { code: 'XX000', message: `the database refused ${table}`, details: 'Failing row contains (secret)' } }
@@ -88,6 +89,7 @@ function fakeDb({ missing = {}, fail = {} } = {}) {
         if (lost) return { data: null, error: { code: 'PGRST204', message: `Could not find the '${lost}' column of '${table}' in the schema cache` } }
         const key = (q.opts?.onConflict ?? 'id').split(',')
         for (const r of list) {
+          if (q.op === 'insert' && unique[table] && tables[table].some(x => unique[table].every(k => x[k] === r[k]))) return { data: null, error: { code: '23505', message: `duplicate key in ${table}` } }
           const i = q.op === 'upsert' ? tables[table].findIndex(x => key.every(k => x[k] === r[k])) : -1
           if (i >= 0) tables[table][i] = { ...tables[table][i], ...r }
           else tables[table].push({ id: `row-${tables[table].length + 1}`, ...r })
@@ -109,6 +111,7 @@ function fakeDb({ missing = {}, fail = {} } = {}) {
       delete: () => { q.op = 'delete'; return api },
       eq: (c, v) => { q.filters.push([c, v]); return api },
       in: (c, v) => { q.filters.push([c, v]); return api },
+      gte: (c, v) => { q.filters.push([c, v, 'gte']); return api },
       order: (c) => { q.order = c; return api },
       range: (a, b) => { q.range = [a, b]; return api },
       limit: () => api,
@@ -212,6 +215,15 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('an empty media list clears them — this workout\'s only', JSON.stringify(db.tables.hevy_workouts[0].media_kinds) === '[]' && pics().join() === `other-account|theirs|0|image|${PIC('theirs')}`, pics())
   }
   {
+    // The webhook and a Sync store the same workout at the same moment (each await lets the other go on).
+    const db = fakeDb()
+    const { m, warnings } = load({})
+    const twice = () => m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }, { type: 'image', url: PIC(2) }]))
+    await Promise.all([twice(), twice()])
+    check('the same workout stored twice at once keeps its pictures, once each, and still shows them', warnings.length === 0 && JSON.stringify(db.tables.hevy_workouts[0].media_kinds) === '["image","image"]'
+      && db.tables.hevy_workout_pictures.map(p => `${p.index}|${p.picture_url}`).join() === `0|${PIC(1)},1|${PIC(2)}`, [warnings, db.tables.hevy_workout_pictures])
+  }
+  {
     // Before migration 243: no media_kinds column and no pictures table — the rest is stored.
     const db = fakeDb({ missing: { hevy_workouts: ['media_kinds'] }, fail: { hevy_workout_pictures: () => true } })
     const { m } = load({})
@@ -221,7 +233,7 @@ const U = '00000000-0000-0000-0000-000000000001'
   }
   {
     // The pictures table refusing a write never fails the workout; the row then promises no pictures.
-    const db = fakeDb({ fail: { hevy_workout_pictures: q => q.op === 'insert' } })
+    const db = fakeDb({ fail: { hevy_workout_pictures: q => q.op === 'upsert' } })
     const { m, warnings } = load({})
     let threw = null
     try { await m.upsertWorkoutToDb(db.client, U, workout([{ type: 'image', url: PIC(1) }])) } catch (e) { threw = e }
@@ -358,6 +370,25 @@ const U = '00000000-0000-0000-0000-000000000001'
   check('the toast names what a Sync could not read, and how many addresses were left out', model.hevySyncNotes({ pinned_notes: null, pictures_refused: 2 }) === " · pinned notes not read · 2 pictures not stored (not on Hevy's picture host)"
     && model.hevySyncNotes({ pictures_refused: 1 }) === " · 1 picture not stored (not on Hevy's picture host)")
   check('…and nothing when all was read, or when the function predates 243', model.hevySyncNotes({ pinned_notes: 3, pictures_refused: 0 }) === '' && model.hevySyncNotes({}) === '')
+
+  // Who may start a Sync: the real handlers, called by the owner, another signed-in account and with no owner set.
+  for (const f of ['hevy-incremental-sync', 'hevy-initial-sync']) {
+    const js = transform(src[f].replace(/^import .*$/m, ''), { transforms: ['typescript'] }).code.replace(/^export /gm, '')
+    const callAs = async (userId, ownerId) => {
+      const db = fakeDb(), asked = []
+      let handler
+      const env = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', HEVY_API_KEY: 'hevy-key-abcdef', HEVY_USER_ID: ownerId }
+      const client = { from: t => { asked.push(`db ${t}`); return db.client.from(t) }, auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) } }
+      new Function('Deno', 'createClient', 'fetch', 'console', js)({ env: { get: n => env[n] }, serve: fn => { handler = fn } }, () => client,
+        async () => { asked.push('hevy'); throw new Error('no network here') }, { error() {}, warn() {}, log() {} })
+      const res = await handler(new Request(`https://test.invalid/${f}`, { method: 'POST', headers: { authorization: 'Bearer token' }, body: '{}' }))
+      return { status: res.status, asked }
+    }
+    const other = await callAs('00000000-0000-0000-0000-000000000002', U), nobody = await callAs(U, undefined), owner = await callAs(U, U)
+    check(`${f}: another signed-in account gets 403, before the database or Hevy is asked anything`, other.status === 403 && other.asked.length === 0, other)
+    check(`${f}: …and so does everyone while no owner is set`, nobody.status === 403 && nobody.asked.length === 0, nobody)
+    check(`${f}: …while the owner's call goes on to them`, owner.status !== 403 && owner.asked.length > 0, owner)
+  }
 
   {
     // The webhook: the real handler, as verify-hevy-api runs it.
