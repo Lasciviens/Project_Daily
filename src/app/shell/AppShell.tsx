@@ -180,6 +180,7 @@ export function AppShell() {
   // page inside it survive a rotation or a window resize.
   return (
     <div className="flex h-full overflow-hidden bg-canvas">
+      <AppBootstrap />
       {!phone && <AppSidebar rail={rail} collapsible={bp === 'desktop'} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {phone ? <MobileHeader /> : <AppTopBar />}
@@ -192,7 +193,6 @@ export function AppShell() {
       <ModalHost />
       <Toaster positionClassName={TOAST_POSITION[phone ? 'phone' : rail ? 'tablet' : 'desktop']} />
       <OfflineBanner />
-      <AppBootstrap />
     </div>
   )
 }

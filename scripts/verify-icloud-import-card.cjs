@@ -180,7 +180,7 @@ ok(/\.\.\.\(retried \? \{ silent: 'the retried action reports its result' \} : \
 ok(/<input type="email" autoComplete="username" value=\{email\} readOnly hidden/.test(freshNote), 'the form carries the account\'s email as its username (Keychain offers the saved password)')
 const icloudApiSrc = read('src/features/calendar/icloud/icloudApi.ts')
 const confirmFn = icloudApiSrc.slice(icloudApiSrc.indexOf('export async function confirmPassword'), icloudApiSrc.indexOf('export const disconnectICloud'))
-ok(/const email = data\.session\?\.user\.email/.test(confirmFn) && /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/.test(confirmFn)
+ok(/const \{ email \} = await requireUser\(\)/.test(confirmFn) && /await supabase\.auth\.getSession\(\)\n  if \(session\) return session\n/.test(read('src/shared/utils/requireUser.ts')) && /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/.test(confirmFn)
   && /throw new Error\(error\.code === 'invalid_credentials' \? 'Wrong password' : error\.message\)/.test(confirmFn) && !/localStorage|sessionStorage|console\.|logError|fetch\(|\?.*password=/.test(confirmFn),
   'the confirm is a Supabase password sign-in with the account\'s own email; Supabase\'s answer is the error; the password is never kept, logged or put in a URL')
 const invite = read('src/features/calendar/icloud/InviteTestCard.tsx')
