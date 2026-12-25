@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { SessionGuard } from '../security/sessionGuard'
 import { ErrorBoundary } from '../shared/components/ErrorBoundary'
 import { AppShell } from './shell/AppShell'
+import { WaitingFrame } from './shell/WaitingFrame'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage'
 import {
@@ -36,7 +37,7 @@ export function Router() {
 
         <Route
           element={
-            <SessionGuard>
+            <SessionGuard frame={<WaitingFrame />}>
               <AppShell />
             </SessionGuard>
           }

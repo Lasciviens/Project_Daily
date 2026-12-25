@@ -10,9 +10,9 @@ import { cx } from '../../shared/ui'
  * Phone tab bar: a flat, full-width glass bar (content scrolls behind it),
  * the primary tabs from the registry + More. Tapping a tab slides the page
  * in from the side of the tapped tab; re-tapping the active tab scrolls it
- * back to the top.
+ * back to the top. `waiting`: nobody is confirmed as signed in yet (WaitingFrame).
  */
-export function BottomTabBar() {
+export function BottomTabBar({ waiting = false }: { waiting?: boolean }) {
   const { pathname } = useLocation()
   const shown = useShownPath()
   const onNav = useNavClick()
@@ -76,7 +76,7 @@ export function BottomTabBar() {
           </button>
         </div>
       </nav>
-      <MoreSheet open={moreOpen} onClose={() => setOpenOn(null)} />
+      <MoreSheet waiting={waiting} open={moreOpen} onClose={() => setOpenOn(null)} />
     </>
   )
 }
