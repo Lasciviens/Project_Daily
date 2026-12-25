@@ -82,15 +82,17 @@ export function TrainingMonthCalendar() {
         <Legend />
       </div>
       {plansFailed && <p className="text-meta text-warn">The planned sessions couldn't be read — the days show workouts only.</p>}
-      <MonthGrid
-        weeks={weeks}
-        dayByDate={dayByDate}
-        todayStr={todayStr}
-        currentWeek={mondayOf(todayStr)}
-        selected={selected}
-        onSelect={d => setSelected(prev => (prev === d ? null : d))}
-        weeklyTarget={profile?.training_days_per_week ?? null}
-      />
+      <div data-step-view={view.year * 12 + view.month}>
+        <MonthGrid
+          weeks={weeks}
+          dayByDate={dayByDate}
+          todayStr={todayStr}
+          currentWeek={mondayOf(todayStr)}
+          selected={selected}
+          onSelect={d => setSelected(prev => (prev === d ? null : d))}
+          weeklyTarget={profile?.training_days_per_week ?? null}
+        />
+      </div>
       {selected && <DayDetailPanel day={selectedDay} dateStr={selected} todayStr={todayStr} />}
     </Card>
   )

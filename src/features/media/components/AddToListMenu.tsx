@@ -44,8 +44,7 @@ export function AddToListMenu({ items, queue = false, disabled, onAdded }: { ite
       </MenuButton>
       <MenuItems
         anchor={{ to: queue ? 'top end' : 'bottom start', gap: 6, padding: 12 }}
-        transition
-        className="menu z-[70] w-[min(16rem,calc(100vw-24px))] transition duration-150 ease-out data-[closed]:opacity-0"
+        className="menu z-[70] w-[min(16rem,calc(100vw-24px))]"
       >
         {queue && (
           <MenuItem>

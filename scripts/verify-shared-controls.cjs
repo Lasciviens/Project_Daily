@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Verification — the shared controls in motion (THEME.md §7 "Shared controls"): tabs slide, buttons hold still while they
- * save, sections open, menus unfold from their button, numbers roll and bars follow.
+ * save, sections open, menus unfold from their button, numbers roll and bars follow; the glass switch; steps with a direction,
+ * the quiet finish, the copy button, what came in by itself.
  *   src/shared/ui/controlMotionRules.ts (pure) · controlMotionEngine.ts · controlMotion.ts · Rolling.tsx · Button.tsx
  * What the browser draws is looked at with Playwright on the harness. Run: node scripts/verify-shared-controls.cjs */
 require('sucrase/register')
@@ -27,7 +28,7 @@ console.log('\n1. Tabs')
   check('one off, one on: the highlight goes from the first to the second', R.slideOf([on, off])?.from === off && R.slideOf([off, on, same])?.to === on)
   check('a filter switched on or off by itself never slides', R.slideOf([on]) === null && R.slideOf([off]) === null && R.slideOf([]) === null)
   check('several on or off at once (Clear all) never slide', R.slideOf([off, { ...off }, on]) === null && R.slideOf([off, on, { ...on }]) === null)
-  check('the highlight lies behind the words of the whole row, which holds it in', /\.seg, :has\(> \.pill-tab\), :has\(> \.slide-tab\) \{ isolation: isolate; \}/.test(css) && /content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;/.test(css))
+  check('the highlight lies behind the words of the whole row, which holds it in', /:has\(> \.pill-tab\), :has\(> \.slide-tab\) \{ isolation: isolate; \}/.test(css) && /content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;/.test(css) && /\.seg \{[\s\S]{0,260}?isolation: isolate;/.test(css))
   check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\.pill-tab:is\(\[aria-pressed='true'\], \[aria-selected='true'\]\) \{ @apply bg-transparent text-on-accent; \}/.test(css)
     && app.every(([, s]) => !/slide-tab[\s\S]{0,260}bg-accent-500/.test(s)))
 }
@@ -62,8 +63,12 @@ console.log('\n3. Sections and menus')
   check('a menu below its button unfolds down, one above it up', R.panelFolded('bottom end').clip === 'inset(-40px -40px 100% -40px)' && R.panelFolded('top start').clip === 'inset(100% -40px -40px -40px)' && R.panelFolded('').shift === '0 -6px')
   check('it goes faster than it comes', R.PANEL_OUT_MS < R.PANEL_IN_MS && R.PANEL_IN_MS <= 220)
   const own = app.filter(([f, s]) => /<(MenuItems|PopoverPanel|ListboxOptions|ComboboxOptions)\b[^>]*\banchor[\s\S]{0,260}?data-\[closed\]/.test(s)).map(([f]) => f)
-  // Media's two: their files are another session's until PR #716 is merged; the engine leaves their own fade alone.
-  check('no menu outside Games has an entrance of its own', own.every(f => /\/(AddToListMenu|SelectionBar)\.tsx$/.test(f)), own)
+  check('no menu outside Games has an entrance of its own', own.length === 0, own)
+  // Headless UI skips a handler of ours on its own parts once the event is `defaultPrevented`, which a finger's tap on a
+  // MenuButton is: the row around a ⋯ opened instead of the menu (found 25.12.2026).
+  const parts = 'Menu|MenuButton|MenuItems|Popover|PopoverButton|PopoverPanel|Listbox|ListboxButton|ListboxOptions'
+  const leaky = all.filter(([, s]) => new RegExp(`<(${parts})\\b[^\\n]*onClick=\\{e => e\\.stopPropagation\\(\\)\\}`).test(s)).map(([f]) => f)
+  check('a tap on a menu in a tappable row is stopped by a plain element, never on Headless UI\'s own part', leaky.length === 0, leaky)
   check('a menu or a search field is no section', /const HEADING = '\[aria-expanded\]:not\(\[aria-haspopup\]\):not\(\[role="combobox"\]\):not\(input\):not\(\[id\^="headlessui-popover-button"\]\)'/.test(engine))
   check('…nor is a popover: its panel, or anything a panel is drawn in, is never put back as a section', /!n\.matches\(PORTALS\) && !n\.querySelector\(PORTALS\)/.test(engine) && /const PORTALS = `#\$\{PORTAL\}, \[data-headlessui-portal\]`/.test(engine))
   check('a panel opened inside a popup unfolds too (it is drawn in the popup), and leaves in the popup\'s own layer', /inRoot\.observe\(root, \{ childList: true, subtree: true \}\)/.test(engine) && /into\.closest\('\[role="dialog"\]'\)/.test(engine))
@@ -93,6 +98,43 @@ console.log('\n5. Loading and Reduce Motion')
   check('…first of the shell\'s own parts; without it every control works as before', /SHELL_PARTS = \[\.\.\.CONTROL_MOTION_PARTS,/.test(code('src/app/shell/shellParts.ts')) && /engine\?\.roll/.test(code('src/shared/ui/controlMotion.ts')))
   check('Reduce Motion: tabs, sections, menus and numbers stand still', (engine.match(/reduced\(\)/g) ?? []).length >= 5)
   check('every move is under half a second', [R.SLIDE_MS, R.TAB_FADE_MS, R.SECTION_MS, R.PANEL_IN_MS, R.ROLL_MS].every(ms => ms >= 150 && ms < 500))
+}
+
+console.log('\n6. The glass switch')
+{
+  const w = [{ left: 0, right: 60 }, { left: 60, right: 100 }, { left: 100, right: 180 }]
+  const at = x => { const d = R.dragged(x, w); return [Math.round(d.left), Math.round(d.right), d.over].join() }
+  check('the pill is under the finger, as wide as what it lies on', at(30) === '0,60,0' && at(80) === '60,100,1' && at(140) === '100,180,2', [at(30), at(80), at(140)])
+  check('between two it is between their widths, and belongs to the nearer', at(54) === '29,79,0' && at(58).endsWith(',1'), [at(54), at(58)])
+  check('never past the ends of the row', at(-90) === '0,60,0' && at(900) === '100,180,2')
+  check('one shared look: nothing else draws a grey track of its own', app.every(([f, s]) => f.endsWith('SettingsMenu.tsx') ? !/bg-surface-2 p-\[3px\]/.test(s) : true) && /className=\{cx\('seg'/.test(code('src/shared/components/SettingsMenu.tsx')))
+  check('sideways is the switch\'s, up and down is the page\'s', /\.seg \{[\s\S]{0,300}?touch-action: pan-y;/.test(css))
+  check('the end of a drag is no tap on where it began', /performance\.now\(\) - dragEnded < 80/.test(engine) && /pointercancel/.test(engine))
+  check('no hover colour is left on a phone', /@media \(hover: hover\) \{ \.seg-btn:hover:not\(:disabled\)/.test(css) && !/seg-btn[^`'"]*hover:text-fg/.test(all.map(([, s]) => s).join('\n')))
+}
+
+console.log('\n7. Steps, finish, copy, what came in')
+{
+  check('a later day comes from the right, an earlier one from the left', R.stepOf('2026-12-25', '2026-12-26') === 1 && R.stepOf('2026-12-25', '2026-12-18') === -1 && R.stepOf('9', '10') === 1 && R.stepOf('2026-12', '2027-01') === 1)
+  check('another section or period is no step, nor is a first drawing', R.stepOf('overview:week:2026-12-21', 'overview:month:2026-12-01') === 0 && R.stepOf('sleep:day:2026-12-25', 'overview:day:2026-12-24') === 0 && R.stepOf(null, '3') === 0 && R.stepOf('3', '3') === 0)
+  const steps = app.filter(([, s]) => /data-step-view=/.test(s)).length
+  check('every day, week, month and page stepper says what it shows', steps >= 14, steps)
+  const done = code('src/shared/ui/DoneMark.tsx')
+  check('the finish ✓ draws once, only when it got finished here: another day starts over', /seen\.of === of \? seen\.open \|\| \(of !== null && !done\) : of !== null && !done/.test(done) && /open && 'motion-check-pop'/.test(done))
+  check('…and never because the real goal came in after a guessed one', /data == null \|\| !isLoaded \? null : date/.test(code('src/features/daily/components/summary/WaterTracker.tsx')) && /nut && \w+ \? date : null/.test(code('src/features/recipes/components/FoodTodayTab.tsx')))
+  check('…nor is the day\'s first task done forgotten when it is also the last', /<DoneMark done=\{allDone\}[^\n]*\/>\n\s*\{counts\.done > 0 &&/.test(code('src/features/daily/components/DayAgenda.tsx')))
+  check('an icon swells only when it was just tapped, never as its read lands', /el === tapped\.el && performance\.now\(\) - tapped\.at < 1500/.test(engine))
+  check('a weigh-in of an older day is no news', /hero\.anchor < hero\.today \? null/.test(code('src/features/health/components/overview/HealthHero.tsx')))
+  check('…and waits for the read', ['daily/components/DayAgenda', 'daily/components/summary/WaterTracker', 'recipes/components/FoodTodayTab', 'supplements/components/SupplementDosesCard', 'media/components/EpisodesPanel'].every(f => /<DoneMark [^\n]*of=\{[^\n]*?(\? null|: null)/.test(code(`src/features/${f}.tsx`))))
+  const clip = all.filter(([f, s]) => /clipboard\.writeText/.test(s) && !f.endsWith('utils/clipboard.ts')).map(([f]) => f)
+  check('one copy button: nobody else writes to the clipboard', clip.length === 0, clip)
+  const mem = code('src/shared/ui/arrivedMemory.ts')
+  check('what was last seen is kept as a mark, never the value, and goes at sign-out', /m\.set\(id, mark\)/.test(mem) && /removeItem\('lasci\.lastSeen'\)/.test(code('src/security/accountState.ts')) && /const STORE_KEY = 'lasci\.lastSeen'/.test(mem))
+  global.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null }, setItem(k, v) { this.d[k] = v } }
+  const M = require('../src/shared/ui/arrivedMemory.ts')
+  check('a first look is no news, another value is, the same one is not', M.seeNow('weight', '80.4') === false && M.seeNow('weight', '80.1') === true && M.seeNow('weight', '80.1') === false && !/80/.test(JSON.stringify(global.localStorage.d).replace(/\d{6,}/g, '')))
+  const off = code('src/shared/components/OfflineBanner.tsx')
+  check('offline says how many changes wait, and back online what became of them', /m\.state\.isPaused/.test(off) && /Keep the app open/.test(off) && /Back online — saving/.test(off) && /held\.includes\(m\.mutationId\)/.test(off) && /e === 'success'/.test(off))
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

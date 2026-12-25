@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { Copy } from 'lucide-react'
-import { toast } from '../../../../app/store'
-import { Card, IconButton, Skeleton } from '../../../../shared/ui'
+import { CopyButton } from '../../../../shared/components/CopyButton'
+import { Card, Skeleton } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { useAiCall, useAiCallMeta, useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import {
@@ -17,12 +16,6 @@ import { InfoBubble } from '../../../../shared/components/InfoBubble'
 // kind of token times its price) and — read when it is opened — its text log: what was sent, what came back and the
 // reasoning summary. The text is the owner's own
 // words and a model's answer: drawn as plain text only (PlainText), never as HTML or links.
-
-function copyText(text: string) {
-  navigator.clipboard.writeText(text)
-    .then(() => toast.success('Copied'))
-    .catch(() => toast.error('Copy failed'))
-}
 
 /** Anthropic's own words for why a cache could not be reused, in plain ones (cache diagnostics). */
 const CACHE_MISS_WORDS: Record<string, string> = {
@@ -65,7 +58,7 @@ function TextBlock({ title, parts }: { title: string; parts: LogPart[] }) {
     <section aria-label={title}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="section-label">{title}</h4>
-        <IconButton label={`Copy the ${title.toLowerCase()}`} onClick={() => copyText(whole)}><Copy /></IconButton>
+        <CopyButton label={`Copy the ${title.toLowerCase()}`} text={whole} />
       </div>
       <div className="flex flex-col gap-2">
         {short.length > 0 && (
@@ -207,7 +200,7 @@ export function AiCallDetail({ call, jobs, framed }: {
           <Fact label="Anthropic id">
             <span className="inline-flex max-w-full items-center gap-1">
               <span className="min-w-0 break-all font-mono">{call.request_id}</span>
-              <IconButton label="Copy Anthropic’s request id" onClick={() => copyText(call.request_id ?? '')}><Copy /></IconButton>
+              <CopyButton label="Copy Anthropic’s request id" text={call.request_id ?? ''} />
             </span>
           </Fact>
         )}

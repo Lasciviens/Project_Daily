@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ChevronDown } from 'lucide-react'
-import { RowList, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { Rolling, RowList, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { useListMotion } from '../../../../shared/hooks/useListMotion'
 import { dealByIndex } from '../../../projects/projectBoard'
@@ -138,7 +138,7 @@ export function GoneFold({ gone, rows, onOpen, layout, tiles }: {
       <button title="Gone — sold or gone" type="button" aria-expanded={show} onClick={() => setShow(s => !s)}
         className="flex min-h-[44px] items-center gap-1.5 text-body font-semibold text-fg-muted transition-colors hover:text-fg-2">
         <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', show && 'rotate-180')} />
-        Gone <span className="count-badge">{gone.length}</span>
+        Gone <span className="count-badge"><Rolling>{gone.length}</Rolling></span>
       </button>
       {show && (layout === 'pictures'
         ? <div className="mt-1"><PictureBlocks subs={[{ key: 'gone', title: null, items: gone }]} card={thing} layout={tiles} scope={rows.scope} /></div>

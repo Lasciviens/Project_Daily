@@ -7,7 +7,7 @@ import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { inOldPlace, taskGroups } from '../../todo/taskRules'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { CheckCircle2 } from 'lucide-react'
-import { Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
+import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
 import { useSpanLastDays } from '../hooks/useSchedule'
@@ -47,7 +47,7 @@ function Section({ title, tasks, tone }: { title: string; tasks: Task[]; tone: T
       <h3 className="mb-1.5 flex items-center gap-2 px-1">
         <ToneDot tone={tone} />
         <span className="section-label">{title}</span>
-        <span className="count-badge">{tasks.length}</span>
+        <span className="count-badge"><Rolling>{tasks.length}</Rolling></span>
       </h3>
       <RowList className="flex flex-col gap-1">
         {tasks.map(t => <ToDoItem key={t.id} task={t} />)}

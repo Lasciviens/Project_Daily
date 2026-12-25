@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Arrived } from '../../../../shared/ui/Arrived'
 import { Flame, Footprints, Heart, HeartPulse, Moon, Scale } from 'lucide-react'
 import { Cell, CellHeader, CellLink, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
 import { formatSleepHours as fmtHrs } from '../../../health/healthAggregate'
@@ -68,7 +69,7 @@ export function HealthCard({ date }: { date: string }) {
         <Panel icon={<Scale aria-hidden />} label="Weight" className="col-span-2 @[40rem]:col-span-1">
           {w ? (
             <>
-              <Big>{round(w.kg, 1)}</Big>
+              <Big><Arrived id="weight" value={isToday ? `${w.date} ${w.kg}` : null}>{round(w.kg, 1)}</Arrived></Big>
               <Sub>kg · {formatDate(w.date)}</Sub>
               <p className="text-micro text-fg-faint">{BODYWEIGHT_SOURCE_LABEL[w.source]}</p>
             </>

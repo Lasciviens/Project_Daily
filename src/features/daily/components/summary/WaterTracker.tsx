@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Check, Droplet, Undo2 } from 'lucide-react'
+import { Droplet, Undo2 } from 'lucide-react'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
 import { Rolling } from '../../../../shared/ui'
+import { DoneMark } from '../../../../shared/ui/DoneMark'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
 // taps + undo-last. Logs to water_log_entries (own table, never in the calorie
@@ -19,7 +20,7 @@ export function WaterTracker({ date }: { date: string }) {
   const { data } = useWaterDay(date)
   const ml = data ?? 0
   const unsaved = useWaterUnsaved(date)
-  const { targets } = useDayTargets()
+  const { targets, isLoaded } = useDayTargets()
   const add  = useAddWater(date)
   const undo = useUndoWater(date)
 
@@ -53,7 +54,7 @@ export function WaterTracker({ date }: { date: string }) {
       <div className="flex items-center justify-between gap-2 text-body">
         <span className="flex items-center gap-1.5 text-fg-muted"><Droplet className="h-3.5 w-3.5" aria-hidden /> Water</span>
         <span className="flex items-center gap-1 tabular-nums">
-          {reached && <Check data-tone="success" className="tone-text h-3.5 w-3.5" aria-label="Goal reached" />}
+          <DoneMark done={reached} of={data == null || !isLoaded ? null : date} label="Goal reached" />
           <strong className="text-fg"><Rolling of={data == null ? null : date}>{litres(ml)}</Rolling></strong>
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>

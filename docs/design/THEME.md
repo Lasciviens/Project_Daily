@@ -303,7 +303,8 @@ Use the React primitive when one exists; the CSS class is for places a component
 | An ordered list (the owner's order) | `<DragReorderList ids onMove label nameOf as layout disabled>` + `useDragReorderRow(id, { handle })` + `<ReorderControls>` (`shared/ui/dragReorder/`), saved through `useOrderSave` (`shared/hooks/`) — the one drag to reorder (owner, 25.11.2026: "Yes, all lists"); see "Drag to reorder" below |
 | On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day) |
 | Tick a choice | `<Checkbox checked onChange label tip tint mark>` (`shared/ui`): the browser's checkbox with its word, the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour, and `mark` the emoji before the word when it is the key to that emoji (Personal → Month's kinds; not read aloud) |
-| Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers; an option may be `disabled` (dimmed, not pickable: say why in a line beside the control, since a disabled button shows no tip on touch — the Test bench's Thinking → Off on a model that always thinks) |
+| Copy something | `<CopyButton text label>` or with words; in a page's first download `<CopyLater>` (§7 "Finishing touches") |
+| Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`), the glass switch (§7 "Shared controls"); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers; an option may be `disabled` (dimmed, not pickable: say why in a line beside the control, since a disabled button shows no tip on touch — the Test bench's Thinking → Off on a model that always thinks) |
 | A page's own tabs as pills | `<PageTabs label tabs value onChange follow>` (`shared/components/PageTabs.tsx`): Training, Books, Settings, Developer; `follow` keeps the lit pill in sight on a phone |
 | Sub-views of a tab | `SegmentedControl size="sm"` at the right end of the page's tab row (own row with the page actions below `lg`), value in `?view=` — Training Log / Library |
 | Filter tabs with counts | `.pill-tab` + `.count-badge`, horizontally scrollable row (`.scroll-x`) |
@@ -728,6 +729,11 @@ words. One engine moves the shared controls everywhere (`controlMotionEngine.ts`
 loaded once the page has drawn and goes by what a control already says about itself, so **no screen calls it**. Until it is
 there, offline and under Reduce Motion, everything changes at once, as before (`verify-shared-controls`).
 
+- **The glass switch** (`SegmentedControl`, `.seg`). The owner, 25.12.2026, with a picture of the old one: "They are old
+  fashioned. Apple has a good glass view and when you change it slides" · "Do that on every single one that use that on the
+  pic". A see-through track with a pill of glass on the chosen one. A tap lifts the pill, it stretches on its way and lands; a
+  finger on it lifts it, and it can be dragged to another place (sideways only: up and down still scrolls the page). The look
+  is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own.
 - **Tabs slide.** The highlight of a `.seg-btn` or `.pill-tab` is its `::before`, behind the words of the whole row, and it
   travels to the tab that was tapped (0.3 s). A tab row with a look of its own (the week strip, the meal plan's days) takes
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
@@ -750,6 +756,27 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   that changed roll over. `of` is what it is the number of, so another day's number just stands there (`null` while the
   read has not answered: the 0 shown until then never rolls). A headline number
   that counts up stays `AnimatedNumber`. A bar takes the class `bar-fill` and eases to its new length.
+
+### Finishing touches (25.12.2026)
+
+The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; what follows is the lead's design.
+
+- **Confirm at the finger.** `<CopyButton text label>` (in a page's first download: `CopyLater`): its icon becomes a ✓, no
+  message; `next` adds one only when there is something to do with it ("paste it on FINN"). A heart, star or bookmark has
+  `data-pop` and `aria-pressed`: its icon swells as it fills, and its hook is `silent`. A message stays where Undo lives in it.
+- **Back online.** `OfflineBanner`: offline it says how many changes wait and to keep the app open; back, the same pill turns
+  green, says what is being sent, and leaves.
+- **Steps have a direction.** `data-step-view={date}` on what a day, week, month or page stepper changes: the new content
+  comes in from the side it lies on, 14px. With something else that can change before a colon (`week:2026-12-21`), only a
+  step within the same one moves.
+- **A quiet finish.** `<DoneMark done of={date}>`: one ✓ that draws itself when the day's last task, the water or protein
+  goal, every dose or a season gets finished on screen, never again on return. Never for going over calories.
+- **What came in by itself.** `<Arrived id value>`: a weigh-in, workout or lower price that is new since it was last on
+  screen on this device gets a soft tint that fades. The device keeps a short mark of it, not the value as it is, until sign-out
+  (`arrivedMemory.ts`).
+- **Counters catch it.** A counter whose row leaves is a `Rolling` one. **Late saves** (over 0.9 s) of a heart, star or
+  bookmark are a shade lighter (`useUnsaved` + `.is-unsaved`). Pull to refresh says since when the page is this fresh. The
+  barcode frame turns green while the code is already looked up. Ask AI's card keeps its size while it saves.
 
 ### Four effects, one mechanism each (22.12.2026)
 

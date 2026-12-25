@@ -73,7 +73,7 @@ export function SelectionBar({ picked, shown, onAll, onNone, onDone, onSettle }:
       <div className="flex items-center gap-1.5">
         <Menu>
           <MenuButton className="btn-secondary btn-sm min-w-0 flex-1" disabled={off} title="Status for all of them">Status <ChevronUp aria-hidden className="h-4 w-4 text-fg-faint" /></MenuButton>
-          <MenuItems anchor={{ to: 'top start', gap: 6, padding: 12 }} transition className="menu w-44 transition duration-150 ease-out data-[closed]:opacity-0">
+          <MenuItems anchor={{ to: 'top start', gap: 6, padding: 12 }} className="menu w-44">
             {statuses.map(s => (
               <MenuItem key={s}>
                 <button type="button" className="menu-item" onClick={() => { void many.setStatus(titles, s, BUCKET_LABEL[s]) }}><ToneDot tone={BUCKET_TONE[s]} /> {BUCKET_LABEL[s]}</button>

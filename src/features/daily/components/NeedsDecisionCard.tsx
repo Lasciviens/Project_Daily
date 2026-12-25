@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CircleHelp, Moon, Trash2 } from 'lucide-react'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Button, Card, CardHeader, IconButton, Truncate } from '../../../shared/ui'
+import { Rolling, Button, Card, CardHeader, IconButton, Truncate } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useDecisionActions } from '../../todo/hooks/useNeedsDecision'
 import type { DecisionRow } from '../../todo/needsDecision'
@@ -20,7 +20,7 @@ export function NeedsDecisionCard({ rows }: { rows: DecisionRow[] }) {
   const today = todayStr()
   return (
     <Card className="@container">
-      <CardHeader icon={<CircleHelp />} title="Needs a decision" action={<span className="count-badge">{rows.length}</span>} />
+      <CardHeader icon={<CircleHelp />} title="Needs a decision" action={<span className="count-badge"><Rolling>{rows.length}</Rolling></span>} />
       <ul className="flex flex-col divide-y divide-line">
         {shown.map(({ task, text }) => (
           <li key={task.id} className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0 @[30rem]:flex-row @[30rem]:items-center @[30rem]:gap-3">

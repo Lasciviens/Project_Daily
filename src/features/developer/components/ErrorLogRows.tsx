@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronDown, Copy } from 'lucide-react'
-import { toast } from '../../../app/store'
-import { Button, Card, IconButton, ToneDot, cx, useBoardStep } from '../../../shared/ui'
+import { CopyLater } from '../../../shared/components/CopyLater'
+import { ChevronDown } from 'lucide-react'
+import { Card, IconButton, ToneDot, cx, useBoardStep } from '../../../shared/ui'
 import type { ErrorLog } from '../hooks/useLogs'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { agoLabel } from './activityLogMeta'
@@ -16,12 +16,6 @@ function fmtDate(iso: string): string {
   return formatDateTime(iso)
 }
 
-function copyText(text: string) {
-  navigator.clipboard.writeText(text)
-    .then(() => toast.success('Copied'))
-    .catch(() => toast.error('Copy failed'))
-}
-
 const hasContext = (log: ErrorLog) => !!log.context && Object.keys(log.context).length > 0
 
 function ContextBlock({ log }: { log: ErrorLog }) {
@@ -29,7 +23,7 @@ function ContextBlock({ log }: { log: ErrorLog }) {
     <>
       <div className="mb-1 flex items-center justify-between">
         <span className="section-label">Context</span>
-        <Button size="sm" variant="ghost" icon={<Copy />} onClick={() => copyText(JSON.stringify(log.context, null, 2))}>Copy JSON</Button>
+        <CopyLater size="sm" variant="ghost" text={() => JSON.stringify(log.context, null, 2)}>Copy JSON</CopyLater>
       </div>
       <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-meta text-fg-2">
         {JSON.stringify(log.context, null, 2)}
@@ -50,7 +44,7 @@ function InlineRow({ log, open, onToggle }: { log: ErrorLog; open: boolean; onTo
         </div>
         <div className="flex shrink-0 items-center">
           <ExplainButton log={log} />
-          <IconButton label="Copy message" onClick={() => copyText(log.message)}><Copy /></IconButton>
+          <CopyLater label="Copy message" text={log.message} />
           {hasContext(log) && (
             <IconButton label={open ? 'Hide context' : 'Show context'} aria-expanded={open} onClick={onToggle}>
               <ChevronDown className={cx('transition-transform', open && 'rotate-180')} />
@@ -110,7 +104,7 @@ export function ErrorDetail({ log }: { log: ErrorLog }) {
           <p className="mt-0.5 text-meta tabular-nums text-fg-muted">{fmtDate(log.created_at)} · {agoLabel(log.created_at)}</p>
         </div>
         <ExplainButton log={log} />
-        <IconButton label="Copy message" onClick={() => copyText(log.message)}><Copy /></IconButton>
+        <CopyLater label="Copy message" text={log.message} />
       </div>
       <div className="border-t border-line pt-3">
         {hasContext(log) ? <ContextBlock log={log} /> : <p className="text-meta text-fg-muted">No context was recorded with this error.</p>}

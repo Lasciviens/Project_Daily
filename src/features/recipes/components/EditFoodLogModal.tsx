@@ -238,7 +238,7 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
               : <Truncate as="p" className="text-ui font-semibold text-fg">{entry.title}</Truncate>}
             <MetaLine className="text-meta text-fg-muted tabular-nums" items={sub} />
           </div>
-          <IconButton label={isFavorite ? 'Remove favourite' : 'Add favourite'} aria-pressed={isFavorite} onClick={toggleFavorite}
+          <IconButton label={isFavorite ? 'Remove favourite' : 'Add favourite'} aria-pressed={isFavorite} data-pop="" onClick={toggleFavorite}
             className={cx('h-9 w-9', isFavorite ? 'text-star' : 'text-fg-faint hover:text-star')}>
             <Star className={cx(isFavorite && 'fill-current')} />
           </IconButton>

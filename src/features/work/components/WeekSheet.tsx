@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, RefreshCw } from 'lucide-react'
+import { CopyButton } from '../../../shared/components/CopyButton'
+import { RefreshCw } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton } from '../../../shared/ui'
-import { toast } from '../../../app/store'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import { isClosedTask, isOpenTask, isOverdueOn } from '../../todo/taskRules'
@@ -54,10 +54,6 @@ export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: 
     write.mutate(input as unknown as Record<string, unknown>, { onSuccess: r => { setText(r.text); setCost(r.costUsd) } })
   }, [loading, nothing, write, input])
 
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); toast.success('Copied') } catch { toast.error('Copy failed — select the text and copy it by hand') }
-  }
-
   const facts = `${input.closed.length} closed · ${input.open_total} open${input.overdue_total ? ` (${input.overdue_total} overdue)` : ''} · ${input.goals.filter(g => g.done).length} of ${input.goals.length} goals`
   return (
     <ModalShell onClose={onClose} title="Write my week" subtitle={`${formatDateRange(new Date(`${start}T00:00:00`), new Date(`${end}T00:00:00`))} · ${facts}`} size="md" compact
@@ -65,7 +61,7 @@ export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: 
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => run(true)} disabled={loading || nothing || write.isPending} title="Write again — a second AI call: the text you have now is kept for Undo">Write again</Button>
           <Button size="sm" variant="ghost" onClick={onClose} className="ml-auto">Close</Button>
-          <Button size="sm" variant="primary" icon={<Copy />} onClick={() => void copy()} disabled={!text.trim()}>Copy</Button>
+          <CopyButton size="sm" variant="primary" text={text} disabled={!text.trim()}>Copy</CopyButton>
         </div>
       }>
       {nothing && !loading ? (

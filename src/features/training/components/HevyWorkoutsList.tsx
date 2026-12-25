@@ -68,6 +68,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
         <Button variant="primary" size="sm" icon={<Plus />} onClick={onLogWorkout}>Log workout</Button>
       </div>
 
+      <div data-step-view={page}>
       {isLoading ? (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -90,6 +91,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
           ))}
         </RowList>
       )}
+      </div>
 
       {!isLoading && (page > 0 || workouts.length === PAGE_SIZE) && (
         <div className="flex justify-between gap-2 pt-3">

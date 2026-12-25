@@ -108,7 +108,7 @@ export function CookMode({ recipe, steps, onClose }: Props) {
 
       {/* Current step — the main event. */}
       <div className="flex min-h-0 flex-1 items-center overflow-y-auto px-4 sm:px-8">
-        <div className="mx-auto w-full max-w-2xl">
+        <div data-step-view={stepIdx} className="mx-auto w-full max-w-2xl">
           <span className="text-6xl font-black leading-none text-white/10 sm:text-7xl">{stepIdx + 1}</span>
           <p className="-mt-8 text-xl font-medium leading-snug sm:-mt-10 sm:text-3xl">{steps[stepIdx]}</p>
         </div>
