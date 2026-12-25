@@ -20,7 +20,7 @@ export function WaterTracker({ date }: { date: string }) {
   const { data } = useWaterDay(date)
   const ml = data ?? 0
   const unsaved = useWaterUnsaved(date)
-  const { targets } = useDayTargets()
+  const { targets, isLoaded } = useDayTargets()
   const add  = useAddWater(date)
   const undo = useUndoWater(date)
 
@@ -54,7 +54,7 @@ export function WaterTracker({ date }: { date: string }) {
       <div className="flex items-center justify-between gap-2 text-body">
         <span className="flex items-center gap-1.5 text-fg-muted"><Droplet className="h-3.5 w-3.5" aria-hidden /> Water</span>
         <span className="flex items-center gap-1 tabular-nums">
-          <DoneMark done={reached} of={data == null ? null : date} label="Goal reached" />
+          <DoneMark done={reached} of={data == null || !isLoaded ? null : date} label="Goal reached" />
           <strong className="text-fg"><Rolling of={data == null ? null : date}>{litres(ml)}</Rolling></strong>
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>

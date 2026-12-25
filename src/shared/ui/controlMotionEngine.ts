@@ -15,6 +15,7 @@ const isEl = (n: Node | null): n is HTMLElement => n instanceof HTMLElement
 
 // ── Tabs: the highlight is the tab's ::before (index.css), so it can stand where the last one was and travel ─────────
 
+let tapped: { el: Element | null; at: number } = { el: null, at: 0 }
 const TAB = '.pill-tab, .slide-tab, .seg-btn'
 const ON = '[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"]'
 const rowOf = (tab: Element) => tab.closest('[role="tablist"], [role="radiogroup"], [role="group"], .seg') ?? tab.parentElement
@@ -24,7 +25,8 @@ function slideTabs(records: readonly MutationRecord[]): void {
   for (const r of records) {
     const el = r.target
     if (!isEl(el)) continue
-    if ('pop' in el.dataset && r.oldValue === 'false' && el.matches(ON)) pop(el.querySelector('svg'))
+    // Only the one that was just tapped: a heart that is filled because its read has landed stands still.
+    if (el === tapped.el && performance.now() - tapped.at < 1500 && r.oldValue === 'false' && el.matches(ON)) pop(el.querySelector('svg'))
     if (!el.matches(TAB)) continue
     const row = rowOf(el)
     if (!row) continue
@@ -76,6 +78,8 @@ function glide(el: HTMLElement, a: Box, b: Box): void {
 
 /** How far a finger moves sideways before it is a drag and no longer a tap. */
 const DRAG_FROM = 5
+/** How long a dropped pill waits for its choice to be taken. */
+const TAKEN_MS = 600
 function watchDrags(): void {
   let held: { el: HTMLElement; id: number; x: number; y: number; row: HTMLElement[]; spans: DOMRect[]; moves: boolean; over: number; at: Box | null } | null = null
   /** The click the browser makes of a drag's end is no tap on the segment it began on. */
@@ -85,22 +89,36 @@ function watchDrags(): void {
     held = null
     if (!h) return
     for (const el of h.row) delete el.dataset.under
-    h.el.style.removeProperty('--seg-l'); h.el.style.removeProperty('--seg-r')
+    const home = () => { h.el.style.removeProperty('--seg-l'); h.el.style.removeProperty('--seg-r') }
     if (!h.moves || !h.at) { lift(h.el, 1); return }
     const to = h.row[h.over]
     dragEnded = performance.now()
     if (pick && to !== h.el) {
       letGo.set(h.el, h.at)
-      lift(h.el, 1)
       to.click()
-      // Not taken (a choice that asks first, or can't be): the pill goes home.
-      requestAnimationFrame(() => requestAnimationFrame(() => { letGo.delete(h.el); if (h.el.isConnected && h.el.matches(ON) && h.at) glide(h.el, h.at, h.el.getBoundingClientRect()) }))
-    } else glide(h.el, h.at, h.el.getBoundingClientRect())
+      // It waits where the finger left it until the choice is taken: another tab's code can still be on its way. Not taken
+      // (one that asks first, or can't be), it goes home.
+      const since = performance.now(), at = h.at
+      const settle = () => {
+        const waits = h.el.isConnected && h.el.matches(ON)
+        if (waits && performance.now() - since < TAKEN_MS) { requestAnimationFrame(settle); return }
+        letGo.delete(h.el)
+        home()
+        lift(h.el, 1)
+        if (waits) glide(h.el, at, h.el.getBoundingClientRect())
+      }
+      settle()
+    } else { home(); glide(h.el, h.at, h.el.getBoundingClientRect()) }
   }
   document.addEventListener('pointerdown', e => {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('.seg-btn') : null
     const seg = el?.closest('.seg')
+    // One whose end never came (its segment was taken off the page) does not block the next.
+    if (held && e.isPrimary) end(false)
     if (held || !el || !seg || e.button !== 0 || !el.matches(ON) || reduced()) return
+    // In a row that itself scrolls sideways the finger scrolls it.
+    const box = seg.closest('.scroll-x, .overflow-x-auto')
+    if (box && box.scrollWidth > box.clientWidth + 1) return
     const row = [...seg.querySelectorAll<HTMLElement>('.seg-btn:not(:disabled)')]
     const spans = row.map(b => b.getBoundingClientRect())
     held = { el, id: e.pointerId, x: e.clientX, y: e.clientY, row, spans, moves: false, over: row.indexOf(el), at: null }
@@ -309,6 +327,8 @@ export function install(): void {
   new MutationObserver(stepViews).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-step-view'] })
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element) || reduced()) return
+    const pops = e.target.closest('[data-pop]')
+    if (pops) tapped = { el: pops, at: performance.now() }
     const summary = e.target.closest('summary')
     if (summary?.parentElement instanceof HTMLDetailsElement) detailsOf(summary.parentElement)
     const heading = e.target.closest(HEADING)

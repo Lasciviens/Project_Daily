@@ -136,7 +136,7 @@ export function HealthHero({ hero, onViewDay, onOpenSection }: {
 
         <HeroTile id="weight" icon={<Scale />} label="Weight" onOpen={() => setOpen('weight')} isLoading={weight.isLoading} failed={hero.failed.weight}
           empty={weight.lastKg == null ? 'No weigh-ins yet.' : null}
-          value={<Arrived id="weight" value={weight.isLoading || weight.lastDate == null ? null : `${weight.lastDate} ${weight.lastKg}`}>{counted(weight.value ?? weight.lastKg, v => num(v, 1))}</Arrived>} unit={weight.value == null ? 'kg · last weigh-in' : `kg${avg}`}
+          value={<Arrived id="weight" value={weight.isLoading || weight.lastDate == null || hero.anchor < hero.today ? null : `${weight.lastDate} ${weight.lastKg}`}>{counted(weight.value ?? weight.lastKg, v => num(v, 1))}</Arrived>} unit={weight.value == null ? 'kg · last weigh-in' : `kg${avg}`}
           sub={<>
             {weight.lastDate && <>Last weigh-in {fmtDayMonth(weight.lastDate)}</>}
             {bodyExtras && <> · {bodyExtras}</>}

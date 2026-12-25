@@ -104,7 +104,7 @@ const PLANNED_PILL = <TonePill tone="neutral" className="shrink-0">Planned</Tone
 
 export function FoodTodayTab({ date }: { date: string }) {
   const { data: nut, isError: nutError, isFetching: nutFetching, refetch: refetchNut } = useDayNutrition(date)
-  const { targets, update } = useDayTargets()
+  const { targets, update, isLoaded: goalRead } = useDayTargets()
   const modal = useEntityModal()
   const coach = useNutritionCoach(targets)
   const remove  = useRemoveFoodLogEntries()
@@ -405,7 +405,7 @@ export function FoodTodayTab({ date }: { date: string }) {
                   <AnimatedNumber value={consumed} ready={nut != null} className="text-title font-bold text-fg" /> / {targets.calories} kcal
                 </p>
                 <p className="mt-0.5 flex items-center gap-1 text-meta tabular-nums">
-                  <DoneMark done={proteinHit} of={nut ? date : null} />
+                  <DoneMark done={proteinHit} of={nut && goalRead ? date : null} />
                   {proteinHit
                     ? <span className="inline-flex items-center gap-1 font-medium text-success">Protein hit{proteinLeft < 0 ? ` (+${-proteinLeft} g)` : ''}</span>
                     : <span className="text-fg-muted"><strong className="font-semibold text-fg-2"><Rolling of={nut ? date : null}>{protein}</Rolling> g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}

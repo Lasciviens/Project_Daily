@@ -154,7 +154,7 @@ export function DailyPage() {
       {mode === 'day' && <DaySection date={viewDate} onDayClick={handleDayClick} onOpenTasks={() => setMode('tasks')} />}
       {mode === 'month' && <MonthSection onDayClick={handleDayClick} selectedDate={viewDate} />}
       {mode === 'tasks' && <TasksPanel />}
-      {mode === 'diary' && <Suspense fallback={<SkeletonTab />}><DiaryView day={formatLocalDate(viewDate)} /></Suspense>}
+      {mode === 'diary' && <div data-step-view={formatLocalDate(viewDate)}><Suspense fallback={<SkeletonTab />}><DiaryView day={formatLocalDate(viewDate)} /></Suspense></div>}
       </div>
     </PageContainer>
   )

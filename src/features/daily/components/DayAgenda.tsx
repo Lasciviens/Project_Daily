@@ -207,6 +207,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   )
   const list1 = (rs: DayRow[]) => <RowList scope={day} className="flex flex-col gap-1">{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
 
+  const allDone = counts.done > 0 && counts.open === 0 && missed === 0
   const nothing = rows.timed.length + rows.anytime.length + rows.done.length + rows.cancelled.length === 0
 
   return (
@@ -221,10 +222,11 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
             <h2 className="section-label">Day plan</h2>
             {counts.open > 0 && <TonePill tone="accent">{counts.open} open</TonePill>}
             {/* The day's last one done: the counter becomes one ✓ and says so. */}
+            {/* Always there (nothing is drawn until then): the first one done can be the last. */}
+            <DoneMark done={allDone} of={listReady && !failed ? day : null} className="-mr-1" />
             {counts.done > 0 && (
-              <span className="flex items-center gap-1 text-meta tabular-nums text-fg-muted">
-                <DoneMark done={counts.open === 0 && missed === 0} of={listReady && !failed ? day : null} />
-                {counts.open === 0 && missed === 0 && 'All '}<Rolling of={listReady ? day : null}>{counts.done}</Rolling> done
+              <span className="text-meta tabular-nums text-fg-muted">
+                {allDone && 'All '}<Rolling of={listReady ? day : null}>{counts.done}</Rolling> done
               </span>
             )}
             {missed > 0 && <span className="text-meta tabular-nums text-fg-muted">{missed} missed</span>}

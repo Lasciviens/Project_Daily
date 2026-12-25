@@ -764,7 +764,8 @@ The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; 
 - **A quiet finish.** `<DoneMark done of={date}>`: one ✓ that draws itself when the day's last task, the water or protein
   goal, every dose or a season gets finished on screen, never again on return. Never for going over calories.
 - **What came in by itself.** `<Arrived id value>`: a weigh-in, workout or lower price that is new since it was last on
-  screen on this device gets a soft tint that fades. The device keeps a mark of it, never the value (`arrivedMemory.ts`).
+  screen on this device gets a soft tint that fades. The device keeps a short mark of it, not the value as it is, until sign-out
+  (`arrivedMemory.ts`).
 - **Counters catch it.** A counter whose row leaves is a `Rolling` one. **Late saves** (over 0.9 s) of a heart, star or
   bookmark are a shade lighter (`useUnsaved` + `.is-unsaved`). Pull to refresh says since when the page is this fresh. The
   barcode frame turns green while the code is already looked up. Ask AI's card keeps its size while it saves.

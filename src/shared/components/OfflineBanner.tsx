@@ -15,14 +15,16 @@ const changes = (n: number) => `${n} change${n === 1 ? '' : 's'}`
  */
 export function OfflineBanner() {
   const [state, setState] = useState<'online' | 'offline' | 'back' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
-  const waiting = useMutationState({ filters: { status: 'pending', predicate: m => m.state.isPaused } }).length
-  const sending = useMutationState({ filters: { status: 'pending' } }).length
-  // What was on its way when the connection came back.
-  const [sent, setSent] = useState(0)
-  if (state === 'back' && sending > sent) setSent(sending)
+  const paused = useMutationState({ filters: { status: 'pending', predicate: m => m.state.isPaused }, select: m => m.mutationId })
+  // What waited when the connection came back: only these are counted, never a tap made since.
+  const [held, setHeld] = useState<number[]>([])
+  if (state === 'offline' && held.join() !== paused.join()) setHeld(paused)
+  const ends = useMutationState({ filters: { predicate: m => held.includes(m.mutationId) }, select: m => m.state.status })
+  const sending = state === 'offline' ? 0 : ends.filter(e => e === 'pending').length
+  const allSaved = ends.length > 0 && ends.every(e => e === 'success')
 
   useEffect(() => {
-    const goOnline = () => setState(s => { if (s !== 'offline') return s; setSent(0); return 'back' })
+    const goOnline = () => setState(s => (s === 'offline' ? 'back' : s))
     const goOffline = () => setState('offline')
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
@@ -51,8 +53,8 @@ export function OfflineBanner() {
         back ? 'tone-solid border-transparent' : 'border-line-strong bg-surface text-fg', state === 'leaving' && 'opacity-0')}
     >
       {!back && <span className="tone-dot" aria-hidden />}
-      {back ? (sending > 0 ? `Back online — saving ${changes(sending)}` : sent > 0 ? `Back online — ${changes(sent)} sent` : 'Back online')
-        : waiting > 0 ? `You're offline — ${changes(waiting)} waiting. Keep the app open`
+      {back ? (sending > 0 ? `Back online — saving ${changes(sending)}` : allSaved ? `Back online — ${changes(ends.length)} saved` : 'Back online')
+        : paused.length > 0 ? `You're offline — ${changes(paused.length)} waiting. Keep the app open`
         : "You're offline — changes won't save until you reconnect"}
     </div>
   )

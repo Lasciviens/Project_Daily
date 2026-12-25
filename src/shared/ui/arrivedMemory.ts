@@ -1,5 +1,5 @@
-// What the owner last saw of a value that arrives by itself (Arrived.tsx), on this device: a mark of it, never the value —
-// a weight is nobody's business in the browser's storage. Cleared at sign-out (security/accountState.ts, by its key).
+// What the owner last saw of a value that arrives by itself (Arrived.tsx), on this device: a short mark of it, not the
+// value as it is (whoever has the unlocked device could still work a weight out from its mark). Cleared at sign-out (security/accountState.ts, by its key).
 
 const STORE_KEY = 'lasci.lastSeen'
 const MAX_ENTRIES = 200
@@ -18,7 +18,7 @@ function load(): Map<string, number> {
   return memory
 }
 
-/** A number that stands for the text (FNV-1a); the text can't be read back from it. */
+/** A number that stands for the text (FNV-1a): enough to tell another value from the same one. No secret-keeping. */
 export function markOf(text: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0
