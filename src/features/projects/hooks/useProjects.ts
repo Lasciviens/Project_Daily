@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tans
 import { useOrderSave } from '../../../shared/hooks/useOrderSave'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
-import { putRowsInCache } from '../../../shared/query/cachePatch'
+import { mapRowsInCache, putRowsInCache } from '../../../shared/query/cachePatch'
 import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { rowsOf } from '../../../shared/utils/deletedRows'
@@ -19,12 +19,18 @@ import {
 import { STATUS_LABEL, applyMovePlan, type MovePlan } from '../projectModel'
 import type {
   BlockPatch, EntryFields, NewBlockInput, NewPhaseInput, NewProjectInput, NewProjectTaskInput, PhasePatch,
-  ProjectBlock, ProjectPatch, ProjectPhase,
+  ProjectBlock, ProjectEntry, ProjectPatch, ProjectPhase,
 } from '../types'
 
 /** Adds a new row to a cached list (if that list is loaded) so it shows before the re-read. */
 function appendToList<T extends { id: string }>(qc: QueryClient, key: QueryKey, row: T) {
   qc.setQueryData<T[]>(key, list => (list && !list.some(r => r.id === row.id) ? [...list, row] : list))
+}
+
+/** A write's stored row into its list — not while another of the same action is on its way: that one's answer is on
+ *  screen already, and this row was read before it. */
+function putStored<T extends { id: string }>(qc: QueryClient, action: string, key: QueryKey, row: T) {
+  if (qc.isMutating({ mutationKey: [action] }) <= 1) putRowsInCache(qc, key, [row])
 }
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
@@ -141,7 +147,11 @@ export function useUpdatePhase({ report = true }: { report?: boolean } = {}) {
       return Object.keys(patch).length === 1 ? `${p.name} ${word}` : `Phase saved · ${word}`
     },
     mutationFn: ({ id, patch }: { id: string; patch: PhasePatch }) => updatePhase(id, patch),
-    onSuccess: p => putRowsInCache(qc, qk.projects.phases(), [p]),
+    // Done / Reopen shows on the tap (when it was done is the database's to say); the rest of a phase with its save.
+    instant: { root: qk.projects.phases(), patch: (qc, { id, patch: { status } }) => {
+      if (status) mapRowsInCache<ProjectPhase>(qc, qk.projects.phases(), new Set([id]), p => ({ ...p, status }))
+    } },
+    onSuccess: p => putStored(qc, 'update_phase', qk.projects.phases(), p),
     invalidates: [qk.projects.phases()],
   })
 }
@@ -252,7 +262,11 @@ export function useUpdateEntry() {
     action: 'update_entry',
     successMessage: (_e, { message }) => message,
     mutationFn: ({ id, fields }: { id: string; fields: EntryFields; message: string }) => updateEntry(id, fields),
-    onSuccess: e => putRowsInCache(qc, qk.projects.entries(e.project_id), [e]),
+    // A tick box shows on the tap, and the next one starts from it (`data` is written whole).
+    instant: { root: qk.projects.all, patch: (qc, { id, fields: { data } }) => {
+      if (data) mapRowsInCache<ProjectEntry>(qc, qk.projects.all, new Set([id]), e => ({ ...e, data }))
+    } },
+    onSuccess: e => putStored(qc, 'update_entry', qk.projects.entries(e.project_id), e),
     invalidates: e => (e ? [qk.projects.entries(e.project_id), qk.projects.openQuestions()] : [qk.projects.all]),
   })
 }

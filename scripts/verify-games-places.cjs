@@ -94,12 +94,13 @@ ok(up(undefined, 0), { sort: 'recent', section: 'library', statuses: [], view: '
 {
   const g = (id, o = {}) => ({ id, library: 'retro', ss_jeu_id: null, ...o })
   const games = [g('raw'), g('new', { ss_jeu_id: '12' }), g('old', { external_source: 'screenscraper' }), g('steam', { library: 'steam' }), g('raw2', { ss_jeu_id: undefined }), g('gone')]
-  const pair = (key, ...ids) => ({ key, games: ids.map(id => ({ id })) })
+  const pair = (key, ...ids) => ({ key, games: ids.map(id => ({ id })), extra: ids.length - 1 })
   const count = (sure, choices, review) => F.fixCounts(games, sure, choices, new Set(review), new Set(['gone']))
   const c = count([pair('a', 'new', 'old'), pair('b', 'x', 'y', 'z'), pair('c', 'p', 'q')], { c: { out: true }, a: { keep: 'x' } }, ['m', 'n'])
   ok([c.unscraped, c.notFound, c.duplicates, c.review, c.total], [2, 1, 3, 2, 7], 'what Fix all can still look up + the copies Merge all would merge (not the ones taken out) + Needs review; a game not found last time is not in the number')
   ok(count([], {}, ['raw', 'm']).total, 3, 'a game that is not scraped and needs review counts once')
   ok([count([pair('a', 'raw', 'new')], {}, []).total, count([pair('a', 'raw', 'raw2', 'new')], {}, []).total, count([pair('a', 'raw', 'x', 'new')], {}, ['raw']).total], [2, 2, 3], '…and so does a duplicate whose copy waits in another list')
+  ok(count([{ ...pair('a', 'o1', 'o2', 'h1'), extra: 1 }], {}, []).duplicates, 1, 'copies the Odin sent stay, so they are not in the number (owner, 25.12.2026)')
   ok(F.fixCounts([], [], {}, new Set(), new Set()).total, 0, 'an empty library has nothing to fix')
   yes(/export \{ isScraped \} from '\.\.\/\.\.\/tgFixCounts'/.test(read('components/scrape/tgScrapeModel.ts')), 'Not scraped\'s own list asks the same "is it scraped?"')
 }

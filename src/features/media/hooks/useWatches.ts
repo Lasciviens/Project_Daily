@@ -6,11 +6,13 @@ import { scheduleTraktSync } from '../trakt/traktAutoSync'
 import { addWatches, isBefore161, NEEDS_149, NEEDS_149_DATES, setWatchDates, startRewatch, type RewatchStart } from '../api/watchesApi'
 import { rewatchStartedWords } from '../rewatch'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
+import { qk } from '../../../shared/query/keys'
 import { updateMovieEntry } from '../api/moviesApi'
 import { putMovieWatchesBack, takeMovieWatches, type WatchesTaken } from '../api/notWatchedApi'
 import { updateTVEntry } from '../api/tvApi'
 import type { UserMovieEntry } from '../types'
 import { isPlaceholder } from '../watches'
+import { showEntryChange } from './showEntryChange'
 
 /** What the screens say when a change would touch a placeholder (the database's own words, migration 149). */
 export const WAITS_FOR_TRAKT = "This watch waits for Trakt's dates — try again after the next Trakt sync"
@@ -84,10 +86,13 @@ export function useDeleteWatches() {
  */
 export function useMovieNotWatched() {
   const qc = useQueryClient()
+  const root = qk.media.userMovies()
+  const show = showEntryChange(root)
   const clear = useMutationWithFeedback({
     action: 'movie_not_watched',
     silent: 'the delete flow reports the result',
     mutationFn: takeMovieWatches,
+    instant: { root, patch: (c, entry) => show(c, { id: entry.id, patch: { status: 'wishlist' } }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
@@ -95,6 +100,7 @@ export function useMovieNotWatched() {
     action: 'movie_not_watched_undo',
     silent: 'the delete flow reports the result',
     mutationFn: ({ entry, was }: { entry: UserMovieEntry; was: WatchesTaken }) => putMovieWatchesBack(entry.id, was),
+    instant: { root, patch: (c, { entry, was }) => show(c, { id: entry.id, patch: was.before }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })

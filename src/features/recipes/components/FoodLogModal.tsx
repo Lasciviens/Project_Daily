@@ -2,12 +2,11 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight, Pencil, PenLine, Plus, Save, Star } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { entityModal } from '../../../shared/modals/useEntityModal'
-import { Button, Truncate } from '../../../shared/ui'
+import { Button, RowList, Truncate } from '../../../shared/ui'
 import { cx } from '../../../shared/ui/cx'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
-import {
-  useLogWithUndo, usePlanWithUndo, useRecentFoods, useFoodFavorites, useAddFoodFavorite, useRemoveFoodFavorite, useHideRecentFood,
-} from '../hooks/useFoodLog'
+import { useAddFoodFavorite, useFoodFavorites, useHideRecentFood, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
+import { useLogWithUndo, usePlanWithUndo, useRecentFoods } from '../hooks/useFoodLog'
 import { useRecipes, useCreateRecipe, useRecipeBatches } from '../hooks/useRecipes'
 import { useSaveDishEdit } from '../hooks/useMealGroups'
 import { recentToEntry, type LoggedFood, type RecentFood } from '../api/foodLogApi'
@@ -498,14 +497,14 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
             <section>
               {sectionToggle(favoritesOpen, () => setFavoritesOpen(v => !v), <><Star className="h-3.5 w-3.5" aria-hidden /> Favourites ({favoriteTiles.length})</>)}
               {favoritesOpen && (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <RowList className="grid grid-cols-3 content-start gap-2 sm:grid-cols-4">
                   {favoriteTiles.map(({ r, lib }) => (
                     <FoodTile key={r.key} title={r.title} group={lib?.food_group} imageUrl={lib?.image_url}
                       calories={r.calories} sizeClass="w-9 h-9 sm:w-11 sm:h-11"
                       isFavorite onAdd={() => addRecent(r)}
                       onToggleFavorite={() => removeFavorite.mutate(r.key)} />
                   ))}
-                </div>
+                </RowList>
               )}
             </section>
           )}
@@ -514,7 +513,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
             <section>
               {sectionToggle(recentOpen, () => setRecentOpen(v => !v), 'Recent')}
               {recentOpen && (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <RowList scope={slot} className="grid grid-cols-3 content-start gap-2 sm:grid-cols-4">
                   {recentTiles.map(({ r, lib }) => (
                     <FoodTile key={r.key} title={r.title} group={lib?.food_group} imageUrl={lib?.image_url}
                       calories={r.calories} sizeClass="w-9 h-9 sm:w-11 sm:h-11"
@@ -522,7 +521,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                       onToggleFavorite={() => favoriteKeys.has(r.key) ? removeFavorite.mutate(r.key) : addFavorite.mutate(r)}
                       onHide={() => hideRecent.mutate(r.key)} />
                   ))}
-                </div>
+                </RowList>
               )}
             </section>
           )}

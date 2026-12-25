@@ -21,6 +21,7 @@ The owner's answers to the lead's four questions, the same day (the option texts
 | Which of the three looks (24.12.2026)? | "C" — the app's header, tabs and popups with a cover grid like Media's; pictures and notes in `docs/design/games-look/` |
 | Wishlist and Completed as choices of the status filter; IGDB and the Steam / PlayStation tabs under a small "More" menu (24.12.2026)? | "Ok" to each |
 | Which copy a merge keeps, and Undo (24.12.2026)? | "If Odin has sent a file about that game and it exists then it wins the duplicate merge process. If there are no Odin file than the one that have more data wins. If they are identical just merge them." and "Undone yes" |
+| Two copies that both came from the Odin (25.12.2026)? | "News about duplicate. If Odin has sent duplicate it should stay as duplicate and do not merge it." |
 
 Then: "Only easy jobs now. We will continue later" and "Just make a deep plan"; on 24.12.2026, on this plan: "Go".
 Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 was built after they had merged, because it

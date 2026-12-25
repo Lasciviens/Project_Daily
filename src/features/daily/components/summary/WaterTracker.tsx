@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Check, Droplet, Undo2 } from 'lucide-react'
 import { todayStr } from '../../../../shared/utils/dateUtils'
-import { useWaterDay, useAddWater, useUndoWater } from '../../hooks/useWater'
+import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
+import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
 
@@ -11,15 +12,17 @@ import { litres } from '../../foodGlance'
 // left the Personal page, 16.10.2026); Home's brief reads the same
 // ['water', date] query key, so a tap shows there at once.
 
+const BAR = 'h-full rounded-full bg-info transition-[width] duration-300'
 
 export function WaterTracker({ date }: { date: string }) {
   const { data: ml = 0 } = useWaterDay(date)
+  const unsaved = useWaterUnsaved(date)
   const { targets } = useDayTargets()
   const add  = useAddWater(date)
   const undo = useUndoWater(date)
 
   const goal = targets.water > 0 ? targets.water : 2000
-  const pct = Math.min(Math.round((ml / goal) * 100), 100)
+  const pct = (v: number) => `${Math.min(Math.round((v / goal) * 100), 100)}%`
   const reached = ml >= goal
 
   const [otherOpen, setOtherOpen] = useState(false)
@@ -27,7 +30,10 @@ export function WaterTracker({ date }: { date: string }) {
   const addOther = () => {
     const n = Math.round(Number(other))
     if (!(n > 0 && n <= 3000)) return
-    add.mutate(n, { onSuccess: () => { setOther(''); setOtherOpen(false) } })
+    setOther('')
+    setOtherOpen(false)
+    // Not saved: the box is back with what was typed.
+    add.mutate(n, { onError: () => { setOther(String(n)); setOtherOpen(true) } })
   }
 
   // Pace (today only): spread the goal evenly from 07:00 to 22:00.
@@ -50,24 +56,26 @@ export function WaterTracker({ date }: { date: string }) {
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full bg-info transition-all" style={{ width: `${pct}%` }} />
+      <div className="relative h-2 overflow-hidden rounded-full bg-surface-2">
+        {/* A tap shows at once; the part not stored yet is a shade lighter. */}
+        <div className="is-saving absolute inset-0"><div className={BAR} style={{ width: pct(ml) }} /></div>
+        <div className={`${BAR} relative`} style={{ width: pct(ml - unsaved) }} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => add.mutate(250)} disabled={add.isPending} className={chip}>+250 ml</button>
-        <button type="button" onClick={() => add.mutate(500)} disabled={add.isPending} className={chip}>+500 ml</button>
+        <button type="button" onClick={() => add.mutate(250)} className={chip}>+250 ml</button>
+        <button type="button" onClick={() => add.mutate(500)} className={chip}>+500 ml</button>
         {otherOpen ? (
           <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); addOther() }}>
             <input autoFocus value={other} onChange={e => setOther(e.target.value.replace(/\D/g, ''))} inputMode="numeric"
               placeholder="ml" aria-label="Water amount in ml" className="input w-[4.5rem] px-2 text-right tabular-nums"
               onKeyDown={e => { if (e.key === 'Escape') setOtherOpen(false) }} />
-            <button type="submit" disabled={add.isPending || !(Number(other) > 0)} className={chip}>Add</button>
+            <button type="submit" disabled={!(Number(other) > 0)} className={chip}>Add</button>
           </form>
         ) : (
           <button type="button" onClick={() => setOtherOpen(true)} className={chip}>Other</button>
         )}
         {/* Icon-only while the amount box is open, so the row never wraps on a phone. */}
-        <button type="button" onClick={() => undo.mutate()} disabled={undo.isPending || ml <= 0}
+        <button type="button" onClick={() => undo.mutate()} disabled={ml <= 0}
           className={`${chip} ml-auto`} aria-label="Undo last water"><Undo2 className="h-3.5 w-3.5" aria-hidden /><span className={otherOpen ? 'hidden @[30rem]:inline' : 'hidden @[20rem]:inline'}>Undo</span></button>
       </div>
       {behindBy >= 250 && (

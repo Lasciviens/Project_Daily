@@ -138,8 +138,11 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     itself** (`/notifications?notice=<id>`: a film or TV notice, 21.12.2026) does what tapping its row there does: the
     shell hands the id to the center (`useNoticeFocus`, in memory only), and the center opens that row (below, "A film
     or TV notice's panel").
-  - Archiving, Unread and Read all take the rows out of the cached lists at once (`removeRowsFromPagedCache`); the
-    refresh brings them into the other tab. Each page keeps where the next one starts (`fetchNoticePage`'s `next`, from
+  - Archiving, Unread, Read all and their Undo show on the tap (25.12.2026, THEME §7 "Everyday taps";
+    `useNoticeMoves.ts`): the rows leave their tab's cached lists and stand in the other's by time, and the bell, the
+    tab, the type headings and the missed doses count it at once; a write that fails puts all of it back and says why. The
+    row's gap closes behind it (`RowList`) — a swiped row, which slid out itself, only closes its gap — and a type or day
+    whose last notice goes leaves with its heading. Each page keeps where the next one starts (`fetchNoticePage`'s `next`, from
     the rows the database answered), so a row taken out — or one of a kind this build can't show — never takes **More**
     away. The answers the app showed are kept on the device across updates (`src/shared/query/persist.ts`), so the
     list's key carries its page shape (`v2` in `qk.notifications.feed`, still under `qk.notifications.feeds()`) and its
@@ -150,7 +153,8 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
   the unread notifications (99+ above 99) of the kinds this build can show — a kind a newer database knows is never
   counted, so the badge never promises a row the list leaves out; it is read again every 5 minutes and when the app
   comes back to the front. When the count changes, every cached list of the center refreshes (`useFeedFollowsUnread`:
-  the shown one at once, the others when next shown), so the drop-down never opens on an older list than the badge.
+  the shown one at once, the others when next shown), so the drop-down never opens on an older list than the badge —
+  not for the owner's own tap, counted before it is stored: its write refreshes them once it has landed.
   The app's icon on the home screen says the same number (22.12.2026, **Badge on the app icon** below).
   Tapping it opens a drop-down (Headless UI Popover) with the center: a first line with **See all** and a ⚙ link to
   Settings → Notifications, then the tabs, the type filter and **Read all**, so they show however short the screen is;

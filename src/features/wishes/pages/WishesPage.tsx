@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { EmptyState, PageBoard, PageContainer, PageHeader, Skeleton } from '../../../shared/ui'
+import { EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useWishes, useUpdateWish, useDeleteWish } from '../hooks/useWishes'
@@ -8,7 +9,7 @@ import { resolveWishWindow, type WishWindowState } from '../wishRules'
 import { WishCard } from '../components/WishCard'
 import { WishQuickAdd } from '../components/WishQuickAdd'
 import { WishFilters, type KindFilter, type StatusFilter } from '../components/WishFilters'
-import type { WishItem } from '../types'
+import type { WishItem, WishStatus } from '../types'
 import { WISH_BOARD } from '../wishesBoard'
 import { WishesHeroArt } from '../components/WishesHeroArt'
 
@@ -45,16 +46,26 @@ export function WishesPage() {
   const [kind, setKind]     = useState<KindFilter>('all')
   const [status, setStatus] = useState<StatusFilter>('active')
 
+  // One done or dropped a moment ago waits where it was tapped, then leaves the filter; the counts are the filter's own.
+  const held = useTickHold()
   const groups = useMemo(() => {
-    const shown = wishes.filter(w => matchesFilters(w, kind, status))
+    const shown = wishes.filter(w => matchesFilters(w, kind, held.has(w.id) ? 'all' : status))
     return GROUPS
       .map(g => ({ ...g, items: shown.filter(w => resolveWishWindow(w, today) === g.state) }))
+      .map(g => ({ ...g, count: g.items.filter(w => matchesFilters(w, kind, status)).length }))
       .filter(g => g.items.length > 0)
-  }, [wishes, kind, status, today])
+  }, [wishes, kind, status, today, held])
+  const scope = `${kind}:${status}`
 
   const openCount = wishes.filter(
     w => (w.status === 'idea' || w.status === 'planned') && resolveWishWindow(w, today) === 'open',
   ).length
+
+  function setWishStatus(id: string, s: WishStatus) {
+    if (s === 'done' || s === 'dropped') holdTick(id)
+    else releaseTick(id)
+    update.mutate({ id, patch: { status: s } })
+  }
 
   function confirmDelete(wish: WishItem) {
     void remove.run([wish.id], { title: 'Delete this wish?', message: wish.title, done: 'Wish deleted' })
@@ -64,44 +75,43 @@ export function WishesPage() {
     <div className={GRID}>
       {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} rounded="rounded-card" className="h-32" />)}
     </div>
-  ) : wishes.length === 0 ? (
-    <EmptyState
-      className="max-w-md"
-      bordered
-      icon={<Sparkles />}
-      title="Nothing on your wish list yet"
-      description="Add a season and they'll come back to you when it starts."
-    />
-  ) : groups.length === 0 ? (
-    <p className="text-body text-fg-muted">Nothing matches these filters.</p>
   ) : (
     // Two groups side by side once the groups' area holds two cards each
     // (1920 up): a group holds a few wishes, so one group across 4+ card
     // columns left its last columns empty on every row.
     <div className="@container">
-    <div className="grid items-start gap-6 @[68rem]:grid-cols-2 @[68rem]:gap-x-8">
+    <RowList scope={scope} className="grid items-start gap-6 empty:hidden @[68rem]:grid-cols-2 @[68rem]:gap-x-8">
       {groups.map(group => (
         <section key={group.state}>
           <h2 className={`flex items-center gap-2 text-lead font-semibold ${group.state === 'passed' ? 'text-fg-muted' : 'text-fg'}`}>
             {group.title}
-            <span className="count-badge">{group.items.length}</span>
+            <span className="count-badge">{group.count}</span>
           </h2>
           {group.note && <p className="mt-0.5 max-w-md text-meta text-fg-muted">{group.note}</p>}
-          <div className={`${GRID} mt-2`}>
+          <RowList scope={scope} className={`${GRID} mt-2`}>
             {group.items.map(wish => (
               <WishCard
                 key={wish.id}
                 wish={wish}
                 today={today}
                 onEdit={() => modal.open({ kind: 'wish', id: wish.id })}
-                onStatus={s => update.mutate({ id: wish.id, patch: { status: s } })}
+                onStatus={s => setWishStatus(wish.id, s)}
                 onDelete={() => { void confirmDelete(wish) }}
               />
             ))}
-          </div>
+          </RowList>
         </section>
       ))}
-    </div>
+    </RowList>
+    {wishes.length === 0 ? (
+      <EmptyState
+        className="max-w-md"
+        bordered
+        icon={<Sparkles />}
+        title="Nothing on your wish list yet"
+        description="Add a season and they'll come back to you when it starts."
+      />
+    ) : groups.length === 0 && <p className="text-body text-fg-muted">Nothing matches these filters.</p>}
     </div>
   )
 

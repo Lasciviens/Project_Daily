@@ -857,16 +857,17 @@ select:focus-visible,
   .card-interactive:active { transform: translateY(-1px) scale(0.99); }
 }
 
-/* A row that was just added (useNewIds) rises in; the rest of the list stays still. */
+/* A single banner that lands on an open page rises in. A list's rows arrive through RowList (shared/ui). */
 @keyframes motion-row-in {
   from { opacity: 0; transform: translateY(6px); }
 }
 .motion-row-in { animation: motion-row-in 260ms cubic-bezier(0.22, 0.9, 0.3, 1) both; }
 
-/* Task completion: the circle pops, the check draws itself, the strike fades in. */
+/* A tick (shared/ui/Tick): the mark fills from its middle and pops, the check draws itself, a line crosses the words.
+   The row waits where it is meanwhile (useTickHold), so all of it is seen. */
 @keyframes motion-check-pop {
-  0%   { transform: scale(1); }
-  45%  { transform: scale(1.18); }
+  0%   { transform: scale(0.6); }
+  50%  { transform: scale(1.28); }
   100% { transform: scale(1); }
 }
 @keyframes motion-check-draw {
@@ -874,14 +875,24 @@ select:focus-visible,
   to   { stroke-dashoffset: 0; }
 }
 @keyframes motion-strike-in {
-  from { text-decoration-color: transparent; }
+  from { background-size: 0 1.5px; }
+  to   { background-size: 100% 1.5px; }
 }
-.motion-check-pop { animation: motion-check-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.motion-check-pop { animation: motion-check-pop 380ms cubic-bezier(0.34, 1.4, 0.64, 1); }
 .motion-check-pop svg path {
   stroke-dasharray: 24;
-  animation: motion-check-draw 260ms 70ms ease-out both;
+  animation: motion-check-draw 280ms 100ms ease-out both;
 }
-.motion-strike-in { animation: motion-strike-in 320ms ease-out both; }
+/* On an inline element the line runs on over every line of a wrapped title. Its own strike stays hidden until then. */
+.motion-strike-in {
+  text-decoration-color: transparent;
+  background: linear-gradient(currentColor, currentColor) 0 55% / 100% 1.5px no-repeat;
+  animation: motion-strike-in 340ms 120ms ease-out both;
+}
+/* A row on its way out (shared/ui/listMotionEngine) is as it stood: nothing in it starts again. */
+[data-leaving], [data-leaving] * { animation: none !important; transition: none !important; }
+/* Shown at once, not stored yet: a shade lighter until it is. */
+.is-saving { opacity: 0.6; }
 
 /* A toast leaving fades instead of vanishing (Toaster keeps it 150ms). */
 @keyframes motion-toast-out {

@@ -6,7 +6,7 @@ import { useTransitStops, type UserTransitStop } from '../../hooks/useTransitSto
 import { useTransitRecentSearches, type RecentSearch } from '../../hooks/useTransitRecentSearches'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTransitQueries'
-import { Button, IconButton, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { Button, IconButton, RowList, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
 import { VehicleSlot } from './VehicleSlot'
@@ -685,7 +685,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
           {routes.length > 0 && (
             <div>
               <SectionLabel className="mb-1.5">Saved routes</SectionLabel>
-              <div className="flex flex-wrap gap-2">
+              <RowList className="flex flex-wrap gap-2">
                 {routes.map(r => {
                   const active = draftFrom?.kind === 'stop' && draftFrom.id === r.from_stop_id &&
                                  draftTo?.kind   === 'stop' && draftTo.id   === r.to_stop_id
@@ -695,7 +695,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                       onDelete={() => void removeRoute(r.id, r.label)} />
                   )
                 })}
-              </div>
+              </RowList>
             </div>
           )}
 

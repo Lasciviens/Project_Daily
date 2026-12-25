@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
-import { confirmDelete } from '../../../shared/modals'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import {
   createTraktList, deleteTraktList, fetchMediaScores, fetchTraktCalendar, fetchTraktListItems,
-  fetchTraktLists, fetchTraktPlayback, removeTraktPlayback, removeFromTraktList, type ListItemRef, type MediaScores, type TraktList, type TraktPlaybackItem,
+  fetchTraktLists, fetchTraktPlayback, removeTraktPlayback, type ListItemRef, type MediaScores, type TraktList, type TraktPlaybackItem,
 } from './traktApi'
 import { addAllToTraktList } from './listAdds'
 import { useTraktStatus } from './useTrakt'
@@ -106,36 +105,5 @@ export function useDeleteTraktList() {
     silent: 'the delete flow reports the result',
     mutationFn: async (list: Pick<TraktList, 'id' | 'queue'>) => { await deleteTraktList(list); return true },
     invalidates: [qk.trakt.lists()],
-  })
-}
-
-/** Add to or remove from one list; refreshes that list and the counts. `quiet`: the caller reports it. */
-export function useChangeTraktList() {
-  const qc = useQueryClient()
-  return useMutationWithFeedback({
-    action: 'trakt_list_change',
-    mutationFn: async ({ listId, items, remove }: { listId: number; items: ListItemRef[]; remove?: boolean; quiet?: boolean }) => {
-      return remove ? removeFromTraktList(listId, items).then(r => r.notFound ?? 0) : addAllToTraktList(listId, items)
-    },
-    successMessage: (unknown, v) => (v.quiet ? undefined : v.remove ? 'Removed from list'
-      : v.items.length > 1 ? `${v.items.length - unknown} titles added${unknown > 0 ? ` · ${unknown} not on Trakt` : ''}` : 'Added to list'),
-    onSuccess: (_r, v) => { void qc.invalidateQueries({ queryKey: qk.trakt.listItems(v.listId) }) },
-    invalidates: [qk.trakt.lists()],
-  })
-}
-
-/**
- * Takes titles off a Trakt list: asks, removes, "Removed Dune · Undo". Undo
- * adds them again — at the end of the list (Trakt keeps no place for them).
- */
-export function useRemoveFromTraktList() {
-  const change = useChangeTraktList()
-  return (listId: number, items: ListItemRef[], q: { title: string; done: string }) => confirmDelete({
-    title: q.title,
-    confirmLabel: 'Remove',
-    remove: () => change.mutateAsync({ listId, items, remove: true, quiet: true }),
-    restore: async () => { await change.mutateAsync({ listId, items, quiet: true }) },
-    done: q.done,
-    restored: 'Back on the list (at the end)',
   })
 }

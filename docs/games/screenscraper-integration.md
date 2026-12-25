@@ -625,8 +625,9 @@ among the account's own games for the same game:
 
 | Found | What the sync does |
 |---|---|
-| exactly one | the file becomes one more **variant** of that game (never its primary one). The game itself gets only what an updated game gets: the play-figure roll-up, favorite, the sync time and the Backlog → Playing move after 30 minutes. Its title, texts, pictures, status and rating are not written |
-| none | a new game, as before. A second new file of the same title and system **in the same batch** becomes a variant of that new game |
+| exactly one, with no file of the Odin's on that system yet | the file becomes one more **variant** of that game (never its primary one). The game itself gets only what an updated game gets: the play-figure roll-up, favorite, the sync time and the Backlog → Playing move after 30 minutes. Its title, texts, pictures, status and rating are not written |
+| exactly one, which has a file of the Odin's already | a new game: two files the Odin sent stay two games (owner, 25.12.2026: "If Odin has sent duplicate it should stay as duplicate and do not merge it.") |
+| none | a new game, as before. Two new files of one title **in the same batch** are two games (since 25.12.2026) |
 | several | a new game, as before — the copies are in Fix → Duplicates and the owner decides |
 
 The device's title only **chooses** which of the account's own games receives the variant: it is never written to a

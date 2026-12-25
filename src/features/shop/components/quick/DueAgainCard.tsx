@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
-import { Card, Truncate, cx } from '../../../../shared/ui'
+import { Card, RowList, Truncate, cx } from '../../../../shared/ui'
 import { useAddAgain } from '../../hooks/useShop'
 import { rhythmWords, type DueAgain } from '../../buyAgainModel'
 import { buyAgainInput } from '../../shopModel'
@@ -45,7 +45,7 @@ export function DueAgainCard({ rows }: { rows: readonly DueAgain[] }) {
         <span className="count-badge">{rows.length}</span>
       </div>
       {/* Each cell draws its top and left line; -ml-px tucks the first column's left line under the card's edge. */}
-      <ul className={cx('-ml-px @[40rem]:grid @[40rem]:grid-cols-2 @[72rem]:grid-cols-3', open ? 'grid' : 'hidden')}>
+      <RowList as="ul" className={cx('-ml-px content-start @[40rem]:grid @[40rem]:grid-cols-2 @[72rem]:grid-cols-3', open ? 'grid' : 'hidden')}>
         {rows.map((r, i) => {
           const words = rhythmWords(r)
           const saving = isSaving(r.row.id)
@@ -67,7 +67,7 @@ export function DueAgainCard({ rows }: { rows: readonly DueAgain[] }) {
             </li>
           )
         })}
-      </ul>
+      </RowList>
       {/* Wide only (narrow, the open line shows them all): there only while rows are left out at the card's width. */}
       {moreThree > 0 && (
         <button type="button" onClick={() => setAll(a => !a)} aria-expanded={all}

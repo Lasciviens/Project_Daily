@@ -1,15 +1,15 @@
-import { useCallback, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { confirmDelete } from '../../../shared/modals'
-import { deleteScope, quickDue, quickFromWishlist } from '../shopModel'
+import { deleteScope } from '../shopModel'
 import { qk, STALE } from '../../../shared/query'
-import { mapRowsInCache, removeRowsFromCache, restoreCache, snapshotCache, type CacheSnapshot } from '../../../shared/query/cachePatch'
+import { mapRowsInCache, removeRowsFromCache, snapshotCache } from '../../../shared/query/cachePatch'
 import {
   fetchShopCategories, createShopCategory,
   fetchShopItems, createShopItem, updateShopItem, deleteShopItems, restoreShopItems,
-  fetchQuickRows, type ShopQuickRow, type ShopSnapshot,
+  type ShopQuickRow, type ShopSnapshot,
 } from '../api/shopApi'
 import type { CreateShopCategoryInput, CreateShopItemInput, ShopItem, UpdateShopItemInput } from '../types'
 
@@ -53,29 +53,6 @@ export function useShopItems({ enabled = true }: { enabled?: boolean } = {}) {
 /** One row from the shared items query (the `shop-item` popup loads by id). */
 export function useShopItem(id: string) {
   return useQuery({ ...itemsQuery, select: (rows: ShopItem[]) => rows.find(r => r.id === id) ?? null })
-}
-
-/**
- * Daily's Shopping card: what the quick list asks to pick up on `date` — its
- * rows (not No rush), then wishlist errands and deals due at their store —
- * by the Shop page's own rules over a narrow read, never every shop row.
- * While it loads, the Shop page's whole list stands in when it is already
- * here (the same rules pick the same rows from it).
- */
-export function useQuickToPickUp(date: string) {
-  const qc = useQueryClient()
-  const pickUp = useCallback((rows: ShopQuickRow[]): ShopQuickRow[] => {
-    // The rules read only QUICK_ROW_COLUMNS (scripts/verify-shop-api.cjs), so the narrow rows go through as they are.
-    const all = rows as ShopItem[]
-    return [...quickDue(all), ...quickFromWishlist(all, date)]
-  }, [date])
-  return useQuery({
-    queryKey:        qk.shop.quick(),
-    queryFn:         fetchQuickRows,
-    staleTime:       STALE.short,
-    select:          pickUp,
-    placeholderData: () => qc.getQueryData<ShopItem[]>(qk.shop.items()),
-  })
 }
 
 /**
@@ -169,16 +146,34 @@ function applyPatch(r: ShopItem, patch: UpdateShopItemInput, now: string): ShopI
   return next
 }
 
+/** Rows with a write on their way, each as the database has it in every cached list; and the write its next one waits for. */
+interface Writing { n: number; stored: readonly (readonly [QueryKey, ShopItem | undefined])[]; last: Promise<unknown> }
+const writing = new Map<string, Writing>()
+
+/** A failed write puts back its own row alone: other rows' ticks stay. */
+function putBack(qc: QueryClient, id: string, stored: Writing['stored']) {
+  for (const [key, row] of stored) {
+    qc.setQueryData<ShopItem[]>(key, rows => rows && (row ? rows.map(r => (r.id === id ? row : r)) : rows.filter(r => r.id !== id)))
+  }
+}
+
+const UPDATE = 'update_shop_item'
+
 /**
  * Optimistic: a tick on the quick list or a status flip shows at once — in
  * every cached list of shop rows, the page's and Daily's — and rolls back on
- * failure. A status flip toasts unless `quiet` (ticking off groceries one by
- * one would bury the screen in toasts); field edits never do.
+ * failure. One row's writes go out in the order they were tapped (ticked, then
+ * taken back), and the last one decides what the row shows; rows ticked one
+ * after another don't wait, and are read again once the last is stored. A
+ * status flip toasts unless `quiet` (ticking off groceries one by one would
+ * bury the screen in toasts); field edits never do. `reopened`: the lists have
+ * the row open again — taken back, or its write failed (useShopTick).
  */
-export function useUpdateShopItem() {
+export function useUpdateShopItem(reopened?: () => void) {
   const qc = useQueryClient()
   return useMutationWithFeedback({
-    action:      'update_shop_item',
+    action:      UPDATE,
+    mutationKey: [UPDATE],
     successMessage: (_d: unknown, { patch, quiet }: UpdateVars) =>
       quiet ? undefined
         : patch.status === 'bought' ? 'Marked bought'
@@ -188,21 +183,35 @@ export function useUpdateShopItem() {
         : patch.list === 'wishlist' ? 'Moved to the wishlist'
         : patch.chain_name !== undefined ? (patch.chain_name ? 'Chain named' : 'Name removed')
         : undefined,
-    mutationFn:  ({ id, patch }: UpdateVars) => updateShopItem(id, patch),
     onMutate: async ({ id, patch, row }: UpdateVars) => {
       await qc.cancelQueries({ queryKey: qk.shop.items() })
-      const before = snapshotCache(qc, qk.shop.items())
+      const w = writing.get(id) ?? {
+        n: 0, last: Promise.resolve(),
+        stored: snapshotCache(qc, qk.shop.items()).flatMap(([key, rows]) => (Array.isArray(rows) ? [[key, (rows as ShopItem[]).find(r => r.id === id)] as const] : [])),
+      }
+      writing.set(id, w)
+      w.n++
       // Daily's narrow read holds only rows to buy: a row an earlier write bought (and its refresh took out) comes back with it.
       if (row) qc.setQueryData<ShopQuickRow[]>(qk.shop.quick(), rows => (rows && !rows.some(r => r.id === id) ? [...rows, row] : rows))
       const now = new Date().toISOString()
       mapRowsInCache<ShopItem>(qc, qk.shop.items(), new Set([id]), r => applyPatch(r, patch, now))
-      return { before }
+      if (patch.status === 'wishlist') reopened?.()
+      return w
     },
-    onError: (_e, _v, ctx) => {
-      const c = ctx as { before?: CacheSnapshot } | undefined
-      if (c?.before) restoreCache(qc, c.before)
+    mutationFn:  ({ id, patch }: UpdateVars) => {
+      const w = writing.get(id)!
+      const write = w.last.then(() => updateShopItem(id, patch))
+      w.last = write.catch(() => undefined)
+      return write
     },
-    invalidates: [qk.shop.items()],
+    onSuccess: (saved, _v, w) => { w.stored = w.stored.map(([key, row]) => [key, row && { ...row, ...saved }] as const) },
+    onError: (_e, { id }, w) => {
+      if (!w || w.n > 1) return
+      putBack(qc, id, w.stored)
+      reopened?.()
+    },
+    onSettled: (_d, _e, { id }, w) => { if (w && --w.n === 0) writing.delete(id) },
+    invalidates: () => (qc.isMutating({ mutationKey: [UPDATE] }) > 1 ? [] : [qk.shop.items()]),
   })
 }
 
@@ -210,20 +219,22 @@ export function useUpdateShopItem() {
  * Bought in one tap: today, the row's own price, store and currency (the rate
  * is the database's). The toast offers Undo, and Add details when there is a
  * record to open (inside the record itself there is nothing more to open) —
- * or, with `thenDetails` (a wish: Just bought), opens them right away.
+ * or, with `thenDetails` (a wish: Just bought), opens them right away. A tick
+ * taken back meanwhile (useShopTick) says nothing.
  */
 export function useBuyNow(onDetails?: (id: string) => void, { thenDetails = false }: { thenDetails?: boolean } = {}) {
   const update = useUpdateShopItem()
-  return (item: ShopQuickRow) => {
-    update.mutate({ id: item.id, patch: { status: 'bought' }, quiet: true }, {
-      onSuccess: () => {
-        const undo = () => update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true, row: item })
-        if (onDetails && thenDetails) { toast.undo(`Bought · ${item.title}`, undo); onDetails(item.id) }
-        else if (onDetails) toast.doneWith(`Bought · ${item.title}`, { label: 'Add details', onClick: () => onDetails(item.id) }, undo)
-        else toast.undo(`Bought · ${item.title}`, undo)
-      },
-    })
-  }
+  return (item: ShopQuickRow) => buyNow(update, item, onDetails, thenDetails)
+}
+
+export function buyNow(update: ReturnType<typeof useUpdateShopItem>, item: ShopQuickRow, onDetails?: (id: string) => void, thenDetails = false) {
+  const open = onDetails && thenDetails ? { onSuccess: () => onDetails(item.id) } : undefined
+  void update.mutateAsync({ id: item.id, patch: { status: 'bought' }, quiet: true }, open).then(() => {
+    if (writing.has(item.id)) return
+    const undo = () => update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true, row: item })
+    if (onDetails && !thenDetails) toast.doneWith(`Bought · ${item.title}`, { label: 'Add details', onClick: () => onDetails(item.id) }, undo)
+    else toast.undo(`Bought · ${item.title}`, undo)
+  }, () => undefined)
 }
 
 /**
@@ -234,11 +245,14 @@ export function useBuyNow(onDetails?: (id: string) => void, { thenDetails = fals
  * links, which the shop rules need).
  */
 export function useDeleteShopItems() {
+  const qc = useQueryClient()
   const items = useShopItems().data ?? []
   const remove = useMutationWithFeedback({
     action:     'delete_shop_items',
     silent:     'the delete flow reports the result',
     mutationFn: (ids: string[]) => deleteShopItems(ids),
+    // The rows leave every list with the delete's own answer.
+    onSuccess:  (_d, ids) => removeRowsFromCache(qc, qk.shop.items(), new Set(ids)),
     invalidates: SHOP_ROWS,
   })
   const restore = useMutationWithFeedback({

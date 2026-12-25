@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChefHat, Plus } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { Button, EmptyState, Skeleton } from '../../../shared/ui'
+import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
@@ -107,14 +107,14 @@ export function LibraryTab() {
       ) : (
         <>
           {shown.length > 0 && (
-            <div className={`${GRID} stagger-in`}>
+            <RowList scope={JSON.stringify([query, sort, flags, category])} className={`${GRID} content-start stagger-in`}>
               {shown.map(r => (
                 <RecipeCard key={r.id} recipe={r} usage={usage.get(usageKey.recipe(r.id))}
                   onOpen={() => modal.open({ kind: 'recipe-view', id: r.id })}
                   onLog={() => logRecipe(r.id)}
                   logLabel={`Log 1 serving of ${r.title} to ${slotLabel(logSlotFor(r.category === 'supplement'))} today`} />
               ))}
-            </div>
+            </RowList>
           )}
           {foodHits.length > 0 && (
             <section className="flex flex-col gap-2">

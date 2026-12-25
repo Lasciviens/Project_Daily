@@ -34,7 +34,7 @@ export interface MergeJournalRow {
 }
 
 /** A copy as a merge reads it: the whole row with its variants. */
-export type MergeCopy = Omit<GameRecord, 'platforms'> & { platforms: (GamePlatform & { esde_favorite?: boolean | null })[] }
+export type MergeCopy = Omit<GameRecord, 'platforms'> & { platforms: GamePlatform[] }
 
 const NOT_MIGRATED = 'Merging is not set up yet (migration 131 not applied)'
 const NO_UNDO_YET = 'Merge with Undo is not set up yet (migration 246 not applied)'

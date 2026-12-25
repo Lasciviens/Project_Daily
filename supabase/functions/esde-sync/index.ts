@@ -5,7 +5,9 @@
 //     file of a game the library already has (same title, same system) becomes
 //     one more variant of that game instead of a second copy (owner, 23.12.2026:
 //     "If there is a duplicate it should match and merge with the one comes from
-//     Odin syncs"); an entry may bring the size and hashes of its file (247),
+//     Odin syncs") — unless that game has a file of the Odin's already: two
+//     files the Odin sent stay two games (owner, 25.12.2026: "If Odin has sent
+//     duplicate it should stay as duplicate and do not merge it."); an entry may bring the size and hashes of its file (247),
 //     kept on the variant for ScreenScraper's lookups;
 //   inventory  — one page (500) of the variants the board already has;
 //   play_queue — the board's Play Queue, one ES-DE variant per game;
@@ -330,12 +332,9 @@ function titleMatchSystem(system: unknown): string {
 }
 
 interface TitleMatchGame { id: unknown; title: unknown; library: unknown; play_status: unknown }
-interface TitleMatchVariant { game_id: unknown; system: unknown; esde_system: unknown }
-/**
- * What the sync does with one file it has not seen: `attach` it to an existing game as one more variant, `create`
- * a game for it (as before), or `join` the game another entry of the same batch creates (its place in the list).
- */
-type TitleMatchPlan = { do: 'attach'; gameId: string } | { do: 'create' } | { do: 'join'; entry: number }
+interface TitleMatchVariant { game_id: unknown; system: unknown; esde_system: unknown; esde_path: unknown; esde_favorite: unknown }
+/** What the sync does with one file it has not seen: `attach` it to an existing game as one more variant, or `create` a game for it. */
+type TitleMatchPlan = { do: 'attach'; gameId: string } | { do: 'create' }
 
 /**
  * For each new file: which of the account's OWN games receives it. The title and the system come from the device and
@@ -343,9 +342,11 @@ type TitleMatchPlan = { do: 'attach'; gameId: string } | { do: 'create' } | { do
  * written by this choice.
  *
  * A game matches when it is a retro game that is not hidden, its title reads the same after `normalizeTitle`, and one
- * of its variants is on the same system (the ES-DE folder, or the name the variant carries). Exactly one match →
- * attach. None → create, and a later file of the same batch with the same title and system joins that new game.
- * Several → create, as before: the copies show in Duplicates and the owner decides. A title that normalizes to
+ * of its variants is on the same system (the ES-DE folder, or the name the variant carries). Exactly one match that
+ * has no file of the Odin on that system yet → attach. Anything else → create.
+ * Two files the Odin sent are two games, also in one batch (owner, 25.12.2026: "News about duplicate. If Odin has sent
+ * duplicate it should stay as duplicate and do not merge it."). A file is the Odin's when its favorite flag was reported
+ * (240): the earlier handheld's never was. A title that normalizes to
  * nothing (only tags or symbols, a letter the rule cannot fold to a–z, over 300 characters) never matches, and
  * neither does a hack, prototype, beta or the like (`isOffshootTitle`) — as the new file or as the game in the library.
  */
@@ -355,10 +356,17 @@ function planTitleMatches(
   variants: readonly TitleMatchVariant[],
 ): TitleMatchPlan[] {
   const systemsOf = new Map<string, Set<string>>()
+  const odinHas = new Set<string>()
+  const place = (gameId: string, system: string) => JSON.stringify([gameId, system])
   for (const v of variants) {
     if (typeof v.game_id !== 'string') continue
     const set = systemsOf.get(v.game_id) ?? new Set<string>()
-    for (const s of [titleMatchSystem(v.esde_system), titleMatchSystem(v.system)]) if (s) set.add(s)
+    const fromOdin = typeof v.esde_path === 'string' && v.esde_path !== '' && v.esde_favorite != null
+    for (const s of [titleMatchSystem(v.esde_system), titleMatchSystem(v.system)]) {
+      if (!s) continue
+      set.add(s)
+      if (fromOdin) odinHas.add(place(v.game_id, s))
+    }
     systemsOf.set(v.game_id, set)
   }
   const byTitle = new Map<string, string[]>()
@@ -370,18 +378,14 @@ function planTitleMatches(
     const list = byTitle.get(title)
     if (list) list.push(g.id); else byTitle.set(title, [g.id])
   }
-  const firstOfBatch = new Map<string, number>()
-  return entries.map((e, i): TitleMatchPlan => {
+  return entries.map((e): TitleMatchPlan => {
     const title = normalizeTitle(e.name), system = titleMatchSystem(e.system)
     if (!title || !system || isOffshootTitle(e.name)) return { do: 'create' }
     const found = (byTitle.get(title) ?? []).filter(id => systemsOf.get(id)?.has(system))
-    if (found.length === 1) return { do: 'attach', gameId: found[0] }
-    if (found.length > 1) return { do: 'create' }
-    const key = JSON.stringify([system, title])
-    const first = firstOfBatch.get(key)
-    if (first !== undefined) return { do: 'join', entry: first }
-    firstOfBatch.set(key, i)
-    return { do: 'create' }
+    if (found.length !== 1 || odinHas.has(place(found[0], system))) return { do: 'create' }
+    // From here on this game has its file: the next one of the same title in this batch is another copy.
+    odinHas.add(place(found[0], system))
+    return { do: 'attach', gameId: found[0] }
   })
 }
 // </esde-title-match>
@@ -516,7 +520,7 @@ async function titleCandidates(userId: string, entries: Entry[]): Promise<
   const ids = games.map(g => String(g.id))
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase.from('game_platforms')
-      .select('game_id, system, esde_system')
+      .select('game_id, system, esde_system, esde_path, esde_favorite')
       .eq('user_id', userId).in('game_id', ids.slice(i, i + 100))
     if (error) return { ok: false, stage: 'title_variants', error }
     variants.push(...(data ?? []))
@@ -567,9 +571,9 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   const updates = kept.filter(e => byKey.has(keyOf(e.system, e.path)))
 
   // ── New files. A file of a game the library already has (same title, same
-  //    system, exactly one such game) becomes one more variant of it; so does a
-  //    second new file of the same title and system in this batch. Anything
-  //    else gets its own game, as before. Ids are generated here rather than
+  //    system, exactly one such game, none of the Odin's files on it yet)
+  //    becomes one more variant of it. Anything else gets its own game: two
+  //    files the Odin sent stay two games (owner, 25.12.2026). Ids are generated here rather than
   //    read back, so nothing depends on a multi-row insert returning in
   //    insertion order. ──
   // Games that got a variant here without being made by their own entry: their
@@ -579,11 +583,14 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   if (newOnes.length > 0) {
     const found = await titleCandidates(userId, newOnes)
     if (!found.ok) return serverError(found.stage, found.error)
-    const plans = planTitleMatches(newOnes.map(e => ({ system: e.system, name: e.name })), found.games, found.variants)
+    // A file this same request reports for the first time (the RP6's, now on the Odin) is the Odin's too, though its
+    // favorite flag is only written below.
+    const reportedNow = new Set(updates.filter(e => e.favorite !== null).map(e => keyOf(e.system, e.path)))
+    const variants = found.variants.map(v => (reportedNow.has(keyOf(String(v.esde_system), String(v.esde_path))) ? { ...v, esde_favorite: v.esde_favorite ?? false } : v))
+    const plans = planTitleMatches(newOnes.map(e => ({ system: e.system, name: e.name })), found.games, variants)
 
     const gameRows: AnyRecord[] = []
     const platformRows: AnyRecord[] = []
-    const madeBy = new Map<number, string>()
     newOnes.forEach((e, i) => {
       const plan = plans[i]
       const { figures } = played.get(e)!
@@ -595,17 +602,13 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
       }
       const broken = isTrue(e.raw.broken)
       // The game this file belongs to: one that exists (its id comes from the
-      // account's own rows), the one an earlier entry of this batch makes, or
-      // a new one. The device's title only chose it.
-      const joined = plan.do === 'join' ? madeBy.get(plan.entry) : undefined
-      const ownGame = plan.do === 'create' || (plan.do === 'join' && joined === undefined)
-      const gameId = plan.do === 'attach' ? plan.gameId : joined ?? crypto.randomUUID()
+      // account's own rows) or a new one. The device's title only chose it.
+      const ownGame = plan.do === 'create'
+      const gameId = plan.do === 'attach' ? plan.gameId : crypto.randomUUID()
       if (ownGame) {
-        madeBy.set(i, gameId)
         gameRows.push({
           id: gameId, user_id: userId,
           ...gameMetadata(e),
-          // Its roll-up starts as this entry (a later entry that joins it is rolled up below).
           esde_playcount: stats.esde_playcount,
           esde_playtime_seconds: stats.esde_playtime_seconds,
           esde_last_played: stats.esde_last_played,
@@ -722,7 +725,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
     received: entries.length,
     // Files not seen before (the device adds created + updated + skipped up to
     // what it sent). `new_games` of them made a game; `attached` became one
-    // more variant of a game that was there or that this batch made.
+    // more variant of a game that was there.
     created: newOnes.length,
     new_games: newGames,
     attached: newOnes.length - newGames,

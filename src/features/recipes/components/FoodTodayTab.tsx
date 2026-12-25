@@ -20,12 +20,11 @@ import { MacroLine } from './MacroLine'
 import { MacroFigure } from './MacroTotalPeek'
 import { eatenTotals, plannedTotals, splitTitleQty, withPlannedTotals } from '../foodIngredients'
 import { WaterTracker } from '../../daily/components/summary/WaterTracker'
-import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { MACRO_COLOR } from '../macroColors'
 import type { MealSlot } from '../types'
 import { groupDayMeals, type DayMeal, type MealGroupRow } from '../../daily/api/dayNutritionApi'
-import { useNewIds } from '../../../shared/hooks/useNewIds'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { FOOD_TODAY_BOARD } from '../foodBoards'
 import { DishItemMenu, DishMenu } from './DishActions'
@@ -117,8 +116,6 @@ export function FoodTodayTab({ date }: { date: string }) {
   const [coachOpen, setCoachOpen] = useState(false)   // phone-only collapse
   // "As meal" groups expanded to their individual items (collapsed by default).
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
-  // A food logged while the day is open rises in (the motion set).
-  const fresh = useNewIds((nut?.meals ?? []).map(m => m.id), date, nut != null)
 
   // The goal lives in the shared `day-targets` popup (draft → Save), shown
   // by GoalSummary. The Coach's "Apply" buttons stay one deliberate tap that
@@ -242,7 +239,7 @@ export function FoodTodayTab({ date }: { date: string }) {
     )
     const num = 'text-meta tabular-nums text-right text-fg-muted'
     return (
-      <li key={meal.id} className={cx(indent && 'bg-surface-2/60', fresh.has(meal.id) && 'motion-row-in')}>
+      <li key={meal.id} className={indent ? 'bg-surface-2/60' : undefined}>
         {/* Narrow card: name + actions, macro line underneath */}
         <div className="@[40rem]:hidden">
           <div className={cx('flex items-center gap-1 text-body', indent ? 'pl-9 pr-2' : 'pl-4 pr-2')}>
@@ -301,7 +298,7 @@ export function FoodTodayTab({ date }: { date: string }) {
         onClick={() => void remove.run(group.items.map(m => m.id), { title: `Delete “${group.title}”?`, message: `The whole meal: ${n} items.`, confirmLabel: 'Delete meal', done: `Removed ${group.title}` })}><X /></IconButton>
     )
     return (
-      <li key={group.groupId} className={group.items.some(m => fresh.has(m.id)) ? 'motion-row-in' : undefined}>
+      <li key={group.groupId}>
         <div className="@[40rem]:hidden">
           <div className="flex items-center gap-1 pl-3 pr-2 text-body">{nameBtn}{menu}{delBtn}</div>
           <MetaLine items={totals} className="-mt-1.5 pb-2 px-4 text-meta tabular-nums text-fg-muted" />
@@ -318,9 +315,9 @@ export function FoodTodayTab({ date }: { date: string }) {
           {delBtn}
         </div>
         {expanded && (
-          <ul className="divide-y divide-line border-t border-line">
+          <RowList as="ul" className="divide-y divide-line border-t border-line">
             {group.items.map(m => mealLine(m, group))}
-          </ul>
+          </RowList>
         )}
       </li>
     )
@@ -335,7 +332,7 @@ export function FoodTodayTab({ date }: { date: string }) {
     const named = slotSittings(date, slot, meals, mealNames)
     return (
       <>
-        <li aria-hidden className={cx(MACRO_GRID, 'pl-4 pr-2 py-1 text-micro font-semibold uppercase tracking-[0.06em] text-fg-faint')}>
+        <li aria-hidden className={cx(meals.length > 0 ? MACRO_GRID : 'hidden', 'pl-4 pr-2 py-1 text-micro font-semibold uppercase tracking-[0.06em] text-fg-faint')}>
           <span />
           <span className="text-right">Amount</span>
           <span className="text-right">kcal</span>
@@ -477,7 +474,7 @@ export function FoodTodayTab({ date }: { date: string }) {
           // Scheduled doses with Take / Skip / Snooze, then the slot's other lines (160).
           if (slot === 'supplement') {
             return (
-              <SupplementDosesCard key={slot} date={date} meals={meals}
+              <SupplementDosesCard key={slot} date={date} meals={meals} mealsReady={ready}
                 renderHeader={extra => slotHeader(slot, label, icon, eatenTotals(meals), extra)}
                 renderRows={rows => slotRows(rows, slot)} emptyActions={quickActions(slot, label)} />
             )
@@ -497,19 +494,23 @@ export function FoodTodayTab({ date }: { date: string }) {
                     <span className="flex h-[2.8125rem] items-center px-4"><Skeleton className="h-3 w-1/2" /></span>
                   </div>
                 ) : <span aria-hidden className="flex h-11 items-center px-4"><Skeleton className="h-3 w-1/4" /></span>
-              ) : meals.length > 0 ? (
-                <ul className="divide-y divide-line">
-                  {slotRows(meals, slot)}
-                </ul>
               ) : (
-                <div className="flex items-center pr-2">
-                  <button type="button" onClick={() => openLog(slot)}
-                    className="flex min-h-[44px] min-w-0 flex-1 items-center whitespace-nowrap px-4 text-left text-body text-fg-faint transition-colors hover:text-accent-600">
-                    {/* Short labels in a narrow card so the three actions keep one row. */}
-                    Add<span className="hidden @[26rem]:inline">&nbsp;something</span>
-                  </button>
-                  {quickActions(slot, label)}
-                </div>
+                // The rows and the empty line are one list: the last row closes up while "Add" opens, and the other way.
+                <RowList scope={date}>
+                  <RowList as="ul" key="rows" scope={date} className="divide-y divide-line">
+                    {slotRows(meals, slot)}
+                  </RowList>
+                  {meals.length === 0 && (
+                    <div key="add" className="flex items-center pr-2">
+                      <button type="button" onClick={() => openLog(slot)}
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center whitespace-nowrap px-4 text-left text-body text-fg-faint transition-colors hover:text-accent-600">
+                        {/* Short labels in a narrow card so the three actions keep one row. */}
+                        Add<span className="hidden @[26rem]:inline">&nbsp;something</span>
+                      </button>
+                      {quickActions(slot, label)}
+                    </div>
+                  )}
+                </RowList>
               )}
             </Card>
           )

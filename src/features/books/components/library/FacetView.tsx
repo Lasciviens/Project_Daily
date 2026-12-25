@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ArrowLeft, BookOpen, Tablet } from 'lucide-react'
-import { Card, EmptyState, TonePill, Truncate } from '../../../../shared/ui'
+import { Card, EmptyState, RowList, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { booksWith, collectionProgress, facets, type Facet, type FacetKind } from '../../libraryFacets'
 import { matchesSearch } from '../../readingAggregate'
@@ -74,7 +74,7 @@ function FacetDetail({ facet, kind, books, onBack }: { facet: Facet; kind: Facet
       <h2 className="text-title font-semibold text-fg">{facet.label}</h2>
       <p className="mb-4 text-meta text-fg-muted">{p.total} {p.total === 1 ? 'book' : 'books'} · {p.finished} read{p.reading ? ` · ${p.reading} reading` : ''}</p>
       {kind === 'collection' ? (
-        <ol className="flex flex-col divide-y divide-line">
+        <RowList as="ol" scope={facet.key} className="flex flex-col divide-y divide-line">
           {books.map((b, i) => (
             <li key={b.id}>
               <button type="button" onClick={() => modal.open({ kind: 'book', id: b.id })}
@@ -91,11 +91,11 @@ function FacetDetail({ facet, kind, books, onBack }: { facet: Facet; kind: Facet
               </button>
             </li>
           ))}
-        </ol>
+        </RowList>
       ) : (
-        <div className="@container"><ul className="scroll-rise grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-4 @[34rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
+        <div className="@container"><RowList as="ul" scope={facet.key} className="scroll-rise grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-4 @[34rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
           {books.map(b => <li key={b.id} className="min-w-0"><BookTile book={b} /></li>)}
-        </ul></div>
+        </RowList></div>
       )}
     </Card>
   )

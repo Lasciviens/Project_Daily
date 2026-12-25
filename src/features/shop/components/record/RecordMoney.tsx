@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRightLeft, Plus, X } from 'lucide-react'
-import { Button, Truncate, cx } from '../../../../shared/ui'
+import { Button, RowList, Truncate, cx } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
@@ -74,7 +74,7 @@ export function RecordMoney({ item, items, links, ctx, chain }: { item: ShopItem
         </p>
       )}
       <Section title={isWish ? 'Will be paid with money from' : 'Paid with money from'} empty={incoming.length === 0}>
-        <ul className="-mx-2 flex flex-col">{incoming.map(l => row(l, byId.get(l.from_id), 'from'))}</ul>
+        <RowList as="ul" className="-mx-2 flex flex-col">{incoming.map(l => row(l, byId.get(l.from_id), 'from'))}</RowList>
       </Section>
       <LinkPicker
         label={isWish ? 'Pay with money from…' : 'Paid with money from…'}
@@ -83,7 +83,7 @@ export function RecordMoney({ item, items, links, ctx, chain }: { item: ShopItem
       />
       {canGive && <>
         <Section title="Money goes to" empty={outgoing.length === 0}>
-          <ul className="-mx-2 flex flex-col">{outgoing.map(l => row(l, byId.get(l.to_id), 'to'))}</ul>
+          <RowList as="ul" className="-mx-2 flex flex-col">{outgoing.map(l => row(l, byId.get(l.to_id), 'to'))}</RowList>
         </Section>
         <LinkPicker
           label="Money goes to…"

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
+import { mapRowsInCache } from '../../../shared/query/cachePatch'
+import type { WorkWeeklyGoal } from '../types'
 import {
   fetchWorkNote,
   upsertWorkNote,
@@ -67,6 +69,7 @@ export function useToggleWeeklyGoal() {
     action: 'toggle_weekly_goal',
     successMessage: (_r, { done }) => (done ? 'Goal done' : 'Goal reopened'),
     mutationFn: ({ id, done }: { id: string; done: boolean }) => toggleWeeklyGoal(id, done),
+    instant: { root: qk.work.goalsAll, patch: (qc, { id, done }) => mapRowsInCache<WorkWeeklyGoal>(qc, qk.work.goalsAll, new Set([id]), g => ({ ...g, done })) },
     invalidates: [qk.work.goalsAll],
   })
 }

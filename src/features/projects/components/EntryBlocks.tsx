@@ -3,7 +3,7 @@ import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react
 import { ChevronDown, ChevronRight, ExternalLink, Pencil } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, IconButton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, IconButton, RowList, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { linkLabel, orderEntries } from '../projectModel'
 import { firstLine } from '../proseModel'
@@ -73,12 +73,12 @@ export function LogBody({ block, entries, onAdd }: BodyProps) {
   if (ordered.length === 0) return <Empty text="Dated notes on what was done, measured or learned." action="Add a log entry" onAdd={onAdd} />
   return (
     <div className="flex flex-col gap-1">
-      <ul className="flex flex-col">
+      <RowList as="ul" scope={String(all)} className="flex flex-col">
         {(all ? ordered : ordered.slice(0, SHOWN)).map(e => (
           <OpenableEntry key={e.id} entry={e} title={e.title || firstLine(e.body) || 'Log entry'}
             meta={e.entry_date ? formatDate(e.entry_date) : null} onEdit={() => openEntry(e)} />
         ))}
-      </ul>
+      </RowList>
       <MoreToggle total={ordered.length} all={all} onToggle={() => setAll(a => !a)} />
     </div>
   )
@@ -94,23 +94,19 @@ export function DecisionsBody({ block, entries, onAdd }: BodyProps) {
   if (ordered.length === 0) return <Empty text="Open questions, and what you decided and why." action="Add a question" onAdd={onAdd} />
   return (
     <div className="flex flex-col gap-2">
-      {questions.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {questions.map(e => (
-            <OpenableEntry key={e.id} entry={e} title={e.title || 'Question'} tone="warn" onEdit={() => openEntry(e)}>
-              <TonePill tone="warn" className="shrink-0">Open</TonePill>
-            </OpenableEntry>
-          ))}
-        </ul>
-      )}
-      {decisions.length > 0 && (
-        <ul className="flex flex-col">
-          {(all ? decisions : decisions.slice(0, SHOWN)).map(e => (
-            <OpenableEntry key={e.id} entry={e} title={e.title || 'Decision'}
-              meta={e.entry_date ? `Decided ${formatDate(e.entry_date)}` : null} onEdit={() => openEntry(e)} />
-          ))}
-        </ul>
-      )}
+      <RowList as="ul" className="flex flex-col gap-1 empty:hidden">
+        {questions.map(e => (
+          <OpenableEntry key={e.id} entry={e} title={e.title || 'Question'} tone="warn" onEdit={() => openEntry(e)}>
+            <TonePill tone="warn" className="shrink-0">Open</TonePill>
+          </OpenableEntry>
+        ))}
+      </RowList>
+      <RowList as="ul" scope={String(all)} className="flex flex-col empty:hidden">
+        {(all ? decisions : decisions.slice(0, SHOWN)).map(e => (
+          <OpenableEntry key={e.id} entry={e} title={e.title || 'Decision'}
+            meta={e.entry_date ? `Decided ${formatDate(e.entry_date)}` : null} onEdit={() => openEntry(e)} />
+        ))}
+      </RowList>
       <MoreToggle total={decisions.length} all={all} onToggle={() => setAll(a => !a)} />
     </div>
   )
@@ -122,7 +118,7 @@ export function PagesBody({ block, entries, onAdd }: BodyProps) {
   const ordered = orderEntries('pages', entries)
   if (ordered.length === 0) return <Empty text="Guides and notes: headings, lists, steps and code." action="Add a page" onAdd={onAdd} />
   return (
-    <ul className="@container grid grid-cols-1 gap-1.5 @[34rem]:grid-cols-2 @[52rem]:grid-cols-3">
+    <RowList as="ul" className="@container grid grid-cols-1 gap-1.5 @[34rem]:grid-cols-2 @[52rem]:grid-cols-3">
       {ordered.map(e => (
         <li key={e.id}>
           <button type="button" onClick={() => openEntry(e)}
@@ -132,7 +128,7 @@ export function PagesBody({ block, entries, onAdd }: BodyProps) {
           </button>
         </li>
       ))}
-    </ul>
+    </RowList>
   )
 }
 
@@ -142,7 +138,7 @@ export function LinksBody({ block, entries, onAdd }: BodyProps) {
   const ordered = orderEntries('links', entries)
   if (ordered.length === 0) return <Empty text="Sources, documents, shops and photo albums." action="Add a link" onAdd={onAdd} />
   return (
-    <ul className="flex flex-col">
+    <RowList as="ul" className="flex flex-col">
       {ordered.map(e => (
         <li key={e.id} className="group/row flex min-h-[40px] items-center gap-2 rounded-row px-1.5 hover:bg-surface-hover">
           <ExternalLink aria-hidden className="h-4 w-4 shrink-0 text-fg-faint" />
@@ -162,6 +158,6 @@ export function LinksBody({ block, entries, onAdd }: BodyProps) {
           </IconButton>
         </li>
       ))}
-    </ul>
+    </RowList>
   )
 }

@@ -51,6 +51,8 @@ export interface GamePlatform {
   esde_playcount:        number | null
   esde_playtime_seconds: number | null
   esde_last_played:      string | null
+  /** The Odin's favorite mark (240); null = this file was never reported by the Odin's sync (test-game/tgOdinFile.ts). */
+  esde_favorite?:        boolean | null
   created_at:        string
   updated_at:        string
 }

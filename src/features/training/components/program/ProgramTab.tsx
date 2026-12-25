@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { PageBoard, Skeleton } from '../../../../shared/ui'
+import { PageBoard, RowList, Skeleton } from '../../../../shared/ui'
 import { PROGRAM_BOARD } from '../../trainingBoards'
 import {
   useAthleteLimitations, useExerciseTargetOverrides, useMusclePreferences,
@@ -67,11 +67,11 @@ export function ProgramTab() {
         // Columns by the routines' OWN width: two on a wide tablet (the phone
         // stack), one stacked column in the 42rem main track of a wide page.
         <div className="@container">
-          <div className="grid max-w-2xl grid-cols-1 items-start gap-3 @[50rem]:max-w-none @[50rem]:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]">
+          <RowList className="grid max-w-2xl grid-cols-1 items-start gap-3 @[50rem]:max-w-none @[50rem]:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]">
             {view.current.map(r => (
               <RoutineProgramCard key={r.id} routine={r} overrides={view.overrides} lastDoneText={lastDone(view.lastTrained.get(r.id), today)} />
             ))}
-          </div>
+          </RowList>
         </div>
       ),
       planned: <PlannedVolumeCard muscles={view.muscles} passes={view.passes} />,

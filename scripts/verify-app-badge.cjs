@@ -169,7 +169,8 @@ function onDevice(nav, fn, store) {
 
   // ── 3. Every way the count changes reaches the bell's query ───────────────────────────────────────────────────
   console.log('every way the count changes')
-  const hooks = read('src/features/notifications/hooks/useNotifications.ts')
+  // The reads and a notice opened; Archive, Unread, Read all and their Undo (the list's own part, since 25.12.2026).
+  const hooks = read('src/features/notifications/hooks/useNotifications.ts') + read('src/features/notifications/hooks/useNoticeMoves.ts')
   const { QueryClient } = require('@tanstack/react-query')
   const qc = new QueryClient()
   qc.setQueryData(qk.notifications.unread('all'), 3)

@@ -1,16 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { focusManager, infiniteQueryOptions, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk } from '../../../shared/query/keys'
-import { removeRowsFromCache, removeRowsFromPagedCache } from '../../../shared/query/cachePatch'
+import { snapshotCache, type CacheSnapshot } from '../../../shared/query/cachePatch'
 import { STALE } from '../../../shared/query/stale'
 import {
-  fetchDelivery, fetchMorningLines, fetchNoticePage, fetchNoticePrefs, fetchNotices, fetchUnreadCount, markAllNoticesRead, saveMorningLine,
-  saveNoticePref, setNoticeActed, setNoticesRead,
+  fetchDelivery, fetchMorningLines, fetchNoticePage, fetchNoticePrefs, fetchNotices, fetchUnreadCount, saveMorningLine,
+  saveNoticePref, setNoticeActed,
 } from '../api/notificationsApi'
-import { MORNING_LINES_DEFAULT, type MorningLines, type NoticeCursor, type NoticeTab } from '../api/notificationsApi'
+import { MORNING_LINES_DEFAULT, type MorningLines, type Notice, type NoticeCursor, type NoticeTab } from '../api/notificationsApi'
 import { fetchClaudeKeyDates, saveClaudeKeyDates } from '../api/keyExpiryApi'
 import {
   NOTICE_KINDS, NOTICE_WAITS, SHOP_NOTICE_KINDS, isNoticeKind, kindsOfGroup, type NoticeChannel, type NoticeGroup, type NoticeKind,
@@ -18,7 +17,7 @@ import {
 import { formatDate } from '../../../shared/utils/dateFormat'
 
 // A film notice and its What's new event share one "read" (212's triggers), so a read refreshes both.
-const NOTICE_READS = [qk.notifications.all, qk.mediaFollows.events()] as const
+export const NOTICE_READS = [qk.notifications.all, qk.mediaFollows.events()] as const
 
 /** The bell's drop-down: its first page (the page's More loads the next ones there too). */
 export const DROPDOWN_LIMIT = 8
@@ -45,6 +44,9 @@ export function useFeedFollowsUnread(count: number | undefined) {
   const last = useRef(count)
   useEffect(() => {
     if (count === undefined) return
+    // The owner's own tap, counted before it is stored (useNoticeMoves): read now, the lists would still hold the
+    // notice; its write reads them once it has landed.
+    if (qc.isMutating({ predicate: m => String(m.options.mutationKey).startsWith('notice_') })) last.current = count
     if (last.current !== undefined && last.current !== count) refreshLists(qc)
     last.current = count
   }, [count, qc])
@@ -58,14 +60,6 @@ export function useFeedFollowsUnread(count: number | undefined) {
 /** Every cached list of the center and its types' counts (the page's headings follow the lists they head). */
 function refreshLists(qc: QueryClient) {
   for (const queryKey of [qk.notifications.feeds(), qk.notifications.groupCounts()]) void qc.invalidateQueries({ queryKey }, { cancelRefetch: false })
-}
-
-/** A notice that changed tab leaves every cached list at once (the write's own answer); the refresh brings it into the
- *  other tab. A page keeps where the next one starts, so a row taken out never takes More away. */
-function takeOutOfLists(qc: QueryClient, ids: readonly string[]) {
-  const set = new Set(ids)
-  removeRowsFromPagedCache(qc, qk.notifications.feeds(), set)
-  removeRowsFromCache(qc, qk.notifications.feeds(), set)
 }
 
 /** Which list of the center: one tab, every kind or one type, its page size. */
@@ -100,37 +94,34 @@ export function useShopNotices(enabled = true) {
 
 // ── The type headings' counts follow each write (owner-critic, 21.12.2026) ──────────────────────────────────────
 
-const GROUP_OF = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.group])) as Record<NoticeKind, NoticeGroup>
+export const GROUP_OF = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.group])) as Record<NoticeKind, NoticeGroup>
 
 /** How many notices of each type a write moved between Unread and the Archive. */
-type GroupMoves = Partial<Record<NoticeGroup, number>>
+export type GroupMoves = Partial<Record<NoticeGroup, number>>
 
-const movesOf = (kinds: Iterable<NoticeKind>): GroupMoves => {
+export const movesOf = (rows: readonly Notice[]): GroupMoves => {
   const m: GroupMoves = {}
-  for (const k of kinds) m[GROUP_OF[k]] = (m[GROUP_OF[k]] ?? 0) + 1
+  for (const n of rows) m[GROUP_OF[n.kind]] = (m[GROUP_OF[n.kind]] ?? 0) + 1
   return m
 }
 
-/** The notices still in a cached list (the center's, Shop's, a digest's) with these ids: their kind and whether read. */
-function cachedNotices(qc: QueryClient, ids: readonly string[]): Map<string, { kind: NoticeKind; read: boolean }> {
-  const want = new Set(ids)
-  const out = new Map<string, { kind: NoticeKind; read: boolean }>()
-  for (const [, data] of qc.getQueriesData({ queryKey: qk.notifications.all })) {
+/** The notices in these cached answers (the center's lists, Shop's, a digest's, a landed one) that `want` picks. */
+export function cachedNotices(cached: CacheSnapshot, want: (n: Notice) => boolean): Notice[] {
+  const out = new Map<string, Notice>()
+  for (const [, data] of cached) {
     const pages = (data as { pages?: unknown } | undefined)?.pages
-    const lists = Array.isArray(pages) ? pages.map(p => (Array.isArray(p) ? p : (p as { rows?: unknown } | null)?.rows)) : [data]
+    const lists = Array.isArray(pages) ? pages.map(p => (Array.isArray(p) ? p : (p as { rows?: unknown } | null)?.rows)) : [Array.isArray(data) ? data : [data]]
     for (const list of lists) {
       if (!Array.isArray(list)) continue
-      for (const r of list as { id?: unknown; kind?: unknown; read_at?: unknown }[]) {
-        if (r && typeof r.id === 'string' && want.has(r.id) && isNoticeKind(r.kind)) out.set(r.id, { kind: r.kind, read: !!r.read_at })
-      }
+      for (const r of list as (Notice | undefined)[]) if (r && typeof r.id === 'string' && isNoticeKind(r.kind) && want(r)) out.set(r.id, r)
     }
   }
-  return out
+  return [...out.values()]
 }
 
 /** The page's type headings count at once what a write moved (`read`: from Unread to the Archive, else back); the
  *  refresh that follows confirms them. */
-function moveGroupCounts(qc: QueryClient, moves: GroupMoves, read: boolean) {
+export function moveGroupCounts(qc: QueryClient, moves: GroupMoves, read: boolean) {
   const shift = (tab: NoticeTab, sign: number) => qc.setQueryData<Record<NoticeGroup, number>>(qk.notifications.groupCounts(tab), old => {
     if (!old) return old
     const next = { ...old }
@@ -139,42 +130,6 @@ function moveGroupCounts(qc: QueryClient, moves: GroupMoves, read: boolean) {
   })
   shift('unread', read ? -1 : 1)
   shift('archive', read ? 1 : -1)
-}
-
-/** What Read all moved: of one type, the ids it archived; of several (every type), what each heading counted unread. */
-function readAllMoves(qc: QueryClient, ids: readonly string[], kinds?: readonly NoticeKind[]): GroupMoves {
-  const groups = [...new Set((kinds ?? NOTICE_KINDS.map(k => k.kind)).map(k => GROUP_OF[k]))]
-  if (groups.length === 1) return { [groups[0]]: ids.length }
-  const before = qc.getQueryData<Record<NoticeGroup, number>>(qk.notifications.groupCounts('unread'))
-  const m: GroupMoves = {}
-  for (const g of groups) if (before?.[g]) m[g] = before[g]
-  return m
-}
-
-/** Archive one notice (read), or put it back in Unread, with "Archived · Undo" (217: read = archived). */
-export function useMarkNotice() {
-  const qc = useQueryClient()
-  const back = useMutationWithFeedback({
-    action: 'notice_read_undo',
-    successMessage: (_r: void, v: { id: string; read: boolean; moves: GroupMoves }) => (v.read ? 'Archived' : 'Back in Unread'),
-    mutationFn: (v: { id: string; read: boolean; moves: GroupMoves }) => setNoticesRead([v.id], v.read),
-    onSuccess: (_r: void, v: { id: string; read: boolean; moves: GroupMoves }) => moveGroupCounts(qc, v.moves, v.read),
-    invalidates: NOTICE_READS,
-  })
-  return useMutationWithFeedback({
-    action: 'notice_read',
-    silent: 'its own toast reports it with Undo',
-    mutationFn: (v: { id: string; read: boolean }) => setNoticesRead([v.id], v.read),
-    onSuccess: (_r: void, v: { id: string; read: boolean }) => {
-      // Its kind from the list it was in, before it leaves the lists.
-      const kind = cachedNotices(qc, [v.id]).get(v.id)?.kind
-      const moves = kind ? movesOf([kind]) : {}
-      takeOutOfLists(qc, [v.id])
-      moveGroupCounts(qc, moves, v.read)
-      toast.undo(v.read ? 'Archived' : 'Back in Unread', () => back.mutate({ id: v.id, read: !v.read, moves }))
-    },
-    invalidates: NOTICE_READS,
-  })
 }
 
 /** How many notices of one kind are unread — every one, not only the loaded rows (the missed doses' collapsed row:
@@ -188,30 +143,6 @@ export function useUnreadOfKind(kind: NoticeKind, enabled: boolean) {
   })
 }
 
-/** Every unread one (of the type the filter shows, or all) archived, with Undo (which makes exactly those unread again). */
-export function useMarkAllNoticesRead() {
-  const qc = useQueryClient()
-  const back = useMutationWithFeedback({
-    action: 'notice_all_read_undo',
-    successMessage: 'Back in Unread',
-    mutationFn: (v: { ids: string[]; moves: GroupMoves }) => setNoticesRead(v.ids, false),
-    onSuccess: (_r: void, v: { ids: string[]; moves: GroupMoves }) => moveGroupCounts(qc, v.moves, false),
-    invalidates: NOTICE_READS,
-  })
-  return useMutationWithFeedback({
-    action: 'notice_all_read',
-    successMessage: (ids: string[]) => (ids.length === 0 ? 'Nothing unread' : undefined),
-    mutationFn: (kinds?: readonly NoticeKind[]) => markAllNoticesRead(kinds),
-    onSuccess: (ids: string[], kinds?: readonly NoticeKind[]) => {
-      const moves = ids.length ? readAllMoves(qc, ids, kinds) : {}
-      takeOutOfLists(qc, ids)
-      moveGroupCounts(qc, moves, true)
-      if (ids.length) toast.undo(`${ids.length} archived`, () => back.mutate({ ids, moves }))
-    },
-    invalidates: NOTICE_READS,
-  })
-}
-
 /** Opening the thing from a notice — its row, or its own push (useNoticeLanding) — marks it read and acted on; the thing
  *  opening is the visible result. */
 export function useActOnNotice() {
@@ -222,8 +153,7 @@ export function useActOnNotice() {
     mutationFn: (id: string) => setNoticeActed(id),
     onSuccess: (_r: void, id: string) => {
       // An unread notice that doesn't wait for an answer went to the Archive: its heading counts it there.
-      const n = cachedNotices(qc, [id]).get(id)
-      if (n && !n.read && !NOTICE_WAITS.has(n.kind)) moveGroupCounts(qc, movesOf([n.kind]), true)
+      moveGroupCounts(qc, movesOf(cachedNotices(snapshotCache(qc, qk.notifications.all), n => n.id === id && !n.read_at && !NOTICE_WAITS.has(n.kind))), true)
     },
     invalidates: NOTICE_READS,
   })
