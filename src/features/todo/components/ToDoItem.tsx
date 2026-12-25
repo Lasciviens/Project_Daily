@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { AlertTriangle, CalendarArrowUp, Check, ChevronDown, ChevronRight, CornerDownRight, Dumbbell } from 'lucide-react'
+import { AlertTriangle, CalendarArrowUp, ChevronDown, ChevronRight, CornerDownRight, Dumbbell } from 'lucide-react'
 import type { Task } from '../types'
 import { useTaskById, useSubtasks } from '../hooks/useTodos'
 import { doneByWorkout, useTaskActions } from '../hooks/useTaskActions'
-import { ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Struck, Tick, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { DOMAIN_LABEL } from '../domainColors'
 import { DOMAIN_TONE, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone } from '../taskTones'
 import { isOverdueOn, isTrainingTask, dueLabel, movesToToday } from '../taskRules'
@@ -23,22 +24,12 @@ import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { spanText } from '../../items/itemRules'
 
-// A tick often moves the row to another list (Done), which mounts a NEW
-// ToDoItem there — remember the tick for a moment so that one still pops.
-const JUST_DONE = new Set<string>()
-function markJustDone(id: string) {
-  JUST_DONE.add(id)
-  window.setTimeout(() => JUST_DONE.delete(id), 1500)
-}
-
 interface Props {
   task:         Task
   canMoveUp?:   boolean
   canMoveDown?: boolean
   onMoveUp?:    () => void
   onMoveDown?:  () => void
-  /** Just added to its list (useNewIds): the row rises in with the motion set. */
-  isNew?:       boolean
   /** Its old place on a past day (Daily, dayItems.carriedToToday): today's list carries it, so here it is dimmed,
    *  says "On today" and has no tick of its own — Mark done and every other action stay in its menu. */
   carried?:     boolean
@@ -53,13 +44,12 @@ export function ToDoItem(props: Props) {
   return <TaskRow {...props} />
 }
 
-function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, carried = false, span = null }: Props) {
+function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried = false, span = null }: Props) {
   const [hovered, setHovered] = useState(false)
   const [pickingList, setPickingList] = useState(false)
   const [subtasksOpen, setSubtasksOpen] = useState(false)
-  // Set by the user's own tick (never on load), so only a completion they just
-  // made pops — the CSS only runs with the motion set.
-  const [justDone, setJustDone] = useState(() => JUST_DONE.has(task.id))
+  // Ticked here a moment ago: the row waits in its place, ticked, then its list moves it (useTickHold).
+  const justDone = useTickedNow(task.id)
   // THE task actions (useTaskActions) — the same as Work's cards and the
   // session popup: a planned training session's tick, Move, Skip and Delete
   // are the session's own (Skip asks why, Delete asks and offers Undo).
@@ -84,8 +74,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
   const training         = isTrainingTask(task)
   const trainedByWorkout = doneByWorkout(task)
   const handleToggle = () => {
-    if (!isDone) markJustDone(task.id)
-    setJustDone(!isDone)
+    if (isDone) releaseTick(task.id)
+    else holdTick(task.id)
     void act.setDone(task, !isDone)
   }
 
@@ -127,7 +117,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
 
   return (
     <>
-      <div className={cx('relative overflow-hidden rounded-row', isNew && 'motion-row-in')}>
+      <div className="relative overflow-hidden rounded-row">
         {/* Delete panel revealed behind the row on swipe-left (mobile only).
             Hidden (not unmounted) at rest: the row's overflow-hidden clip and
             this button's own corner radius are coincident, so a resting row
@@ -168,28 +158,14 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
               className="-ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-fg-faint lg:ml-0 lg:mt-0.5 lg:h-auto lg:min-h-0 lg:w-5 lg:min-w-0 [&_svg]:h-4 [&_svg]:w-4">
               <CalendarArrowUp aria-hidden />
             </span>
-          ) : <button
-            type="button"
-            onClick={e => { e.stopPropagation(); handleToggle() }}
+          ) : <Tick checked={isDone} onToggle={handleToggle} justDone={justDone}
             // A session a Hevy workout completed stays done (the session popup
             // offers no Reopen either: the workout would close it again).
             disabled={act.busy || trainedByWorkout}
             title={trainedByWorkout ? 'Done by a Hevy workout' : undefined}
-            aria-label={trainedByWorkout ? 'Done by a Hevy workout' : isDone ? 'Mark as open' : 'Mark as done'}
-            aria-pressed={isDone}
-            className="-ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:ml-0 lg:mt-0.5 lg:h-auto lg:min-h-0 lg:w-auto lg:min-w-0"
-          >
-            <span
-              onAnimationEnd={e => { if (e.target === e.currentTarget) { setJustDone(false); JUST_DONE.delete(task.id) } }}
-              className={cx(
-                'flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors duration-150',
-                isDone ? 'border-accent-500 bg-accent-500 text-on-accent' : 'border-line-strong hover:border-accent-500',
-                isDone && justDone && 'motion-check-pop',
-              )}
-            >
-              {isDone && <Check className="h-3 w-3" strokeWidth={3} aria-hidden />}
-            </span>
-          </button>}
+            label={trainedByWorkout ? 'Done by a Hevy workout' : isDone ? 'Mark as open' : 'Mark as done'}
+            className="-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0"
+          />}
 
           <div className="min-w-0 flex-1 py-0.5">
             {/* items-start keeps the priority dot beside a wrapped title's FIRST line. */}
@@ -197,8 +173,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, isNew, ca
               <span className="mt-[6px] flex" title={`${PRIORITY_LABEL[task.priority]} priority`}>
                 <ToneDot tone={PRIORITY_TONE[task.priority]} />
               </span>
-              <span className={cx('text-body leading-snug', isDone || isCancelled ? 'text-fg-faint line-through' : 'text-fg', isDone && justDone && 'motion-strike-in')}>
-                {task.title}
+              <span className={cx('text-body leading-snug transition-colors duration-200', isDone || isCancelled ? 'text-fg-faint' : 'text-fg')}>
+                <Struck done={isDone || isCancelled} now={isDone && justDone}>{task.title}</Struck>
               </span>
               {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
               <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />

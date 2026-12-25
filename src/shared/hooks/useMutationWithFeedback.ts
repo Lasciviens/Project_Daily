@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient, type QueryKey, type UseMutationOptions, type UseMutationResult } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryClient, type QueryKey, type UseMutationOptions, type UseMutationResult } from '@tanstack/react-query'
 import { toast } from '../../app/store'
 import { logError } from '../utils/logError'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
+import { restoreCache, snapshotCache, type CacheSnapshot } from '../query/cachePatch'
 
 // THE mutation primitive (THEME.md §10). Every failure is GUARANTEED to be
 // toasted and logged to app_error_logs — forgetting an onError no longer means
@@ -30,6 +31,11 @@ import { invalidate, type InvalidationGroup } from '../query/invalidate'
 //                     included), which is what kept the UI waiting. 'wait'
 //                     only for a flow that reads the refreshed cache right
 //                     after (two clicks must see the first one's row).
+// - `instant`         the result shows on the tap (THEME §7 "Answer the tap at once"): `patch` writes it into the
+//                     cached answers under `root` before the request goes out. It fails → they go back and the
+//                     error toast says why. Taps in a row all count: while another of the same action is on its
+//                     way nothing is read again or put back, and the last one to land reads the truth. Not with
+//                     an onMutate of its own.
 // - `logPayload`      false: the input never reaches app_error_logs. Set it
 //                     when the input IS a secret (a pasted token, an OAuth
 //                     code) — the AI can read that table (security audit).
@@ -52,6 +58,7 @@ type FeedbackMutationOptions<TData, TVariables, TContext> =
     invalidates?: Resolve<readonly Target[], [TData | undefined, TVariables]>
     refresh?: 'background' | 'wait'
     logPayload?: boolean
+    instant?: { root: QueryKey; patch: (qc: QueryClient, variables: TVariables) => void }
   }
 
 const resolve = <T, A extends unknown[]>(v: Resolve<T, A> | undefined, ...args: A) =>
@@ -65,6 +72,7 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
   invalidates,
   refresh = 'background',
   logPayload = true,
+  instant,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a type-level contract only, kept out of useMutation's options
   silent: _silent,
   mutationFn,
@@ -74,8 +82,19 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
   ...rest
 }: FeedbackMutationOptions<TData, TVariables, TContext>): UseMutationResult<TData, Error, TVariables, TContext> {
   const qc = useQueryClient()
+  /** Whether this is the only one of its action on its way (it still counts itself while it settles). */
+  const alone = () => !instant || qc.isMutating({ mutationKey: [action] }) <= 1
   return useMutation<TData, Error, TVariables, TContext>({
     ...rest,
+    ...(instant && {
+      mutationKey: [action],
+      onMutate: async (variables: TVariables) => {
+        await qc.cancelQueries({ queryKey: instant.root })
+        const before = snapshotCache(qc, instant.root)
+        instant.patch(qc, variables)
+        return before as TContext
+      },
+    }),
     mutationFn: mutationFn && (async (variables, ctx) => {
       const label = resolve(loadingMessage, variables)
       const tid = label ? toast.loading(label) : undefined
@@ -94,11 +113,12 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
       const msg = (err as Error)?.message || errorFallback || 'Something went wrong'
       toast.error(msg)
       logError(`${action}: ${msg}`, logPayload ? { action, payload: variables } : { action })
+      if (instant && alone() && onMutateResult) restoreCache(qc, onMutateResult as CacheSnapshot)
       return onError?.(err, variables, onMutateResult, context)
     },
     onSettled: async (data, error, variables, onMutateResult, context) => {
       const targets = resolve(invalidates, data, variables)
-      if (targets?.length) {
+      if (targets?.length && alone()) {
         const refreshed = invalidate(qc, ...targets)
         if (refresh === 'wait') await refreshed
         else void refreshed.catch(() => undefined)

@@ -1,0 +1,123 @@
+import { ENTER_MS, LEAVE_MS, LIST_EASE, listChangeMotion } from './listMotionRules'
+
+// Rows leave, lists settle (THEME §7). Loaded once the page has drawn (useListMotion): no part of the first download.
+//
+// A MutationObserver on the list's own children runs after React has changed the page and before it is painted, so a row
+// that is gone can be put back for a moment, see-through to taps, and close up: its height goes to nothing, so the rows
+// under it AND everything under the list follow by themselves. Nothing is measured until a row comes or goes. In a grid of
+// tiles there is no height to close: the tile fades where it was and the others glide to their new places.
+
+const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const isEl = (n: Node): n is HTMLElement => n instanceof HTMLElement
+/** Rows on their way out: put back by us, so their end is not a row leaving. */
+const leaving = new WeakSet<Node>()
+
+/** Side by side (a grid with columns, a wrapping row): tiles, not rows. */
+function isTiles(list: HTMLElement): boolean {
+  const s = getComputedStyle(list)
+  if (s.display === 'grid') return s.gridTemplateColumns.split(' ').length > 1
+  return s.display === 'flex' && s.flexDirection.startsWith('row')
+}
+
+/** The room a row takes: its box, its margins and the list's gap. */
+function room(list: HTMLElement, el: HTMLElement): Keyframe {
+  const s = getComputedStyle(el)
+  return {
+    height: `${el.offsetHeight}px`, marginTop: s.marginTop, marginBottom: s.marginBottom,
+    paddingTop: s.paddingTop, paddingBottom: s.paddingBottom,
+    borderTopWidth: s.borderTopWidth, borderBottomWidth: s.borderBottomWidth,
+    // Closed, the list's own gap would still be there on both sides: the margin takes one of them back.
+    ['--gap' as string]: getComputedStyle(list).rowGap,
+  }
+}
+function closed(open: Keyframe): Keyframe {
+  const gap = parseFloat(String(open['--gap'])) || 0
+  return { height: '0px', marginTop: '0px', marginBottom: `${-gap}px`, paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
+}
+
+function closeUp(list: HTMLElement, el: HTMLElement): void {
+  const open = room(list, el)
+  Object.assign(el.style, { overflow: 'hidden', minHeight: '0px', boxSizing: 'border-box' })
+  el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(24px)' }], { duration: LEAVE_MS * 0.6, easing: 'ease-out', fill: 'forwards' })
+  el.animate([open, { ...open, offset: 0.2 }, closed(open)], { duration: LEAVE_MS, easing: LIST_EASE, fill: 'forwards' })
+    .finished.then(() => el.remove(), () => el.remove())
+}
+
+function openUp(list: HTMLElement, el: HTMLElement): void {
+  const open = room(list, el)
+  const before = el.style.cssText
+  Object.assign(el.style, { overflow: 'hidden', minHeight: '0px', boxSizing: 'border-box' })
+  el.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 0, transform: 'translateY(-8px)', offset: 0.25 }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: 'ease-out' })
+  const back = () => { el.style.cssText = before }
+  el.animate([closed(open), open], { duration: ENTER_MS, easing: LIST_EASE }).finished.then(back, back)
+}
+
+const places = (els: readonly HTMLElement[]) => new Map(els.map(el => [el, el.getBoundingClientRect()] as const))
+
+/** Tiles: `gone` are back in the list when this is called; they leave, and the rest glide from where they were. */
+function closeTiles(list: HTMLElement, gone: readonly HTMLElement[]): void {
+  // The tiles that go are placed on the list itself.
+  if (getComputedStyle(list).position === 'static') list.style.position = 'relative'
+  const box = list.getBoundingClientRect()
+  const was = places([...list.children].filter(isEl))
+  gone.forEach(el => el.remove())
+  const stay = [...list.children].filter(isEl).filter(el => !leaving.has(el))
+  const height = list.getBoundingClientRect().height
+  for (const [el, now] of places(stay)) {
+    const old = was.get(el)
+    const dx = old ? old.left - now.left : 0, dy = old ? old.top - now.top : 0
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: LEAVE_MS, easing: LIST_EASE })
+  }
+  if (Math.abs(box.height - height) > 1) list.animate([{ height: `${box.height}px` }, { height: `${height}px` }], { duration: LEAVE_MS, easing: LIST_EASE })
+  // The tiles that go fade where they stood, out of the list's own layout.
+  for (const el of gone) {
+    const r = was.get(el)
+    if (!r) continue
+    Object.assign(el.style, { position: 'absolute', left: `${r.left - box.left}px`, top: `${r.top - box.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', zIndex: '1' })
+    list.append(el)
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }], { duration: LEAVE_MS * 0.6, easing: 'ease-out', fill: 'forwards' })
+      .finished.then(() => el.remove(), () => el.remove())
+  }
+}
+
+/** Watches one list until the returned stop is called. */
+export function watchList(list: HTMLElement): () => void {
+  let scope = list.dataset.listScope
+  let rows = list.childElementCount
+  const observer = new MutationObserver(records => {
+    const out = new Map<HTMLElement, Node | null>(), into = new Set<HTMLElement>()
+    for (const r of records) {
+      r.removedNodes.forEach(n => { if (isEl(n) && !leaving.has(n)) { if (!into.delete(n)) out.set(n, r.nextSibling) } })
+      // Taken out and put back in one moment: moved, not gone.
+      r.addedNodes.forEach(n => { if (isEl(n) && !leaving.has(n)) { if (!out.delete(n)) into.add(n) } })
+    }
+    const motion = listChangeMotion({
+      removed: out.size, added: into.size, hadRows: rows > 0, scopeChanged: list.dataset.listScope !== scope, reduced: reduce(),
+    })
+    scope = list.dataset.listScope
+    rows = list.childElementCount
+    if (!motion) return
+    if (motion === 'enter') {
+      if (!isTiles(list)) into.forEach(el => openUp(list, el))
+      else into.forEach(el => el.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: LIST_EASE }))
+      return
+    }
+    // Back to where each was, the last one first: its next sibling may itself have been taken out after it.
+    const gone = [...out].reverse()
+    for (const [el, next] of gone) {
+      leaving.add(el)
+      el.inert = true
+      el.setAttribute('aria-hidden', 'true')
+      // Put back on the page, its CSS animations would play again (a tick popping twice): index.css stops them.
+      el.dataset.leaving = ''
+      el.style.pointerEvents = 'none'
+      list.insertBefore(el, next && next.parentNode === list ? next : null)
+    }
+    if (isTiles(list)) closeTiles(list, gone.map(([el]) => el))
+    else gone.forEach(([el]) => closeUp(list, el))
+    // Our own putting back and taking out is not a change of the list.
+    observer.takeRecords()
+  })
+  observer.observe(list, { childList: true })
+  return () => observer.disconnect()
+}
