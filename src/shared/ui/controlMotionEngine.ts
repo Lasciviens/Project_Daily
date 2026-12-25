@@ -16,8 +16,10 @@ const isEl = (n: Node | null): n is HTMLElement => n instanceof HTMLElement
 // ── Tabs: the highlight is the tab's ::before (index.css), so it can stand where the last one was and travel ─────────
 
 let tapped: { el: Element | null; at: number } = { el: null, at: 0 }
-const TAB = '.pill-tab, .slide-tab, .seg-btn'
-const ON = '[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"]'
+/** What wears the glass pill: a switch's segment, a page's or card's own tab, the phone's tab bar. */
+const GLASS = '.seg-btn, .tab-track > .pill-tab, .tabbar-item'
+const TAB = `.slide-tab, ${GLASS}`
+const ON = '[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], [aria-current="page"]'
 const rowOf = (tab: Element) => tab.closest('[role="tablist"], [role="radiogroup"], [role="group"], .seg') ?? tab.parentElement
 
 function slideTabs(records: readonly MutationRecord[]): void {
@@ -32,13 +34,13 @@ function slideTabs(records: readonly MutationRecord[]): void {
     if (!row) continue
     let tabs = rows.get(row)
     if (!tabs) rows.set(row, tabs = new Map())
-    if (!tabs.has(el)) tabs.set(el, { el, on: el.matches(ON), wasOn: r.oldValue === 'true' })
+    if (!tabs.has(el)) tabs.set(el, { el, on: el.matches(ON), wasOn: r.oldValue === 'true' || r.oldValue === 'page' })
   }
   if (rows.size === 0 || reduced()) return
   for (const tabs of rows.values()) {
     const move = slideOf([...tabs.values()])
     if (!move) continue
-    const glass = move.to.el.matches('.seg-btn')
+    const glass = move.to.el.matches(GLASS)
     const a = (glass && letGo.get(move.from.el)) || move.from.el.getBoundingClientRect(), b = move.to.el.getBoundingClientRect()
     if (a.right <= a.left || !b.width) continue
     if (glass) glide(move.to.el, a, b)
@@ -123,15 +125,15 @@ function watchDrags(): void {
     } else { home(); glide(h.el, h.at, h.el.getBoundingClientRect()) }
   }
   document.addEventListener('pointerdown', e => {
-    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('.seg-btn') : null
-    const seg = el?.closest('.seg')
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>(GLASS) : null
+    const seg = el?.parentElement
     // One whose end never came (its segment was taken off the page) does not block the next.
     if (held && e.isPrimary) end(false)
     if (held || !el || !seg || e.button !== 0 || !el.matches(ON) || reduced()) return
     // In a row that itself scrolls sideways the finger scrolls it.
-    const box = seg.closest('.scroll-x, .overflow-x-auto')
+    const box = seg.closest<HTMLElement>('.scroll-x, .overflow-x-auto')
     if (box && box.scrollWidth > box.clientWidth + 1) return
-    const row = [...seg.querySelectorAll<HTMLElement>('.seg-btn:not(:disabled)')]
+    const row = [...seg.querySelectorAll<HTMLElement>(':scope > :not(:disabled)')]
     const spans = row.map(b => b.getBoundingClientRect())
     held = { el, id: e.pointerId, x: e.clientX, y: e.clientY, row, spans, moves: false, over: row.indexOf(el), at: null }
     lift(el, 0)
@@ -155,7 +157,7 @@ function watchDrags(): void {
   document.addEventListener('pointerup', e => { if (held?.id === e.pointerId) end(true) }, { passive: true })
   document.addEventListener('pointercancel', e => { if (held?.id === e.pointerId) end(false) }, { passive: true })
   document.addEventListener('click', e => {
-    if (e.isTrusted && performance.now() - dragEnded < 80 && e.target instanceof Element && e.target.closest('.seg')) { e.preventDefault(); e.stopPropagation() }
+    if (e.isTrusted && performance.now() - dragEnded < 80 && e.target instanceof Element && e.target.closest(GLASS)) { e.preventDefault(); e.stopPropagation() }
   }, { capture: true })
 }
 
@@ -335,7 +337,7 @@ let installed = false
 export function install(): void {
   if (installed) return
   installed = true
-  new MutationObserver(tabsChanged).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', COMING] })
+  new MutationObserver(tabsChanged).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', 'aria-current', COMING] })
   new MutationObserver(stepViews).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-step-view'] })
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element) || reduced()) return

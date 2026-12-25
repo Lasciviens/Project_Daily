@@ -13,6 +13,7 @@ import { money } from '../shopFormat'
 import { MoneyEditor, Toggle } from '../shopEditors'
 import type { ShopCurrency, ShopItemCost } from '../../types'
 import type { DraftCost } from './createDraft'
+import { Select } from '../../../../shared/components/Select'
 
 /**
  * Repairs, shipping, fees, AppleCare — or money back (a rebate) — each with its own day and rate: the one body's Extra costs in
@@ -65,9 +66,9 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
                 <span className="min-w-0">{c.label} · <span className={cx('tabular-nums', c.amount < 0 && 'text-success')}>{formatMoney(c.amount, c.currency)}</span></span>
               </Toggle>
               {moveTo && moveTo.options.length > 1 && (
-                <select value={moveTo.current} onChange={e => moveTo.onMove(c.id, Number(e.target.value))} className="select input-sm ml-auto w-auto min-w-0 max-w-[45%] shrink" aria-label={`Attach ${c.label} to`}>
+                <Select value={moveTo.current} onChange={e => moveTo.onMove(c.id, Number(e.target.value))} className="select input-sm ml-auto w-auto min-w-0 max-w-[45%] shrink" aria-label={`Attach ${c.label} to`}>
                   {moveTo.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                </Select>
               )}
             </li>
           ))}

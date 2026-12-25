@@ -23,7 +23,7 @@ export function FoodDateNav({ value, onChange }: { value: string; onChange: (iso
               {isToday ? 'Today' : formatDate(value)}
             </PopoverButton>
             <PopoverPanel anchor="bottom start" modal={false}
-              className="z-toast rounded-menu border border-line-strong bg-surface p-2 shadow-menu [--anchor-gap:6px] [--anchor-padding:8px]">
+              className="z-toast glass rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
               <DateCalendar value={value} onPick={iso => { onChange(iso); close() }} />
               {!isToday && (
                 <button title="Today — back to today" type="button" onClick={() => { onChange(todayStr()); close() }}

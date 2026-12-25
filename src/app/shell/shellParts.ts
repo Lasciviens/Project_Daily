@@ -1,5 +1,6 @@
 import { lazyPart } from '../../shared/utils/lazyPage'
 import { CONTROL_MOTION_PARTS } from '../../shared/ui/controlMotion'
+import { SELECT_PART } from '../../shared/components/selectPart'
 
 // What the shell opens on demand, kept out of the first download of every
 // page: the ⌘K palette's body, Ask AI and the Requests drawer. AppShell loads
@@ -15,4 +16,4 @@ export const ReadTrouble = lazyPart('read-trouble', () => import('./ReadTrouble'
 export const OfflineBanner = lazyPart('offline-banner', () => import('../../shared/components/OfflineBanner').then(m => m.OfflineBanner))
 
 // The shared controls' motion comes first: it is small, and it is what the next tap shows.
-export const SHELL_PARTS = [...CONTROL_MOTION_PARTS, OfflineBanner, CommandPalette, AIPanel, DevRequestsDrawer]
+export const SHELL_PARTS = [...CONTROL_MOTION_PARTS, SELECT_PART, OfflineBanner, CommandPalette, AIPanel, DevRequestsDrawer]

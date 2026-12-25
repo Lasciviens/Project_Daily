@@ -78,7 +78,7 @@ export function GamePopup({ opened, nav, near, onBack, onOpen, onClose }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !(e.target instanceof Element)) return
-      if (e.target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
+      if (e.target.closest('input, textarea, select, .select-button, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
       if (!top.current?.closest('[role="dialog"]')?.contains(e.target)) return
       const go = e.key === 'ArrowLeft' ? navRef.current?.onPrev : e.key === 'ArrowRight' ? navRef.current?.onNext : undefined
       if (go) { e.preventDefault(); go() }

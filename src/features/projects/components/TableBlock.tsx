@@ -11,6 +11,7 @@ import {
   cellText, groupRows, moneyTotals, orderEntries, rowTitle, statusColumn, statusCounts, tableSettings, titleColumn, type RowGroup,
 } from '../projectModel'
 import type { ProjectBlock, ProjectEntry, TableColumn, TableSettings } from '../types'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 /**
  * A table block: rows with the block's own columns. A choice column splits it
@@ -48,7 +49,7 @@ export function TableBlockBody({ block, rows, onAdd }: { block: ProjectBlock; ro
   return (
     <div className="@container flex flex-col gap-2">
       {status && (
-        <div role="group" aria-label={`Filter by ${status.label}`} className="scroll-x -mx-1 flex gap-1 px-1">
+        <TabTrack role="group" aria-label={`Filter by ${status.label}`}>
           <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)} className="pill-tab shrink-0">
             All <span className="count-badge">{rows.length}</span>
           </button>
@@ -58,7 +59,7 @@ export function TableBlockBody({ block, rows, onAdd }: { block: ProjectBlock; ro
               {option} <span className="count-badge">{count}</span>
             </button>
           ))}
-        </div>
+        </TabTrack>
       )}
 
       {toBuy.length > 0 && (

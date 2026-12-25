@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { PageBoard, type BoardLayouts } from '../../../../shared/ui'
 import { useViewTap } from '../../../../shared/hooks/useViewTap'
 import { HEALTH_SECTIONS, type HealthSectionId } from '../sectionTypes'
+import { TabTrack } from '../../../../shared/components/TabTrack'
 
 /** The window strip. It scrolls sideways on a phone, so the ACTIVE pill is
  *  kept in view (the edge fade would otherwise cover it). */
@@ -12,7 +13,7 @@ export function HealthSectionTabs({ value, onChange }: { value: HealthSectionId;
     activeRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' })
   }, [tap.shown])
   return (
-    <div role="tablist" aria-label="Health sections" data-coming={tap.coming || undefined} className="scroll-x -mx-1 flex gap-1 px-1">
+    <TabTrack role="tablist" aria-label="Health sections" data-coming={tap.coming || undefined}>
       {HEALTH_SECTIONS.map(s => (
         <button
           key={s.id}
@@ -28,7 +29,7 @@ export function HealthSectionTabs({ value, onChange }: { value: HealthSectionId;
           <s.icon className="h-4 w-4" aria-hidden />{s.label}
         </button>
       ))}
-    </div>
+    </TabTrack>
   )
 }
 

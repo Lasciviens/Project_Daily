@@ -45,7 +45,7 @@ export function SuggestInput({ value, onChange, values, label, placeholder, clas
         onBlur={() => { setOpen(false); const c = canonical(values, value); if (c !== value) onChange(c) }}
         onKeyDown={onKey} />
       {show && (
-        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-popover mt-1 max-h-60 overflow-auto rounded-menu border border-line-strong bg-surface p-1 shadow-menu">
+        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-popover mt-1 max-h-60 overflow-auto glass rounded-menu p-1">
           {options.map((o, i) => (
             <li key={o} id={`${id}-${i}`} role="option" aria-selected={i === active}
               onMouseDown={e => { e.preventDefault(); pick(o) }} onMouseEnter={() => setActive(i)}

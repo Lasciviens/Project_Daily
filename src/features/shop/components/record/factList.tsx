@@ -16,6 +16,7 @@ import { RateFetch } from './RateFetch'
 import { CategoryEditor } from './CategoryEditor'
 import { isNewCategory, NEW_CATEGORY, newPickOf, type RecordDraft } from './useRecordDraft'
 import type { ShopCategory, ShopCurrency, ShopDiscountReason, ShopDisposal, ShopItem, ShopPriority, ShopReason, ShopRegion, ShopStoreKind } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 /** Where a thing went (sold to, traded in at, who offered it): a marketplace, a refurbisher or a shop. */
 export const WENT_TO: readonly ShopStoreKind[] = ['marketplace', 'refurbisher', 'shop']
@@ -82,9 +83,9 @@ export function commonFacts(c: FactCtx, state: 'buy' | 'general' | 'owned'): Fac
     { id: 'store', label: state === 'owned' ? 'Bought at' : 'Store', filled: !!v.platform, chip: 'Store', value: v.platform,
       editor: <StoreNameField value={v.platform ?? ''} onChange={n => set({ platform: n || null })} label="Store" className="max-w-sm" /> },
     { id: 'region', label: state === 'owned' ? 'Bought in' : 'Buy it in', filled: !!v.region, chip: 'Country', value: v.region === 'TR' ? '🇹🇷 Turkey' : '🇳🇴 Norway',
-      editor: <select value={v.region ?? ''} onChange={e => set({ region: (e.target.value || null) as ShopRegion | null })} aria-label="Country" className="select max-w-xs">
+      editor: <Select value={v.region ?? ''} onChange={e => set({ region: (e.target.value || null) as ShopRegion | null })} aria-label="Country" className="select max-w-xs">
         <option value="">Anywhere</option><option value="NO">🇳🇴 Norway</option><option value="TR">🇹🇷 Turkey</option>
-      </select> },
+      </Select> },
     { id: 'link', label: 'Link', filled: !!v.url, chip: 'Link', value: v.url && webUrl(v.url)
         ? <a href={webUrl(v.url) as string} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 font-medium text-accent-600 hover:underline">{hostOf(v.url)} <ExternalLink aria-hidden className="h-3 w-3" /></a>
         : v.url,
@@ -148,9 +149,9 @@ export function generalFacts(c: FactCtx): FactDef[] {
           <DecimalInput value={v.price_min ?? null} onValue={x => set({ price_min: x })} aria-label="From" placeholder="From" className="input min-w-0 flex-1 tabular-nums" autoFocus={c.focus} />
           <span className="text-fg-faint">–</span>
           <DecimalInput value={v.price_max ?? null} onValue={x => set({ price_max: x })} aria-label="To" placeholder="To" className="input min-w-0 flex-1 tabular-nums" />
-          <select value={cur} onChange={e => set({ currency: e.target.value as ShopCurrency })} aria-label="Currency" className="select w-[6rem] shrink-0">
+          <Select value={cur} onChange={e => set({ currency: e.target.value as ShopCurrency })} aria-label="Currency" className="select w-[6rem] shrink-0">
             {SHOP_CURRENCIES.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
+          </Select>
         </div>
       ) },
     { id: 'requirements', label: 'Must have', filled: !!v.requirements?.trim(), chip: 'Must-haves',
@@ -171,10 +172,10 @@ export function ownFacts(c: FactCtx, gone: boolean): FactDef[] {
     ...(c.parents ? [{
       id: 'parent', label: 'Accessory of', filled: !!v.accessory_of, chip: 'Accessory of…', value: parent?.title ?? 'Another thing',
       hint: v.accessory_of ? 'It sits under that thing on Owned and in Stats, and goes with it in a chain.' : undefined,
-      editor: <select value={v.accessory_of ?? ''} onChange={e => set({ accessory_of: e.target.value || null })} aria-label="Accessory of" className="select max-w-sm" autoFocus={c.focus}>
+      editor: <Select value={v.accessory_of ?? ''} onChange={e => set({ accessory_of: e.target.value || null })} aria-label="Accessory of" className="select max-w-sm" autoFocus={c.focus}>
         <option value="">Not an accessory</option>
         {c.parents.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
-      </select>,
+      </Select>,
     }] : []),
     { id: 'bought', label: 'Bought on', filled: !!c.boughtDay, value: <>{v.approx_dates ? '≈ ' : ''}{formatDate(c.boughtDay)}{!gone && c.boughtDay ? quiet(` · ${durationLabel(c.boughtDay, today)} ago`) : ''}</>,
       editor: <>
@@ -188,10 +189,10 @@ export function ownFacts(c: FactCtx, gone: boolean): FactDef[] {
           <label htmlFor="fact-discount" className="text-meta font-medium text-fg-muted">Discount</label>
           <DecimalInput id="fact-discount" value={v.discount_amount ?? null} onValue={a => set(a == null ? { discount_amount: null, discount_reason: null } : { discount_amount: a, discount_reason: v.discount_reason ?? 'other' })}
             aria-label="Discount amount" className="input input-sm w-[7rem] tabular-nums" />
-          <select value={v.discount_reason ?? ''} disabled={v.discount_amount == null} aria-label="Why the discount" className="select input-sm w-auto min-w-0"
+          <Select value={v.discount_reason ?? ''} disabled={v.discount_amount == null} aria-label="Why the discount" className="select input-sm w-auto min-w-0"
             onChange={e => set({ discount_reason: (e.target.value || 'other') as ShopDiscountReason })}>
             {(Object.keys(DISCOUNT_WORD) as ShopDiscountReason[]).map(r => <option key={r} value={r}>{DISCOUNT_WORD[r]}</option>)}
-          </select>
+          </Select>
           <span className="text-meta text-fg-muted">taken off what you paid: it changes no total</span>
         </div>
         <div className="flex flex-wrap gap-x-4">

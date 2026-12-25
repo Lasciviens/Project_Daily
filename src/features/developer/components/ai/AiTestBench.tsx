@@ -7,6 +7,7 @@ import { callCost, formatCount, formatDuration, formatTokens, formatUsd, modelNa
 import type { Describe } from '../../../ai/claude/types'
 import { AI_BENCH_BOARD, type AiBenchSection } from '../../developerBoards'
 import { ReadFailed, Term } from './aiBits'
+import { Select } from '../../../../shared/components/Select'
 
 // Developer → AI → Test bench: send any question to the model with the model, effort and thinking you pick, to learn
 // how it behaves. "Count tokens" is free (Anthropic counts the prompt without answering). "Ask" is a real call:
@@ -114,16 +115,16 @@ export function AiTestBench() {
         <p className="-mt-1 text-meta tabular-nums text-fg-muted">{formatCount([...question].length)} of {formatCount(max)} characters</p>
         <div className="flex flex-wrap gap-x-3 gap-y-2.5">
           <Field label={<Term term="Model">Model</Term>}>
-            <select value={model} onChange={e => edit(() => setModel(e.target.value))} aria-label="Model" className="select" disabled={busy}>
+            <Select value={model} onChange={e => edit(() => setModel(e.target.value))} aria-label="Model" className="select" disabled={busy}>
               <option value="">Default ({modelNameOf(d.models, job.defaults.model)})</option>
               {d.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label={<Term term="Effort">Effort</Term>}>
-            <select value={effort} onChange={e => edit(() => setEffort(e.target.value))} aria-label="Effort" className="select" disabled={busy}>
+            <Select value={effort} onChange={e => edit(() => setEffort(e.target.value))} aria-label="Effort" className="select" disabled={busy}>
               <option value="">Default ({job.defaults.effort})</option>
               {d.efforts.map(e => <option key={e} value={e}>{e}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label={<Term term="Thinking">Thinking</Term>}>
             <SegmentedControl<'adaptive' | 'off'>

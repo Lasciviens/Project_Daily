@@ -4,6 +4,7 @@ import { IconButton } from '../../../shared/ui'
 import { PhotoButton } from '../claude/components/PhotoButton'
 import type { PhotoInput } from '../claude/featureRules'
 import { toolLabel, VOICE_LANGUAGES, voiceLanguageOf, type ChatMode, type VoiceLanguageId } from './chatRules'
+import { Select } from '../../../shared/components/Select'
 
 // The small parts around Ask AI's message box: photos waiting to be sent, the microphone with its language, and the line that
 // says which tools and instructions a chat has (a chat keeps them for its whole life).
@@ -44,10 +45,10 @@ export function MicButton({ listening, onToggle, disabled, language, onLanguage 
         className={listening ? 'bg-accent-50 !text-accent-700' : undefined}>
         {listening ? <Square aria-hidden /> : <Mic aria-hidden />}
       </IconButton>
-      <select value={language} onChange={e => onLanguage(voiceLanguageOf(e.target.value))} disabled={listening} aria-label="Voice language" title="Voice language"
+      <Select value={language} onChange={e => onLanguage(voiceLanguageOf(e.target.value))} disabled={listening} aria-label="Voice language" title="Voice language"
         className="select !h-8 !w-[4.75rem] !px-2 !py-0 text-meta">
         {VOICE_LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.short}</option>)}
-      </select>
+      </Select>
     </span>
   )
 }

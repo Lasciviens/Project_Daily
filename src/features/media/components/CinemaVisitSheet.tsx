@@ -5,6 +5,7 @@ import { Button } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { CINEMA_CURRENCIES, type CinemaCurrency, type CinemaVisit } from '../api/cinemaApi'
 import { useDeleteCinemaVisit, useSaveCinemaVisit } from '../hooks/useCinemaVisits'
+import { Select } from '../../../shared/components/Select'
 
 interface Props {
   movieId: string
@@ -96,9 +97,9 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
               placeholder="0"
               aria-invalid={costBad || undefined}
             />
-            <select aria-label="Currency" className="input w-auto" value={currency} onChange={e => setCurrency(e.target.value as CinemaCurrency)}>
+            <Select aria-label="Currency" className="input w-auto" value={currency} onChange={e => setCurrency(e.target.value as CinemaCurrency)}>
               {CINEMA_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Select>
           </div>
         </div>
         <label className="col-span-2 flex flex-col gap-1">

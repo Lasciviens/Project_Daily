@@ -10,6 +10,7 @@ import type { OpenMediaDetail } from '../../types'
 import { YearDrillList } from '../YearDrillList'
 import { drillRows, hours, type Drill } from './statsDrill'
 import { ColumnBars, HabitsCard, LibraryNowCard, RankBars, RatingsCard, StatsCard } from './StatsParts'
+import { TabTrack } from '../../../../shared/components/TabTrack'
 
 type Period = number | 'all'
 // Month names as chart labels only — the owner's exception to the date rule
@@ -51,12 +52,12 @@ export function MediaStatsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
 
   return (
     <section className="@container flex flex-col gap-3">
-      <div role="tablist" aria-label="Period" className="scroll-x flex gap-1 pb-1">
+      <TabTrack role="tablist" aria-label="Period">
         <button type="button" role="tab" aria-selected={allTime} onClick={() => pick('all')} className="pill-tab press-feedback shrink-0">All time</button>
         {years.map(y => (
           <button key={y} type="button" role="tab" aria-selected={r.year === y} onClick={() => pick(y)} className="pill-tab press-feedback shrink-0 tabular-nums">{y}</button>
         ))}
-      </div>
+      </TabTrack>
 
       <div className="grid grid-cols-2 gap-2 @[44rem]:grid-cols-4">
         <StatTile icon={<Clock />} label="Time watched" value={hours(r.minutes)} hint={days >= 1 ? `≈ ${plural(days, 'day')} of watching` : 'Runtime × plays'} onClick={() => setDrill({ kind: 'all' })} />

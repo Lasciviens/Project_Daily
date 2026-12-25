@@ -14,6 +14,7 @@ import { money } from '../shopFormat'
 import { finalCostWords } from '../shopFormat'
 import type { ShopItem, ShopItemLink } from '../../types'
 import { useOpenRecord } from './recordOpen'
+import { Select } from '../../../../shared/components/Select'
 
 /** "Open the chain" / "Try other prices", beside the Money section's title, for a thing you have or had. */
 export function MoneyChainButton({ item, chain }: { item: ShopItem; chain: Chain | null }) {
@@ -124,11 +125,11 @@ function LinkPicker({ label, candidates, onPick }: { label: string; candidates: 
   const rest = candidates.filter(c => !gone.includes(c))
   return (
     <div className={cx('mt-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2')}>
-      <select value={id} onChange={e => setId(e.target.value)} aria-label={label} className="select">
+      <Select value={id} onChange={e => setId(e.target.value)} aria-label={label} className="select">
         <option value="">Pick one…</option>
         {gone.length > 0 && <optgroup label="Sold or gone">{gone.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>}
         {rest.length > 0 && <optgroup label={gone.length ? 'Others' : 'Things and wishes'}>{rest.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>}
-      </select>
+      </Select>
       <div className="flex flex-wrap items-center gap-2">
         <DecimalInput value={amount} onValue={setAmount} placeholder="All of it" aria-label="How much of the money (optional)" className="input w-[9rem] tabular-nums" />
         <span className="text-meta text-fg-muted">in the sale's currency — or leave it for all</span>

@@ -6,6 +6,7 @@ import { searchableLength } from '../../../scraper/ssPlan'
 import { fieldErrors, formProblem, romFilled, searchBy, withSearchBy, type SearchBy, type SearchForm } from './tgScrapeModel'
 import { TgChip, TgSegmented } from './TgScrapeParts'
 import { Button, IconButton, Truncate, cx } from '../../../../../shared/ui'
+import { Select } from '../../../../../shared/components/Select'
 
 /** ES-DE folder → the ScreenScraper system it means (lowest id wins, the rule
  *  the server uses — hack collections were numbered after the real console). */
@@ -113,11 +114,11 @@ export function TgScrapeSearchForm({ form, onChange, onSearch, searching, hasTar
       )}
 
       <Field label="System" hint={form.system && !resolved ? '— searches every system' : undefined}>
-        <select value={form.system} onChange={e => set({ system: e.target.value })} className="select">
+        <Select value={form.system} onChange={e => set({ system: e.target.value })} className="select">
           <option value="">Any system</option>
           {folderOption && <option value={folderOption.value}>{folderOption.label}</option>}
           {list.map(s => <option key={s.id} value={String(s.id)}>{s.name ?? `System ${s.id}`}</option>)}
-        </select>
+        </Select>
       </Field>
 
       <div className="rounded-row border border-line">

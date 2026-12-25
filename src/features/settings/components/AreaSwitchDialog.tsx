@@ -4,6 +4,7 @@ import { Button } from '../../../shared/ui'
 import { AREA_LABEL, type AreaSwitch, type CalendarPrefs } from '../../calendar/areas/calendarAreas'
 import type { MoveFrom, SwitchProgress } from '../../calendar/areas/areaMoveApi'
 import { useAreaSwitchPreview, useSwitchAreas } from '../../calendar/areas/useAreaSwitch'
+import { Select } from '../../../shared/components/Select'
 
 // Settings → Calendar, an area turned on (2b-2): what moves into its Apple calendar, then the move itself.
 
@@ -61,10 +62,10 @@ export function AreaSwitchDialog({ previous, next, switches, icloudConnected, on
         </ul>
         <label className="flex items-center gap-1.5 text-meta text-fg-2">
           Move
-          <select className="select w-auto" value={from} disabled={busy} onChange={e => setFrom(e.target.value as MoveFrom)}>
+          <Select className="select w-auto" value={from} disabled={busy} onChange={e => setFrom(e.target.value as MoveFrom)}>
             <option value="today">From today on</option>
             <option value="all">Every day, past ones too</option>
-          </select>
+          </Select>
         </label>
         <p className="text-meta text-fg-muted">
           The items of the area that go to a calendar are written to its Apple calendar. Google Tasks isn't touched.

@@ -53,24 +53,24 @@ export function SideDrawer({
         transition
         style={phone ? { height: phoneHeight, ...phoneStyle } : undefined}
         className={cx(
-          'fixed flex flex-col overflow-hidden border-line bg-surface shadow-menu',
+          'fixed flex flex-col overflow-hidden border-transparent bg-surface shadow-menu dark:border-line',
           'transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[leave]:duration-200 data-[leave]:ease-in',
           phone
             ? 'inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] rounded-t-sheet border-x border-t data-[closed]:translate-y-full'
-            : cx('inset-y-0 right-0 max-w-[calc(100vw-3rem)] border-l pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] data-[closed]:translate-x-full', widthClassName),
+            : cx('inset-y-2 right-2 max-w-[calc(100vw-3rem)] rounded-card border pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] data-[closed]:translate-x-full', widthClassName),
         )}
       >
         {phone && (
           <div {...handleProps} className="flex shrink-0 justify-center pb-1 pt-2">
-            <span className="h-1 w-10 rounded-full bg-line-strong" />
+            <span className="h-[5px] w-9 rounded-full bg-line-strong" />
           </div>
         )}
         {title != null && (
-          <header {...(phone ? handleProps : {})} className="shrink-0 border-b border-line">
+          <header {...(phone ? handleProps : {})} className="shrink-0">
             <div className="flex min-h-[56px] items-center gap-2 pl-4 pr-2 sm:pl-5">
               <DialogTitle className="min-w-0 flex-1 text-title font-semibold text-fg"><Truncate>{title}</Truncate></DialogTitle>
               {headerActions}
-              <button type="button" onClick={onClose} aria-label="Close" className="icon-btn shrink-0">
+              <button type="button" onClick={onClose} aria-label="Close" className="icon-btn-bordered mr-1 h-10 w-10 shrink-0 text-fg-2">
                 <X className="h-[18px] w-[18px]" aria-hidden />
               </button>
             </div>

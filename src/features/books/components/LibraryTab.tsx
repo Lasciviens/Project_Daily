@@ -14,6 +14,8 @@ import { FacetView } from './library/FacetView'
 import { NewsView } from './library/NewsView'
 import { AddBook, Duplicates, READING_NOW_MAX, ReadingNow, ReadingNowSkeleton, UpNext } from './library/pieces'
 import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
+import { Select } from '../../../shared/components/Select'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 const SORTS: { id: LibrarySort; label: string }[] = [
   { id: 'recent', label: 'Recently read' },
@@ -75,32 +77,32 @@ export function LibraryTab() {
             className="input min-h-[44px] w-full pl-9" />
         </label>
         {view === 'books' && (
-          <select value={sort} onChange={e => setSort(e.target.value as LibrarySort)} aria-label="Sort books" className="input min-h-[44px] w-auto">
+          <Select value={sort} onChange={e => setSort(e.target.value as LibrarySort)} aria-label="Sort books" className="input min-h-[44px] w-auto">
             {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          </Select>
         )}
         <AddBook />
       </div>
-      <nav className="scroll-x -mx-1 flex gap-1.5 px-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Browse the library">
+      <TabTrack as="nav" aria-label="Browse the library">
         <ViewPill id="books" label="All books" count={books.length} view={view} onSelect={setView} />
         <ViewPill id="want" label="Want to read" count={wantCount} view={view} onSelect={setView} />
         {FACET_VIEWS.map(f => <ViewPill key={f.id} id={f.id} label={f.label} count={facetCounts[f.id]} view={view} onSelect={setView} />)}
         <ViewPill id="news" label="News" count={news.length} view={view} onSelect={setView} />
-      </nav>
+      </TabTrack>
       {view === 'books' && (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
-          <div className="scroll-x -mx-1 flex gap-1.5 px-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by status">
+          <TabTrack role="group" aria-label="Filter by status">
             {(['all', ...READ_STATUSES] as const).map(s => (
               <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className="pill-tab shrink-0">
                 {s === 'all' ? 'Any status' : READ_STATUS_LABEL[s]} <span className="tabular-nums opacity-70">{counts[s] ?? 0}</span>
               </button>
             ))}
-          </div>
-          <div className="scroll-x -mx-1 flex gap-1.5 px-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by place">
+          </TabTrack>
+          <TabTrack role="group" aria-label="Filter by place">
             {([['all', 'Anywhere'], ['kobo', 'On the Kobo'], ['not', 'Not on the Kobo']] as const).map(([id, label]) => (
               <button key={id} type="button" aria-pressed={where === id} onClick={() => setWhere(id)} className="pill-tab shrink-0">{label}</button>
             ))}
-          </div>
+          </TabTrack>
           <Duplicates books={books} />
         </div>
       )}

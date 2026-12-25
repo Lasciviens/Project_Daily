@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { SET_TYPE_OPTIONS, type SetType } from '../setTypeMeta'
 import { RPE_OPTIONS, sanitizeDecimal, sanitizeInteger, type FormSet, type setFieldsForType } from '../routineForm'
 import type { HevyExerciseTemplate } from '../types.hevy'
+import { Select } from '../../../shared/components/Select'
 
 export const inputCls = 'input w-full px-2 text-center'
 
@@ -101,7 +102,8 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
       {/* Type — fixed width, the rest of the metrics share a flexible grid */}
       <div className="shrink-0 w-[84px] sm:w-[96px]">
         <SetField label="Type" showLabel={showLabel}>
-          <select
+          <Select
+            aria-label="Type"
             value={set.type}
             onChange={e => onChange({ type: e.target.value as SetType })}
             className="select w-full px-2"
@@ -109,7 +111,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             {SET_TYPE_OPTIONS.map(o => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-          </select>
+          </Select>
         </SetField>
       </div>
 
@@ -174,7 +176,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
 
         {showRpe && (
           <SetField label="RPE" showLabel={showLabel}>
-            <select
+            <Select
               value={set.rpe ?? ''}
               onChange={e => onChange({ rpe: e.target.value })}
               aria-label={`Set ${index + 1} RPE`}
@@ -182,7 +184,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             >
               <option value="">–</option>
               {RPE_OPTIONS.map(v => <option key={v} value={String(v)}>{v}</option>)}
-            </select>
+            </Select>
           </SetField>
         )}
       </div>

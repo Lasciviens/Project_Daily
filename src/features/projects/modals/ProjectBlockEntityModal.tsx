@@ -16,6 +16,7 @@ import {
 } from '../projectModel'
 import { BLOCK_ICON } from '../projectIcons'
 import type { BlockKind, ColumnType, ProjectBlock, TableColumn, TableSettings } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 const DEFAULT_TITLE: Record<BlockKind, string> = {
   table: 'Table', log: 'Log', decisions: 'Questions and decisions', pages: 'Notes', links: 'Links',
@@ -174,10 +175,10 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
                   fields={<>
                     <input data-no-drag="" aria-label={`Column ${i + 1} name`} value={c.label} onChange={e => setColumn(i, { label: e.target.value })}
                       maxLength={40} placeholder="Name" className="input input-sm min-w-0 flex-1 basis-24" />
-                    <select data-no-drag="" aria-label={`Column ${i + 1} kind`} value={c.type} onChange={e => setColumn(i, { type: e.target.value as ColumnType })}
+                    <Select data-no-drag="" aria-label={`Column ${i + 1} kind`} value={c.type} onChange={e => setColumn(i, { type: e.target.value as ColumnType })}
                       className="select input-sm w-auto">
                       {COLUMN_TYPES.map(t => <option key={t} value={t}>{COLUMN_TYPE_LABEL[t]}</option>)}
-                    </select>
+                    </Select>
                   </>}>
                   {c.type === 'status' && (
                     <input aria-label={`${c.label || 'Column'} choices`} value={c.options} onChange={e => setColumn(i, { options: e.target.value })}
@@ -196,17 +197,17 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
             <div className="grid grid-cols-1 gap-3 min-[416px]:grid-cols-2">
               <div>
                 <label htmlFor="bl-group" className="field-label">Group rows by</label>
-                <select id="bl-group" value={groupBy} onChange={e => setGroupBy(e.target.value)} className="select">
+                <Select id="bl-group" value={groupBy} onChange={e => setGroupBy(e.target.value)} className="select">
                   <option value="">No grouping</option>
                   {groupable.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
-                </select>
+                </Select>
               </div>
               {columns.some(c => c.type === 'money') && (
                 <div>
                   <label htmlFor="bl-cur" className="field-label">Currency</label>
-                  <select id="bl-cur" value={currency} onChange={e => setCurrency(e.target.value)} className="select">
+                  <Select id="bl-cur" value={currency} onChange={e => setCurrency(e.target.value)} className="select">
                     {SHOP_CURRENCIES.map(cur => <option key={cur} value={cur}>{cur}</option>)}
-                  </select>
+                  </Select>
                 </div>
               )}
             </div>

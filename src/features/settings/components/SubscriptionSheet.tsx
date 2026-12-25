@@ -7,6 +7,8 @@ import {
   BILLING_CYCLES, KNOWN_SERVICES, normalizeCurrency, priceFromText, serviceKey, SUBSCRIPTION_CURRENCIES,
   type BillingCycle, type Requirement, type ServiceSubscription, type SubscriptionInput,
 } from '../subscriptionRules'
+import { Select } from '../../../shared/components/Select'
+import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
 const FORM_ID = 'subscription-form'
 const CYCLE_LABEL: Record<BillingCycle, string> = { monthly: 'Monthly', yearly: 'Yearly', weekly: 'Weekly', once: 'One-off', free: 'Free' }
@@ -105,32 +107,24 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
           </label>
           <label className="flex flex-col gap-1">
             <span className="field-label">Currency</span>
-            <select value={form.currency} onChange={e => set('currency', e.target.value)} className="select w-full min-h-[44px]">
+            <Select value={form.currency} onChange={e => set('currency', e.target.value)} className="select w-full min-h-[44px]">
               {currencyOptions.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Select>
           </label>
         </div>
         <div>
-          <p className="field-label" id="sub-cycle">Billing</p>
-          <div role="group" aria-labelledby="sub-cycle" className="flex flex-wrap gap-1.5">
-            {BILLING_CYCLES.map(c => (
-              <button key={c} type="button" aria-pressed={form.billing_cycle === c} onClick={() => set('billing_cycle', c)} className="pill-tab">
-                {CYCLE_LABEL[c]}
-              </button>
-            ))}
-          </div>
+          <p className="field-label">Billing</p>
+          <SegmentedControl fullWidth fit size="sm" label="Billing" value={form.billing_cycle} onChange={v => set('billing_cycle', v)}
+            options={BILLING_CYCLES.map(c => ({ value: c, label: CYCLE_LABEL[c] }))} />
         </div>
         <div>
           <span className="field-label">Renews on</span>
           <DateInput value={form.renews_on ?? ''} onChange={v => set('renews_on', v || null)} aria-label="Renews on" className="input w-[10rem] tabular-nums" />
         </div>
         <div>
-          <p className="field-label" id="sub-req">Does the integration need it?</p>
-          <div role="group" aria-labelledby="sub-req" className="flex flex-wrap gap-1.5">
-            {([['required', 'Required for the integration'], ['info', 'Info only']] as [Requirement, string][]).map(([v, l]) => (
-              <button key={v} type="button" aria-pressed={form.requirement === v} onClick={() => set('requirement', v)} className="pill-tab">{l}</button>
-            ))}
-          </div>
+          <p className="field-label">Does the integration need it?</p>
+          <SegmentedControl<Requirement> fit size="sm" label="Does the integration need it?" value={form.requirement} onChange={v => set('requirement', v)}
+            options={[{ value: 'required', label: 'Required', tip: 'Required for the integration' }, { value: 'info', label: 'Info only' }]} />
         </div>
         <label className="flex flex-col gap-1">
           <span className="field-label">Notes</span>

@@ -13,6 +13,7 @@ import { useICloudStatus, useSetupICloudCalendars } from '../../calendar/icloud/
 import { ImportCalendarsCard } from '../../calendar/imports/ImportCalendarsCard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { CALENDAR_SETTINGS_BOARD, type CalendarSettingsSection } from '../settingsBoards'
+import { Select } from '../../../shared/components/Select'
 
 // Settings → Calendar (owner, 29.10.2026: "Add those to the settings as well,
 // and other settings that you are coding but I couldn't change without asking
@@ -79,7 +80,7 @@ function AreaRow({ areaKey, area, locked, ready, icloudOff, failure, open, onOpe
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <label className="flex items-center gap-1.5 text-meta text-fg-2">
           Alert
-          <select className="select w-auto" value={custom ? 'custom' : area.alertMinutes === null ? 'none' : String(area.alertMinutes)} disabled={off}
+          <Select className="select w-auto" value={custom ? 'custom' : area.alertMinutes === null ? 'none' : String(area.alertMinutes)} disabled={off}
             onChange={e => {
               const v = e.target.value
               if (v === 'custom') { setCustom(true); return }
@@ -88,7 +89,7 @@ function AreaRow({ areaKey, area, locked, ready, icloudOff, failure, open, onOpe
             }}>
             {ALERT_CHOICES.map(m => <option key={m ?? 'none'} value={m === null ? 'none' : String(m)}>{alertLabel(m)}</option>)}
             <option value="custom">Custom…</option>
-          </select>
+          </Select>
         </label>
         {custom && (
           <label className="flex items-center gap-1.5 text-meta text-fg-2">
@@ -139,13 +140,13 @@ function EveryEventRow({ notes, allDayAlert, locked, open, onOpen, onChange }: {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <label className="flex items-center gap-1.5 text-meta text-fg-2">
           Notes
-          <select className="select w-auto" value={notes} disabled={locked} onChange={e => onChange({ notes: e.target.value as NotesMode })}>
+          <Select className="select w-auto" value={notes} disabled={locked} onChange={e => onChange({ notes: e.target.value as NotesMode })}>
             {NOTES_MODES.map(m => <option key={m} value={m}>{NOTES_LABEL[m]}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="flex items-center gap-1.5 text-meta text-fg-2">
           All-day alert
-          <select className="select w-auto" value={when} disabled={locked}
+          <Select className="select w-auto" value={when} disabled={locked}
             onChange={e => {
               const v = e.target.value
               onChange({ allDayAlert: v === 'none' ? null : { dayBefore: v === 'before', time: allDayAlert?.time ?? '09:00' } })
@@ -153,7 +154,7 @@ function EveryEventRow({ notes, allDayAlert, locked, open, onOpen, onChange }: {
             <option value="none">None</option>
             <option value="day">On the day</option>
             <option value="before">The day before</option>
-          </select>
+          </Select>
         </label>
         {allDayAlert && (
           <span className="flex items-center gap-1.5 text-meta text-fg-2">

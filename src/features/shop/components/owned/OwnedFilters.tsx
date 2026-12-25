@@ -7,6 +7,7 @@ import { filterRowMode } from '../../ownedRow'
 import { SortSelect } from '../shopKit'
 import type { OwnedLayout } from '../../hooks/useOwnedLayout'
 import type { ShopCategory } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 /** The three ways to see Owned's things: the compact rows (the default), a line each, or big pictures. */
 const LAYOUTS: { value: OwnedLayout; label: string; icon: ReactNode }[] = [
@@ -60,7 +61,7 @@ export function OwnedFiltersCard({ filters, onChange, sort, onSort, categories, 
   )
   const extras = (
     <div className={cx(mode === 'full' ? 'contents' : mode === 'line' ? 'mt-2 flex flex-wrap items-center gap-2' : cx('flex w-full flex-wrap items-center gap-2', o.more))}>
-      <select value={filters.category} onChange={e => set({ category: e.target.value })} aria-label="Category" className={select}>
+      <Select value={filters.category} onChange={e => set({ category: e.target.value })} aria-label="Category" className={select}>
         <option value="all">All categories</option>
         {tops.map(t => [
           <option key={t.id} value={t.id}>{t.name}</option>,
@@ -68,12 +69,12 @@ export function OwnedFiltersCard({ filters, onChange, sort, onSort, categories, 
             .map(c => <option key={c.id} value={c.id}>{`${t.name} › ${c.name}`}</option>),
         ])}
         <option value="none">No category</option>
-      </select>
+      </Select>
       {chains.length > 0 && (
-        <select value={filters.chain} onChange={e => set({ chain: e.target.value })} aria-label="Money chain" className={select}>
+        <Select value={filters.chain} onChange={e => set({ chain: e.target.value })} aria-label="Money chain" className={select}>
           <option value="all">All chains</option>
           {chains.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-        </select>
+        </Select>
       )}
       {/* A switch as a short word (owner, 24.11.2026: short buttons; critic: an icon alone was unclear): its words in the tooltip. */}
       <Button size="sm" icon={<Tag />} aria-pressed={filters.resaleOnly} onClick={() => set({ resaleOnly: !filters.resaleOnly })} tip="To sell — only things bought to sell"

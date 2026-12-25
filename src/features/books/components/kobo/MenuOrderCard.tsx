@@ -9,6 +9,7 @@ import { useKoboConfig, useKoboDeviceState, useSaveMenuOrder } from '../../hooks
 import { MENU_SEPARATOR, menuTabs, moveMenuItem, type MenuSide } from '../../koboSettings'
 import { MIN_LABEL_COVERAGE, effectiveOrder, inside, labelCoverage, listName, moveShownRow, moveTargets, rowsToShow } from '../../kobo/menuView'
 import { HelpTip } from '../../../../shared/components/HelpTip'
+import { Select } from '../../../../shared/components/Select'
 
 const SIDES = [{ value: 'filemanager', label: 'Library' }, { value: 'reader', label: 'While reading' }] as const
 
@@ -102,12 +103,12 @@ export function MenuOrderCard() {
                         <MenuRow key={keys[i]} rowId={keys[i]} name={id === MENU_SEPARATOR ? 'Divider line' : listName(id, labels)} divider={id === MENU_SEPARATOR}
                           submenu={!!order[id]} disabled={!complete}>
                           {id !== MENU_SEPARATOR && (
-                            <select aria-label={`Move ${listName(id, labels)} to another tab`} value="" disabled={!complete}
+                            <Select aria-label={`Move ${listName(id, labels)} to another tab`} value="" disabled={!complete}
                               className="input min-h-[44px] w-24 text-meta"
                               onChange={e => { if (e.target.value) write(moveMenuItem(order, id, e.target.value, 0)) }}>
                               <option value="">Move…</option>
                               {targets.filter(t => t.id !== tab && !inside(order, id, t.id)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                            </select>
+                            </Select>
                           )}
                         </MenuRow>
                       ))}

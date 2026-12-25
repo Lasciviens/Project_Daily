@@ -127,15 +127,11 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
 
   // `.scroll-x` shows a thin bar with a mouse: kept only for chip and tab rows (and two non-rows).
   const THIN_BAR_OK = [
-    'src/features/football/pages/FootballPage.tsx', 'src/features/projects/components/TableBlock.tsx', 'src/features/projects/components/SectionChips.tsx',
-    'src/features/training/components/RepRangeDistributionChart.tsx', 'src/features/training/components/StravaTab.tsx',
-    'src/shared/components/PageTabs.tsx', 'src/features/recipes/components/IngredientList.tsx', 'src/features/recipes/components/MealPlanWeek.tsx',
-    'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/CookMode.tsx', 'src/features/developer/components/MemoryTab.tsx',
-    'src/features/media/components/stats/MediaStatsView.tsx',
-    'src/features/media/components/EpisodesPanel.tsx', 'src/features/media/components/DiscoveryTabs.tsx', 'src/features/media/components/PeopleRow.tsx', 'src/features/devRequests/components/DevRequestsDrawer.tsx',
-    'src/features/settings/components/ApisTab.tsx', 'src/features/health/components/overview/SectionPanel.tsx',
-    'src/features/health/components/BodyCompTrendChart.tsx', 'src/features/shop/components/stats/StatsChrome.tsx', 'src/features/books/components/kobo/KoboTab.tsx',
-    'src/features/books/components/LibraryTab.tsx', 
+    'src/features/projects/components/SectionChips.tsx',
+    'src/shared/components/TabTrack.tsx', 'src/features/recipes/components/IngredientList.tsx', 'src/features/recipes/components/MealPlanWeek.tsx',
+    'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/CookMode.tsx',
+    'src/features/media/components/EpisodesPanel.tsx', 'src/features/media/components/PeopleRow.tsx', 'src/features/devRequests/components/DevRequestsDrawer.tsx',
+    'src/features/settings/components/ApisTab.tsx',
     // Not rows of items: a wide period toggle that may scroll on a narrow phone, and a code block.
     'src/features/health/components/HealthRangeBar.tsx', 'src/features/projects/components/ProseText.tsx',
   ]

@@ -13,6 +13,7 @@ import { PeopleRow } from './PeopleRow'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { SkeletonGrid } from './DiscoverFilters'
 import type { MediaType, OpenMediaDetail, TMDBSearchMovie, TMDBSearchTV } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 interface Props {
   /** The words in the box, ahead of the settled query while typing. */
@@ -93,12 +94,12 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
       {/* The type (with each type's count) is the switch beside the search box.
           Sort is always on screen; the filters open under it, like Discover's. */}
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <select aria-label="Sort" className={SELECT} value={filters.sort} onChange={e => set({ sort: e.target.value as SearchSort })}>
+        <Select aria-label="Sort" className={SELECT} value={filters.sort} onChange={e => set({ sort: e.target.value as SearchSort })}>
           <option value="relevance">Best match</option>
           <option value="newest">Newest</option>
           <option value="oldest">Oldest</option>
           <option value="rating">Best rated</option>
-        </select>
+        </Select>
         <Button size="sm" variant={narrowed ? 'primary' : 'secondary'} icon={<SlidersHorizontal />} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
           Filters{narrowed ? ` · ${filterCount}` : ''}
         </Button>
@@ -109,18 +110,18 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
       </div>
       {showFilters && (
         <div role="group" aria-label="Filters" className="mb-3 flex flex-wrap items-center gap-1.5">
-          <select aria-label="Genre" className={`${SELECT} max-w-[11rem]`} value={filters.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
+          <Select aria-label="Genre" className={`${SELECT} max-w-[11rem]`} value={filters.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
             <option value="">Genre</option>
             {genres.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-          <select aria-label="Released from" className={SELECT} value={filters.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
+          </Select>
+          <Select aria-label="Released from" className={SELECT} value={filters.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
             <option value="">Year</option>
             {YEARS.map(y => <option key={y} value={y}>{y}+</option>)}
-          </select>
-          <select aria-label="TMDB score" className={SELECT} value={filters.minRating ?? ''} onChange={e => set({ minRating: num(e.target.value) })}>
+          </Select>
+          <Select aria-label="TMDB score" className={SELECT} value={filters.minRating ?? ''} onChange={e => set({ minRating: num(e.target.value) })}>
             <option value="">Score</option>
             {[6, 7, 8].map(r => <option key={r} value={r}>{r}+</option>)}
-          </select>
+          </Select>
           <button type="button" aria-pressed={filters.notInLibrary} onClick={() => set({ notInLibrary: !filters.notInLibrary })}
             title="Not in the library" className="pill-tab min-h-[36px] shrink-0 border border-line aria-pressed:border-transparent">Not mine</button>
         </div>

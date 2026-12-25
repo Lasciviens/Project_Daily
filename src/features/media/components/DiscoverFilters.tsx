@@ -9,6 +9,7 @@ import { useMediaPrefs } from '../mediaPrefsStore'
 import { DISCOVER_LANGUAGES, NO_FILTERS, activeFilterCount, ignoredFilters, sameFilters, type DiscoverFilters, type DiscoverSort, type DiscoverTab } from '../discoverModel'
 import type { MediaType } from '../types'
 import { POSTER_GRID } from './PosterTile'
+import { Select } from '../../../shared/components/Select'
 
 const YEARS = [2025, 2020, 2010, 2000, 1990, 1980]
 const RATINGS = [6, 7, 8]
@@ -51,7 +52,7 @@ function HideChecklist<T extends string | number>({ label, options, picked, onCh
         {label}{picked.length ? ` · ${picked.length}` : ''}
         <ChevronDown aria-hidden className="h-3.5 w-3.5" />
       </PopoverButton>
-      <PopoverPanel anchor="bottom start" className="z-popover mt-1 max-h-80 w-60 overflow-y-auto rounded-row border border-line bg-surface p-1 shadow-lg">
+      <PopoverPanel anchor="bottom start" className="z-popover mt-1 max-h-80 w-60 overflow-y-auto glass rounded-menu p-1.5">
         {picked.length > 0 && (
           <button title="Show all again" type="button" onClick={() => onChange([])} className="mb-1 min-h-[40px] w-full rounded-control px-2 text-left text-meta font-semibold text-accent-600 hover:bg-surface-hover">
             Show all
@@ -86,27 +87,27 @@ export function FilterRow({ type, filters, onApply, tab, trending }: { type: Med
       onSubmit={e => { e.preventDefault(); onApply(draft) }}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <select aria-label="Genre" className={SELECT} value={draft.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
+        <Select aria-label="Genre" className={SELECT} value={draft.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
           <option value="">Genre</option>
           {genres.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-        <select aria-label="Released from" className={SELECT} value={draft.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
+        </Select>
+        <Select aria-label="Released from" className={SELECT} value={draft.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
           <option value="">Year</option>
           {YEARS.map(y => <option key={y} value={y}>{y}+</option>)}
-        </select>
-        <select aria-label="TMDB score" className={SELECT} value={draft.minRating ?? ''} onChange={e => set({ minRating: num(e.target.value) })}>
+        </Select>
+        <Select aria-label="TMDB score" className={SELECT} value={draft.minRating ?? ''} onChange={e => set({ minRating: num(e.target.value) })}>
           <option value="">Score</option>
           {RATINGS.map(r => <option key={r} value={r}>{r}+</option>)}
-        </select>
-        <select aria-label="Minimum votes" title="Ignore titles only a few people rated" className={SELECT} value={draft.minVotes ?? ''} onChange={e => set({ minVotes: num(e.target.value) })}>
+        </Select>
+        <Select aria-label="Minimum votes" title="Ignore titles only a few people rated" className={SELECT} value={draft.minVotes ?? ''} onChange={e => set({ minVotes: num(e.target.value) })}>
           <option value="">Votes</option>
           {VOTES.map(v => <option key={v} value={v}>{shortVotes(v)} votes</option>)}
-        </select>
+        </Select>
         {!trending && (
-          <select aria-label="Sort" className={SELECT} value={draft.sort ?? ''} onChange={e => set({ sort: (e.target.value || null) as DiscoverSort | null })}>
+          <Select aria-label="Sort" className={SELECT} value={draft.sort ?? ''} onChange={e => set({ sort: (e.target.value || null) as DiscoverSort | null })}>
             <option value="">Order</option>
             {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          </Select>
         )}
         <label title="Hide titles already in my library" className="flex min-h-[44px] items-center gap-1.5 px-1 text-meta text-fg-2 sm:min-h-[36px]">
           <input type="checkbox" checked={draft.hideLibrary} onChange={e => set({ hideLibrary: e.target.checked })} />

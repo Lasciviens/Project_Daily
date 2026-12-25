@@ -21,6 +21,7 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import type { ProviderGameInput } from '../api/gamesApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
+import { Select } from '../../../shared/components/Select'
 
 // PlayStation integration — the community npsso-cookie flow (Sony has no
 // official API; see docs/features/games.md's research note).
@@ -313,10 +314,10 @@ function ConnectedView() {
               <div className="flex items-center gap-2 mb-3 flex-wrap">
                 <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
                   className="min-h-[44px] px-3 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400 max-w-xs flex-1" />
-                <select value={sort} onChange={e => setSort(e.target.value as SortKey)}
+                <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
                   className="min-h-[44px] px-2 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400">
                   {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
-                </select>
+                </Select>
                 {/* Only offered when Sony actually flagged something as not a
                     game — a toggle that would change nothing is noise. */}
                 {hiddenCount > 0 && (

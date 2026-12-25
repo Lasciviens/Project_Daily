@@ -31,7 +31,7 @@ export function AppTopBar({ waiting = false }: { waiting?: boolean }) {
             onClick={openCommandBar}
             aria-label="Search or jump to"
             aria-keyshortcuts="Meta+K Control+K"
-            className="flex h-10 min-w-[96px] max-w-[460px] flex-1 items-center gap-2.5 rounded-input border border-line bg-surface px-3.5 text-left text-body text-fg-faint transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(pointer:coarse)]:h-11"
+            className="flex h-10 min-w-[96px] max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-transparent bg-surface px-4 text-left shadow-float dark:border-line text-body text-fg-faint transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(pointer:coarse)]:h-11"
           >
             <Search className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={2} aria-hidden />
             <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
@@ -60,10 +60,10 @@ function ShellToggle({ label, icon, on, onClick }: { label: string; icon: ReactN
       aria-label={label}
       title={label}
       className={cx(
-        'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-control border px-2.5 text-body font-semibold transition-colors duration-100 lg:px-3.5 [@media(pointer:coarse)]:h-11',
+        'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full border px-2.5 text-body font-semibold shadow-float transition-colors duration-100 lg:px-3.5 [@media(pointer:coarse)]:h-11',
         on
           ? 'border-accent-500/30 bg-accent-50 text-accent-700'
-          : 'border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg',
+          : 'border-transparent bg-surface text-fg-2 dark:border-line [@media(hover:hover)]:hover:text-fg',
       )}
     >
       {icon}

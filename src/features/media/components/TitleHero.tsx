@@ -40,7 +40,7 @@ export function TitleHero({ tmdbId, mediaType, userEntry, onBack, onUp, nav }: P
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (zoomRef.current || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (zoomRef.current || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, .select-button, [contenteditable="true"]')) return
       if (e.key === 'ArrowLeft' && navRef.current?.onPrev) { e.preventDefault(); navRef.current.onPrev() }
       if (e.key === 'ArrowRight' && navRef.current?.onNext) { e.preventDefault(); navRef.current.onNext() }
     }

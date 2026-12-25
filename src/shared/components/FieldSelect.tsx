@@ -13,6 +13,7 @@ import { Check } from 'lucide-react'
 import { cx, Truncate } from '../ui'
 import { midRowCut, OPTIONS_MARGIN, type ListRow } from './fieldOptionsRoom'
 import { FIELD_LIST, roomStyle, useOptionsRoom } from './useOptionsRoom'
+import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
 
 export interface FieldChoice<T extends string> {
   value: T
@@ -112,7 +113,7 @@ export function FieldMultiSelect<T extends string>({ values, options, onChange, 
 }
 
 /** The open list: mounted only while open, so its room is measured when it opens (and kept while it shows). */
-function FieldSelectList<T extends string>({ button, label, options, align, footer, className, ticked, long = false }: {
+export function FieldSelectList<T extends string>({ button, label, options, align, footer, className, ticked, long = false }: {
   button: RefObject<HTMLButtonElement | null>
   label: string
   options: readonly FieldChoice<T>[]
@@ -131,6 +132,10 @@ function FieldSelectList<T extends string>({ button, label, options, align, foot
   const want = long ? Math.min(all, LONG_LIST) : all
   const room = useOptionsRoom(button, 6, want, Number.POSITIVE_INFINITY)
   const list = useRef<HTMLDivElement>(null)
+  // In a popup, Back closes the list and leaves the popup and what was typed in it (the browser's own list did). Escape is
+  // Headless UI's own way to close it.
+  const [inPopup] = useState(() => !!button.current?.closest('[role="dialog"]'))
+  useHistoryDismiss(inPopup, () => { list.current?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
   const [drawn, setDrawn] = useState<{ rows: ListRow[]; full: number } | null>(null)
   useLayoutEffect(() => {
     const el = list.current

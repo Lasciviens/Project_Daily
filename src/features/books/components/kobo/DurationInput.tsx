@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { SettingDef } from '../../koboSettingsCatalogue'
 import { UNIT_LABEL, convertAmount, formatDuration, splitDuration, toStored, unitChoices, type TimeUnit } from '../../kobo/durations'
+import { Select } from '../../../../shared/components/Select'
 
 const OFF = 'off'
 
@@ -44,11 +45,11 @@ export function DurationInput({ def, value, onChange, disabled }: { def: Setting
           onChange={e => setDraft(e.target.value)} onBlur={() => draft !== null && commit(draft, activeUnit)}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         {units.length > 1 || def.off !== undefined ? (
-          <select className="input min-h-[44px] w-[7.5rem]" value={isOff ? OFF : activeUnit} disabled={disabled} aria-label={`Unit for ${def.label}`}
+          <Select className="input min-h-[44px] w-[7.5rem]" value={isOff ? OFF : activeUnit} disabled={disabled} aria-label={`Unit for ${def.label}`}
             onChange={e => pickUnit(e.target.value)}>
             {units.map(u => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
             {def.off !== undefined && <option value={OFF}>Off</option>}
-          </select>
+          </Select>
         ) : <span className="text-micro text-fg-muted">{UNIT_LABEL[activeUnit]}</span>}
       </div>
       {range && <span className="text-micro text-fg-faint">{range}</span>}

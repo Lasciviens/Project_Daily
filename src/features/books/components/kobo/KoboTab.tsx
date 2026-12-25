@@ -10,6 +10,7 @@ import { KoboSettingsCard } from './KoboSettingsCard'
 import { MenuOrderCard } from './MenuOrderCard'
 import { SleepScreenCard } from './SleepScreenCard'
 import { StorageCard } from './StorageCard'
+import { TabTrack } from '../../../../shared/components/TabTrack'
 
 export type KoboSection = 'overview' | 'sleep' | 'settings' | 'menus' | 'asked'
 
@@ -38,13 +39,13 @@ function KoboNav({ section, onSelect }: { section: KoboSection; onSelect: (id: K
   const step = useBoardStep()
   if (step === 1) {
     return (
-      <nav aria-label="Kobo sections" className="scroll-x -mx-4 flex gap-1.5 px-4">
+      <TabTrack as="nav" aria-label="Kobo sections">
         {SECTIONS.map(s => (
           <button key={s.id} type="button" aria-pressed={section === s.id} onClick={() => onSelect(s.id)} className="pill-tab shrink-0">
             <s.icon className="h-4 w-4" aria-hidden />{s.label}
           </button>
         ))}
-      </nav>
+      </TabTrack>
     )
   }
   return (

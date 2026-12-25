@@ -56,6 +56,7 @@ import type { ReceiptFill } from '../../../ai/claude/featureRules'
 import type { CreateRecordModel } from './useCreateRecord'
 import type { PagePicture } from '../../productPicture'
 import type { ShopItem, ShopPriceWatch } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 /**
  * How the one body is used (owner, 24.11.2026: "One screen, different ways to use it"):
@@ -99,7 +100,7 @@ export function RecordBody(props: RecordBodyProps) {
     const take = () => {
       const now = document.activeElement
       if (now && now !== document.body && !(now instanceof HTMLElement && now.hasAttribute('data-look-trigger'))) return
-      document.querySelector<HTMLElement>('[data-fact-open] input, [data-fact-open] select, [data-fact-open] textarea')?.focus({ preventScroll: true })
+      document.querySelector<HTMLElement>('[data-fact-open] input, [data-fact-open] select, [data-fact-open] .select-button, [data-fact-open] textarea')?.focus({ preventScroll: true })
     }
     const timers = [450, 900].map(ms => window.setTimeout(take, ms))
     return () => timers.forEach(window.clearTimeout)
@@ -497,19 +498,19 @@ function DraftLinks({ c }: { c: CreateRecordModel }) {
       {sources.length > 0 && (
         <div>
           <label htmlFor="create-from" className="field-label">Paid with money from <span className="font-normal text-fg-muted">(optional)</span></label>
-          <select id="create-from" value={st.paidFrom} onChange={e => { const v = e.target.value; c.patch(s => ({ ...s, paidFrom: v })) }} className="select">
+          <Select id="create-from" value={st.paidFrom} onChange={e => { const v = e.target.value; c.patch(s => ({ ...s, paidFrom: v })) }} className="select">
             <option value="">Nothing I sold</option>
             {sources.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-          </select>
+          </Select>
         </div>
       )}
       {money && targets.length > 0 && (
         <div>
           <label htmlFor="create-to" className="field-label">Money went to <span className="font-normal text-fg-muted">(optional)</span></label>
-          <select id="create-to" value={st.moneyTo} onChange={e => { const v = e.target.value; c.patch(s => ({ ...s, moneyTo: v })) }} className="select">
+          <Select id="create-to" value={st.moneyTo} onChange={e => { const v = e.target.value; c.patch(s => ({ ...s, moneyTo: v })) }} className="select">
             <option value="">Nothing in particular</option>
             {targets.map(t => <option key={t.id} value={t.id}>{t.title}{t.status === 'wishlist' ? ' (to buy)' : ''}</option>)}
-          </select>
+          </Select>
         </div>
       )}
     </>

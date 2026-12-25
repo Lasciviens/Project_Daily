@@ -28,9 +28,21 @@ console.log('\n1. Tabs')
   check('one off, one on: the highlight goes from the first to the second', R.slideOf([on, off])?.from === off && R.slideOf([off, on, same])?.to === on)
   check('a filter switched on or off by itself never slides', R.slideOf([on]) === null && R.slideOf([off]) === null && R.slideOf([]) === null)
   check('several on or off at once (Clear all) never slide', R.slideOf([off, { ...off }, on]) === null && R.slideOf([off, on, { ...on }]) === null)
-  check('the highlight lies behind the words of the whole row, which holds it in', /:has\(> \.pill-tab\), :has\(> \.slide-tab\) \{ isolation: isolate; \}/.test(css) && /content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;/.test(css) && /\.seg \{[\s\S]{0,260}?isolation: isolate;/.test(css))
-  check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\.pill-tab:is\(\[aria-pressed='true'\], \[aria-selected='true'\]\) \{ @apply bg-transparent text-on-accent; \}/.test(css)
+  const GLASS = ':is(.seg-btn, .tab-track > .pill-tab, .tabbar-item)'
+  check('one glass pill for the switch, a page\'s tabs and the phone\'s tab bar, behind the words of the whole row, which holds it in', css.includes(`${GLASS}:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])::before {`)
+    && css.includes(`${GLASS}[data-lift]`) && /const GLASS = '\.seg-btn, \.tab-track > \.pill-tab, \.tabbar-item'/.test(engine)
+    && /\.seg \{[\s\S]{0,260}?isolation: isolate;/.test(css) && /\.tab-track \{[\s\S]{0,160}?isolation: isolate;/.test(css) && /:has\(> \.slide-tab\) \{ isolation: isolate; \}/.test(css))
+  check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\.tab-track > \.pill-tab:is\(\[aria-pressed='true'\], \[aria-selected='true'\]\) \{ @apply [^;]*bg-transparent/.test(css)
     && app.every(([, s]) => !/slide-tab[\s\S]{0,260}bg-accent-500/.test(s)))
+  // Pills that switch by themselves (several at once, or on and off again) stay outside a track.
+  const ALONE = ['FilterSheet', 'WorkedMuscles', 'LibraryTabFilters', 'MediaSearchResults', 'CinemaVisits', 'ApisTab', 'QuaySavePanel', 'BodyMeasurementForm', 'KoboSettingsCard']
+  const nameOf = f => f.replace(/"/g, '').split('/').pop().replace('.tsx', '')
+  const loose = app.filter(([, s]) => /[ '"`]pill-tab/.test(s) && !/<TabTrack/.test(s)).map(([f]) => nameOf(f)).filter(n => !ALONE.includes(n))
+  check('a row of pills that is one choice is a TabTrack; only pills that switch by themselves stand alone', loose.length === 0, loose.join(', '))
+  const trackSrc = code('src/shared/components/TabTrack.tsx')
+  check('…the track is written in one place, and where its tabs fit a finger drags the pill', app.every(([f, s]) => /^(TabTrack|controlMotionEngine)/.test(nameOf(f)) || !/tab-track/.test(s))
+    && /toggleAttribute\('data-fits', el\.scrollWidth <= el\.clientWidth \+ 1\)/.test(trackSrc) && /\.tab-track\[data-fits\] \{ touch-action: pan-y; \}/.test(css))
+  check('the glass is solid where the device asks for less see-through or more contrast', /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*:root \{ --glass: 255 255 255 \/ 0\.98; \}/.test(css))
 }
 
 console.log('\n1b. The tap first, the view after it (useViewTap)')

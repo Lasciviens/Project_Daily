@@ -6,6 +6,8 @@ import {
 } from '../hooks/useAthleteProfile'
 import { MOVEMENT_PATTERN_LABEL, movementPatternLabel, resolveMovementPattern, type MovementPattern } from '../muscleMap'
 import type { AthleteLimitation, LimitationSeverity } from '../types.athlete'
+import { Select } from '../../../shared/components/Select'
+import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
 // The limitations half of AthleteProfileSheet — split out once the sheet's
 // profile section + this list together would have crossed the ~150-line
@@ -22,21 +24,7 @@ const SEVERITY_OPTIONS: { id: LimitationSeverity; label: string }[] = [
 const PATTERN_OPTIONS = Object.entries(MOVEMENT_PATTERN_LABEL) as [MovementPattern, string][]
 
 function SeverityPills({ value, onChange }: { value: LimitationSeverity; onChange: (v: LimitationSeverity) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {SEVERITY_OPTIONS.map(o => (
-        <button
-          key={o.id}
-          type="button"
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className="pill-tab bg-surface-2 px-3 text-meta"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
+  return <SegmentedControl fit size="sm" label="How strict" value={value} onChange={onChange} options={SEVERITY_OPTIONS.map(o => ({ value: o.id, label: o.label }))} />
 }
 
 function LimitationRow({ item, onDeleteRequest }: { item: AthleteLimitation; onDeleteRequest: () => void }) {
@@ -116,7 +104,8 @@ export function LimitationsList() {
 
       <div className="flex flex-col gap-2 rounded-row border border-dashed border-line p-3">
         <div className="flex flex-wrap gap-2">
-          <select
+          <Select
+            aria-label="Movement"
             value={pattern}
             onChange={e => setPattern(e.target.value as MovementPattern)}
             className="select min-w-[11rem] flex-1"
@@ -124,7 +113,7 @@ export function LimitationsList() {
             {PATTERN_OPTIONS.map(([id, label]) => (
               <option key={id} value={id}>{label}</option>
             ))}
-          </select>
+          </Select>
           <SeverityPills value={severity} onChange={setSeverity} />
         </div>
         <input
