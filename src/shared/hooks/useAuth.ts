@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { type Session } from '@supabase/supabase-js'
 import { supabase } from '../../security/supabaseClient'
 import { clearAccountState } from '../../security/accountState'
-import { storedSessionIsLive } from '../../security/storedSession'
+import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
 import { confirmAnswersOwner } from '../query/persist'
 
 export function useAuth() {
@@ -12,6 +12,9 @@ export function useAuth() {
   // hint, read at once — security/storedSession.ts). The shell draws on it instead of a spinner; `session`
   // then decides. An expired one waits for the server, as before.
   const [likelySignedIn] = useState(() => storedSessionIsLive())
+  // A sign-in is stored and its hour is over: it is being renewed. The frame stands meanwhile, with nothing of the
+  // account in it (SessionGuard), also for as long as there is no connection (net/renewal.ts).
+  const [holdsSignIn] = useState(() => storedSessionUserId() !== null)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -30,5 +33,5 @@ export function useAuth() {
     return () => subscription.unsubscribe()
   }, [])
 
-  return { session, loading, likelySignedIn, user: session?.user ?? null }
+  return { session, loading, likelySignedIn, renewing: loading && holdsSignIn && !likelySignedIn, user: session?.user ?? null }
 }

@@ -1,6 +1,7 @@
 import { supabase } from '../integrations/supabase/client'
 import { clearAccountState, forgetThisDevicePush } from './accountState'
 import { removeStoredSession } from './storedSession'
+import { stopWaiting } from '../shared/net/renewal'
 
 export { supabase }
 
@@ -14,6 +15,8 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signOut() {
+  // Without a connection it ends the sign-in here all the same, and now.
+  stopWaiting()
   await forgetThisDevicePush()   // while the session still works
   let result: Awaited<ReturnType<typeof supabase.auth.signOut>> | undefined
   try {

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
+import { renewPatiently } from '../../shared/net/renewal'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
 // The publishable key (sb_publishable_…) replaces the legacy anon key; the anon
@@ -29,7 +30,23 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
   }
 }
 
+/** Said when a call needs the sign-in and it could not be renewed. */
+const NOT_RENEWED = 'Your sign-in could not be renewed yet — try again in a moment'
+
+/**
+ * A call to the data or a function that carries nobody's sign-in although this browser holds one: supabase-js sends the
+ * app's own key when it has no session to give. The database answers nobody with empty lists, and the app would show and
+ * keep them as if everything were gone. Such a call fails instead.
+ */
+function asNobody(input: RequestInfo | URL, init?: RequestInit): boolean {
+  if (!isCallTo('/rest/v1/', input) && !isCallTo('/functions/v1/', input)) return false
+  const sent = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization')
+  if (sent && sent !== `Bearer ${supabaseKey}`) return false
+  try { return !!supabaseSessionKey && localStorage.getItem(supabaseSessionKey) !== null } catch { return false }
+}
+
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (asNobody(input, init)) return new Response(JSON.stringify({ message: NOT_RENEWED, code: 'not_renewed' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
   // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers. That is
   // answered as a function's own failure: supabase-js would put its "Failed to send a request…" over an error thrown here.
   if (isCallTo('/functions/v1/', input)) {
@@ -37,6 +54,10 @@ async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
       if (!(e instanceof ServiceTrouble) || !/too long/.test(e.message)) throw e
       return new Response(JSON.stringify({ error: e.message }), { status: 504, headers: { 'Content-Type': 'application/json' } })
     })
+  }
+  // The sign-in's renewal waits for the server; it never ends in "nobody is signed in" without its answer.
+  if (isCallTo('/auth/v1/token', input) && /[?&]grant_type=refresh_token\b/.test(String(input instanceof Request ? input.url : input))) {
+    return renewPatiently(signal => fetch(input, { ...init, signal }))
   }
   const zone = zoneHeader === 'refused' ? null : phoneTimeZone()
   if (!zone || !isCallTo('/rest/v1/', input)) return fetch(input, init)
