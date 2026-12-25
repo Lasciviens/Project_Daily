@@ -514,13 +514,19 @@ const validRun = () => ({
 
     const pair = await send([entry('Brand New (USA)', { playtime: 1000, playcount: 1 }), entry('Brand New (Europe)', { playtime: 900, playcount: 2, favorite: true }), entry('Other New')])
     const made = inserted('games'), vars = inserted('game_platforms')
-    check('two new files of one title and system in one batch: one game, the first file its primary variant, the second a variant of it',
-      pair.status === 200 && made.length === 2 && vars.length === 3 && vars[0].game_id === made[0].id && vars[1].game_id === made[0].id
-      && vars[0].is_primary_variant === true && vars[1].is_primary_variant === false && vars[2].game_id === made[1].id && made[0].title === 'Brand New (USA)')
-    const roll = writes.find(w => w.table === 'games' && w.op === 'update')
-    check('and that game\'s figures are rolled up over both files (30 minutes together → Playing)', !!roll && has(roll, 'eq', 'id', made[0].id)
-      && roll.patch.esde_playtime_seconds === 1900 && roll.patch.esde_playcount === 3 && roll.patch.esde_favorite === true && roll.patch.play_status === 'playing')
-    check('the answer: three files, two games, one attached', pair.json?.created === 3 && pair.json?.new_games === 2 && pair.json?.attached === 1)
+    check('two new files of one title and system in one batch: two games, each file the primary variant of its own (owner, 25.12.2026)',
+      pair.status === 200 && made.length === 3 && vars.length === 3 && vars.every((v, i) => v.game_id === made[i].id && v.is_primary_variant === true)
+      && new Set(made.map(g => g.id)).size === 3 && !writes.some(w => w.table === 'games' && w.op === 'update'))
+    check('the answer: three files, three games, none attached', pair.json?.created === 3 && pair.json?.new_games === 3 && pair.json?.attached === 0)
+    const both = await send([entry('Chrono Quest (USA)'), entry('Chrono Quest (Europe)')])
+    check('two files of a game the library has by hand: the first becomes its variant, the second a game of its own', both.status === 200
+      && inserted('games').length === 1 && inserted('game_platforms')[0].game_id === 'g-one' && inserted('game_platforms')[1].game_id === inserted('games')[0].id
+      && both.json?.new_games === 1 && both.json?.attached === 1)
+    db = library(); writes = []
+    Object.assign(db.game_platforms.find(v => v.id === 'v-one'), { esde_path: './Chrono Quest (Japan).sfc', esde_favorite: false })
+    const second = await call({ games: [entry('Chrono Quest (USA)')] })
+    check('a second file of a game the Odin sent already: a new game, and the first one is not touched', second.status === 200
+      && inserted('games').length === 1 && inserted('game_platforms')[0].game_id === inserted('games')[0].id && !writes.some(w => w.table === 'games' && w.op === 'update'))
 
     logged.length = 0
     failOn = q => q.table === 'games' && q.op === 'select' && q.cols?.includes('title')

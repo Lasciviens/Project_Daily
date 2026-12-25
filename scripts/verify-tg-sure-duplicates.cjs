@@ -89,11 +89,38 @@ const rich = over => game('rich', { play_status: 'completed', rating: 9, play_no
   eq(S.pickKeeper([game('a', { description: 'd' }), game('b', { description: 'd', release_year: 1990 })]), { keepId: 'b', why: 'data', reason: 'more data (2 vs 1)' },
     'the same own data: more data in all wins')
   const both = S.pickKeeper([game('o1', { platforms: [odinFile('p1')] }), game('o2', { rating: 7, platforms: [odinFile('p2')] }), rich()])
-  eq([both.keepId, both.why, both.reason], ['o2', 'own', 'Odin file on each · more of your own data (1 vs 0)'], 'an Odin file on several: only those are compared; a richer copy without one never wins')
+  eq([both.keepId, both.why, both.reason], ['o2', 'own', 'Odin file · more of your own data (1 vs 0)'], 'an Odin file on several: only those are compared; a richer copy without one never wins')
   eq(S.pickKeeper([game('new', { created_at: '2026-12-01T00:00:00Z' }), game('old', { created_at: '2026-01-01T00:00:00Z' })]), { keepId: 'old', why: 'same', reason: 'same data' },
     '(c) identical copies: either may stay — the older one, so every screen says the same')
   eq(S.pickKeeper([game('b'), game('a')]).keepId, 'a', 'the same date too: the lower id')
   eq(S.pickKeeper([game('x', { created_at: 'not a date' }), game('y')]).keepId, 'y', 'an unreadable date sorts last')
+}
+
+// ── 4b. What the Odin sent stays (owner, 25.12.2026: "If Odin has sent duplicate it should stay as duplicate and do not merge it.") ──
+{
+  const sent = (id, title = 'Chrono Quest', over = {}) => row(id, title, 'snes', { platforms: [odinFile(`p-${id}`)], ...over })
+  const mine = (id, title = 'Chrono Quest') => row(id, title, 'snes', { platforms: [handAdded(`p-${id}`)] })
+  const old = (id, title = 'Chrono Quest') => row(id, title, 'snes', { platforms: [oldFile(`p-${id}`)] })
+  const ids = gs => gs.map(g => [g.games.map(x => x.id), g.extra])
+  eq(ids(S.findSureDuplicates([sent('o1'), sent('o2', 'Chrono Quest (Europe)')])), [], 'two copies the Odin sent are not offered for a merge')
+  eq(ids(S.findSureDuplicates([sent('o1'), sent('o2'), sent('o3')])), [], 'nor three')
+  eq(ids(S.findSureDuplicates([sent('o1'), mine('h1')])), [[['o1', 'h1'], 1]], 'one from the Odin and one by hand: still a sure duplicate')
+  eq(ids(S.findSureDuplicates([sent('o1'), old('r1')])), [[['o1', 'r1'], 1]], '…and one the earlier handheld left')
+  eq(ids(S.findSureDuplicates([sent('o1'), sent('o2'), mine('h1')])), [[['o1', 'o2', 'h1'], 1]], 'two from the Odin and one by hand: only the hand-made one is extra')
+  eq(ids(S.findSureDuplicates([mine('h1'), mine('h2'), old('r1')])), [[['h1', 'h2', 'r1'], 2]], 'none from the Odin: all but one are extra')
+  eq(ids(S.findSureDuplicates([row('l1', 'Chrono Quest', 'snes'), row('l2', 'Chrono Quest', 'snes')])), [[['l1', 'l2'], 1]], 'a row kept on the device from before (no variants read) counts as before; the plan reads the copies whole')
+  eq(S.countOdinTwins([sent('o1'), sent('o2'), mine('h1'), sent('a1', 'Alone'), mine('a2', 'Alone'), sent('t1', 'Tiny Kart'), sent('t2', 'Tiny Kart (Rev A)')]), 2, 'the games the Odin sent more than once are counted, so nothing leaves the list without a word')
+
+  const o1 = game('o1', { platforms: [odinFile('p1')], rating: 9 }), o2 = game('o2', { platforms: [odinFile('p2')] }), h1 = game('h1', { platforms: [handAdded('p3')] }), h2 = game('h2', { platforms: [handAdded('p4')] })
+  const plan = (copies, picked) => { const x = S.planGroup(copies, picked); return [x.keepId, x.steps.map(s => [s.keepId, s.dropId]), x.stays] }
+  eq(plan([o1, o2]), ['o1', [], ['o2']], 'a plan of two copies from the Odin merges nothing')
+  eq(plan([o1, o2, h1]), ['o1', [['o1', 'h1']], ['o2']], 'the hand-made copy goes into the Odin\'s; the other one from the Odin stays')
+  eq(plan([o1, h1, h2]), ['o1', [['o1', 'h1'], ['o1', 'h2']], []], 'one from the Odin: the others go into it, as before')
+  eq(plan([o1, h1], 'h1'), ['h1', [['h1', 'o1']], []], 'the owner keeps the hand-made one instead: the one file of the Odin goes into it')
+  eq(plan([o1, o2, h1], 'h1'), ['h1', [['h1', 'o1']], ['o2']], '…and never a second one')
+  eq(plan([game('m1', { platforms: [handAdded('p5'), odinFile('p6')] }), o2]), ['m1', [], ['o2']], 'a game that already holds a file of the Odin takes no other')
+  eq([T.planMerge(o1, o2).blocked, T.planMerge(o1, h1).blocked, T.planMerge(h1, o1).blocked, T.planMerge(h1, h2).blocked], ['Both copies came from your Odin, so both stay.', null, null, null],
+    'Compare & merge refuses two copies from the Odin, and only those')
 }
 
 // ── 5. What a merge drops ────────────────────────────────────────────────────
