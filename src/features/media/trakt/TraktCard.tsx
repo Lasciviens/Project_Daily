@@ -60,7 +60,7 @@ export function TraktCard() {
       >
         {s?.connected && s.lastError && (s.importStopped ? (
           <div role="status" data-tone="info" className="mb-2 flex w-fit flex-col gap-1 rounded-control bg-surface-2 px-3 py-2 text-meta text-fg">
-            <p className="font-semibold">The import is not finished yet. Nothing failed.</p>
+            <p className="font-semibold">The import is not finished yet.</p>
             <p className="break-words">{s.lastError}.</p>
             <p>Press Preview import, then Import now.</p>
           </div>

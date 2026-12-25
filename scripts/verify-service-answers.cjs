@@ -1490,6 +1490,19 @@ async function traktBroken() {
     await t.sync(1)
     check('…and when it is back, the next sync sends everything, each once', t.left() === '' && t.took.sort().join() === '1,2,3,4,5,6,7,8,9', { left: t.left(), took: t.took })
   }
+  // The timed sync alone, every 30 minutes: failing changes never keep a good one behind them waiting for ever.
+  for (const [n, what] of [[10, 'ten'], [20, 'twenty']]) {
+    const t = start(library(30, { trakt_outbox: [...ratings(n), row('good', n + 1, 'watchlist_add', 30)] }), { bad: Array.from({ length: n }, (_, i) => i + 1) })
+    let run = 0
+    while (run < 20 && !t.took.includes(30)) { run++; await t.f.call({ action: 'sync' }); t.f.clock.skip(HOUR / 2) }
+    check(`${what} changes Trakt fails on, and a good one of another kind behind them: it arrives within a few syncs, once`, run <= 4 && t.took.join() === '30' && t.f.tables.trakt_outbox.length === n, { run, took: t.took, left: t.left() })
+  }
+  {
+    const t = start(library(30, { trakt_outbox: [...ratings(12), row('good', 13, 'rating_add', 30, { rating: 7 })] }), { bad: Array.from({ length: 12 }, (_, i) => i + 1) })
+    let run = 0
+    while (run < 30 && !t.took.includes(30)) { run++; await t.f.call({ action: 'sync' }); t.f.clock.skip(HOUR / 2) }
+    check('…and one of the same kind too, though later (it shared their first tries)', run <= 12 && t.took.join() === '30', { run, took: t.took })
+  }
 }
 
 async function traktStopped() {

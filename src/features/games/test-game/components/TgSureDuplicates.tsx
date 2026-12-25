@@ -125,7 +125,7 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
           ))}
         </ul>
       )}
-      <MergeAllQuestion merge={row ? merge.one(row) : merge} label={row ? 'Merge' : 'Merge all'} open={confirm} onClose={() => setConfirm(false)} />
+      <MergeAllQuestion merge={row ? merge.one(row) : merge} game={row ? groups.find(g => g.key === row)?.games[0].title : undefined} open={confirm} onClose={() => setConfirm(false)} />
     </section>
   )
 }

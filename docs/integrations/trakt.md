@@ -233,7 +233,8 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 
 ### 25.12.2026 — a change Trakt fails on, and an import that stopped early
 - A bundle of the outbox that got a 5xx (or no answer) twice goes one by one from then on, so one change Trakt breaks on no
-  longer holds up the others: `limits.md`. No new endpoint; the same bodies, with fewer items in one.
+  longer holds up the others: `limits.md`. Those go last, the fewest tries first (`tries` in `drainOutbox`; the security
+  review's point): in front, seven of them stopped every run before a newer change had its turn. No new endpoint; the same bodies, with fewer items in one.
 - The first import leaves plays unsent on purpose when it can't tell whether Trakt has them (`withoutPlaysOnTrakt`). Its
   words stay in `last_error`; when they are all there is to say, the run's own report carries them too
   (`last_result.stoppedEarly`), and `status` answers `importStopped` while the two are the same. The card then says that

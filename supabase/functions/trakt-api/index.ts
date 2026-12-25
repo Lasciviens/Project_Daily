@@ -3438,7 +3438,8 @@ async function putOff(db: Db, rows: AnyRec[], why: string) {
 }
 
 /** A bundle Trakt failed on (5xx) or didn't answer twice goes in at most this many parts from then on: one by one up to
- *  this size, a larger one in two tries. Each change still goes out once per run, and an outage's backlog within one. */
+ *  this size, a larger one in two tries. Each change still goes out once per run; an outage's backlog of watches, which
+ *  are looked up one by one first, may take a few runs. */
 const PARTS = 12
 /** So many 5xx in a row, and it is Trakt that is down, not one change it breaks on. */
 const DOWN_AFTER = 3
@@ -3498,13 +3499,23 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
   // them (PARTS) once Trakt failed on them twice.
   const most = new Map<string, number>()
   let broken = 0
+  // What Trakt has not failed on twice goes first, then what it did, the fewest tries first: failing changes in front of
+  // a good one would otherwise stop every run (DOWN_AFTER) before its turn. What must follow another counts as that one.
+  const hard = waitBehind(rows.map(change), r => rows.some(x => String(x.id) === r.id && failedTwice(x)))
+  const tries = new Map<string, number>()
+  rows.forEach((r, i) => tries.set(String(r.id), !hard.has(String(r.id)) ? 0 : Math.max(Number(r.attempts ?? 0),
+    ...rows.slice(0, i).filter(b => mustFollow(change(b), change(r))).map(b => tries.get(String(b.id)) ?? 0))))
+  rows.sort((x, y) => (tries.get(String(x.id)) ?? 0) - (tries.get(String(y.id)) ?? 0))
   while (rows.length && calls < 40 && Date.now() < deadline) {
-    const op = String(rows[0].op)
-    if (!most.has(op)) {
+    const fresh = rows.filter(r => !hard.has(String(r.id)))
+    const from = fresh.length ? fresh : rows
+    const op = String(from[0].op)
+    if (!fresh.length && !most.has(op)) {
       const together = pickBatch(rows)
-      if (together.some(failedTwice)) most.set(op, Math.ceil(together.length / PARTS))
+      // The third try in parts; a part that failed as one goes one by one.
+      if (together.some(failedTwice)) most.set(op, together.some(r => Number(r.attempts) > 2) ? 1 : Math.ceil(together.length / PARTS))
     }
-    const batch = pickBatch(rows, most.get(op))
+    const batch = pickBatch(from, most.get(op))
     let ids = batch.map(r => r.id)
     const path = OUTBOX_PATHS[op]
     try {

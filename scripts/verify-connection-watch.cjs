@@ -75,11 +75,11 @@ async function waiting() {
   Module._load = load
   const waits = (id, task_id, attempts, hour) => ({ id, task_id, attempts, created_at: `2026-12-23T${hour}:00:00+00:00`, last_error: 'Google: HTTP 400' })
   const read = (google_tasks_outbox, tasks = [{ id: 't1', title: 'Buy milk' }, { id: 't2', title: '<b>Call</b> Ola' }]) => { db = memoryDb({ tables: { google_tasks_outbox, tasks } }); return fetchWaitingForGoogle() }
-  check('the oldest one that was tried, by its task\'s title, and how many more', await read([waits('c', 't2', 1, 15), waits('a', 't2', 0, 10), waits('b', 't1', 3, 13), waits('d', 't2', 2, 16)]), { title: 'Buy milk', since: '2026-12-23T13:00:00+00:00', more: 2 })
+  check('the oldest one that was tried, by its task\'s title, and how many more', await read([waits('c', 't2', 1, 15), waits('a', 't2', 0, 10), waits('b', 't1', 3, 13), waits('d', 't2', 2, 16)]), { title: 'Buy milk', more: 2 })
   check('one not tried yet is only on its way: nothing', await read([waits('a', 't1', 0, 10)]), null)
   const gone = await read([waits('a', 't9', 2, 10)])
   check('a task deleted here, whose removal waits, is said as that', [gone.title, /: a deleted task$/.test(waitingText(gone))], [null, true])
-  check('the words: how many and since when first, the title last (a long one is cut)', [0, 2].map(more => waitingText({ title: 'Buy milk', since: '2026-12-23T13:00:00', more })), ['Waiting since 23.12.2026 13:00: Buy milk', '3 changes waiting, the first since 23.12.2026 13:00: Buy milk'])
+  check('the words: how many, the title last (a long one is cut); the time stands in the line above', [0, 2].map(more => waitingText({ title: 'Buy milk', more })), ['Waiting: Buy milk', '3 changes waiting, first: Buy milk'])
   db = { from: () => ({ select: () => ({ gt: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: null, error: new Error('offline') }) }) }) }) }) }) }
   check('a read that failed is an error, never "nothing waits"', await fetchWaitingForGoogle().then(() => 'an answer', e => e.message), 'offline')
   check('it stands under Google\'s line alone, and only while that says "Not fully synced"', /connection === 'google' && line\.stopped \? <>\{text\}<WaitingForGoogle \/><\/> : text/.test(line), true)
