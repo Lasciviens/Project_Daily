@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Copy, Flag, History, MessageSquarePlus, Sparkles, SendHorizontal, Square } from 'lucide-react'
+import { ArrowDown, Flag, History, MessageSquarePlus, Sparkles, SendHorizontal, Square } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '../../../app/store'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
@@ -14,7 +14,7 @@ import { ChatHistory } from './ChatHistory'
 import { ChatTurnView } from './ChatTurnView'
 import { AttachPhoto, ChatSetupNote, MicButton, PhotoStrip } from './ChatExtras'
 import { openChatReport } from './reportDraft'
-import { copyText } from './chatClipboard'
+import { CopyButton } from '../../../shared/components/CopyButton'
 import { chatCopyText } from './chatTranscript'
 import { chatIntro, CHAT_IMAGES_PER_CHAT, CHAT_IMAGES_PER_MESSAGE, CHAT_TEXT_MAX, joinSpoken, voiceTagOf } from './chatRules'
 import { useAskAi, useChatPhoto, useConversations, useDeleteChat, useRestoreChat } from './useAskAi'
@@ -140,7 +140,7 @@ export function AskAIPanel() {
           <IconButton label="New chat" onClick={startNew} disabled={empty && view === 'chat'}><MessageSquarePlus strokeWidth={1.9} aria-hidden /></IconButton>
           {view === 'chat' && (
             <>
-              <IconButton label="Copy chat (the whole conversation as text)" onClick={() => copyText(chatCopyText(chat.turns, chat.conversationId))} disabled={empty}><Copy strokeWidth={1.9} aria-hidden /></IconButton>
+              <CopyButton label="Copy chat (the whole conversation as text)" text={() => chatCopyText(chat.turns, chat.conversationId)} disabled={empty} />
               <IconButton label="Report this chat (a Dev Request draft)" onClick={() => report(null)} disabled={empty || chat.busy}><Flag strokeWidth={1.9} aria-hidden /></IconButton>
             </>
           )}

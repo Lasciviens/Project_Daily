@@ -165,7 +165,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
           ))}
         </div>
 
-        <div className={cx('grid grid-cols-7', withLines ? 'gap-1' : 'gap-0.5')}>
+        <div data-step-view={format(viewDate, 'yyyy-MM')} className={cx('grid grid-cols-7', withLines ? 'gap-1' : 'gap-0.5')}>
           {days.map(day => {
             const inMonth   = isSameMonth(day, viewDate)
             const current   = isToday(day)

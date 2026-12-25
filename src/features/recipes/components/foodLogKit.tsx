@@ -138,7 +138,7 @@ export function FoodTile({ title, imageUrl, group, calories, isFavorite, onAdd, 
         )}
       </button>
       <button type="button" onClick={onToggleFavorite} aria-label={isFavorite ? 'Remove favourite' : 'Add favourite'}
-        aria-pressed={isFavorite} title={isFavorite ? 'Remove favourite' : 'Add favourite'}
+        aria-pressed={isFavorite} data-pop="" title={isFavorite ? 'Remove favourite' : 'Add favourite'}
         className={cx('absolute left-1 top-1 grid h-6 w-6 place-items-center rounded-full transition-colors',
           isFavorite ? 'bg-star text-surface' : 'border border-line bg-surface/90 text-fg-faint hover:text-star')}>
         <Star aria-hidden className={cx('h-3.5 w-3.5', isFavorite && 'fill-current')} />

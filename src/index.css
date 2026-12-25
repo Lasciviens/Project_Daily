@@ -81,6 +81,9 @@
     --ink-50:  248 250 252;
 
     /* Always-dark surface: modal scrims and text/shade over photos. */
+    /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
+    --seg-well: 0.14; --seg-pill: 255 255 255; --seg-rim: 255 255 255 / 0.9;
+    --seg-clear: 255 255 255 / 0.3; --seg-shine: 255 255 255 / 0.95; --seg-shine-low: 255 255 255 / 0.55;
     --scrim: 2 6 23;
 
     /* The picture well behind a product photo (THEME.md §2.1). The photo is
@@ -142,6 +145,8 @@
 
   :root.dark {
     color-scheme: dark;
+    --seg-well: 0.24; --seg-pill: 255 255 255 / 0.17; --seg-rim: 255 255 255 / 0.1;
+    --seg-clear: 255 255 255 / 0.1; --seg-shine: 255 255 255 / 0.5; --seg-shine-low: 255 255 255 / 0.2;
     --canvas:    6 9 15;
     --cream-50:  13 18 28;
     --cream-100: 20 27 39;
@@ -443,34 +448,48 @@
   /* A bar that shows how far something is: it eases to its new length (THEME §7). The width is set in `style`. */
   .bar-fill { transition: width 400ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 200ms ease; }
 
-  /* Segmented control (text tabs in a recessed track). */
+  /* Segmented control: a see-through track with a pill of glass on the chosen one, as Apple's (owner, 25.12.2026: "They are
+     old fashioned. Apple has a good glass view and when you change it slides"). The pill is the chosen button's ::before,
+     behind the words of the whole row; controlMotionEngine.ts lifts it (`data-lift`), slides it and lets a finger drag it.
+     22px and 20px: a full round on one row (36px, 44 on touch), and still one shape inside the other on two. */
   .seg {
-    @apply inline-grid grid-flow-col auto-cols-fr gap-1 rounded-row border border-line bg-surface-2 p-0.5;
+    @apply inline-grid grid-flow-col auto-cols-fr p-[3px];
+    border-radius: 22px; background-color: rgb(var(--ink-500) / var(--seg-well)); box-shadow: inset 0 1px 2px rgb(var(--scrim) / 0.07);
+    isolation: isolate; touch-action: pan-y;
   }
   /* The whole control is 36px (44 on touch) — the height of a small button and of a page header's pill tab, so a
      header's tabs and buttons are one height on every page (owner, 23.11.2026). */
   .seg-btn {
-    @apply min-h-[30px] rounded-[9px] px-3 text-body font-semibold text-fg-muted transition-colors duration-100
+    @apply relative min-h-[30px] px-3 text-body font-semibold text-fg-muted transition-colors duration-200
            [@media(pointer:coarse)]:min-h-[38px];
+    border-radius: 20px;
   }
-  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']) {
-    @apply text-fg;
-  }
-  /* The highlight of the chosen tab lies behind the words of its whole row, so it can travel to the next one
-     (controlMotionEngine.ts). The row holds it in (isolation): without that it would go behind the card. */
-  .seg, :has(> .pill-tab), :has(> .slide-tab) { isolation: isolate; }
-  .seg-btn, .pill-tab, .slide-tab { position: relative; }
-  :is(.seg-btn, .pill-tab, .slide-tab):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-    background-color: rgb(var(--tab-on, var(--accent-500)));
-  }
-  .seg { --tab-on: var(--cream-50); }
+  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']), .seg-btn[data-under] { @apply text-fg; }
+  /* A mouse only: on a phone the last one tapped would keep the colour of a chosen one. */
+  @media (hover: hover) { .seg-btn:hover:not(:disabled) { @apply text-fg; } }
+  .seg:has([data-under]) .seg-btn:not([data-under]) { @apply text-fg-muted; }
   .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), inset 0 0 0 1px rgb(var(--ink-200));
+    content: ''; position: absolute; inset: 0 var(--seg-r, 0px) 0 var(--seg-l, 0px); z-index: -1; border-radius: inherit;
+    background-color: rgb(var(--seg-pill));
+    box-shadow: 0 3px 8px rgb(var(--scrim) / 0.12), 0 1px 2px rgb(var(--scrim) / 0.08), inset 0 1px 0 rgb(var(--seg-rim)), inset 0 0 0 0.5px rgb(var(--seg-rim));
+    transition: scale 260ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 260ms ease, box-shadow 260ms ease;
   }
-  /* Extra small (a sheet header's This day | All days): 28px, chip-round. */
-  .seg-xs { @apply gap-0.5 rounded-full p-0.5; }
-  .seg-xs .seg-btn { @apply min-h-[28px] rounded-full px-2.5 text-meta [@media(pointer:coarse)]:min-h-[28px]; }
+  /* Lifted: clear glass, a little larger than its track, with light along its edge. */
+  .seg-btn[data-lift]:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
+    scale: var(--seg-lift, 1.06 1.16);
+    background-color: rgb(var(--seg-clear)); backdrop-filter: blur(1.5px) saturate(140%);
+    box-shadow: 0 8px 20px rgb(var(--scrim) / 0.22), 0 1px 3px rgb(var(--scrim) / 0.14), inset 0 1.5px 1px rgb(var(--seg-shine)), inset 0 0 0 1px rgb(var(--seg-shine-low));
+  }
+
+  /* The highlight of a chosen pill tab lies behind the words of its whole row too, so it can travel to the next one. The
+     row holds it in (isolation): without that it would go behind the card. */
+  :has(> .pill-tab), :has(> .slide-tab) { isolation: isolate; }
+  .pill-tab, .slide-tab { position: relative; }
+  :is(.pill-tab, .slide-tab):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background-color: rgb(var(--accent-500));
+  }
+  /* Extra small (a sheet header's This day | All days): 28px. */
+  .seg-xs .seg-btn { @apply min-h-[28px] px-2.5 text-meta [@media(pointer:coarse)]:min-h-[28px]; }
   /* `fit` (each segment as wide as its label): tighter sides at every size, the 28px row included. */
   .seg-fit .seg-btn { @apply px-2; }
 
@@ -911,6 +930,15 @@ select:focus-visible,
 [data-leaving], [data-leaving] * { animation: none !important; transition: none !important; }
 /* Shown at once, not stored yet: a shade lighter until it is. */
 .is-saving { opacity: 0.6; }
+
+/* …and a mark whose save takes long (useUnsaved): only then, so a normal save never flickers. */
+.is-unsaved { animation: is-unsaved 200ms ease-out 900ms both; }
+@keyframes is-unsaved { to { opacity: 0.5; } }
+/* A value that came in by itself since it was last looked at (Arrived.tsx). */
+.just-arrived { border-radius: 4px; animation: just-arrived 2.2s ease-out; }
+@keyframes just-arrived {
+  0%, 35% { background-color: rgb(var(--accent-500) / 0.2); box-shadow: 0 0 0 2px rgb(var(--accent-500) / 0.2); }
+}
 
 /* A toast leaving fades instead of vanishing (Toaster keeps it 150ms). */
 @keyframes motion-toast-out {

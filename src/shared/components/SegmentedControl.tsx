@@ -66,7 +66,6 @@ export function SegmentedControl<T extends string>({
             className={[
               'seg-btn flex items-center justify-center gap-1.5 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
               size === 'sm' ? 'text-meta' : '',
-              isActive || option.disabled ? '' : 'hover:text-fg',
             ].join(' ')}
           >
             {option.label}

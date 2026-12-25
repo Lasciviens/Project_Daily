@@ -1,35 +1,59 @@
 import { useEffect, useState } from 'react'
+import { useMutationState } from '@tanstack/react-query'
+import { cx } from '../ui'
+
+/** How long "Back online" stays, and how long it takes to leave. */
+const BACK_MS = 2200
+const LEAVE_MS = 200
+
+const changes = (n: number) => `${n} change${n === 1 ? '' : 's'}`
 
 /**
- * #41 — offline indicator. A small pill that appears when the browser goes
- * offline (navigator.onLine + online/offline events) so a failed save reads as
- * "you're offline" rather than a mystery error. The service worker already
- * precaches the app shell, so the UI keeps working; this just sets expectations.
+ * The one line about the connection (THEME §7 "Back online"). Offline: that nothing is saved now, and how many changes wait
+ * on this device. Back: the same pill turns green, says it, and what waited is sent; then it leaves. A change that fails
+ * says so itself.
  */
 export function OfflineBanner() {
-  const [offline, setOffline] = useState(
-    typeof navigator !== 'undefined' && navigator.onLine === false,
-  )
+  const [state, setState] = useState<'online' | 'offline' | 'back' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
+  const waiting = useMutationState({ filters: { status: 'pending', predicate: m => m.state.isPaused } }).length
+  const sending = useMutationState({ filters: { status: 'pending' } }).length
+  // What was on its way when the connection came back.
+  const [sent, setSent] = useState(0)
+  if (state === 'back' && sending > sent) setSent(sending)
+
   useEffect(() => {
-    const goOnline = () => setOffline(false)
-    const goOffline = () => setOffline(true)
+    const goOnline = () => setState(s => { if (s !== 'offline') return s; setSent(0); return 'back' })
+    const goOffline = () => setState('offline')
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
-    return () => {
-      window.removeEventListener('online', goOnline)
-      window.removeEventListener('offline', goOffline)
-    }
+    return () => { window.removeEventListener('online', goOnline); window.removeEventListener('offline', goOffline) }
   }, [])
+  // It stays while something is still being sent.
+  const settled = state === 'back' && sending === 0
+  useEffect(() => {
+    if (!settled) return
+    const id = window.setTimeout(() => setState('leaving'), BACK_MS)
+    return () => window.clearTimeout(id)
+  }, [settled])
+  useEffect(() => {
+    if (state !== 'leaving') return
+    const id = window.setTimeout(() => setState('online'), LEAVE_MS)
+    return () => window.clearTimeout(id)
+  }, [state])
 
-  if (!offline) return null
+  if (state === 'online') return null
+  const back = state !== 'offline'
   return (
     <div
       role="status"
-      data-tone="danger"
-      className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-toast flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-surface px-3.5 py-2 text-meta font-medium text-fg shadow-menu"
+      data-tone={back ? 'success' : 'danger'}
+      className={cx('fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-toast flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-2 text-meta font-medium shadow-menu transition-[background-color,border-color,color,opacity] duration-200',
+        back ? 'tone-solid border-transparent' : 'border-line-strong bg-surface text-fg', state === 'leaving' && 'opacity-0')}
     >
-      <span className="tone-dot" aria-hidden />
-      You're offline — changes won't save until you reconnect
+      {!back && <span className="tone-dot" aria-hidden />}
+      {back ? (sending > 0 ? `Back online — saving ${changes(sending)}` : sent > 0 ? `Back online — ${changes(sent)} sent` : 'Back online')
+        : waiting > 0 ? `You're offline — ${changes(waiting)} waiting. Keep the app open`
+        : "You're offline — changes won't save until you reconnect"}
     </div>
   )
 }

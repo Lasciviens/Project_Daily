@@ -98,6 +98,8 @@ export async function clearAccountState(): Promise<void> {
   try { forgetCalendarPrefs() } catch { /* */ }
   // What the pages looked like when their data last landed (row counts, heights): this account's.
   try { forgetLayouts() } catch { /* */ }
+  // Which weigh-in, workout and prices were last looked at here (arrivedMemory.ts), as marks; its memory goes with the reload.
+  try { localStorage.removeItem('lasci.lastSeen') } catch { /* */ }
   // Shop: the hand-over steps ticked for this account's things (useShopSelling's HANDOVER_TICKS_KEY).
   try { localStorage.removeItem(SHOP_HANDOVER_TICKS_KEY) } catch { /* */ }
   // Shop: how Owned shows its things (rows, list, big pictures).

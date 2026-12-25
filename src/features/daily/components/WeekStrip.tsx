@@ -47,7 +47,7 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
         <ChevronLeft className="h-4 w-4" aria-hidden />
       </button>
 
-      <div className="grid max-w-[25rem] flex-1 grid-cols-7 gap-1">
+      <div data-step-view={format(days[0], 'yyyy-MM-dd')} className="grid max-w-[25rem] flex-1 grid-cols-7 gap-1">
         {days.map(d => {
           const viewed = isSameDay(d, viewDate)
           const today  = isToday(d)

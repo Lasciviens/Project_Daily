@@ -72,7 +72,7 @@ export function DateCalendar({ value, min, max, onPick, selected, compact = fals
           onYear={year => setView(v => moveToYear(v, year, min, max))}
           onMonth={month => { setView(v => ({ ...v, month })); setPicking(false) }} />
       ) : (
-        <div className="grid grid-cols-7 text-center">
+        <div data-step-view={view.year * 12 + view.month} className="grid grid-cols-7 text-center">
           {WEEKDAYS.map(w => <span key={w} className="pb-1 text-micro font-semibold text-fg-faint">{w}</span>)}
           {monthCells(view.year, view.month).map(c => {
             const ok = allowed(c.date)

@@ -29,7 +29,7 @@ function WeekStrip({ monday, selected, onSelect, onWeek }: {
   return (
     <div className="flex items-center gap-0.5">
       <IconButton label="Previous week" onClick={() => onWeek(-1)} className="shrink-0 text-fg-faint hover:text-fg-2"><ChevronLeft /></IconButton>
-      <nav aria-label="Week" className="grid min-w-0 flex-1 grid-cols-7 gap-1">
+      <nav aria-label="Week" data-step-view={format(monday, 'yyyy-MM-dd')} className="grid min-w-0 flex-1 grid-cols-7 gap-1">
         {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(day => {
           const date = format(day, 'yyyy-MM-dd')
           const isToday = date === today

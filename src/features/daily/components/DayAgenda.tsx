@@ -14,7 +14,8 @@ import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
-import { Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Rolling, Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
@@ -211,7 +212,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   return (
     // The container is the whole pane (its padding included), so the columns
     // split where the card is 54rem wide, as the two panes did.
-    <div ref={rootRef} className={cx('@container', !bare && 'card')}>
+    <div ref={rootRef} data-step-view={day} className={cx('@container', !bare && 'card')}>
     <div className="p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -219,7 +220,13 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="section-label">Day plan</h2>
             {counts.open > 0 && <TonePill tone="accent">{counts.open} open</TonePill>}
-            {counts.done > 0 && <span className="text-meta tabular-nums text-fg-muted">{counts.done} done</span>}
+            {/* The day's last one done: the counter becomes one ✓ and says so. */}
+            {counts.done > 0 && (
+              <span className="flex items-center gap-1 text-meta tabular-nums text-fg-muted">
+                <DoneMark done={counts.open === 0 && missed === 0} of={listReady && !failed ? day : null} />
+                {counts.open === 0 && missed === 0 && 'All '}<Rolling of={listReady ? day : null}>{counts.done}</Rolling> done
+              </span>
+            )}
             {missed > 0 && <span className="text-meta tabular-nums text-fg-muted">{missed} missed</span>}
           </div>
           {/* Today's "Next:" line keeps its room while the day loads — when it showed last time. */}

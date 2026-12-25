@@ -1,6 +1,6 @@
-import { Copy, Settings2 } from 'lucide-react'
-import { Button, Card, CardHeader } from '../../../shared/ui'
-import { toast } from '../../../app/store'
+import { Settings2 } from 'lucide-react'
+import { CopyLater } from '../../../shared/components/CopyLater'
+import { Card, CardHeader } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { opdsAddress } from '../api/booksApi'
 import type { KoboSyncState } from '../types'
@@ -8,10 +8,6 @@ import type { KoboSyncState } from '../types'
 /** How a book reaches the Kobo, and when the Kobo last checked. */
 export function KoboSetupCard({ state }: { state: KoboSyncState | null | undefined }) {
   const address = opdsAddress()
-  async function copy() {
-    try { await navigator.clipboard.writeText(address); toast.success('Address copied — replace the token part') }
-    catch { toast.error('Could not copy — select the address instead') }
-  }
   const lastContact = [state?.last_seen_at, state?.last_feed_at].filter(Boolean).sort().pop() ?? null
   return (
     <Card>
@@ -30,7 +26,7 @@ export function KoboSetupCard({ state }: { state: KoboSyncState | null | undefin
         </ol>
         <div className="mt-3 flex items-center gap-2">
           <code className="min-w-0 flex-1 break-all rounded-control bg-surface-2 px-2.5 py-2 text-micro text-fg-2">{address}</code>
-          <Button size="sm" variant="ghost" icon={<Copy />} onClick={() => { void copy() }}>Copy</Button>
+          <CopyLater size="sm" variant="ghost" text={address} next="Address copied — replace the token part">Copy</CopyLater>
         </div>
       </details>
       <p className="mt-2 text-micro text-fg-muted">Files never stay: a book is deleted 24 hours after the Kobo downloads it, or after 7 days if it never does.</p>

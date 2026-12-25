@@ -143,7 +143,7 @@ export function MealPlanWeek() {
           })}
         </div>
         {/* Two column stacks once there is room (sideways phone), never a stretched row. */}
-        <div className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
+        <div data-step-view={format(days[dayIdx], 'yyyy-MM-dd')} className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
           {SLOT_OPTIONS.map(({ id: slot, icon, label }) => {
             const dateStr = format(days[dayIdx], 'yyyy-MM-dd')
             const planned = plannedFor(dateStr, slot)

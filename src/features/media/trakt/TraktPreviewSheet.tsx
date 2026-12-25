@@ -1,10 +1,10 @@
 import { entityModal } from '../../../shared/modals'
+import { CopyLater } from '../../../shared/components/CopyLater'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
-import { toast } from '../../../app/store'
 import { previewReport, type PreviewChange, type PreviewTitle, type TraktPreview } from './traktPreview'
 import { useRunTraktImport, useTraktPreview } from './useTrakt'
 
@@ -116,15 +116,6 @@ export function TraktPreviewSheet({ open, onClose }: { open: boolean; onClose: (
     try { await imp.mutateAsync() } catch { /* toasted by the hook */ }
     q.refetch()
   }
-  const copy = async () => {
-    if (!q.data) return
-    try {
-      await navigator.clipboard.writeText(previewReport(q.data.preview, formatDateTime(q.data.snapshot.fetchedAt)))
-      toast.success('Report copied — paste it into the chat')
-    } catch {
-      toast.error('Could not copy — your browser blocked the clipboard')
-    }
-  }
   return (
     <ModalShell
       open={open}
@@ -134,7 +125,7 @@ export function TraktPreviewSheet({ open, onClose }: { open: boolean; onClose: (
       subtitle={q.data ? `Read ${formatDateTime(q.data.snapshot.fetchedAt)} · nothing is saved until you press Import now` : q.error ? 'Nothing was read — see below' : 'Reading Trakt and your library…'}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={copy} disabled={!q.data || imp.isPending}>Copy report</Button>
+          <CopyLater text={() => (q.data ? previewReport(q.data.preview, formatDateTime(q.data.snapshot.fetchedAt)) : '')} next="Report copied — paste it into the chat" disabled={!q.data || imp.isPending}>Copy report</CopyLater>
           <Button onClick={() => q.refetch()} disabled={q.isFetching || imp.isPending}>Read again</Button>
           <Button variant="primary" onClick={runImport} loading={imp.isPending} disabled={!q.data}>Import now</Button>
         </div>

@@ -4,7 +4,7 @@ import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
   CalendarRange, CalendarX2, ListFilter, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
-import { Button, Card, IconButton, KeepRoom, RowList, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Rolling, Button, Card, IconButton, KeepRoom, RowList, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
@@ -319,7 +319,7 @@ function NoticeType({ group, label, count, tab, single, open, onToggle, onSettin
   const name = (
     <>
       <span className="text-ui font-semibold text-fg">{label}</span>
-      <span className="count-badge shrink-0">{count}<span className="sr-only"> {tab === 'unread' ? 'unread' : 'archived'}</span></span>
+      <span className="count-badge shrink-0"><Rolling of={`${tab}:${group}`}>{count}</Rolling><span className="sr-only"> {tab === 'unread' ? 'unread' : 'archived'}</span></span>
     </>
   )
   return (

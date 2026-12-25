@@ -1,15 +1,19 @@
 import { RotateCw } from 'lucide-react'
+import { isToday } from 'date-fns'
 import { cx } from '../../shared/ui'
+import { formatDateTime, formatTime } from '../../shared/utils/dateFormat'
 
 /**
  * Phone-only pull-to-refresh dot under the header. Follows the finger with a
  * rotation cue, turns solid accent once letting go will refresh (isReady),
  * and spins while the refetch is in flight.
  */
-export function PullToRefreshIndicator({ pullDistance, isRefreshing, isReady }: {
+export function PullToRefreshIndicator({ pullDistance, isRefreshing, isReady, readAt }: {
   pullDistance: number
   isRefreshing: boolean
   isReady: boolean
+  /** When what is on screen was read (ms), while the finger pulls; null when there is nothing to say. */
+  readAt: number | null
 }) {
   const armed = isReady || isRefreshing
   return (
@@ -31,6 +35,11 @@ export function PullToRefreshIndicator({ pullDistance, isRefreshing, isReady }: 
         strokeWidth={2.2}
         style={isRefreshing ? undefined : { transform: `rotate(${pullDistance * 3}deg)` }}
       />
+      {readAt !== null && !isRefreshing && (
+        <span className="glass-chrome absolute top-full mt-1.5 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-micro font-medium tabular-nums text-fg-muted">
+          Updated {isToday(readAt) ? formatTime(new Date(readAt)) : formatDateTime(new Date(readAt))}
+        </span>
+      )}
     </div>
   )
 }

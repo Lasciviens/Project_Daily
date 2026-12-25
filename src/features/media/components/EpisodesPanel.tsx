@@ -11,7 +11,8 @@ import { useDeleteWatches, WAITS_FOR_TRAKT } from '../hooks/useWatches'
 import { useWatchPick } from '../hooks/useWatchPick'
 import type { WatchPickAnswer } from './WatchPickSheet'
 import { ArrowRight, CalendarDays, CalendarPlus, CalendarRange, Check, History, Hourglass, ListChecks, RotateCcw, Undo2 } from 'lucide-react'
-import { Button, SectionLabel, Skeleton, TonePill, Truncate } from '../../../shared/ui'
+import { cx, Button, SectionLabel, Skeleton, TonePill, Truncate } from '../../../shared/ui'
+import { DoneMark } from '../../../shared/ui/DoneMark'
 import { usePlanThis } from '../../items/usePlanThis'
 import type { TMDBTVFull, UserTVEntry, WatchedEpisode } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -83,7 +84,7 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
   const [watchesFor, setWatchesFor] = useState<number | null>(null)
 
   const { data: seasonData, isLoading } = useSeasonDetails(tv.id, season)
-  const { data: watched = [] }          = useWatchedEpisodes(tvEntryId)
+  const { data: watched = [], isSuccess: watchedRead } = useWatchedEpisodes(tvEntryId)
   const markWatched                     = useMarkEpisodeWatched()
   const setDates                        = useSetEpisodeDates()
   const removeWatches                   = useDeleteWatches()
@@ -399,21 +400,19 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
                 aria-selected={active}
                 onClick={() => { setSeason(s.season_number); setSelected(new Set()) }}
                 className={[
-                  'press-feedback relative min-h-[44px] shrink-0 overflow-hidden rounded-control px-3 text-body font-semibold tabular-nums transition-colors',
-                  active ? 'bg-accent-500 text-on-accent' : 'bg-surface-2 text-fg-2 hover:bg-surface-hover',
+                  'slide-tab press-feedback min-h-[44px] shrink-0 rounded-control px-3 text-body font-semibold tabular-nums transition-colors',
+                  active ? 'text-on-accent' : 'bg-surface-2 text-fg-2 hover:bg-surface-hover',
                 ].join(' ')}
               >
                 S{s.season_number}
                 <span className="ml-1 text-micro font-medium opacity-75">
                   {done > 0 ? `${done}/${s.episode_count}` : s.episode_count}
                 </span>
-                {complete && <Check aria-label="Season watched" className="ml-0.5 inline h-3 w-3" />}
+                <DoneMark done={complete} of={watchedRead ? `${s.season_number}` : null} label="Season watched" className={cx('ml-0.5 !inline-block align-[-1px] [&_svg]:!h-3 [&_svg]:!w-3', active && '!text-on-accent')} />
                 {/* Season progress fill — the at-a-glance "where am I" bar. */}
-                <span
-                  aria-hidden
-                  className={`absolute bottom-0 left-0 h-[3px] rounded-full ${active ? 'bg-on-accent/70' : 'bg-success'}`}
-                  style={{ width: `${pct}%` }}
-                />
+                <span aria-hidden className="absolute inset-0 overflow-hidden rounded-control">
+                  <span className={`bar-fill absolute bottom-0 left-0 h-[3px] rounded-full ${active ? 'bg-on-accent/70' : 'bg-success'}`} style={{ width: `${pct}%` }} />
+                </span>
               </button>
             )
           })}

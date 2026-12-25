@@ -198,7 +198,7 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
       /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
     [true, true, true, true, true])
   check('by type: each heading has its count, collapses (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
-    [/<span className="count-badge shrink-0">\{count\}/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
+    [/<span className="count-badge shrink-0"><Rolling of=\{[^\n]*?\}>\{count\}<\/Rolling>/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
       /<NoticeGroupSettingsSheet group=\{settingsOf\} onClose=\{\(\) => setSettingsOf\(null\)\} \/><\/Suspense>/.test(list), /<NoticeGroupChannels group=\{group\} \/>/.test(sheet),
       /<NoticeGroupChannels group=\{g\.group\} \/>/.test(settingsTab), !/SegmentedControl/.test(settingsTab),
       /COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/features/notifications/hooks/useCollapsedNoticeGroups.ts')),

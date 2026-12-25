@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, RotateCcw } from 'lucide-react'
-import { Card, CardHeader, RowList, Tick, Truncate, cx } from '../../../../shared/ui'
+import { Rolling, Card, CardHeader, RowList, Tick, Truncate, cx } from '../../../../shared/ui'
 import { useTickHold } from '../../../../shared/hooks/useTickHold'
 import { useAddAgain, useUpdateShopItem } from '../../hooks/useShop'
 import { buyAgainInput, type BuyAgain } from '../../shopModel'
@@ -42,7 +42,7 @@ export function PickedUpToday({ items }: { items: readonly ShopItem[] }) {
       <button title="Picked up today" type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
         className="flex min-h-[44px] items-center gap-1.5 text-body font-semibold text-fg-muted transition-colors hover:text-fg-2">
         <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
-        Picked up <span className="count-badge">{items.length}</span>
+        Picked up <span className="count-badge"><Rolling>{items.length}</Rolling></span>
       </button>
       {open && (
         <RowList as="ul" className="mt-1 divide-y divide-line rounded-card border border-line bg-surface empty:hidden">

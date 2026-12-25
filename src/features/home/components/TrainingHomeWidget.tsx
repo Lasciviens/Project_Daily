@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dumbbell, ChevronRight, Flame } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Skeleton, EmptyState, Truncate, AnimatedNumber } from '../../../shared/ui'
+import { Arrived } from '../../../shared/ui/Arrived'
 import { formatDurationSeconds } from '../../../shared/utils/formatDuration'
 import { useTrainingWeekStreak, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
 import { useTodayStr } from '../../training/hooks/useTrainingSessions'
@@ -68,7 +69,7 @@ function TrainingSummary() {
               className="row row-interactive -mx-3 w-[calc(100%+1.5rem)] border-t border-line text-left"
             >
               <span className="min-w-0 flex-1">
-                <Truncate className="text-body font-medium text-fg">{w.title}</Truncate>
+                <Truncate className="text-body font-medium text-fg"><Arrived id="workout" value={w.id}>{w.title}</Arrived></Truncate>
                 <span className="block text-meta tabular-nums text-fg-muted">
                   Last workout · {stats.lastWorkoutAt ? dayLabel(stats.lastWorkoutAt) : ''}
                   {workoutSeconds ? ` · ${formatDurationSeconds(workoutSeconds)}` : ''}
@@ -180,7 +181,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
       name: 'Last workout',
       body: (
         <div className="min-w-0 space-y-1">
-          <Truncate className="text-ui font-semibold text-fg">{w.title}</Truncate>
+          <Truncate className="text-ui font-semibold text-fg"><Arrived id="workout" value={w.id}>{w.title}</Arrived></Truncate>
           <Truncate className="text-meta tabular-nums text-fg-muted">
             {stats.lastWorkoutAt ? dayLabel(stats.lastWorkoutAt) : ''}{workoutSeconds ? ` · ${formatDurationSeconds(workoutSeconds)}` : ''}
           </Truncate>

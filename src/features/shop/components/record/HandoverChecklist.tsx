@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button, CardHeader, cx } from '../../../../shared/ui'
+import { DoneMark } from '../../../../shared/ui/DoneMark'
 import { useCreateChecklist, useHandoverChecklists } from '../../hooks/useShopResale'
 import { useEditChecklist, useHandoverTicks } from '../../hooks/useShopSelling'
 import { checklistSteps } from '../../resaleRows'
@@ -42,7 +43,7 @@ export function HandoverChecklist({ item, categories }: { item: ShopItem; catego
               </li>
             ))}
           </ul>
-          {done === steps.length && steps.length > 0 && <p data-tone="success" className="tone-text text-meta font-semibold">All done — ready to hand it over.</p>}
+          {steps.length > 0 && <p data-tone="success" className="tone-text flex items-center gap-1 text-meta font-semibold empty:hidden"><DoneMark done={done === steps.length} of={item.id} />{done === steps.length && 'All done — ready to hand it over.'}</p>}
         </>
       ) : (
         <p className="text-meta text-fg-muted">No hand-over checklist for {names[0]} yet.</p>

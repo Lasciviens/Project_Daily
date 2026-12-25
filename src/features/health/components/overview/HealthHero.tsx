@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { Activity, Dumbbell, Footprints, HeartPulse, Moon, Scale } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
 import { Button, AnimatedNumber } from '../../../../shared/ui'
+import { Arrived } from '../../../../shared/ui/Arrived'
 import { useIdlePreload } from '../../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../../shared/utils/lazyPage'
 import { HEALTH_SECTIONS, type HealthSectionId } from '../sectionTypes'
@@ -135,7 +136,7 @@ export function HealthHero({ hero, onViewDay, onOpenSection }: {
 
         <HeroTile id="weight" icon={<Scale />} label="Weight" onOpen={() => setOpen('weight')} isLoading={weight.isLoading} failed={hero.failed.weight}
           empty={weight.lastKg == null ? 'No weigh-ins yet.' : null}
-          value={counted(weight.value ?? weight.lastKg, v => num(v, 1))} unit={weight.value == null ? 'kg · last weigh-in' : `kg${avg}`}
+          value={<Arrived id="weight" value={weight.isLoading || weight.lastDate == null ? null : `${weight.lastDate} ${weight.lastKg}`}>{counted(weight.value ?? weight.lastKg, v => num(v, 1))}</Arrived>} unit={weight.value == null ? 'kg · last weigh-in' : `kg${avg}`}
           sub={<>
             {weight.lastDate && <>Last weigh-in {fmtDayMonth(weight.lastDate)}</>}
             {bodyExtras && <> · {bodyExtras}</>}

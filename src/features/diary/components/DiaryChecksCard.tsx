@@ -3,7 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Clock, ListChecks, MoreHorizontal, PencilLine, X } from 'lucide-react'
-import { Button, Card, CardHeader, IconButton, KeepRoom, RowList, Skeleton, Truncate } from '../../../shared/ui'
+import { Rolling, Button, Card, CardHeader, IconButton, KeepRoom, RowList, Skeleton, Truncate } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -52,7 +52,7 @@ function DayChecks({ day, today }: { day: string; today: string }) {
 
   const body = loading || (!count && !notes.length && !failed.length) ? null : (
     <Card className="@container">
-      <CardHeader icon={<ListChecks />} title="Check your day" action={count > 0 ? <span className="count-badge">{count}</span> : undefined} />
+      <CardHeader icon={<ListChecks />} title="Check your day" action={count > 0 ? <span className="count-badge"><Rolling>{count}</Rolling></span> : undefined} />
       {count > 0 && (
         <RowList as="ul" scope={String(all)} className="flex flex-col divide-y divide-line">
           {jobRow && <MarkJobRow repeat={jobRow} onLater={() => setLater(s => new Set(s).add('mark-job'))} />}

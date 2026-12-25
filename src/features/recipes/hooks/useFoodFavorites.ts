@@ -25,7 +25,7 @@ export function useAddFoodFavorite() {
   return useMutationWithFeedback({
     action:         'add_food_favorite',
     scope:          FAVORITE_WRITES,
-    successMessage: 'Added to favourites',
+    silent: 'the star itself fills at the finger (THEME §7)',
     mutationFn:     (food: RecentFood) => addFoodFavorite(food),
     instant:        {
       root:  qk.foodLog.favorites(),
@@ -39,7 +39,7 @@ export function useRemoveFoodFavorite() {
   return useMutationWithFeedback({
     action:      'remove_food_favorite',
     scope:       FAVORITE_WRITES,
-    successMessage: 'Removed from favourites',
+    silent: 'the star itself empties at the finger (THEME §7)',
     mutationFn:  (foodKey: string) => removeFoodFavorite(foodKey),
     instant:     withoutFood(qk.foodLog.favorites()),
     invalidates: [qk.foodLog.favorites()],
