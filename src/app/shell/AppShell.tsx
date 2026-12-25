@@ -16,7 +16,7 @@ import { selectSidebarCollapsed, useSidebarStore, useUIStore } from '../store'
 import { collapsesSidebar, isFullHeightRoute } from '../navigation'
 import { useAppBootstrap } from './useAppBootstrap'
 import { preloadPages } from '../pages'
-import { AIPanel, DevRequestsDrawer, SHELL_PARTS } from './shellParts'
+import { AIPanel, DevRequestsDrawer, SHELL_PARTS, ReadTrouble } from './shellParts'
 import { AppSidebar } from './AppSidebar'
 import { AppTopBar } from './AppTopBar'
 import { MobileHeader } from './MobileHeader'
@@ -166,6 +166,7 @@ export function AppShell() {
           isReady={pullToRefresh.isReady}
         />
       )}
+      {pageShown && <Suspense fallback={null}><ReadTrouble /></Suspense>}
       <div key={supportsVT ? 'static' : pathname} className={cx(fullHeight && 'h-full', !supportsVT && 'page-in') || undefined}>
         {/* A page whose code is still loading (only in the first moments after start). */}
         <Suspense fallback={<div aria-busy="true" className="min-h-full" />}>

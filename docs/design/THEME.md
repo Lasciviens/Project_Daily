@@ -298,6 +298,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Status | `<ToneDot>` / `<TonePill>` / `data-tone` |
 | Empty state | `<EmptyState icon title description action bordered />` |
 | Loading | `<Skeleton>` / `<SkeletonText>` / `<SkeletonCard>` copying the real geometry; `<KeepRoom ids loading skeleton first remember>` around a part whose data comes in on its own (it keeps the room the part took last time, §5; `as="span"` inside a button); `<SkeletonTab>` as a lazy tab's Suspense fallback |
+| A failed read | Nothing to add: `ReadTrouble` (`app/shell/`) shows one line over the page while a read of the owner's data on it failed with nothing to show instead — "Some data didn't load. What looks empty may not be." with Try again. Where the whole page is one list, its own "Couldn't load …" with Try again stands there too |
 | List row | `<ListRow leading title subtitle meta trailing onClick />` (`.row`, `.row-interactive`) |
 | An ordered list (the owner's order) | `<DragReorderList ids onMove label nameOf as layout disabled>` + `useDragReorderRow(id, { handle })` + `<ReorderControls>` (`shared/ui/dragReorder/`), saved through `useOrderSave` (`shared/hooks/`) — the one drag to reorder (owner, 25.11.2026: "Yes, all lists"); see "Drag to reorder" below |
 | On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day) |

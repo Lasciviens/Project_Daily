@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
+import { NOT_THE_PAGE } from '../../../shared/query/readTrouble'
 import {
   fetchDevRequests, createDevRequest, updateDevRequest, reorderDevRequests,
   setDevRequestsStatus, markDevRequestsPrompted,
@@ -24,6 +25,7 @@ export const devRequestsReadFrom = () => listReadFrom
 export function useDevRequests() {
   return useQuery({
     queryKey: QK,
+    meta: NOT_THE_PAGE,
     queryFn: async () => {
       const started = Date.now()
       const rows = await fetchDevRequests()
