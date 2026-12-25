@@ -16,7 +16,8 @@ import { Rolling } from '../../../../shared/ui'
 const BAR = 'h-full rounded-full bg-info bar-fill'
 
 export function WaterTracker({ date }: { date: string }) {
-  const { data: ml = 0 } = useWaterDay(date)
+  const { data } = useWaterDay(date)
+  const ml = data ?? 0
   const unsaved = useWaterUnsaved(date)
   const { targets } = useDayTargets()
   const add  = useAddWater(date)
@@ -53,7 +54,7 @@ export function WaterTracker({ date }: { date: string }) {
         <span className="flex items-center gap-1.5 text-fg-muted"><Droplet className="h-3.5 w-3.5" aria-hidden /> Water</span>
         <span className="flex items-center gap-1 tabular-nums">
           {reached && <Check data-tone="success" className="tone-text h-3.5 w-3.5" aria-label="Goal reached" />}
-          <strong className="text-fg"><Rolling of={date}>{litres(ml)}</Rolling></strong>
+          <strong className="text-fg"><Rolling of={data == null ? null : date}>{litres(ml)}</Rolling></strong>
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>
       </div>

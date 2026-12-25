@@ -47,7 +47,9 @@ function slideTabs(records: readonly MutationRecord[]): void {
 
 // ── Sections: the tap on a heading says which nodes that come or go next are its section ─────────────────────────────
 
-const HEADING = '[aria-expanded]:not([aria-haspopup]):not([role="combobox"]):not(input)'
+/** Not a popover's button (a date picker, an info bubble, the bell): Headless UI gives it `aria-expanded` alone, and its
+ *  panel is a menu. */
+const HEADING = '[aria-expanded]:not([aria-haspopup]):not([role="combobox"]):not(input):not([id^="headlessui-popover-button"])'
 
 function sectionOf(heading: Element): void {
   const was = heading.getAttribute('aria-expanded')
@@ -59,7 +61,7 @@ function sectionOf(heading: Element): void {
     const moved = new Map<HTMLElement, MutationRecord>()
     for (const r of records) {
       if (heading.contains(r.target) || !isEl(r.target)) continue
-      for (const n of opens ? r.addedNodes : r.removedNodes) if (isEl(n) && !isLeaving(n)) moved.set(n, r)
+      for (const n of opens ? r.addedNodes : r.removedNodes) if (isEl(n) && !isLeaving(n) && !n.matches(PORTALS) && !n.querySelector(PORTALS)) moved.set(n, r)
     }
     // Only what stands in the flow (a panel that floats is no section), and not a list drawn anew around it.
     const parts = [...moved].filter(([el]) => ![...moved.keys()].some(o => o !== el && o.contains(el)))
@@ -93,10 +95,13 @@ function detailsOf(details: HTMLDetailsElement): void {
 // ── Menus, drop-downs, date pickers: Headless UI draws them in one place at the end of the page ──────────────────────
 
 const PORTAL = 'headlessui-portal-root'
-/** A panel with a transition of its own (the Games page's) keeps it. */
+const PORTALS = `#${PORTAL}, [data-headlessui-portal]`
+/** The panel that came or went with `n`. A popup going with a panel still open in it takes that along; a panel with a
+ *  transition of its own (the Games page's) keeps it; our own copy on its way out is no panel. */
 const panelIn = (n: Node) => {
-  const el = isEl(n) ? n.querySelector<HTMLElement>('[data-anchor]') : null
-  return el && !el.className.includes('data-[closed]') ? el : null
+  if (!isEl(n) || n.matches('[role="dialog"]') || n.querySelector('[role="dialog"]')) return null
+  const el = n.matches('[data-anchor]') ? n : n.querySelector<HTMLElement>('[data-anchor]')
+  return el && !('leaving' in el.dataset) && !el.className.includes('data-[closed]') ? el : null
 }
 
 function panelComes(panel: HTMLElement): void {
@@ -107,7 +112,8 @@ function panelComes(panel: HTMLElement): void {
   })
 }
 
-function panelGoes(panel: HTMLElement): void {
+/** `into`: where the panel stood — the end of the page, or the popup it was opened in (its layer and its place). */
+function panelGoes(panel: HTMLElement, into: Node): void {
   // A copy: the panel itself is still React's to take down.
   const copy = panel.cloneNode(true) as HTMLElement
   copy.removeAttribute('id')
@@ -115,30 +121,33 @@ function panelGoes(panel: HTMLElement): void {
   copy.setAttribute('aria-hidden', 'true')
   copy.dataset.leaving = ''
   copy.style.pointerEvents = 'none'
-  document.body.append(copy)
+  const dialog = isEl(into) && into.isConnected ? into.closest('[role="dialog"]') : null
+  ;(dialog ?? document.body).append(copy)
   copy.scrollTop = panel.scrollTop
   copy.animate([{ opacity: 1 }, { opacity: 0, translate: panelFolded(panel.dataset.anchor ?? '').shift }], { duration: PANEL_OUT_MS, easing: 'ease-out', fill: 'forwards' })
     .finished.then(() => copy.remove(), () => copy.remove())
 }
 
 function watchPanels(): void {
+  // The whole of Headless UI's own root: a panel opened in a popup is drawn inside that popup, not at the root's end.
   const inRoot = new MutationObserver(change)
+  const came = new WeakSet<HTMLElement>(), gone = new WeakSet<HTMLElement>()
+  const watchRoot = (root: HTMLElement) => inRoot.observe(root, { childList: true, subtree: true })
   function change(records: MutationRecord[]) {
     for (const r of records) {
       for (const n of r.addedNodes) {
-        if (isEl(n) && n.id === PORTAL) inRoot.observe(n, { childList: true })
+        if (isEl(n) && n.id === PORTAL) watchRoot(n)
         const panel = panelIn(n)
-        if (panel && !reduced()) panelComes(panel)
+        if (panel?.isConnected && !came.has(panel)) { came.add(panel); if (!reduced()) panelComes(panel) }
       }
-      // The root goes right after its last panel: that one was handled as the root's child.
       for (const n of r.removedNodes) {
-        const panel = isEl(n) && n.id !== PORTAL ? panelIn(n) : null
-        if (panel && !reduced()) panelGoes(panel)
+        const panel = panelIn(n)
+        if (panel && !panel.isConnected && !gone.has(panel)) { gone.add(panel); if (!reduced()) panelGoes(panel, r.target) }
       }
     }
   }
   const root = document.getElementById(PORTAL)
-  if (root) inRoot.observe(root, { childList: true })
+  if (root) watchRoot(root)
   new MutationObserver(change).observe(document.body, { childList: true })
 }
 
@@ -148,9 +157,9 @@ function watchPanels(): void {
  *  taken away after; screen readers only ever meet the text itself. */
 export function roll(el: HTMLElement, was: string, now: string): void {
   el.querySelector(':scope > [data-roll]')?.remove()
-  const cells = reduced() || !el.offsetWidth ? null : rollCells(was, now)
-  // On two lines (a long total on a phone) the copy could not lie on it.
-  if (!cells || el.offsetHeight > 2 * parseFloat(getComputedStyle(el).fontSize) * 1.3) return
+  // On two lines (a long total on a phone) the copy could not lie on it; on none it is not on screen.
+  const cells = reduced() || el.getClientRects().length !== 1 ? null : rollCells(was, now)
+  if (!cells) return
   const over = document.createElement('span')
   over.dataset.roll = ''
   over.setAttribute('aria-hidden', 'true')
@@ -179,7 +188,8 @@ export function roll(el: HTMLElement, was: string, now: string): void {
   }
   el.append(over)
   el.style.setProperty('-webkit-text-fill-color', 'transparent')
-  setTimeout(() => { over.remove(); if (!el.querySelector(':scope > [data-roll]')) el.style.removeProperty('-webkit-text-fill-color') }, ROLL_MS)
+  el.style.display = 'inline-block'
+  setTimeout(() => { over.remove(); if (!el.querySelector(':scope > [data-roll]')) el.removeAttribute('style') }, ROLL_MS)
 }
 
 let installed = false

@@ -738,7 +738,8 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
 - **Menus unfold from their button** (0.2 s) and are gone in 0.11 s: every Headless UI panel with an `anchor`. Give a menu no
   `transition` and no `data-[closed]:` classes of its own.
 - **Numbers roll.** `<Rolling of={date}>{text}</Rolling>` for a number a tap changes while it is on screen: only the digits
-  that changed roll over. `of` is what it is the number of, so another day's number just stands there. A headline number
+  that changed roll over. `of` is what it is the number of, so another day's number just stands there (`null` while the
+  read has not answered: the 0 shown until then never rolls). A headline number
   that counts up stays `AnimatedNumber`. A bar takes the class `bar-fill` and eases to its new length.
 
 ### Four effects, one mechanism each (22.12.2026)

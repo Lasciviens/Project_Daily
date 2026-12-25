@@ -28,7 +28,7 @@ console.log('\n1. Tabs')
   check('a filter switched on or off by itself never slides', R.slideOf([on]) === null && R.slideOf([off]) === null && R.slideOf([]) === null)
   check('several on or off at once (Clear all) never slide', R.slideOf([off, { ...off }, on]) === null && R.slideOf([off, on, { ...on }]) === null)
   check('the highlight lies behind the words of the whole row, which holds it in', /\.seg, :has\(> \.pill-tab\), :has\(> \.slide-tab\) \{ isolation: isolate; \}/.test(css) && /content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;/.test(css))
-  check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\[aria-selected='true'\] \{ @apply bg-transparent text-on-accent; \}/.test(css)
+  check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\.pill-tab:is\(\[aria-pressed='true'\], \[aria-selected='true'\]\) \{ @apply bg-transparent text-on-accent; \}/.test(css)
     && app.every(([, s]) => !/slide-tab[\s\S]{0,260}bg-accent-500/.test(s)))
 }
 
@@ -37,6 +37,7 @@ console.log('\n2. Buttons')
   const b = code('src/shared/ui/Button.tsx')
   check('busy keeps the words (see-through) and lays the spinner over them: the same width', /loading \? <><span data-out="" className="btn-wait [^"]*">\{inside\}<\/span><span aria-hidden className="btn-wait absolute inset-0/.test(b))
   check('only after 150 ms: a quick save shows no spinner', /\.btn-wait \{ animation: btn-wait 100ms ease-out 150ms both; \}/.test(css))
+  check('…under Reduce Motion too, and the button is not dimmed while it is busy', /\.btn-wait \{ animation-delay: 150ms !important; \}/.test(css) && /\.btn\[aria-busy='true'\] \{ opacity: 1; \}/.test(css))
   const bad = app.flatMap(([f, s]) => [...s.matchAll(/<Button\b(?:(?!<\/Button>)[\s\S]){0,600}?loading=(?:(?!<\/Button>)[\s\S])*?<\/Button>/g)].filter(m => /\? *'[^']*…'/.test(m[0].slice(m[0].indexOf('loading=')))).map(() => f))
   check('no button changes its words while it is busy ("Saving…")', bad.length === 0, bad)
 }
@@ -48,7 +49,10 @@ console.log('\n3. Sections and menus')
   const own = app.filter(([f, s]) => /<(MenuItems|PopoverPanel|ListboxOptions|ComboboxOptions)\b[^>]*\banchor[\s\S]{0,260}?data-\[closed\]/.test(s)).map(([f]) => f)
   // AddToListMenu: its file is another session's until PR #716 is merged; the engine leaves its own fade alone.
   check('no menu outside Games has an entrance of its own', own.every(f => f.endsWith('/AddToListMenu.tsx')), own)
-  check('a menu or a search field is no section', /const HEADING = '\[aria-expanded\]:not\(\[aria-haspopup\]\):not\(\[role="combobox"\]\):not\(input\)'/.test(engine))
+  check('a menu or a search field is no section', /const HEADING = '\[aria-expanded\]:not\(\[aria-haspopup\]\):not\(\[role="combobox"\]\):not\(input\):not\(\[id\^="headlessui-popover-button"\]\)'/.test(engine))
+  check('…nor is a popover: its panel, or anything a panel is drawn in, is never put back as a section', /!n\.matches\(PORTALS\) && !n\.querySelector\(PORTALS\)/.test(engine) && /const PORTALS = `#\$\{PORTAL\}, \[data-headlessui-portal\]`/.test(engine))
+  check('a panel opened inside a popup unfolds too (it is drawn in the popup), and leaves in the popup\'s own layer', /inRoot\.observe\(root, \{ childList: true, subtree: true \}\)/.test(engine) && /into\.closest\('\[role="dialog"\]'\)/.test(engine))
+  check('a popup that closes is no panel, though one was open in it', /n\.matches\('\[role="dialog"\]'\) \|\| n\.querySelector\('\[role="dialog"\]'\)\) return null/.test(engine))
   check('what is on its way out takes no tap and is not read out', /copy\.inert = true/.test(engine) && /copy\.setAttribute\('aria-hidden', 'true'\)/.test(engine) && /markLeaving\(el\)/.test(code('src/shared/ui/listMotionEngine.ts')))
 }
 
@@ -63,6 +67,7 @@ console.log('\n4. Numbers and bars')
   const r = code('src/shared/ui/Rolling.tsx')
   check('the text on screen is always the real one, at once; the rolling copy is not read out', /\{text\}<\/span>/.test(r) && /over\.setAttribute\('aria-hidden', 'true'\)/.test(engine))
   check('another day\'s number is another number, not a change', /was\.of === of/.test(r) && ['daily/components/summary/WaterTracker', 'daily/components/summary/FoodBand', 'recipes/components/FoodTodayTab'].every(f => !/<Rolling>/.test(code(`src/features/${f}.tsx`))))
+  check('the 0 shown until the read has answered never rolls to the real number', /of=\{data == null \? null : date\}/.test(code('src/features/daily/components/summary/WaterTracker.tsx')) && /of=\{nut \? date : null\}/.test(code('src/features/recipes/components/FoodTodayTab.tsx')))
   check('bars ease to their new length', /\.bar-fill \{ transition: width 400ms/.test(css) && app.filter(([, s]) => /\bbar-fill\b/.test(s)).length >= 14)
 }
 
