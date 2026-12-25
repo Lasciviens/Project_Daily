@@ -9,8 +9,8 @@
 export const TIP_CONTROL = 'button, a, label, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], .chip'
 /** Where the words are: the nearest `data-tip` or `title` at or around the press (inside the control, or the control itself). */
 export const TIP_SOURCE = '[data-tip], [title]'
-/** Never in a text field: a long press there selects, pastes or moves the caret (critic, 24.11.2026). */
-export const TIP_NEVER = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+/** Never in a text field: a long press there selects, pastes or moves the caret (critic, 24.11.2026); nor on what has a press-and-hold of its own (`data-hold`: a cover of the media library). */
+export const TIP_NEVER = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-hold]'
 /** How long a finger rests before the description shows (longer than a tap, shorter than iOS's own press menu), and how long it stays. */
 export const HOLD_MS = 575
 const SHOW_MS = 2500

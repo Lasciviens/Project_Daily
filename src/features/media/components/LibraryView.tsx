@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Search, SearchX, X } from 'lucide-react'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
@@ -8,18 +8,21 @@ import { useRandomKey } from '../../../shared/list/useRandomKey'
 import { useScreenScroll } from '../../../shared/list/useScreenScroll'
 import { Button, EmptyState } from '../../../shared/ui'
 import { useKnownSearchTotal } from '../hooks/useTMDB'
+import { useSelection } from '../hooks/useSelection'
 import { useWatchServices } from '../hooks/useWatchServices'
 import { ON_MINE, applyFilters, chipLabel, filterCount, livePicks, toggleFilter, uncheckedCount } from '../libraryFilters'
 import { bucketCounts, inBucket, sortLibrary, type LibraryItem } from '../libraryModel'
 import { FILTER_KINDS, NO_LIBRARY_FILTERS, sortOf, type FilterKind, type LibraryFilters, type LibraryPlace } from '../libraryPlace'
 import { findTitles, searchLibrary, searchWords } from '../librarySearch'
+import { libraryKey } from '../listModel'
 import { quoted } from '../mediaSearchRules'
 import type { MediaType, OpenMediaDetail } from '../types'
 import { withServices } from '../watchServices'
 import { LibraryBar } from './LibraryBar'
 import { LibraryGrid, LibraryGridSkeleton } from './LibraryGrid'
-import { LazyLibraryFilters } from './mediaParts'
+import { LazyLibraryFilters, LazySelectionBar } from './mediaParts'
 
+const NONE: readonly string[] = []
 const n = (x: number) => x.toLocaleString('en-GB')
 
 /** What narrows the covers, over them: how many titles are left, each pick to take off, and the way to the same words on all of TMDB. */
@@ -112,6 +115,18 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
     onOpenDetail(i.tmdbId, i.mediaType, list.current.map(x => ({ tmdbId: x.tmdbId, mediaType: x.mediaType })))
   }, [onOpenDetail])
   const last = useRef<number | null>(null)
+  const select = useSelection()
+  const { on: selecting, toggle: tick, range } = select
+  const keys = useMemo(() => shown.map(i => libraryKey(i.mediaType, i.tmdbId)), [shown])
+  const order = useRef(keys)
+  useEffect(() => { order.current = keys }, [keys])
+  /** A tap opens the title, or ticks it while selecting; Ctrl/⌘ ticks and Shift ticks a range at any time. */
+  const press = useCallback((i: LibraryItem, e: MouseEvent) => {
+    const key = libraryKey(i.mediaType, i.tmdbId)
+    if (e.shiftKey) range(key, order.current)
+    else if (selecting || e.ctrlKey || e.metaKey) tick(key)
+    else openTitle(i)
+  }, [selecting, tick, range, openTitle])
   const openRandom = useCallback(() => {
     const pick = pickRandom(list.current, i => i.tmdbId, last.current)
     last.current = pick?.tmdbId ?? null
@@ -133,6 +148,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
         status={status} counts={counts} onStatus={s => onPlace(p => ({ ...p, status: s }))}
         sort={sort} onSort={by => onPlace(p => ({ ...p, sort: { by, status: p.status } }))}
         picked={picked} onFilters={() => setOpen(true)} onRandom={onRandom}
+        selecting={selecting} onSelect={selecting ? select.end : !waiting && shown.length > 0 ? select.start : undefined}
       />
       {(picked > 0 || searching) && (
         <NarrowedLine
@@ -145,7 +161,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
       )}
       {waiting ? <LibraryGridSkeleton />
         : error != null && titles.length === 0 ? <ErrorNotice where="Media library" title="Couldn't load your library." error={error} onRetry={onRetry} />
-        : shown.length > 0 ? <LibraryGrid items={shown} listKey={listKey} onOpen={openTitle} />
+        : shown.length > 0 ? <LibraryGrid items={shown} listKey={listKey} picked={selecting ? select.picked : null} onPress={press} onHold={tick} />
         : searching ? (
           <NothingFound
             words={now.words} type={type} everywhere={<Button variant={known === 0 ? 'secondary' : 'primary'} {...everywhere}>Search all{known ? ` · ${n(known)}` : ''}</Button>}
@@ -156,6 +172,11 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
         )
         : picked > 0 ? <EmptyState title="Nothing matches" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
         : <EmptyState title="Nothing here yet" />}
+      {selecting && (
+        <Suspense fallback={null}>
+          <LazySelectionBar picked={select.picked} shown={waiting ? NONE : keys} onAll={select.add} onNone={select.drop} onDone={select.end} onSettle={select.settle} />
+        </Suspense>
+      )}
       {open && (
         <Suspense fallback={null}>
           <LazyLibraryFilters items={offered} filters={picks} shown={shown.length} watch={watch} onToggle={toggle} onReset={clear} onClose={() => setOpen(false)} />

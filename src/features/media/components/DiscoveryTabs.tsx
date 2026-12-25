@@ -131,7 +131,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
                     title={mediaType === 'movie' ? item.title : item.name}
                     meta={[current === 'upcoming' && date ? formatDate(date) : date?.slice(0, 4), item.vote_average > 0 ? `TMDB ${item.vote_average.toFixed(1)}${votes(item.vote_count)}` : null].filter(Boolean).join(' · ') || undefined}
                     language={item.original_language}
-                    bucket={lib?.bucket}
+                    bucket={lib?.bucket} rewatch={lib?.rewatch}
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}

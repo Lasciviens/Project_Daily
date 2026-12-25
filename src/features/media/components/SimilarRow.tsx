@@ -35,7 +35,7 @@ export function SimilarRow({ tmdbId, mediaType, onOpenDetail }: Props) {
                     posterPath={item.poster_path}
                     title={'title' in item ? item.title : item.name}
                     meta={item.vote_average > 0 ? `TMDB ${item.vote_average.toFixed(1)}` : undefined}
-                    bucket={lib?.bucket}
+                    bucket={lib?.bucket} rewatch={lib?.rewatch}
                     cinema={lib?.cinema}
                     language={lib?.language}
                     favorite={lib?.favorite}

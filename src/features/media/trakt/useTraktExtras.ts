@@ -4,11 +4,10 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import {
-  addToTraktList, createTraktList, deleteTraktList, fetchMediaScores, fetchTraktCalendar, fetchTraktListItems,
-  fetchTraktLists, fetchTraktPlayback, removeTraktPlayback, type ListItemRef, type MediaScores, type TraktList, type TraktPlaybackItem,
+  deleteTraktList, fetchMediaScores, fetchTraktCalendar, fetchTraktListItems,
+  fetchTraktLists, fetchTraktPlayback, removeTraktPlayback, type MediaScores, type TraktList, type TraktPlaybackItem,
 } from './traktApi'
 import { useTraktStatus } from './useTrakt'
-import { QUEUE_NAME_TAKEN, isQueueName } from './traktQueue'
 
 const WEEK_MS = 7 * 24 * 3600_000
 
@@ -79,21 +78,6 @@ export function useTraktListItems(listId: number | null) {
     enabled: listId !== null,
     staleTime: STALE.default,
     retry: false,
-  })
-}
-
-export function useCreateTraktList() {
-  return useMutationWithFeedback({
-    action: 'trakt_list_create',
-    loadingMessage: 'Creating list…',
-    successMessage: 'List created',
-    mutationFn: ({ name, description, items }: { name: string; description?: string; items?: ListItemRef[] }) =>
-      // The name "Queue" is the Queue's own (207): New list never makes or reuses it.
-      isQueueName(name) ? Promise.reject(new Error(QUEUE_NAME_TAKEN)) : createTraktList(name, description).then(async list => {
-        if (items?.length) await addToTraktList(list.id, items)
-        return list
-      }),
-    invalidates: [qk.trakt.lists()],
   })
 }
 

@@ -4,10 +4,11 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { scheduleTraktSync } from '../trakt/traktAutoSync'
 import { addWatches, isBefore161, NEEDS_149, NEEDS_149_DATES, setWatchDates, startRewatch, type RewatchStart } from '../api/watchesApi'
-import { formatDate } from '../../../shared/utils/dateFormat'
+import { rewatchStartedWords } from '../rewatch'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
 import { qk } from '../../../shared/query/keys'
 import { updateMovieEntry } from '../api/moviesApi'
+import { putMovieWatchesBack, takeMovieWatches, type WatchesTaken } from '../api/notWatchedApi'
 import { updateTVEntry } from '../api/tvApi'
 import type { UserMovieEntry } from '../types'
 import { isPlaceholder } from '../watches'
@@ -90,11 +91,7 @@ export function useMovieNotWatched() {
   const clear = useMutationWithFeedback({
     action: 'movie_not_watched',
     silent: 'the delete flow reports the result',
-    mutationFn: async (entry: UserMovieEntry) => {
-      // Before 149 (no watch list) the cache columns are still the data.
-      await updateMovieEntry(entry.id, entry.watches ? { status: 'wishlist' } : { status: 'wishlist', watched_at: null, repeat_count: 0 })
-      return { dates: (entry.watches ?? []).map(w => w.watched_at), status: entry.status }
-    },
+    mutationFn: takeMovieWatches,
     instant: { root, patch: (c, entry) => show(c, { id: entry.id, patch: { status: 'wishlist' } }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
@@ -102,12 +99,8 @@ export function useMovieNotWatched() {
   const putBack = useMutationWithFeedback({
     action: 'movie_not_watched_undo',
     silent: 'the delete flow reports the result',
-    mutationFn: async ({ entry, was }: { entry: UserMovieEntry; was: { dates: (string | null)[]; status: UserMovieEntry['status'] } }) => {
-      // The first watch makes it Completed again; another status it had comes back after.
-      await addWatches(was.dates.map(at => ({ target: { kind: 'movie' as const, movieEntryId: entry.id }, at })))
-      if (was.status !== 'completed') await updateMovieEntry(entry.id, { status: was.status })
-    },
-    instant: { root, patch: (c, { entry, was }) => show(c, { id: entry.id, patch: { status: was.status } }) },
+    mutationFn: ({ entry, was }: { entry: UserMovieEntry; was: WatchesTaken }) => putMovieWatchesBack(entry.id, was),
+    instant: { root, patch: (c, { entry, was }) => show(c, { id: entry.id, patch: was.before }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
@@ -117,7 +110,7 @@ export function useMovieNotWatched() {
       return Promise.resolve(null)
     }
     const n = entry.watches?.length ?? 1 + Math.max(0, entry.repeat_count ?? 0)
-    return confirmDelete<{ dates: (string | null)[]; status: UserMovieEntry['status'] }>({
+    return confirmDelete<WatchesTaken>({
       title: 'Mark as not watched?',
       message: `Removes ${n === 1 ? 'its watch' : `all ${n} watches`} here and EVERY play of it on Trakt — the ones the app doesn't know too. It goes back to your Wishlist.`,
       confirmLabel: 'Mark not watched',
@@ -135,10 +128,6 @@ export function useMovieNotWatched() {
 const rewatchFailed = (e: unknown) =>
   ['42703', 'PGRST204'].includes(String((e as { code?: string })?.code ?? '')) ? new Error('Watching again needs migration 149 (rewatch rounds) — it is not applied yet') : e
 
-/** "Watching again · round 3", plus where a pass already under way was picked up. */
-export const rewatchStartedText = (r: RewatchStart) =>
-  `Watching again · round ${r.round}${r.pickedUp ? ` · from ${formatDate(r.startedAt)}` : ''}`
-
 /**
  * Watch a title again: Watching + a rewatch round, planned by the database
  * (migration 161, app_start_rewatch — one rule for the app, the assistant and
@@ -150,8 +139,9 @@ export function useStartRewatch() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'start_rewatch',
-    successMessage: (r: RewatchStart) => rewatchStartedText(r),
-    mutationFn: async ({ kind, id, round }: { kind: 'movie' | 'tv'; id: string; round?: number }): Promise<RewatchStart> => {
+    successMessage: (r: RewatchStart, v) => (v.quiet ? undefined : rewatchStartedWords(r.round, r.pickedUp ? r.startedAt : null)),
+    // `quiet`: one of several, the caller says the result.
+    mutationFn: async ({ kind, id, round }: { kind: 'movie' | 'tv'; id: string; round?: number; quiet?: boolean }): Promise<RewatchStart> => {
       try {
         return await startRewatch(kind, id)
       } catch (e) {

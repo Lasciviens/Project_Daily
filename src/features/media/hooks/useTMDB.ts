@@ -12,6 +12,7 @@ import {
 } from '../api/tmdbApi'
 
 import { yearInWords } from '../searchYear'
+import { seasonQuery } from './seasonQuery'
 import type { TMDBSearchMovie, TMDBSearchTV } from '../types'
 
 const key = qk.media.tmdbQuery
@@ -187,7 +188,7 @@ export function useAllSeasons(tvId: number, seasons: number[], enabled = true) {
 
 /** A season's episodes through the same cache as useSeasonDetails (for a one-off read). */
 export function fetchSeasonCached(qc: import('@tanstack/react-query').QueryClient, tvId: number, season: number) {
-  return qc.fetchQuery({ queryKey: key('season', tvId, season), queryFn: () => getSeasonDetails(tvId, season), staleTime: STALE.hour })
+  return qc.fetchQuery(seasonQuery(tvId, season))
 }
 
 /** Air dates (yyyy-MM-dd) of the given episodes, keyed `SxE`; seasons are read once each. */

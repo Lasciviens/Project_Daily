@@ -3,7 +3,8 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
 import { addFollow, checkFollowsNow, fetchFollows, removeFollow, updateFollow, type FollowKind, type MediaFollow } from '../api/followsApi'
-import { addToTraktList, createTraktList, deleteTraktList, fetchTraktLists, type TraktList } from '../trakt/traktApi'
+import { createTraktList, deleteTraktList, fetchTraktLists, type TraktList } from '../trakt/traktApi'
+import { addAllToTraktList } from '../trakt/listAdds'
 import { useTraktStatus } from '../trakt/useTrakt'
 import { findQueueList } from '../queue/queueModel'
 import { QUEUE_NAME_TAKEN, isQueueName } from '../trakt/traktQueue'
@@ -15,8 +16,6 @@ import { fetchSmart } from './useSmartLists'
 // Owner's rule (01.10.2026): "Trakt should see what I see."
 
 const KIND_LABEL: Record<FollowKind, string> = { collection: 'franchise', company: 'studio', keyword: 'keyword', director: 'director', actor: 'actor' }
-const CHUNK = 100
-const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /** Studio, keyword and person lists drop documentaries and TV movies, as the preview did. */
 const hideExtrasFor = (kind: FollowKind) => kind !== 'collection'
@@ -29,11 +28,7 @@ async function fillList(qc: QueryClient, kind: FollowKind, tmdbId: number, listI
     staleTime: STALE.day,
   })
   const ids = r.titles.map(t => t.tmdbId)
-  // Trakt takes one write per second; one request carries up to CHUNK films.
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    if (i) await wait(1100)
-    await addToTraktList(listId, ids.slice(i, i + CHUNK).map(tmdb => ({ type: 'movie' as const, tmdb })), { fill: true })
-  }
+  await addAllToTraktList(listId, ids.map(tmdb => ({ type: 'movie' as const, tmdb })), { fill: true })
   return { added: ids.length, capped: r.capped, total: r.total }
 }
 

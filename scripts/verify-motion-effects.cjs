@@ -132,7 +132,7 @@ check('the origins: the book cover, Shop\'s picture, the Food library card and e
     .every(f => origins.includes(f)), origins.join(', '))
 // Every way in: a cover inside a control that opens the title popup is an origin, in grids and in rows.
 const mediaCovers = using(/posterUrl\(|<Poster\b/).filter(f => /\.tsx$/.test(f) && /kind: 'media'|onOpenDetail\(|onOpen\b|openMedia\(/.test(code(f))
-  && !/MediaDetailModal|NotificationList|NoticeMediaPanel|TraktMatchSheet|DiscoverFilters|TitleWatchFacts|PosterLightbox/.test(f))
+  && !/TitleHero|NotificationList|NoticeMediaPanel|TraktMatchSheet|DiscoverFilters|TitleWatchFacts|PosterLightbox/.test(f))
 // PosterTile's cover is CoverTile's (shared with Games), an origin unless the caller says no.
 const coverTile = code('src/shared/ui/CoverTile.tsx')
 check('CoverTile\'s cover is an origin by default, and PosterTile keeps it',
