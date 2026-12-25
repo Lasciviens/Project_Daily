@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { useListMotion } from '../../../shared/hooks/useListMotion'
 import { useSeriesAnswer } from '../../calendar/imports/useSeriesAnswer'
 import { useImportList } from '../../calendar/imports/useImport'
 import { SERIES_UNSUPPORTED_TEXT, canAccept, seriesGroups } from '../../calendar/imports/importCardRules'
@@ -47,6 +48,7 @@ export function CalendarSeriesList({ calendarId, onDone }: { calendarId: string;
   const [open, setOpen] = useState(false)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const q = useImportList({ enabled: open })
+  const listRef = useListMotion<HTMLUListElement>()
   const waiting = seriesGroups(q.data?.series ?? []).waiting.filter(s => s.calendarId === calendarId && !answered.has(s.id))
   const shown = waiting.slice(0, SERIES_SHOWN)
   const more = waiting.length - shown.length
@@ -68,7 +70,7 @@ export function CalendarSeriesList({ calendarId, onDone }: { calendarId: string;
             <>
               {/* One line a repeat, the buttons in one column at the right (Decline always in the same place); the
                   names line up with the notice's title (pl-2), divided like the list around them. */}
-              <ul aria-label="Repeating events to answer" className="flex flex-col divide-y divide-line pl-2">
+              <ul ref={listRef} aria-label="Repeating events to answer" className="flex flex-col divide-y divide-line pl-2">
                 {shown.map(s => (
                   <li key={s.id} className="flex items-center gap-2 py-1.5">
                     <span className="flex min-w-0 flex-1 flex-col">

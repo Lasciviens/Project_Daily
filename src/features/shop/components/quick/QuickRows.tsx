@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Hourglass, MoreHorizontal, Pencil, Search, Trash2, Zap } from 'lucide-react'
-import { MetaLine, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { MetaLine, Skeleton, Struck, Tick, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useDeleteShopItems, useUpdateShopItem } from '../../hooks/useShop'
+import { useShopTick } from '../../hooks/useQuickList'
 import { chainName, chainPrices, cheapestStore, priceStory, storyMark, webPicture, type GroceryPrice } from '../../groceryModel'
 import { currencyOf, isNoRush, priceLabel } from '../../shopModel'
 import type { ShopItem } from '../../types'
-import { Tick } from './Tick'
 
 /**
  * A matched row's price: still loading, unavailable (the basket says why), or
@@ -68,20 +68,23 @@ function PriceFact({ price }: { price: RowPrice }) {
   )
 }
 
-/** A quick-list row: tick it off in the shop; ⋯ holds No rush, the price lookup, Edit and Delete. */
+/** A quick-list row: tick it off in the shop (it waits a moment, ticked: useShopTick); ⋯ holds No rush, the price lookup, Edit and Delete. */
 export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: RowPrice | null; onFindPrice: (id: string) => void }) {
   const modal = useEntityModal()
   const update = useUpdateShopItem()
   const remove = useDeleteShopItems()
+  const tick = useShopTick(item)
   const noRush = isNoRush(item)
   const showPrice = price != null && price.state !== 'error'
   const open = () => modal.open({ kind: 'shop-item', id: item.id })
 
   return (
     <li className="flex items-start gap-1 pr-1">
-      <Tick label={`Picked up ${item.title}`} hint="Picked up" onClick={() => update.mutate({ id: item.id, patch: { status: 'bought' }, quiet: true })} />
+      <Tick shape="box" {...tick} label={`${tick.checked ? 'Not picked up:' : 'Picked up'} ${item.title}`} title="Picked up" />
       <button type="button" onClick={open} className={OPEN}>
-        <Truncate as="span" className={cx(TITLE, noRush ? 'text-fg-2' : 'text-fg')}>{item.title}</Truncate>
+        <Truncate as="span" fullText={item.title} className={cx(TITLE, 'transition-colors duration-200', tick.checked ? 'text-fg-faint' : noRush ? 'text-fg-2' : 'text-fg')}>
+          <Struck done={tick.checked} now={tick.justDone}>{item.title}</Struck>
+        </Truncate>
         {(noRush || showPrice || item.notes) && (
           <span className={FACTS}>
             {noRush && (
@@ -130,17 +133,20 @@ export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: 
 /**
  * A wishlist row shown on the quick list too (an errand, or a deal from its
  * day): it never changes list, and ticking it buys it — it becomes one of
- * your things (`onBuy` is the page's one-tap Bought with Add details + Undo).
+ * your things (one-tap Bought with Add details + Undo).
  */
-export function WishlistRow({ item, onBuy }: { item: ShopItem; onBuy: (item: ShopItem) => void }) {
+export function WishlistRow({ item }: { item: ShopItem }) {
   const modal = useEntityModal()
+  const tick = useShopTick(item, id => modal.open({ kind: 'shop-item', id }))
   const deal = !!item.wait_for_deal
   const target = item.target_price != null ? `Target ${formatMoney(item.target_price, currencyOf(item))}` : null
   return (
     <li className="flex items-start gap-1 pr-3">
-      <Tick label={`Bought ${item.title}`} hint="Bought — it becomes one of your things" onClick={() => onBuy(item)} />
+      <Tick shape="box" {...tick} label={`${tick.checked ? 'Not bought:' : 'Bought'} ${item.title}`} title="Bought — it becomes one of your things" />
       <button type="button" onClick={() => modal.open({ kind: 'shop-item', id: item.id })} className={OPEN}>
-        <Truncate as="span" className={cx(TITLE, 'text-fg')}>{item.title}</Truncate>
+        <Truncate as="span" fullText={item.title} className={cx(TITLE, 'transition-colors duration-200', tick.checked ? 'text-fg-faint' : 'text-fg')}>
+          <Struck done={tick.checked} now={tick.justDone}>{item.title}</Struck>
+        </Truncate>
         <span className={FACTS}>
           <TonePill tone="highlight" className="shrink-0">From the wishlist</TonePill>
           <MetaLine as="span" className="text-meta text-fg-muted tabular-nums"

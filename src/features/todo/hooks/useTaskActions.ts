@@ -188,6 +188,8 @@ export function useTaskActions() {
     /** A training session's own: Move (asks the day and time), Skip (asks why). */
     move: (task: Task) => session.openMove(planRefForTask(task)),
     skip: (task: Task) => session.openSkip(planRefForTask(task)),
+    /** Only a plain task's own tick is on its way: it may be taken back at once (the writes go in order). */
+    ticking: toggle.isPending,
     busy: importSend.busy || toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending || doneOn.isPending,
   }
 }

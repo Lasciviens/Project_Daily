@@ -1,8 +1,9 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarArrowUp, Check, MoreHorizontal, RotateCcw, Trash2, Zap } from 'lucide-react'
 import type { Task, TaskStatus } from '../../todo/types'
-import { EmptyState, TonePill, cx, Truncate } from '../../../shared/ui'
-import { STATUS_CYCLE, taskStatusMeta } from './workMeta'
+import { EmptyState, RowList, Struck, Tick, TonePill, cx, Truncate } from '../../../shared/ui'
+import { useTickHold } from '../../../shared/hooks/useTickHold'
+import { STATUS_CYCLE, asReal, taskStatusMeta } from './workMeta'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { closedOn, isOpenTask, isOverdueOn, movesToToday } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -14,6 +15,8 @@ import { useHiddenImport, useReadOnlyImport } from '../../calendar/imports/useIm
 
 interface Props {
   tasks: Task[]                 // already search/priority-filtered by the page
+  placed: Task[]                // the same, for places: a task ticked a moment ago as it stood before
+  scope: string                 // what the page's lists show (RowList)
   focusedTaskIds: string[]
   onStatusChange: (id: string, status: TaskStatus) => void
   onDelete: (id: string) => void
@@ -30,15 +33,16 @@ const ACTION = 'grid place-items-center rounded-control min-h-[44px] min-w-[44px
 // Dense triage view: one row per task, overdue first, then by activity/priority.
 // Click the status dot to cycle status; click the row to edit.
 export default function WorkListView({
-  tasks, focusedTaskIds, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday,
+  tasks, placed, scope, focusedTaskIds, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday,
 }: Props) {
+  const held = useTickHold()
   const today = todayStr()
   // D8: an unticked iPhone calendar's items are left out of the view (the read stays as it is).
   const hidden = useHiddenImport()
   // An iPhone event over several days still on is never overdue (220, D9).
   const lastDayOf = useSpanLastDays()
   const late = (t: Task) => isOverdueOn(t, today, lastDayOf(t.id))
-  const rows = tasks
+  const rows = asReal(placed
     .filter(t => (t.status !== 'done' || closedOn(t, today)) && !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
     .sort((a, b) => {
       const oa = late(a) ? 0 : 1
@@ -51,16 +55,17 @@ export default function WorkListView({
       const pb = PRIORITY_RANK[b.priority] ?? 1
       if (pa !== pb) return pa - pb
       return (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')
-    })
+    }), tasks)
 
   if (rows.length === 0) {
     return <EmptyState bordered title="No tasks match" description="Clear the search or priority filter to see everything." className="max-w-xl" />
   }
 
   return (
-    <ul className="card max-w-5xl divide-y divide-line overflow-hidden">
+    <RowList as="ul" scope={scope} className="card max-w-5xl divide-y divide-line overflow-hidden">
       {rows.map(task => {
         const isDone  = task.status === 'done'
+        const ticked  = held.has(task.id)
         const meta    = taskStatusMeta(task, lastDayOf(task.id))
         const focused = focusedTaskIds.includes(task.id)
 
@@ -85,15 +90,15 @@ export default function WorkListView({
             >
               <span
                 data-tone={meta.tone}
-                className={cx('block h-3 w-3 rounded-full border-2 border-[rgb(var(--tone))]', isDone && 'bg-[rgb(var(--tone))]')}
+                className={cx('block h-3 w-3 rounded-full border-2 border-[rgb(var(--tone))]', isDone && 'bg-[rgb(var(--tone))]', isDone && ticked && 'motion-check-pop')}
               />
             </button>
 
             <PriorityMark task={task} />
 
-            <Truncate fullText={task.title} className={cx('flex-1 text-body', isDone ? 'text-fg-faint line-through' : 'text-fg')}>
+            <Truncate fullText={task.title} className={cx('flex-1 text-body transition-colors duration-200', isDone ? 'text-fg-faint' : 'text-fg')}>
               {focused && <Zap aria-label="Focused" className="-mt-0.5 mr-1 inline h-3.5 w-3.5 fill-current text-accent-600" />}
-              {task.title}
+              <Struck done={isDone} now={ticked}>{task.title}</Struck>
             </Truncate>
 
             {task.status === 'waiting' && task.waiting_for && (
@@ -109,11 +114,11 @@ export default function WorkListView({
 
             <DueChip task={task} />
 
-            <WorkRowActions task={task} lastDay={lastDayOf(task.id)} focused={focused} onStatusChange={onStatusChange} onFocus={onFocus} onDelete={onDelete} onMoveToToday={onMoveToToday} />
+            <WorkRowActions task={task} lastDay={lastDayOf(task.id)} focused={focused} ticked={ticked} onStatusChange={onStatusChange} onFocus={onFocus} onDelete={onDelete} onMoveToToday={onMoveToToday} />
           </li>
         )
       })}
-    </ul>
+    </RowList>
   )
 }
 
@@ -122,6 +127,7 @@ interface RowActionProps {
   /** An iPhone event over several days: its last day (never overdue, no To today while it lasts). */
   lastDay: string | null
   focused: boolean
+  ticked: boolean
   onStatusChange: (id: string, status: TaskStatus) => void
   onFocus: (task: Task) => void
   onMoveToToday: (task: Task) => void
@@ -131,7 +137,7 @@ interface RowActionProps {
 // Done, Focus and Delete. On a phone, and on any touch screen, they sit in one
 // ⋯ menu so the title keeps the row's width; from `md` with a mouse they are a
 // button row, revealed on hover.
-function WorkRowActions({ task, lastDay, focused, onStatusChange, onFocus, onDelete, onMoveToToday }: RowActionProps) {
+function WorkRowActions({ task, lastDay, focused, ticked, onStatusChange, onFocus, onDelete, onMoveToToday }: RowActionProps) {
   // To today: an overdue item, not a span still on (220, D9), not a read-only iPhone calendar's event (IT021).
   const readOnly = useReadOnlyImport()
   const toToday = movesToToday(task, todayStr(), lastDay) && !readOnly({ taskId: task.id, scheduleBlockId: task.schedule_block_id })
@@ -181,16 +187,8 @@ function WorkRowActions({ task, lastDay, focused, onStatusChange, onFocus, onDel
       </Menu>
 
       <div className="hidden items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 md:[@media(hover:hover)]:flex">
-        <button
-          type="button"
-          onClick={toggleDone}
-          aria-label={isDone ? 'Reopen' : 'Mark done'}
-          title={isDone ? 'Reopen' : 'Mark done'}
-          data-tone="success"
-          className={cx(ACTION, 'tone-text [@media(hover:hover)]:hover:bg-success-soft')}
-        >
-          {isDone ? <RotateCcw /> : <Check />}
-        </button>
+        <Tick checked={isDone} onToggle={toggleDone} justDone={ticked} className="h-7 w-7"
+          label={isDone ? 'Reopen' : 'Mark done'} title={isDone ? 'Reopen' : 'Mark done'} />
         {isOpenTask(task) && <button
           type="button"
           onClick={() => onFocus(task)}

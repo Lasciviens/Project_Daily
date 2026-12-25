@@ -18,6 +18,8 @@ const STARS = [1, 2, 3, 4, 5]
 export function StarRating({ value, onChange, disabled }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const fill = hover ?? value ?? 0
+  // A finger leaves its hover behind: the stars go by the value once tapped, so a failed save shows the old one again.
+  const pick = (n: number) => { haptic('light'); setHover(null); onChange(n) }
 
   return (
     <div className="flex items-center gap-2">
@@ -52,14 +54,14 @@ export function StarRating({ value, onChange, disabled }: Props) {
                     type="button"
                     aria-label={`Rate ${i * 2 - 1}`}
                     onMouseEnter={() => setHover(i * 2 - 1)}
-                    onClick={() => { haptic('light'); onChange(i * 2 - 1) }}
+                    onClick={() => pick(i * 2 - 1)}
                     className="absolute inset-y-0 left-0 w-1/2 cursor-pointer"
                   />
                   <button
                     type="button"
                     aria-label={`Rate ${i * 2}`}
                     onMouseEnter={() => setHover(i * 2)}
-                    onClick={() => { haptic('light'); onChange(i * 2) }}
+                    onClick={() => pick(i * 2)}
                     className="absolute inset-y-0 right-0 w-1/2 cursor-pointer"
                   />
                 </>

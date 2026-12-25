@@ -563,7 +563,7 @@ function buildTables(now = new Date()) {
   const waterId = idMaker('water_log_entries')
   tables.water_log_entries = [-2, -1, 0].flatMap(n => [['08:10', 400], ['11:30', 500], ['14:45', 330]]
     .slice(0, n === 0 ? 2 : 3)
-    .map(([hhmm, ml]) => ({ id: waterId(), user_id: owner, date: day(n), amount_ml: ml, created_at: at(n, hhmm) })))
+    .map(([hhmm, ml]) => ({ id: waterId(), user_id: owner, date: day(n), amount_ml: ml, logged_at: at(n, hhmm), created_at: at(n, hhmm) })))
   tables.day_targets = [{
     user_id: owner, calories: 2300, protein_g: 160, water_ml: 2500, carbs_g: null, fat_g: null, goal: 'cut', last_calorie_adjust: null,
     phase_start_date: day(-42), goal_weight_kg: 78, goal_body_fat_pct: 15, goal_muscle_mass_kg: null, updated_at: at(-42, '09:00'),

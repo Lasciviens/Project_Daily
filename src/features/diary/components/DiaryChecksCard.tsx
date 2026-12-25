@@ -3,7 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Clock, ListChecks, MoreHorizontal, PencilLine, X } from 'lucide-react'
-import { Button, Card, CardHeader, IconButton, KeepRoom, Skeleton, Truncate } from '../../../shared/ui'
+import { Button, Card, CardHeader, IconButton, KeepRoom, RowList, Skeleton, Truncate } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -54,10 +54,10 @@ function DayChecks({ day, today }: { day: string; today: string }) {
     <Card className="@container">
       <CardHeader icon={<ListChecks />} title="Check your day" action={count > 0 ? <span className="count-badge">{count}</span> : undefined} />
       {count > 0 && (
-        <ul className="flex flex-col divide-y divide-line">
+        <RowList as="ul" scope={String(all)} className="flex flex-col divide-y divide-line">
           {jobRow && <MarkJobRow repeat={jobRow} onLater={() => setLater(s => new Set(s).add('mark-job'))} />}
           {shown.map(c => <CheckRow key={c.key} check={c} day={day} today={today} onLater={() => setLater(s => new Set(s).add(c.key))} />)}
-        </ul>
+        </RowList>
       )}
       {checks.length > FIRST && (
         <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(a => !a)}>
@@ -65,9 +65,9 @@ function DayChecks({ day, today }: { day: string; today: string }) {
         </Button>
       )}
       {notes.length > 0 && (
-        <ul className={count > 0 ? 'mt-2 flex flex-col gap-1.5 border-t border-line pt-2' : 'flex flex-col gap-1.5'}>
+        <RowList as="ul" className={count > 0 ? 'mt-2 flex flex-col gap-1.5 border-t border-line pt-2' : 'flex flex-col gap-1.5'}>
           {notes.map(n => <NoteRow key={n.id} row={n} />)}
-        </ul>
+        </RowList>
       )}
       {failed.length > 0 && (
         <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">

@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
-import { Button, IconButton, Skeleton, TonePill } from '../../../shared/ui'
+import { Button, IconButton, RowList, Skeleton, TonePill } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { getBasic } from '../api/tmdbApi'
 import { TraktMatchSheet, type MatchTarget } from './TraktMatchSheet'
@@ -86,23 +86,23 @@ export function TraktMatchList() {
       <div className="flex flex-col gap-3 pb-1">
         <p className="text-meta text-fg-muted">Trakt doesn't say which TMDB title these are. Pick one; the next sync links it.</p>
         {open.length > 0 && (
-          <ul className="flex flex-col gap-1.5">
+          <RowList as="ul" className="flex flex-col gap-1.5">
             {open.map(u => (
               <Row key={u.id} title={label(u.title, u.year)} sub={`${kindWord(u.kind)} on Trakt`}>
                 <Button size="sm" variant="secondary" onClick={() => setTarget({ kind: u.kind, trakt_id: u.trakt_id, title: u.title, year: u.year, previous: null })}>Pick match</Button>
               </Row>
             ))}
-          </ul>
+          </RowList>
         )}
         {matchList.length > 0 && (
           <section className="flex flex-col gap-1.5">
             <h3 className="section-label">Matched by you</h3>
-            <ul className="flex flex-col gap-1.5">
+            <RowList as="ul" className="flex flex-col gap-1.5">
               {matchList.map(m => (
                 <MatchedRow key={m.id} m={m} trakt={(unmatched.data ?? []).find(u => u.kind === m.kind && u.trakt_id === m.trakt_id)}
                   onChange={setTarget} onRemove={name => void removal.remove(m, name)} busy={removal.busy} />
               ))}
-            </ul>
+            </RowList>
           </section>
         )}
         {retried.length > 0 && (

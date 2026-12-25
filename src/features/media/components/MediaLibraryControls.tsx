@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { SkipForward, Trash2, CheckCircle2, Heart, Repeat } from 'lucide-react'
 import { toast } from '../../../app/store'
+import { useAsked } from '../../../shared/hooks/useAsked'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
+import { qk } from '../../../shared/query/keys'
 import { haptic } from '../../../shared/utils/haptics'
-import { Button, SectionLabel, TonePill, Truncate } from '../../../shared/ui'
+import { Button, SectionLabel, TonePill, Truncate, cx } from '../../../shared/ui'
 import { STAGE_TONE, type Stage } from '../../../shared/theme/stage'
 import { useMarkEpisodeWatched, useWatchedEpisodes } from '../hooks/useWatchedEpisodes'
 import { episodeAirDates } from '../hooks/useTMDB'
@@ -116,6 +118,9 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const removeTV    = useDeleteTV()
   const updateMovie = useUpdateMovie()
   const updateTV    = useUpdateTV()
+  // The status has its own: a star or the heart on its way never holds the pills.
+  const moveMovie   = useUpdateMovie()
+  const moveTV      = useUpdateTV()
   const markWatched = useMarkEpisodeWatched()
   const startRewatch = useStartRewatch()
   const addMovieWatch = useAddMovieWatch()
@@ -125,7 +130,17 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const entryId    = userEntry?.id
   const tvEntry    = !isMovie && userEntry ? (userEntry as UserTVEntry) : null
   const movieEntry = isMovie && userEntry ? (userEntry as UserMovieEntry) : null
-  const updating   = updateMovie.isPending || updateTV.isPending || startRewatch.isPending || addMovieWatch.isPending || movieNotWatched.busy
+  const watchesBusy = startRewatch.isPending || addMovieWatch.isPending || movieNotWatched.busy
+  const updating   = watchesBusy || moveMovie.isPending || moveTV.isPending
+  // A film just completed: its watch is the database's, here with the next read.
+  const reading = useIsFetching({ queryKey: qk.media.userMovies() }) > 0
+  const watchComing = movieEntry?.status === 'completed' && movieEntry.watches?.length === 0 && (updating || reading)
+  // The status shows on the tap, for a new title and a rewatch too (no cached row says those yet).
+  const asked = useAsked<PillStatus>(userEntry?.status ?? 'unwatched')
+  // Into Completed or a rewatch the pills wait: what the next one does (one more round, "Not watched") goes by watches and
+  // a round the database is still making.
+  const holdStatus = watchesBusy || watchComing || asked.shown !== userEntry?.status || (asked.shown === 'completed' && updating)
+  const [hearted, setHearted] = useState(false)
   // Being watched again (migration 149): the round under way.
   const rewatchRound = userEntry && (userEntry.status === 'watching' || userEntry.status === 'paused') ? userEntry.rewatch_round ?? null : null
 
@@ -162,12 +177,15 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
     setNoteSeen(storedNote)
   }
 
-  const patchEntry = (patch: EntryPatch): Promise<unknown> =>
-    isMovie && movieEntry
-      ? updateMovie.mutateAsync({ id: movieEntry.id, patch: patch as Parameters<typeof updateMovie.mutateAsync>[0]['patch'] })
+  const patchEntry = (patch: EntryPatch): Promise<unknown> => {
+    const write = isMovie && movieEntry
+      ? (patch.status ? moveMovie : updateMovie).mutateAsync({ id: movieEntry.id, patch: patch as Parameters<typeof updateMovie.mutateAsync>[0]['patch'] })
       : tvEntry
-        ? updateTV.mutateAsync({ id: tvEntry.id, patch: patch as Parameters<typeof updateTV.mutateAsync>[0]['patch'] })
+        ? (patch.status ? moveTV : updateTV).mutateAsync({ id: tvEntry.id, patch: patch as Parameters<typeof updateTV.mutateAsync>[0]['patch'] })
         : Promise.resolve()
+    if (patch.status) asked.ask(patch.status, write)
+    return write
+  }
 
   // The media hooks toast + log failures; withProgress adds per-call copy.
   // A title outside the library reads Unwatched; picking another status adds
@@ -194,14 +212,16 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
     if (spread) {
       // Added as Watching; the Spread popup's save makes it Completed (closing
       // it without saving leaves the series Watching, nothing marked).
-      const entry = await withProgress(
+      const adding = withProgress(
         () => addTV.mutateAsync({ tmdb: tv!, status: 'watching', dates: {} }),
         { loading: 'Adding to library…' },
       )
+      showAsked('watching', adding)
+      const entry = await adding
       if (entry) setSpreadFor({ tvEntryId: entry.id, startedAt: null })
       return
     }
-    await withProgress(async () => {
+    const adding = withProgress(async () => {
       if (isMovie) {
         await addMovie.mutateAsync({ tmdb: movie!, status: selectedStatus as UserMovieEntry['status'], watchedAt: movieWatchedAt })
       } else {
@@ -215,6 +235,13 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       loading: completed && !isMovie ? 'Adding and marking every aired episode…' : 'Adding to library…',
       success: `Added to library · ${statuses.find(s => s.value === selectedStatus)?.label ?? selectedStatus}`,
     })
+    showAsked(selectedStatus, adding)
+    await adding
+  }
+
+  /** A status another call writes, shown while it does; nothing answered = it failed (withProgress said why). */
+  function showAsked(status: MediaStatus, write: Promise<unknown>) {
+    asked.ask(status, write.then(done => { if (!done) throw new Error('not stored') }))
   }
 
   async function handleRemove() {
@@ -256,7 +283,9 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
     const round = movieEntry
       ? (movieEntry.watches ?? cacheWatches(movieEntry)).length + 1
       : rewatchStartRound([...watchCounts(watchedRows.filter(w => w.season_number > 0)).values()])
-    await startRewatch.mutateAsync({ kind: movieEntry ? 'movie' : 'tv', id: entryId!, round }).catch(() => { /* the hook reports it */ })
+    const start = startRewatch.mutateAsync({ kind: movieEntry ? 'movie' : 'tv', id: entryId!, round })
+    asked.ask('watching', start)
+    await start.catch(() => { /* the hook reports it */ })
   }
 
   // A movie watched again: one more watch at its time (the database ends the round).
@@ -309,8 +338,9 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         setSpreadFor({ tvEntryId: tvEntry.id, startedAt: tvEntry.started_at ?? null })
         return
       }
-      const ok = await withProgress(() => markAllAired(when).then(() => true), { loading: 'Marking every aired episode…' })
-      if (!ok) return
+      const marking = withProgress(() => markAllAired(when).then(() => true), { loading: 'Marking every aired episode…' })
+      showAsked('completed', marking)
+      if (!await marking) return
       const d = seriesWatchedDates(when, tv!.first_air_date, lastAired, now)
       patch.finished_at = d.finished_at
       if (!tvEntry.started_at) patch.started_at = d.started_at
@@ -329,7 +359,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       seasons={(tv.seasons ?? []).filter(x => x.season_number > 0).map(x => x.season_number)}
       defaultRuntime={tv.episode_run_time?.[0] ?? null}
       onClose={() => setSpreadFor(null)}
-      onSaved={({ firstAt, lastAt }) => updateTV.mutateAsync({
+      onSaved={({ firstAt, lastAt }) => moveTV.mutateAsync({
         id: spreadFor.tvEntryId,
         patch: { status: 'completed', finished_at: lastAt, started_at: spreadFor.startedAt ?? firstAt },
       })}
@@ -366,7 +396,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       <div className="space-y-3">
         {dialog}
         {spreadDialog}
-        <StatusPills statuses={statuses} value="unwatched" disabled={addMovie.isPending || addTV.isPending}
+        <StatusPills statuses={statuses} value={asked.shown} disabled={addMovie.isPending || addTV.isPending}
           onPick={s => { if (s !== 'unwatched') void handleAdd(s) }} />
         <div className="flex flex-wrap items-center gap-2">
           {/* A movie not in the library (Discover's "In cinemas"): Plan and Cinema still plan it, without a link. */}
@@ -385,7 +415,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       {dialog}
       {spreadDialog}
       <div className="space-y-2">
-        <StatusPills statuses={statuses} value={userEntry.status} disabled={updating} onPick={s => { void (s === 'unwatched' ? handleRemove() : handleStatusChange(s)) }}
+        <StatusPills statuses={statuses} value={asked.shown} disabled={holdStatus} onPick={s => { void (s === 'unwatched' ? handleRemove() : handleStatusChange(s)) }}
           extra={movieEntry?.status === 'completed' ? (
             // The labelled shortcut for a rewatch (Watching on a finished film does the same since 161).
             <button type="button" disabled={updating} data-tone={STAGE_TONE.active} onClick={() => { haptic('light'); void handleWatchAgain() }} className="stage-option press-feedback">
@@ -430,7 +460,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
             </div>
           )
           : <MovieWatchingInfo entry={movieEntry} />)}
-        {movieEntry?.status === 'completed' && (
+        {movieEntry?.status === 'completed' && !watchComing && (
           <MovieWatchedControls entry={movieEntry} releaseDate={movie!.release_date ?? null} disabled={updating} />
         )}
         {tvEntry?.status === 'completed' && (
@@ -445,18 +475,18 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           <button
             type="button"
             aria-pressed={!!userEntry.is_favorite}
-            disabled={updating}
+            disabled={watchesBusy}
             title={userEntry.is_favorite ? 'Remove from favorites' : 'Add to favorites (synced with Trakt)'}
-            onClick={() => { haptic('light'); void withProgress(() => patchEntry({ is_favorite: !userEntry.is_favorite }), { loading: 'Saving…', success: userEntry.is_favorite ? 'Removed from favorites' : 'Added to favorites' }) }}
+            onClick={() => { haptic('light'); setHearted(!userEntry.is_favorite); void withProgress(() => patchEntry({ is_favorite: !userEntry.is_favorite }), { loading: 'Saving…', success: userEntry.is_favorite ? 'Removed from favorites' : 'Added to favorites' }) }}
             className="-my-2 grid min-h-[44px] min-w-[44px] place-items-center rounded-control text-fg-muted hover:text-danger aria-pressed:text-danger"
           >
-            <Heart aria-hidden className={`h-5 w-5 ${userEntry.is_favorite ? 'fill-current' : ''}`} />
+            <Heart aria-hidden className={cx('h-5 w-5', userEntry.is_favorite && 'fill-current', userEntry.is_favorite && hearted && 'motion-check-pop')} />
           </button>
         </div>
         <StarRating
           value={(movieEntry ?? tvEntry)?.rating}
           onChange={value => { void withProgress(() => patchEntry({ rating: value }), { loading: 'Saving rating…', success: 'Rating saved' }) }}
-          disabled={updating}
+          disabled={watchesBusy}
         />
       </div>
 

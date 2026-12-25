@@ -1,6 +1,6 @@
 import { Check, X, Zap } from 'lucide-react'
 import type { Task } from '../../todo/types'
-import { Button, IconButton } from '../../../shared/ui'
+import { Button, IconButton, Struck, cx } from '../../../shared/ui'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { DueChip, PriorityMark, WaitingChip } from './WorkTaskBits'
 
@@ -25,6 +25,7 @@ export default function FocusStrip({ tasks, onMarkDone, onClearFocus, onEdit }: 
 
   return (
     <PagedStrip noun="focus tasks" className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      {/* One marked done stays here, ticked, for a moment (WorkPage's `placed`). */}
       {tasks.map(task => (
         <article
           key={task.id}
@@ -45,14 +46,14 @@ export default function FocusStrip({ tasks, onMarkDone, onClearFocus, onEdit }: 
             title={task.title}
             className="truncate text-left text-ui font-semibold text-fg transition-colors [@media(hover:hover)]:hover:text-accent-600"
           >
-            {task.title}
+            <Struck done={task.status === 'done'} now>{task.title}</Struck>
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <PriorityMark task={task} withLabel />
             <DueChip task={task} />
             {task.waiting_for && <WaitingChip text={task.waiting_for} />}
-            <Button variant="primary" size="sm" icon={<Check />} onClick={() => onMarkDone(task.id)} className="ml-auto">
+            <Button variant="primary" size="sm" icon={<span className={cx('flex', task.status === 'done' && 'motion-check-pop')}><Check /></span>} onClick={() => onMarkDone(task.id)} className="ml-auto">
               Done
             </Button>
           </div>

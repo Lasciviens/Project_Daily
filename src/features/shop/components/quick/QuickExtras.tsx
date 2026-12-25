@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Check, ChevronDown, RotateCcw } from 'lucide-react'
-import { Card, CardHeader, Truncate, cx } from '../../../../shared/ui'
+import { ChevronDown, RotateCcw } from 'lucide-react'
+import { Card, CardHeader, RowList, Tick, Truncate, cx } from '../../../../shared/ui'
+import { useTickHold } from '../../../../shared/hooks/useTickHold'
 import { useAddAgain, useUpdateShopItem } from '../../hooks/useShop'
 import { buyAgainInput, type BuyAgain } from '../../shopModel'
 import type { ShopItem } from '../../types'
@@ -16,7 +17,7 @@ export function BoughtBeforeCard({ rows }: { rows: readonly BuyAgain[] }) {
   return (
     <Card>
       <CardHeader title="Bought before" />
-      <div className="flex flex-wrap gap-1.5">
+      <RowList className="flex flex-wrap content-start gap-1.5">
         {rows.map(r => (
           <button key={r.row.id} type="button" onClick={() => add(r.row.id, buyAgainInput(r))} aria-busy={isSaving(r.row.id) || undefined}
             title={`Put ${r.title} back on the quick list`}
@@ -26,15 +27,16 @@ export function BoughtBeforeCard({ rows }: { rows: readonly BuyAgain[] }) {
             {r.count > 1 && <span className="shrink-0 text-fg-muted tabular-nums">×{r.count}</span>}
           </button>
         ))}
-      </div>
+      </RowList>
     </Card>
   )
 }
 
-/** Ticked off today — kept in sight so a mis-tap is one tap to undo. */
+/** Ticked off today — kept in sight so a mis-tap is one tap to undo. It counts a tick at once; its row joins once it left the list. */
 export function PickedUpToday({ items }: { items: readonly ShopItem[] }) {
   const update = useUpdateShopItem()
   const [open, setOpen] = useState(false)
+  const held = useTickHold()
   return (
     <section className="max-w-2xl">
       <button title="Picked up today" type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
@@ -43,18 +45,15 @@ export function PickedUpToday({ items }: { items: readonly ShopItem[] }) {
         Picked up <span className="count-badge">{items.length}</span>
       </button>
       {open && (
-        <ul className="mt-1 divide-y divide-line rounded-card border border-line bg-surface">
-          {items.map(item => (
+        <RowList as="ul" className="mt-1 divide-y divide-line rounded-card border border-line bg-surface empty:hidden">
+          {items.filter(i => !held.has(i.id)).map(item => (
             <li key={item.id} className="flex items-center gap-1 pr-1">
-              <button type="button" onClick={() => update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true })}
-                aria-label={`Not picked up: ${item.title}`} title="Not picked up after all"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-success">
-                <span className="grid h-5 w-5 place-items-center rounded-[6px] bg-success text-surface"><Check aria-hidden className="h-3.5 w-3.5" /></span>
-              </button>
+              <Tick shape="box" checked onToggle={() => update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true })}
+                label={`Not picked up: ${item.title}`} title="Not picked up after all" />
               <Truncate as="span" className="min-w-0 flex-1 text-body text-fg-muted line-through">{item.title}</Truncate>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </section>
   )

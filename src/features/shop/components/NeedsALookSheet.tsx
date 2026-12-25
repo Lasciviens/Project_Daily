@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, MoreHorizontal, Undo2 } from 'lucide-react'
-import { MetaLine, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { MetaLine, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { ModalShell } from '../../../shared/modals'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { NotificationList } from '../../notifications/components/NotificationList'
@@ -129,7 +129,7 @@ function HiddenLooks({ hidden, onShowAgain }: { hidden: readonly Look[]; onShowA
         Put away · {hidden.length}
       </button>
       {open && (
-        <ul className="-mx-2 flex flex-col">
+        <RowList as="ul" className="-mx-2 flex flex-col">
           {hidden.map(l => (
             <li key={l.key} className="flex items-center gap-2 px-2 py-1">
               <Truncate as="span" className="min-w-0 flex-1 text-meta text-fg-muted">{l.title}</Truncate>
@@ -138,7 +138,7 @@ function HiddenLooks({ hidden, onShowAgain }: { hidden: readonly Look[]; onShowA
               </button>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )
@@ -152,7 +152,7 @@ function LookList({ looks, hidden, limit, today, actions }: { looks: readonly Lo
   const shown = cut && !all ? looks.slice(0, limit) : looks
   return (
     <>
-      {looks.length > 0 && <ul className="-mx-2 flex flex-col">{shown.map(l => <LookRow key={l.key} look={l} today={today} actions={actions} onList={setListing} />)}</ul>}
+      {looks.length > 0 && <RowList as="ul" scope={String(all)} className="-mx-2 flex flex-col">{shown.map(l => <LookRow key={l.key} look={l} today={today} actions={actions} onList={setListing} />)}</RowList>}
       {cut && (
         <button type="button" aria-expanded={all} onClick={() => setAll(a => !a)}
           className="mt-1 flex min-h-[36px] items-center gap-1 text-meta font-semibold text-accent-600 hover:underline">

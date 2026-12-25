@@ -76,7 +76,7 @@ export function OwnedView({ items, categories, isLoading }: {
   const openThing = (id: string) => modal.open({ kind: 'shop-item', id })
 
   const rows: RowContext = {
-    acc, ctx, today, categories, watches, listings,
+    acc, ctx, today, categories, watches, listings, scope: JSON.stringify([filters, sort]),
     chainOf: id => {
       const c = chains.get(id)
       const linked = c ? c.nodes.filter(n => n.state !== 'wish').length : 0

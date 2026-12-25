@@ -74,6 +74,8 @@ export const dayTasksQuery = (day: string, today: string) => queryOptions({
   staleTime: STALE.live,
 })
 
+const NO_TASKS: readonly Task[] = []
+
 export function useDayTasks(day: string) {
   const today = todayStr()
   const query = useQuery(dayTasksQuery(day, today))
@@ -82,7 +84,7 @@ export function useDayTasks(day: string) {
   // late (or ahead) closes on the day of the tick, yet is still its own day's
   // state — the split above only lists what closed on `day`.
   const repeatDays = useMemo(() => (query.data ?? []).filter(t => t.schedule_block_id && t.occurrence_date), [query.data])
-  return { ...split, repeatDays, section: sectionForDay(day, today), isLoading: query.isLoading, isFetching: query.isFetching, ready: query.data !== undefined, isError: query.isError && query.data === undefined, refetch: query.refetch }
+  return { ...split, all: query.data ?? NO_TASKS, repeatDays, section: sectionForDay(day, today), isLoading: query.isLoading, isFetching: query.isFetching, ready: query.data !== undefined, isError: query.isError && query.data === undefined, refetch: query.refetch }
 }
 
 /** Shared options (the start's first reads use them too). yyyy-MM-dd, both in. */
@@ -265,21 +267,22 @@ export function useToggleTask() {
       ])
       return { ...r, lateDay: isDone ? lateTickDay(r.task, plainOwnDay(r.task, slot), todayStr()) : null }
     },
-    onMutate: async ({ id, isDone }) => {
-      await qc.cancelQueries({ queryKey: qk.tasks.all })
-      const snapshot = snapshotCache(qc, qk.tasks.all)
-      const now = new Date().toISOString()
-      mapRowsInCache<Task>(qc, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: isDone ? 'done' : 'open' }, now))
-      return { snapshot }
+    instant: {
+      root: qk.tasks.all,
+      patch: (c, { id, isDone }) => {
+        const now = new Date().toISOString()
+        mapRowsInCache<Task>(c, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: isDone ? 'done' : 'open' }, now))
+      },
     },
-    onSuccess: (r, { isDone }) => {
-      putRowsInCache(qc, qk.tasks.all, [r.task])
+    onSuccess: (r, { id, isDone }) => {
+      // Tapped again meanwhile: this answer is the older one, and the screen shows the newer already.
+      const newer = qc.isMutating({ mutationKey: ['toggle_task'], predicate: m => (m.state.variables as { id: string } | undefined)?.id === id }) > 1
+      if (!newer) putRowsInCache(qc, qk.tasks.all, [r.task])
       sendWatchesSoon(qc, r.outcomes)
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
       if (day) toast.doneOffer(doneMessage(r.outcomes), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
     },
-    onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
     // with its day is onSuccess's.
     successMessage: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),

@@ -1,7 +1,8 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowRightLeft, CalendarArrowUp, Check, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, CalendarArrowUp, MoreHorizontal, Trash2 } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
-import { Truncate, cx } from '../../../shared/ui'
+import { Struck, Tick, Truncate, cx } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useTaskActions } from '../../todo/hooks/useTaskActions'
 import { dueLabel, isClosedTask, isOpenTask, movesToToday } from '../../todo/taskRules'
@@ -22,29 +23,27 @@ export function ProjectTaskRow({ task, phases }: { task: Task; phases: ProjectPh
   const move = useMoveProjectTask()
   const done = task.status === 'done'
   const closed = isClosedTask(task)
+  const ticked = useTickedNow(task.id)
   // Today's and late ones say so in the row; a later day opens with the task.
   const due = isOpenTask(task) ? dueLabel(task) : null
   const urgentDue = due?.urgent ? due : null
   const others = phases.filter(p => p.id !== task.project_phase_id)
 
+  const toggle = () => {
+    if (done) releaseTick(task.id)
+    else holdTick(task.id)
+    void act.setDone(task, !done)
+  }
+
   return (
     <li className="group/row flex min-h-[40px] items-center gap-2 rounded-row px-1.5 hover:bg-surface-hover">
-      <button
-        type="button"
-        onClick={() => { void act.setDone(task, !done) }}
-        aria-label={done ? `Reopen ${task.title}` : `Mark ${task.title} done`}
-        className="icon-btn h-8 w-8 shrink-0"
-      >
-        <span aria-hidden className={cx('grid h-[18px] w-[18px] place-items-center rounded-md border-2 transition-colors',
-          done ? 'border-success bg-success text-white' : task.status === 'cancelled' ? 'border-line bg-surface-2' : 'border-line-strong')}>
-          {done && <Check className="h-3 w-3" strokeWidth={3} />}
-        </span>
-      </button>
+      <Tick checked={done} onToggle={toggle} justDone={ticked} label={done ? `Reopen ${task.title}` : `Mark ${task.title} done`}
+        className="h-10 w-8" />
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         {closed && task.completed_at ? (
           <HoverPeek
-            trigger={<Truncate lines={2}>{task.title}</Truncate>}
-            className={cx(DOTTED, 'min-w-0 text-body', done ? 'text-fg-faint line-through' : 'text-fg-muted line-through')}
+            trigger={<Truncate lines={2} fullText={task.title}><Struck done now={done && ticked}>{task.title}</Struck></Truncate>}
+            className={cx(DOTTED, 'min-w-0 text-body', done ? 'text-fg-faint' : 'text-fg-muted')}
             panelClassName="w-auto"
           >
             {done ? 'Done' : 'Cancelled'} {formatDate(task.completed_at)}

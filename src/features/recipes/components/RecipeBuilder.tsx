@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from 'react'
 import { ListPlus, Plus } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, cx } from '../../../shared/ui'
+import { Button, RowList, cx } from '../../../shared/ui'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
-import { useAddFoodFavorite, useFoodFavorites, useRecentFoods, useRemoveFoodFavorite } from '../hooks/useFoodLog'
+import { useAddFoodFavorite, useFoodFavorites, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
+import { useRecentFoods } from '../hooks/useFoodLog'
 import { useCreateRecipe } from '../hooks/useRecipes'
 import { parseQuickAdd, rankMatches } from '../foodSearch'
 import {
@@ -193,14 +194,14 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
       ) : tiles.length > 0 ? (
         <section>
           <p className="section-label mb-2">Your foods</p>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          <RowList className="grid grid-cols-3 content-start gap-2 sm:grid-cols-4">
             {tiles.map(({ r, food, favorite }) => (
               <FoodTile key={r.key} title={food.name} group={food.food_group} imageUrl={food.image_url}
                 calories={r.calories} sizeClass="w-9 h-9 sm:w-11 sm:h-11"
                 isFavorite={favorite} onAdd={() => add(food, lastGrams(r))}
                 onToggleFavorite={() => (favorite ? removeFavorite.mutate(r.key) : addFavorite.mutate(r))} />
             ))}
-          </div>
+          </RowList>
         </section>
       ) : (
         <p className="py-8 text-center text-body text-fg-muted">Search a food above, scan a barcode or search online.</p>

@@ -1,34 +1,31 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { fetchWaterMl, addWaterMl, undoLastWaterMl } from '../api/waterApi'
+import { fetchWaterAmounts } from '../api/waterApi'
 
-// Water intake for a day (ml). Every mutation refreshes the whole water root,
-// so the Daily card, Food · Today and any future range view stay in sync.
+// Water intake for a day (ml). A tap shows at once everywhere the day's water is read (the tracker, Personal's Food box,
+// Home's brief, the Diary): the writes are useWaterWrites.ts.
+
+/** One amount logged; `tap` while its own write is on its way (shown, not stored yet). */
+export interface WaterAmount { ml: number; tap?: number }
+
 export const waterDayQuery = (date: string) => queryOptions({
   queryKey:  qk.water.day(date),
-  queryFn:   () => fetchWaterMl(date),
+  queryFn:   async (): Promise<WaterAmount[]> => (await fetchWaterAmounts(date)).map(ml => ({ ml })),
   staleTime: STALE.live,
 })
 
+/** The day's amounts; an answer this device kept from before 25.12.2026 is only their total. */
+export const amountsOf = (kept: unknown): WaterAmount[] =>
+  Array.isArray(kept) ? kept as WaterAmount[] : typeof kept === 'number' && kept > 0 ? [{ ml: kept }] : []
+const totalMl   = (day: WaterAmount[]) => amountsOf(day).reduce((sum, a) => sum + a.ml, 0)
+const unsavedMl = (day: WaterAmount[]) => amountsOf(day).reduce((sum, a) => sum + (a.tap ? a.ml : 0), 0)
+
+/** The day's total in ml, a tap on its way included. */
 export function useWaterDay(date: string) {
-  return useQuery(waterDayQuery(date))
+  return useQuery({ ...waterDayQuery(date), select: totalMl })
 }
 
-export function useAddWater(date: string) {
-  return useMutationWithFeedback({
-    action:      'add_water',
-    mutationFn:  (amount_ml: number) => addWaterMl(date, amount_ml),
-    successMessage: (_r, ml) => `Added ${ml} ml`,
-    invalidates: [qk.water.all],
-  })
-}
-
-export function useUndoWater(date: string) {
-  return useMutationWithFeedback({
-    action:      'undo_water',
-    mutationFn:  () => undoLastWaterMl(date),
-    successMessage: ml => (ml ? `Took back ${ml} ml` : 'Nothing to take back'),
-    invalidates: [qk.water.all],
-  })
+/** How much of the day's total is still on its way to the database. */
+export function useWaterUnsaved(date: string): number {
+  return useQuery({ ...waterDayQuery(date), select: unsavedMl }).data ?? 0
 }

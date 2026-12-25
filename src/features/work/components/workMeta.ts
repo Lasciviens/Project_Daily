@@ -41,6 +41,12 @@ export function sortTasks(tasks: Task[]): Task[] {
   })
 }
 
+/** Rows placed as they stood before a tick of a moment ago (WorkPage's `placed`), drawn as the real tasks. */
+export function asReal(placed: readonly Task[], tasks: readonly Task[]): Task[] {
+  const real = new Map(tasks.map(t => [t.id, t]))
+  return placed.map(t => real.get(t.id) ?? t)
+}
+
 export const STATUS_CYCLE: TaskStatus[] = ['open', 'in_progress', 'waiting', 'done']
 
 /** Status shown for a task in the list view: overdue outranks its column (`lastDay`: an iPhone event over several
