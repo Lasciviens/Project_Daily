@@ -184,3 +184,27 @@ export async function signMedia(secret: string, jeuId: string, systemId: number 
   const mac = await crypto.subtle.sign('HMAC', key, enc.encode(sigPayload(jeuId, systemId, exp)))
   return base64url(new Uint8Array(mac)).slice(0, 32)
 }
+
+/**
+ * A file's bytes, ended with an error once none has come for `ms` while one was waited for. A limit on silence, never on
+ * length: a long manual may take as long as it takes, and a reader that is slow itself (a paused video) is no silence.
+ */
+export function endWhenSilent(body: ReadableStream<Uint8Array>, ms: number): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(out) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const silent = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('the file stopped arriving')), ms) })
+      try {
+        const { done, value } = await Promise.race([reader.read(), silent])
+        if (done) out.close(); else out.enqueue(value)
+      } catch (e) {
+        void reader.cancel().catch(() => {})
+        throw e
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+    cancel: () => reader.cancel(),
+  })
+}

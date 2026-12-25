@@ -58,9 +58,15 @@ export function TraktCard() {
         ]}
         footer={s?.connected ? 'Syncs by itself every 30 minutes and a few seconds after you change something here.' : undefined}
       >
-        {s?.connected && s.lastError && (
+        {s?.connected && s.lastError && (s.importStopped ? (
+          <div role="status" data-tone="info" className="mb-2 flex w-fit flex-col gap-1 rounded-control bg-surface-2 px-3 py-2 text-meta text-fg">
+            <p className="font-semibold">The import is not finished yet.</p>
+            <p className="break-words">{s.lastError}.</p>
+            <p>Press Preview import, then Import now.</p>
+          </div>
+        ) : (
           <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(s.lastError)} />
-        )}
+        ))}
         {s?.connected && heldBack > 0 && (
           <Suspense fallback={null}>
             <TraktHeld result={s.lastResult!} busy={sync.isPending} onYes={yes => sync.mutate({ yes })} />

@@ -42,7 +42,6 @@ const ALLOWED = {
   'supabase/functions/claude/index.ts': [2, 'hands fetch to the AI SDK and to its tools, which set their own limits (supabase/claude-src)'],
   'src/integrations/supabase/client.ts': [4, 'our own database; its /functions/v1/ calls go through fetchWithin (checked below)'],
   'src/features/home/api/metExtras.ts': [1, 'the default of an argument for its check; the one call has a signal'],
-  'src/features/games/scraper/ssImageQueue.ts': [1, 'our own picture proxy (screenscraper-media); the Games page is other open work'],
 }
 
 /** Each use of the global `fetch` in a file: { line, limited } — limited when it is a call whose options name a `signal`
@@ -88,8 +87,10 @@ function noWayAround() {
   const unknown = Object.entries(seen).filter(([f]) => !ALLOWED[f]).map(([f, u]) => `${f}:${u.map(x => x.line).join(',')}`)
   check(`no use of fetch without a limit outside the list of ${Object.keys(ALLOWED).length} (${files.length} files read) — use callService (functions) or fetchWithin (src)`, unknown.length === 0, unknown.join(' · '))
   for (const [f, [n, why]] of Object.entries(ALLOWED)) check(`${f}: ${n} — ${why}`, (seen[f] ?? []).length === n, (seen[f] ?? []).map(x => x.line))
-  const early = files.filter(f => /await fetch\([^\n]*\n\s*clearTimeout\(|return await fetch\([^\n]*finally \{ clearTimeout\(/.test(fs.readFileSync(path.join(root, f), 'utf8')))
-  check('no limit is stopped when the headers are in: the body must end too (screenscraper-media: the Games page is other open work)', early.join() === 'supabase/functions/screenscraper-media/index.ts', early)
+  const headersOnly = text => /await fetch\([^\n]*(\n\s*clearTimeout\(|finally[^\n]*clearTimeout\()/.test(text)
+  const early = files.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]).filter(([, text]) => headersOnly(text))
+  check('no limit is stopped when the headers are in, unless the body then has its own (endWhenSilent: no byte for 30 s; only the pictures and manuals)',
+    early.map(([f]) => f).join() === 'supabase/functions/screenscraper-media/index.ts' && early.every(([, text]) => /new Response\(endWhenSilent\(res\.body, SILENCE_MS\)/.test(text)), early.map(([f]) => f))
   const client = fs.readFileSync(path.join(root, 'src/integrations/supabase/client.ts'), 'utf8')
   check('every functions.invoke in the app ends: the client sends /functions/v1/ through fetchWithin', /if \(isCallTo\('\/functions\/v1\/', input\)\) \{\s*return fetchWithin\(EDGE_LIMIT_MS, 'The server', input, init\)/.test(client) && /createClient\(supabaseUrl, supabaseKey, \{ global: \{ fetch: appFetch \} \}\)/.test(client))
   const B = require('../src/shared/net/fetchWithin')

@@ -170,6 +170,14 @@ export interface GroupPlan {
   stays: string[]
 }
 
+/** What one press merges — every group's steps, or one group's — and which of them drop something of the owner's own, by title. */
+export function mergeBatch(steps: readonly MergeStep[]): { pairs: { keepId: string; dropId: string; title: string }[]; dropping: string[] } {
+  return {
+    pairs: steps.map(s => ({ keepId: s.keepId, dropId: s.dropId, title: s.dropTitle })),
+    dropping: steps.filter(s => s.losses.some(l => l.own)).map(s => s.dropTitle),
+  }
+}
+
 /** The merges of one group: the rule's keeper, or the copy the owner flipped to (`picked`). Never two files of the Odin into one game. */
 export function planGroup(copies: readonly KeeperGame[], picked?: string | null): GroupPlan | null {
   if (copies.length < 2) return null

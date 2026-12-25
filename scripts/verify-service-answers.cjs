@@ -10,7 +10,9 @@
  *   4. a cut or empty answer removes nothing here (Google Tasks lists, Trakt's mirror, Hevy's routines and notes);
  *   5. what the second review found: a page missing in the middle, a note or a watch changed while its first try waits,
  *      a lost create followed by a delete or a move, a question that must stay until it is answered;
- *   6. the browser: its copy of the Google Tasks outbox after a lost answer, an outage that is not "sign in again",
+ *   6. a change Trakt keeps failing on (500) among others, an import that stopped early, and a picture or manual that stops
+ *      arriving, in the function and in the browser's queue (25.12.2026);
+ *   7. the browser: its copy of the Google Tasks outbox after a lost answer, an outage that is not "sign in again",
  *      and answers without what they should hold (the forecast, the rates, a food).
  * Strava is left out on the owner's word, 24.12.2026.
  *
@@ -20,7 +22,7 @@ require('sucrase/register')
 const fs = require('node:fs')
 const Module = require('node:module')
 const { transform } = require('sucrase')
-const { loadFunction, memoryDb, NEVER, DOWN, LOST, HALF, HTML } = require('./edge-function-harness.cjs')
+const { loadFunction, memoryDb, NEVER, DOWN, LOST, HALF, PIECES, HTML } = require('./edge-function-harness.cjs')
 
 // A call that never ends leaves Node with nothing to wait for, and it would exit with 0: a run that stops before its
 // last line fails.
@@ -1421,7 +1423,176 @@ async function thirdPass() {
   }
 }
 
-// ─── 6. The browser ─────────────────────────────────────────────────────────
+// ─── 6. The cleanup of 25.12.2026 ───────────────────────────────────────────
+async function traktBroken() {
+  console.log('\n== Trakt: a change it fails on every time ==')
+  const row = (id, seq, op, tmdb, over = {}) => ({ id, user_id: 'owner', seq, op, item_key: `movie:${tmdb}`, payload: { type: 'movie', tmdb, ...over }, attempts: 0, last_error: null, created_at: iso(-HOUR), next_retry_at: iso(-HOUR) })
+  const ratings = n => Array.from({ length: n }, (_, i) => row(`r${i + 1}`, i + 1, 'rating_add', i + 1, { rating: 9 }))
+  /** Trakt answers 500 to every bundle with one of `bad` in it, or to all of them (`down`). */
+  const start = (tables, { bad = [], partly = false } = {}) => {
+    const took = [], writes = [], world = { down: false }
+    const account = traktAccount({ over: r => {
+      if (r.method !== 'POST' || !/^\/sync\/(ratings|watchlist|history)$/.test(r.path)) return undefined
+      writes.push(world.f.clock.now())
+      const films = JSON.parse(r.body).movies.map(m => m.ids.tmdb)
+      if (!world.down && !films.some(n => bad.includes(n))) { took.push(...films); return r.path === '/sync/history' ? undefined : { status: 201, body: { not_found: {} } } }
+      // `partly`: it did those before the bad one, and then broke: 500 all the same.
+      if (partly) for (const m of JSON.parse(r.body).movies) { if (bad.includes(m.ids.tmdb)) break; account.plays.push({ id: 9000 + account.plays.length, watched_at: m.watched_at, type: 'movie', movie: film(m.ids.tmdb) }) }
+      return { status: 500, body: {} }
+    } })
+    const f = world.f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables, answer: account.answer })
+    const left = () => f.tables.trakt_outbox.map(o => o.id).join()
+    const sync = async (n = 1) => { for (let i = 0; i < n; i++) { await f.call({ action: 'sync' }); f.clock.skip(HOUR) } }
+    return { f, world, took, writes, account, left, sync }
+  }
+  {
+    const t = start(library(9, { trakt_outbox: [...ratings(5), row('l', 6, 'watchlist_add', 9)] }), { bad: [3] })
+    await t.sync(2)
+    check('a bundle Trakt fails on is tried whole twice, as before', t.writes.length === 2 && t.took.length === 0 && t.f.tables.trakt_outbox.length === 6, { writes: t.writes.length, took: t.took })
+    await t.sync()
+    const card = await t.f.call({ action: 'status' })
+    check('…then one by one: the other four ratings and the change behind them arrive, each once; only the bad one waits', t.took.sort().join() === '1,2,4,5,9' && t.left() === 'r3', { took: t.took, left: t.left() })
+    check('…and the card names it with its reason', /^Film 3 \(rating\) — .*HTTP 500/.test(card.json?.stuck ?? '') && card.json.pending === 1, card.json?.stuck)
+    const gaps = t.writes.slice(1).map((at, i) => at - t.writes[i])
+    check('…one write a second at most, after a failed one too', gaps.every(g => g >= 1000), gaps)
+    await t.sync(3)
+    check('…later syncs send nothing again but the bad one', t.took.length === 5 && t.left() === 'r3', t.took)
+  }
+  {
+    const AT = '2026-12-20T20:15:00.000Z'
+    const media_watches = [1, 2, 3, 4].map(n => ({ id: `w${n}`, user_id: 'owner', kind: 'movie', movie_entry_id: `e${n}`, watched_at: AT, trakt_history_id: null, source: 'app' }))
+    const t = start(library(4, { media_watches, trakt_outbox: [1, 2, 3, 4].map(n => row(`a${n}`, n, 'history_add', n, { watch_id: `w${n}`, watched_at: AT })) }), { bad: [3], partly: true })
+    const history = t.account.answer
+    t.account.answer = r => { const one = /^\/sync\/history\/movies\/(\d+)$/.exec(r.path); return one ? paged(t.account.plays.filter(p => p.movie.ids.tmdb === Number(one[1]) - 100), r) : history(r) }
+    t.f = loadFunction('trakt-api', { env: TRAKT_ONLY, tables: t.f.tables, answer: r => t.account.answer(r) }); t.world.f = t.f
+    for (let i = 0; i < 4; i++) { await t.f.call({ action: 'sync' }); t.f.clock.skip(HOUR) }
+    const there = t.account.plays.map(p => p.movie.ids.tmdb).sort()
+    check('watches, and a Trakt that did some of the bundle before it answered 500: no watch is there twice, none is lost, only the bad one waits', new Set(there).size === there.length && [1, 2, 4].every(n => there.includes(n)) && t.f.tables.trakt_outbox.map(o => o.id).join() === 'a3', { there, left: t.f.tables.trakt_outbox.map(o => [o.id, o.last_error]) })
+  }
+  {
+    const t = start(library(60, { trakt_outbox: ratings(60) }), { bad: [47] })
+    await t.sync(2)
+    const before = t.writes.length
+    await t.sync()
+    const parts = t.writes.length - before, waits = t.f.tables.trakt_outbox.length
+    await t.sync()
+    check('60 changes: at most 12 parts, then the failing part one by one; two more syncs and only the bad one waits', parts <= 12 && waits === 5 && t.left() === 'r47' && t.took.length === 59 && new Set(t.took).size === 59, { parts, waits, left: t.left(), took: t.took.length })
+  }
+  {
+    const t = start(library(9, { trakt_outbox: ratings(9) }))
+    t.world.down = true
+    await t.sync(2)
+    const before = t.writes.length
+    await t.sync(1)
+    const asked = t.writes.length - before
+    check('Trakt itself is down: three tries and the run stops asking; nothing is lost', asked === 3 && t.f.tables.trakt_outbox.length === 9 && t.took.length === 0, { asked, left: t.left() })
+    t.world.down = false
+    await t.sync(1)
+    check('…and when it is back, the next sync sends everything, each once', t.left() === '' && t.took.sort().join() === '1,2,3,4,5,6,7,8,9', { left: t.left(), took: t.took })
+  }
+  // The timed sync alone, every 30 minutes: failing changes never keep a good one behind them waiting for ever.
+  for (const [n, what] of [[10, 'ten'], [20, 'twenty']]) {
+    const t = start(library(30, { trakt_outbox: [...ratings(n), row('good', n + 1, 'watchlist_add', 30)] }), { bad: Array.from({ length: n }, (_, i) => i + 1) })
+    let run = 0
+    while (run < 20 && !t.took.includes(30)) { run++; await t.f.call({ action: 'sync' }); t.f.clock.skip(HOUR / 2) }
+    check(`${what} changes Trakt fails on, and a good one of another kind behind them: it arrives within a few syncs, once`, run <= 4 && t.took.join() === '30' && t.f.tables.trakt_outbox.length === n, { run, took: t.took, left: t.left() })
+  }
+  {
+    const t = start(library(30, { trakt_outbox: [...ratings(12), row('good', 13, 'rating_add', 30, { rating: 7 })] }), { bad: Array.from({ length: 12 }, (_, i) => i + 1) })
+    let run = 0
+    while (run < 30 && !t.took.includes(30)) { run++; await t.f.call({ action: 'sync' }); t.f.clock.skip(HOUR / 2) }
+    check('…and one of the same kind too, though later (it shared their first tries)', run <= 12 && t.took.join() === '30', { run, took: t.took })
+  }
+}
+
+async function traktStopped() {
+  console.log('\n== Trakt: an import that stopped early is no failure ==')
+  const imported = over => loadFunction('trakt-api', { env: TRAKT_ONLY, tables: { ...library(6), trakt_sync_state: [{ user_id: 'owner' }] }, answer: traktAccount({ over }).answer })
+  const short = r => (r.path === '/sync/watched/movies' ? { headers: { 'X-Pagination-Item-Count': '9' }, body: watched(2) } : r.path === '/sync/ratings/movies' ? paged(rated(6), r)
+    : r.path === '/sync/history/movies' ? paged([], r) : /^\/sync\/history\/movies\//.test(r.path) ? { status: 429, headers: { 'retry-after': '200' } } : undefined)
+  {
+    let down = false
+    const f = imported(r => (down ? DOWN : short(r)))
+    await f.call({ action: 'import' })
+    let s = (await f.call({ action: 'status' })).json
+    check('what it left for the next import is marked as that, with its words', s.importStopped === true && /import again/.test(s.lastError), s)
+    down = true
+    await f.call({ action: 'sync' })
+    s = (await f.call({ action: 'status' })).json
+    check('…a sync that fails after it is a failure again', s.importStopped === false && /could not be reached/.test(s.lastError), s)
+  }
+  {
+    const f = imported(r => (r.path === '/users/me/notes/movies' ? { status: 500 } : short(r)))
+    await f.call({ action: 'import' })
+    const s = (await f.call({ action: 'status' })).json
+    check('…and so is an import of which something else went wrong too', s.importStopped === false && /import again/.test(s.lastError) && /Notes/.test(s.lastError), s)
+  }
+  const card = fs.readFileSync(require.resolve('../src/features/media/trakt/TraktCard.tsx'), 'utf8')
+  check('the card asks the mark, never the text, and the failure notice is the other branch', /s\.lastError && \(s\.importStopped \? \([\s\S]*?The import is not finished yet[\s\S]*?\) : \(\s*<ErrorNotice/.test(card))
+}
+
+async function pictures() {
+  console.log('\n== ScreenScraper: a picture or a manual that stops arriving ==')
+  const KEY = 'media-signing-key'
+  const { signMedia } = require('../src/features/games/scraper/ssProxy')
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const sig = await signMedia(KEY, '5', 1, exp)
+  const load = answer => loadFunction('screenscraper-media', { env: { SCREENSCRAPER_DEVID: 'dev-name', SCREENSCRAPER_DEVPASSWORD: 'dev-pass', SCREENSCRAPER_SSID: 'member', SCREENSCRAPER_SSPASSWORD: 'member-pass', SCREENSCRAPER_MEDIA_KEY: KEY }, tables: {}, answer })
+  const ask = async (answer, ep = 'manual') => {
+    const f = load(answer)
+    const token = ep === 'manual' ? 'manuel(eu)' : 'box-2D(us)'
+    const r = await f.call(undefined, { method: 'GET', headers: {}, query: `?j=5&s=1&e=${ep}&m=${encodeURIComponent(token)}&x=${exp}&k=${sig}` })
+    return { ...r, asked: f.calls.length, closed: f.calls.at(-1)?.closed, said: r.text + String(r.broke?.message ?? '') + f.logs.join() }
+  }
+  const PDF = { headers: { 'content-type': 'application/pdf' } }, PNG = { headers: { 'content-type': 'image/png' } }
+  let r = await ask(() => PIECES(['a', 'b', 'c', 'd', 'e', 'f'], { every: 20_000, ...PDF }))
+  check('a manual that takes 100 s, a piece every 20 s, arrives whole: no limit on length', r.status === 200 && r.text === 'abcdef' && !r.broke && r.seconds > 90, { ...r, headers: undefined })
+  for (const [ep, type] of [['manual', PDF], ['img', PNG]]) {
+    r = await ask(() => PIECES(['a', 'b'], { silent: true, ...type }), ep)
+    check(`${ep}: silent halfway → broken off after 30 s, as an error and not as a whole file; the connection to them is closed`, r.text === 'ab' && !!r.broke && r.seconds >= 29 && r.seconds < 60 && r.closed === true, { text: r.text, broke: String(r.broke), seconds: r.seconds, closed: r.closed })
+    check('…nothing of theirs is said', !/screenscraper\.fr|dev-|member/.test(r.said), r.said)
+  }
+  r = await ask(() => NEVER)
+  check('an answer that never begins: 502 after 30 s, as before', r.status === 502 && r.seconds < 40, r.seconds)
+  r = await ask(() => PIECES(['Erreur'], { silent: true, headers: { 'content-type': 'text/plain' } }))
+  check('their plain-text answer that never ends no longer holds the function', r.status >= 500 && r.seconds < 80, { status: r.status, seconds: r.seconds })
+  {
+    const { endWhenSilent } = require('../src/features/games/scraper/ssProxy')
+    const reader = endWhenSilent(new Response('all of it').body, 50).getReader()
+    await new Promise(done => { setTimeout(done, 200) })
+    const got = await reader.read().then(x => new TextDecoder().decode(x.value), e => e.message)
+    check('a reader that is slow itself (a paused video) is no silence', got === 'all of it', got)
+  }
+
+  console.log('\n== The browser: its queue of pictures ==')
+  // The queue as it is, on a fast clock; the file's bytes are made up.
+  const real = { setTimeout: global.setTimeout, fetch: global.fetch, create: URL.createObjectURL }
+  const asked = []
+  const silent = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('half')) } }), { headers: { 'content-type': 'image/png' } })
+  const whole = () => new Response('whole', { headers: { 'content-type': 'image/png' } })
+  try {
+    global.setTimeout = (fn, ms, ...a) => real.setTimeout(fn, (ms ?? 0) / 200, ...a)
+    const blobs = []
+    URL.createObjectURL = b => { blobs.push(b); return `blob:${blobs.length}` }
+    const { loadProxied } = require('../src/features/games/scraper/ssImageQueue')
+    const answer = {}
+    global.fetch = async (src, init) => { asked.push(src); const a = answer[src]?.(asked.filter(x => x === src).length); return a === 'never' ? new Promise((_, no) => { init.signal?.addEventListener('abort', () => no(init.signal.reason)) }) : a ?? whole() }
+    for (const n of [1, 2]) answer[`p${n}`] = silent
+    answer.p3 = () => 'never'
+    answer.p4 = n => (n === 1 ? silent() : whole())
+    const names = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
+    const got = await Promise.race([Promise.all(names.map(loadProxied)), new Promise(done => { real.setTimeout(() => done(null), 8000) })])
+    check('three pictures that hang do not hold the ones behind them', !!got && 'url' in got[4] && 'url' in got[5], got ?? `asked: ${asked.join()}`)
+    check('…each is tried three times, then "failed" (its own Try again stays); one that hung once arrives', !!got && got.slice(0, 3).every(x => x.error === 'failed') && 'url' in got[3] && ['p1', 'p2', 'p3'].every(p => asked.filter(x => x === p).length === 3) && asked.filter(x => x === 'p4').length === 2, asked)
+    check('…and half a picture is never kept as one', !!got && blobs.length === 3 && blobs.every(b => b.size === 5 && b.type === 'image/png'), blobs.map(b => [b.size, b.type]))
+  } finally {
+    global.setTimeout = real.setTimeout
+    global.fetch = real.fetch
+    URL.createObjectURL = real.create
+  }
+}
+
+// ─── 7. The browser ─────────────────────────────────────────────────────────
 async function browser() {
   console.log('\n== The browser: its own Google Tasks outbox, after a lost answer ==')
   // The app's modules as they are; only the Supabase client and the error log are stand-ins, and a file that reads
@@ -1618,7 +1789,7 @@ async function reads() {
   for (const s of READS) await troubles(s)
 }
 
-const PARTS = { reads, signIns, googleWrites, traktWrites, hevy, games, hevyPages, traktSequences, googleSequences, smaller, secondPass, thirdPass, browser }
+const PARTS = { reads, signIns, googleWrites, traktWrites, hevy, games, hevyPages, traktSequences, googleSequences, smaller, secondPass, thirdPass, traktBroken, traktStopped, pictures, browser }
 const wanted = process.argv.slice(2)
 ;(async () => {
   for (const [name, run] of Object.entries(PARTS)) if (!wanted.length || wanted.includes(name)) await run()

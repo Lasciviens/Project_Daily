@@ -63,5 +63,29 @@ check('Strava\'s card has no such line (owner, 24.12.2026: "Skip Strava")', /wat
 check('the page says when the daily check itself has not run, or the times could not be read', [/<WatchNote \/>/.test(tab), /check\?\.stopped && check\.lastWorkedAt/.test(line), /watch\.isError \?/.test(line)], [true, true, true])
 check('the answer is never kept on the device ("Stopped" is true only when read)', /'connections'/.test(read('src/shared/query/persistRules.ts').match(/NEVER_KEPT[\s\S]*?\]\)/)[0]), true)
 
-console.log(`\n${ok} passed, ${bad} failed`)
-process.exit(bad ? 1 : 0)
+// Google's stuck change by name (25.12.2026): the real read, on a small in-memory database.
+async function waiting() {
+  console.log('the change that waits on its way to Google')
+  const Module = require('module')
+  const { memoryDb } = require('./edge-function-harness.cjs')
+  let db = null
+  const load = Module._load
+  Module._load = function (request, ...rest) { return /integrations\/supabase\/client$/.test(request) ? { supabase: { from: (...a) => db.from(...a) } } : load.call(this, request, ...rest) }
+  const { fetchWaitingForGoogle, waitingText } = require('../src/features/todo/api/googleTasksWaiting.ts')
+  Module._load = load
+  const waits = (id, task_id, attempts, hour) => ({ id, task_id, attempts, created_at: `2026-12-23T${hour}:00:00+00:00`, last_error: 'Google: HTTP 400' })
+  const read = (google_tasks_outbox, tasks = [{ id: 't1', title: 'Buy milk' }, { id: 't2', title: '<b>Call</b> Ola' }]) => { db = memoryDb({ tables: { google_tasks_outbox, tasks } }); return fetchWaitingForGoogle() }
+  check('the oldest one that was tried, by its task\'s title, and how many more', await read([waits('c', 't2', 1, 15), waits('a', 't2', 0, 10), waits('b', 't1', 3, 13), waits('d', 't2', 2, 16)]), { title: 'Buy milk', more: 2 })
+  check('one not tried yet is only on its way: nothing', await read([waits('a', 't1', 0, 10)]), null)
+  const gone = await read([waits('a', 't9', 2, 10)])
+  check('a task deleted here, whose removal waits, is said as that', [gone.title, /: a deleted task$/.test(waitingText(gone))], [null, true])
+  check('the words: how many, the title last (a long one is cut); the time stands in the line above', [0, 2].map(more => waitingText({ title: 'Buy milk', more })), ['Waiting: Buy milk', '3 changes waiting, first: Buy milk'])
+  db = { from: () => ({ select: () => ({ gt: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: null, error: new Error('offline') }) }) }) }) }) }) }
+  check('a read that failed is an error, never "nothing waits"', await fetchWaitingForGoogle().then(() => 'an answer', e => e.message), 'offline')
+  check('it stands under Google\'s line alone, and only while that says "Not fully synced"', /connection === 'google' && line\.stopped \? <>\{text\}<Suspense fallback=\{null\}><WaitingForGoogle \/><\/Suspense><\/> : text/.test(line), true)
+}
+
+waiting().catch(e => { bad++; console.log(`  ✗ crashed: ${e.stack}`) }).then(() => {
+  console.log(`\n${ok} passed, ${bad} failed`)
+  process.exit(bad ? 1 : 0)
+})

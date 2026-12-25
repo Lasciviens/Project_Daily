@@ -63,7 +63,8 @@ const DEVPASSWORD = Deno.env.get('SCREENSCRAPER_DEVPASSWORD') ?? ''
 const SSID = Deno.env.get('SCREENSCRAPER_SSID') ?? ''
 const SSPASSWORD = Deno.env.get('SCREENSCRAPER_SSPASSWORD') ?? ''
 const MEDIA_KEY = Deno.env.get('SCREENSCRAPER_MEDIA_KEY') || serviceKey()
-const TIMEOUT_MS = 30_000
+/** The longest ScreenScraper may say nothing: before its answer begins, and between two pieces of a file. */
+const SILENCE_MS = 30_000
 
 const text = (status: number, body: string, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...extra } })
@@ -1080,6 +1081,30 @@ async function signMedia(secret: string, jeuId: string, systemId: number | strin
   return base64url(new Uint8Array(mac)).slice(0, 32)
 }
 
+/**
+ * A file's bytes, ended with an error once none has come for `ms` while one was waited for. A limit on silence, never on
+ * length: a long manual may take as long as it takes, and a reader that is slow itself (a paused video) is no silence.
+ */
+function endWhenSilent(body: ReadableStream<Uint8Array>, ms: number): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(out) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const silent = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('the file stopped arriving')), ms) })
+      try {
+        const { done, value } = await Promise.race([reader.read(), silent])
+        if (done) out.close(); else out.enqueue(value)
+      } catch (e) {
+        void reader.cancel().catch(() => {})
+        throw e
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+    cancel: () => reader.cancel(),
+  })
+}
+
 // ── ssPlan.ts ──
 // The pure decisions around a scrape: which lookups a search runs, how their
 // answers merge, what the user's saved preferences mean, and what an apply
@@ -1550,27 +1575,27 @@ function upstreamUrl(req: ProxyRequest): string {
   return u.toString()
 }
 
-/** One upstream fetch; a redirect is followed once, by hand, and only to an
- *  https screenscraper.fr host. Throws a fixed message on any failure. */
-/** A fetch whose deadline covers the wait for the RESPONSE HEADERS only — a
- *  signal left on the request would also cut the streamed body off, so a
- *  manual or video longer than the timeout stopped mid-file. */
-async function headersWithin(url: string, init: RequestInit): Promise<Response> {
+/** A fetch that ends when ScreenScraper goes silent, never because a file is long: a limit on the whole once cut a manual
+ *  or video off in the middle. The file then breaks off with an error, so no browser takes the part for the whole. */
+async function unlessSilent(url: string, init: RequestInit): Promise<Response> {
   const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS)
-  try { return await fetch(url, { ...init, signal: ctl.signal }) } finally { clearTimeout(timer) }
+  const timer = setTimeout(() => ctl.abort(), SILENCE_MS)
+  const res = await fetch(url, { ...init, signal: ctl.signal }).finally(() => clearTimeout(timer))
+  return res.body ? new Response(endWhenSilent(res.body, SILENCE_MS), { status: res.status, headers: res.headers }) : res
 }
 
+/** One upstream fetch; a redirect is followed once, by hand, and only to an
+ *  https screenscraper.fr host. Throws a fixed message on any failure. */
 async function fetchUpstream(url: string, range: string | null): Promise<Response> {
   const headers: Record<string, string> = { 'User-Agent': SOFTNAME }
   if (range) headers.Range = range
   const opts = { redirect: 'manual' as const, headers }
-  let res = await headersWithin(url, opts)
+  let res = await unlessSilent(url, opts)
   if (res.status >= 300 && res.status < 400) {
     const target = safeRedirect(url, res.headers.get('location'))
     await res.body?.cancel()
     if (!target) return new Response(null, { status: 502 })
-    res = await headersWithin(target, opts)
+    res = await unlessSilent(target, opts)
     if (res.status >= 300 && res.status < 400) { await res.body?.cancel(); return new Response(null, { status: 502 }) }
   }
   return res
