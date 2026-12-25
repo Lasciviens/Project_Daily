@@ -188,7 +188,7 @@ plans in `src/features/media/trakt/` are GENERATED into the function by
 | `follows_check` | no (fills a linked list only with a valid token) | runs the follow check now |
 | `authorize_url` | — | the OAuth URL for an allowed `redirectUri` |
 | `connect` | — | exchanges the OAuth `code`, stores the tokens |
-| `status` | — | connected, username, last sync, last error and result, imported, changes waiting, syncing |
+| `status` | — | connected, username, last sync, last error and result, whether that last error is only an import that stopped early (`importStopped`), imported, changes waiting, syncing |
 | `disconnect` | — | revokes on Trakt, clears note links, tokens and the outbox; the next connection starts with an import again |
 | `snapshot` | yes | a read-only snapshot of everything Trakt holds (the import preview), with notes |
 | `import` | yes | the first import: outbox and app-only facts to Trakt **first**, then Trakt → library; stamps `imported_at` only when complete |

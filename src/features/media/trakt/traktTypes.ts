@@ -57,6 +57,8 @@ export interface TraktStatus {
   connectedAt: string | null
   lastSyncAt: string | null
   lastError?: string | null
+  /** `lastError` is what an import left for the next one (it stopped early on purpose), not a failure. */
+  importStopped?: boolean
   /** Trakt no longer takes the stored sign-in: Connect again keeps the outbox (Disconnect would empty it). */
   needsReconnect?: boolean
   /** The last sync/import result (trakt_sync_state.last_result). */

@@ -28,11 +28,12 @@ function fastClock(speed) {
 // ── The services ─────────────────────────────────────────────────────────────
 // `answer(request)` gives one of: { status, headers, body (text, bytes or an object → JSON) }, NEVER (takes the call,
 // says nothing), HALF (a status and half a body, then nothing), LOST (the service did it, the answer never came), DOWN
-// (no connection).
+// (no connection), PIECES (a file that arrives a piece every `every` ms, then ends, or goes silent with `silent`).
 // The platform stops a run at 150 s; here a call that nothing else ends is ended then, so a check never hangs.
 const PLATFORM_MS = 150_000
 const NEVER = { kind: 'never' }, DOWN = { kind: 'down' }, LOST = { kind: 'lost' }
 const HALF = (text = '{"items":[{"id":"a"') => ({ kind: 'half', text })
+const PIECES = (pieces, { every = 0, silent = false, headers = {} } = {}) => ({ kind: 'pieces', pieces, every, silent, headers })
 const HTML = { status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>Maintenance</title>' }
 
 function serviceFetch(answer, calls, speed) {
@@ -49,6 +50,20 @@ function serviceFetch(answer, calls, speed) {
     if (a.kind === 'half') {
       const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(a.text)); stopped(e => { try { c.error(e) } catch { /* cancelled already */ } }) } })
       return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    if (a.kind === 'pieces') {
+      let n = 0, over = false
+      const wait = () => new Promise(done => { setTimeout(done, a.every / speed) })
+      const stream = new ReadableStream({
+        start(c) { stopped(e => { if (!over) { over = true; try { c.error(e) } catch { /* cancelled already */ } } }) },
+        async pull(c) {
+          if (n === a.pieces.length) { if (a.silent) return new Promise(() => {}); over = true; c.close(); return }
+          if (n) await wait()
+          if (!over) c.enqueue(new TextEncoder().encode(a.pieces[n++]))
+        },
+        cancel() { over = true; request.closed = true },
+      }, { highWaterMark: 0 })
+      return new Response(stream, { status: 200, headers: a.headers })
     }
     const status = a.status ?? 200
     const body = a.body === undefined || status === 204 || (status >= 300 && status < 400) ? null : typeof a.body === 'string' || a.body instanceof Uint8Array ? a.body : JSON.stringify(a.body)
@@ -200,15 +215,18 @@ function loadFunction(name, { env = {}, tables = {}, rpc, users, fail, answer, s
   new Function('Deno', 'createClient', 'console', 'Date', 'setTimeout', 'globalThis', ...names, `with (globalThis) {\n${code}\n}`)(
     { env: { get: k => all[k] }, serve: f => { handler = f } }, () => db, { log: write('log'), warn: write('warn'), error: write('error') },
     clock.FastDate, clock.setTimeout, world, ...names.map(n => packages[n](world)))
-  const call = async (body = {}, { headers = { authorization: 'Bearer owner-jwt' }, method = 'POST' } = {}) => {
+  const call = async (body = {}, { headers = { authorization: 'Bearer owner-jwt' }, method = 'POST', query = '' } = {}) => {
     const started = clock.now()
-    const res = await handler(new Request('https://project.example/functions/v1/x', { method, headers: { 'content-type': 'application/json', ...headers }, body: method === 'GET' ? undefined : JSON.stringify(body) }))
-    const text = await res.text()
+    const res = await handler(new Request(`https://project.example/functions/v1/x${query}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: method === 'GET' ? undefined : JSON.stringify(body) }))
+    // A file that breaks off: what came of it, and that it did not end well.
+    const bytes = [], broke = await (async () => { for await (const part of res.body ?? []) bytes.push(part) })().then(() => null, e => e)
+    const text = Buffer.concat(bytes).toString()
+    if (broke && method !== 'GET') throw broke
     let json = null
     try { json = JSON.parse(text) } catch { /* not JSON */ }
-    return { status: res.status, text, json, seconds: (clock.now() - started) / 1000 }
+    return { status: res.status, headers: res.headers, broke, text, json, seconds: (clock.now() - started) / 1000 }
   }
   return { call, calls, logs, tables, log, clock }
 }
 
-module.exports = { loadFunction, fastClock, serviceFetch, memoryDb, NEVER, DOWN, LOST, HALF, HTML }
+module.exports = { loadFunction, fastClock, serviceFetch, memoryDb, NEVER, DOWN, LOST, HALF, PIECES, HTML }

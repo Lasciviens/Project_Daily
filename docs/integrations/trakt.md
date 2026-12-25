@@ -231,6 +231,17 @@ accounts) and it only changes Trakt's progress view (`reset_at`); rewatch rounds
 
 ## Log
 
+### 25.12.2026 — a change Trakt fails on, and an import that stopped early
+- A bundle of the outbox that got a 5xx (or no answer) twice goes one by one from then on, so one change Trakt breaks on no
+  longer holds up the others: `limits.md`. No new endpoint; the same bodies, with fewer items in one.
+- The first import leaves plays unsent on purpose when it can't tell whether Trakt has them (`withoutPlaysOnTrakt`). Its
+  words stay in `last_error`; when they are all there is to say, the run's own report carries them too
+  (`last_result.stoppedEarly`), and `status` answers `importStopped` while the two are the same. The card then says that
+  the import is not finished and what to press, instead of "The last sync failed." A run that fails after it has left its
+  own error, so it is a failure again. (The mark is the builder's choice; nothing else that is stored changed.)
+- Still so: the next sync that goes well clears `last_error`, and with it the ask to import again; what was not sent stays
+  counted on the card ("… kept here that Trakt doesn't have").
+
 ### 24.12.2026 — limits, lost answers, and an empty answer
 - Limits, second tries, the sign-in (asked once, its save repeated; two renewals at the same moment; a wrong client
   secret; a refused code at Connect) and what a lost answer does to each write: `limits.md`.
