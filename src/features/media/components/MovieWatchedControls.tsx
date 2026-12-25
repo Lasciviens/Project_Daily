@@ -9,7 +9,7 @@ import { useWatchPick } from '../hooks/useWatchPick'
 import { useAddMovieWatch, useMovieNotWatched, useSetMovieWatchDate, WAITS_FOR_TRAKT } from '../hooks/useWatches'
 import { useWatchesWaitForTrakt } from '../trakt/useTrakt'
 import { resolveWatchedAt } from '../watchedWhen'
-import { cacheWatches, editableWatches, watchDates, watchFor, watchMark, type Watch } from '../watches'
+import { cacheWatches, editableWatches, filmWatchedWords, watchDates, watchFor, watchMark, type Watch } from '../watches'
 import { MovieWatchHistory } from './MovieWatchHistory'
 
 /**
@@ -75,10 +75,10 @@ export function MovieWatchedControls({ entry, releaseDate, disabled }: {
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {dialog}
       {pick$.dialog}
-      {/* Every watch with its own date, compact: "12.10.2018 · 01.12.2024 · 08.01.2026" and ×3 (the list) beside it. */}
+      {/* When first, then again: "First watched 12.10.2018 · again 01.12.2024 · 08.01.2026", and ×3 (the list) beside it. */}
       <div className="flex basis-full items-center gap-1">
         <p className="min-w-0 flex-1 text-meta tabular-nums text-fg-muted">
-          {mark.counter != null ? watchDates(watches) : mark.line}
+          {mark.counter == null ? mark.line : waiting ? watchDates(watches) : filmWatchedWords(watches)}
           {waiting && <span className="whitespace-nowrap"> · <Hourglass aria-hidden className="inline h-3 w-3 align-[-2px]" /> waits for Trakt's dates</span>}
         </p>
         <MovieWatchHistory entry={entry} disabled={busy} className="-my-1" />

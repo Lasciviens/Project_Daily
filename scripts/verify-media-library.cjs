@@ -175,7 +175,8 @@ yes(/<FilterSheet\b/.test(media('components/LibraryFilterSheet.tsx')) && /<Filte
 for (const f of ['components/LibraryFilterSheet.tsx', 'components/LibraryView.tsx', 'components/TonightPicker.tsx']) yes(/\{JUSTWATCH_CREDIT\}/.test(media(f)) && /not checked yet/.test(media(f)), `${f}: JustWatch is credited, and what nobody checked yet is said`)
 ok(src.filter(f => /poster-belt/.test(code(f)) && /features\/media\//.test(f)), ['src/features/media/components/StatusMark.tsx'], 'one component draws a status on a cover')
 ok(src.filter(f => /<StatusMark\b/.test(code(f))), ['src/features/media/components/PosterTile.tsx'], '… and every cover has it from the one tile')
-yes(/title=\{BUCKET_LABEL\[bucket\]\}/.test(media('components/StatusMark.tsx')) && /className="sr-only">\{BUCKET_LABEL\[bucket\]\}/.test(media('components/StatusMark.tsx')) && /<Icon /.test(media('components/StatusMark.tsx')), 'never the colour alone: an icon, the word as its tip and spoken')
+yes(/word = markWord\(bucket, rewatch\)/.test(media('components/StatusMark.tsx')) && /title=\{word\}/.test(media('components/StatusMark.tsx')) && /className="sr-only">\{word\}/.test(media('components/StatusMark.tsx')) && /<Icon /.test(media('components/StatusMark.tsx')), 'never the colour alone: an icon, the word as its tip and spoken')
+ok([...M.BUCKET_ORDER.map(b => M.markWord(b)), M.markWord('watching', true)], [...M.BUCKET_ORDER.map(b => M.BUCKET_LABEL[b]), 'Rewatching'], '… the status\'s own word, or Rewatching')
 yes(!/\b(X|Plus|ListPlus|Trash2?|Bookmark|Heart|Ticket)\b/.test(/import \{([^}]*)\} from 'lucide-react'/.exec(media('components/StatusMark.tsx'))?.[1] ?? 'X'), '… and none that reads as a button (a plus, a cross) or is one on a cover')
 ok(src.filter(f => /\brating=\{/.test(code(f)) && /<PosterTile\b/.test(code(f))), ['src/features/media/components/LibraryGrid.tsx'], 'your own rating stands under a cover in the library only')
 // No poster: one answer, and never an address for a picture that isn't there.
@@ -184,8 +185,8 @@ yes(/export const posterUrl = \(path: string, size: string\): string =>/.test(cl
 const { posterUrl } = (() => { const js = require('sucrase').transform(/export const posterUrl =.*/.exec(client)[0].replace('export ', '') + '\nmodule.exports = { posterUrl }', { transforms: ['typescript'] }).code; const m = { exports: {} }; new Function('module', 'IMAGE_BASE', js)(m, 'https://image.tmdb.org/t/p'); return m.exports })()
 ok(posterUrl('/a.jpg', 'w92'), 'https://image.tmdb.org/t/p/w92/a.jpg', 'the address of one that is')
 const POSTER = /posterUrl\((?!logoPath|p\.logo_path)/
-ok(src.filter(f => /\.tsx$/.test(f) && POSTER.test(code(f))).map(f => path.basename(f)).sort(), ['MediaDetailModal.tsx', 'NoticeMediaPanel.tsx', 'NotificationList.tsx', 'Poster.tsx', 'PosterLightbox.tsx'],
-  'every other poster is drawn by Poster (the icon when there is none): these four show none at all without one')
+ok(src.filter(f => /\.tsx$/.test(f) && POSTER.test(code(f))).map(f => path.basename(f)).sort(), ['NoticeMediaPanel.tsx', 'NotificationList.tsx', 'PersonFace.tsx', 'Poster.tsx', 'PosterLightbox.tsx', 'TitleHero.tsx'],
+  'every other poster is drawn by Poster (the icon when there is none): these four show none at all without one, and a face is no poster (initials)')
 yes(/if \(path && gone !== path\)/.test(code('src/integrations/tmdb/Poster.tsx')) && /onError=\{\(\) => setGone\(path\)\}/.test(code('src/integrations/tmdb/Poster.tsx')) && /<Film /.test(code('src/integrations/tmdb/Poster.tsx')), 'none, or a file that is gone, is the film icon in the same box')
 
 // The services' read: one for the library, films and shows, past 1,000 rows; a database without 218 is "not checked".

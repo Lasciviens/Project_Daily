@@ -88,7 +88,7 @@ export async function startRewatch(kind: 'movie' | 'tv', entryId: string): Promi
   const { data, error } = await supabase.rpc('app_start_rewatch', { p_kind: kind, p_entry: entryId })
   if (error) throw error
   const row = data as { round?: unknown; started_at?: unknown; picked_up?: unknown } | null
-  if (typeof row?.round !== 'number' || typeof row.started_at !== 'string') throw new Error('Starting a rewatch gave no round back')
+  if (typeof row?.round !== 'number' || typeof row.started_at !== 'string') throw new Error('Starting a rewatch gave no answer back')
   return { round: row.round, startedAt: row.started_at, pickedUp: row.picked_up === true }
 }
 
@@ -106,7 +106,7 @@ export interface RangeWatch {
 type Titled = { title: string | null; tmdb_id: number | null } | null
 type CachedWatchRow = { watched_at: string | null; repeat_count: number | null; watches: { id: string }[] | null }
 /** Every page of a ranged read (PostgREST answers at most 1,000 rows a request), in one total order. */
-async function pages<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+export async function pages<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const rows: T[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await page(from, from + 999)

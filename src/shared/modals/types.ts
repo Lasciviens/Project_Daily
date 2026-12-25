@@ -53,7 +53,8 @@ export type EntityModalRequest =
   | { kind: 'supplement-dose'; date: string; scheduleId?: string | null; time?: string | null }
   // Other features.
   /** `sequence`: the list it was opened from, in on-screen order — the popup's previous / next. */
-  | { kind: 'media'; tmdbId: number; mediaType: MediaType; sequence?: MediaRef[] }
+  /** A film or a show by its TMDB id; `person`: an actor's, a director's or a creator's page, by theirs. */
+  | { kind: 'media'; tmdbId: number; mediaType: MediaType | 'person'; sequence?: MediaRef[] }
   /** One game, from any page. `sequence` answers the ids of the list it was opened from (asked once, as it opens: the
    *  Library is over a thousand games, and a function is left out where a request is written down). */
   | { kind: 'game'; id: string; sequence?: () => readonly string[] }

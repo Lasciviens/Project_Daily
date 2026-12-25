@@ -128,7 +128,7 @@ export function RecentMediaTile() {
         <div className="min-w-0 space-y-1">
           <Truncate className="text-ui font-semibold text-fg">{current.tv_series.title}</Truncate>
           <Truncate className="text-meta tabular-nums text-fg-muted">
-            {!next ? 'Checking…' : next.caughtUp ? 'All caught up' : `${se(next.season ?? 0, next.episode ?? 0)}${next.episodeTitle ? ` · ${next.episodeTitle}` : ''}${!next.released && next.airDate ? ` · out ${formatDate(next.airDate)}` : ''}`}
+            {!next ? 'Checking…' : next.caughtUp ? 'All caught up' : `${next.rewatch ? 'Rewatching · ' : ''}${se(next.season ?? 0, next.episode ?? 0)}${next.episodeTitle ? ` · ${next.episodeTitle}` : ''}${!next.released && next.airDate ? ` · out ${formatDate(next.airDate)}` : ''}`}
           </Truncate>
         </div>
       ),

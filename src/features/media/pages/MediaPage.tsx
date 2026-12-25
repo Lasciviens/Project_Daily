@@ -12,8 +12,7 @@ import { ReleaseCalendar } from '../components/ReleaseCalendar'
 import { BookmarkedList } from '../components/BookmarkedList'
 import { useBookmarkedCardShown } from '../bookmarks/useBookmarks'
 import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLanding'
-import { ListsView } from '../components/ListsView'
-import { LazyLibraryView, LazyMediaStats, LazySearchResults, MEDIA_PARTS } from '../components/mediaParts'
+import { LazyLibraryView, LazyListsView, LazyMediaStats, LazySearchResults, MEDIA_PARTS } from '../components/mediaParts'
 import { ContinueWatching } from '../components/ContinueWatching'
 import { libraryItems } from '../libraryModel'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -144,7 +143,7 @@ export function MediaPage() {
           </Suspense>
         )
         : view === 'lists'
-        ? <ListsView onOpenDetail={openDetail} />
+        ? <Suspense fallback={<SkeletonTab />}><LazyListsView onOpenDetail={openDetail} /></Suspense>
         : view === 'stats'
         ? <Suspense fallback={<SkeletonTab />}><LazyMediaStats onOpenDetail={openDetail} /></Suspense>
         : <PageBoard sections={shown} layout={MEDIA_BOARD} stackGap="gap-5" stackClassName="stagger-in" />}
