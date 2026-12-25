@@ -135,7 +135,7 @@ check('sign-out removes the stored session itself, whatever supabase-js did or t
   /try \{\s+result = await supabase\.auth\.signOut\(\)[\s\S]*?if \(result\.error\) await supabase\.auth\.signOut\(\{ scope: 'local' \}\)[\s\S]*?\} finally \{[\s\S]*?try \{\s+await clearAccountState\(\)\s+\} finally \{\s+removeStoredSession\(\)/.test(signOut))
 const auth = src('src/shared/hooks/useAuth.ts')
 check('the real session names the owner, and SIGNED_OUT elsewhere clears the account state',
-  (auth.match(/if \(session\) confirmAnswersOwner\(session\.user\.id\)/g) || []).length === 2 && /if \(event === 'SIGNED_OUT'\) void clearAccountState\(\)/.test(auth))
+  (auth.match(/if \(session\) confirmAnswersOwner\(session\.user\.id\)/g) || []).length === 2 && /if \(event === 'SIGNED_OUT'\) \{ setLoading\(false\); void clearAccountState\(\) \}/.test(auth))
 const guard = src('src/security/sessionGuard.tsx')
 check('the shell draws on the stored sign-in only while the session is read; no session still goes to login',
   /if \(loading && likelySignedIn\) return <>\{children\}<\/>/.test(guard) && /if \(!session\) return <Navigate to="\/login" replace \/>/.test(guard))
