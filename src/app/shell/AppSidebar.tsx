@@ -1,8 +1,8 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NAV_GROUPS, SIDEBAR_ENTRIES, isActive, type NavEntry } from '../navigation'
 import { useSidebarStore } from '../store'
-import { useNavClick } from './useNavClick'
+import { useNavClick, useShownPath } from './useNavClick'
 import { Truncate, cx } from '../../shared/ui'
 
 /**
@@ -13,7 +13,7 @@ import { Truncate, cx } from '../../shared/ui'
  * `collapseSidebar` (Games) opens folded whatever the saved choice is.
  */
 export function AppSidebar({ rail, collapsible = false }: { rail: boolean; collapsible?: boolean }) {
-  const { pathname } = useLocation()
+  const shown = useShownPath()
   const system = SIDEBAR_ENTRIES.filter(e => e.group === 'system')
   const toggle = useSidebarStore(s => s.toggle)
 
@@ -45,7 +45,7 @@ export function AppSidebar({ rail, collapsible = false }: { rail: boolean; colla
               {rail
                 ? i > 0 && <div aria-hidden className="mx-3 my-2 h-px bg-line" />
                 : <p className={cx('section-label mb-1.5 pl-3', i === 0 ? 'mt-2' : 'mt-5')}>{group.label}</p>}
-              {entries.map(e => <SidebarItem key={e.id} entry={e} rail={rail} active={isActive(e, pathname)} />)}
+              {entries.map(e => <SidebarItem key={e.id} entry={e} rail={rail} active={isActive(e, shown)} />)}
             </div>
           )
         })}
@@ -53,7 +53,7 @@ export function AppSidebar({ rail, collapsible = false }: { rail: boolean; colla
 
       {(system.length > 0 || collapsible) && (
         <div className="flex shrink-0 flex-col gap-px border-t border-line px-2.5 pb-2.5 pt-1.5">
-          {system.map(e => <SidebarItem key={e.id} entry={e} rail={rail} active={isActive(e, pathname)} />)}
+          {system.map(e => <SidebarItem key={e.id} entry={e} rail={rail} active={isActive(e, shown)} />)}
           {collapsible && <CollapseToggle rail={rail} onToggle={toggle} />}
         </div>
       )}

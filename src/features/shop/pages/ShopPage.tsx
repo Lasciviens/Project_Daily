@@ -127,6 +127,7 @@ export function ShopPage() {
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="min-w-0 flex-1 sm:flex-none">
             <SegmentedControl<View>
+              view
               size={isPhone ? 'sm' : 'md'}
               value={view}
               onChange={v => set(v)}

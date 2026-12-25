@@ -125,6 +125,7 @@ export function MediaPage() {
           search card, the Library view). */}
       <PageHeader title="Media" art={<MediaHeroArt />}>
         <SegmentedControl<View>
+          view
           value={view}
           onChange={setView}
           fullWidth={isPhone}

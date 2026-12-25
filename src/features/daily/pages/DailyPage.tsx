@@ -142,10 +142,10 @@ export function DailyPage() {
         actions={
           <>
             <div className="w-full sm:hidden">
-              <SegmentedControl fullWidth options={PERIODS} value={period} onChange={pickPeriod} />
+              <SegmentedControl view fullWidth options={PERIODS} value={period} onChange={pickPeriod} />
             </div>
             <div className="hidden max-w-full overflow-x-auto scrollbar-none sm:block">
-              <SegmentedControl options={PERIODS} value={period} onChange={pickPeriod} />
+              <SegmentedControl view options={PERIODS} value={period} onChange={pickPeriod} />
             </div>
           </>
         }
