@@ -50,7 +50,7 @@ function ProgressBar({ value, label, className }: { value: number; label: string
   const v = Math.max(0, Math.min(1, value))
   return (
     <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} className={cx('block h-1.5 overflow-hidden rounded-full bg-surface-2', className)}>
-      <span className="block h-full rounded-full bg-accent-500" style={{ width: `${v * 100}%` }} />
+      <span className="bar-fill block h-full rounded-full bg-accent-500" style={{ width: `${v * 100}%` }} />
     </span>
   )
 }

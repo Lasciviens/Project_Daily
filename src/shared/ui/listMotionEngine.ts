@@ -11,6 +11,7 @@ const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').match
 const isEl = (n: Node): n is HTMLElement => n instanceof HTMLElement
 /** Rows on their way out: put back by us, so their end is not a row leaving. */
 const leaving = new WeakSet<Node>()
+export const isLeaving = (n: Node) => leaving.has(n)
 
 /** Side by side (a grid with columns, a wrapping row): tiles, not rows. */
 function isTiles(list: HTMLElement): boolean {
@@ -35,22 +36,41 @@ function closed(open: Keyframe): Keyframe {
   return { height: '0px', marginTop: '0px', marginBottom: `${-gap}px`, paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
 }
 
-function closeUp(list: HTMLElement, el: HTMLElement): void {
+/** In a wrapping row a closed line still leaves the gap before it: the list's own margin takes that. */
+export function wrapGap(list: HTMLElement, ms: number, opens: boolean): void {
+  const s = getComputedStyle(list), gap = parseFloat(s.rowGap) || 0
+  if (!gap || s.display !== 'flex' || s.flexWrap === 'nowrap') return
+  const at = [{ marginBottom: s.marginBottom }, { marginBottom: `${(parseFloat(s.marginBottom) || 0) - gap}px` }]
+  list.animate(opens ? at.reverse() : at, { duration: ms, easing: LIST_EASE })
+}
+
+function markLeaving(el: HTMLElement): void {
+  leaving.add(el)
+  el.inert = true
+  el.setAttribute('aria-hidden', 'true')
+  // Put back on the page, its CSS animations would play again (a tick popping twice): index.css stops them.
+  el.dataset.leaving = ''
+  el.style.pointerEvents = 'none'
+}
+
+/** `slide`: a row goes to the side as it fades; a section only folds up. */
+export function closeUp(list: HTMLElement, el: HTMLElement, { ms = LEAVE_MS, slide = true } = {}): void {
+  markLeaving(el)
   const open = room(list, el)
   Object.assign(el.style, { overflow: 'hidden', minHeight: '0px', boxSizing: 'border-box' })
-  el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(24px)' }], { duration: LEAVE_MS * 0.6, easing: 'ease-out', fill: 'forwards' })
-  el.animate([open, { ...open, offset: 0.2 }, closed(open)], { duration: LEAVE_MS, easing: LIST_EASE, fill: 'forwards' })
+  el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide ? 'translateX(24px)' : 'none' }], { duration: ms * (slide ? 0.6 : 0.8), easing: 'ease-out', fill: 'forwards' })
+  el.animate([open, { ...open, offset: slide ? 0.2 : 0 }, closed(open)], { duration: ms, easing: LIST_EASE, fill: 'forwards' })
     .finished.then(() => el.remove(), () => el.remove())
 }
 
 /** `from`: the height still open for it — it was on its way out and is taken back. */
-function openUp(list: HTMLElement, el: HTMLElement, from = 0): void {
+export function openUp(list: HTMLElement, el: HTMLElement, { from = 0, ms = ENTER_MS } = {}): void {
   const open = room(list, el)
   const before = el.style.cssText
   Object.assign(el.style, { overflow: 'hidden', minHeight: '0px', boxSizing: 'border-box' })
-  el.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 0, transform: 'translateY(-8px)', offset: 0.25 }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: 'ease-out' })
+  el.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 0, transform: 'translateY(-8px)', offset: 0.25 }, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'ease-out' })
   const back = () => { el.style.cssText = before }
-  el.animate([from > 0 ? { ...open, height: `${from}px` } : closed(open), open], { duration: ENTER_MS, easing: LIST_EASE }).finished.then(back, back)
+  el.animate([from > 0 ? { ...open, height: `${from}px` } : closed(open), open], { duration: ms, easing: LIST_EASE }).finished.then(back, back)
 }
 
 const places = (els: readonly HTMLElement[]) => new Map(els.map(el => [el, el.getBoundingClientRect()] as const))
@@ -123,7 +143,7 @@ export function watchList(list: HTMLElement): () => void {
         const going = [...list.children].filter(isEl).filter(el => leaving.has(el))
         const from = into.size === 1 && going.length === 1 ? going[0].offsetHeight : 0
         going.forEach(el => el.remove())
-        into.forEach(el => openUp(list, el, from))
+        into.forEach(el => openUp(list, el, { from }))
       }
       observer.takeRecords()
       return
@@ -131,12 +151,7 @@ export function watchList(list: HTMLElement): () => void {
     // Back to where each was, the last one first: its next sibling may itself have been taken out after it.
     const gone = [...out].reverse()
     for (const [el, next] of gone) {
-      leaving.add(el)
-      el.inert = true
-      el.setAttribute('aria-hidden', 'true')
-      // Put back on the page, its CSS animations would play again (a tick popping twice): index.css stops them.
-      el.dataset.leaving = ''
-      el.style.pointerEvents = 'none'
+      markLeaving(el)
       list.insertBefore(el, next && next.parentNode === list ? next : null)
     }
     if (isTiles(list)) closeTiles(list, gone.map(([el]) => el))

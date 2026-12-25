@@ -66,7 +66,7 @@ export function QueueRow({ item: i, lib, onOpen, onPlan, onRemove }: Props) {
           <MenuButton className="icon-btn" aria-label={`More for ${i.title}`} title={`More for ${i.title}`}>
             <MoreHorizontal className="h-4 w-4" aria-hidden />
           </MenuButton>
-          <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+          <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             {n > 0 && (
               <MenuItem>
                 <button type="button" title="Top — move it to the top of the Queue" className="menu-item" onClick={() => row.move(0)}><ChevronsUp aria-hidden className="h-4 w-4" /> Top</button>

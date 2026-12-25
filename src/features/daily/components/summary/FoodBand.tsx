@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Beef, Droplet, Flame, Nut, UtensilsCrossed, Wheat } from 'lucide-react'
 import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { FoodDayPopup } from './FoodDayPopup'
-import { cx, type Tone } from '../../../../shared/ui'
+import { Rolling, cx, type Tone } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
 import { useDayTargets } from '../../hooks/useDayTargets'
@@ -24,7 +24,7 @@ import { MACRO_COLOR } from '../../../recipes/macroColors'
 function Bar({ value, tone, color }: { value: number; tone?: Tone; color?: string }) {
   return (
     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
-      <div data-tone={tone} className={cx('h-full rounded-full transition-[width] duration-300', tone ? 'tone-solid' : !color && 'bg-fg-faint')}
+      <div data-tone={tone} className={cx('h-full rounded-full bar-fill', tone ? 'tone-solid' : !color && 'bg-fg-faint')}
         style={{ width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`, ...(!tone && color ? { background: color } : {}) }} />
     </div>
   )
@@ -59,7 +59,7 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Flame aria-hidden />} label={totals.planned ? 'Calories · planned' : 'Calories'} onClick={show} ariaLabel={name('Calories')}>
             {loading ? <StatEmpty loading /> : (
               <>
-                <StatValue tone={kcalLeft < 0 ? 'danger' : undefined}>{totals.calories}</StatValue>
+                <StatValue tone={kcalLeft < 0 ? 'danger' : undefined}><Rolling of={date}>{totals.calories}</Rolling></StatValue>
                 <StatNote>of {goal.kcal} kcal</StatNote>
                 <Bar value={goal.kcal ? totals.calories / goal.kcal : 0} tone={kcalLeft < 0 ? 'danger' : undefined} color={MACRO_COLOR.calories} />
               </>
@@ -68,7 +68,7 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Beef aria-hidden />} label="Protein" onClick={show} ariaLabel={name('Protein')}>
             {loading ? <StatEmpty loading /> : (
               <>
-                <StatValue tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined}>{totals.protein_g} g</StatValue>
+                <StatValue tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined}><Rolling of={date}>{totals.protein_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.protein} g</StatNote>
                 <Bar value={goal.protein ? totals.protein_g / goal.protein : 0} tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined} color={MACRO_COLOR.protein} />
               </>
@@ -77,7 +77,7 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Wheat aria-hidden />} label="Carbs" onClick={show} ariaLabel={name('Carbs')}>
             {loading ? <StatEmpty loading /> : (
               <>
-                <StatValue>{totals.carbs_g} g</StatValue>
+                <StatValue><Rolling of={date}>{totals.carbs_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.carbs} g</StatNote>
                 <Bar value={goal.carbs ? totals.carbs_g / goal.carbs : 0} color={MACRO_COLOR.carbs} />
               </>
@@ -86,7 +86,7 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Nut aria-hidden />} label="Fat" onClick={show} ariaLabel={name('Fat')}>
             {loading ? <StatEmpty loading /> : (
               <>
-                <StatValue>{totals.fat_g} g</StatValue>
+                <StatValue><Rolling of={date}>{totals.fat_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.fat} g</StatNote>
                 <Bar value={goal.fat ? totals.fat_g / goal.fat : 0} color={MACRO_COLOR.fat} />
               </>
@@ -96,7 +96,7 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Droplet aria-hidden />} label="Water" onClick={show} ariaLabel={name('Water')} className="col-span-2 @[40rem]:col-span-1">
             {water.isLoading ? <StatEmpty loading /> : (
               <>
-                <StatValue tone={ml >= waterGoal ? 'success' : undefined}>{litres(ml)} L</StatValue>
+                <StatValue tone={ml >= waterGoal ? 'success' : undefined}><Rolling of={date}>{litres(ml)}</Rolling> L</StatValue>
                 <StatNote>of {litres(waterGoal)} L</StatNote>
                 <Bar value={ml / waterGoal} tone={ml >= waterGoal ? 'success' : 'info'} />
               </>

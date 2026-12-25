@@ -123,7 +123,7 @@ function CheckMenu({ entries }: { entries: readonly { label: string; tip: string
       <MenuButton className="icon-btn h-9 w-9 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="More — open or note" aria-label="More — open or note">
         <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
       </MenuButton>
-      <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0 motion-reduce:transition-none">
+      <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
         {entries.map(e => (
           <MenuItem key={e.label}>
             <button type="button" title={e.tip} aria-label={e.tip} onClick={e.run} className="menu-item [&_svg]:h-4 [&_svg]:w-4">

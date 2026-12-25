@@ -330,6 +330,12 @@
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn:active:not(:disabled) { transform: scale(0.98); }
+  /* Busy: its words go see-through and a spinner stands in the middle, so the button keeps its size (THEME §7 "Shared
+     controls"). Only after a moment: a quick save shows none. */
+  .btn[aria-busy='true'] { opacity: 1; }
+  .btn-wait { animation: btn-wait 100ms ease-out 150ms both; }
+  .btn-wait[data-out] { animation-direction: reverse; }
+  @keyframes btn-wait { from { opacity: 0; } }
   .btn-primary   { @apply btn bg-accent-500 text-on-accent border border-transparent; }
   .btn-secondary { @apply btn bg-surface-2 text-fg border border-line; }
   .btn-ghost     { @apply btn bg-transparent text-fg-2 border border-transparent px-3; }
@@ -417,11 +423,9 @@
     @apply inline-flex items-center gap-2.5 h-9 px-4 rounded-full text-body font-medium text-fg-2
            whitespace-nowrap transition-colors duration-100 [@media(pointer:coarse)]:h-[44px];
   }
-  .pill-tab.is-active, .pill-tab[aria-pressed='true'], .pill-tab[aria-selected='true'] {
-    @apply bg-accent-500 text-on-accent;
-  }
+  .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply bg-transparent text-on-accent; }
   @media (hover: hover) {
-    .pill-tab:not(.is-active):not([aria-pressed='true']):not([aria-selected='true']):hover { @apply bg-surface-hover; }
+    .pill-tab:not([aria-pressed='true'], [aria-selected='true']):hover { @apply bg-surface-hover; }
   }
 
   /* One option of a status picker, coloured by its stage tone (data-tone). */
@@ -436,6 +440,9 @@
     .stage-option:not([aria-pressed='true']):hover { @apply bg-surface-hover; }
   }
 
+  /* A bar that shows how far something is: it eases to its new length (THEME §7). The width is set in `style`. */
+  .bar-fill { transition: width 400ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 200ms ease; }
+
   /* Segmented control (text tabs in a recessed track). */
   .seg {
     @apply inline-grid grid-flow-col auto-cols-fr gap-1 rounded-row border border-line bg-surface-2 p-0.5;
@@ -446,8 +453,19 @@
     @apply min-h-[30px] rounded-[9px] px-3 text-body font-semibold text-fg-muted transition-colors duration-100
            [@media(pointer:coarse)]:min-h-[38px];
   }
-  .seg-btn.is-active, .seg-btn[aria-selected='true'], .seg-btn[aria-pressed='true'], .seg-btn[aria-checked='true'] {
-    @apply bg-surface text-fg;
+  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']) {
+    @apply text-fg;
+  }
+  /* The highlight of the chosen tab lies behind the words of its whole row, so it can travel to the next one
+     (controlMotionEngine.ts). The row holds it in (isolation): without that it would go behind the card. */
+  .seg, :has(> .pill-tab), :has(> .slide-tab) { isolation: isolate; }
+  .seg-btn, .pill-tab, .slide-tab { position: relative; }
+  :is(.seg-btn, .pill-tab, .slide-tab):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background-color: rgb(var(--tab-on, var(--accent-500)));
+  }
+  .seg { --tab-on: var(--cream-50); }
+  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), inset 0 0 0 1px rgb(var(--ink-200));
   }
   /* Extra small (a sheet header's This day | All days): 28px, chip-round. */
@@ -923,6 +941,8 @@ select:focus-visible,
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
+  /* A wait, not a movement: without it the spinner would flash on every quick save. */
+  .btn-wait { animation-delay: 150ms !important; }
   .card-interactive:hover,
   .card-interactive:active { transform: none; }
 }

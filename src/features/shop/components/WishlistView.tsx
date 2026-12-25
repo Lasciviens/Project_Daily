@@ -163,7 +163,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
   ) : (
     <div key="list" className="flex flex-col gap-4">
       {all.length > 0 && (
-        <WishlistSummaryLine totals={totals} shown={shown.length} all={all.length} filtered={filtersActive(filters)}
+        <WishlistSummaryLine of={`${scope}|${!!rates}|${watches.size}`} totals={totals} shown={shown.length} all={all.length} filtered={filtersActive(filters)}
           rates={rates} ratesDate={ratesDate} failed={failed} />
       )}
       {shown.length === 0 && all.length > 0 && (

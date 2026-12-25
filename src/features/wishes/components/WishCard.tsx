@@ -43,8 +43,8 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
           <MenuButton className="icon-btn" aria-label="More actions" title="More actions">
             <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
           </MenuButton>
-          <MenuItems anchor="bottom end" transition
-            className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+          <MenuItems anchor="bottom end"
+            className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
               <button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button>
             </MenuItem>

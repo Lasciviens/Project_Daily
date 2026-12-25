@@ -169,6 +169,8 @@ const backAgain = () => wait(150)
     check('its own end is not a row leaving', /!leaving\.has\(n\)/.test(engine) && /leaving\.add\(el\)/.test(engine))
     check('nothing in it starts again when it is put back', /\[data-leaving\], \[data-leaving\] \* \{ animation: none !important/.test(code('src/index.css')) && /dataset\.leaving/.test(engine))
     const importers = sources().filter(f => /from '[^']*listMotionEngine'/.test(code(f)))
+      // The shared controls' engine is loaded after the page too (verify-shared-controls).
+      .filter(f => f !== 'src/shared/ui/controlMotionEngine.ts')
     check('the engine is loaded once the page has drawn, never with it', importers.length === 0 && /whenSettled\(qc, quiet\)[\s\S]*import\('\.\.\/ui\/listMotionEngine'\)/.test(code('src/shared/hooks/useListMotion.ts')), importers)
     const old = sources().filter(f => /useNewIds|nextNewIds/.test(code(f)))
     check('one way for a row to arrive (useNewIds is gone)', old.length === 0, old)

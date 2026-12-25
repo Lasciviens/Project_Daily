@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
-import { Truncate } from '../../../shared/ui'
+import { Rolling, Truncate } from '../../../shared/ui'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { dayMacroSources, diaryLineFromMeal, oneDecimal, peekGrams, type DiaryLine, type MacroKey } from '../foodIngredients'
@@ -11,7 +11,7 @@ import type { DayMeal } from '../../daily/api/dayNutritionApi'
  * for the exact amount, the kcal it carries and the foods it came from
  * (traces fold into "+N smaller").
  */
-export function MacroFigure({ macro, label, value, color, meals }: {
+export function MacroFigure({ macro, label, value, color, meals, of }: {
   macro: MacroKey
   /** "fat", "sugar"… as the figure says it. */
   label: string
@@ -19,13 +19,15 @@ export function MacroFigure({ macro, label, value, color, meals }: {
   value: number
   color: string
   meals: readonly DayMeal[]
+  /** The day it is the total of (`Rolling`). */
+  of: string
 }) {
   return (
     <HoverPeek
       className="flex min-w-0 items-center gap-1 rounded-sm text-left underline decoration-line-strong decoration-dotted underline-offset-2 transition-colors hover:decoration-fg-faint"
       trigger={<>
         <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-        {value} g {label}
+        <span><Rolling of={of}>{value}</Rolling> g {label}</span>
       </>}
     >
       <MacroSourcesPanel macro={macro} label={label} meals={meals} />

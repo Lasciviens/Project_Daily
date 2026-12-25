@@ -53,8 +53,8 @@ function LookMenu({ look, today, onSnooze, onGotIt }: { look: Look; today: strin
       <MenuButton className="icon-btn h-8 w-8 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Snooze or put away: ${look.title}`} title="Snooze or put away">
         <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
       </MenuButton>
-      <MenuItems anchor="bottom end" transition
-        className="menu w-52 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+      <MenuItems anchor="bottom end"
+        className="menu w-52 [--anchor-gap:4px]">
         {snooze && <MenuItem><button type="button" onClick={onSnooze} className="menu-item"><AlarmClock aria-hidden className="h-4 w-4" /> {snooze}</button></MenuItem>}
         <MenuItem><button type="button" onClick={onGotIt} className="menu-item"><Check aria-hidden className="h-4 w-4" /> Got it</button></MenuItem>
       </MenuItems>

@@ -51,8 +51,7 @@ export function ToDoItemMenu({ task, ...h }: Props) {
       </MenuButton>
       <MenuItems
         anchor="bottom end"
-        transition
-        className="menu w-52 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0"
+        className="menu w-52 [--anchor-gap:4px]"
       >
         {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
         <Item icon={<Pencil />} onClick={h.onEdit}>Edit</Item>

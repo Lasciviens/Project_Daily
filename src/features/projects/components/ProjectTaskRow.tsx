@@ -60,7 +60,7 @@ export function ProjectTaskRow({ task, phases }: { task: Task; phases: ProjectPh
           aria-label={`More for ${task.title}`}>
           <MoreHorizontal className="h-4 w-4" aria-hidden />
         </MenuButton>
-        <MenuItems anchor="bottom end" transition className="menu w-52 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+        <MenuItems anchor="bottom end" className="menu w-52 [--anchor-gap:4px]">
           <MenuItem>
             <button type="button" className="menu-item" onClick={() => act.open(task)}>Open task</button>
           </MenuItem>

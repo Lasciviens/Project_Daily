@@ -14,6 +14,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
   size?: 'md' | 'sm'
   icon?: ReactNode
+  /** Its own work is on the way: a spinner over the words, at the same size. Never change the words too ("Saving…"). */
   loading?: boolean
   block?: boolean
   /**
@@ -30,6 +31,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   ref,
 ) {
   const iconOnly = tip != null && (children == null || children === false) && icon != null
+  const inside = (
+    <>
+      {icon != null && <span aria-hidden className={cx(!iconOnly && '-ml-0.5', '[&_svg]:h-4 [&_svg]:w-4')}>{icon}</span>}
+      {children}
+    </>
+  )
   return (
     <button
       ref={ref}
@@ -38,13 +45,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       aria-label={tip}
       title={tip}
-      className={cx(VARIANT_CLASS[variant], size === 'sm' && 'btn-sm', block && 'w-full', iconOnly && 'aspect-square justify-center !px-0', className)}
+      className={cx(VARIANT_CLASS[variant], size === 'sm' && 'btn-sm', block && 'w-full', loading && 'relative', iconOnly && 'aspect-square justify-center !px-0', className)}
       {...rest}
     >
-      {loading
-        ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
-        : icon != null && <span aria-hidden className={cx(!iconOnly && '-ml-0.5', '[&_svg]:h-4 [&_svg]:w-4')}>{icon}</span>}
-      {children}
+      {loading ? <><span data-out="" className="btn-wait inline-flex min-w-0 max-w-full items-center justify-center gap-2">{inside}</span><span aria-hidden className="btn-wait absolute inset-0 grid place-items-center"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /></span></> : inside}
     </button>
   )
 })

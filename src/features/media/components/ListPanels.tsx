@@ -17,7 +17,7 @@ export function ListProgress({ titles }: { titles: ListTitle[] | undefined }) {
   const pct = Math.round((p.watched / p.released) * 100)
   return (
     <div className="flex items-center gap-2">
-      <span className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2"><span data-tone="success" className="tone-solid block h-full" style={{ width: `${pct}%` }} /></span>
+      <span className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2"><span data-tone="success" className="tone-solid bar-fill block h-full" style={{ width: `${pct}%` }} /></span>
       <span className="text-meta text-fg-muted tabular-nums">{p.watched} of {p.released} watched</span>
     </div>
   )

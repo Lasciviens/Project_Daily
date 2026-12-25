@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Store } from 'lucide-react'
-import { Button, Card, CardHeader, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { Rolling, Button, Card, CardHeader, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { Peek } from '../shopKit'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatMoney } from '../../../settings/subscriptionRules'
@@ -77,7 +77,7 @@ export function QuickBasketCard({ rows, prices, today, loading, error, onRetry }
               <p className="text-meta text-fg-muted tabular-nums">{coverage(l, basket.priced)}</p>
               {!l.full && l.missing.length > 0 && <Truncate as="p" className="text-meta text-fg-muted">{`Missing: ${l.missing.join(', ')}`}</Truncate>}
             </div>
-            <span className={cx('shrink-0 text-body tabular-nums', l.full ? 'font-semibold text-fg' : 'text-fg-muted')}>{formatMoney(l.total, 'NOK')}</span>
+            <span className={cx('shrink-0 text-body tabular-nums', l.full ? 'font-semibold text-fg' : 'text-fg-muted')}><Rolling>{formatMoney(l.total, 'NOK')}</Rolling></span>
           </li>
         ))}
       </ul>

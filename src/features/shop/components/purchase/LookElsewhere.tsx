@@ -12,8 +12,8 @@ function SearchButton({ search, onOpened }: { search: MarketSearch & { url: stri
       <PopoverButton className="btn-secondary btn-sm gap-1.5">
         <Search aria-hidden className="h-4 w-4" /> Look on {search.store.name}
       </PopoverButton>
-      <PopoverPanel anchor={{ to: 'bottom start', gap: 4, padding: 12 }} transition
-        className="menu z-toast w-[min(22rem,calc(100vw-2rem))] p-3 transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+      <PopoverPanel anchor={{ to: 'bottom start', gap: 4, padding: 12 }}
+        className="menu z-toast w-[min(22rem,calc(100vw-2rem))] p-3">
         {({ close }) => (
           <div className="flex flex-col gap-2">
             <p className="text-meta text-fg-muted">Opens {search.store.name}'s own search — the app doesn't read it:</p>

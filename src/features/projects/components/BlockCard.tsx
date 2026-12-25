@@ -41,7 +41,7 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
               <MenuButton className="icon-btn" aria-label={`More for ${block.title}`} title={`More for ${block.title}`}>
                 <MoreHorizontal className="h-4 w-4" aria-hidden />
               </MenuButton>
-              <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+              <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
                   <button title={block.kind === 'table' ? 'Columns — the name and columns' : 'Rename'} type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-block', projectId: block.project_id, id: block.id })}>
                     <Pencil aria-hidden className="h-4 w-4" /> {block.kind === 'table' ? 'Columns' : 'Rename'}

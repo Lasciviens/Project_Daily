@@ -200,8 +200,7 @@ export function SettingsMenu() {
 
       <MenuItems
         anchor={{ to: 'bottom end', gap: 8, padding: 12 }}
-        transition
-        className="menu w-[min(19rem,calc(100vw-24px))] origin-top-right transition duration-150 ease-out data-[closed]:-translate-y-1 data-[closed]:opacity-0"
+        className="menu w-[min(19rem,calc(100vw-24px))]"
       >
         {user?.email && (
           <div className="px-2.5 pb-2 pt-1.5">

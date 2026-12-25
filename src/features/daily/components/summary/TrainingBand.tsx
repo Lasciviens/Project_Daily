@@ -229,8 +229,8 @@ function RestDayBox({ date, label, loading }: { date: string; label: string; loa
               className="-my-1 -mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-accent-600 transition-colors hover:bg-surface-hover">
               <Plus className="h-4 w-4" aria-hidden />
             </MenuButton>
-            <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} transition
-              className="menu max-h-72 w-[min(16rem,calc(100vw-24px))] origin-top-right overflow-y-auto transition duration-150 ease-out data-[closed]:-translate-y-1 data-[closed]:opacity-0">
+            <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }}
+              className="menu max-h-72 w-[min(16rem,calc(100vw-24px))] overflow-y-auto">
               <p className="menu-label">Plan for {formatWeekdayDate(date)}</p>
               {routines.map(r => (
                 <MenuItem key={r.id}>

@@ -46,12 +46,12 @@ export function MacroBar({ protein, carbs, fat, planned, showLegend = true, barC
         {SEGMENTS.map(seg => {
           const pct = (kcal[seg.key] / total) * 100
           if (pct <= 0) return null
-          return <div key={seg.key} style={{ width: `${pct}%`, backgroundColor: MACRO_COLOR[seg.key] }} />
+          return <div key={seg.key} className="bar-fill" style={{ width: `${pct}%`, backgroundColor: MACRO_COLOR[seg.key] }} />
         })}
         {later && SEGMENTS.map(seg => {
           const pct = (later[seg.key] / total) * 100
           if (pct <= 0) return null
-          return <div key={`planned-${seg.key}`} className="opacity-40" style={{ width: `${pct}%`, backgroundColor: MACRO_COLOR[seg.key] }} />
+          return <div key={`planned-${seg.key}`} className="bar-fill opacity-40" style={{ width: `${pct}%`, backgroundColor: MACRO_COLOR[seg.key] }} />
         })}
       </div>
       {showLegend && eatenTotal > 0 && (

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { MetaLine, TonePill, Truncate } from '../../../shared/ui'
+import { MetaLine, Rolling, TonePill, Truncate } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { AREA_LABEL, KIND_LABEL, progressLine, progressValue, type ProjectSummary } from '../projectModel'
 import { KIND_ICON } from '../projectIcons'
@@ -26,7 +26,7 @@ export function ProjectCard({ project, summary }: { project: Project; summary: P
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2 text-meta text-fg-muted">
           <Truncate className="min-w-0">{progressLine(summary)}</Truncate>
-          {summary.tasksTotal > 0 && <span className="shrink-0 tabular-nums">{summary.tasksDone}/{summary.tasksTotal} tasks</span>}
+          {summary.tasksTotal > 0 && <span className="shrink-0 tabular-nums"><Rolling>{summary.tasksDone}</Rolling>/{summary.tasksTotal} tasks</span>}
         </div>
         <ProgressBar value={value} label={`${Math.round(value * 100)}% done`} />
       </div>
