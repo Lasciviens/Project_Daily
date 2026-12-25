@@ -4,23 +4,25 @@ import { platformInfo, type TgGame } from '../testGameModel'
 import type { TgaBarRow } from './tgAnalyticsModel'
 import { TGA_PLATFORM_METRICS, platformRowsBy, type TgaPlatformMetric } from './tgAnalyticsMore'
 import { fmtHours } from './tgAnalyticsData'
-import { plural, TGA_TINT } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_TINT, plural } from './tgAnalyticsFormat'
 import { useAnalyticsHandoff } from './tgAnalyticsHandoff'
 import { gamesOfPlatform, gamesWithGenre } from './tgAnalyticsLists'
 import { TGA_PLATFORM_EMPTY, platformLegend, platformOpenLabel } from './tgAnalyticsCollection'
 import { PlatformIcon } from './platformArt'
 import { TgAnalyticsBarList } from './TgAnalyticsBarList'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
-import { TgDropdown } from './TgDropdown'
+import { FieldSelect } from '../../../../shared/components/FieldSelect'
+import { LIST_PICK, PickChevron } from '../../../../shared/components/ListBar'
+import { Truncate, cx } from '../../../../shared/ui'
 
 // The same two tones TgAnalyticsBarList draws a `part` row with.
-const SWATCH = 'h-2.5 w-3.5 shrink-0 rounded-[3px]'
+const SWATCH = 'h-2.5 w-3.5 shrink-0 rounded-sm'
 
 /** Names the two tones of a two-tone bar list: the filled share and the rest of the bar. */
 export function TgAnalyticsPartLegend({ filled, rest, className = '' }: { filled: string; rest: string; className?: string }) {
   return (
-    <ul aria-label="Legend" className={`mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--tg-muted)] ${className}`}>
-      <li className="flex items-center gap-1.5"><span aria-hidden className={`${SWATCH} bg-[var(--tg-accent)]`} />{filled}</li>
+    <ul aria-label="Legend" className={`mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-fg-muted ${className}`}>
+      <li className="flex items-center gap-1.5"><span aria-hidden className={`${SWATCH} ${TGA_BAR}`} />{filled}</li>
       <li className="flex items-center gap-1.5">
         <span aria-hidden className={`${SWATCH} ${TGA_TINT}`} />{rest}
       </li>
@@ -42,14 +44,12 @@ export function TgAnalyticsPlatforms({ scoped, platforms, className = '' }: { sc
 
   return (
     <TgAnalyticsCard label="Platforms" meta={plural(platforms, 'platform')} className={className}>
-      <div className="-mt-1 mb-3 flex items-center gap-2">
-        <span className="text-[12px] text-[var(--tg-muted)]">Rank by</span>
-        {/* `!` because testGame.css loads after the utilities; touch keeps its 44px from there. */}
-        <TgDropdown
-          value={metric} onChange={setMetric} ariaLabel="Rank platforms by" className="!h-8 !px-2.5 !text-[12px]"
-          buttonLabel={TGA_PLATFORM_METRICS.find(m => m.key === metric)?.label ?? ''}
-          options={TGA_PLATFORM_METRICS.map(m => ({ value: m.key, label: m.label }))}
-        />
+      <div className="mb-2 flex items-center gap-2">
+        <span className="text-meta text-fg-muted">Rank by</span>
+        <FieldSelect value={metric} options={TGA_PLATFORM_METRICS.map(m => ({ value: m.key, label: m.label }))} onChange={setMetric}
+          label="Rank platforms by" align="start" buttonClassName={cx(LIST_PICK, 'input-sm !w-auto text-meta')}>
+          {shown => <><Truncate>{shown?.label ?? ''}</Truncate><PickChevron /></>}
+        </FieldSelect>
       </div>
       {rows.length ? (
         <>

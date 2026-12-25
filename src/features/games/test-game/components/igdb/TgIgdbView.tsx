@@ -1,15 +1,16 @@
-import '../../testGame.css'
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCheck, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
+import { CheckCheck, Gamepad2, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
+import { FieldSelect } from '../../../../../shared/components/FieldSelect'
+import { LIST_PICK, PickChevron } from '../../../../../shared/components/ListBar'
+import { Button, Card, EmptyState, PageBoard, SkeletonText, Truncate, cx } from '../../../../../shared/ui'
 import { platformInfo, type TgGame } from '../../testGameModel'
 import { useIgdbBatch, type IgdbFilter, type IgdbLibraryFilter } from '../../../igdb/igdbBatchStore'
 import { useIgdbRunner } from '../../../igdb/useIgdbRunner'
 import { useIgdbStatus, useRefreshIgdb } from '../../../igdb/useIgdb'
-import { TgDropdown } from '../TgDropdown'
 import { TgScrapeCard } from '../scrape/TgScrapeParts'
 import { TgIgdbRow } from './TgIgdbRow'
 import { TgIgdbSetup } from './TgIgdbSetup'
-import { PagedStrip } from '../../../../../shared/ui/ScrollPager'
+import { IGDB_BOARD } from '../tgStatsBoards'
 import { igdbCandidates, igdbCoverage, igdbFilterCounts, igdbRowMatches, igdbScopes, isIgdbMatched, libraryMatches, needsReview, toLookUp } from './tgIgdbModel'
 
 const FILTERS: { key: IgdbFilter; label: string }[] = [
@@ -18,7 +19,8 @@ const FILTERS: { key: IgdbFilter; label: string }[] = [
 ]
 const SCOPE_LABEL: Record<string, string> = { all: 'All games', retro: 'All retro', steam: 'Steam', playstation: 'PlayStation' }
 const PAGE = 100
-const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)} %` : '—')
+const n = (x: number) => x.toLocaleString('en-GB')
+const pct = (part: number, of: number) => (of ? `${Math.round((part / of) * 100)} %` : '—')
 
 /**
  * The IGDB page: bulk-match the library to IGDB for game length, ratings and a
@@ -73,93 +75,97 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
   // Leaving the page drops the focus, so the next visit is the plain list.
   useEffect(() => () => useIgdbBatch.getState().set({ focusId: null }), [])
 
-  if (status.isLoading) return <p className="py-6 text-[13px] tg-muted">Checking IGDB…</p>
-  if (!status.data?.configured) return <div className="flex max-w-3xl flex-col gap-4 pb-6"><TgIgdbSetup error={status.error ? (status.error as Error).message : null} /></div>
+  if (status.isLoading) return <Card><SkeletonText lines={4} /></Card>
+  if (!status.data?.configured) return <div className="max-w-3xl"><TgIgdbSetup error={status.error ? (status.error as Error).message : null} /></div>
+
+  const more = Math.min(PAGE, list.length - shown)
+  const tools = (
+    <TgScrapeCard>
+      <div className="flex gap-2">
+        <FieldSelect value={filter} options={FILTERS.map(f => ({ value: f.key, label: f.label, count: counts[f.key] }))} label="Show" align="start"
+          onChange={v => { set({ filter: v, focusId: null }); setShown(PAGE); resetStay() }} buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1')}>
+          {f => <><Truncate>{`${f?.label ?? ''} · ${n(f?.count ?? 0)}`}</Truncate><PickChevron /></>}
+        </FieldSelect>
+        <FieldSelect value={library} options={scopes} onChange={v => { set({ library: v }); setShown(PAGE); resetStay() }} label="Library or system"
+          buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1')}>
+          {scope => <><Truncate>{scope?.label ?? 'All games'}</Truncate><PickChevron /></>}
+        </FieldSelect>
+      </div>
+
+      <p className="mt-3 text-meta text-fg-muted">
+        {loading ? 'Loading…' : (
+          <><b className="font-semibold text-fg">{n(cover.matched)} of {n(cover.total)}</b> matched ({pct(cover.matched, cover.total)}) · {n(cover.withLength)} with a length · {n(cover.rated)} with a score</>
+        )}
+      </p>
+      {!running && lastRun && (
+        <p className="mt-1 text-meta text-fg-muted" aria-live="polite">
+          Last run: looked up {lastRun.looked} · <b className="font-semibold text-success">{lastRun.saved} saved</b> (exact)
+          {' · '}{lastRun.review} to review · {lastRun.none} no match{lastRun.failed ? ` · ${lastRun.failed} failed — Match again` : ''}
+        </p>
+      )}
+      {running && progress && (
+        <div className="mt-2" aria-live="polite">
+          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
+          </div>
+          <p className="mt-1 text-meta text-fg-muted">Looked up {progress.done} of {progress.total} · {progress.saved} saved as exact</p>
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {running && progress ? (
+          <Button size="sm" icon={<Square />} tip="Stop after this batch" onClick={runner.stop}>Stop</Button>
+        ) : (
+          <Button size="sm" variant={tickedGames.length ? 'secondary' : 'primary'} icon={<Search />} disabled={!pending.length || running} onClick={() => void runner.run(pending)}
+            tip={pending.length ? `Match ${n(pending.length)} game${pending.length === 1 ? '' : 's'}` : 'All shown games looked up'}>
+            {pending.length ? `Match · ${n(pending.length)}` : 'All matched'}
+          </Button>
+        )}
+        {/* Always there, so nothing moves when the first game is ticked. */}
+        <Button size="sm" variant={tickedGames.length ? 'primary' : 'secondary'} icon={<Wand2 />} disabled={!tickedGames.length || running} onClick={() => void runner.saveTicked(list)}
+          tip={`Save the ${tickedGames.length} ticked`}>Save · {tickedGames.length}</Button>
+        {likely.length > 0 && (
+          <Button size="sm" variant="ghost" icon={<CheckCheck />} tip={`Tick all ${likely.length} likely`}
+            onClick={() => set({ ticked: { ...ticked, ...Object.fromEntries(likely.map(g => [g.id, true])) } })}>Tick likely · {likely.length}</Button>
+        )}
+        {cover.matched > 0 && (
+          <Button size="sm" variant="ghost" icon={<RefreshCw />} loading={refresh.isPending} disabled={running} onClick={() => refresh.mutate()}
+            tip="Refresh scores and lengths — ratings and lengths change as IGDB members submit them">Refresh</Button>
+        )}
+      </div>
+      <p className="mt-3 text-meta text-fg-muted">
+        Steam games match by their app id; others by title, platform and year. Exact matches save by themselves; nothing you set (title, cover, notes) is changed.
+      </p>
+      <p className="mt-1.5 text-meta text-fg-muted">
+        Game data from <a href="https://www.igdb.com" target="_blank" rel="noreferrer" className="font-semibold text-accent-600">IGDB.com</a>. Lengths and member scores are submitted by IGDB members.
+      </p>
+    </TgScrapeCard>
+  )
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4 pb-6">
-      <TgScrapeCard title="Which games" aside={
-        <TgDropdown value={library} options={scopes} onChange={v => { set({ library: v }); setShown(PAGE); resetStay() }}
-          buttonLabel={scopes.find(l => l.value === library)?.label ?? 'All games'} ariaLabel="Library or system" align="end" />
-      }>
-        <PagedStrip noun="filters" role="group" aria-label="Show" className="-mx-1 flex gap-1.5 px-1">
-          {FILTERS.map(f => (
-            <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => { set({ filter: f.key, focusId: null }); setShown(PAGE); resetStay() }}
-              className={`tg-tab min-h-[44px] shrink-0 !px-3 !text-[12.5px] ${filter === f.key ? 'is-active' : 'bg-[var(--tg-panel-2)]'}`}>
-              {f.label}{counts[f.key] ? <span className="tg-tab-count ml-1">{counts[f.key].toLocaleString('en-GB')}</span> : null}
-            </button>
-          ))}
-        </PagedStrip>
-        <p className="mt-3 text-[12.5px] leading-snug tg-muted">
-          {loading ? 'Loading…' : <>
-            <b className="font-semibold text-[var(--tg-text)]">{cover.matched.toLocaleString('en-GB')} of {cover.total.toLocaleString('en-GB')}</b> matched ({pct(cover.matched, cover.total)})
-            {' · '}{cover.withLength.toLocaleString('en-GB')} with a length · {cover.rated.toLocaleString('en-GB')} with a score.
-          </>}{' '}
-          Steam games match by their app id; others by title, platform and year. Exact matches save by themselves; nothing you set (title, cover, notes) is changed.
-        </p>
-
-        {!running && lastRun && (
-          <p className="mt-3 text-[12.5px] tg-muted" aria-live="polite">
-            Last run: looked up {lastRun.looked} · <b className="font-semibold text-[var(--tg-green)]">{lastRun.saved} saved</b> (exact)
-            {' · '}{lastRun.review} to review · {lastRun.none} no match{lastRun.failed ? ` · ${lastRun.failed} failed — Match again` : ''}
-          </p>
-        )}
-        {running && progress && (
-          <div className="mt-3" aria-live="polite">
-            <div className="h-2 overflow-hidden rounded-full bg-[var(--tg-panel-2)]">
-              <div className="h-full rounded-full bg-[var(--tg-accent)] transition-[width]" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
-            </div>
-            <p className="mt-1 text-[12px] tg-muted">Looked up {progress.done} of {progress.total} · {progress.saved} saved as exact</p>
-          </div>
-        )}
-
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {running && progress ? (
-            <button title="Stop after this batch" type="button" onClick={runner.stop} className="tg-btn tg-btn-secondary"><Square className="h-4 w-4" aria-hidden /> Stop</button>
-          ) : (
-            <button title={pending.length ? `Match ${pending.length.toLocaleString('en-GB')} game${pending.length === 1 ? '' : 's'}` : 'All shown games looked up'} type="button" onClick={() => void runner.run(pending)} disabled={!pending.length || running} className="tg-btn tg-btn-secondary">
-              <Search className="h-4 w-4" aria-hidden />
-              {pending.length ? `Match · ${pending.length.toLocaleString('en-GB')}` : 'All matched'}
-            </button>
-          )}
-          <button type="button" onClick={() => void runner.saveTicked(list)} disabled={!tickedGames.length || running} className="tg-btn tg-btn-primary">
-            <Wand2 className="h-4 w-4" aria-hidden /> Save {tickedGames.length} ticked
-          </button>
-        </div>
-        <div className="mt-1 flex flex-wrap gap-x-4">
-          {likely.length > 0 && (
-            <button title={`Tick all ${likely.length} likely`} type="button" onClick={() => set({ ticked: { ...ticked, ...Object.fromEntries(likely.map(g => [g.id, true])) } })}
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--tg-accent)]">
-              <CheckCheck className="h-4 w-4" aria-hidden /> Tick likely · {likely.length}
-            </button>
-          )}
-          {cover.matched > 0 && (
-            <button type="button" onClick={() => refresh.mutate()} disabled={refresh.isPending || running}
-              title="Refresh scores and lengths — ratings and lengths change as IGDB members submit them"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--tg-accent)] disabled:opacity-50">
-              <RefreshCw className={`h-4 w-4 ${refresh.isPending ? 'animate-spin' : ''}`} aria-hidden /> Refresh
-            </button>
-          )}
-        </div>
-      </TgScrapeCard>
-
-      {list.length === 0 ? (
-        <p className="py-4 text-center text-[13px] tg-muted">{filter === 'review' ? 'Nothing waiting for review.' : 'No games here.'}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {list.slice(0, shown).map(g => (
-            <TgIgdbRow key={g.id} game={g} row={rows[g.id]} ticked={!!ticked[g.id]} busy={!!looking[g.id]}
-              open={open === g.id} onToggle={() => { keep(g.id); setOpenId(open === g.id ? '' : g.id) }}
-              onLookUp={() => { keep(g.id); void runner.run([g]) }} onSavePick={(c, m) => { keep(g.id); return runner.savePick(g, c, m) }} />
-          ))}
-          {list.length > shown && (
-            <li className="py-2 text-center">
-              <button type="button" onClick={() => setShown(n => n + PAGE)} className="tg-btn tg-btn-secondary" title={`Show ${Math.min(PAGE, list.length - shown)} more of ${list.length - shown}`}>More · {Math.min(PAGE, list.length - shown)}</button>
-            </li>
-          )}
-        </ul>
-      )}
-      <p className="text-[11.5px] tg-muted">Game data from <a href="https://www.igdb.com" target="_blank" rel="noreferrer" className="font-semibold text-[var(--tg-accent)]">IGDB.com</a>. Lengths and member scores are submitted by IGDB members.</p>
-    </div>
+    <PageBoard
+      layout={IGDB_BOARD}
+      sections={{
+        tools,
+        list: list.length === 0 ? (
+          <Card><EmptyState icon={<Gamepad2 />} title={filter === 'review' ? 'Nothing to review' : 'No games here'} description="Pick another filter or library." /></Card>
+        ) : (
+          <Card padded={false}>
+            <ul className="divide-y divide-line">
+              {list.slice(0, shown).map(g => (
+                <TgIgdbRow key={g.id} game={g} row={rows[g.id]} ticked={!!ticked[g.id]} busy={!!looking[g.id]}
+                  open={open === g.id} onToggle={() => { keep(g.id); setOpenId(open === g.id ? '' : g.id) }}
+                  onLookUp={() => { keep(g.id); void runner.run([g]) }} onSavePick={(c, m) => { keep(g.id); return runner.savePick(g, c, m) }} />
+              ))}
+            </ul>
+            {list.length > shown && (
+              <div className="border-t border-line p-2.5 text-center">
+                <Button size="sm" onClick={() => setShown(x => x + PAGE)} tip={`Show ${more} more of ${n(list.length - shown)}`}>More · {more}</Button>
+              </div>
+            )}
+          </Card>
+        ),
+      }}
+    />
   )
 }

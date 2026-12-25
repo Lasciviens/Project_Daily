@@ -4,17 +4,13 @@ import { formatPlaytime } from '../../api/playtimeFormat'
 import { formatDay, type TgGame } from '../testGameModel'
 import type { TgaPlayed } from './tgAnalyticsModel'
 import { fmtHours } from './tgAnalyticsData'
-import { plural } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_PRESS, plural } from './tgAnalyticsFormat'
 import { playedSubline } from './tgAnalyticsPlay'
-import { TgCover } from './TgCover'
+import { GameThumb } from './GameThumb'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgSegmented } from './scrape/TgScrapeParts'
 import { openGame } from '../../openGame'
 import { Truncate } from '../../../../shared/ui/Truncate'
-
-const PRESS = 'rounded-[10px] text-left transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]'
-
-const FRAME = 'relative overflow-hidden bg-[var(--tg-panel-2)] ring-1 ring-[var(--tg-border)] shadow-[shadow:var(--tg-cover-shadow)]'
 
 // Columns follow the card, and the item count follows the columns so no row
 // is left half-empty: 3×2 narrow, 4×2 in a monitor's one-column card, 6×1 wide.
@@ -38,18 +34,16 @@ function Row({ line, rank, top, mode }: { line: Line; rank: number; top: number;
   return (
     <li>
       <button type="button" onClick={() => openGame(game.id)} aria-label={`${game.title}, ${value}. Open details`}
-        className={`${PRESS} -mx-2 grid w-[calc(100%+1rem)] grid-cols-[1.1rem_32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}>
-        <span className="text-right text-[12px] font-semibold tabular-nums text-[var(--tg-muted)]">{rank}</span>
-        <span className={`${FRAME} h-11 w-8 rounded-[5px]`}>
-          <TgCover game={game} mode="contain" />
-        </span>
+        className={`${TGA_PRESS} -mx-2 grid w-[calc(100%+1rem)] grid-cols-[1.1rem_32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}>
+        <span className="text-right text-meta font-semibold tabular-nums text-fg-muted">{rank}</span>
+        <GameThumb game={game} fit="contain" className="h-11 w-8" />
         <span className="min-w-0">
-          <Truncate className="text-[13px] font-medium text-[var(--tg-text)]">{game.title}</Truncate>
+          <Truncate className="text-body font-medium text-fg">{game.title}</Truncate>
           {/* Two lines in a narrow card: one cut the last-played date off every row. */}
-          <Truncate lines={2} className="mt-0.5 text-[11.5px] leading-snug text-[var(--tg-muted)]">{sub}</Truncate>
-          <span aria-hidden className="mt-1 block h-[3px] rounded-full bg-[var(--tg-accent)] opacity-80" style={{ width: `max(4px, ${(amount / top) * 100}%)` }} />
+          <Truncate lines={2} className="mt-0.5 text-meta leading-snug text-fg-muted">{sub}</Truncate>
+          <span aria-hidden className={`mt-1 block h-1 rounded-full ${TGA_BAR} opacity-80`} style={{ width: `max(4px, ${(amount / top) * 100}%)` }} />
         </span>
-        <span className="self-start whitespace-nowrap pt-px text-right text-[13px] font-semibold tabular-nums text-[var(--tg-text)]">{value}</span>
+        <span className="self-start whitespace-nowrap pt-px text-right text-body font-semibold tabular-nums text-fg">{value}</span>
       </button>
     </li>
   )
@@ -72,13 +66,13 @@ export function TgAnalyticsMostPlayed({ items, launched }: { items: TgaPlayed[];
     <TgAnalyticsCard label="Most played" meta={lines.length ? (mode === 'time' ? 'lifetime play time' : 'lifetime launches') : undefined}>
       {any && <TgSegmented size="sm" label="Rank games by" value={mode} options={RANKS} onChange={setMode} />}
       {lines.length ? (
-        <ol className="mt-3 flex flex-col">
+        <ol className="mt-3 flex flex-col @[40rem]:grid @[40rem]:grid-cols-2 @[40rem]:gap-x-8">
           {lines.map((line, i) => <Row key={line.game.id} line={line} rank={i + 1} top={top} mode={mode} />)}
         </ol>
       ) : mode === 'launches' ? (
-        <TgAnalyticsEmpty icon={Rocket} className="mt-3" title="No launches recorded" hint="ES-DE and PlayStation count them, Steam doesn’t." />
+        <TgAnalyticsEmpty icon={Rocket} title="No launches recorded" hint="ES-DE and PlayStation count them, Steam doesn’t." />
       ) : (
-        <TgAnalyticsEmpty icon={Hourglass} className={any ? 'mt-3' : ''} title="No play time recorded" hint="ES-DE, Steam and PlayStation report hours here after their next sync." />
+        <TgAnalyticsEmpty icon={Hourglass} title="No play time recorded" hint="ES-DE, Steam and PlayStation report hours here after their next sync." />
       )}
     </TgAnalyticsCard>
   )
@@ -94,13 +88,11 @@ export function TgAnalyticsRecent({ items, className = '' }: { items: TgaPlayed[
             <li key={game.id} className="min-w-0">
               <button type="button" onClick={() => openGame(game.id)} aria-label={`${game.title}, last played ${formatDay(last)}${seconds ? `, ${hours(seconds)} in total` : ''}. Open details`}
                 className="group block w-full rounded-lg text-left">
-              <span className={`${FRAME} block aspect-[0.72] w-full rounded-lg transition-[filter] [@media(hover:hover)]:group-hover:brightness-110`}>
-                <TgCover game={game} mode="contain" />
-              </span>
-              <Truncate className="mt-2 text-[12px] font-medium text-[var(--tg-text)]">{game.title}</Truncate>
+              <GameThumb game={game} fit="contain" className="aspect-[3/4] w-full !rounded-row transition-[filter] [@media(hover:hover)]:group-hover:brightness-110" />
+              <Truncate className="mt-2 text-meta font-medium text-fg">{game.title}</Truncate>
               {/* Date and play time on their own lines: one line cut the hours to "22…". */}
-              <Truncate className="mt-0.5 text-[11px] text-[var(--tg-muted)]">{formatDay(last)}</Truncate>
-              {seconds ? <Truncate className="text-[11px] tabular-nums text-[var(--tg-muted)]">{hours(seconds)}</Truncate> : null}
+              <Truncate className="mt-0.5 text-micro text-fg-muted">{formatDay(last)}</Truncate>
+              {seconds ? <Truncate className="text-micro tabular-nums text-fg-muted">{hours(seconds)}</Truncate> : null}
               </button>
             </li>
           ))}

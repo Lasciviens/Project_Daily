@@ -1,15 +1,12 @@
-import '../testGame.css'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { formatDay } from '../testGameModel'
 import type { TgaLibrary, TgaTile } from './tgAnalyticsModel'
 import { useLibraryCounts, useTgAnalyticsBase } from './tgAnalyticsData'
 import { useToday } from './tgAnalyticsClock'
-import { useBreakpoint } from '../../../../shared/hooks/useBreakpoint'
 import { TGA_RANGE } from './tgAnalyticsFormat'
 import { TgAnalyticsControls } from './TgAnalyticsControls'
-import { TgAnalyticsTabs } from './TgAnalyticsTabs'
 import { TgAnalyticsDrill } from './TgAnalyticsDrill'
 import { TgAnalyticsOverviewTab } from './TgAnalyticsOverviewTab'
 import { TgAnalyticsPlayTab } from './TgAnalyticsPlayTab'
@@ -25,7 +22,7 @@ import { TgaBaseContext } from './tgAnalyticsHandoff'
 // open one derives its figures. A container: every card sizes to the column
 // it is given, not to the viewport.
 
-const ROOT = '@container flex flex-col gap-5'
+const ROOT = '@container flex flex-col gap-3 sm:gap-4'
 
 /** `lib` is the page's own library (never a second derivation of it). */
 export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
@@ -36,8 +33,6 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
   const setLibrary = useTestGameStore(s => s.setAnalyticsLibrary)
   const tab = useTestGameStore(s => s.analyticsTab)
   const setTab = useTestGameStore(s => s.setAnalyticsTab)
-  const panelId = useId()
-  const phone = useBreakpoint() === 'phone'
 
   const [drill, setDrill] = useState<TgaTile | null>(null)
 
@@ -67,14 +62,11 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
   return (
     <div className={ROOT}>
       <TgAnalyticsControls
-        period={period} onPeriod={setPeriod} library={library} onLibrary={setLibrary} libraryCounts={counts}
-        caption={caption} providersLoading={lib.providersLoading} providerError={lib.providerError != null}
-        onRetryProviders={lib.retryProviders} compact={phone}
+        tab={tab} onTab={setTab} period={period} onPeriod={setPeriod} library={library} onLibrary={setLibrary} libraryCounts={counts}
+        providersLoading={lib.providersLoading} providerError={lib.providerError != null} onRetryProviders={lib.retryProviders}
       />
-      <TgAnalyticsTabs tab={tab} onTab={setTab} panelId={panelId} />
 
       <TgaBaseContext.Provider value={base}>
-      <div id={panelId} role="tabpanel" aria-labelledby={`tga-tab-${tab}`} className="flex flex-col gap-5">
         {empty ? (
           <TgAnalyticsScopeEmpty
             range={TGA_RANGE[period]} windowed={windowed} filtered={library !== 'all'}
@@ -84,8 +76,9 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
           : tab === 'collection' ? <TgAnalyticsCollectionTab base={base} />
           : tab === 'health' ? <TgAnalyticsHealthTab base={base} />
           : <TgAnalyticsOverviewTab base={base} onDrill={setDrill} />}
-      </div>
       </TgaBaseContext.Provider>
+      {/* What the numbers are, under them: the controls say the window and the library themselves. */}
+      <p className="text-meta text-fg-muted">{caption}</p>
       <TgAnalyticsDrill kind={drill} scoped={base.scoped} start={base.start} end={base.end} library={library} onClose={() => setDrill(null)} />
     </div>
   )

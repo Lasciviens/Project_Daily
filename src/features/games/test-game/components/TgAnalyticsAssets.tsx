@@ -20,15 +20,15 @@ function Row({ c, max }: { c: TgaAssetCategory; max: number }) {
   return (
     <li className="@container/arow min-w-0">
       <div className={GRID} title={`${name}: ${plural(c.images, 'image')} on ${plural(c.games, 'game')}`}>
-        <Truncate className="col-start-1 row-start-1 text-[13px] font-medium text-[var(--tg-text)]">{name}</Truncate>
+        <Truncate className="col-start-1 row-start-1 text-body font-medium text-fg">{name}</Truncate>
         <span className="col-start-1 row-start-2 @[24rem]/arow:col-start-2 @[24rem]/arow:row-start-1">
           <TgAnalyticsHealthMeter value={c.bytes} max={max} />
         </span>
-        <span className="col-start-2 row-start-2 whitespace-nowrap text-right text-[12px] tabular-nums text-[var(--tg-muted)] @[24rem]/arow:col-start-3 @[24rem]/arow:row-start-1">
+        <span className="col-start-2 row-start-2 whitespace-nowrap text-right text-meta tabular-nums text-fg-muted @[24rem]/arow:col-start-3 @[24rem]/arow:row-start-1">
           {plural(c.images, 'image')}
           <span className="sr-only"> on {plural(c.games, 'game')}</span>
         </span>
-        <span className="col-start-2 row-start-1 whitespace-nowrap text-right text-[13px] font-semibold tabular-nums text-[var(--tg-text)] @[24rem]/arow:col-start-4">
+        <span className="col-start-2 row-start-1 whitespace-nowrap text-right text-body font-semibold tabular-nums text-fg @[24rem]/arow:col-start-4">
           {formatBytes(c.bytes)}
         </span>
       </div>
@@ -44,27 +44,27 @@ function Row({ c, max }: { c: TgaAssetCategory; max: number }) {
 export function TgAnalyticsAssets({ assets, className = '' }: { assets: ReturnType<typeof assetInventory>; className?: string }) {
   const { categories, images, mirrored } = assets
   const max = Math.max(1, ...categories.map(c => c.bytes))
-  const mirror = mirrored > 0 && <p className="mt-2 text-[12px] leading-relaxed text-[var(--tg-muted)]">{mirroredLine(mirrored)}</p>
+  const mirror = mirrored > 0 && <p className="mt-2 text-meta leading-relaxed text-fg-muted">{mirroredLine(mirrored)}</p>
 
   return (
     <TgAnalyticsCard label="ES-DE original images" meta={images ? 'bars show size' : undefined} className={className}>
       {images ? (
         <>
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[var(--tg-text)]">{fmtInt(images)}</span>
-            <span className="text-[13px] font-medium text-[var(--tg-text-2)]">{assetHeadline(assets, formatBytes)}</span>
+            <span className="text-kpi font-semibold leading-none tracking-[-0.02em] tabular-nums text-fg">{fmtInt(images)}</span>
+            <span className="text-body font-medium text-fg-2">{assetHeadline(assets, formatBytes)}</span>
           </p>
           <ul aria-label="Image categories" className="mt-4 grid grid-cols-1 gap-x-6 @[40rem]:grid-cols-2">
             {categories.map(c => <Row key={c.category} c={c} max={max} />)}
           </ul>
-          <p className="mt-3 text-[12px] leading-relaxed text-[var(--tg-muted)]">
+          <p className="mt-3 text-meta leading-relaxed text-fg-muted">
             Counted from the rows on this page — the handheld’s uploads, not your storage bill.
           </p>
           {mirror}
         </>
       ) : (
         <>
-          <TgAnalyticsEmpty icon={ImageOff} title="No original images yet" hint="The handheld hasn’t uploaded original images yet — run the Termux widget." />
+          <TgAnalyticsEmpty icon={ImageOff} title="No original images yet" hint="The handheld sends no pictures; covers come from ScreenScraper." />
           {mirror}
         </>
       )}

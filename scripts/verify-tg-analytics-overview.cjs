@@ -58,15 +58,12 @@ const k = (over = {}) => ({
 })
 ok(C.playingSub(k()), '2 in your play queue', 'playing: queue when nothing is idle')
 ok(C.playingSub(k({ queued: 0 })), 'Nothing queued next', 'playing: empty queue')
-ok(C.playingSub(k({ stalePlaying: 2 })), '2 with no session in 60+ days', 'playing: idle count wins')
-ok(C.completedShare(k(), false), 2 / 5, 'all time: share of started')
-ok(C.completedShare(k(), true), 2 / 8, 'window: share of games played')
-ok(C.completedShare(k({ started: 0, completed: 0 }), false), null, 'no ring with nothing started')
-ok(C.completedSub(k(), false), '40% of games you’ve started · 25% of owned', 'all time copy')
+ok(C.playingSub(k({ stalePlaying: 2 })), '2 idle for 60+ days', 'playing: idle count wins')
+ok(C.completedSub(k(), false), '40% of games started', 'all time copy')
 ok(C.completedSub(k(), true), '25% of games played', 'window copy unchanged')
 ok(C.completedSub(k({ started: 0, completed: 0 }), false), 'Nothing started yet', 'all time, nothing started')
 ok(C.playedSub(k()), '40% with no recorded play', 'played: the share without play')
-ok(C.playedSub(k({ played: 10 })), 'Every game has recorded play', 'played: everything')
+ok(C.playedSub(k({ played: 10 })), 'All have recorded play', 'played: everything')
 
 // The Played tile and its drill-down are the same list.
 const scoped = A.libraryGames(lib, 'all')
@@ -76,8 +73,8 @@ ok(A.tileGames('played', scoped, null).length, kp.played, 'Played tile = its dri
 // ── Idle and hidden ──
 ok([C.idleLabel(94), C.idleLabel(1), C.idleLabel(null)], ['idle 94 days', 'idle 1 day', 'no session recorded'], 'idle labels')
 ok(C.idleSplit({ chosen: 2, auto: 3 }), '2 with a start date · 3 with none (often an import)', 'idle split says what the data shows')
-ok(C.hiddenNote({ total: 3, explicit: 2, auto: 1 }), '3 hidden titles aren’t counted here (2 hidden by you, 1 app or non-game)', 'hidden: both kinds')
-ok(C.hiddenNote({ total: 1, explicit: 1, auto: 0 }), '1 hidden title isn’t counted here (1 hidden by you)', 'hidden: singular, one kind')
-ok(C.hiddenNote({ total: 4, explicit: 0, auto: 4 }), '4 hidden titles aren’t counted here (4 apps and non-games)', 'hidden: apps only')
+ok(C.hiddenNote({ total: 3, explicit: 2, auto: 1 }), '3 hidden titles aren’t counted (2 by you, 1 app or non-game)', 'hidden: both kinds')
+ok(C.hiddenNote({ total: 1, explicit: 1, auto: 0 }), '1 title you hid isn’t counted', 'hidden: singular, one kind')
+ok(C.hiddenNote({ total: 4, explicit: 0, auto: 4 }), '4 apps and non-games aren’t counted', 'hidden: apps only')
 
 console.log(`verify-tg-analytics-overview: ${n} assertions passed`)

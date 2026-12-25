@@ -48,7 +48,7 @@ export function TgAnalyticsStudios({ developers, publishers, className = '' }: {
         </div>
       ) : (
         <TgAnalyticsEmpty
-          icon={Building2} className={any ? 'mt-3' : ''}
+          icon={Building2}
           title={`No ${noun} recorded`}
           hint="Studios arrive with ES-DE and ScreenScraper metadata, or from a game's Edit form."
         />

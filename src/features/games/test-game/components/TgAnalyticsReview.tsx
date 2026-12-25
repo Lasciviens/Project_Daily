@@ -4,7 +4,7 @@ import { REVIEW_EMPTY_HINT, reviewHeadline, reviewOverlap } from './tgAnalyticsH
 import { openNeedsReview } from './tgAnalyticsNav'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgAnalyticsHealthMeter } from './TgAnalyticsHealthMeter'
-import { Truncate } from '../../../../shared/ui/Truncate'
+import { Button, Truncate } from '../../../../shared/ui'
 
 /**
  * The retro games Needs review would list, and why: each reason with how
@@ -28,28 +28,21 @@ export function TgAnalyticsReview({ review, className = '' }: {
   return (
     <TgAnalyticsCard label="Needs review" meta="retro games" className={className}>
       <p className="flex items-baseline gap-2">
-        <span className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[var(--tg-text)]">{fmtInt(games)}</span>
-        <span className="text-[13px] font-medium text-[var(--tg-text-2)]">{reviewHeadline(games)}</span>
+        <span className="text-kpi font-semibold leading-none tracking-[-0.02em] tabular-nums text-fg">{fmtInt(games)}</span>
+        <span className="text-body font-medium text-fg-2">{reviewHeadline(games)}</span>
       </p>
       <ul aria-label="Reasons" className="mt-4 flex flex-col gap-0.5">
         {reasons.map(r => (
-          <li key={r.reason} className="grid min-h-[32px] grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_2.75rem] items-center gap-x-3">
-            <Truncate className="text-[13px] text-[var(--tg-text-2)]">{r.reason}</Truncate>
+          <li key={r.reason} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_2.75rem] items-center gap-x-3">
+            <Truncate className="text-body text-fg-2">{r.reason}</Truncate>
             <TgAnalyticsHealthMeter value={r.count} max={games} />
-            <span className="text-right text-[13px] font-semibold tabular-nums text-[var(--tg-text)]">{fmtInt(r.count)}</span>
+            <span className="text-right text-body font-semibold tabular-nums text-fg">{fmtInt(r.count)}</span>
           </li>
         ))}
       </ul>
-      {overlap && <p className="mt-2 text-[12px] leading-relaxed text-[var(--tg-muted)]">{overlap}</p>}
+      {overlap && <p className="mt-2 text-meta leading-relaxed text-fg-muted">{overlap}</p>}
       <div className="mt-auto pt-4">
-        <button title="Needs review — open Needs review"
-          type="button"
-          onClick={openNeedsReview}
-          className="tg-btn tg-btn-secondary min-h-[36px] w-full px-3 text-[13px] @[22rem]:w-auto [@media(pointer:coarse)]:min-h-[44px]"
-        >
-          Needs review
-          <ChevronRight size={14} strokeWidth={2.2} aria-hidden />
-        </button>
+        <Button size="sm" tip="Needs review — open the list" onClick={openNeedsReview}>Needs review<ChevronRight aria-hidden className="h-4 w-4" /></Button>
       </div>
     </TgAnalyticsCard>
   )

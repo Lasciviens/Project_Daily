@@ -10,7 +10,7 @@ import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgSegmented } from './scrape/TgScrapeParts'
 
 const HEIGHT = 180
-const NOTE = 'mt-3 text-[11.5px] leading-relaxed text-[var(--tg-muted)]'
+const NOTE = 'mt-3 text-meta leading-relaxed text-fg-muted'
 
 /**
  * Two views of how games rate: the community's 0–100 score (ES-DE's scraped
@@ -41,7 +41,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
             />
           ) : (
             <TgAnalyticsEmpty
-              icon={Trophy} className="min-h-[180px]" title="No community scores yet"
+              icon={Trophy} title="No community scores yet"
               hint="Scores arrive with ES-DE and ScreenScraper metadata — scrape a game to fill this."
             />
           )
@@ -51,7 +51,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
             caption="Games per personal rating, in half-star steps"
           />
         ) : (
-          <TgAnalyticsEmpty icon={Star} className="min-h-[180px]" title="No ratings yet" hint="Rate a game with the stars in its detail panel." />
+          <TgAnalyticsEmpty icon={Star} title="No ratings yet" hint="Rate a game with the stars in its detail panel." />
         )}
       </div>
       {/* One line in both views, so switching never makes the card jump. */}

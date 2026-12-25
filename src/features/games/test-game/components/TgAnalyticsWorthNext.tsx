@@ -2,12 +2,10 @@ import { Sparkles } from 'lucide-react'
 import type { TgGame } from '../testGameModel'
 import { fmtScore, worthNextSubline } from './tgAnalyticsCollection'
 import { openGame } from '../../openGame'
-import { TgCover } from './TgCover'
+import { GameThumb } from './GameThumb'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { Truncate } from '../../../../shared/ui/Truncate'
-
-const PRESS = 'rounded-[10px] text-left transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]'
-const FRAME = 'relative overflow-hidden bg-[var(--tg-panel-2)] ring-1 ring-[var(--tg-border)] shadow-[shadow:var(--tg-cover-shadow)]'
+import { TGA_PRESS } from './tgAnalyticsFormat'
 
 /**
  * Games with no recorded play that the community rates highest (80 or more),
@@ -21,28 +19,26 @@ export function TgAnalyticsWorthNext({ items, windowed = false, className = '' }
   className?: string
 }) {
   return (
-    <TgAnalyticsCard label="Worth playing next" meta={items.length ? 'unplayed · best community score' : undefined} className={className}>
+    <TgAnalyticsCard label="Worth playing next" meta={items.length ? 'by community score' : undefined} className={className}>
       {items.length ? (
         <>
-          <ol className="flex flex-col">
+          <ol className="flex flex-col @[40rem]:grid @[40rem]:grid-cols-2 @[40rem]:gap-x-8">
             {items.map(({ game, score }) => (
               <li key={game.id}>
                 <button
                   type="button"
                   onClick={() => openGame(game.id)}
                   aria-label={`${game.title}, community score ${fmtScore(score)} of 100. Open details`}
-                  className={`${PRESS} -mx-2 grid min-h-[52px] w-[calc(100%+1rem)] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}
+                  className={`${TGA_PRESS} -mx-2 grid w-[calc(100%+1rem)] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}
                 >
-                  <span className={`${FRAME} h-11 w-8 rounded-[5px]`}>
-                    <TgCover game={game} mode="contain" />
-                  </span>
+                  <GameThumb game={game} fit="contain" className="h-11 w-8" />
                   <span className="min-w-0">
-                    <Truncate className="text-[13px] font-medium text-[var(--tg-text)]">{game.title}</Truncate>
-                    <Truncate className="mt-0.5 text-[11.5px] text-[var(--tg-muted)]">{worthNextSubline(game)}</Truncate>
+                    <Truncate className="text-body font-medium text-fg">{game.title}</Truncate>
+                    <Truncate className="mt-0.5 text-meta text-fg-muted">{worthNextSubline(game)}</Truncate>
                   </span>
                   <span
                     title="Community score, out of 100"
-                    className="inline-flex h-6 min-w-[2.25rem] items-center justify-center rounded-full bg-[var(--tg-accent-soft)] px-2 text-[12px] font-semibold tabular-nums text-[var(--tg-accent)]"
+                    className="inline-flex h-6 min-w-[2.25rem] items-center justify-center rounded-full bg-accent-50 px-2 text-meta font-semibold tabular-nums text-accent-600"
                   >
                     {fmtScore(score)}
                   </span>
@@ -50,7 +46,7 @@ export function TgAnalyticsWorthNext({ items, windowed = false, className = '' }
               </li>
             ))}
           </ol>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--tg-muted)]">
+          <p className="mt-3 text-meta leading-relaxed text-fg-muted">
             No recorded play and a community score of 80 or more; dropped and completed games are left out
             {windowed ? '. Reads the whole library — the time window doesn’t apply here.' : '.'}
           </p>
