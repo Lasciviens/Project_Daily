@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { CalendarClock, Check, PauseCircle, TriangleAlert } from 'lucide-react'
 import { Button, Card, MetaLine, RowList, SkeletonText, Truncate, cx } from '../../../shared/ui'
+import { DoneMark } from '../../../shared/ui/DoneMark'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
@@ -72,14 +73,22 @@ export function SupplementDosesCard({ date, meals, mealsReady, renderRows, rende
     pause: d => pause.mutate({ id: d.scheduleId, from: now.date, until: null }),
   }
   const empty = doses.length === 0 && others.length === 0
+  // A skipped one is settled too, but a day of skips alone is nothing to tick off.
+  const allTaken = doses.some(d => d.status === 'taken') && doses.every(d => d.status === 'taken' || d.status === 'skipped')
 
   return (
     <Card padded={false} className="@container overflow-hidden">
       {renderHeader(
+        <>
+        <span className="flex items-center gap-1 text-meta text-fg-muted">
+          <DoneMark done={allTaken} of={isLoading ? null : date} label="Every dose taken" />
+          {allTaken && <span className="hidden @[26rem]:inline">All taken</span>}
+        </span>
         <button type="button" onClick={() => openSchedule()} className="btn-ghost btn-sm shrink-0 gap-1 !px-2 text-fg-muted"
           aria-label="Schedule a supplement" title="Schedule a supplement">
           <CalendarClock aria-hidden className="h-4 w-4" /><span className="hidden @[26rem]:inline">Schedule</span>
-        </button>,
+        </button>
+        </>,
       )}
 
       {isLoading && doses.length === 0 && <div className="px-4 py-3"><SkeletonText lines={1} /></div>}

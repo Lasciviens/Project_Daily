@@ -3,6 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import type { LucideIcon } from 'lucide-react'
 import { Ban, CalendarCheck, CalendarPlus, Check, ListPlus, MoreHorizontal, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { MetaLine, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Arrived } from '../../../shared/ui/Arrived'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { approxOther, currencyOf, priceLabel } from '../shopModel'
 import { SHOP_PRIORITY_TONE } from '../shopMeta'
@@ -100,7 +101,7 @@ export function WishTile({ item, topId, icon, task, today, rates, watch, facts, 
       <TileLines
         price={<>
           <span className={cx('shrink-0 text-ui tabular-nums', now || own ? 'font-semibold text-fg' : 'text-fg-muted')}>
-            {now ? money(now.amount, now.currency) : own ?? 'No price yet'}
+            {now ? <Arrived id={`price:${item.id}`} value={`${now.amount} ${now.currency}`} quiet={!(change != null && change < 0)}>{money(now.amount, now.currency)}</Arrived> : own ?? 'No price yet'}
           </span>
           {where}
           {item.region === 'TR' && <span className="shrink-0" title="Buy it in Turkey">🇹🇷</span>}

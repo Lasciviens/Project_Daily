@@ -1,22 +1,22 @@
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { qk } from '../../shared/query/keys'
 import { usePullToRefresh } from '../../shared/hooks/usePullToRefresh'
 import { noteRouterNavigation } from '../../shared/hooks/useHistoryDismiss'
 import { useBreakpoint } from '../../shared/hooks/useBreakpoint'
 import { preloadInTurn } from '../../shared/hooks/useIdlePreload'
+import { STALE } from '../../shared/query/stale'
 import { whenSettled } from '../../shared/utils/whenIdle'
 import { CommandBar } from '../../shared/components/CommandBar'
 import { Toaster } from '../../shared/components/Toaster'
-import { OfflineBanner } from '../../shared/components/OfflineBanner'
 import { ModalHost, useModalStore } from '../../shared/modals'
 import { cx } from '../../shared/ui'
 import { selectSidebarCollapsed, useSidebarStore, useUIStore } from '../store'
 import { collapsesSidebar, isFullHeightRoute } from '../navigation'
-import { useAppBootstrap } from './useAppBootstrap'
+import { AppBootstrap } from './AppBootstrap'
 import { preloadPages } from '../pages'
-import { AIPanel, DevRequestsDrawer, SHELL_PARTS, ReadTrouble } from './shellParts'
+import { AIPanel, DevRequestsDrawer, OfflineBanner, ReadTrouble, SHELL_PARTS } from './shellParts'
 import { AppSidebar } from './AppSidebar'
 import { AppTopBar } from './AppTopBar'
 import { MobileHeader } from './MobileHeader'
@@ -59,6 +59,17 @@ const TOAST_POSITION = {
   desktop: 'bottom-6 left-[calc(var(--app-sidebar-w)+env(safe-area-inset-left)+24px)]',
 }
 
+/** Since when everything on screen is this fresh: the oldest read of what is shown now, the ones that rarely change (rates,
+ *  the weather, lists kept for a day) left out. Null before anything was read. */
+function readSince(qc: QueryClient): number | null {
+  let since = Infinity
+  for (const q of qc.getQueryCache().findAll({ type: 'active' })) {
+    const stale = q.observers[0]?.options.staleTime
+    if (q.state.dataUpdatedAt > 0 && typeof stale === 'number' && stale <= STALE.long) since = Math.min(since, q.state.dataUpdatedAt)
+  }
+  return Number.isFinite(since) ? since : null
+}
+
 /**
  * The app frame (THEME.md §6): sidebar + top bar from 768px, phone header +
  * tab bar below. The document never scrolls — <main> is the ONE scroll
@@ -67,7 +78,6 @@ const TOAST_POSITION = {
  * behind it.
  */
 export function AppShell() {
-  useAppBootstrap()
   const bp = useBreakpoint()
   const phone = bp === 'phone'
 
@@ -164,6 +174,7 @@ export function AppShell() {
           pullDistance={pullToRefresh.pullDistance}
           isRefreshing={pullToRefresh.isRefreshing}
           isReady={pullToRefresh.isReady}
+          readAt={pullToRefresh.pullDistance > 24 ? readSince(qc) : null}
         />
       )}
       {pageShown && <Suspense fallback={null}><ReadTrouble /></Suspense>}
@@ -181,6 +192,7 @@ export function AppShell() {
   // page inside it survive a rotation or a window resize.
   return (
     <div className="flex h-full overflow-hidden bg-canvas">
+      <AppBootstrap />
       {!phone && <AppSidebar rail={rail} collapsible={bp === 'desktop'} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {phone ? <MobileHeader /> : <AppTopBar />}
@@ -192,7 +204,8 @@ export function AppShell() {
       <CommandBar />
       <ModalHost />
       <Toaster positionClassName={TOAST_POSITION[phone ? 'phone' : rail ? 'tablet' : 'desktop']} />
-      <OfflineBanner />
+      {/* With the other parts; at once when the app opens offline (the device has its code). */}
+      {(partsIn || !navigator.onLine) && <Suspense fallback={null}><OfflineBanner /></Suspense>}
     </div>
   )
 }

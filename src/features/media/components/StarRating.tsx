@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { haptic } from '../../../shared/utils/haptics'
+import { popIcon } from '../../../shared/ui/controlMotion'
 
 interface Props {
   /** Stored rating 1–10 (2 points per star). 0/undefined = unrated. */
@@ -19,7 +20,7 @@ export function StarRating({ value, onChange, disabled }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const fill = hover ?? value ?? 0
   // A finger leaves its hover behind: the stars go by the value once tapped, so a failed save shows the old one again.
-  const pick = (n: number) => { haptic('light'); setHover(null); onChange(n) }
+  const pick = (n: number, half: HTMLElement) => { haptic('light'); setHover(null); popIcon(half.parentElement); onChange(n) }
 
   return (
     <div className="flex items-center gap-2">
@@ -54,14 +55,14 @@ export function StarRating({ value, onChange, disabled }: Props) {
                     type="button"
                     aria-label={`Rate ${i * 2 - 1}`}
                     onMouseEnter={() => setHover(i * 2 - 1)}
-                    onClick={() => pick(i * 2 - 1)}
+                    onClick={e => pick(i * 2 - 1, e.currentTarget)}
                     className="absolute inset-y-0 left-0 w-1/2 cursor-pointer"
                   />
                   <button
                     type="button"
                     aria-label={`Rate ${i * 2}`}
                     onMouseEnter={() => setHover(i * 2)}
-                    onClick={() => pick(i * 2)}
+                    onClick={e => pick(i * 2, e.currentTarget)}
                     className="absolute inset-y-0 right-0 w-1/2 cursor-pointer"
                   />
                 </>

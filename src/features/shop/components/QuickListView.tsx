@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
-import { Card, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
+import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { inOldPlace } from '../hooks/useQuickList'
@@ -75,7 +75,7 @@ export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoadi
             {store.title && (
               <div className="flex items-baseline gap-2 border-b border-line px-3.5 py-2">
                 <h2 className="text-ui font-semibold text-fg">{store.title}</h2>
-                <span className="count-badge">{store.items.filter(i => !held.has(i.id)).length}</span>
+                <span className="count-badge"><Rolling>{store.items.filter(i => !held.has(i.id)).length}</Rolling></span>
               </div>
             )}
             <RowList as="ul" className="divide-y divide-line">

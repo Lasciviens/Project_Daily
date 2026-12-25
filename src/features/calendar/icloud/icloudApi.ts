@@ -3,6 +3,7 @@
 // password is sent once (connect) and is never read back.
 import { supabase } from '../../../integrations/supabase/client'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
+import { requireUser } from '../../../shared/utils/requireUser'
 import type { DrainItemRef } from '../areas/appleSendRules'
 import type { AreaKey } from '../areas/calendarAreas'
 import { FreshSignInClock, isFreshSignInRefusal } from './freshSignIn'
@@ -148,8 +149,7 @@ export async function signedInFreshly(): Promise<boolean> {
  *  signing out and in, without leaving the screen. Supabase answers the wrong password and its own rate limits. The
  *  password is passed straight to Supabase: never kept, never logged (the hook sets logPayload: false). */
 export async function confirmPassword(password: string): Promise<void> {
-  const { data } = await supabase.auth.getSession()
-  const email = data.session?.user.email
+  const { email } = await requireUser()
   if (!email) throw new Error('Not signed in — sign in again')
   const { data: signedIn, error } = await supabase.auth.signInWithPassword({ email, password })
   // Supabase's own words (its rate limit included); only its wrong-password code reads plainly.

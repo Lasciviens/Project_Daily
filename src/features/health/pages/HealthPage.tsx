@@ -60,6 +60,7 @@ export function HealthPage() {
           <HealthRangeBar period={period} setPeriod={setPeriod} anchor={anchor} setAnchor={setAnchor} today={today} />
         )}
 
+        <div data-step-view={`${section}:${period}:${anchor}`}>
         {/* Keyed by window so switching away resets one that crashed. */}
         <Guard key={section} name={label}>
           {section === 'overview' ? (
@@ -74,6 +75,7 @@ export function HealthPage() {
             </Suspense>
           )}
         </Guard>
+        </div>
       </div>
     </PageContainer>
   )

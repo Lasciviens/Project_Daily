@@ -79,7 +79,7 @@ export function AiCalls() {
       </div>
     ),
     list: (
-      <div>
+      <div data-step-view={page}>
         {list}
         {!isLoading && !error && calls.length > 0 && (
           <div className="mt-3 flex min-h-9 flex-wrap items-center justify-between gap-2">

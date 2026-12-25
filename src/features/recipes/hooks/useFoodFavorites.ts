@@ -1,3 +1,4 @@
+import { toast } from '../../../app/store'
 import { useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
@@ -25,7 +26,7 @@ export function useAddFoodFavorite() {
   return useMutationWithFeedback({
     action:         'add_food_favorite',
     scope:          FAVORITE_WRITES,
-    successMessage: 'Added to favourites',
+    silent: 'the star itself fills at the finger (THEME §7)',
     mutationFn:     (food: RecentFood) => addFoodFavorite(food),
     instant:        {
       root:  qk.foodLog.favorites(),
@@ -35,13 +36,29 @@ export function useAddFoodFavorite() {
   })
 }
 
+/** What Undo puts back: the food as it stood in the list before its star was taken. */
+let lastRemoved: RecentFood | null = null
+
 export function useRemoveFoodFavorite() {
+  const add = useAddFoodFavorite()
   return useMutationWithFeedback({
     action:      'remove_food_favorite',
     scope:       FAVORITE_WRITES,
-    successMessage: 'Removed from favourites',
+    silent: 'its own message below, with Undo: in the Favourites list the food leaves with its star',
     mutationFn:  (foodKey: string) => removeFoodFavorite(foodKey),
-    instant:     withoutFood(qk.foodLog.favorites()),
+    instant:     {
+      root:  qk.foodLog.favorites(),
+      patch: (qc: QueryClient, foodKey: string) => {
+        const food = qc.getQueryData<RecentFood[]>(qk.foodLog.favorites())?.find(f => f.key === foodKey)
+        if (food) lastRemoved = food
+        withoutFood(qk.foodLog.favorites()).patch(qc, foodKey)
+      },
+    },
+    onSuccess: (_, foodKey) => {
+      const food = lastRemoved?.key === foodKey ? lastRemoved : null
+      if (food) toast.undo('Removed from favourites', () => add.mutate(food))
+      else toast.success('Removed from favourites')
+    },
     invalidates: [qk.foodLog.favorites()],
   })
 }

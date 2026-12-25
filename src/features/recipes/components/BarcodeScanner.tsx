@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button } from '../../../shared/ui'
+import { Button, cx } from '../../../shared/ui'
+import { haptic } from '../../../shared/utils/haptics'
 
 // Camera barcode scanner. iOS Safari has NO native BarcodeDetector, so we try
 // the native API first (Android/desktop Chrome) and fall back to @zxing/browser
 // — dynamically imported so the ~200KB decoder is code-split out of the main
 // bundle and only loads when the scanner is actually opened. A manual number
 // entry is always available (some cameras/lighting just won't read a code).
+
+/** The frame stays green for a moment. The code is looked up meanwhile, so nothing waits for it. */
+const CAUGHT_MS = 450
 
 interface Props {
   open:       boolean
@@ -23,6 +28,13 @@ export function BarcodeScanner({ open, onClose, onDetected }: Props) {
   const [status, setStatus] = useState<'idle' | 'starting' | 'scanning' | 'error'>('idle')
   const [manual, setManual] = useState('')
   const stopRef = useRef<() => void>(() => {})
+  const stillRef = useRef<HTMLCanvasElement>(null)
+  const [caught, setCaught] = useState(false)
+  useEffect(() => {
+    if (!caught) return
+    const id = window.setTimeout(() => setCaught(false), CAUGHT_MS)
+    return () => window.clearTimeout(id)
+  }, [caught])
 
   useEffect(() => {
     if (!open) return
@@ -70,8 +82,18 @@ export function BarcodeScanner({ open, onClose, onDetected }: Props) {
     function hit(code: string) {
       const clean = code.replace(/\D/g, '')
       if (clean.length < 6) return
+      // The picture it was read from stays: a stopped camera is black on an iPhone.
+      const video = videoRef.current, still = stillRef.current
+      if (video && still) {
+        still.width = video.videoWidth
+        still.height = video.videoHeight
+        still.getContext('2d')?.drawImage(video, 0, 0)
+      }
       stopRef.current()
-      if (!cancelled) onDetected(clean)
+      if (cancelled) return
+      haptic('success')
+      setCaught(true)
+      onDetected(clean)
     }
 
     start()
@@ -82,8 +104,8 @@ export function BarcodeScanner({ open, onClose, onDetected }: Props) {
 
   return (
     <ModalShell
-      open={open}
-      onClose={onClose}
+      open={open || caught}
+      onClose={() => { setCaught(false); onClose() }}
       title="Scan barcode"
       size="sm"
       mobile="fullscreen"
@@ -107,9 +129,13 @@ export function BarcodeScanner({ open, onClose, onDetected }: Props) {
       {/* Always-dark camera well: video reads best on black in both themes. */}
       <div className="relative flex aspect-[4/3] items-center justify-center bg-scrim">
         <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
-        {status === 'scanning' && (
+        <canvas ref={stillRef} aria-hidden className={cx('absolute inset-0 h-full w-full object-cover', !caught && 'hidden')} />
+        {(status === 'scanning' || caught) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="h-24 w-3/4 rounded-lg border-2 border-accent-400/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.35)]" />
+            <div className={cx('grid h-24 w-3/4 place-items-center rounded-lg shadow-[0_0_0_9999px_rgb(0_0_0/0.35)] transition-[border-color,transform] duration-150',
+              caught ? 'scale-105 border-4 border-success' : 'border-2 border-accent-400/80')}>
+              {caught && <span role="status" aria-label="Barcode read" className="motion-check-pop grid h-11 w-11 place-items-center rounded-full bg-success text-white"><Check aria-hidden className="h-6 w-6" strokeWidth={3} /></span>}
+            </div>
           </div>
         )}
         {status === 'starting' && <p className="absolute text-body text-white">Starting camera…</p>}

@@ -12,5 +12,7 @@ export const DevRequestsDrawer = lazyPart('dev-requests-drawer', () => import('.
 /** The line over a page whose data could not be read: needed as soon as the page is drawn, so AppShell mounts it then. */
 export const ReadTrouble = lazyPart('read-trouble', () => import('./ReadTrouble').then(m => m.ReadTrouble))
 
+export const OfflineBanner = lazyPart('offline-banner', () => import('../../shared/components/OfflineBanner').then(m => m.OfflineBanner))
+
 // The shared controls' motion comes first: it is small, and it is what the next tap shows.
-export const SHELL_PARTS = [...CONTROL_MOTION_PARTS, CommandPalette, AIPanel, DevRequestsDrawer]
+export const SHELL_PARTS = [...CONTROL_MOTION_PARTS, OfflineBanner, CommandPalette, AIPanel, DevRequestsDrawer]
