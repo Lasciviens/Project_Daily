@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { ListPlus, Plus } from 'lucide-react'
 import { useTraktStatus } from '../trakt/useTrakt'
-import { useChangeTraktList, useTraktLists } from '../trakt/useTraktExtras'
+import { useChangeTraktList } from '../trakt/useListChanges'
+import { useTraktLists } from '../trakt/useTraktExtras'
 import { findQueueList } from '../queue/queueModel'
 import { useQueueAddCheck } from '../queue/useQueueAddCheck'
 import { NewListDialog } from './NewListDialog'
@@ -21,7 +22,7 @@ export function AddToListMenu({ type, tmdb, title }: { type: 'movie' | 'show'; t
   // Into the Queue, a Completed film asks to start a rewatch first (the same check as "+ Queue", 207).
   async function add(listId: number) {
     if (listId === queueId && !(await addCheck.check(item, title))) return
-    change.mutate({ listId, items: [item] })
+    change.mutate({ listId, items: [item], title })
   }
 
   return (

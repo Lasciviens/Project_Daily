@@ -7,7 +7,7 @@ import { useOpenTrainingSessionTasks } from '../../todo/hooks/useTodos'
 import { useTrainingBlocks } from '../../daily/hooks/useSchedule'
 import { mondayOfStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { entityModal } from '../../../shared/modals'
-import { Button, EmptyState, Skeleton } from '../../../shared/ui'
+import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { workoutLocalDay } from '../api/hevyApi'
 import { sessionsInWeek } from '../progressAggregate'
 import { HevyWorkoutCard } from './HevyWorkoutCard'
@@ -78,7 +78,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
       ) : (
         // As many ≥ 19rem columns as fit their tracks, sharing the width (a fixed
         // maximum would make auto-fill count by it and leave a column's worth empty).
-        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]">
+        <RowList scope={String(page)} className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]">
           {workouts.map(workout => (
             <HevyWorkoutCard
               key={workout.id}
@@ -87,7 +87,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
               matchedTask={taskByDay.get(workoutLocalDay(workout))}
             />
           ))}
-        </div>
+        </RowList>
       )}
 
       {!isLoading && (page > 0 || workouts.length === PAGE_SIZE) && (

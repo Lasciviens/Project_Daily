@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { EmptyState, Skeleton } from '../../../shared/ui'
+import { EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTmdbBasic } from '../hooks/useTMDB'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
@@ -85,13 +85,13 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
       {shown.length === 0 ? (
         <p className="text-body text-fg-muted">Nothing matches this filter.</p>
       ) : (
-        <ul className={POSTER_GRID}>
+        <RowList as="ul" scope={`${filter} ${sort}`} className={POSTER_GRID}>
           {shown.map(r => (
             <li key={`${r.type}:${r.tmdbId}`} className="min-w-0">
               <Tile row={r} onOpen={() => onOpen(r.tmdbId, r.type, shown.map(x => ({ tmdbId: x.tmdbId, mediaType: x.type })))} corner={corner?.(r)} />
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )

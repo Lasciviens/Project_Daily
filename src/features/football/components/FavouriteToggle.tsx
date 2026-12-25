@@ -15,9 +15,9 @@ import type { FootballFollow } from '../types'
  */
 export function FavouriteToggle({ follow, chip = false }: { follow: FootballFollow; chip?: boolean }) {
   const set = useSetFavourite()
-  const on = set.isPending ? (set.variables?.on ?? follow.favourite) : follow.favourite
+  const on = follow.favourite
   const label = on ? `Remove ${follow.name} from favourites` : `Make ${follow.name} a favourite`
-  const toggle = () => { if (!set.isPending) set.mutate({ follow, on: !on }) }
+  const toggle = () => set.mutate({ follow, on: !on })
   if (chip) {
     return (
       <button

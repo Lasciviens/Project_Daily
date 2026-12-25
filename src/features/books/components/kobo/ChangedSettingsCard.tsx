@@ -1,5 +1,5 @@
 import { RotateCcw, SlidersHorizontal } from 'lucide-react'
-import { Button, Card, CardHeader, IconButton, TonePill, Truncate } from '../../../../shared/ui'
+import { Button, Card, CardHeader, IconButton, RowList, TonePill, Truncate } from '../../../../shared/ui'
 import { HelpTip } from '../../../../shared/components/HelpTip'
 import { useEntityModal } from '../../../../shared/modals'
 import { SETTING_GROUPS } from '../../koboSettingsCatalogue'
@@ -22,7 +22,7 @@ export function ChangedSettingsCard({ onOpenSettings }: { onOpenSettings: () => 
       {changed.length === 0 ? (
         <p className="text-meta text-fg-muted">Nothing changed from the app yet. Every KOReader setting is under Settings, each with a plain explanation.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <RowList as="ul" className="flex flex-col divide-y divide-line">
           {changed.map(d => {
             const v = s.view(d.key)
             return (
@@ -44,7 +44,7 @@ export function ChangedSettingsCard({ onOpenSettings }: { onOpenSettings: () => 
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
     </Card>
   )

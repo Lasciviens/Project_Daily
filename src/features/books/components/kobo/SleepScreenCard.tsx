@@ -1,7 +1,7 @@
 import { confirmDelete } from '../../../../shared/modals'
 import { useRef } from 'react'
 import { Check, ImagePlus, Moon, Trash2 } from 'lucide-react'
-import { Button, Card, CardHeader, IconButton, TonePill, cx } from '../../../../shared/ui'
+import { Button, Card, CardHeader, IconButton, RowList, TonePill, cx } from '../../../../shared/ui'
 import { HelpTip } from '../../../../shared/components/HelpTip'
 import { useDeleteSleepImage, useKoboConfig, useSaveKoboConfig, useSleepImages, useSleepImageUrls, useUploadSleepImages } from '../../hooks/useKoboControl'
 import { SETTING_GROUPS } from '../../koboSettingsCatalogue'
@@ -109,7 +109,7 @@ function SleepImages({ purpose }: { purpose: 'pick' | 'random' | 'fallback' }) {
         <Button size="sm" icon={<ImagePlus />} loading={upload.isPending} onClick={() => input.current?.click()}>Add images</Button>
       </div>
       {rows.length > 0 && (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+        <RowList as="ul" className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
           {rows.map(img => (
             <li key={img.id} className="relative">
               <button type="button" disabled={!pickOne} aria-pressed={pickOne ? selected === img.id : undefined}
@@ -124,7 +124,7 @@ function SleepImages({ purpose }: { purpose: 'pick' | 'random' | 'fallback' }) {
                 onClick={() => void confirmDelete({ title: 'Delete this image?', message: 'It is removed from the Kobo at its next sync.', remove: () => remove.mutateAsync(img), done: 'Image deleted' })}><Trash2 /></IconButton>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
       <p className="text-micro text-fg-muted">Images are resized to the Kobo's screen (1072 × 1448) before upload.</p>
     </section>

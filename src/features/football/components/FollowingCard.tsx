@@ -1,6 +1,6 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { MoreHorizontal } from 'lucide-react'
-import { Card, CardHeader, Truncate } from '../../../shared/ui'
+import { Card, CardHeader, RowList, Truncate } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { useStopSubscription } from '../hooks/useFootball'
 import type { FootballFollow } from '../types'
@@ -23,7 +23,7 @@ export function FollowingCard({ follows, onPick }: { follows: readonly FootballF
   return (
     <Card>
       <CardHeader title="Following" variant="label" />
-      <ul className="-mx-1 flex flex-col">
+      <RowList as="ul" className="-mx-1 flex flex-col">
         {follows.map(f => (
           <li key={f.id} className="flex items-center gap-1">
             <button
@@ -48,7 +48,7 @@ export function FollowingCard({ follows, onPick }: { follows: readonly FootballF
             </Menu>
           </li>
         ))}
-      </ul>
+      </RowList>
     </Card>
   )
 }

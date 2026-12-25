@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { BookOpen, Copy, ListOrdered, Plus } from 'lucide-react'
-import { Button, Card, CardHeader, Skeleton, Truncate } from '../../../../shared/ui'
+import { Button, Card, CardHeader, RowList, Skeleton, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useCreateBook, useMergeBooks } from '../../hooks/useLibrary'
@@ -18,7 +18,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
   return (
     <Card>
       <CardHeader title="Reading now" variant="label" icon={<BookOpen />} />
-      <ul className="grid grid-cols-1 gap-3 @container @[34rem]:grid-cols-2">
+      <RowList as="ul" className="grid grid-cols-1 gap-3 @container @[34rem]:grid-cols-2">
         {books.slice(0, READING_NOW_MAX).map(b => (
           <li key={b.id}>
             <button type="button" onClick={() => modal.open({ kind: 'book', id: b.id })}
@@ -39,7 +39,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
             </button>
           </li>
         ))}
-      </ul>
+      </RowList>
     </Card>
   )
 }
@@ -147,7 +147,7 @@ export function Duplicates({ books }: { books: Book[] }) {
         <span className="ml-auto font-semibold text-accent-600">{open ? 'Hide' : 'Review'}</span>
       </button>
       {open && (
-        <ul className="mt-2 flex flex-col gap-2">
+        <RowList as="ul" className="mt-2 flex flex-col gap-2">
           {pairs.map(([a, b]) => {
             // Keep the copy with more reading data (or the one the Kobo knows).
             const keep = (b.read_seconds ?? 0) > (a.read_seconds ?? 0) || (!a.koreader_md5 && b.koreader_md5) ? b : a
@@ -159,7 +159,7 @@ export function Duplicates({ books }: { books: Book[] }) {
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
     </div>
   )

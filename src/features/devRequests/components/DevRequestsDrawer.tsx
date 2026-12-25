@@ -17,7 +17,7 @@ import { DevRequestCard } from './DevRequestCard'
 import { pageOptionFor } from './devRequestMeta'
 import { SideDrawer } from '../../../shared/modals/SideDrawer'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, EmptyState, IconButton, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyState, IconButton, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
 import type { DevRequest, DevRequestCategory, DevRequestPriority } from '../types'
 
 const PRIORITY_RANK: Record<DevRequestPriority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
@@ -66,6 +66,7 @@ export function DevRequestsDrawer() {
 
   const { categories, sortMode, showDone } = prefs
   const categoryFilters = new Set(categories)
+  const filterKey = [...categories, sortMode].join(' ')
   // Ticks of requests that are gone (deleted elsewhere) don't count.
   const pickedIds = isSuccess ? prefs.picked.filter(id => requests.some(r => r.id === id)) : prefs.picked
   const picked = new Set(pickedIds)
@@ -269,11 +270,13 @@ export function DevRequestsDrawer() {
               ? <EmptyState icon={<Inbox />} title="Nothing in these categories" action={<Button size="sm" variant="ghost" onClick={() => setDrawer({ categories: [] })}>Show all</Button>} />
               : <EmptyState icon={<Inbox />} title="No open requests" description="Jot down a bug, an idea or a wish for the app — write it as points, pick spots on the page." action={<Button size="sm" icon={<Plus />} onClick={openNew}>New request</Button>} />
           ) : (
-            sorted.map(request => (
-              <div key={request.id} onDragOver={e => sortMode === 'manual' && e.preventDefault()} onDrop={() => handleDrop(request.id)}>
-                {renderRow(request, true)}
-              </div>
-            ))
+            <RowList scope={filterKey} className="flex flex-col gap-2">
+              {sorted.map(request => (
+                <div key={request.id} onDragOver={e => sortMode === 'manual' && e.preventDefault()} onDrop={() => handleDrop(request.id)}>
+                  {renderRow(request, true)}
+                </div>
+              ))}
+            </RowList>
           )}
 
           {doneItems.length > 0 && (
@@ -301,9 +304,9 @@ export function DevRequestsDrawer() {
                 </Button>
               </div>
               {showDone && (
-                <div className="mt-1.5 flex flex-col gap-2">
+                <RowList scope={filterKey} className="mt-1.5 flex flex-col gap-2">
                   {doneItems.map(request => <div key={request.id}>{renderRow(request, false)}</div>)}
-                </div>
+                </RowList>
               )}
             </div>
           )}

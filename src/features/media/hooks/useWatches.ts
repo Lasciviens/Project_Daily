@@ -6,10 +6,12 @@ import { scheduleTraktSync } from '../trakt/traktAutoSync'
 import { addWatches, isBefore161, NEEDS_149, NEEDS_149_DATES, setWatchDates, startRewatch, type RewatchStart } from '../api/watchesApi'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
+import { qk } from '../../../shared/query/keys'
 import { updateMovieEntry } from '../api/moviesApi'
 import { updateTVEntry } from '../api/tvApi'
 import type { UserMovieEntry } from '../types'
 import { isPlaceholder } from '../watches'
+import { showEntryChange } from './showEntryChange'
 
 /** What the screens say when a change would touch a placeholder (the database's own words, migration 149). */
 export const WAITS_FOR_TRAKT = "This watch waits for Trakt's dates — try again after the next Trakt sync"
@@ -83,6 +85,8 @@ export function useDeleteWatches() {
  */
 export function useMovieNotWatched() {
   const qc = useQueryClient()
+  const root = qk.media.userMovies()
+  const show = showEntryChange(root)
   const clear = useMutationWithFeedback({
     action: 'movie_not_watched',
     silent: 'the delete flow reports the result',
@@ -91,6 +95,7 @@ export function useMovieNotWatched() {
       await updateMovieEntry(entry.id, entry.watches ? { status: 'wishlist' } : { status: 'wishlist', watched_at: null, repeat_count: 0 })
       return { dates: (entry.watches ?? []).map(w => w.watched_at), status: entry.status }
     },
+    instant: { root, patch: (c, entry) => show(c, { id: entry.id, patch: { status: 'wishlist' } }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
@@ -102,6 +107,7 @@ export function useMovieNotWatched() {
       await addWatches(was.dates.map(at => ({ target: { kind: 'movie' as const, movieEntryId: entry.id }, at })))
       if (was.status !== 'completed') await updateMovieEntry(entry.id, { status: was.status })
     },
+    instant: { root, patch: (c, { entry, was }) => show(c, { id: entry.id, patch: { status: was.status } }) },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
