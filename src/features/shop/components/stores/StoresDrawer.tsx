@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { SideDrawer } from '../../../../shared/modals/SideDrawer'
-import { SegmentedControl, Skeleton, cx } from '../../../../shared/ui'
+import { RowList, SegmentedControl, Skeleton, cx } from '../../../../shared/ui'
 import { useShopStores, useSitePolicyHosts, useStoreRules } from '../../hooks/useShopStores'
 import { StoreRow } from './StoreRow'
 import { RuleSheet } from './RuleSheet'
@@ -43,7 +43,7 @@ function StoresList() {
     <div className="flex flex-col gap-2">
       <p className="text-meta text-fg-muted">Their rules count your return, complaint and claim days. A rule you edit is yours — never overwritten.</p>
       {!stores.length && <p className="text-body text-fg-muted">No stores yet.</p>}
-      <ul className="-mx-2 flex flex-col">{shown.map(row)}</ul>
+      <RowList as="ul" className="-mx-2 flex flex-col">{shown.map(row)}</RowList>
       {hidden.length > 0 && (
         <div>
           <button type="button" aria-expanded={showHidden} onClick={() => setShowHidden(v => !v)}
@@ -51,7 +51,7 @@ function StoresList() {
             <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', showHidden && 'rotate-180')} />
             {hidden.length} hidden
           </button>
-          {showHidden && <ul className="-mx-2 flex flex-col">{hidden.map(row)}</ul>}
+          {showHidden && <RowList as="ul" className="-mx-2 flex flex-col">{hidden.map(row)}</RowList>}
         </div>
       )}
       {editing && <RuleSheet store={editing.store} stores={stores} rule={editing.rule} onClose={() => setEditing(null)} />}

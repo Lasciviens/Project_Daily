@@ -10,16 +10,18 @@ function isMissingTable(e: unknown): boolean {
   return x?.code === '42P01' || x?.code === 'PGRST205' || /Could not find the table/i.test(x?.message ?? '')
 }
 
-export async function fetchWaterMl(date: string): Promise<number> {
+/** The day's amounts in the order they were logged (the last one is what Undo takes back). */
+export async function fetchWaterAmounts(date: string): Promise<number[]> {
   const { data, error } = await supabase
     .from('water_log_entries')
     .select('amount_ml')
     .eq('date', date)
+    .order('logged_at', { ascending: true })
   if (error) {
-    if (isMissingTable(error)) return 0
+    if (isMissingTable(error)) return []
     throw error
   }
-  return (data ?? []).reduce((sum, r) => sum + (r.amount_ml ?? 0), 0)
+  return (data ?? []).map(r => r.amount_ml ?? 0)
 }
 
 export async function addWaterMl(date: string, amount_ml: number): Promise<void> {

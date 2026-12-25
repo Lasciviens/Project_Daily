@@ -515,6 +515,7 @@ class Store {
     if (known.has('user_id') || !known.size) out.user_id = this.ownerId
     if (known.has('created_at') || !known.size) out.created_at = now
     if (known.has('updated_at')) out.updated_at = now
+    if (known.has('logged_at')) out.logged_at = now // water_log_entries (067)
     Object.assign(out, this.defaults[table])
     for (const [k, v] of Object.entries(row)) if (v !== undefined) out[k] = v
     if (out.id === null || out.id === undefined) out.id = this.newId(table)

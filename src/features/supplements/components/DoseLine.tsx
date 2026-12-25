@@ -1,6 +1,7 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { AlarmClock, Check, CheckCircle2, Circle, CircleSlash, Clock, MoreHorizontal, PauseCircle, Pencil, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react'
 import { Button, MetaLine, Truncate, cx } from '../../../shared/ui'
+import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { doseWhen, type Dose, type LocalNow } from '../supplementDoses'
 
 export interface DoseActions {
@@ -25,39 +26,46 @@ const ICON: Record<Dose['status'], { icon: typeof Circle; className: string; lab
 /**
  * One dose on the Supplement card: "Kreatin 5 g · 08:00 · due 2 h ago
  * [Take] [Skip] ⋯" — taken ones read "taken 08:12". The name opens the
- * schedule; the ⋯ menu holds the rest (snooze, taken at…, pause …).
+ * schedule; the ⋯ menu holds the rest (snooze, taken at…, pause …). A tap
+ * shows at once; its mark is a shade lighter until it is stored.
  */
-export function DoseLine({ dose, now, actions, busy, kcal }: {
+export function DoseLine({ dose, now, actions, saving, kcal }: {
   dose: Dose
   now: LocalNow
   actions: DoseActions
-  busy?: boolean
+  /** A write of this dose is on its way. */
+  saving?: boolean
   /** The taken line's kcal (shown when above 0). */
   kcal?: number | null
 }) {
   const { icon: Icon, className: iconClass, label: stateLabel } = ICON[dose.status]
+  const ticked = useTickedNow(dose.key)
   // Take is a button once the dose is due (or was missed); before, it waits in the menu.
   const takeable = dose.status === 'due' || dose.status === 'missed'
-  const early = dose.status === 'upcoming' && dose.date === now.date
+  // Nothing more about this dose is offered while its last write is on its way: a second one could land before it.
+  const state = saving ? null : dose.status
+  const early = state === 'upcoming' && dose.date === now.date
   const when = doseWhen(dose, now)
   const meta = [dose.time, when, dose.status === 'taken' && kcal != null && kcal > 0 && `${Math.round(kcal)} kcal`]
 
   const items: { label: string; icon: typeof Circle; run: () => void; danger?: boolean }[] = []
   if (early) items.push({ label: 'Take now', icon: Check, run: () => actions.take(dose) })
-  if (dose.status === 'due') items.push({ label: 'Snooze 1 h', icon: AlarmClock, run: () => actions.snooze(dose) })
+  if (state === 'due') items.push({ label: 'Snooze 1 h', icon: AlarmClock, run: () => actions.snooze(dose) })
   // A narrow card has no room for the Skip button: it is always here too.
-  if (dose.status === 'due') items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
-  if (takeable || early) items.push({ label: 'Taken at…', icon: Clock, run: () => actions.takeAt(dose) })
-  if (dose.status === 'upcoming' && dose.date === now.date) items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
-  if (dose.status === 'missed') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
-  if (dose.status === 'skipped') items.push({ label: 'Not skipped', icon: RotateCcw, run: () => actions.unskip(dose) })
-  if (dose.status === 'taken') items.push({ label: 'Not taken', icon: RotateCcw, run: () => actions.untake(dose), danger: true })
+  if (state === 'due') items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
+  if (state === 'due' || state === 'missed' || early) items.push({ label: 'Taken at…', icon: Clock, run: () => actions.takeAt(dose) })
+  if (early) items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
+  if (state === 'missed') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
+  if (state === 'skipped') items.push({ label: 'Not skipped', icon: RotateCcw, run: () => actions.unskip(dose) })
+  if (state === 'taken') items.push({ label: 'Not taken', icon: RotateCcw, run: () => actions.untake(dose), danger: true })
   items.push({ label: 'Edit schedule', icon: Pencil, run: () => actions.edit(dose) })
   if (dose.date >= now.date) items.push({ label: 'Pause', icon: PauseCircle, run: () => actions.pause(dose) })
 
   return (
     <li className="flex items-center gap-2 py-1 pl-4 pr-2">
-      <Icon aria-label={stateLabel} className={cx('h-4 w-4 shrink-0', iconClass)} />
+      <span className={cx('flex shrink-0', dose.status === 'taken' && ticked && 'motion-check-pop', saving ? 'is-saving' : 'may-save')}>
+        <Icon aria-label={stateLabel} className={cx('h-4 w-4', iconClass)} />
+      </span>
       <button type="button" onClick={() => actions.edit(dose)}
         className="flex min-h-[40px] min-w-0 flex-1 flex-col justify-center text-left transition-colors hover:text-accent-600 @[34rem]:flex-row @[34rem]:items-center @[34rem]:justify-start @[34rem]:gap-2">
         <Truncate fullText={`${dose.title} ${dose.label}`} className={cx('text-body', dose.status === 'skipped' || dose.status === 'taken' ? 'text-fg-2' : 'text-fg')}>
@@ -67,13 +75,13 @@ export function DoseLine({ dose, now, actions, busy, kcal }: {
           dose.status === 'missed' ? 'text-danger' : dose.status === 'due' ? 'text-warn' : 'text-fg-muted')} />
       </button>
       {takeable && (
-        <Button size="sm" icon={<Check />} disabled={busy} onClick={() => actions.take(dose)} className="shrink-0 !px-2.5"
+        <Button size="sm" icon={<Check />} disabled={saving} onClick={() => actions.take(dose)} className="shrink-0 !px-2.5"
           aria-label={`Take ${dose.title} ${dose.label}`}>
           Take
         </Button>
       )}
       {dose.status === 'due' && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => actions.skip(dose)} className="hidden shrink-0 !px-2 text-fg-muted @[28rem]:inline-flex"
+        <Button size="sm" variant="ghost" disabled={saving} onClick={() => actions.skip(dose)} className="hidden shrink-0 !px-2 text-fg-muted @[28rem]:inline-flex"
           aria-label={`Skip ${dose.title} today`}>
           Skip
         </Button>

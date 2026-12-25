@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Pencil, Search, X } from 'lucide-react'
-import { Card, EmptyState, IconButton, MetaLine, SkeletonText, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Card, EmptyState, IconButton, MetaLine, RowList, SkeletonText, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useRecipes } from '../hooks/useRecipes'
 import { USAGE_DAYS, useFoodUsage } from '../hooks/useFoodUsage'
@@ -94,13 +94,13 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
             description={narrowed ? 'Nothing matches these filters.' : 'Add your basics (chicken, rice, oats, whey…) with the form.'} />
         ) : (
           // CSS columns, not a grid, so the order reads DOWN each column.
-          <ul className="-mb-px @[68rem]:columns-2 @[68rem]:gap-x-6 @[100rem]:columns-3">
+          <RowList as="ul" scope={JSON.stringify([query, group, flags, sort, limit])} className="-mb-px @[68rem]:columns-2 @[68rem]:gap-x-6 @[100rem]:columns-3">
             {shown.slice(0, limit).map(ing => (
               <FoodRow key={ing.id} ing={ing} editing={ing.id === editingId}
                 eaten={usage.get(usageKey.ingredient(ing.id))} usedIn={recipeUse.get(ing.id) ?? 0}
                 onEdit={() => onEdit(ing)} onDelete={() => onDelete(ing, recipeUse.get(ing.id) ?? 0)} />
             ))}
-          </ul>
+          </RowList>
         )}
         {shown.length > limit && (
           <button title={`More — show ${Math.min(PAGE, shown.length - limit)} more (${shown.length - limit} left)`} type="button" onClick={() => setLimit(l => l + PAGE)}

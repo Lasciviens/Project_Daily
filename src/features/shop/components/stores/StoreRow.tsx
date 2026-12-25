@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Eye, EyeOff, Plus, RotateCcw } from 'lucide-react'
-import { Button, MetaLine, Truncate, cx } from '../../../../shared/ui'
+import { Button, MetaLine, RowList, Truncate, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useEditShopStore, useResetShopStore } from '../../hooks/useShopStores'
 import { storePatchProblem, type StorePatch } from '../../api/shopStoresApi'
@@ -103,9 +103,9 @@ export function StoreRow({ store, stores, rules, policyHosts, open, onToggle, on
             {store.source_url && <> · <SourceLink url={store.source_url} /></>}
           </p>
           {mine.length > 0 && (
-            <ul className="flex flex-col gap-1.5">
+            <RowList as="ul" className="flex flex-col gap-1.5">
               {mine.map(r => <RuleRow key={r.id} rule={r} store={store} stores={stores} onEdit={() => onRule(r)} />)}
-            </ul>
+            </RowList>
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" icon={<Plus />} onClick={() => onRule(null)} tip="Rule — add one">Rule</Button>

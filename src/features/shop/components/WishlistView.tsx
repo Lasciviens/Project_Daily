@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Plus, ShoppingBag, Undo2 } from 'lucide-react'
-import { Button, EmptyState, PageBoard, Skeleton, cx } from '../../../shared/ui'
+import { Button, EmptyState, PageBoard, RowList, Skeleton, cx } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
@@ -79,6 +79,8 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
   const dropped = useMemo(() => droppedItems(items), [items])
   const totals = totalsIn(shown, 'NOK', rates, models, watches)
   const fold = useCollapsedGroups('wishlist')
+  // What the tiles show: a filter or a sort is another list, never tiles leaving.
+  const scope = JSON.stringify([filters, sort])
 
   // From every open row, sorted — a new filter or sort must not refetch the tasks.
   const taskIds = useMemo(() => [...new Set(all.map(i => i.task_id).filter((id): id is string => !!id))].sort(), [all])
@@ -137,7 +139,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
     return (
       <CategorySection key={group.key} group={group} collapsed={fold.collapsed.has(group.key)} onToggle={() => fold.toggle(group.key)}
         aside={(t.amount > 0 || t.unconverted.length > 0) ? totalsLabel(t) : undefined} card={tile}
-        body={id => <PictureBlocks id={id} subs={group.subs} card={tile} layout={tiles} />} />
+        body={id => <PictureBlocks id={id} subs={group.subs} card={tile} layout={tiles} scope={scope} />} />
     )
   }
 
@@ -170,7 +172,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
           <button type="button" onClick={() => setFilters(NO_FILTERS)} className="inline-flex min-h-[44px] items-center font-semibold text-accent-600 hover:underline">Clear filters</button>
         </p>
       )}
-      <PictureCategories items={groups.map(g => ({ key: g.key, blocks: g.subs.map(s => s.items.length) }))} render={(i, tiles) => section(groups[i], tiles)} />
+      <PictureCategories scope={scope} items={groups.map(g => ({ key: g.key, blocks: g.subs.map(s => s.items.length) }))} render={(i, tiles) => section(groups[i], tiles)} />
       {dropped.length > 0 && (
         <section>
           <button title="Dropped — not any more" type="button" aria-expanded={showDropped} onClick={() => setShowDropped(s => !s)}
@@ -179,7 +181,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
             Dropped <span className="count-badge">{dropped.length}</span>
           </button>
           {showDropped && (
-            <ul className="mt-1 flex max-w-2xl flex-col divide-y divide-line rounded-card border border-line bg-surface">
+            <RowList as="ul" className="mt-1 flex max-w-2xl flex-col divide-y divide-line rounded-card border border-line bg-surface">
               {dropped.map(item => (
                 <li key={item.id} className="flex items-center gap-2 py-1 pl-3 pr-1">
                   <button type="button" onClick={() => modal.open({ kind: 'shop-item', id: item.id })} className="min-h-[44px] min-w-0 flex-1 text-left text-body text-fg-2">
@@ -189,7 +191,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
                   <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={() => update.mutate({ id: item.id, patch: { status: 'wishlist' } })}>Put back</Button>
                 </li>
               ))}
-            </ul>
+            </RowList>
           )}
         </section>
       )}
