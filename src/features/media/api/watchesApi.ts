@@ -106,7 +106,7 @@ export interface RangeWatch {
 type Titled = { title: string | null; tmdb_id: number | null } | null
 type CachedWatchRow = { watched_at: string | null; repeat_count: number | null; watches: { id: string }[] | null }
 /** Every page of a ranged read (PostgREST answers at most 1,000 rows a request), in one total order. */
-async function pages<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+export async function pages<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const rows: T[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await page(from, from + 999)
@@ -153,16 +153,4 @@ export async function fetchWatchesInRange(fromIso: string, toIso: string): Promi
     ...unwatched(films, 'movie', r => ({ title: titleOf(r.movie), tmdbId: idOf(r.movie), season: null, episode: null })),
     ...unwatched(episodes, 'episode', r => ({ title: titleOf(r.tv_series), tmdbId: idOf(r.tv_series), season: num(r.season_number), episode: num(r.episode_number) })),
   ]
-}
-
-/** The watches of library films, by their entries: before and after several are changed at once. */
-export async function fetchMovieWatches(entryIds: readonly string[]): Promise<Map<string, { id: string; watched_at: string | null; trakt_history_id: number | null; source: 'app' | 'trakt' | 'backfill'; created_at: string }[]>> {
-  const out: Awaited<ReturnType<typeof fetchMovieWatches>> = new Map(entryIds.map(id => [id, []]))
-  for (let i = 0; i < entryIds.length; i += 100) {
-    const ids = entryIds.slice(i, i + 100)
-    const rows = await pages<{ movie_entry_id: string; id: string; watched_at: string | null; trakt_history_id: number | null; source: 'app' | 'trakt' | 'backfill'; created_at: string }>((from, to) => supabase.from('media_watches')
-      .select(`movie_entry_id, ${WATCH_COLUMNS}`).in('movie_entry_id', ids).order('id', { ascending: true }).range(from, to))
-    for (const { movie_entry_id, ...w } of rows) out.get(movie_entry_id)?.push(w)
-  }
-  return out
 }

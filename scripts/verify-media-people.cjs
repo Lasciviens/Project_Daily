@@ -54,7 +54,7 @@ eq(P.seenOf([t(1, 0, '2001-01-01'), t(2, 0, '2002-01-01'), t(3, 0, '2030-01-01')
 
 // ── 3. Input ────────────────────────────────────────────────────────────────
 const code = p => fs.readFileSync(path.join(__dirname, '..', 'src/features/media', p), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
-eq(/getPerson = \(id: number\) => \{\s*if \(!Number\.isSafeInteger\(id\) \|\| id <= 0\) return Promise\.reject/.test(code('api/tmdbApi.ts')), true, 'a person\'s id joins the address only as a whole number')
+eq(/getPerson = \(id: number\) => \{\s*if \(!Number\.isSafeInteger\(id\) \|\| id <= 0\) return Promise\.reject/.test(code('api/peopleApi.ts')), true, 'a person\'s id joins the address only as a whole number')
 for (const p of ['components/PersonPage.tsx', 'components/PeopleRow.tsx', 'components/PersonFace.tsx', 'components/MediaDetailInfo.tsx']) eq(/dangerouslySetInnerHTML|innerHTML/.test(code(p)), false, `${p}: text, never HTML`)
 eq(/roleOf[\s\S]*?followRejectReason\(as,/.test(code('people.ts')), true, 'what is not a role is followRules\' to say')
 eq((code('components/MediaDetailModal.tsx').match(/<ModalShell/g) ?? []).length, 1, 'a title and a person share one sheet: a second one would break Back')

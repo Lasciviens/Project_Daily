@@ -1,4 +1,4 @@
-import type { TMDBPersonCredit, TMDBPersonHit } from './api/tmdbApi'
+import type { TMDBPersonCredit, TMDBPersonHit } from './api/peopleApi'
 import { searchWords } from './librarySearch'
 import { followRejectReason } from './trakt/followRules'
 import type { MediaType } from './types'

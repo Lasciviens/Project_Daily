@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
-import { getPerson, searchPeople } from '../api/tmdbApi'
+import { getPerson, searchPeople } from '../api/peopleApi'
 import { canBeName } from '../people'
 
 /** People by name, beside the titles: asked only for words that can be a name. The row is filtered by the words on screen, so the answer before stays while the next one loads. */
