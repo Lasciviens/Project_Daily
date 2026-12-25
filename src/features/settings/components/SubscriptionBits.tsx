@@ -10,6 +10,7 @@ import {
   SUBSCRIPTION_CURRENCIES, type ServiceSubscription, type UsdRates,
 } from '../subscriptionRules'
 import { SubscriptionSheet } from './SubscriptionSheet'
+import { Select } from '../../../shared/components/Select'
 
 const RATES_NOTE = 'Converted with Open Exchange Rates (refreshed hourly). The other currencies are approximate.'
 
@@ -145,9 +146,9 @@ export function SubscriptionSummary() {
       {perCurrency.length > 0 && rates && (
         <label className="flex items-center gap-2 text-meta text-fg-muted">
           Show in
-          <select value={target} onChange={e => setTarget(e.target.value)} className="select w-auto min-h-[44px]">
+          <Select value={target} onChange={e => setTarget(e.target.value)} className="select w-auto min-h-[44px]">
             {SUBSCRIPTION_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       <div>

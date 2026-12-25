@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
-import { Card, RowList, Truncate, cx } from '../../../../shared/ui'
+import { Rolling, Card, RowList, Truncate, cx } from '../../../../shared/ui'
 import { useAddAgain } from '../../hooks/useShop'
 import { rhythmWords, type DueAgain } from '../../buyAgainModel'
 import { buyAgainInput } from '../../shopModel'
@@ -36,13 +36,13 @@ export function DueAgainCard({ rows }: { rows: readonly DueAgain[] }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
         className="flex w-full min-w-0 items-center gap-2 px-3.5 py-2 text-left transition-colors hover:bg-surface-hover @[40rem]:hidden">
         <span className="shrink-0 text-ui font-semibold text-fg">Buy again</span>
-        <span className="count-badge shrink-0">{rows.length}</span>
+        <span className="count-badge shrink-0"><Rolling>{rows.length}</Rolling></span>
         {!open && <Truncate as="span" className="min-w-0 flex-1 text-meta text-fg-muted">{rows.map(r => r.title).join(', ')}</Truncate>}
         <ChevronDown aria-hidden className={cx('ml-auto h-4 w-4 shrink-0 text-fg-muted transition-transform', open && 'rotate-180')} />
       </button>
       <div className="hidden items-baseline gap-2 px-3.5 py-2 @[40rem]:flex">
         <h2 className="text-ui font-semibold text-fg">Buy again</h2>
-        <span className="count-badge">{rows.length}</span>
+        <span className="count-badge"><Rolling>{rows.length}</Rolling></span>
       </div>
       {/* Each cell draws its top and left line; -ml-px tucks the first column's left line under the card's edge. */}
       <RowList as="ul" className={cx('-ml-px content-start @[40rem]:grid @[40rem]:grid-cols-2 @[72rem]:grid-cols-3', open ? 'grid' : 'hidden')}>

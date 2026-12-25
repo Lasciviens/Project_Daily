@@ -10,6 +10,7 @@ import { DurationInput } from './DurationInput'
 import { FontPicker } from './FontPicker'
 import { ListEditor } from './ListEditors'
 import { Switch } from './Switch'
+import { Select } from '../../../../shared/components/Select'
 
 /** What a control needs to know about the other settings (sub-settings, the Kobo's fonts). */
 export interface SettingContext {
@@ -106,7 +107,7 @@ function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value
   if (def.type === 'enum') {
     const known = def.options?.some(o => o.value === value)
     return (
-      <select className="input min-h-[44px] w-full max-w-xs @[30rem]:w-60" value={known ? String(value) : ''} disabled={disabled} aria-label={def.label}
+      <Select className="input min-h-[44px] w-full max-w-xs @[30rem]:w-60" value={known ? String(value) : ''} disabled={disabled} aria-label={def.label}
         onChange={e => {
           if (e.target.value === '') { onChange(null); return }
           const opt = def.options?.find(o => String(o.value) === e.target.value)
@@ -114,7 +115,7 @@ function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value
         }}>
         {!known && <option value="">Default ({formatValue(def, def.absent)})</option>}
         {def.options?.map(o => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
-      </select>
+      </Select>
     )
   }
   if (def.type === 'int' || def.type === 'number') return <NumberInput def={def} value={typeof value === 'number' ? value : null} disabled={disabled} onChange={onChange} />

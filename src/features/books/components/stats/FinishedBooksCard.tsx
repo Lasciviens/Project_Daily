@@ -6,6 +6,7 @@ import { formatDate } from '../../../../shared/utils/dateFormat'
 import { daysTaken, finishedInYear, finishedYears, formatDuration } from '../../readingAggregate'
 import type { Book } from '../../types'
 import { BookCover } from '../BookCover'
+import { Select } from '../../../../shared/components/Select'
 
 /** Books finished in the picked year: cover, finish date, days taken, total time. */
 export function FinishedBooksCard({ books, year, onYear, thisYear }: {
@@ -19,9 +20,9 @@ export function FinishedBooksCard({ books, year, onYear, thisYear }: {
       <CardHeader title="Finished books" variant="label" icon={<BookCheck />}
         subtitle={`${done.length} in ${year}`}
         action={years.length > 1 ? (
-          <select aria-label="Year" className="select min-h-[44px] w-auto" value={year} onChange={e => onYear(Number(e.target.value))}>
+          <Select aria-label="Year" className="select min-h-[44px] w-auto" value={year} onChange={e => onYear(Number(e.target.value))}>
             {years.map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
+          </Select>
         ) : undefined} />
       {done.length === 0 ? (
         <p className="text-meta text-fg-muted">

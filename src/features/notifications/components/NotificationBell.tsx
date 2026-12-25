@@ -32,7 +32,7 @@ export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
     <Popover>
       <PopoverButton aria-label={label} title={label}
         className={cx(look === 'bar'
-          ? 'relative inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-control border border-line bg-surface px-2.5 text-fg-2 transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg [@media(pointer:coarse)]:h-11 data-[open]:border-accent-500/30 data-[open]:bg-accent-50 data-[open]:text-accent-700'
+          ? 'relative inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full border border-transparent bg-surface px-2.5 text-fg-2 shadow-float dark:border-line transition-colors duration-100 [@media(hover:hover)]:hover:text-fg [@media(pointer:coarse)]:h-11 data-[open]:border-accent-500/30 data-[open]:bg-accent-50 data-[open]:text-accent-700'
           : 'icon-btn relative data-[open]:bg-accent-50 data-[open]:!text-accent-700')}>
         <Bell className={look === 'bar' ? 'h-4 w-4' : 'h-[18px] w-[18px]'} strokeWidth={look === 'bar' ? 2 : 1.9} aria-hidden />
         {unread > 0 && (

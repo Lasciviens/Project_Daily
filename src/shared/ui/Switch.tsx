@@ -17,10 +17,8 @@ export function Switch({ on, onChange, label, disabled, size = 'md' }: {
   return (
     <span className={cx('press-feedback relative flex shrink-0 items-center', disabled && 'opacity-50', size === 'md' ? 'min-h-[44px] px-1' : 'py-1')}>
       {/* The thumb in rem like the track: at another Display scale it stays inside it (it ran out at 80 % in the harness). */}
-      <span aria-hidden className={cx('relative inline-block h-6 w-11 rounded-full border transition-colors duration-200',
-        on ? 'border-accent-600 bg-accent-500' : 'border-line-strong bg-surface-2')}>
-        <span className={cx('absolute left-0.5 top-0.5 h-[1.125rem] w-[1.125rem] rounded-full bg-surface shadow transition-transform duration-200 ease-out',
-          on && 'translate-x-[1.25rem]')} />
+      <span aria-hidden className={cx('switch-track relative inline-block h-7 w-[3.75rem] rounded-full transition-colors duration-300', on ? 'bg-accent-500' : 'bg-fg-faint/40')}>
+        <span className={cx('switch-thumb absolute left-[2px] top-[2px] h-6 w-9 rounded-full', on && 'translate-x-5')} />
       </span>
       <HapticInput checked={on} onChange={() => onChange(!on)} label={label} disabled={disabled} role="switch" />
     </span>

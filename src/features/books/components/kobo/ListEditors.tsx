@@ -7,6 +7,7 @@ import {
 } from '../../kobo/autowarmth'
 import type { Value } from '../../kobo/settingsView'
 import { Switch } from './Switch'
+import { Select } from '../../../../shared/components/Select'
 
 type List = (number | null)[]
 type ValueOf = (key: string) => Value | undefined
@@ -67,15 +68,15 @@ function ScheduleEditor({ def, value, simple, onChange, disabled }: { def: Setti
                 ? <span className="text-meta text-fg-muted">Not used</span>
                 : (
                   <span className="flex items-center gap-1" aria-label={`${labels[i]} time`}>
-                    <select className="input min-h-[44px] w-auto" value={h} disabled={disabled} aria-label={`${labels[i]} hour`}
+                    <Select className="input min-h-[44px] w-auto" value={h} disabled={disabled} aria-label={`${labels[i]} hour`}
                       onChange={e => set(i, clockToHours(Number(e.target.value), m))}>
                       {HOURS.map(o => <option key={o} value={o}>{hourLabel(o)}</option>)}
-                    </select>
+                    </Select>
                     <span aria-hidden>:</span>
-                    <select className="input min-h-[44px] w-auto" value={m} disabled={disabled} aria-label={`${labels[i]} minutes`}
+                    <Select className="input min-h-[44px] w-auto" value={m} disabled={disabled} aria-label={`${labels[i]} minutes`}
                       onChange={e => set(i, clockToHours(h, Number(e.target.value)))}>
                       {MINUTES.map(o => <option key={o} value={o}>{two(o)}</option>)}
-                    </select>
+                    </Select>
                   </span>
                 )}
               <Switch on={x !== null} label={`Use ${labels[i]}`} disabled={disabled} onChange={on => set(i, on ? clockToHours(h, m) : null)} />

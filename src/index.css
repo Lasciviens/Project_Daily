@@ -81,6 +81,10 @@
     --ink-50:  248 250 252;
 
     /* Always-dark surface: modal scrims and text/shade over photos. */
+    /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
+    --glass: 255 255 255 / 0.7; --glass-shine: 255 255 255 / 0.95; --glass-rim: 255 255 255 / 0.6;
+    --seg-well: 0.14; --seg-pill: 255 255 255; --seg-rim: 255 255 255 / 0.9;
+    --seg-clear: 255 255 255 / 0.3; --seg-shine: 255 255 255 / 0.95; --seg-shine-low: 255 255 255 / 0.55;
     --scrim: 2 6 23;
 
     /* The picture well behind a product photo (THEME.md §2.1). The photo is
@@ -121,7 +125,9 @@
 
     /* Shell geometry — every offset derives from these. */
     --app-header-h:  56px;
-    --app-tabbar-h:  64px;
+    /* The floating bar (62px) and the gap under it. Everything adds the safe area to it, and the bar goes 20px into that
+       (BottomTabBar: its bottom is the safe area − 10px, at least 10). */
+    --app-tabbar-h:  calc(72px - min(20px, env(safe-area-inset-bottom)));
     --app-sidebar-w: 232px;
 
     /* Layers. */
@@ -142,6 +148,9 @@
 
   :root.dark {
     color-scheme: dark;
+    --glass: 34 43 60 / 0.62; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
+    --seg-well: 0.24; --seg-pill: 255 255 255 / 0.17; --seg-rim: 255 255 255 / 0.1;
+    --seg-clear: 255 255 255 / 0.1; --seg-shine: 255 255 255 / 0.5; --seg-shine-low: 255 255 255 / 0.2;
     --canvas:    6 9 15;
     --cream-50:  13 18 28;
     --cream-100: 20 27 39;
@@ -300,22 +309,39 @@
   }
 }
 
+/* A box with a colour of its own needs no line around it in light mode (THEME §4 "The Apple look"); on a white one the line
+   is all there is to see. `:where` keeps a focus or hover line above it. */
+@layer base {
+  :where(:root:not(.dark) .border).border-line.bg-surface-2 { border-color: transparent; }
+}
+
 @layer components {
   /* ── Shared building blocks (THEME.md §5) ─────────────────────────────────
      Safe inside @layer: every class name here appears in source. Prefer the
      React primitives in src/shared/ui/ where they exist (Card, Button, …). */
 
+  /* Glass: what floats over the content (the bars, menus, messages), never the content itself. Blurred and brightened behind,
+     a line of light along its edge, a soft shadow under it. */
+  .glass {
+    background-color: rgb(var(--glass)); backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: 0 8px 24px -10px rgb(var(--scrim) / 0.26), 0 1px 2px rgb(var(--scrim) / 0.08), inset 0 1px 0 rgb(var(--glass-shine)), inset 0 0 0 0.5px rgb(var(--glass-rim));
+  }
+
   /* Panels and cards. */
   .card {
-    @apply bg-surface border border-line rounded-card shadow-card;
+    @apply bg-surface border border-transparent dark:border-line rounded-card shadow-card;
   }
   .card-interactive {
-    @apply bg-surface border border-line rounded-card shadow-card transition-[box-shadow,transform] duration-150;
+    @apply bg-surface border border-transparent dark:border-line rounded-card shadow-card transition-[box-shadow,transform] duration-150;
   }
   @media (hover: hover) {
     .card-interactive:hover { @apply shadow-card-hover; }
   }
   .card-interactive:active { transform: scale(0.99); }
+  /* Art drawn behind a header's or a tile's controls never shows through them: their tint lies on the card's own colour. */
+  [data-over-art] :is(.seg, .tab-track, .btn-secondary, .icon-btn-bordered) {
+    background-color: rgb(var(--cream-50)); background-image: linear-gradient(rgb(var(--ink-500) / var(--seg-well)), rgb(var(--ink-500) / var(--seg-well)));
+  }
   /* A glance tile holds a sideways scroller: on iOS a transform applied to its
      card at touch-start cancels the swipe, so on touch it presses by tint. */
   @media (hover: none) {
@@ -324,7 +350,7 @@
 
   /* Buttons: 44px tall, 10px radius, 14px/600. */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-[18px] rounded-control
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-[18px] rounded-full
            text-ui font-semibold whitespace-nowrap select-none cursor-pointer
            transition-[background-color,border-color,color,opacity,transform] duration-100
            disabled:opacity-50 disabled:cursor-not-allowed;
@@ -336,8 +362,9 @@
   .btn-wait { animation: btn-wait 100ms ease-out 150ms both; }
   .btn-wait[data-out] { animation-direction: reverse; }
   @keyframes btn-wait { from { opacity: 0; } }
-  .btn-primary   { @apply btn bg-accent-500 text-on-accent border border-transparent; }
-  .btn-secondary { @apply btn bg-surface-2 text-fg border border-line; }
+  .btn-primary   { @apply btn bg-accent-500 text-on-accent border border-transparent;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 55%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 4px 12px -4px rgb(var(--accent-500) / 0.55); }
+  .btn-secondary { @apply btn text-fg border border-transparent; background-color: rgb(var(--ink-500) / var(--seg-well)); }
   .btn-ghost     { @apply btn bg-transparent text-fg-2 border border-transparent px-3; }
   /* text-on-danger: white on the light red, near-black on the dark theme's lighter red (white there is 2.6:1) */
   .btn-danger    { @apply btn bg-danger text-on-danger border border-transparent; }
@@ -351,10 +378,10 @@
 
   /* Icon buttons: 44×44 hit area. */
   .icon-btn {
-    @apply inline-grid place-items-center w-11 h-11 rounded-control text-fg-2 shrink-0
+    @apply inline-grid place-items-center w-11 h-11 rounded-full text-fg-2 shrink-0
            transition-colors duration-100;
   }
-  .icon-btn-bordered { @apply icon-btn bg-surface-2 border border-line; }
+  .icon-btn-bordered { @apply icon-btn border border-transparent; background-color: rgb(var(--ink-500) / var(--seg-well)); }
   @media (hover: hover) {
     .icon-btn:hover, .icon-btn-bordered:hover { @apply bg-surface-hover text-fg; }
   }
@@ -371,7 +398,14 @@
     box-shadow: 0 0 0 3px rgb(var(--accent-500) / 0.18);
   }
   textarea.input { @apply py-2 leading-relaxed; }
-  .select { @apply rounded-control font-medium pr-8; }
+  .select { @apply font-medium pr-8; }
+  .input, .select, .input-ground { background-color: rgb(var(--ink-500) / 0.1); }
+  .input, .select { border-color: transparent; }
+  /* Select.tsx's button: the field's own look with its arrow at the end. */
+  .select-button { @apply inline-flex items-center gap-1.5 text-left; }
+  .select.select-button { padding-right: 0.625rem; }
+  .select-button:disabled { opacity: 0.6; cursor: not-allowed; }
+  input[type='search'].input { @apply rounded-full; }
   /* A small field for a compact sheet's rows (32px on every pointer, like its chips). */
   .input-sm { @apply min-h-[32px] px-2.5 rounded-control [@media(pointer:coarse)]:min-h-[32px]; }
   textarea.input-sm { @apply py-1.5; }
@@ -410,23 +444,32 @@
   /* max-w-full + overflow-hidden: a long label stops at its box instead of
      running out of it; put the label in <Truncate> for the ellipsis + reveal. */
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-px
+    @apply inline-flex items-center gap-1 rounded-full border border-transparent dark:border-line bg-surface-2 px-2 py-px
            text-[11.5px] font-medium text-fg-2 whitespace-nowrap max-w-full min-w-0 overflow-hidden;
   }
   .count-badge {
     @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-[7px] rounded-full
-           border border-line bg-surface-2 text-meta font-medium tabular-nums text-fg-muted;
+           border border-transparent dark:border-line bg-surface-2 text-meta font-medium tabular-nums text-fg-muted;
     /* The hairline keeps the pill visible on canvas / surface-2 in light,
        where surface-2 and canvas are the same colour. */
   }
+  /* A pill: a page's own tab (in a track, below) or a filter chip that switches by itself. */
   .pill-tab {
-    @apply inline-flex items-center gap-2.5 h-9 px-4 rounded-full text-body font-medium text-fg-2
-           whitespace-nowrap transition-colors duration-100 [@media(pointer:coarse)]:h-[44px];
+    @apply relative inline-flex items-center gap-2 h-9 px-4 rounded-full text-body font-semibold text-fg-2
+           whitespace-nowrap transition-colors duration-200 [@media(pointer:coarse)]:h-[44px];
+    background-color: rgb(var(--ink-500) / 0.1);
   }
-  .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply bg-transparent text-on-accent; }
-  @media (hover: hover) {
-    .pill-tab:not([aria-pressed='true'], [aria-selected='true']):hover { @apply bg-surface-hover; }
+  .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply bg-accent-500 text-on-accent; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35); }
+  @media (hover: hover) { .pill-tab:not([aria-pressed='true'], [aria-selected='true']):hover { @apply text-fg; background-color: rgb(var(--ink-500) / 0.17); } }
+  /* The tabs of a page or a card: the glass switch's track, which scrolls sideways where they don't fit. */
+  .tab-track {
+    @apply flex w-max max-w-full gap-0 p-[3px]; border-radius: 22px; margin-inline: 0; isolation: isolate;
+    background-color: rgb(var(--ink-500) / var(--seg-well)); box-shadow: inset 0 1px 2px rgb(var(--scrim) / 0.07);
   }
+  /* Where they fit, a finger drags the pill; up and down still scrolls the page (TabTrack.tsx). */
+  .tab-track[data-fits] { touch-action: pan-y; }
+  .tab-track > .pill-tab, .tab-track > .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply h-[30px] shrink-0 bg-transparent px-3.5 text-fg-muted shadow-none [@media(pointer:coarse)]:h-[38px]; }
+  .tab-track > .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply text-fg; }
 
   /* One option of a status picker, coloured by its stage tone (data-tone). */
   .stage-option {
@@ -443,43 +486,64 @@
   /* A bar that shows how far something is: it eases to its new length (THEME §7). The width is set in `style`. */
   .bar-fill { transition: width 400ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 200ms ease; }
 
-  /* Segmented control (text tabs in a recessed track). */
+  /* Segmented control: a see-through track with a pill of glass on the chosen one, as Apple's (owner, 25.12.2026: "They are
+     old fashioned. Apple has a good glass view and when you change it slides"). The pill is the chosen button's ::before,
+     behind the words of the whole row; controlMotionEngine.ts lifts it (`data-lift`), slides it and lets a finger drag it.
+     22px and 20px: a full round on one row (36px, 44 on touch), and still one shape inside the other on two. */
   .seg {
-    @apply inline-grid grid-flow-col auto-cols-fr gap-1 rounded-row border border-line bg-surface-2 p-0.5;
+    @apply inline-grid grid-flow-col auto-cols-fr p-[3px];
+    border-radius: 22px; background-color: rgb(var(--ink-500) / var(--seg-well)); box-shadow: inset 0 1px 2px rgb(var(--scrim) / 0.07);
+    isolation: isolate; touch-action: pan-y;
   }
+  .scroll-x .seg, .overflow-x-auto .seg { touch-action: auto; }
   /* The whole control is 36px (44 on touch) — the height of a small button and of a page header's pill tab, so a
      header's tabs and buttons are one height on every page (owner, 23.11.2026). */
   .seg-btn {
-    @apply min-h-[30px] rounded-[9px] px-3 text-body font-semibold text-fg-muted transition-colors duration-100
+    @apply relative min-h-[30px] px-3 text-body font-semibold text-fg-muted transition-colors duration-200
            [@media(pointer:coarse)]:min-h-[38px];
+    border-radius: 20px;
   }
-  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']) {
-    @apply text-fg;
+  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']), .seg-btn[data-under] { @apply text-fg; }
+  /* A mouse only: on a phone the last one tapped would keep the colour of a chosen one. */
+  @media (hover: hover) { .seg-btn:hover:not(:disabled) { @apply text-fg; } }
+  .seg:has([data-under]) .seg-btn:not([data-under]) { @apply text-fg-muted; }
+  /* The pill itself, one for the switch, a page's own tabs and the phone's tab bar. */
+  :is(.seg-btn, .tab-track > .pill-tab, .tabbar-item):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])::before {
+    content: ''; position: absolute; inset: 0 var(--seg-r, 0px) 0 var(--seg-l, 0px); z-index: -1; border-radius: inherit;
+    background-color: rgb(var(--seg-pill));
+    box-shadow: 0 3px 8px rgb(var(--scrim) / 0.12), 0 1px 2px rgb(var(--scrim) / 0.08), inset 0 1px 0 rgb(var(--seg-rim)), inset 0 0 0 0.5px rgb(var(--seg-rim));
+    transition: scale 260ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 260ms ease, box-shadow 260ms ease;
   }
-  /* The highlight of the chosen tab lies behind the words of its whole row, so it can travel to the next one
-     (controlMotionEngine.ts). The row holds it in (isolation): without that it would go behind the card. */
-  .seg, :has(> .pill-tab), :has(> .slide-tab) { isolation: isolate; }
-  .seg-btn, .pill-tab, .slide-tab { position: relative; }
-  :is(.seg-btn, .pill-tab, .slide-tab):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-    background-color: rgb(var(--tab-on, var(--accent-500)));
+  /* Lifted: clear glass, a little larger than its track, with light along its edge. */
+  :is(.seg-btn, .tab-track > .pill-tab, .tabbar-item)[data-lift]:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])::before {
+    scale: var(--seg-lift, 1.06 1.16);
+    background-color: rgb(var(--seg-clear)); backdrop-filter: blur(1.5px) saturate(140%);
+    box-shadow: 0 8px 20px rgb(var(--scrim) / 0.22), 0 1px 3px rgb(var(--scrim) / 0.14), inset 0 1.5px 1px rgb(var(--seg-shine)), inset 0 0 0 1px rgb(var(--seg-shine-low));
   }
-  .seg { --tab-on: var(--cream-50); }
-  .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), inset 0 0 0 1px rgb(var(--ink-200));
+
+  /* The highlight of a chosen pill tab lies behind the words of its whole row too, so it can travel to the next one. The
+     row holds it in (isolation): without that it would go behind the card. */
+  :has(> .slide-tab) { isolation: isolate; }
+  .slide-tab { position: relative; }
+  .slide-tab:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'])::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background-color: rgb(var(--accent-500));
   }
-  /* Extra small (a sheet header's This day | All days): 28px, chip-round. */
-  .seg-xs { @apply gap-0.5 rounded-full p-0.5; }
-  .seg-xs .seg-btn { @apply min-h-[28px] rounded-full px-2.5 text-meta [@media(pointer:coarse)]:min-h-[28px]; }
+  /* Extra small (a sheet header's This day | All days): 28px. */
+  .seg-xs .seg-btn { @apply min-h-[28px] px-2.5 text-meta [@media(pointer:coarse)]:min-h-[28px]; }
   /* `fit` (each segment as wide as its label): tighter sides at every size, the 28px row included. */
   .seg-fit .seg-btn { @apply px-2; }
 
+  /* The on/off switch: a wide pill of its own, which turns to clear glass while a finger is on it. */
+  .switch-thumb { background-color: rgb(255 255 255); box-shadow: 0 3px 8px rgb(var(--scrim) / 0.18), 0 1px 2px rgb(var(--scrim) / 0.12);
+    transition: translate 320ms cubic-bezier(0.3, 1.3, 0.4, 1), transform 320ms cubic-bezier(0.3, 1.3, 0.4, 1), scale 260ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 200ms ease; }
+  :has(> .haptic-input:active) .switch-thumb { scale: 1.22 1.32; background-color: rgb(255 255 255 / 0.35); backdrop-filter: blur(1px); box-shadow: 0 6px 16px rgb(var(--scrim) / 0.25), inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(255 255 255 / 0.55); }
+
   /* Floating menus (Headless UI MenuItems / ListboxOptions). */
   .menu {
-    @apply bg-surface border border-line-strong rounded-menu shadow-menu p-1.5 z-popover outline-none;
+    @apply glass rounded-menu p-2 z-popover outline-none;
   }
   .menu-item {
-    @apply flex w-full items-center gap-2.5 min-h-[40px] px-2.5 rounded-[9px] text-body font-medium text-fg-2
+    @apply flex w-full items-center gap-2.5 min-h-[40px] px-3 rounded-row text-body font-medium text-fg-2
            text-left cursor-pointer [@media(pointer:coarse)]:min-h-[44px];
   }
   .menu-item[data-focus], .menu-item:hover { @apply bg-surface-hover text-fg; }
@@ -524,6 +588,19 @@
     .scroll-x::-webkit-scrollbar-thumb { background: rgb(var(--ink-300)); border-radius: 3px; }
     .scroll-x::-webkit-scrollbar-track { background: transparent; }
   }
+
+  /* The phone's bars have no ground of their own: the page fades out under them and only their controls are glass. */
+  .header-edge::before, .tabbar-edge { pointer-events: none; backdrop-filter: blur(10px); }
+  .header-edge::before {
+    content: ''; position: absolute; inset: 0 0 -16px; z-index: -1;
+    background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.94), rgb(var(--canvas) / 0.6) 60%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 58%, transparent);
+  }
+  .tabbar-edge {
+    @apply fixed inset-x-0 bottom-0 z-chrome; height: calc(env(safe-area-inset-bottom) + 84px);
+    background-image: linear-gradient(0deg, rgb(var(--canvas) / 0.9), rgb(var(--canvas) / 0.35) 55%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(0deg, #000 30%, transparent);
+  }
+  /* On glass the pill is a shade darker than its bar, not a white one. */
+  .tabbar-item { --seg-pill: var(--ink-500) / 0.15; --seg-rim: 255 255 255 / 0.25; }
 
   /* Translucent chrome over scrolling content (phone header, tab bar). */
   .glass-chrome {
@@ -855,12 +932,18 @@ select:focus-visible,
 
 /* Focus ring follows the shape of rounded controls. */
 .btn:focus-visible, .icon-btn:focus-visible, .icon-btn-bordered:focus-visible,
-.select:focus-visible, .menu-item:focus-visible, .seg-btn:focus-visible { border-radius: 10px; }
+.select:focus-visible, .menu-item:focus-visible, .seg-btn:focus-visible { outline-offset: 1px; }
 .pill-tab:focus-visible, .chip:focus-visible, .seg-xs .seg-btn:focus-visible { border-radius: 999px; }
 
 /* Hover styles stick on touch screens; everything above uses @media (hover). */
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
+}
+
+/* Less see-through, or more contrast, asked for on the device: the glass is solid. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --glass: 255 255 255 / 0.98; }
+  :root.dark { --glass: 30 38 54 / 0.98; }
 }
 
 /* ── Motion set (THEME.md §7) — always on, never under reduced motion ───────
@@ -911,6 +994,15 @@ select:focus-visible,
 [data-leaving], [data-leaving] * { animation: none !important; transition: none !important; }
 /* Shown at once, not stored yet: a shade lighter until it is. */
 .is-saving { opacity: 0.6; }
+
+/* …and a mark whose save takes long (useUnsaved): only then, so a normal save never flickers. */
+.is-unsaved { animation: is-unsaved 200ms ease-out 900ms both; }
+@keyframes is-unsaved { to { opacity: 0.5; } }
+/* A value that came in by itself since it was last looked at (Arrived.tsx). */
+.just-arrived { border-radius: 4px; animation: just-arrived 2.2s ease-out; }
+@keyframes just-arrived {
+  0%, 35% { background-color: rgb(var(--accent-500) / 0.2); box-shadow: 0 0 0 2px rgb(var(--accent-500) / 0.2); }
+}
 
 /* A toast leaving fades instead of vanishing (Toaster keeps it 150ms). */
 @keyframes motion-toast-out {

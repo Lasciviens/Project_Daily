@@ -1,10 +1,11 @@
 import { useState, type Ref } from 'react'
-import { ChevronRight, Copy, ListChecks, RotateCcw, Sparkles } from 'lucide-react'
+import { CopyButton } from '../../../shared/components/CopyButton'
+import { ChevronRight, ListChecks, RotateCcw, Sparkles } from 'lucide-react'
 import { useDevRequestDrafts } from '../devRequestDraftStore'
 import { descriptionPreview } from '../devRequestMarks'
 import { buildClaudePrompt } from '../devRequestPrompt'
 import { useDevRequests, useMarkDevRequestsPrompted } from '../hooks/useDevRequests'
-import { toast, useUIStore } from '../../../app/store'
+import { useUIStore } from '../../../app/store'
 import { useComposerPrompt } from './useComposerPrompt'
 import { Button, EmptyState, Skeleton, Truncate, cx } from '../../../shared/ui'
 
@@ -41,17 +42,6 @@ export function ComposerPromptView({ textareaRef }: { textareaRef?: Ref<HTMLText
     const picked = isLoading ? prompt.ids : rows.map(r => r.id)
     useDevRequestDrafts.getState().setDrawer({ picked })
     if (!useUIStore.getState().isDevRequestsOpen) useUIStore.getState().toggleDevRequests()
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(prompt.text)
-      toast.success('Prompt copied')
-      // The requests now wait for a check ("Prompted" on their cards).
-      if (rows.length) markPrompted.mutate(rows.map(r => r.id))
-    } catch {
-      toast.error("Couldn't copy — select the text and copy it by hand")
-    }
   }
 
   if (!prompt.text.trim() && prompt.ids.length === 0) {
@@ -125,9 +115,11 @@ export function ComposerPromptView({ textareaRef }: { textareaRef?: Ref<HTMLText
         >
           Reset
         </Button>
-        <Button variant="primary" size="sm" icon={<Copy />} disabled={!prompt.text.trim()} onClick={() => void copy()} className="ml-auto">
+        <CopyButton variant="primary" size="sm" disabled={!prompt.text.trim()} text={prompt.text} className="ml-auto"
+          // The requests now wait for a check ("Prompted" on their cards).
+          onCopied={() => { if (rows.length) markPrompted.mutate(rows.map(r => r.id)) }}>
           Copy prompt
-        </Button>
+        </CopyButton>
       </footer>
     </>
   )

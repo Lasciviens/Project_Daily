@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Copy, Sparkles } from 'lucide-react'
+import { CopyButton } from '../../../../shared/components/CopyButton'
+import { Sparkles } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { Button, cx } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
@@ -17,6 +18,7 @@ import { AddressLink } from './AddressLink'
 import type { ShopRecordModel } from './useShopRecord'
 import type { ResaleCondition, ShopListing } from '../../resaleTypes'
 import type { ShopCurrency } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 /**
  * "Write the ad": the marketplace's template (Norwegian, the owner's own rows), filled from the thing with what the
@@ -67,15 +69,6 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
   // A listing's price is below a billion with at most two decimals (192).
   const listable = price != null && isPrice(price) && twoDecimals(price)
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(adClipboardText(title, body))
-      toast.success(`Ad copied — paste it on ${named}`)
-    } catch {
-      toast.error('Couldn\'t copy — select the text and copy it by hand')
-    }
-  }
-
   // "Improve": the text as it stands (the template's, or the owner's edit) rewritten with the owner's condition words, in the
   // language they are in (Norwegian for FINN). It lands in the editable text and Undo brings back what was there.
   async function improveIt() {
@@ -105,7 +98,7 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
             title={!listing && !listable ? 'Add an asking price (below a billion, at most two decimals) to list it' : listing ? 'Save to the listing' : 'Mark it listed'}>
             {listing ? 'Save' : 'Listed'}
           </Button>
-          <Button variant="primary" icon={<Copy />} onClick={() => void copy()} disabled={!body.trim()} tip="Copy the ad">Copy</Button>
+          <CopyButton variant="primary" text={() => adClipboardText(title, body)} next={`Ad copied — paste it on ${named}`} disabled={!body.trim()} tip="Copy the ad">Copy</CopyButton>
         </div>
       }>
       <div className="flex flex-col gap-3">
@@ -124,10 +117,10 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="field-label">Condition</span>
-            <select value={condition ?? ''} onChange={e => { setCondition((e.target.value || null) as ResaleCondition | null); resetText() }} className="select max-w-xs">
+            <Select value={condition ?? ''} onChange={e => { setCondition((e.target.value || null) as ResaleCondition | null); resetText() }} className="select max-w-xs">
               <option value="">Not said</option>
               {RESALE_CONDITIONS.map(c => <option key={c} value={c}>{conditionChoice(c)}</option>)}
-            </select>
+            </Select>
           </label>
           <div className="flex flex-col gap-1">
             <span className="field-label">Asking price</span>

@@ -9,6 +9,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { ProfileSummaryCard } from './program/ProfileSummaryCard'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { feelingOf, PT_FEELINGS, type PtFeeling } from '../coach/coachFacts'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  AI PT — user-initiated daily assessment (NEVER auto-runs; each run costs
@@ -92,19 +93,19 @@ export function PTCoachTab() {
 
           <div>
             <p className="field-label">How do you feel today?</p>
-            <div className="flex flex-wrap gap-1.5">
+            <TabTrack role="group" aria-label="How do you feel today?">
               {FEELINGS.map(f => (
                 <button
                   key={f.id}
                   type="button"
                   aria-pressed={feeling === f.id}
                   onClick={() => setFeeling(f.id)}
-                  className="pill-tab border border-line aria-pressed:border-transparent"
+                  className="pill-tab"
                 >
                   {f.label}
                 </button>
               ))}
-            </div>
+            </TabTrack>
             <input
               value={note}
               onChange={e => setNote(e.target.value)}

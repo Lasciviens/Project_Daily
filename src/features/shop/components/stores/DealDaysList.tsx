@@ -9,6 +9,7 @@ import { dealDayProblem, type DealDayInput } from '../../api/shopStoresApi'
 import { dealSlugOf } from '../../storeRows'
 import { dealNextWords, dealRuleWords } from '../../storeWords'
 import type { ShopDealDay, ShopDealDayEdit, ShopDealDayRow } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -54,17 +55,17 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
           {v.rule_kind === 'fixed'
             ? <input value={v.day ?? ''} onChange={e => set({ day: num(e.target.value, 1, 31) })} inputMode="numeric" aria-label="Day of the month" className="input input-sm w-[4rem] tabular-nums" />
             : <>
-              <select value={v.nth ?? 4} onChange={e => set({ nth: Number(e.target.value) })} aria-label="Which one" className="select input-sm w-auto">
+              <Select value={v.nth ?? 4} onChange={e => set({ nth: Number(e.target.value) })} aria-label="Which one" className="select input-sm w-auto">
                 {NTH.map(n => <option key={n.value} value={n.value}>{n.label}</option>)}
-              </select>
-              <select value={v.weekday ?? 4} onChange={e => set({ weekday: Number(e.target.value) })} aria-label="Weekday" className="select input-sm w-auto">
+              </Select>
+              <Select value={v.weekday ?? 4} onChange={e => set({ weekday: Number(e.target.value) })} aria-label="Weekday" className="select input-sm w-auto">
                 {WEEKDAYS.map((w, i) => <option key={w} value={i + 1}>{w}</option>)}
-              </select>
+              </Select>
               <span className="text-meta text-fg-muted">of</span>
             </>}
-          <select value={v.month} onChange={e => set({ month: Number(e.target.value) })} aria-label="Month" className="select input-sm w-auto">
+          <Select value={v.month} onChange={e => set({ month: Number(e.target.value) })} aria-label="Month" className="select input-sm w-auto">
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <label className="flex items-center gap-2 text-meta font-medium text-fg-muted">

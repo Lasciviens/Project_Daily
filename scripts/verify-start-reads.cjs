@@ -30,14 +30,12 @@ for (const hash of ['#/login', '#/reset-password', '#/settings', '#/health', '#/
 // ── Whether they may go when the gate opens ──────────────────────────────────
 const U = '00000000-0000-4000-8000-00000000a001'
 const OTHER = '00000000-0000-4000-8000-00000000b002'
-const facts = over => ({ startedFor: U, startedAt: '#/daily', storedUser: U, storedLive: true, answersOwner: U, hashNow: '#/daily', ...over })
-check('signed in, access running, still on the page: read', R.mayStartReads(facts({})))
+const facts = over => ({ startedFor: U, startedAt: '#/daily', storedUser: U, answersOwner: U, hashNow: '#/daily', ...over })
+check('signed in, still on the page: read', R.mayStartReads(facts({})))
 check('the index address that became Home: read', R.mayStartReads(facts({ startedAt: '', hashNow: '#/home' })))
 check('no stored session at the start: never', !R.mayStartReads(facts({ startedFor: null, storedUser: null, answersOwner: null })))
 check('signed out before the gate opened (the session is gone): never', !R.mayStartReads(facts({ storedUser: null, answersOwner: null })))
 check('signed out, the stored session still in place (offline): never', !R.mayStartReads(facts({ answersOwner: null })))
-check('an expired stored session not renewed (the gate opened at its cap): never', !R.mayStartReads(facts({ storedLive: false })))
-check('an expired stored session, renewed: read', R.mayStartReads(facts({ storedLive: true })))
 check('another account in the stored session: never', !R.mayStartReads(facts({ storedUser: OTHER })))
 check('another account\'s answers in memory: never', !R.mayStartReads(facts({ answersOwner: OTHER })))
 check('moved to another page meanwhile: no reads for the page left', !R.mayStartReads(facts({ hashNow: '#/home' })))
@@ -154,7 +152,7 @@ check('the reads\' code loads only with a stored session', /const startedFor = s
 check('they run after the gate the hooks wait behind, and only when the rules allow',
   /void Promise\.all\(\[loading, answersRestored\]\)\.then\(\(\[startReads\]\) => \{\s+const may = mayStartReads\(\{[\s\S]*?\}\)\s+if \(may\) startReads\(queryClient\)/.test(opened))
 check('…asked with the facts of that moment (the stored session, whose answers are in memory, the address)',
-  /storedUser: storedSessionUserId\(\), storedLive: storedSessionIsLive\(\), answersOwner: answersOwner\(\),\s+hashNow: window\.location\.hash,/.test(opened)
+  /storedUser: storedSessionUserId\(\), answersOwner: answersOwner\(\),\s+hashNow: window\.location\.hash,/.test(opened)
   && /startedFor, startedAt: hash,/.test(opened))
 check('startReads is called in that one place', (opened.match(/startReads\(/g) ?? []).length === 1)
 check('a reads module that fails to load leaves the page to read for itself', /\.catch\(\(\) => undefined\)/.test(opened))
@@ -173,7 +171,6 @@ const persist = code(src('src/shared/query/persist.ts'))
 check('a sign-out names nobody as the answers\' owner before it opens the gate',
   /export function forgetKeptAnswers\(\): Promise<void> \{\s+owner = null[\s\S]*?openReads\(\)/.test(persist)
   && /export function answersOwner\(\): string \| null \{\s+return owner\s+\}/.test(persist))
-check('an expired stored session still waits for the real one', /\} else if \(storedSessionIsLive\(\)\) \{\s+restoreNow\(qc, owner\)\s+\} else \{\s+restoreWaits = true/.test(persist))
 // The device copy's rules are untouched by the early reads: nothing here names them.
 check('the device copy\'s rules know nothing of the early reads', !/startReads|openedPageReads/.test(src('src/shared/query/persistRules.ts')))
 

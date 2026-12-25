@@ -21,6 +21,7 @@ import { PaidText } from './PaidText'
 import { SaleResult } from './SaleResult'
 import type { ShopCategory, ShopCurrency, ShopDisposal, ShopItem } from '../../types'
 import type { SaleDefaults } from '../../receiptRead'
+import { Select } from '../../../../shared/components/Select'
 
 const HOW = (['sold', 'traded_in', 'given', 'returned', 'broken', 'lost', 'other'] as ShopDisposal[]).map(h => ({ value: h, label: DISPOSAL_LABEL[h] }))
 
@@ -179,10 +180,10 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
                     {shares?.has(a.id) ? <>gets {shares.get(a.id)} {currency}</> : <PaidText item={a} />}
                   </span>
                   {!ticked.has(a.id) && (
-                    <select value={moveTo[a.id] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [a.id]: e.target.value }))} aria-label={`Where ${a.title} goes`} className="select mb-1 w-full text-meta">
+                    <Select value={moveTo[a.id] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [a.id]: e.target.value }))} aria-label={`Where ${a.title} goes`} className="select mb-1 w-full text-meta">
                       <option value="">Stays with your things, on its own</option>
                       {moveTargets.map(t => <option key={t.id} value={t.id}>Move it to {t.title}{t.status === 'wishlist' ? ' (to buy)' : ''}</option>)}
-                    </select>
+                    </Select>
                   )}
                 </li>
               ))}
@@ -193,10 +194,10 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
         {money && targets.length > 0 && (
           <div>
             <label className="field-label" htmlFor="sell-target">Money goes to <span className="font-normal text-fg-muted">(optional)</span></label>
-            <select id="sell-target" value={target} onChange={e => setTarget(e.target.value)} className="select">
+            <Select id="sell-target" value={target} onChange={e => setTarget(e.target.value)} className="select">
               <option value="">Nowhere in particular</option>
               {targets.map(t => <option key={t.id} value={t.id}>{t.title}{t.status === 'wishlist' ? (t.kind === 'general' ? ' (a wish)' : ' (to buy)') : ''}</option>)}
-            </select>
+            </Select>
             {target && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <DecimalInput value={targetAmount} onValue={setTargetAmount} placeholder="All of it" aria-label="How much of it" className="input w-[9rem] tabular-nums" />

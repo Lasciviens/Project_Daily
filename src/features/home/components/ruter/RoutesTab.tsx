@@ -20,6 +20,7 @@ import { findPlace } from '../../transitPlaces'
 import { PlaceButtons } from './PlaceButtons'
 import { WorkTripButton } from './WorkTripButton'
 import { workDirectionOf } from '../../workTrip'
+import { Select } from '../../../../shared/components/Select'
 
 interface RoutesTabProps {
   /** False while the surrounding widget/sheet is closed: no fetching then. */
@@ -615,10 +616,10 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
 
               {draftWhen === 'arriveBy' && (
                 <div className="space-y-1">
-                  <select value={draftTime} onChange={e => setDraftTime(e.target.value)}
+                  <Select aria-label="Arrive by" value={draftTime} onChange={e => setDraftTime(e.target.value)}
                     className="select w-full">
                     {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </Select>
                   <p className="text-micro text-fg-muted">Arrive by this time today</p>
                 </div>
               )}
@@ -638,10 +639,10 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                   <div className="flex gap-2">
                     <DateInput value={draftDate} onChange={setDraftDate} min={todayString()}
                       className="input min-w-0 flex-1" />
-                    <select value={draftTime} onChange={e => setDraftTime(e.target.value)} aria-label="Time"
+                    <Select value={draftTime} onChange={e => setDraftTime(e.target.value)} aria-label="Time"
                       className="select min-w-0 flex-1">
                       {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    </Select>
                   </div>
                 </div>
               )}

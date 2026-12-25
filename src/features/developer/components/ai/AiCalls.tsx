@@ -10,6 +10,7 @@ import { LIST_DETAIL_BOARD, paneSelection, type ListDetailSection } from '../../
 import { AiCallDetail } from './AiCallDetail'
 import { AiCallList } from './AiCallRows'
 import { ReadFailed } from './aiBits'
+import { Select } from '../../../../shared/components/Select'
 
 // Developer → AI → Calls: the ledger (ai_calls), newest first, a page at a time. The two filters are plain
 // equality reads on indexed rows. On a wide page the picked call opens in a pane beside the list
@@ -63,15 +64,15 @@ export function AiCalls() {
   const sections: Record<ListDetailSection, ReactNode> = {
     toolbar: (
       <div className="flex flex-wrap items-center gap-2">
-        <select value={filter.job} onChange={e => change({ job: e.target.value })} aria-label="Job" className="select w-auto min-w-0 max-w-[10rem] flex-1">
+        <Select value={filter.job} onChange={e => change({ job: e.target.value })} aria-label="Job" className="select w-auto min-w-0 max-w-[10rem] flex-1">
           <option value="">All jobs</option>
           {(jobs ?? []).map(j => <option key={j.name} value={j.name}>{j.title}</option>)}
-        </select>
-        <select value={filter.outcome} onChange={e => change({ outcome: e.target.value })} aria-label="Outcome" className="select w-auto min-w-0 max-w-[10rem] flex-1">
+        </Select>
+        <Select value={filter.outcome} onChange={e => change({ outcome: e.target.value })} aria-label="Outcome" className="select w-auto min-w-0 max-w-[10rem] flex-1">
           <option value="">All outcomes</option>
           {CALL_OUTCOMES.map(o => <option key={o} value={o}>{OUTCOME_META[o].label}</option>)}
           <option value={STOPPED_FILTER}>Stopped</option>
-        </select>
+        </Select>
         {filter.runId && <div className="basis-full"><Button size="sm" onClick={clearRun} tip="Show all — this shows one answer">Show all</Button></div>}
         <IconButton label="Refresh" className="ml-auto" onClick={() => { void refetch() }} disabled={isFetching}>
           <RefreshCw aria-hidden className={isFetching ? 'animate-spin' : undefined} />
@@ -79,7 +80,7 @@ export function AiCalls() {
       </div>
     ),
     list: (
-      <div>
+      <div data-step-view={page}>
         {list}
         {!isLoading && !error && calls.length > 0 && (
           <div className="mt-3 flex min-h-9 flex-wrap items-center justify-between gap-2">

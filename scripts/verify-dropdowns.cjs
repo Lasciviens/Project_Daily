@@ -34,79 +34,14 @@ const RAW_LISTS = [
   'src/features/training/components/RoutineFormParts.tsx', 'src/shared/components/CommandPalette.tsx',
 ]
 
-/** Today's native selects (THEME §8's backlog). plan-modal/fields.tsx's ChipSelect serves the sheets outside the item
- *  screen (the supplements' schedule, Food's amount rows); on the item screen it is a SelectChip. */
+/** `Select`, which every plain list is since 25.12.2026: the browser's own only until its list's code is there. */
+const SELECT = 'src/shared/components/Select.tsx'
+
+/** The native selects left. plan-modal/fields.tsx's ChipSelect serves the sheets outside the item screen (the supplements'
+ *  schedule, Food's amount rows) and shopKit's chip is the same: the select lies unseen over a chip. */
 const NATIVE_SELECTS = [
-  'src/features/ai/chat/ChatExtras.tsx',
-  'src/features/books/components/LibraryTab.tsx',
-  'src/features/books/components/kobo/DurationInput.tsx',
-  'src/features/books/components/kobo/FontPicker.tsx',
-  'src/features/books/components/kobo/ListEditors.tsx',
-  'src/features/books/components/kobo/MenuOrderCard.tsx',
-  'src/features/books/components/kobo/SettingControl.tsx',
-  'src/features/books/components/send/SendReviewItem.tsx',
-  'src/features/books/components/stats/FinishedBooksCard.tsx',
-  'src/features/developer/components/ActivityLogFilters.tsx',
-  'src/features/developer/components/MemoryFields.tsx',
-  'src/features/developer/components/MemoryTab.tsx',
-  'src/features/developer/components/ai/AiCalls.tsx',
-  'src/features/developer/components/ai/AiChatControls.tsx',
-  'src/features/developer/components/ai/AiJobSettingsCard.tsx',
-  'src/features/developer/components/ai/AiTestBench.tsx',
-  'src/features/developer/components/ai/memory/SetAside.tsx',
-  'src/features/games/components/AddGameModal.tsx',
-  'src/features/games/components/PlayStationTab.tsx',
-  'src/features/games/components/SteamTab.tsx',
-  'src/features/games/test-game/components/scrape/TgScrapeSearchForm.tsx',
-  'src/features/home/components/ruter/RoutesTab.tsx',
-  'src/features/media/components/CinemaVisitSheet.tsx',
-  'src/features/media/components/DiscoverFilters.tsx',
-  'src/features/media/components/ListGrid.tsx',
-  'src/features/media/components/ListsView.tsx',
-  'src/features/media/components/MediaSearchResults.tsx',
-  'src/features/media/components/SpreadWatchedSheet.tsx',
-  'src/features/media/components/TonightPicker.tsx',
-  'src/features/projects/modals/ProjectBlockEntityModal.tsx',
-  'src/features/projects/modals/ProjectEntityModals.tsx',
-  'src/features/projects/modals/ProjectEntryEntityModal.tsx',
-  'src/features/recipes/components/FoodCategorySelect.tsx',
-  'src/features/recipes/components/IngredientList.tsx',
-  'src/features/recipes/components/IngredientManager.tsx',
-  'src/features/recipes/components/PortionWordSelect.tsx',
-  'src/features/recipes/components/QuickGuessOptionsField.tsx',
-  'src/features/recipes/components/RecipeBuilder.tsx',
-  'src/features/recipes/components/RecipeModal.tsx',
-  'src/features/settings/components/AreaSwitchDialog.tsx',
-  'src/features/settings/components/CalendarTab.tsx',
-  'src/features/settings/components/SubscriptionBits.tsx',
-  'src/features/settings/components/SubscriptionSheet.tsx',
-  'src/features/shop/components/CategoryPicker.tsx',
-  'src/features/shop/components/ShopFilters.tsx',
-  'src/features/shop/components/ShopItemForm.tsx',
-  'src/features/shop/components/chain/StepMore.tsx',
-  'src/features/shop/components/owned/OwnedFilters.tsx',
-  'src/features/shop/components/owned/SellSheet.tsx',
-  'src/features/shop/components/receipt/ReceiptLines.tsx',
-  'src/features/shop/components/record/AdSheet.tsx',
-  'src/features/shop/components/record/PurchaseEditor.tsx',
-  'src/features/shop/components/record/RecordBody.tsx',
-  'src/features/shop/components/record/RecordCosts.tsx',
-  'src/features/shop/components/record/RecordMoney.tsx',
-  'src/features/shop/components/record/RecordResale.tsx',
-  'src/features/shop/components/record/factList.tsx',
-  'src/features/shop/components/shopEditors.tsx',
+  SELECT,
   'src/features/shop/components/shopKit.tsx',
-  'src/features/shop/components/shopPickers.tsx',
-  'src/features/shop/components/stores/DealDaysList.tsx',
-  'src/features/shop/components/stores/RuleSheet.tsx',
-  'src/features/training/components/CreateExerciseModal.tsx',
-  'src/features/training/components/LimitationsList.tsx',
-  'src/features/training/components/LogHevyWorkoutModal.tsx',
-  'src/features/training/components/MusclePreferencesList.tsx',
-  'src/features/training/components/RoutineFormParts.tsx',
-  'src/features/training/components/RoutineModals.tsx',
-  'src/features/training/progress/DecisionFilterBar.tsx',
-  'src/features/work/components/WorkToolbar.tsx',
   'src/shared/components/plan-modal/fields.tsx',
 ]
 
@@ -118,9 +53,21 @@ check('…a file that moved to the field list comes off the backlog (here and in
 
 const selects = filesWith('<select\\b')
 const newSelects = selects.filter(f => !NATIVE_SELECTS.includes(f))
-check('no new native <select> (new code uses FieldSelect)', newSelects.length === 0, newSelects.join(', '))
+check('no new native <select> (new code uses Select or FieldSelect)', newSelects.length === 0, newSelects.join(', '))
 const goneSelects = NATIVE_SELECTS.filter(f => !selects.includes(f))
 check('…a file whose selects moved comes off the list', goneSelects.length === 0, goneSelects.join(', '))
+
+const own = fs.readFileSync(path.join(root, SELECT), 'utf8'), menu = fs.readFileSync(path.join(root, 'src/shared/components/SelectMenu.tsx'), 'utf8')
+check('Select opens the shared field list; without its code (offline) it stays the browser\'s own, never a reload card',
+  /<FieldSelectList button=\{button\}/.test(menu) && /return ready \? <SELECT_PART \{\.\.\.props\} \/> : <select ref=\{own\} \{\.\.\.props\} \/>/.test(own) && /setReady\(SELECT_PART\.isLoaded\(\)\)/.test(own) && !/Suspense/.test(own))
+check('…its name comes from its label without the button\'s own words, and carries the choice', /querySelectorAll\('button, input, select'\)\.forEach\(el => el\.remove\(\)\)/.test(menu) && /aria-label=\{name \? `\$\{name\}: \$\{shown\?\.label \?\? ''\}`/.test(menu))
+
+check('…as wide as its longest choice, dimmed when it is off, and one in use is never swapped under the finger', /className="invisible h-0 overflow-hidden whitespace-nowrap">\{longest\}/.test(menu)
+  && /\.select-button:disabled \{ opacity: 0\.6;/.test(fs.readFileSync(path.join(root, 'src/index.css'), 'utf8')) && /document\.activeElement === own\.current\) own\.current\.addEventListener\('blur', swap, \{ once: true \}\)/.test(own))
+const field = fs.readFileSync(path.join(root, 'src/shared/components/FieldSelect.tsx'), 'utf8')
+check('Back closes an open list in a popup, not the popup', /useHistoryDismiss\(inPopup, \(\) => \{ list\.current\?\.dispatchEvent\(new KeyboardEvent\('keydown', \{ key: 'Escape'/.test(field))
+const TYPING = ['src/shared/list/shortcutKeys.ts', 'src/features/media/components/TitleHero.tsx', 'src/features/games/popup/GamePopup.tsx', 'src/features/shop/components/record/RecordBody.tsx']
+check('what looks for a drop-down (keys, the first field of a fact) knows the glass one too', TYPING.every(f => /select-button/.test(fs.readFileSync(path.join(root, f), 'utf8'))))
 
 const theme = fs.readFileSync(path.join(root, 'docs/design/THEME.md'), 'utf8')
 const ui = fs.readFileSync(path.join(root, '.claude/rules/ui.md'), 'utf8')

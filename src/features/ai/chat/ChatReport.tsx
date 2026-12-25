@@ -1,6 +1,6 @@
-import { Copy, Flag } from 'lucide-react'
+import { Flag } from 'lucide-react'
 import { IconButton } from '../../../shared/ui'
-import { copyText } from './chatClipboard'
+import { CopyButton as Copy } from '../../../shared/components/CopyButton'
 
 // Report and Copy for Ask AI (owner, 24.11.2026: "send such chats to the developer"). Report opens the Dev Requests window
 // with a draft straight away (reportDraft.ts); Copy puts plain text on the clipboard. Both use only what is on screen,
@@ -10,7 +10,7 @@ const SMALL = '!h-7 !w-7 shrink-0 text-fg-faint [@media(pointer:coarse)]:!h-9 [@
 
 /** A small copy button for one message. */
 export function CopyButton({ text, label }: { text: string; label: string }) {
-  return <IconButton label={label} onClick={() => copyText(text)} className={SMALL}><Copy aria-hidden /></IconButton>
+  return <Copy label={label} text={text} className={SMALL} />
 }
 
 /** A small Report button: a Dev Request draft of the chat, with this answer marked. */

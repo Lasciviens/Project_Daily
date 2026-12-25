@@ -1,7 +1,8 @@
+export { watchArrival } from './arrivedMemory'
 import { closeUp, isLeaving, openUp, wrapGap } from './listMotionEngine'
 import { LIST_EASE } from './listMotionRules'
 import {
-  PANEL_IN_MS, PANEL_OPEN, PANEL_OUT_MS, ROLL_MS, SECTION_MS, SLIDE_EASE, SLIDE_MS, TAB_FADE_MS, panelFolded, rollCells, rollsUp, slideOf,
+  GLASS_EASE, GLASS_LAND_MS, GLASS_LEAD_MS, GLASS_TRAIL_MS, PANEL_IN_MS, PANEL_OPEN, PANEL_OUT_MS, ROLL_MS, SECTION_MS, POP_MS, SLIDE_EASE, SLIDE_MS, STEP_MS, STEP_PX, TAB_FADE_MS, dragged, panelFolded, rollCells, rollsUp, slideOf, stepOf,
 } from './controlMotionRules'
 
 // The shared controls in motion (THEME §7 "Shared controls"), for the whole app at once: tabs slide, sections open, menus
@@ -14,28 +15,36 @@ const isEl = (n: Node | null): n is HTMLElement => n instanceof HTMLElement
 
 // ── Tabs: the highlight is the tab's ::before (index.css), so it can stand where the last one was and travel ─────────
 
-const TAB = '.seg-btn, .pill-tab, .slide-tab'
-const ON = '[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"]'
+let tapped: { el: Element | null; at: number } = { el: null, at: 0 }
+/** What wears the glass pill: a switch's segment, a page's or card's own tab, the phone's tab bar. */
+const GLASS = '.seg-btn, .tab-track > .pill-tab, .tabbar-item'
+const TAB = `.slide-tab, ${GLASS}`
+const ON = '[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], [aria-current="page"]'
 const rowOf = (tab: Element) => tab.closest('[role="tablist"], [role="radiogroup"], [role="group"], .seg') ?? tab.parentElement
 
 function slideTabs(records: readonly MutationRecord[]): void {
   const rows = new Map<Element, Map<HTMLElement, { el: HTMLElement; on: boolean; wasOn: boolean }>>()
   for (const r of records) {
     const el = r.target
-    if (!isEl(el) || !el.matches(TAB)) continue
+    if (!isEl(el)) continue
+    // Only the one that was just tapped: a heart that is filled because its read has landed stands still.
+    if (el === tapped.el && performance.now() - tapped.at < 1500 && r.oldValue === 'false' && el.matches(ON)) pop(el.querySelector('svg'))
+    if (!el.matches(TAB)) continue
     const row = rowOf(el)
     if (!row) continue
     let tabs = rows.get(row)
     if (!tabs) rows.set(row, tabs = new Map())
-    if (!tabs.has(el)) tabs.set(el, { el, on: el.matches(ON), wasOn: r.oldValue === 'true' })
+    if (!tabs.has(el)) tabs.set(el, { el, on: el.matches(ON), wasOn: r.oldValue === 'true' || r.oldValue === 'page' })
   }
   if (rows.size === 0 || reduced()) return
   for (const tabs of rows.values()) {
     const move = slideOf([...tabs.values()])
     if (!move) continue
-    const a = move.from.el.getBoundingClientRect(), b = move.to.el.getBoundingClientRect()
-    if (!a.width || !b.width) continue
-    move.to.el.animate(
+    const glass = move.to.el.matches(GLASS)
+    const a = (glass && letGo.get(move.from.el)) || move.from.el.getBoundingClientRect(), b = move.to.el.getBoundingClientRect()
+    if (a.right <= a.left || !b.width) continue
+    if (glass) glide(move.to.el, a, b)
+    else move.to.el.animate(
       [{ left: `${a.left - b.left}px`, right: `${b.right - a.right}px`, top: `${a.top - b.top}px`, bottom: `${b.bottom - a.bottom}px` }, { left: '0px', right: '0px', top: '0px', bottom: '0px' }],
       { duration: SLIDE_MS, easing: SLIDE_EASE, pseudoElement: '::before' },
     )
@@ -55,6 +64,126 @@ function tabsChanged(records: MutationRecord[]): void {
   slideTabs(records.filter(r => r.attributeName !== COMING))
   const drawn = new Set(records.filter(r => r.attributeName === COMING && r.oldValue !== null && isEl(r.target) && !r.target.hasAttribute(COMING)).map(r => r.target as Element))
   if (drawn.size > 0 && !reduced()) for (const row of drawn) sectionComes(row)
+}
+
+// ── The glass switch (.seg): its pill lifts, stretches to the next place and lands; a finger can drag it there ────────
+
+type Box = { left: number; right: number; top: number; bottom: number }
+/** Where a finger let go of a pill: the slide that follows starts there, not at the segment it had come from. */
+const letGo = new WeakMap<Element, Box>()
+const lifts = new WeakMap<Element, number>()
+function lift(el: HTMLElement, ms: number): void {
+  clearTimeout(lifts.get(el))
+  // It grows by a few pixels each way, however wide the segment is.
+  el.style.setProperty('--seg-lift', `${1 + 8 / Math.max(el.offsetWidth, 40)} ${1 + 6 / Math.max(el.offsetHeight, 28)}`)
+  el.dataset.lift = ''
+  if (ms) lifts.set(el, window.setTimeout(() => { delete el.dataset.lift }, ms))
+}
+
+function glide(el: HTMLElement, a: Box, b: Box): void {
+  lift(el, GLASS_LAND_MS)
+  const right = b.left + b.right > a.left + a.right
+  const edge = (side: 'left' | 'right', from: number, leads: boolean) => el.animate(
+    [{ [side]: `${from}px` }, { [side]: '0px' }], { duration: leads ? GLASS_LEAD_MS : GLASS_TRAIL_MS, easing: GLASS_EASE, pseudoElement: '::before' })
+  edge('left', a.left - b.left, !right)
+  edge('right', b.right - a.right, right)
+  if (a.top !== b.top) el.animate([{ top: `${a.top - b.top}px`, bottom: `${b.bottom - a.bottom}px` }, { top: '0px', bottom: '0px' }], { duration: GLASS_LEAD_MS, easing: GLASS_EASE, pseudoElement: '::before' })
+}
+
+/** How far a finger moves sideways before it is a drag and no longer a tap. */
+const DRAG_FROM = 5
+/** How long a dropped pill waits for its choice to be taken. */
+const TAKEN_MS = 600
+function watchDrags(): void {
+  let held: { el: HTMLElement; id: number; x: number; y: number; row: HTMLElement[]; spans: DOMRect[]; moves: boolean; over: number; at: Box | null } | null = null
+  /** The click the browser makes of a drag's end is no tap on the segment it began on. */
+  let dragEnded = 0
+  const end = (pick: boolean) => {
+    const h = held
+    held = null
+    if (!h) return
+    for (const el of h.row) delete el.dataset.under
+    const home = () => { h.el.style.removeProperty('--seg-l'); h.el.style.removeProperty('--seg-r') }
+    if (!h.moves || !h.at) { lift(h.el, 1); return }
+    const to = h.row[h.over]
+    dragEnded = performance.now()
+    if (pick && to !== h.el) {
+      letGo.set(h.el, h.at)
+      to.click()
+      // It waits where the finger left it until the choice is taken: another tab's code can still be on its way. Not taken
+      // (one that asks first, or can't be), it goes home.
+      const since = performance.now(), at = h.at
+      const settle = () => {
+        const waits = h.el.isConnected && h.el.matches(ON)
+        if (waits && performance.now() - since < TAKEN_MS) { requestAnimationFrame(settle); return }
+        letGo.delete(h.el)
+        home()
+        lift(h.el, 1)
+        if (waits) glide(h.el, at, h.el.getBoundingClientRect())
+      }
+      settle()
+    } else { home(); glide(h.el, h.at, h.el.getBoundingClientRect()) }
+  }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>(GLASS) : null
+    const seg = el?.parentElement
+    // One whose end never came (its segment was taken off the page) does not block the next.
+    if (held && e.isPrimary) end(false)
+    if (held || !el || !seg || e.button !== 0 || !el.matches(ON) || reduced()) return
+    // In a row that itself scrolls sideways the finger scrolls it.
+    const box = seg.closest<HTMLElement>('.scroll-x, .overflow-x-auto')
+    if (box && box.scrollWidth > box.clientWidth + 1) return
+    const row = [...seg.querySelectorAll<HTMLElement>(':scope > :not(:disabled)')]
+    const spans = row.map(b => b.getBoundingClientRect())
+    held = { el, id: e.pointerId, x: e.clientX, y: e.clientY, row, spans, moves: false, over: row.indexOf(el), at: null }
+    lift(el, 0)
+  }, { capture: true, passive: true })
+  document.addEventListener('pointermove', e => {
+    const h = held
+    if (!h || e.pointerId !== h.id) return
+    if (!h.moves) {
+      const dx = Math.abs(e.clientX - h.x)
+      // Two rows of segments (a narrow phone): there is no one line to drag along.
+      if (dx < DRAG_FROM || dx < Math.abs(e.clientY - h.y) || h.row.length < 2 || h.spans.some(s => s.top !== h.spans[0].top)) return
+      h.moves = true
+    }
+    const p = dragged(e.clientX, h.spans), own = h.spans[h.row.indexOf(h.el)]
+    h.over = p.over
+    h.at = { left: p.left, right: p.right, top: own.top, bottom: own.bottom }
+    h.el.style.setProperty('--seg-l', `${p.left - own.left}px`)
+    h.el.style.setProperty('--seg-r', `${own.right - p.right}px`)
+    h.row.forEach((b, i) => { if (i === p.over) b.dataset.under = ''; else delete b.dataset.under })
+  }, { passive: true })
+  document.addEventListener('pointerup', e => { if (held?.id === e.pointerId) end(true) }, { passive: true })
+  document.addEventListener('pointercancel', e => { if (held?.id === e.pointerId) end(false) }, { passive: true })
+  document.addEventListener('click', e => {
+    if (e.isTrusted && performance.now() - dragEnded < 80 && e.target instanceof Element && e.target.closest(GLASS)) { e.preventDefault(); e.stopPropagation() }
+  }, { capture: true })
+}
+
+// ── An icon that fills, and a step to another day ───────────────────────────────────────────────────────────────────
+
+/** Confirm at the finger: the icon itself says it (a button with `data-pop` when it is switched on; a star that was picked). */
+export function pop(el: Element | null): void {
+  if (el && !reduced()) el.animate([{ transform: 'scale(0.6)' }, { transform: 'scale(1.28)', offset: 0.5 }, { transform: 'none' }], { duration: POP_MS, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' })
+}
+
+/** What `data-step-view` names changed: the content comes in from the side it lies on. Quick steps never queue. */
+function stepViews(records: readonly MutationRecord[]): void {
+  if (reduced()) return
+  for (const r of records) {
+    const el = r.target as HTMLElement, side = stepOf(r.oldValue, el.dataset.stepView ?? null)
+    if (!side || !el.offsetWidth) continue
+    for (const a of el.getAnimations()) if (a.id === 'step') a.cancel()
+    el.animate([{ opacity: 0.25, transform: `translateX(${STEP_PX * side}px)` }, { opacity: 1, transform: 'none' }], { id: 'step', duration: STEP_MS, easing: LIST_EASE })
+  }
+}
+
+/** A box whose content was swapped goes from the height it had to the one it has. */
+export function easeHeight(el: HTMLElement, from: number): void {
+  const to = el.offsetHeight
+  if (reduced() || Math.abs(from - to) < 2) return
+  el.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: SECTION_MS, easing: LIST_EASE })
 }
 
 // ── Sections: the tap on a heading says which nodes that come or go next are its section ─────────────────────────────
@@ -208,13 +337,17 @@ let installed = false
 export function install(): void {
   if (installed) return
   installed = true
-  new MutationObserver(tabsChanged).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', COMING] })
+  new MutationObserver(tabsChanged).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', 'aria-current', COMING] })
+  new MutationObserver(stepViews).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-step-view'] })
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element) || reduced()) return
+    const pops = e.target.closest('[data-pop]')
+    if (pops) tapped = { el: pops, at: performance.now() }
     const summary = e.target.closest('summary')
     if (summary?.parentElement instanceof HTMLDetailsElement) detailsOf(summary.parentElement)
     const heading = e.target.closest(HEADING)
     if (heading) sectionOf(heading)
   }, { capture: true, passive: true })
   watchPanels()
+  watchDrags()
 }

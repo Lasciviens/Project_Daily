@@ -31,7 +31,7 @@
 
 - [ ] `docs/features/<feature>.md` and `.claude/rules/<area>.md` updated — or N/A
 - [ ] `AGENTS.md` updated (a rule or the map changed) — or N/A
-- [ ] A step only the owner can do is in `docs/deploy-checklist.md` — or N/A
+- [ ] A step only the owner can do is under "Deploy and manual steps" and told in the chat — or N/A
 
 ## Scope
 

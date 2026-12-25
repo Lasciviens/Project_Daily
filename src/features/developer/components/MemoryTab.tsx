@@ -8,6 +8,8 @@ import { MemoryDetail } from './MemoryDetail'
 import { KIND_LABEL, KINDS } from './memoryMeta'
 import type { AiMemory } from '../../ai/api/memoryApi'
 import { DETAIL_PANE_FROM, LIST_DETAIL_BOARD, paneSelection, type ListDetailSection } from '../developerBoards'
+import { Select } from '../../../shared/components/Select'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 // Durable ai_memory rows (migration 064): the notes about the owner that Ask AI reads with its `get_about_me` tool
 // (it never writes them: the old chat's save_memory is gone). The one place to see, add, correct or delete them. On a wide page the
@@ -31,9 +33,9 @@ function QuickAdd() {
 
   return (
     <form onSubmit={handleSubmit} className="card flex flex-col gap-2 p-3 sm:flex-row">
-      <select value={kind} onChange={e => setKind(e.target.value as AiMemory['kind'])} aria-label="Kind" className="select sm:w-36">
+      <Select value={kind} onChange={e => setKind(e.target.value as AiMemory['kind'])} aria-label="Kind" className="select sm:w-36">
         {KINDS.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-      </select>
+      </Select>
       <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" className="input sm:flex-1" />
       <input value={content} onChange={e => setContent(e.target.value)} placeholder="What should the AI remember?" aria-label="Content" className="input sm:flex-[2]" />
       <Button type="submit" variant="primary" icon={<Plus />} loading={create.isPending} disabled={!title.trim() || !content.trim()}>
@@ -148,7 +150,7 @@ export function MemoryTab() {
       <div className="flex flex-col gap-4">
         <p className="text-meta text-fg-muted">These are the notes Ask AI reads about you, with its “About me” tool. It only reads them: you add, correct and delete them here. The tool can be switched off in Settings.</p>
         <QuickAdd />
-        <div className="scroll-x -mx-4 flex gap-1 px-4 sm:mx-0 sm:px-0" role="tablist" aria-label="Filter by kind">
+        <TabTrack role="tablist" aria-label="Filter by kind">
           <button type="button" role="tab" aria-selected={kindFilter === 'all'} onClick={() => { void changeKind('all') }} className="pill-tab">
             All <span className="count-badge">{memories.length}</span>
           </button>
@@ -161,7 +163,7 @@ export function MemoryTab() {
               </button>
             )
           })}
-        </div>
+        </TabTrack>
       </div>
     ),
     list,

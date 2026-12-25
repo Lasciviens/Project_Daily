@@ -177,8 +177,8 @@ check('the bell\'s drop-down, the page and Shop → Needs a look render the one 
     /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(read('src/features/notifications/hooks/useNotifications.ts')),
     JSON.stringify(K.SHOP_NOTICE_KINDS), ['src/features/shop/api/noticesApi.ts', 'src/features/shop/hooks/useShopNotices.ts'].some(p => fs.existsSync(path.join(root, p)))],
   [true, true, true, true, true, '["shop_bought_draft"]', false])
-check('the bell sits next to the avatar in the top bar and the phone header',
-  ['src/app/shell/AppTopBar.tsx', 'src/app/shell/MobileHeader.tsx'].map(p => /<NotificationBell look="(bar|header)" \/>\n\s+<SettingsMenu \/>/.test(read(p))), [true, true])
+check('the bell sits next to the avatar in the top bar and the phone header (there it ends the glass group of icons)',
+  ['src/app/shell/AppTopBar.tsx', 'src/app/shell/MobileHeader.tsx'].map(p => /<NotificationBell look="(bar|header)" \/>\n\s+(<\/div>\n\s+)?<SettingsMenu \/>/.test(read(p))), [true, true])
 check('/notifications is a page of the registry and a lazy page', [/path: '\/notifications'/.test(read('src/app/navigation.ts')), /NotificationsPage = lazyPage\(/.test(read('src/app/pages.ts')),
   /path="\/notifications"/.test(read('src/app/router.tsx'))], [true, true, true])
 check('the center (217): the tabs Unread | Archive, the type filter (the shared FieldSelect), Read all, See all and ⚙ in the drop-down\'s first line, day groups, More',
@@ -198,7 +198,7 @@ check('the center (217): the tabs Unread | Archive, the type filter (the shared 
       /const feed = useNoticeFeed\(\{ tab, group, pageSize: size, enabled: open \}\)/.test(list)],
     [true, true, true, true, true])
   check('by type: each heading has its count, collapses (remembered on this device, cleared at sign-out) and ⚙ opens that type\'s settings — the same rows Settings → Notifications lists (one component)',
-    [/<span className="count-badge shrink-0">\{count\}/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
+    [/<span className="count-badge shrink-0"><Rolling of=\{[^\n]*?\}>\{count\}<\/Rolling>/.test(list), /aria-expanded=\{open\} aria-controls=\{listId\} onClick=\{onToggle\}/.test(list),
       /<NoticeGroupSettingsSheet group=\{settingsOf\} onClose=\{\(\) => setSettingsOf\(null\)\} \/><\/Suspense>/.test(list), /<NoticeGroupChannels group=\{group\} \/>/.test(sheet),
       /<NoticeGroupChannels group=\{g\.group\} \/>/.test(settingsTab), !/SegmentedControl/.test(settingsTab),
       /COLLAPSED_NOTICE_GROUPS_KEY = 'lasci\.notifications\.collapsed'/.test(read('src/features/notifications/hooks/useCollapsedNoticeGroups.ts')),

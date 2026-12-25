@@ -6,6 +6,7 @@ import {
   HEVY_EQUIPMENT, HEVY_EXERCISE_TYPES, HEVY_MUSCLE_GROUPS, HEVY_TITLE_MAX,
   customExercisePayload, equipmentLabel, exerciseTypeLabel, muscleLabel, type CustomExerciseForm,
 } from '../hevyEnums'
+import { Select } from '../../../shared/components/Select'
 
 const BLANK: CustomExerciseForm = { title: '', exerciseType: 'weight_reps', equipment: '', muscleGroup: '', otherMuscles: [] }
 
@@ -54,24 +55,24 @@ export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose:
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <label htmlFor="new-exercise-type" className="field-label">Logged as</label>
-            <select id="new-exercise-type" value={form.exerciseType} onChange={e => set({ exerciseType: e.target.value })} className="select w-full">
+            <Select id="new-exercise-type" value={form.exerciseType} onChange={e => set({ exerciseType: e.target.value })} className="select w-full">
               {HEVY_EXERCISE_TYPES.map(t => <option key={t} value={t}>{exerciseTypeLabel(t)}</option>)}
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor="new-exercise-equipment" className="field-label">Equipment</label>
-            <select id="new-exercise-equipment" value={form.equipment} onChange={e => set({ equipment: e.target.value })} className="select w-full">
+            <Select id="new-exercise-equipment" value={form.equipment} onChange={e => set({ equipment: e.target.value })} className="select w-full">
               <option value="" disabled>Pick…</option>
               {HEVY_EQUIPMENT.map(v => <option key={v} value={v}>{equipmentLabel(v)}</option>)}
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor="new-exercise-muscle" className="field-label">Main muscle</label>
-            <select id="new-exercise-muscle" value={form.muscleGroup}
+            <Select id="new-exercise-muscle" value={form.muscleGroup}
               onChange={e => set({ muscleGroup: e.target.value, otherMuscles: form.otherMuscles.filter(m => m !== e.target.value) })} className="select w-full">
               <option value="" disabled>Pick…</option>
               {HEVY_MUSCLE_GROUPS.map(v => <option key={v} value={v}>{muscleLabel(v)}</option>)}
-            </select>
+            </Select>
           </div>
         </div>
         <fieldset>

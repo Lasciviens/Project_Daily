@@ -7,6 +7,7 @@ import { useChartColors } from '../../../shared/ui'
 import { localDayOf } from '../../../shared/utils/dateUtils'
 import { HealthTrendChart, type TrendPoint } from './HealthTrendChart'
 import { fmtAxisDate } from './healthFormat'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 const TREND_ARROW: Record<'up' | 'down' | 'flat', string> = { up: '↗', down: '↘', flat: '→' }
 const dayOf = (iso: string) => localDayOf(iso) ?? iso.slice(0, 10)
@@ -41,7 +42,7 @@ export function BodyCompTrendChart({ reportsInWindow, fields = BODY_COMP_FIELDS 
 
   return (
     <div className="flex flex-col gap-3">
-      <div role="tablist" aria-label="Metric" className="scroll-x -mx-1 flex gap-1 px-1 sm:flex-wrap">
+      <TabTrack role="tablist" aria-label="Metric">
         {fields.map(f => (
           <button
             key={f.key}
@@ -54,7 +55,7 @@ export function BodyCompTrendChart({ reportsInWindow, fields = BODY_COMP_FIELDS 
             {f.label}
           </button>
         ))}
-      </div>
+      </TabTrack>
 
       {points.length === 0 ? (
         <p className="py-6 text-center text-body text-fg-muted">No data for this metric in the selected period.</p>

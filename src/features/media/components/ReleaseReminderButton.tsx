@@ -56,7 +56,7 @@ export function ReleaseReminderButton({ type, tmdbId, title, posterPath, tmdbDat
         className="max-sm:px-2.5" tip={`${label} — ${LEAD[when.source].toLowerCase()} ${formatDate(releaseDate)}`}>
         <span className="max-sm:sr-only">{label}</span>
       </PopoverButton>
-      <PopoverPanel anchor="bottom start" className="z-popover mt-1 w-[min(18rem,calc(100vw-24px))] rounded-row border border-line bg-surface p-3 shadow-lg">
+      <PopoverPanel anchor="bottom start" className="z-popover mt-1 w-[min(18rem,calc(100vw-24px))] glass rounded-menu p-3">
         {({ close }) => (
           <div className="flex flex-col gap-2">
             <p className="text-meta text-fg-muted">{LEAD[when.source]} {formatDate(releaseDate)}. Remind me:</p>

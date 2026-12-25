@@ -15,7 +15,7 @@ Codex reads this file by itself; `CLAUDE.md` imports it, so Claude and Codex fol
 - **The owner's words are the spec:** rules quote the owner. When code differs, the code changes, never the words.
 - **A broken owner rule blocks the PR**, also when the critic finds it. It never goes on "To do later". Every brief names the rule files of the area it touches.
 - **Change only what was asked.** When a request can be read in ways that lead to different work — for example only the screen, or also the stored data — ask one short question first, and in the report say exactly which one changed. If you can't ask, the stored data is what the owner means; never report a screen-only change as done.
-- **Never change production directly**: no writes to live data, no Supabase dashboard or secret changes. Everything ships through a merged PR; a step only the owner can do goes in `docs/deploy-checklist.md`.
+- **Never change production directly**: no writes to live data, no Supabase dashboard or secret changes. Everything ships through a merged PR. A step only the owner can do is told in the chat, short and numbered, and stands in the PR; never a new row in `docs/deploy-checklist.md` (owner, 23.12.2026: "I dont check deploy checklists I dont know why you are keep writing there.").
 - Read live data only when the owner asks for it in that message.
 - A one-off data fix or load: give the owner the SQL to run in the Supabase SQL editor. Schema changes are migrations.
 - Never commit a secret, and never ask the owner to paste a password, key or database URL into the chat — say where it is set. **One exception (owner, 30.10.2026):** when the owner, in that message, asks the AI to look in the database and gives a temporary password themselves, the AI may use it — read-only, for that look only, never written to a file, commit, PR or log — and tells the owner to change it right after.
@@ -36,6 +36,7 @@ Codex reads this file by itself; `CLAUDE.md` imports it, so Claude and Codex fol
   - `npx eslint .` (CI runs it) plus the checks below — **once, at the end of the part** (owner, 21.12.2026), not after every fix; screenshots only of the screens that changed;
   - the report's "not tested" list says plainly what ran nowhere real.
 - **Briefs state facts, not guesses:** before a brief says how something works today, the lead checks the code. A wrong brief is the lead's mistake, not the builder's.
+- **No PR waits for the owner with a conflict** (owner, 26.12.2026: "Solve conflicts and why is there always a conflict these days?"). Before a PR is called ready, merge `main` into it and try it against every other open PR (`git merge-tree --write-tree --name-only <head> <other head>`); say which order to merge in. After each merge the session brings `main` into its own open PRs without being asked. A number or a history line that every change rewrites doesn't belong in a shared file: page limits stand in whole tens (`verify-bundle-budget`), reasons in the PR.
 - Start a worktree with `scripts/agent-worktree.sh` (a ready node_modules and the test database). A screen's multi-size audit script (every size and Display scale, e.g. `scripts/audit-item-screen.mjs`) runs when that screen's layout changes, not on every PR; a UI flow's Playwright run below still runs every time.
 - Before committing: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint .`, `npm run build`, `node scripts/run-all-verify.mjs`. A migration also gets database scenarios (`scripts/db-tests/<name>/` + `node scripts/verify-db-<name>.mjs` on a throwaway Postgres 16) and a step in `.github/workflows/pr-check.yml` with `DEPLOY_TEST_DB_URL` — without it the script skips and passes on every PR. A UI flow gets a Playwright run against a build.
 - There is no unit-test framework — don't add vitest/jest on the side. Logic is checked by `scripts/verify-*.cjs|mjs`, run through sucrase against the real modules; every one runs on each PR.
@@ -142,7 +143,7 @@ React 19 + TypeScript 6 + Vite 8 · react-router v7 with HashRouter (GitHub Page
 | An area's rules | `.claude/rules/<area>.md` |
 | Shell, routes, PWA updates, iOS gotchas | `docs/platform-shell.md` |
 | Edge functions, secrets, environment | `docs/backend/edge-functions.md`, `docs/backend/environment.md` |
-| Steps only the owner can do | `docs/deploy-checklist.md` |
+| Owner steps from before 23.12.2026 (no new rows) | `docs/deploy-checklist.md` |
 | Decisions not to revisit | `docs/decisions.md` |
 | An external API | `docs/integrations/<service>.md` |
 | Runbooks (deploy, iPhone, Kobo, the Odin 3's ES-DE sync, Health Auto Export) | `docs/README.md` |

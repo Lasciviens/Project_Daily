@@ -10,9 +10,9 @@ import { cx } from '../../shared/ui'
  * Phone tab bar: a flat, full-width glass bar (content scrolls behind it),
  * the primary tabs from the registry + More. Tapping a tab slides the page
  * in from the side of the tapped tab; re-tapping the active tab scrolls it
- * back to the top. `waiting`: nobody is confirmed as signed in yet (WaitingFrame).
+ * back to the top.
  */
-export function BottomTabBar({ waiting = false }: { waiting?: boolean }) {
+export function BottomTabBar() {
   const { pathname } = useLocation()
   const shown = useShownPath()
   const onNav = useNavClick()
@@ -33,23 +33,26 @@ export function BottomTabBar({ waiting = false }: { waiting?: boolean }) {
 
   return (
     <>
+      {/* The page fades out under the bar. Its own element: glass inside a named or masked one blurs nothing. */}
+      <div aria-hidden className="tabbar-edge" />
       <nav
         aria-label="Main"
-        className="vt-pin-tabbar glass-chrome fixed inset-x-0 bottom-[calc(-1*var(--ios-viewport-gap,0px))] z-chrome select-none border-t border-line pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        className="vt-pin-tabbar glass fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom)-10px,10px)-var(--ios-viewport-gap,0px))] z-chrome mx-auto max-w-[30rem] touch-none select-none rounded-full p-1"
       >
-        <div className="flex h-tabbar items-stretch">
+        <div className="isolate flex h-[54px] items-stretch">
           {TAB_ENTRIES.map((entry, index) => {
             const active = index === activeIndex
             const Icon = entry.icon
             return (
               <Link
                 key={entry.id}
+                draggable={false}
                 to={entry.path}
                 aria-current={active ? 'page' : undefined}
                 onClick={onNav(entry.path, { active, direction: activeIndex >= 0 && index < activeIndex ? 'back' : 'forward' })}
                 className={cx(
-                  'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors duration-150',
-                  active ? 'font-semibold text-accent-600' : 'font-medium text-fg-muted',
+                  'tabbar-item relative flex flex-1 flex-col items-center justify-center gap-[2px] rounded-full text-[10.5px] leading-none transition-colors duration-150',
+                  active ? 'font-semibold text-accent-600' : 'font-medium text-fg-2',
                 )}
               >
                 <span className={cx('grid h-6 place-items-center', active && 'animate-tabPop')}>
@@ -64,9 +67,10 @@ export function BottomTabBar({ waiting = false }: { waiting?: boolean }) {
             onClick={() => setOpenOn(pathname)}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
+            aria-current={moreActive ? 'page' : undefined}
             className={cx(
-              'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors duration-150',
-              moreActive ? 'font-semibold text-accent-600' : 'font-medium text-fg-muted',
+              'tabbar-item relative flex flex-1 flex-col items-center justify-center gap-[2px] rounded-full text-[10.5px] leading-none transition-colors duration-150',
+              moreActive ? 'font-semibold text-accent-600' : 'font-medium text-fg-2',
             )}
           >
             <span className="grid h-6 place-items-center">
@@ -76,7 +80,7 @@ export function BottomTabBar({ waiting = false }: { waiting?: boolean }) {
           </button>
         </div>
       </nav>
-      <MoreSheet waiting={waiting} open={moreOpen} onClose={() => setOpenOn(null)} />
+      <MoreSheet open={moreOpen} onClose={() => setOpenOn(null)} />
     </>
   )
 }

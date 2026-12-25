@@ -9,6 +9,7 @@ import { Card, EmptyState, SegmentedControl, Skeleton, StatTile, Truncate } from
 import { STRAVA_ORANGE, STRAVA_TYPE_LABEL } from '../stravaMeta'
 import { StravaTypeIcon } from './StravaIcons'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 type ActivityType = 'all' | 'run' | 'cycling' | 'walk' | 'swim' | 'other'
 type Window = '30' | '90' | '365'
@@ -101,7 +102,7 @@ export function StravaTab() {
       )}
 
       {/* Type filter pills */}
-      <div role="tablist" aria-label="Activity type" className="scroll-x -mx-1 flex gap-1 px-1">
+      <TabTrack role="tablist" aria-label="Activity type">
         {TYPE_FILTERS.map(t => (
           <button
             key={t}
@@ -115,7 +116,7 @@ export function StravaTab() {
             {t === 'all' ? 'All' : STRAVA_TYPE_LABEL[t]}
           </button>
         ))}
-      </div>
+      </TabTrack>
 
       {/* Activity list */}
       {isLoading ? (

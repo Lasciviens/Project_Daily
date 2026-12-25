@@ -4,6 +4,7 @@ import { Button } from '../../../../../shared/ui'
 import { DateInput } from '../../../../../shared/components/DateInput'
 import { useQuarantineLearning } from '../../../../ai/claude/hooks/useLearn'
 import { SET_ASIDE_LABEL, SET_ASIDE_SOURCES, type SetAsideSource } from '../../../../ai/claude/learnRules'
+import { Select } from '../../../../../shared/components/Select'
 
 // "Set aside what was learned": everything from one source (a note's, or a case's: typed by you, or read text you only
 // confirmed), or everything learned on or after a day. Notes wait again, cases are set aside, rules wait again. Nothing is
@@ -19,10 +20,10 @@ export function SetAside() {
       <p className="mt-1 text-meta text-fg-muted">Notes wait for you again, cases are set aside, rules wait again. Nothing is deleted, and Undo puts each one back.</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-col gap-1 text-meta text-fg-2">From
-          <select className="select max-w-md" value={source} onChange={e => setSource(e.target.value as SetAsideSource | '')}>
+          <Select className="select max-w-md" value={source} onChange={e => setSource(e.target.value as SetAsideSource | '')}>
             <option value="">any source</option>
             {SET_ASIDE_SOURCES.map(s => <option key={s} value={s}>{SET_ASIDE_LABEL[s]}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-meta text-fg-2">Learned on or after
           <DateInput value={after} onChange={setAfter} />

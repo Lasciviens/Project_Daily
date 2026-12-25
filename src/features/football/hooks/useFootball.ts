@@ -159,7 +159,7 @@ export function useSetSubscribed() {
 export function useSetFavourite() {
   return useMutationWithFeedback({
     action: 'football_favourite',
-    successMessage: f => (f.favourite ? `${f.name} is a favourite` : `${f.name} is no longer a favourite`),
+    silent: 'the star itself fills at the finger (THEME §7)',
     mutationFn: ({ follow, on }: { follow: FootballFollow; on: boolean }) => setFavourite(follow.id, on),
     instant: { root: qk.football.follows(), patch: (c, { follow, on }) => showFollow(c, follow.id, { favourite: on }) },
     invalidates: [qk.football.follows()],

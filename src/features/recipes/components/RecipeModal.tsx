@@ -19,6 +19,7 @@ import { PortionWordSelect } from './PortionWordSelect'
 import { wholePortions } from '../foodBasket'
 import { RecipeModalFoodLink } from './RecipeModalFoodLink'
 import type { RecipeDraft } from './RecipeBuilder'
+import { Select } from '../../../shared/components/Select'
 
 interface Props {
   /** Controlled callers pass it; the `recipe` entity modal omits it (always open). */
@@ -346,11 +347,11 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
 
         <div className="flex items-center gap-2">
           <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Recipe title" aria-label="Recipe title" autoFocus className="input flex-1" />
-          <select value={category} onChange={e => setCategory(e.target.value as typeof category)} aria-label="Category"
+          <Select value={category} onChange={e => setCategory(e.target.value as typeof category)} aria-label="Category"
             className="select w-auto shrink-0 capitalize">
             <option value="">Category</option>
             {(['breakfast', 'lunch', 'dinner', 'snack', 'supplement'] as const).map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </Select>
         </div>
 
         <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Short description (optional)" rows={2}

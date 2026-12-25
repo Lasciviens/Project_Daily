@@ -18,6 +18,7 @@ import { FoodScoreBadges } from './FoodScoreBadges'
 import { checkMacroConsistency } from '../macroSanity'
 import type { FoodScores } from '../foodScores'
 import type { IngredientLibraryItem } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Standalone food-library manager. The front door for adding basic foods +
@@ -215,11 +216,11 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
             {/* Macros are per 100 g or 100 ml: any other unit ("stk") could never be counted. */}
             <label className="flex min-w-0 flex-col gap-0.5">
               <span className="text-micro text-fg-muted">Macros</span>
-              <select value={f.unit} onChange={e => set('unit', e.target.value)} aria-label="Macros per" className="select">
+              <Select value={f.unit} onChange={e => set('unit', e.target.value)} aria-label="Macros per" className="select">
                 <option value="g">per 100 g</option>
                 <option value="ml">per 100 ml</option>
                 {f.unit !== 'g' && f.unit !== 'ml' && <option value={f.unit}>{f.unit} (old)</option>}
-              </select>
+              </Select>
             </label>
             <label className="flex min-w-0 flex-col gap-0.5">
               <span className="text-micro text-fg-muted">Category</span>

@@ -5,7 +5,7 @@ import {
 } from '@dnd-kit/core'
 import type { Task, TaskStatus } from '../../todo/types'
 import { ChevronDown, Plus } from 'lucide-react'
-import { RowList, cx } from '../../../shared/ui'
+import { Rolling, RowList, cx } from '../../../shared/ui'
 import WorkTaskCard from './WorkTaskCard'
 import { BOARD_COLUMNS, asReal, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
 import { isOverdueOn } from '../../todo/taskRules'
@@ -62,7 +62,7 @@ function BoardColumn({
         <span className="flex items-center gap-2">
           <span className="tone-dot" aria-hidden />
           <span className="section-label">{col.label}</span>
-          <span className="count-badge">{count}</span>
+          <span className="count-badge"><Rolling>{count}</Rolling></span>
         </span>
         <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-faint transition-transform lg:hidden', collapsed && '-rotate-90')} />
       </button>

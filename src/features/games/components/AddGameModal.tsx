@@ -5,6 +5,7 @@ import { ModalShell } from '../../../shared/modals'
 import { Button } from '../../../shared/ui'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import type { PlayStatus } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 // Manual "add a game" flow — a genuinely NEW capability. The old RP5 site had
 // no add-game UI reachable from this app at all (games arrived via RP5's own
@@ -124,9 +125,9 @@ export function AddGameModal({ open, onClose }: Props) {
 
         <div>
           <label className={labelCls}>Status</label>
-          <select value={status} onChange={e => setStatus(e.target.value as PlayStatus)} className={inputCls}>
+          <Select aria-label="Status" value={status} onChange={e => setStatus(e.target.value as PlayStatus)} className={inputCls}>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 cursor-pointer min-h-[32px]">

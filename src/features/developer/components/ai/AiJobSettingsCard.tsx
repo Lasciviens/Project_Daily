@@ -4,6 +4,7 @@ import { useSaveAiJobSettings } from '../../../ai/claude/hooks/useClaude'
 import { formatCount, formatUsd, modelNameOf, offeredModelOf, readIntInput, readUsdInput, thinkingOffOn, usedModelOf } from '../../../ai/claude/ledgerRules'
 import type { AiJobSettings, Describe, DescribeJob } from '../../../ai/claude/types'
 import { Term } from './aiBits'
+import { Select } from '../../../../shared/components/Select'
 
 // One job's settings (Developer → AI → Settings): on or off, and five values that are each "Default" until the
 // owner picks one — stored as null, so a changed default in the function reaches the job by itself. The choices
@@ -88,25 +89,25 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
           className="min-w-[13rem] flex-[2]" label={<Term term="Model">Model</Term>}
           hint={movedFrom && model === storedModel ? `Was ${modelNameOf(about.models, movedFrom, about.pastModels)}.` : null}
         >
-          <select value={model} onChange={e => pickModel(e.target.value)} aria-label={`${job.title}: model`} className="select">
+          <Select value={model} onChange={e => pickModel(e.target.value)} aria-label={`${job.title}: model`} className="select">
             <option value="">Default ({modelNameOf(about.models, job.defaults.model)})</option>
             {about.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             {model !== '' && !about.models.some(m => m.id === model) && <option value={model}>{model} (not offered — the default is used)</option>}
-          </select>
+          </Select>
         </Field>
         <Field className="min-w-[8rem] flex-1" label={<Term term="Effort">Effort</Term>}>
-          <select value={effort} onChange={e => setEffort(e.target.value)} aria-label={`${job.title}: effort`} className="select">
+          <Select value={effort} onChange={e => setEffort(e.target.value)} aria-label={`${job.title}: effort`} className="select">
             <option value="">Default ({job.defaults.effort})</option>
             {about.efforts.map(e => <option key={e} value={e}>{e}</option>)}
             {effort !== '' && !about.efforts.includes(effort) && <option value={effort}>{effort} (not offered — the default is used)</option>}
-          </select>
+          </Select>
         </Field>
         <Field className="min-w-[13rem] flex-[2]" label={<Term term="Thinking">Thinking</Term>} hint={resetNote ?? (thinking === 'off' ? off.note : null)}>
-          <select value={thinking} onChange={e => pickThinking(e.target.value)} aria-label={`${job.title}: thinking`} className="select">
+          <Select value={thinking} onChange={e => pickThinking(e.target.value)} aria-label={`${job.title}: thinking`} className="select">
             <option value="">Default (adaptive)</option>
             <option value="adaptive">Adaptive</option>
             <option value="off" disabled={!off.can}>{off.can ? 'Off (cheaper, faster)' : `Off (not with ${modelNameOf(about.models, usedModel(model))})`}</option>
-          </select>
+          </Select>
         </Field>
         <Field
           className="min-w-[8rem] flex-1" label={<Term term="Longest answer">Longest answer</Term>}

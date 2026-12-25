@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
+import { Rolling, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -85,7 +85,7 @@ export function WishesPage() {
         <section key={group.state}>
           <h2 className={`flex items-center gap-2 text-lead font-semibold ${group.state === 'passed' ? 'text-fg-muted' : 'text-fg'}`}>
             {group.title}
-            <span className="count-badge">{group.count}</span>
+            <span className="count-badge"><Rolling>{group.count}</Rolling></span>
           </h2>
           {group.note && <p className="mt-0.5 max-w-md text-meta text-fg-muted">{group.note}</p>}
           <RowList scope={scope} className={`${GRID} mt-2`}>

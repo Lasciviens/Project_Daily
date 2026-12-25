@@ -67,7 +67,7 @@ The PR check builds with the deploy's `VITE_*` names and placeholder values (`pr
 `VITE_SUPABASE_URL` and a key, so `npm run build` here bundles the same and
 `verify-bundle-budget` judges it as the PR check does. It has no `VITE_GOOGLE_CLIENT_ID`, so
 the Google sign-in provider is left out: a build here ran 0.5–0.9 kB a page under the PR
-check's on 03.12.2026. For a page within a kB of its budget, add it:
+check's on 03.12.2026. For a page close to its budget, add it:
 
 ```sh
 VITE_GOOGLE_CLIENT_ID=placeholder.apps.googleusercontent.com npm run build

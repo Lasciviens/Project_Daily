@@ -16,6 +16,7 @@ import { useTraktListItems, useTraktLists } from '../trakt/useTraktExtras'
 import { useTraktStatus } from '../trakt/useTrakt'
 import type { MediaType, UserMovieEntry, UserTVEntry, OpenMediaDetail } from '../types'
 import { ServicesPicker } from './DiscoverFilters'
+import { Select } from '../../../shared/components/Select'
 
 type Source = 'mylist' | 'trending' | 'popular' | 'list'
 
@@ -212,7 +213,7 @@ export function TonightPicker({ movieEntries, tvEntries, onOpenDetail }: Tonight
         ]}
       />
       {source === 'list' && (
-        <select
+        <Select
           aria-label="List to pick from"
           className="input mt-2 w-full max-w-md"
           value={activeList ?? ''}
@@ -220,7 +221,7 @@ export function TonightPicker({ movieEntries, tvEntries, onOpenDetail }: Tonight
         >
           {(lists.data ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           {lists.data?.length === 0 && <option value="">No lists yet — make one (e.g. “Watch together”) in Lists</option>}
-        </select>
+        </Select>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
         {LENGTHS.map(l => (

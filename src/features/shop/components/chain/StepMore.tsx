@@ -11,6 +11,7 @@ import { SUGGESTED, categoryIdOf, isSuggested, pickOf, type CategoryPick } from 
 import { categoryKey, suggestedSubs, suggestedTops } from '../../shopTaxonomy'
 import type { SetStep } from './StepFields'
 import type { ShopCategory, ShopRegion } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 const NEW = '__new__'
 /** A name typed after "+ New category…" / "+ New subcategory…"; null where nothing is typed. */
@@ -88,9 +89,9 @@ export function StepMore({ s, set, categories }: {
           <div className="grid grid-cols-1 gap-2 @[30rem]:grid-cols-2">
             <StepCategory value={s.categoryId} onChange={categoryId => set({ categoryId })} categories={categories} />
             <StoreNameField label="Bought at" placeholder="Bought at (store)" value={s.platform} onChange={platform => set({ platform })} />
-            <select value={s.region ?? ''} onChange={e => set({ region: (e.target.value || null) as ShopRegion | null })} aria-label="Bought in" className="select">
+            <Select value={s.region ?? ''} onChange={e => set({ region: (e.target.value || null) as ShopRegion | null })} aria-label="Bought in" className="select">
               <option value="">Bought anywhere</option><option value="NO">🇳🇴 Norway</option><option value="TR">🇹🇷 Turkey</option>
-            </select>
+            </Select>
           </div>
           <div className="flex flex-wrap gap-x-4">
             <Toggle checked={s.approx} onChange={approx => set({ approx })}>The days are a guess (≈)</Toggle>

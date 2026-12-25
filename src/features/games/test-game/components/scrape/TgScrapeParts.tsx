@@ -68,9 +68,10 @@ export function TgSegmented<T extends string>({ value, options, onChange, label,
           disabled={o.disabled}
           title={o.hint}
           onClick={() => onChange(o.value)}
-          className={cx('seg-btn min-w-0 truncate disabled:cursor-not-allowed disabled:opacity-40', size === 'sm' ? 'text-meta' : '!px-3', o.value !== value && !o.disabled && 'hover:text-fg')}
+          className={cx('seg-btn min-w-0 disabled:cursor-not-allowed disabled:opacity-40', size === 'sm' ? 'text-meta' : '!px-3')}
         >
-          {o.label}
+          {/* Cut here, not on the button: the pill slides and lifts past the button's edge. */}
+          <span className="block truncate">{o.label}</span>
         </button>
       ))}
     </div>

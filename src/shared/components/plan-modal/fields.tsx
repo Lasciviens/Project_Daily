@@ -22,6 +22,7 @@ import { choiceClass, chipClass } from './fieldStyles'
 import { SelectChip } from './SelectChip'
 import type { CustomRepeatKind, RecurrenceMode } from './planModal.types'
 import type { RepeatEnd } from '../../../features/items/itemTypes'
+import { Select } from '../Select'
 
 const STEP_BTN =
   'inline-grid h-11 w-10 shrink-0 place-items-center rounded-input border border-line bg-surface-2 text-fg-2 ' +
@@ -144,13 +145,13 @@ export function Time24Field({
     <div className="flex flex-wrap items-center gap-2">
       {onShift && <button type="button" disabled={locked} onClick={() => onShift(-30)} className={shiftCls}>−30m</button>}
       <div className="order-first flex basis-full items-center justify-center gap-1 @[17rem]:order-none @[17rem]:basis-auto @[17rem]:flex-1">
-        <select value={hh} disabled={locked} aria-label="Hour" onChange={e => onChange(`${e.target.value}:${mm}`)} className={selectCls}>
+        <Select value={hh} disabled={locked} aria-label="Hour" onChange={e => onChange(`${e.target.value}:${mm}`)} className={selectCls}>
           {HOUR_OPTS.map(h => <option key={h} value={h}>{h}</option>)}
-        </select>
+        </Select>
         <span className="font-bold text-fg-faint" aria-hidden>:</span>
-        <select value={mm} disabled={locked} aria-label="Minute" onChange={e => onChange(`${hh}:${e.target.value}`)} className={selectCls}>
+        <Select value={mm} disabled={locked} aria-label="Minute" onChange={e => onChange(`${hh}:${e.target.value}`)} className={selectCls}>
           {minutes.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
+        </Select>
       </div>
       {onShift && <button type="button" disabled={locked} onClick={() => onShift(30)} className={shiftCls}>+30m</button>}
     </div>

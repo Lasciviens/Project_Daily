@@ -1,5 +1,6 @@
 import type { AiMemory } from '../../ai/api/memoryApi'
 import { KIND_LABEL, KINDS, type MemoryDraft } from './memoryMeta'
+import { Select } from '../../../shared/components/Select'
 
 // The memory form's fields, shared by the edit sheet (phones) and the detail
 // pane beside the list (wider pages). Controlled: the caller owns the draft.
@@ -9,9 +10,9 @@ export function MemoryFields({ draft, onChange, idPrefix }: { draft: MemoryDraft
     <div className="flex flex-col gap-3">
       <label className="block" htmlFor={`${idPrefix}-kind`}>
         <span className="field-label">Kind</span>
-        <select id={`${idPrefix}-kind`} value={draft.kind} onChange={e => onChange({ ...draft, kind: e.target.value as AiMemory['kind'] })} className="select max-w-md">
+        <Select id={`${idPrefix}-kind`} value={draft.kind} onChange={e => onChange({ ...draft, kind: e.target.value as AiMemory['kind'] })} className="select max-w-md">
           {KINDS.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="block" htmlFor={`${idPrefix}-title`}>
         <span className="field-label">Title</span>

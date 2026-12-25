@@ -6,6 +6,7 @@ import { DateInput } from '../../../shared/components/DateInput'
 import { haptic } from '../../../shared/utils/haptics'
 import { TimeChip } from '../../supplements/components/TimeChip'
 import { friendlyTable } from './activityLogMeta'
+import { Select } from '../../../shared/components/Select'
 
 // The Activity tab's filter bar: everything inline from sm, a range select +
 // a Filters sheet on phones.
@@ -62,35 +63,35 @@ export function ActivityLogFilters({
     (actorFilter !== 'all' ? 1 : 0) + (usingCustom ? 1 : 0)
 
   const rangeSelect = (className: string) => (
-    <select
+    <Select
       value={rangeHours}
       onChange={e => set({ rangeHours: Number(e.target.value), customFrom: '', customTo: '' })}
       aria-label="Time range"
       className={`select ${className} ${usingCustom ? 'opacity-50' : ''}`}
     >
       {RANGES.map(r => <option key={r.hours} value={r.hours}>{r.label}</option>)}
-    </select>
+    </Select>
   )
   const typeSelect = (className: string) => (
-    <select value={tableFilter} onChange={e => set({ tableFilter: e.target.value })} aria-label="Type" className={`select ${className}`}>
+    <Select value={tableFilter} onChange={e => set({ tableFilter: e.target.value })} aria-label="Type" className={`select ${className}`}>
       <option value="all">All types</option>
       {tables.map(t => <option key={t} value={t}>{friendlyTable(t)}</option>)}
-    </select>
+    </Select>
   )
   const opSelect = (className: string) => (
-    <select value={opFilter} onChange={e => set({ opFilter: e.target.value })} aria-label="Operation" className={`select ${className}`}>
+    <Select value={opFilter} onChange={e => set({ opFilter: e.target.value })} aria-label="Operation" className={`select ${className}`}>
       <option value="all">All operations</option>
       <option value="INSERT">Created</option>
       <option value="UPDATE">Updated</option>
       <option value="DELETE">Deleted</option>
-    </select>
+    </Select>
   )
   const actorSelect = (className: string) => (
-    <select value={actorFilter} onChange={e => set({ actorFilter: e.target.value })} aria-label="Actor" className={`select ${className}`}>
+    <Select value={actorFilter} onChange={e => set({ actorFilter: e.target.value })} aria-label="Actor" className={`select ${className}`}>
       <option value="all">All actors</option>
       <option value="web">You</option>
       <option value="service">AI / sync</option>
-    </select>
+    </Select>
   )
   const refreshButton = (
     <IconButton label="Refresh" bordered onClick={onRefresh} disabled={isFetching}>

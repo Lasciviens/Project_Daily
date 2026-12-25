@@ -67,7 +67,8 @@ then report what the owner would object to, ranked by how much it would annoy or
   proposal writes no link column); token tables service-role only; OAuth
   `state` checked; imports pinned to exact versions.
 - **Never change production directly.** No live-data writes, dashboard or secret changes; a
-  step only the owner can do is written down exactly in `docs/deploy-checklist.md`.
+  step only the owner can do is told in the chat and stands in the PR, never as a new row in
+  `docs/deploy-checklist.md` (the owner doesn't read it).
 - **Honest reports.** The report says what ran and what it showed, and plainly what was not
   tested (real data, the iPhone, a device). "Should work" is not evidence.
 - **Same job, one component** (24.11.2026): screens that do the same job render one shared component with modes; a

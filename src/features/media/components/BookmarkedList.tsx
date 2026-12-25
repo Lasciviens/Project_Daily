@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Bookmark, X } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
-import { IconButton, RowList, Truncate } from '../../../shared/ui'
+import { Rolling, IconButton, RowList, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { bookmarkDate, sortBookmarks } from '../bookmarks/bookmarkRules'
@@ -20,7 +20,7 @@ export function BookmarkedList({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
   const count = list.data?.length ?? 0
   return (
     <CollapsibleCard title="Bookmarked" icon={<Bookmark />} loading={list.isLoading}
-      badge={count > 0 ? <span className="count-badge">{count}</span> : undefined}>
+      badge={count > 0 ? <span className="count-badge"><Rolling>{count}</Rolling></span> : undefined}>
       {list.isError ? (
         <p className="text-body text-fg-muted">
           Couldn't load the bookmarks: {(list.error as Error)?.message} <button type="button" className="font-semibold text-accent-600" onClick={() => { void list.refetch() }}>Try again</button>

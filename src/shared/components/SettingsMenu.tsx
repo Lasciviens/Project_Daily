@@ -28,7 +28,7 @@ export function ThemeSwitch({ block }: { block?: boolean }) {
     <div
       role="radiogroup"
       aria-label="Appearance"
-      className={cx('grid grid-cols-3 gap-1 rounded-row border border-line bg-surface-2 p-[3px]', block ? 'w-full' : 'inline-grid')}
+      className={cx('seg', block && 'w-full')}
     >
       {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
         const on = theme === value
@@ -41,10 +41,7 @@ export function ThemeSwitch({ block }: { block?: boolean }) {
             aria-label={label}
             title={label}
             onClick={() => setTheme(value)}
-            className={cx(
-              'grid h-9 min-w-10 place-items-center rounded-[9px] transition-colors duration-100 [@media(pointer:coarse)]:h-11',
-              on ? 'bg-accent-50 text-accent-700 shadow-[inset_0_0_0_1px_rgb(var(--accent-500)/0.35)]' : 'text-fg-muted hover:text-fg',
-            )}
+            className="seg-btn grid min-w-10 place-items-center"
           >
             <Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden />
           </button>
@@ -66,7 +63,7 @@ export function DisplaySizeSwitch({ block }: { block?: boolean }) {
     <div
       role="radiogroup"
       aria-label="Display size"
-      className={cx('grid grid-cols-5 gap-1 rounded-row border border-line bg-surface-2 p-[3px]', block ? 'w-full' : 'inline-grid')}
+      className={cx('seg', block && 'w-full')}
     >
       {DISPLAY_SCALES.map(value => {
         const on = scale === value
@@ -77,10 +74,7 @@ export function DisplaySizeSwitch({ block }: { block?: boolean }) {
             role="radio"
             aria-checked={on}
             onClick={() => setScale(value)}
-            className={cx(
-              'h-9 min-w-11 rounded-[9px] px-1.5 text-body font-semibold tabular-nums transition-colors duration-100 [@media(pointer:coarse)]:h-11',
-              on ? 'bg-accent-50 text-accent-700 shadow-[inset_0_0_0_1px_rgb(var(--accent-500)/0.35)]' : 'text-fg-muted hover:text-fg',
-            )}
+            className="seg-btn min-w-11 !px-1.5 tabular-nums"
           >
             {value}%
           </button>

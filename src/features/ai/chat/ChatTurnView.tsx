@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../../app/store'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { Button, Truncate, cx } from '../../../shared/ui'
+import { easeHeight } from '../../../shared/ui/controlMotion'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatUsd } from '../claude/ledgerRules'
@@ -138,8 +139,19 @@ function ProposalCard({ card, onDecide, onUndo }: { card: ChatCard; onDecide: De
     else modal.open({ kind: 'food-log-edit', entryId: card.resultId, date: String(args?.date ?? todayStr()) })
   }
   const done = card.state === 'confirmed'
+  // It keeps its size while it is being saved (its width after that too), then eases into its result: nothing jumps.
+  const box = useRef<HTMLDivElement>(null)
+  const last = useRef({ state: card.state, tall: 0, wide: 0 })
+  useLayoutEffect(() => {
+    const el = box.current, was = last.current
+    if (!el) return
+    el.style.minHeight = card.state === 'busy' ? `${was.tall}px` : ''
+    if (was.wide && card.state !== 'pending') el.style.minWidth = `min(100%, ${was.wide}px)`
+    if (was.tall && was.state !== card.state) easeHeight(el, was.tall)
+    last.current = { state: card.state, tall: el.offsetHeight, wide: el.offsetWidth }
+  })
   return (
-    <div data-tone={done ? 'success' : card.state === 'failed' ? 'danger' : undefined} className={cx('w-full min-w-0 select-text rounded-card border bg-surface px-3 py-2.5', done || card.state === 'failed' ? 'tone-soft border-transparent' : 'border-line', card.state === 'replaced' && 'opacity-60')}>
+    <div ref={box} data-tone={done ? 'success' : card.state === 'failed' ? 'danger' : undefined} className={cx('w-full min-w-0 select-text rounded-card border bg-surface px-3 py-2.5', done || card.state === 'failed' ? 'tone-soft border-transparent' : 'border-line', card.state === 'replaced' && 'opacity-60')}>
       <p className="text-meta font-semibold text-fg-muted">{CARD_WORDS[card.tool][done ? 1 : 0]}</p>
       {waiting && args && editable ? (
         <div className="mt-1 flex flex-col gap-1.5">
@@ -226,7 +238,7 @@ export function ChatTurnView({ turn, onDecide, onUndo, onReport, reportOff }: { 
         ) : turn.streaming && !turn.error ? (
           <div role="status" aria-label="Thinking" className="rounded-card rounded-bl-md bg-surface-2 px-4 py-3">
             <span className="flex items-center gap-1">
-              {[0, 150, 300].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-fg-faint motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />)}
+              {[0, 250, 500].map(d => <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-fg-faint motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />)}
             </span>
           </div>
         ) : null}

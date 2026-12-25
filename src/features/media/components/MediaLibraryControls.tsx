@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useUnsaved } from '../../../shared/query/useUnsaved'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { SkipForward, Trash2, CheckCircle2, Heart, Repeat } from 'lucide-react'
 import { toast } from '../../../app/store'
@@ -142,7 +143,6 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   // Into Completed or a rewatch the pills wait: what the next one does (one more round, "Not watched") goes by watches and
   // a round the database is still making.
   const holdStatus = watchesBusy || watchComing || asked.shown !== userEntry?.status || (asked.shown === 'completed' && updating)
-  const [hearted, setHearted] = useState(false)
   const rewatching = rewatchOf(userEntry)
   const firstOfFilm = movieEntry ? firstWatch(movieEntry.watches ?? cacheWatches(movieEntry), traktWaits) : null
 
@@ -179,6 +179,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
     setNoteSeen(storedNote)
   }
 
+  const late = useUnsaved<{ id: string }>(['update_movie', 'update_tv'], v => v?.id === userEntry?.id) && 'is-unsaved'
   const patchEntry = (patch: EntryPatch): Promise<unknown> => {
     const write = isMovie && movieEntry
       ? (patch.status ? moveMovie : updateMovie).mutateAsync({ id: movieEntry.id, patch: patch as Parameters<typeof updateMovie.mutateAsync>[0]['patch'] })
@@ -452,19 +453,20 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           <button
             type="button"
             aria-pressed={!!userEntry.is_favorite}
+            data-pop=""
             disabled={watchesBusy}
             title={userEntry.is_favorite ? 'Remove from favorites' : 'Add to favorites (synced with Trakt)'}
-            onClick={() => { haptic('light'); setHearted(!userEntry.is_favorite); void withProgress(() => patchEntry({ is_favorite: !userEntry.is_favorite }), { loading: 'Saving…', success: userEntry.is_favorite ? 'Removed from favorites' : 'Added to favorites' }) }}
+            onClick={() => { haptic('light'); void patchEntry({ is_favorite: !userEntry.is_favorite }).catch(() => { /* the hook says why; the heart goes back */ }) }}
             className="-my-2 grid min-h-[44px] min-w-[44px] place-items-center rounded-control text-fg-muted hover:text-danger aria-pressed:text-danger"
           >
-            <Heart aria-hidden className={cx('h-5 w-5', userEntry.is_favorite && 'fill-current', userEntry.is_favorite && hearted && 'motion-check-pop')} />
+            <Heart aria-hidden className={cx('h-5 w-5', userEntry.is_favorite && 'fill-current', late)} />
           </button>
         </div>
-        <StarRating
+        <div className={cx(late)}><StarRating
           value={(movieEntry ?? tvEntry)?.rating}
-          onChange={value => { void withProgress(() => patchEntry({ rating: value }), { loading: 'Saving rating…', success: 'Rating saved' }) }}
+          onChange={value => { void patchEntry({ rating: value }).catch(() => { /* the hook says why; the stars go back */ }) }}
           disabled={watchesBusy}
-        />
+        /></div>
       </div>
 
       <div>

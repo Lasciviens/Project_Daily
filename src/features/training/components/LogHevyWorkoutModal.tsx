@@ -18,6 +18,7 @@ import {
 } from '../routineForm'
 import { ExerciseSearch, SetRow } from './RoutineFormParts'
 import type { HevyExerciseTemplate } from '../types.hevy'
+import { Select } from '../../../shared/components/Select'
 
 // The log form is the routine editor's exercise/set model (same search, same
 // per-type set rows, same strict payload builder — routineForm.ts) plus a
@@ -133,10 +134,10 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
           {routines.length > 0 && (
             <div>
               <label htmlFor="log-workout-routine" className="field-label">Prefill from routine (optional)</label>
-              <select id="log-workout-routine" value={prefillId} onChange={e => prefillFromRoutine(e.target.value)} className="select w-full">
+              <Select id="log-workout-routine" value={prefillId} onChange={e => prefillFromRoutine(e.target.value)} className="select w-full">
                 <option value="">None</option>
                 {routines.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
-              </select>
+              </Select>
             </div>
           )}
         </div>

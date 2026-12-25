@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Plus, ShoppingBag, Undo2 } from 'lucide-react'
-import { Button, EmptyState, PageBoard, RowList, Skeleton, cx } from '../../../shared/ui'
+import { Rolling, Button, EmptyState, PageBoard, RowList, Skeleton, cx } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
@@ -178,7 +178,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
           <button title="Dropped — not any more" type="button" aria-expanded={showDropped} onClick={() => setShowDropped(s => !s)}
             className="flex min-h-[44px] items-center gap-1.5 text-body font-semibold text-fg-muted transition-colors hover:text-fg-2">
             <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', showDropped && 'rotate-180')} />
-            Dropped <span className="count-badge">{dropped.length}</span>
+            Dropped <span className="count-badge"><Rolling>{dropped.length}</Rolling></span>
           </button>
           {showDropped && (
             <RowList as="ul" className="mt-1 flex max-w-2xl flex-col divide-y divide-line rounded-card border border-line bg-surface">

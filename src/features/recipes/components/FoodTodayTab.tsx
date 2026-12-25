@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { Brain, Check, ChevronRight, CircleCheck, Copy, Plus, X } from 'lucide-react'
+import { Brain, ChevronRight, CircleCheck, Copy, Plus, X } from 'lucide-react'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { GoalSummary } from '../../daily/components/GoalSummary'
@@ -21,6 +21,7 @@ import { MacroFigure } from './MacroTotalPeek'
 import { eatenTotals, plannedTotals, splitTitleQty, withPlannedTotals } from '../foodIngredients'
 import { WaterTracker } from '../../daily/components/summary/WaterTracker'
 import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, Rolling, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { MACRO_COLOR } from '../macroColors'
 import type { MealSlot } from '../types'
@@ -103,7 +104,7 @@ const PLANNED_PILL = <TonePill tone="neutral" className="shrink-0">Planned</Tone
 
 export function FoodTodayTab({ date }: { date: string }) {
   const { data: nut, isError: nutError, isFetching: nutFetching, refetch: refetchNut } = useDayNutrition(date)
-  const { targets, update } = useDayTargets()
+  const { targets, update, isLoaded: goalRead } = useDayTargets()
   const modal = useEntityModal()
   const coach = useNutritionCoach(targets)
   const remove  = useRemoveFoodLogEntries()
@@ -382,6 +383,7 @@ export function FoodTodayTab({ date }: { date: string }) {
 
   return (
     // Placed by PageBoard (foodBoards.ts): the totals rail on the left, the meal slots in main.
+    <div data-step-view={date}>
     <PageBoard layout={FOOD_TODAY_BOARD} stackGap="gap-3 sm:gap-4" sections={{
       nutrition: (
         <Card>
@@ -402,9 +404,10 @@ export function FoodTodayTab({ date }: { date: string }) {
                 <p className="text-body text-fg-muted tabular-nums">
                   <AnimatedNumber value={consumed} ready={nut != null} className="text-title font-bold text-fg" /> / {targets.calories} kcal
                 </p>
-                <p className="mt-0.5 text-meta tabular-nums">
+                <p className="mt-0.5 flex items-center gap-1 text-meta tabular-nums">
+                  <DoneMark done={proteinHit} of={nut && goalRead ? date : null} />
                   {proteinHit
-                    ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check aria-hidden className="h-3.5 w-3.5" />Protein hit{proteinLeft < 0 ? ` (+${-proteinLeft} g)` : ''}</span>
+                    ? <span className="inline-flex items-center gap-1 font-medium text-success">Protein hit{proteinLeft < 0 ? ` (+${-proteinLeft} g)` : ''}</span>
                     : <span className="text-fg-muted"><strong className="font-semibold text-fg-2"><Rolling of={nut ? date : null}>{protein}</Rolling> g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}
                 </p>
                 {hasPlanned && <PlannedLine kcal={withPlanned.calories} target={targets.calories} />}
@@ -517,5 +520,6 @@ export function FoodTodayTab({ date }: { date: string }) {
         })}
       </div>),
     }} />
+    </div>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { CATEGORY_MAX, cleanCategory, foodCategoryOptions } from '../foodLibraryModel'
 import { cx } from '../../../shared/ui'
+import { Select } from '../../../shared/components/Select'
 
 const NEW = '__new__'
 
@@ -45,7 +46,7 @@ export function FoodCategorySelect({ value, onChange, className }: {
     )
   }
   return (
-    <select
+    <Select
       value={value} aria-label="Category" className={cx('select', className)}
       onChange={e => {
         if (e.target.value === NEW) { setDraft(''); return }
@@ -55,6 +56,6 @@ export function FoodCategorySelect({ value, onChange, className }: {
       <option value="">None</option>
       {options.map(c => <option key={c} value={c}>{c}</option>)}
       <option value={NEW}>New category…</option>
-    </select>
+    </Select>
   )
 }

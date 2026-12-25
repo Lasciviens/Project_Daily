@@ -7,6 +7,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { parseQuickAdd } from '../../items/quickAdd'
 import { useQuickAdd } from '../../items/useQuickAdd'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
+import { Select } from '../../../shared/components/Select'
 
 export type ViewMode = 'board' | 'list'
 export type PrioFilter = 'all' | TaskPriority
@@ -93,7 +94,7 @@ export default function WorkToolbar({
             className="input pl-9"
           />
         </label>
-        <select
+        <Select
           value={prio}
           onChange={e => onPrioChange(e.target.value as PrioFilter)}
           aria-label="Priority filter"
@@ -103,7 +104,7 @@ export default function WorkToolbar({
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
-        </select>
+        </Select>
       </div>
 
       <IconButton label="Filter tasks" bordered onClick={() => setFilterOpen(true)} className="relative ml-auto sm:hidden">

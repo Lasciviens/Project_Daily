@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Copy, RotateCcw } from 'lucide-react'
+import { CopyButton } from '../../../../shared/components/CopyButton'
+import { RotateCcw } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../../shared/modals'
 import { Button, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
-import { toast } from '../../../../app/store'
 import { useShopItem } from '../../hooks/useShop'
 import { useWatchMap } from '../../hooks/useShopPrices'
 import { useMoneyBack } from '../../hooks/useMoneyBack'
@@ -74,15 +74,6 @@ export function ComplaintSheet({ item: first, onClose }: { item: ShopItem; onClo
   // The record's link is the store's own page only when it is https and not a price site's (Prisjakt is told by its host).
   const storePage = storePageOf(item.url, watch?.source)
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(letter)
-      toast.success('Letter copied')
-    } catch {
-      toast.error('Could not copy — your browser blocked the clipboard')
-    }
-  }
-
   function gotBack() {
     if (!amount || amount <= 0) return
     back.mutate({ item_id: item.id, kind: 'claim', amount, currency }, { onSuccess: () => setAmount(null) })
@@ -128,7 +119,7 @@ export function ComplaintSheet({ item: first, onClose }: { item: ShopItem; onClo
               {edited != null && (
                 <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setEdited(null)} tip="Refill — fill the letter in again">Refill</Button>
               )}
-              <Button size="sm" variant="primary" icon={<Copy />} onClick={() => { void copy() }}>Copy</Button>
+              <CopyButton size="sm" variant="primary" text={letter}>Copy</CopyButton>
             </div>
             <textarea value={letter} onChange={e => setEdited(e.target.value)} rows={12} aria-label="The complaint letter" lang="nb"
               className={cx('input resize-y text-meta leading-relaxed', edited != null && 'border-line-strong')} />

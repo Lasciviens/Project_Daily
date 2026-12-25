@@ -38,7 +38,7 @@ export function TodaySummary({ date, hideLabel = false }: {
   const dateStr = formatLocalDate(date)
 
   return (
-    <section className="@container min-w-0">
+    <section data-step-view={dateStr} className="@container min-w-0">
       <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{isToday(date) ? 'Today at a glance' : 'At a glance'}</SectionLabel>
       <div className="flex flex-col gap-3 stagger-in sm:gap-4">
         <TrainingBand date={dateStr} />
