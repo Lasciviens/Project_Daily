@@ -710,8 +710,8 @@ switch never plays; nor does a first load, a row swapped for itself, or more tha
 Motion (the tick is still held, so it is still seen).
 
 **The small tap in the hand.** Safari gives it for its own `<input type="checkbox" switch>` and nothing else (no Vibration
-API on the iPhone), so `HapticInput` lies see-through over `Tick` and `Switch`: the finger is on the real switch. Never click
-it from code: that gives nothing.
+API on the iPhone), so `HapticInput` lies see-through over `Tick` and `Switch`: the finger is on the real switch. The owner
+tried eight ways of building it on an iPhone (25.12.2026: "All of them works"). Never click it from code: that gives nothing.
 
 ### Four effects, one mechanism each (22.12.2026)
 
