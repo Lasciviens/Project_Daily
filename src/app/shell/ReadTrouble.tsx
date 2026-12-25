@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
-import { askNow, renewalTrouble, watchRenewal } from '../../shared/net/renewal'
+import { useAskAgain } from '../../shared/hooks/useAskAgain'
+import { useOnline } from '../../shared/hooks/useOnline'
+import { renewalTrouble, watchRenewal } from '../../shared/net/renewal'
 import { readsInTrouble } from '../../shared/query/readTrouble'
 import { Button } from '../../shared/ui'
 
@@ -19,7 +21,9 @@ export function ReadTrouble() {
   const failed = useRef<ReadonlySet<string>>(new Set())
   const [there, setThere] = useState(false)
   const [asking, setAsking] = useState(false)
-  const waits = useSyncExternalStore(watchRenewal, renewalTrouble) && navigator.onLine !== false
+  const online = useOnline()
+  const waits = useSyncExternalStore(watchRenewal, renewalTrouble) && online
+  const [renewing, renewAgain] = useAskAgain()
 
   useEffect(() => {
     const cache = qc.getQueryCache()
@@ -42,7 +46,7 @@ export function ReadTrouble() {
   return (
     // Always there, so a screen reader hears what comes into it.
     <div role="status">
-      {waits ? <Line says="The server can’t be reached." more="It goes on by itself." onAgain={askNow} />
+      {waits ? <Line says="The server can’t be reached." more="It tries again by itself." asking={renewing} onAgain={renewAgain} />
         : there && <Line says="Some data didn’t load." more="What looks empty may not be." asking={asking} onAgain={again} />}
     </div>
   )

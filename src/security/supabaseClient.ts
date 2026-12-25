@@ -1,9 +1,9 @@
-import { supabase } from '../integrations/supabase/client'
+import { renewedSession, supabase } from '../integrations/supabase/client'
 import { clearAccountState, forgetThisDevicePush } from './accountState'
 import { removeStoredSession } from './storedSession'
 import { stopWaiting } from '../shared/net/renewal'
 
-export { supabase }
+export { renewedSession, supabase }
 
 export async function getSession() {
   const { data: { session } } = await supabase.auth.getSession()
