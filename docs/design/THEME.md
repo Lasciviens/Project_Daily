@@ -672,8 +672,7 @@ Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways
 Count-ups (`AnimatedNumber`) keep the number on screen while a new value loads (`ready={false}`) and
 always count from it. While counting, the box keeps the width of the wider end (`align="end"` next to
 text, `center` in a ring), so neighbouring text doesn't move. `ProgressRing` sweeps from empty once,
-then keeps the last real share while loading. `useNewIds` marks a row new for `FRESH_ROW_MS` (400ms)
-only, so a remount never replays the rise-in.
+then keeps the last real share while loading.
 
 **The motion set is always on** (the Animations setting was removed 2026-09-29): card hover lift of 2px (mouse only);
 `AnimatedNumber` count-up (500ms ease-out); `ProgressRing` sweep (600ms); task check pop + strike
@@ -693,8 +692,9 @@ things, one shared piece each; what follows is the lead's design, not the owner'
 
 **1. Answer the tap at once.** What a tap asked for shows on the tap, never after the server's answer.
 - The value is a cached row or list: the hook's `useMutationWithFeedback({ instant: { root, patch } })`. `patch` writes the
-  result into the cached answers; a failed write puts them back and its toast says why. Taps in a row all count: while
-  another of the same action is on its way nothing is read again or put back.
+  result into the cached answers; a write that fails takes only its own tap back and its toast says why. Taps in a row
+  all count: nothing is read again while another of the same action is on its way, and two taps on one thing are sent in
+  order, so the last is what is stored (`shared/query/instantWrites.ts`).
 - The value is worked out from several reads (a repeat's day, a dose, a session): `useAsked(real)` in the row.
 - Not stored yet is a shade lighter where a mark or a bar shows it (`Tick saving`, `.is-saving`); a control is never greyed
   out or disabled because its own last tap is on its way, unless a second tap would do harm.

@@ -23,15 +23,24 @@ function change(id: string, on: boolean) {
 /** The owner's own tap ticked this row (never a sync or a load). */
 export function holdTick(id: string): void {
   clearTimeout(timers.get(id))
-  timers.set(id, setTimeout(() => releaseTick(id), TICK_HOLD_MS))
+  timers.set(id, setTimeout(() => drop(id), TICK_HOLD_MS))
   change(id, true)
 }
 
-/** Taken back (tapped again), or its write failed: nothing waits for it. */
-export function releaseTick(id: string): void {
-  clearTimeout(timers.get(id))
+/** Longer than an answer on the tap needs to reach the lists, shorter than anyone sees. */
+const RELEASE_MS = 80
+
+function drop(id: string) {
   timers.delete(id)
   if (held.has(id)) change(id, false)
+}
+
+/** Taken back (tapped again). A moment later, once the row reads open again: released first, it would leave its place done
+ *  and come back open. */
+export function releaseTick(id: string): void {
+  if (!held.has(id)) return
+  clearTimeout(timers.get(id))
+  timers.set(id, setTimeout(() => drop(id), RELEASE_MS))
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }

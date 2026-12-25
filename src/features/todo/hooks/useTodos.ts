@@ -267,21 +267,22 @@ export function useToggleTask() {
       ])
       return { ...r, lateDay: isDone ? lateTickDay(r.task, plainOwnDay(r.task, slot), todayStr()) : null }
     },
-    onMutate: async ({ id, isDone }) => {
-      await qc.cancelQueries({ queryKey: qk.tasks.all })
-      const snapshot = snapshotCache(qc, qk.tasks.all)
-      const now = new Date().toISOString()
-      mapRowsInCache<Task>(qc, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: isDone ? 'done' : 'open' }, now))
-      return { snapshot }
+    instant: {
+      root: qk.tasks.all,
+      patch: (c, { id, isDone }) => {
+        const now = new Date().toISOString()
+        mapRowsInCache<Task>(c, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: isDone ? 'done' : 'open' }, now))
+      },
     },
-    onSuccess: (r, { isDone }) => {
-      putRowsInCache(qc, qk.tasks.all, [r.task])
+    onSuccess: (r, { id, isDone }) => {
+      // Tapped again meanwhile: this answer is the older one, and the screen shows the newer already.
+      const newer = qc.isMutating({ mutationKey: ['toggle_task'], predicate: m => (m.state.variables as { id: string } | undefined)?.id === id }) > 1
+      if (!newer) putRowsInCache(qc, qk.tasks.all, [r.task])
       sendWatchesSoon(qc, r.outcomes)
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
       if (day) toast.doneOffer(doneMessage(r.outcomes), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
     },
-    onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
     // with its day is onSuccess's.
     successMessage: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),

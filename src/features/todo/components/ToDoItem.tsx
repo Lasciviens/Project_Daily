@@ -161,7 +161,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           ) : <Tick checked={isDone} onToggle={handleToggle} justDone={justDone}
             // A session a Hevy workout completed stays done (the session popup
             // offers no Reopen either: the workout would close it again).
-            disabled={act.busy || trainedByWorkout}
+            disabled={(act.busy && !act.ticking) || trainedByWorkout}
             title={trainedByWorkout ? 'Done by a Hevy workout' : undefined}
             label={trainedByWorkout ? 'Done by a Hevy workout' : isDone ? 'Mark as open' : 'Mark as done'}
             className="-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0"

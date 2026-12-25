@@ -857,7 +857,7 @@ select:focus-visible,
   .card-interactive:active { transform: translateY(-1px) scale(0.99); }
 }
 
-/* A row that was just added (useNewIds) rises in; the rest of the list stays still. */
+/* A single banner that lands on an open page rises in. A list's rows arrive through RowList (shared/ui). */
 @keyframes motion-row-in {
   from { opacity: 0; transform: translateY(6px); }
 }

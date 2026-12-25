@@ -1,4 +1,4 @@
-import { ENTER_MS, LEAVE_MS, LIST_EASE, listChangeMotion } from './listMotionRules'
+import { ENTER_MS, LEAVE_MS, LIST_EASE, SWITCH_MS, listChangeMotion } from './listMotionRules'
 
 // Rows leave, lists settle (THEME §7). Loaded once the page has drawn (useListMotion): no part of the first download.
 //
@@ -43,13 +43,14 @@ function closeUp(list: HTMLElement, el: HTMLElement): void {
     .finished.then(() => el.remove(), () => el.remove())
 }
 
-function openUp(list: HTMLElement, el: HTMLElement): void {
+/** `from`: the height still open for it — it was on its way out and is taken back. */
+function openUp(list: HTMLElement, el: HTMLElement, from = 0): void {
   const open = room(list, el)
   const before = el.style.cssText
   Object.assign(el.style, { overflow: 'hidden', minHeight: '0px', boxSizing: 'border-box' })
   el.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 0, transform: 'translateY(-8px)', offset: 0.25 }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: 'ease-out' })
   const back = () => { el.style.cssText = before }
-  el.animate([closed(open), open], { duration: ENTER_MS, easing: LIST_EASE }).finished.then(back, back)
+  el.animate([from > 0 ? { ...open, height: `${from}px` } : closed(open), open], { duration: ENTER_MS, easing: LIST_EASE }).finished.then(back, back)
 }
 
 const places = (els: readonly HTMLElement[]) => new Map(els.map(el => [el, el.getBoundingClientRect()] as const))
@@ -99,8 +100,11 @@ function closeTiles(list: HTMLElement, gone: readonly HTMLElement[]): void {
 /** Watches one list until the returned stop is called. */
 export function watchList(list: HTMLElement): () => void {
   let scope = list.dataset.listScope
+  // A switch shows its rows when they have been read, a moment after the scope changed.
+  let switchedAt = -Infinity
   let rows = list.childElementCount
   const observer = new MutationObserver(records => {
+    if (list.dataset.listScope !== scope) { scope = list.dataset.listScope; switchedAt = performance.now() }
     const out = new Map<HTMLElement, Node | null>(), into = new Set<HTMLElement>()
     for (const r of records) {
       r.removedNodes.forEach(n => { if (isEl(n) && !leaving.has(n)) { if (!into.delete(n)) out.set(n, r.nextSibling) } })
@@ -108,14 +112,19 @@ export function watchList(list: HTMLElement): () => void {
       r.addedNodes.forEach(n => { if (isEl(n) && !leaving.has(n)) { if (!out.delete(n)) into.add(n) } })
     }
     const motion = listChangeMotion({
-      removed: out.size, added: into.size, hadRows: rows > 0, scopeChanged: list.dataset.listScope !== scope, reduced: reduce(),
+      removed: out.size, added: into.size, hadRows: rows > 0, scopeChanged: performance.now() - switchedAt < SWITCH_MS, reduced: reduce(),
     })
-    scope = list.dataset.listScope
     rows = list.childElementCount
     if (!motion) return
     if (motion === 'enter') {
       if (isTiles(list)) openTiles(list, [...into])
-      else into.forEach(el => openUp(list, el))
+      else {
+        // One comes back while one is still leaving: the same row, taken back. Never both on screen.
+        const going = [...list.children].filter(isEl).filter(el => leaving.has(el))
+        const from = into.size === 1 && going.length === 1 ? going[0].offsetHeight : 0
+        going.forEach(el => el.remove())
+        into.forEach(el => openUp(list, el, from))
+      }
       observer.takeRecords()
       return
     }
@@ -135,6 +144,6 @@ export function watchList(list: HTMLElement): () => void {
     // Our own putting back and taking out is not a change of the list.
     observer.takeRecords()
   })
-  observer.observe(list, { childList: true })
+  observer.observe(list, { childList: true, attributes: true, attributeFilter: ['data-list-scope'] })
   return () => observer.disconnect()
 }

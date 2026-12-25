@@ -162,8 +162,6 @@ export function useSetFavourite() {
     successMessage: f => (f.favourite ? `${f.name} is a favourite` : `${f.name} is no longer a favourite`),
     mutationFn: ({ follow, on }: { follow: FootballFollow; on: boolean }) => setFavourite(follow.id, on),
     instant: { root: qk.football.follows(), patch: (c, { follow, on }) => showFollow(c, follow.id, { favourite: on }) },
-    // One at a time: of two quick taps the last is the one stored.
-    scope: { id: 'football_favourite' },
     invalidates: [qk.football.follows()],
   })
 }
