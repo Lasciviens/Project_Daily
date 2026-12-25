@@ -61,7 +61,7 @@ Load-bearing details:
   consent list — the scope array used to live inline in `SettingsMenu.tsx`. Since 25.11.2026 it is
   `tasks` only (the Calendar scopes went with Google Calendar). Adding a scope = append there + one
   re-consent; never hard-code a second copy.
-- **`useAutoRefreshCalendarToken()` runs in `useAppBootstrap()`** (called once by `AppShell` on
+- **`useAutoRefreshCalendarToken()` runs in `useAppBootstrap()`** (called once by `AppShell`, through `AppBootstrap` once the sign-in is confirmed, on
   EVERY shell route) — never on the Connections tab, which would reduce it to "refreshes only
   while that tab is open".
 - `StravaWidget` is reused WHOLE inside its card (it owns the OAuth-redirect handling, sync and

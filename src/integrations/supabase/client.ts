@@ -31,7 +31,7 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
 }
 
 /** Said when a call needs the sign-in and it could not be renewed. */
-const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
+export const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
 
 interface StoredSession { refresh_token?: unknown; expires_at?: unknown }
 /** The sign-in this browser holds, as supabase-js stored it. */

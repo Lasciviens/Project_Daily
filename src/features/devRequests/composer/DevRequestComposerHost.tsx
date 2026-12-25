@@ -34,13 +34,14 @@ const PUBLIC_ROUTES = ['/login', '/reset-password']
 export function DevRequestComposerHost() {
   const open = useDevRequestDrafts(s => s.composer.open)
   const drawerOpen = useUIStore(s => s.isDevRequestsOpen)
-  const { session } = useAuth()
+  const { session, loading, likelySignedIn } = useAuth()
+  const signedIn = !!session || (loading && likelySignedIn)
   const { pathname } = useLocation()
   // Fetched while the Requests drawer is open, so "New" shows the composer at
   // once: waiting for the chunk left the first keystrokes on the drawer's
   // button. A failed preload is harmless — the lazy load retries and reports.
-  useEffect(() => { if (drawerOpen && session) loadComposer().catch(() => {}) }, [drawerOpen, session])
-  if (!open || !session || PUBLIC_ROUTES.includes(pathname)) return null
+  useEffect(() => { if (drawerOpen && signedIn) loadComposer().catch(() => {}) }, [drawerOpen, signedIn])
+  if (!open || !signedIn || PUBLIC_ROUTES.includes(pathname)) return null
   return createPortal(
     <ErrorBoundary label="Request composer" action="dev_request_composer">
       <Suspense fallback={null}>

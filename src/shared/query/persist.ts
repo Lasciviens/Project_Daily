@@ -1,7 +1,7 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
 import { storedSessionUserId } from '../../security/storedSession'
 import { dropPacked, holdPacked, packAnswers, watchPacked, type PackedAnswer } from './packedAnswers'
-import { keepsQuery, keptData, mayKeep, mayShowCopy, type KeptCopyFacts } from './persistRules'
+import { KEEP_MS, keepsQuery, keptData, mayKeep, mayShowCopy, type KeptCopyFacts } from './persistRules'
 
 // The device copy of the app's last answers (owner, 16.11.2026: "the first time app loads takes too much time").
 // Before, every start began empty: each page drew its loading copies and waited for a hundred reads. Now the
@@ -125,7 +125,9 @@ async function restore(qc: QueryClient, forUser: string): Promise<void> {
   // Signed out, or another account, while the copy was being read.
   if (owner !== forUser || storedSessionUserId() !== forUser) return
   try {
-    hydrate(qc, copy.state)
+    // The copy is a week old at most, and so is each answer in it: one six days old when it was saved is not shown for six more.
+    const now = Date.now()
+    hydrate(qc, { ...copy.state, queries: copy.state.queries.filter(q => now - q.state.dataUpdatedAt <= KEEP_MS) })
     const packed = withBytes(copy, bytes)
     if (stamp && bytes?.userId === copy.userId) bytesOnDevice = { of: new Map(packed.map(p => [p.queryHash, p.bytes])), stamp }
     holdPacked(qc, packed, copy.savedAt)

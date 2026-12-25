@@ -107,7 +107,7 @@ const persist = src('src/shared/query/persist.ts')
 check('a copy is shown only through mayShowCopy, and deleted otherwise',
   /if \(!mayShowCopy\(copy, \{ userId: forUser, at: Date\.now\(\) \}\)\) \{ await deleteCopy\(\); return \}/.test(persist))
 check('the account is checked again after the read, before anything is put back',
-  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)\s+const packed = withBytes\(copy, bytes\)\s+if \(stamp && bytes\?\.userId === copy\.userId\) bytesOnDevice = [^\n]+\s+holdPacked\(/.test(persist))
+  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+(?:\/\/[^\n]*\s+)?const now = Date\.now\(\)\s+hydrate\(qc, \{ \.\.\.copy\.state, queries: copy\.state\.queries\.filter\(q => now - q\.state\.dataUpdatedAt <= KEEP_MS\) \}\)\s+const packed = withBytes\(copy, bytes\)\s+if \(stamp && bytes\?\.userId === copy\.userId\) bytesOnDevice = [^\n]+\s+holdPacked\(/.test(persist))
 check('a start reads every kept answer again (they are marked out of date)',
   /qc\.invalidateQueries\(\{ refetchType: 'none', predicate: q => q\.state\.dataUpdatedAt <= savedAt \}\)/.test(persist))
 check('nothing is written while signed out or for another account',

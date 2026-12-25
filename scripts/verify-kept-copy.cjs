@@ -129,6 +129,14 @@ async function main() {
   app.qc.setQueryData(TASKS, [])
   check('and its next save puts the bytes in their own record', JSON.stringify(await app.save()) === '[["answers","bytes","stamp"]]' && disk.get('answers').packed[0].bytes === undefined, writes)
 
+  console.log('A week at most (owner, 25.12.2026: it opens with it hours or days later)')
+  signedIn = ME; disk.clear(); app = await start(); app.qc.setQueryData(TASKS, [{ id: 'new' }]); app.qc.setQueryData(['tasks', 'day', '2026-12-13'], [{ id: 'old' }]); await app.save()
+  const DAY = 86_400_000; { const a = disk.get('answers'); a.savedAt -= 6 * DAY; for (const q of a.state.queries) q.state.dataUpdatedAt -= (q.queryKey[2] === '2026-12-13' ? 12 : 6) * DAY }
+  app = await start()
+  check('six days without the app: its answers show, one that was six days old already does not', shows(app, TASKS)?.[0].id === 'new' && shows(app, ['tasks', 'day', '2026-12-13']) === undefined)
+  disk.get('answers').savedAt -= 2 * DAY; app = await start(); await tick(15)
+  check('eight days: nothing shows, and it is gone from the device', shows(app, TASKS) === undefined && disk.size === 0, [...disk.keys()])
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }

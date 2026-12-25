@@ -14,7 +14,7 @@ import { ModalHost, useModalStore } from '../../shared/modals'
 import { cx } from '../../shared/ui'
 import { selectSidebarCollapsed, useSidebarStore, useUIStore } from '../store'
 import { collapsesSidebar, isFullHeightRoute } from '../navigation'
-import { useAppBootstrap } from './useAppBootstrap'
+import { AppBootstrap } from './AppBootstrap'
 import { preloadPages } from '../pages'
 import { AIPanel, DevRequestsDrawer, SHELL_PARTS, ReadTrouble } from './shellParts'
 import { AppSidebar } from './AppSidebar'
@@ -67,7 +67,6 @@ const TOAST_POSITION = {
  * behind it.
  */
 export function AppShell() {
-  useAppBootstrap()
   const bp = useBreakpoint()
   const phone = bp === 'phone'
 
@@ -193,6 +192,7 @@ export function AppShell() {
       <ModalHost />
       <Toaster positionClassName={TOAST_POSITION[phone ? 'phone' : rail ? 'tablet' : 'desktop']} />
       <OfflineBanner />
+      <AppBootstrap />
     </div>
   )
 }

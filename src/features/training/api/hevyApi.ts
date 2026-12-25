@@ -1,6 +1,6 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { EDGE_LIMIT_MS, fetchWithin } from '../../../shared/net/fetchWithin'
-import { currentUserId } from '../../../shared/utils/requireUser'
+import { currentUserId, requireSession } from '../../../shared/utils/requireUser'
 import { logError } from '../../../shared/utils/logError'
 import { workoutWindowFilter, localDayBoundsIso, workoutLocalDay } from '../workoutDates'
 import type { ProgressSetRow, ProgressTemplateRow } from '../progressAggregate'
@@ -418,11 +418,11 @@ async function throwEdgeFunctionError(res: Response): Promise<never> {
 }
 
 async function postEdge(fn: string, body?: unknown): Promise<unknown> {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await requireSession()
   const res = await fetchWithin(EDGE_LIMIT_MS, 'Hevy', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${session?.access_token}`,
+      'Authorization': `Bearer ${session.access_token}`,
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
