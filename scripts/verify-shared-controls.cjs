@@ -49,6 +49,11 @@ console.log('\n3. Sections and menus')
   check('it goes faster than it comes', R.PANEL_OUT_MS < R.PANEL_IN_MS && R.PANEL_IN_MS <= 220)
   const own = app.filter(([f, s]) => /<(MenuItems|PopoverPanel|ListboxOptions|ComboboxOptions)\b[^>]*\banchor[\s\S]{0,260}?data-\[closed\]/.test(s)).map(([f]) => f)
   check('no menu outside Games has an entrance of its own', own.length === 0, own)
+  // Headless UI skips a handler of ours on its own parts once the event is `defaultPrevented`, which a finger's tap on a
+  // MenuButton is: the row around a ⋯ opened instead of the menu (found 25.12.2026).
+  const parts = 'Menu|MenuButton|MenuItems|Popover|PopoverButton|PopoverPanel|Listbox|ListboxButton|ListboxOptions'
+  const leaky = all.filter(([, s]) => new RegExp(`<(${parts})\\b[^\\n]*onClick=\\{e => e\\.stopPropagation\\(\\)\\}`).test(s)).map(([f]) => f)
+  check('a tap on a menu in a tappable row is stopped by a plain element, never on Headless UI\'s own part', leaky.length === 0, leaky)
   check('a menu or a search field is no section', /const HEADING = '\[aria-expanded\]:not\(\[aria-haspopup\]\):not\(\[role="combobox"\]\):not\(input\):not\(\[id\^="headlessui-popover-button"\]\)'/.test(engine))
   check('…nor is a popover: its panel, or anything a panel is drawn in, is never put back as a section', /!n\.matches\(PORTALS\) && !n\.querySelector\(PORTALS\)/.test(engine) && /const PORTALS = `#\$\{PORTAL\}, \[data-headlessui-portal\]`/.test(engine))
   check('a panel opened inside a popup unfolds too (it is drawn in the popup), and leaves in the popup\'s own layer', /inRoot\.observe\(root, \{ childList: true, subtree: true \}\)/.test(engine) && /into\.closest\('\[role="dialog"\]'\)/.test(engine))

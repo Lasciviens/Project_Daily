@@ -45,39 +45,43 @@ export function ToDoItemMenu({ task, ...h }: Props) {
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)
   return (
-    <Menu as="div" className="shrink-0 lg:hidden" onClick={e => e.stopPropagation()}>
-      <MenuButton className="icon-btn text-fg-faint" title="More actions" aria-label="More actions">
-        <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-      </MenuButton>
-      <MenuItems
-        anchor="bottom end"
-        className="menu w-52 [--anchor-gap:4px]"
-      >
-        {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
-        <Item icon={<Pencil />} onClick={h.onEdit}>Edit</Item>
-        {h.onMoveToToday && <Item icon={<CalendarArrowUp />} onClick={h.onMoveToToday} disabled={h.busy}>To today</Item>}
-        {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move…</Item>}
-        {h.onMoveUp && <Item icon={<ArrowUp />} onClick={h.onMoveUp} disabled={!h.canMoveUp}>Move up</Item>}
-        {h.onMoveDown && <Item icon={<ArrowDown />} onClick={h.onMoveDown} disabled={!h.canMoveDown}>Move down</Item>}
-        <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent…</Item>
-        <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list…</Item>
-        <GoogleTaskLinkMenuItems task={task} />
-        <div className="menu-sep" />
-        {/* Cancel keeps a record, unlike Delete. Reopen re-fires migration
-            071's "un-cancelled" trigger branch, which enqueues a fresh outbox
-            'create' since Google Tasks has no undelete of its own. */}
-        {h.training
-          ? (!isCancelled
-              ? task.status !== 'done' && <Item icon={<SkipForward />} onClick={h.training.onSkip} disabled={h.busy}>Skip…</Item>
-              : h.training.onUndoSkip
-                ? <Item icon={<Undo2 />} onClick={h.training.onUndoSkip} disabled={h.busy}>Undo skip</Item>
-                : <Item icon={<CalendarClock />} onClick={h.training.onMove} disabled={h.busy}>Move…</Item>)
-          : (!isCancelled
-              ? <Item icon={<Ban />} onClick={h.onCancel} disabled={h.busy}>{repeatDay ? 'Skip this day' : 'Cancel task'}</Item>
-              : <Item icon={<RotateCcw />} onClick={h.onReopen} disabled={h.busy}>Reopen</Item>)}
-        <Item icon={<Trash2 />} onClick={h.onDelete} disabled={h.busy} danger>Delete</Item>
-      </MenuItems>
-    </Menu>
+    // A plain element stops the tap: Headless UI skips a handler on its own parts when the tap is a finger's, and the row
+    // behind the menu would open too.
+    <div className="shrink-0 lg:hidden" onClick={e => e.stopPropagation()}>
+      <Menu>
+        <MenuButton className="icon-btn text-fg-faint" title="More actions" aria-label="More actions">
+          <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
+        </MenuButton>
+        <MenuItems
+          anchor="bottom end"
+          className="menu w-52 [--anchor-gap:4px]"
+        >
+          {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
+          <Item icon={<Pencil />} onClick={h.onEdit}>Edit</Item>
+          {h.onMoveToToday && <Item icon={<CalendarArrowUp />} onClick={h.onMoveToToday} disabled={h.busy}>To today</Item>}
+          {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move…</Item>}
+          {h.onMoveUp && <Item icon={<ArrowUp />} onClick={h.onMoveUp} disabled={!h.canMoveUp}>Move up</Item>}
+          {h.onMoveDown && <Item icon={<ArrowDown />} onClick={h.onMoveDown} disabled={!h.canMoveDown}>Move down</Item>}
+          <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent…</Item>
+          <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list…</Item>
+          <GoogleTaskLinkMenuItems task={task} />
+          <div className="menu-sep" />
+          {/* Cancel keeps a record, unlike Delete. Reopen re-fires migration
+              071's "un-cancelled" trigger branch, which enqueues a fresh outbox
+              'create' since Google Tasks has no undelete of its own. */}
+          {h.training
+            ? (!isCancelled
+                ? task.status !== 'done' && <Item icon={<SkipForward />} onClick={h.training.onSkip} disabled={h.busy}>Skip…</Item>
+                : h.training.onUndoSkip
+                  ? <Item icon={<Undo2 />} onClick={h.training.onUndoSkip} disabled={h.busy}>Undo skip</Item>
+                  : <Item icon={<CalendarClock />} onClick={h.training.onMove} disabled={h.busy}>Move…</Item>)
+            : (!isCancelled
+                ? <Item icon={<Ban />} onClick={h.onCancel} disabled={h.busy}>{repeatDay ? 'Skip this day' : 'Cancel task'}</Item>
+                : <Item icon={<RotateCcw />} onClick={h.onReopen} disabled={h.busy}>Reopen</Item>)}
+          <Item icon={<Trash2 />} onClick={h.onDelete} disabled={h.busy} danger>Delete</Item>
+        </MenuItems>
+      </Menu>
+    </div>
   )
 }
 
