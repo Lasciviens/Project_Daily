@@ -12,6 +12,7 @@ network or a real device.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 import http.server
 import io
 import json
@@ -23,6 +24,8 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -35,6 +38,7 @@ import esde_reader as reader  # noqa: E402
 from esde_reader import Stop  # noqa: E402
 import health  # noqa: E402
 import play_queue  # noqa: E402
+import rom_hashes  # noqa: E402
 import sync_state as st  # noqa: E402
 
 SECRET = "test-device-secret-0123456789"
@@ -102,7 +106,10 @@ class FakeBoard:
     None = answer normally, "network" = no answer, "applied" = do it but lose the answer,
     (status, body) = that HTTP answer."""
 
-    def __init__(self, page_size: int = 500):
+    def __init__(self, page_size: int = 500, takes_hashes: bool = False):
+        # False = the function before migration 247: it says nothing and ignores the field.
+        self.takes_hashes = takes_hashes
+        self.hashes = {}
         self.variants = {}
         self.queue = []
         self.runs = []
@@ -134,7 +141,8 @@ class FakeBoard:
         rows = [{"esde_system": s, "esde_path": p} for s, p in sorted(self.variants)]
         page = request["page"]
         part = rows[page * self.page_size:(page + 1) * self.page_size]
-        return {"status": "ok", "variants": part, "more": (page + 1) * self.page_size < len(rows)}
+        return {"status": "ok", "variants": part, "more": (page + 1) * self.page_size < len(rows),
+                **({"rom_hashes": True} if self.takes_hashes else {})}
 
     def import_esde_games(self, request):
         assert request["timezone"] == "Europe/Oslo"
@@ -144,6 +152,14 @@ class FakeBoard:
         created = updated = 0
         for game in games:
             identity = (game["system"], game["path"])
+            if self.takes_hashes and "rom_hashes" in game:
+                if game["rom_hashes"] == "clear":
+                    self.hashes.pop(identity, None)
+                else:
+                    self.hashes[identity] = game["rom_hashes"]
+                if set(game) == {"system", "path", "name", "rom_hashes"}:
+                    updated += 1  # only the hashes: nothing else of the game changes
+                    continue
             if identity in self.variants:
                 updated += 1
             else:
@@ -967,6 +983,327 @@ class QueueBackups(Base):
         self.assertEqual(len(backups.existing(folder)), 31, "game-list backups are counted on their own")
         self.assertFalse((folder / ".partial-abc123.tar.gz").exists())
         self.assertIsNone(backups.make_queue(self.root / "missing.cfg", folder, datetime(2026, 12, 21)))
+
+
+class RomHashes(Base):
+    """Size and hashes of the ROM files: worked out once per file, after the play figures, never in their way."""
+
+    def setUp(self):
+        super().setUp()
+        self.board.takes_hashes = True
+        self.roms = self.storage / CARD / "ROMs"
+        self.time = [0.0]
+        self.env.clock = lambda: self.time[0]
+
+    def rom(self, system, name, data):
+        path = self.roms / system / name
+        path.write_bytes(data)
+        return path
+
+    def hashed(self):
+        """The batches that carry hashes."""
+        return [b for b in self.board.imports if any("rom_hashes" in g for g in b)]
+
+    @staticmethod
+    def facts(data):
+        return {"size": len(data), "crc32": f"{zlib.crc32(data):08x}", "md5": hashlib.md5(data).hexdigest(),
+                "sha1": hashlib.sha1(data).hexdigest()}
+
+    def test_first_sync_sends_the_figures_first_then_each_file_once(self):
+        self.assertEqual(self.sync(), (0, "Synced · 5 new · queue 0"))
+        self.assertEqual(self.board.calls, ["inventory", "import_esde_games", "play_queue", "report_run", "import_esde_games"])
+        figures, hashes = self.board.imports
+        self.assertFalse(any("rom_hashes" in g for g in figures))
+        self.assertEqual(len(hashes), 5)
+        self.assertEqual({tuple(sorted(g)) for g in hashes}, {("name", "path", "rom_hashes", "system")})
+        self.assertEqual(self.board.hashes[("snes", "./Chrono Quest.sfc")], self.facts(b"rom"))
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=AssertionError("a known file is not read again")):
+            self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+        self.assertEqual(len(self.board.imports), 2, "nothing is sent again")
+
+    def test_a_game_already_on_the_board_is_sent_again_once_without_its_figures(self):
+        self.board.takes_hashes = False
+        self.sync()
+        self.assertEqual((len(self.board.imports), self.hashed()), (1, []), "the older function gets no hashes")
+        self.board.takes_hashes = True
+        code, line = self.sync()
+        self.assertEqual((code, line), (0, "Synced · no changes · queue 0"), "the owner's numbers stay about play")
+        self.assertEqual(len(self.hashed()), 1)
+        self.assertTrue(all(set(g) == {"system", "path", "name", "rom_hashes"} for g in self.hashed()[0]))
+        self.sync()
+        self.assertEqual(len(self.hashed()), 1)
+
+    def test_a_changed_file_is_worked_out_and_sent_again(self):
+        self.sync()
+        path = self.rom("snes", "Chrono Quest.sfc", b"another dump")
+        os.utime(path, ns=(10**18, 10**18))
+        self.sync()
+        self.assertEqual([g["path"] for g in self.hashed()[-1]], ["./Chrono Quest.sfc"])
+        self.assertEqual(self.hashed()[-1][0]["rom_hashes"], self.facts(b"another dump"))
+        # Only its date changed: worked out again, the board knows it already.
+        os.utime(path, ns=(2 * 10**18, 2 * 10**18))
+        before = len(self.board.imports)
+        self.sync()
+        self.assertEqual(len(self.board.imports), before)
+
+    def test_full_sync_and_another_board_get_every_hash_again(self):
+        self.sync()
+        self.sync("--full")
+        self.assertEqual([len(b) for b in self.hashed()], [5, 5])
+        self.assertTrue(all("playcount" not in g for g in self.hashed()[-1]))
+        state = self.state("rom-hashes.json")
+        self.assertEqual((state["url"], len(state["sent"]), len(state["files"])), (URL, 5, 5))
+        known = rom_hashes.Known(self.paths, "https://other.supabase.co")
+        self.assertEqual((known.sent, len(known.files)), ({}, 5), "another board has been told nothing; the files stay known")
+
+    def test_a_game_deleted_on_the_board_gets_its_hashes_again(self):
+        self.sync()
+        del self.board.variants[("gba", "./Pocket Hero.gba")]
+        self.assertEqual(self.sync(), (0, "Synced · 1 new · queue 0"))
+        self.assertEqual([g["path"] for g in self.hashed()[-1]], ["./Pocket Hero.gba"])
+
+    def test_the_minute_new_games_first_then_the_smallest(self):
+        self.board.variants = {("snes", "./Chrono Quest.sfc"): {}, ("snes", "./Puzzle Town.sfc"): {},
+                               ("psx", "./Night Drive.chd"): {}, ("gba", "./Pocket Hero.gba"): {}}
+        self.rom("switch", "Sky Island [0100ABCD12340000].nsp", b"n" * 900)  # the only new game, and the biggest file
+        self.rom("snes", "Chrono Quest.sfc", b"c" * 500)
+        self.rom("psx", "Night Drive.chd", b"d" * 20)
+        self.rom("gba", "Pocket Hero.gba", b"g" * 10)
+        real, order = rom_hashes.hash_file, []
+
+        def slow(path):
+            order.append(path.name)
+            self.time[0] += 25
+            return real(path)
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=slow):
+            self.assertEqual(self.sync()[0], 0)
+            self.assertEqual(order, ["Sky Island [0100ABCD12340000].nsp", "Puzzle Town.sfc", "Pocket Hero.gba"],
+                             "no new file after 60 seconds")
+            self.assertIn("ROM hashes: 3 files worked out, 2 left for the next syncs", self.err.getvalue())
+            self.assertEqual(len(self.hashed()[-1]), 3)
+            self.sync()
+            self.assertEqual(order[3:], ["Night Drive.chd", "Chrono Quest.sfc"], "the rest follows")
+        self.assertEqual(len(self.board.hashes), 5)
+
+    def test_what_has_no_hash_of_its_own_is_left_out(self):
+        self.rom("snes", "Chrono Quest.sfc", b"")
+        big = self.rom("snes", "Puzzle Town.sfc", b"")
+        with open(big, "wb") as stream:
+            stream.truncate(rom_hashes.MAX_FILE + 1)
+        folder = self.roms / "gba" / "Pocket Hero.gba"
+        folder.unlink()
+        folder.mkdir()
+        (folder / "disc.bin").write_bytes(b"x")
+        self.sync()
+        self.assertEqual(sorted(self.board.hashes), [("psx", "./Night Drive.chd"), ("switch", "./Sky Island [0100ABCD12340000].nsp")],
+                         "an empty file, one over the limit and a folder have none")
+        card, facts = self.card(), {"system": "snes", "name": "x"}
+        for name in ("Disc.m3u", "Disc.CUE", "Start.desktop"):
+            self.rom("snes", name, b"text")
+            self.assertIsNone(rom_hashes.rom_file(card, {**facts, "path": f"./{name}"}), name)
+        os.mkfifo(self.roms / "snes" / "Pipe.sfc")
+        self.assertIsNone(rom_hashes.rom_file(card, {**facts, "path": "./Pipe.sfc"}), "a pipe is never opened")
+        self.assertIsNone(rom_hashes.rom_file(card, {**facts, "path": "../gba/Secret.gba"}), "never outside its system")
+
+    def test_hashes_that_are_no_longer_the_files_are_cleared_once(self):
+        self.sync()
+        chrono = ("snes", "./Chrono Quest.sfc")
+        path = self.roms / "snes" / "Chrono Quest.sfc"
+        real = rom_hashes.hash_file
+
+        def unreadable(file):
+            if file == path.resolve():
+                raise OSError(5, "Input/output error")
+            return real(file)
+
+        def too_big():
+            with open(path, "wb") as stream:
+                stream.truncate(rom_hashes.MAX_FILE + 1)
+
+        for label, change, reader_ in (("over the limit", too_big, real), ("empty", lambda: path.write_bytes(b""), real),
+                                       ("unreadable", lambda: path.write_bytes(b"new bytes"), unreadable)):
+            path.write_bytes(b"rom")
+            self.sync()
+            self.assertIn(chrono, self.board.hashes, label)
+            change()
+            with mock.patch.object(rom_hashes, "hash_file", side_effect=reader_):
+                self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"), label)
+                self.assertNotIn(chrono, self.board.hashes, label)
+                self.assertEqual(self.hashed()[-1], [{"system": "snes", "path": "./Chrono Quest.sfc", "name": "Chrono Quest",
+                                                     "rom_hashes": "clear"}], label)
+                before = len(self.board.imports)
+                self.sync()
+                self.assertEqual(len(self.board.imports), before, f"{label}: said once")
+        self.assertIn("cleared for 1 whose file changed", self.err.getvalue())
+        self.assertEqual(len(self.board.hashes), 4)
+
+    def test_a_changed_file_that_waits_for_its_turn_has_no_hash_meanwhile(self):
+        self.sync()
+        for name in ("Chrono Quest.sfc", "Puzzle Town.sfc"):
+            self.rom("snes", name, b"changed " * 9)
+        real, order = rom_hashes.hash_file, []
+
+        def slow(path):
+            order.append(path.name)
+            self.time[0] += 61
+            return real(path)
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=slow):
+            self.sync()
+            self.assertEqual({p: h == self.facts(b"changed " * 9) for (s, p), h in self.board.hashes.items() if s == "snes"},
+                             {"./Chrono Quest.sfc": True}, "one worked out, the other cleared — neither holds the old one")
+            self.sync()
+        self.assertEqual(order, ["Chrono Quest.sfc", "Puzzle Town.sfc"])
+        self.assertEqual(self.board.hashes[("snes", "./Puzzle Town.sfc")], self.facts(b"changed " * 9))
+
+    def test_changed_files_come_before_ones_the_board_never_had(self):
+        self.board.takes_hashes = False
+        self.sync()
+        self.board.takes_hashes = True
+        known = rom_hashes.Known(self.paths, URL)
+        known.files, known.sent = {}, {reader.key({"system": "snes", "path": "./Chrono Quest.sfc"}): "old"}
+        known.save()
+        self.rom("snes", "Chrono Quest.sfc", b"c" * 900)
+        real, order = rom_hashes.hash_file, []
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=lambda path: order.append(path.name) or real(path)):
+            self.sync()
+        self.assertEqual((order[0], len(order)), ("Chrono Quest.sfc", 5))
+
+    def test_a_file_that_cannot_even_be_looked_at_changes_nothing(self):
+        self.sync()
+        with mock.patch.object(rom_hashes, "rom_file", side_effect=OSError(5, "Input/output error")):
+            self.assertEqual(self.sync()[0], 0)
+        self.assertEqual((len(self.board.hashes), len(self.board.imports)), (5, 2))
+
+    def test_a_run_killed_while_it_hashes_is_on_record_as_good(self):
+        class Killed(BaseException):
+            pass
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=Killed):
+            with self.assertRaises(Killed):
+                board_sync.main(["sync"], self.env)
+        last = self.state("last-run.json")
+        self.assertEqual((last["status"], last["summary"]), ("ok", "Synced · 5 new · queue 0"))
+        self.assertIn("manual sync ok: Synced · 5 new · queue 0", self.paths.state("sync.log").read_text())
+        self.assertIsNone(self.state("failures.json"))
+        self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+        self.assertEqual(len(self.board.hashes), 5)
+        log = self.paths.state("sync.log").read_text()
+        self.assertEqual((log.count("Synced · 5 new"), log.count("ROM hashes sent for 5 games")), (1, 1), "each line once")
+
+    def test_a_file_that_cannot_be_read_is_skipped_never_a_failed_sync(self):
+        real = rom_hashes.hash_file
+
+        def broken(path):
+            if path.name == "Puzzle Town.sfc":
+                raise OSError(5, "Input/output error")
+            return real(path)
+
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=broken):
+            self.assertEqual(self.sync(), (0, "Synced · 5 new · queue 0"))
+        self.assertEqual(len(self.board.hashes), 4)
+        self.sync()
+        self.assertEqual(len(self.board.hashes), 5, "tried again by the next sync")
+
+    def test_a_file_that_changes_while_it_is_read_is_left_out(self):
+        path = self.rom("snes", "Chrono Quest.sfc", b"a" * 100)
+        real = zlib.crc32
+
+        def touch(data, value=0):
+            os.utime(path, ns=(10**18, 10**18))
+            return real(data, value)
+
+        with mock.patch.object(rom_hashes.zlib, "crc32", side_effect=touch):
+            with self.assertRaises(rom_hashes.Changed):
+                rom_hashes.hash_file(path)
+
+    def test_nothing_about_hashes_fails_or_repeats_a_sync(self):
+        self.board.script["import_esde_games"] = [None, "network"]
+        self.assertEqual(self.sync(), (0, "Synced · 5 new · queue 0"))
+        self.assertEqual(self.board.calls.count("import_esde_games"), 2, "one try; the next sync sends them")
+        self.assertIsNone(self.state("pending.json"))
+        self.assertIsNone(self.state("failures.json"))
+        self.assertEqual(self.board.runs[-1]["status"], "ok")
+        self.assertIn("ROM hashes stopped (no network)", self.err.getvalue())
+        self.board.script["import_esde_games"] = [(400, {"status": "validation_error", "errors": {"0": "no"}})]
+        self.assertEqual(self.sync()[0], 0)
+        self.assertEqual(self.board.hashes, {})
+        with mock.patch.object(rom_hashes, "collect", side_effect=Stop("The sync took too long and was stopped.", "took too long")):
+            self.assertEqual(self.sync(), (0, "Synced · no changes · queue 0"))
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=AssertionError("already worked out")):
+            self.assertEqual(self.sync()[0], 0)
+        self.assertEqual(len(self.board.hashes), 5)
+
+    def test_a_failed_sync_hashes_nothing(self):
+        self.board.script["import_esde_games"] = ["network"] * 3
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=AssertionError("not before the figures are sent")):
+            self.assertEqual(self.sync()[0], 1)
+
+    def test_preview_writes_and_hashes_nothing(self):
+        before = self.snapshot()
+        with mock.patch.object(rom_hashes, "hash_file", side_effect=AssertionError("a preview reads no ROM")):
+            self.assertEqual(self.sync("--dry-run")[0], 0)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_an_odd_state_file_is_started_over(self):
+        for odd in ("[]", '{"version":2}', '{"version":1,"files":[],"sent":7}', '{"version":1,"url":"%s","files":{"x":3},"sent":{}}' % URL):
+            self.paths.state_dir.mkdir(parents=True, exist_ok=True)
+            self.paths.state("rom-hashes.json").write_text(odd)
+            self.assertEqual(self.sync()[0], 0, odd)
+        self.assertEqual(len(self.board.hashes), 5)
+
+    # ── ZIPs ──
+    def zip(self, files, name="Chrono Quest.zip", method=zipfile.ZIP_DEFLATED, comment=b"", before=b""):
+        path = self.roms / "snes" / name
+        with zipfile.ZipFile(path, "w", method) as archive:
+            for entry, data in files:
+                archive.writestr(entry, data)
+            archive.comment = comment
+        if before:
+            path.write_bytes(before + path.read_bytes())
+        return path
+
+    def test_a_zip_with_one_file_also_tells_what_is_inside(self):
+        data = b"cartridge " * 5000
+        inside = {"content_size": len(data), "content_crc32": f"{zlib.crc32(data):08x}"}
+        for label, path in (
+                ("one file", self.zip([("Chrono Quest.sfc", data)])),
+                ("a TorrentZip comment", self.zip([("Chrono Quest.sfc", data)], comment=b"TORRENTZIPPED-0123ABCD")),
+                ("a folder and what macOS leaves", self.zip([("Game/", b""), ("Game/Chrono Quest.sfc", data),
+                                                              ("__MACOSX/Game/._Chrono Quest.sfc", b"x"), (".DS_Store", b"x")])),
+                ("bytes before the archive", self.zip([("Chrono Quest.sfc", data)], before=b"header" * 50))):
+            got = rom_hashes.hash_file(path)
+            self.assertEqual(got, {**self.facts(path.read_bytes()), **inside}, label)
+
+    def test_a_zip_that_is_not_one_file_keeps_only_its_own_hashes(self):
+        data = b"cartridge"
+        whole = self.zip([("a.sfc", data)]).read_bytes()
+        bomb = bytearray(whole)
+        end = whole.rfind(b"PK\x05\x06")
+        bomb[end + 10:end + 12] = b"\xff\xff"  # "65,535 entries"
+        big = bytearray(whole)
+        big[end + 12:end + 16] = b"\xff\xff\xff\x7f"  # "a 2 GB directory"
+        for label, content in (("two files", self.zip([("a.sfc", data), ("b.sfc", data)]).read_bytes()),
+                               ("only an empty file", self.zip([("a.sfc", b"")]).read_bytes()),
+                               ("nothing", self.zip([]).read_bytes()), ("not a ZIP", b"no archive at all"),
+                               ("cut off", whole[:-10]), ("a directory that lies about its length", bytes(bomb)),
+                               ("a directory bigger than the file", bytes(big)), ("only an end record", b"PK\x05\x06" + b"\0" * 18)):
+            path = self.rom("snes", "x.zip", content)
+            self.assertEqual(rom_hashes.hash_file(path), self.facts(content), label)
+
+    def test_a_zip_is_never_unpacked(self):
+        path = self.zip([("huge.sfc", b"\0" * 50_000_000)])
+        with mock.patch.object(zlib, "decompressobj", side_effect=AssertionError("unpacked")):
+            got = rom_hashes.hash_file(path)
+        self.assertEqual(got["content_size"], 50_000_000)
+        self.assertLess(got["size"], 100_000)
+
+    def test_the_installer_brings_every_module(self):
+        script = (HERE / "install.sh").read_text(encoding="utf-8")
+        listed = script.split("files=(", 1)[1].split(")", 1)[0].split()
+        modules = {p.name for p in HERE.glob("*.py")} - {"test_board_sync.py"}
+        self.assertEqual(modules, {name for name in listed if name.endswith(".py")})
 
 
 class Wrapper(unittest.TestCase):

@@ -5,7 +5,8 @@
 //     file of a game the library already has (same title, same system) becomes
 //     one more variant of that game instead of a second copy (owner, 23.12.2026:
 //     "If there is a duplicate it should match and merge with the one comes from
-//     Odin syncs");
+//     Odin syncs"); an entry may bring the size and hashes of its file (247),
+//     kept on the variant for ScreenScraper's lookups;
 //   inventory  — one page (500) of the variants the board already has;
 //   play_queue — the board's Play Queue, one ES-DE variant per game;
 //   report_run — the device's log line for one sync run (esde_sync_runs, 240).
@@ -206,6 +207,30 @@ function esdeEntryProblem(g: Record<string, unknown>): string | null {
   return null
 }
 
+/** What the device worked out about a ROM file: the file as it is and, for a ZIP holding one file, that file. */
+type EsdeRomHashes = { size: number; crc32: string; md5: string; sha1: string; content_size?: number; content_crc32?: string }
+const ESDE_HASH_KEYS = ['size', 'crc32', 'md5', 'sha1', 'content_size', 'content_crc32']
+
+/**
+ * An entry's optional `rom_hashes`, checked to the letter: whole sizes of zero or more, lower-case hex of the exact
+ * length, both facts about a ZIP's content or neither, and no other key. The one other value is the word "clear": the
+ * stored hashes are no longer this file's (it was replaced) and go. null = not sent (the stored value stays);
+ * anything else is refused, as a bad favorite is. The answer is built anew from the checked fields.
+ */
+function esdeRomHashes(v: unknown): EsdeRomHashes | 'clear' | null | 'invalid' {
+  if (v === undefined || v === null) return null
+  if (v === 'clear') return 'clear'
+  if (typeof v !== 'object' || Array.isArray(v)) return 'invalid'
+  const h = v as Record<string, unknown>
+  if (Object.keys(h).some(k => !ESDE_HASH_KEYS.includes(k))) return 'invalid'
+  const size = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
+  const hex = (x: unknown, length: number): x is string => typeof x === 'string' && x.length === length && /^[0-9a-f]+$/.test(x)
+  if (!size(h.size) || !hex(h.crc32, 8) || !hex(h.md5, 32) || !hex(h.sha1, 40)) return 'invalid'
+  const own: EsdeRomHashes = { size: h.size, crc32: h.crc32, md5: h.md5, sha1: h.sha1 }
+  if (h.content_size === undefined && h.content_crc32 === undefined) return own
+  return size(h.content_size) && hex(h.content_crc32, 8) ? { ...own, content_size: h.content_size, content_crc32: h.content_crc32 } : 'invalid'
+}
+
 /** How far ahead of the server a last-played time may be before it is ignored. */
 const ESDE_FUTURE_SLACK_MS = 86400000
 
@@ -361,8 +386,8 @@ function planTitleMatches(
 }
 // </esde-title-match>
 
-// favorite: null = not reported, so the stored value is left as it is.
-type Entry = { system: string; path: string; name: string; favorite: boolean | null; raw: AnyRecord }
+// favorite, romHashes: null = not reported, so the stored value is left as it is.
+type Entry = { system: string; path: string; name: string; favorite: boolean | null; romHashes: EsdeRomHashes | 'clear' | null; raw: AnyRecord }
 
 // The batch-local identity of an ES-DE entry. JSON, not a delimiter-joined
 // string: a ROM path is arbitrary user text and any separator picked by hand
@@ -392,6 +417,8 @@ function validateBatch(body: AnyRecord): { ok: true; entries: Entry[]; tz: strin
     if (!name) { errors[i] = 'name is required'; return }
     const favorite = esdeFavorite(g.favorite)
     if (favorite === 'invalid') { errors[i] = 'favorite must be true or false when sent'; return }
+    const romHashes = esdeRomHashes(g.rom_hashes)
+    if (romHashes === 'invalid') { errors[i] = 'rom_hashes must hold size, crc32, md5 and sha1 (and content_size with content_crc32), nothing else, or be "clear"'; return }
     const problem = esdeEntryProblem(g)
     if (problem) { errors[i] = problem; return }
     // A key repeated inside one batch would make the batch's outcome depend on
@@ -399,7 +426,7 @@ function validateBatch(body: AnyRecord): { ok: true; entries: Entry[]; tz: strin
     const key = keyOf(system, path)
     if (seen.has(key)) { errors[i] = `duplicate (system, path) within this batch: ${system} ${path}`; return }
     seen.add(key)
-    entries.push({ system, path, name, favorite, raw: g })
+    entries.push({ system, path, name, favorite, romHashes, raw: g })
   })
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
@@ -508,7 +535,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   // `hidden` is ES-DE's own "don't show me this" flag — no reason to import
   // a row the user already hid on the device.
   const kept = entries.filter(e => !isTrue(e.raw.hidden))
-  const skipped = entries.length - kept.length
+  let skipped = entries.length - kept.length
   if (kept.length === 0) {
     return json({ status: 'ok', batch: esdeInt(body.batch), received: entries.length, created: 0, new_games: 0, attached: 0, updated: 0, skipped, flagged: 0, ignored_last_played: 0 })
   }
@@ -529,7 +556,14 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
     for (const r of existingRows ?? []) byKey.set(keyOf(r.esde_system, r.esde_path), r)
   }
 
-  const newOnes = kept.filter(e => !byKey.has(keyOf(e.system, e.path)))
+  // An entry that only brings (or clears) its file's hashes changes nothing else: no new
+  // game for a file the board does not have, no sync time, no roll-up (the
+  // device sends those apart, after the play figures).
+  const onlyHashes = (e: Entry) => e.romHashes !== null && e.favorite === null && !isTrue(e.raw.broken)
+    && Object.keys(played.get(e)!.figures).length === 0
+  const unknown = kept.filter(e => !byKey.has(keyOf(e.system, e.path)))
+  const newOnes = unknown.filter(e => !onlyHashes(e))
+  skipped += unknown.length - newOnes.length
   const updates = kept.filter(e => byKey.has(keyOf(e.system, e.path)))
 
   // ── New files. A file of a game the library already has (same title, same
@@ -602,6 +636,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
         external_source: SOURCE,
         needs_review: broken,
         esde_favorite: e.favorite,
+        ...(e.romHashes && e.romHashes !== 'clear' ? { esde_rom_hashes: e.romHashes } : {}),
         ...stats,
       })
     })
@@ -635,7 +670,8 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   const failed: { failure: { stage: string; error: unknown } | null } = { failure: null }
   await inChunks(updates, 10, async (e) => {
     const row = byKey.get(keyOf(e.system, e.path))!
-    const patch: AnyRecord = { ...played.get(e)!.figures, synced_at: now }
+    const patch: AnyRecord = onlyHashes(e) ? {} : { ...played.get(e)!.figures, synced_at: now }
+    if (e.romHashes) patch.esde_rom_hashes = e.romHashes === 'clear' ? null : e.romHashes
     if (isTrue(e.raw.broken)) patch.needs_review = true
     // Not sent = not reported: the stored flag stays.
     if (e.favorite !== null) patch.esde_favorite = e.favorite
@@ -647,7 +683,7 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   // ── Roll up onto games, only where there is something to roll up. A
   //    single-variant game's roll-up is the row just written, so the 1125
   //    games measured in doc §9 cost nothing extra here. ──
-  const updatedGameIds = [...new Set([...updates.map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string), ...attachedGameIds])]
+  const updatedGameIds = [...new Set([...updates.filter(e => !onlyHashes(e)).map(e => byKey.get(keyOf(e.system, e.path))!.game_id as string), ...attachedGameIds])]
   if (updatedGameIds.length > 0) {
     const { data: variants, error: vErr } = await supabase
       .from('game_platforms')
@@ -721,6 +757,8 @@ async function inventory(body: AnyRecord, userId: string): Promise<Response> {
     status: 'ok',
     variants: rows.map((r: AnyRecord) => ({ esde_system: r.esde_system, esde_path: r.esde_path })),
     more: rows.length === INVENTORY_PAGE,
+    // An entry may carry `rom_hashes` (247): a device never sends them to a board that does not say so.
+    rom_hashes: true,
   })
 }
 

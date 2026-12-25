@@ -209,6 +209,30 @@ interface SsRomQuery {
   serial?: string | null
 }
 
+/**
+ * What the Odin worked out about a variant's own file (`game_platforms.esde_rom_hashes`, migration 247): size and
+ * hashes of the file as it is, and for a ZIP that holds one file that file's size and CRC32, as the ZIP lists them.
+ */
+interface SsFileHashes {
+  size: number
+  crc32: string
+  md5: string
+  sha1: string
+  content_size?: number
+  content_crc32?: string
+}
+
+/** ScreenScraper's own server status, as far as the last answer told it. */
+interface SsServers {
+  state: 'closed' | 'busy' | 'ok'
+  /** The busiest of their servers, in percent (a 5-minute average). */
+  cpu: number | null
+}
+
+/** The answer after which nothing more is sent: every other request would meet the same. */
+interface SsStopped { kind: SsStopKind; message: string }
+type SsStopKind = 'quota' | 'ko_quota' | 'closed' | 'login' | 'blocked'
+
 interface SsQueryOutcome {
   kind: MatchBasis
   status: 'ok' | 'no_match' | 'skipped' | 'error'
@@ -539,7 +563,15 @@ function ageRating(classifications: SsLocalized[]): string | null {
 
 // ─── ROMs ────────────────────────────────────────────────────────────────────
 
-const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay'] as const
+const ROM_FLAGS = ['beta', 'demo', 'proto', 'trad', 'hack', 'unl', 'alt', 'best', 'netplay', 'retroachievement'] as const
+/** "Compatible Retro Achievement" (their page, read 24.12.2026): good news about a dump, never a warning. */
+const RETRO_ACHIEVEMENT_FLAG = 'retroachievement'
+/**
+ * Flags that do not make a match doubtful. `netplay` is not on their page; that it means "supports netplay" (play
+ * over the internet) is read from its name, not documented — it stood among the warnings until 24.12.2026 and kept
+ * sure matches waiting.
+ */
+const NO_WARNING: ReadonlySet<string> = new Set([RETRO_ACHIEVEMENT_FLAG, 'netplay'])
 
 /** Their ROM regions/languages come as parallel arrays (`regions_shortname`),
  *  or on older payloads as one comma-separated string. */
@@ -653,7 +685,7 @@ interface MapOptions { regions: string[]; languages: string[] }
 function candidateFlags(jeu: Rec, rom: SsRomInfo | null): string[] {
   const flags: string[] = []
   if (flag(jeu.notgame)) flags.push('not a game')
-  if (rom) flags.push(...rom.flags.filter(f => f !== 'best'))
+  if (rom) flags.push(...rom.flags.filter(f => f !== 'best' && !NO_WARNING.has(f)))
   if (rom?.flags.includes('best')) flags.push('best dump')
   const clone = str(jeu.cloneof)
   if (clone && clone !== '0') flags.push('clone')
@@ -794,17 +826,26 @@ const isRealJeu = (j: unknown): j is Rec => !!j && typeof j === 'object' && str(
 
 // ─── Their plain-text answers ────────────────────────────────────────────────
 
-type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'login' | 'quota' | 'ko_quota' | 'closed' | 'busy' | 'bad_request' | 'other'
+type SsTextKind = 'not_found' | 'no_media' | 'unchanged' | 'busy' | 'bad_request' | 'other' | SsStopKind
+
+/** The kinds after which nothing more is sent (the day's allowance, their servers, the login, this app's name). */
+const STOP_KINDS: readonly SsStopKind[] = ['quota', 'ko_quota', 'closed', 'login', 'blocked']
+const isStopKind = (k: unknown): k is SsStopKind => (STOP_KINDS as readonly unknown[]).includes(k)
 
 /**
  * ScreenScraper answers errors in plain text, often with HTTP 200 (a failed
  * login is a 200 whose body reads "Erreur de login…"), so the BODY decides.
+ * Only a plain-text one: an answer that is JSON but broken holds a game's own
+ * words ("ferme" in a synopsis, a game called "Blacklist"), and those never
+ * read as a refusal — the status alone speaks then.
  */
 function classifyText(status: number, body: string): SsTextKind {
-  const b = body.toLowerCase()
+  const b = /^\s*[{[]|"(header|response)"\s*:/.test(body) ? '' : body.toLowerCase()
   if (/^\s*(crc|md5|sha1)ok\b/.test(b)) return 'unchanged'
   if (/^\s*nomedia\b/.test(b)) return 'no_media'
   if (status === 404 || /non trouv/.test(b)) return 'not_found'
+  // 426 "Le logiciel de scrape utilisé a été blacklisté": the software name, not the account.
+  if (status === 426 || /blacklist/.test(b)) return 'blocked'
   if (status === 403 || /erreur de login|identifiants/.test(b)) return 'login'
   if (status === 431 || /non reconnu|roms? inconnu/.test(b)) return 'ko_quota'
   if (status === 430 || /quota/.test(b)) return 'quota'
@@ -823,8 +864,34 @@ const TEXT_MESSAGE: Record<SsTextKind, string> = {
   ko_quota: 'Too many unrecognised lookups today (their separate allowance for misses); it resets at midnight CET.',
   closed: 'ScreenScraper is closed right now (their servers are overloaded) — try again later.',
   busy: 'ScreenScraper is busy (too many requests at once) — try again in a moment.',
+  blocked: "ScreenScraper has blocked this app's software name, so nothing more was asked. Trying again won't help until ScreenScraper lifts the block.",
   bad_request: 'ScreenScraper rejected the request as incomplete.',
   other: 'ScreenScraper answered with an error.',
+}
+
+// ─── Their server status ─────────────────────────────────────────────────────
+
+/** ScreenScraper's own line: over 60 % CPU it calls its servers saturated and shuts guests out (its error 401). */
+const BUSY_CPU = 60
+
+/**
+ * `response.serveurs`, which rides along with every answer. Only the page's list of its fields is known, not a
+ * captured block, so a missing or odd field is simply unknown and a block that tells nothing is null.
+ *  - closed: shut to accounts that take without contributing (`closeforleecher`) — ours may be refused;
+ *  - busy: guests are shut out, a server is over their own line, or every member thread is taken.
+ */
+function serverStatus(raw: unknown): SsServers | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const upTo = (v: unknown, max: number) => { const n = num(v); return n != null && n >= 0 && n <= max ? n : null }
+  const shut = (v: unknown) => { const s = str(v); return s === '1' ? true : s === '0' ? false : null }
+  const loads = [r.cpu1, r.cpu2, r.cpu3].map(v => upTo(v, 1000)).filter((n): n is number => n != null)
+  const cpu = loads.length ? Math.round(Math.max(...loads)) : null
+  const leechers = shut(r.closeforleecher), guests = shut(r.closefornomember)
+  const threads = upTo(r.threadformember, 1e6), most = upTo(r.maxthreadformember, 1e6)
+  if (leechers) return { state: 'closed', cpu }
+  if (guests || (cpu != null && cpu > BUSY_CPU) || (threads != null && !!most && threads >= most)) return { state: 'busy', cpu }
+  return cpu == null && leechers == null && guests == null ? null : { state: 'ok', cpu }
 }
 
 // ── ssProxy.ts ──
@@ -1263,18 +1330,107 @@ function verifyFilenameMatch(
 }
 
 /**
- * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it
- * does not know with its best guess by filename, so the answer counts as
- * exact only when its ROM carries one of the hashes asked for.
+ * Is their dump this file? The strongest hash both sides have decides: SHA1, then MD5. A CRC32 is short enough for two
+ * files to share one, so it decides only where neither of those is on both sides, and never against the sizes (or as
+ * all zeros, which is no hash).
  */
-function verifyHashMatch(
-  query: { crc?: string | null; md5?: string | null; sha1?: string | null },
-  c: Pick<SsCandidate, 'rom'>,
-): boolean {
-  if (!c.rom) return false
-  const eq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  return eq(query.crc, c.rom.crc) || eq(query.md5, c.rom.md5) || eq(query.sha1, c.rom.sha1)
+function sameDump(ours: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, theirs: SsRomInfo): boolean {
+  const hash = (v: string | null | undefined, kind: 'crc' | 'md5' | 'sha1') => { const h = (v ?? '').trim().toLowerCase(); return HEX[kind].test(h) ? h : null }
+  for (const kind of ['sha1', 'md5'] as const) {
+    const a = hash(ours[kind], kind), b = hash(theirs[kind], kind)
+    if (a && b) return a === b
+  }
+  const crc = hash(ours.crc, 'crc')
+  if (!crc || /^0+$/.test(crc) || crc !== hash(theirs.crc, 'crc')) return false
+  return ours.size == null || theirs.size == null || Number(ours.size) === theirs.size
 }
+
+/** An answer as the proofs read it: its matched dump, and EVERY dump they list for the game (no cap). */
+interface RomAnswer { rom: SsRomInfo | null; roms: SsRomInfo[]; system: SsCandidate['system'] }
+
+/**
+ * Did a hash lookup really find THIS dump? ScreenScraper answers a hash it does not know with its best guess by
+ * filename — and whether that guess's `rom` block then repeats the hash it was asked with, nobody here has seen. So
+ * `rom` alone proves nothing: the same hash must also stand in `roms[]`, their own list of the game's known dumps.
+ * No list, no proof; the name decides then.
+ */
+function verifyHashMatch(query: Pick<SsRomQuery, 'size' | 'crc' | 'md5' | 'sha1'>, c: Pick<RomAnswer, 'rom' | 'roms'>): boolean {
+  return !!c.rom && sameDump(query, c.rom) && c.roms.some(r => sameDump(query, r))
+}
+
+// ─── Looking a ROM up by what the Odin knows about its file ──────────────────
+
+/**
+ * `game_platforms.esde_rom_hashes`, checked again at the moment of use: the browser can write that table, so what is
+ * read back is input. Anything odd means "no hashes" and the file name is used alone, as before. An empty file has
+ * hashes too — everybody's — so it has none here.
+ */
+function storedHashes(raw: unknown): SsFileHashes | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Rec
+  const size = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+  const hex = (v: unknown, kind: 'crc' | 'md5' | 'sha1'): v is string => typeof v === 'string' && HEX[kind].test(v)
+  if (!size(r.size) || !hex(r.crc32, 'crc') || !hex(r.md5, 'md5') || !hex(r.sha1, 'sha1')) return null
+  const own: SsFileHashes = { size: r.size, crc32: r.crc32.toLowerCase(), md5: r.md5.toLowerCase(), sha1: r.sha1.toLowerCase() }
+  return size(r.content_size) && hex(r.content_crc32, 'crc') ? { ...own, content_size: r.content_size, content_crc32: r.content_crc32.toLowerCase() } : own
+}
+
+/** A variant's file and what the Odin worked out about it. */
+interface StoredFile { filename: string | null; hashes: SsFileHashes }
+
+interface RomLookups {
+  /** One `jeuInfos` request each, asked in turn until an answer is about this file. */
+  queries: PlannedQuery[]
+  filename: string | null
+  /** Every hash this file is known by: an answer that carries one of them is about this very file. */
+  proofs: SsRomQuery[]
+  /** Hashes typed by hand: the name check compares their size and CRC too (null = the Odin's, or none). */
+  typed: SsRomQuery | null
+}
+
+/**
+ * Which requests find one ROM. With the Odin's hashes: the file as it is first — the page defines crc/md5/sha1 and
+ * romtaille as those of the local file, and it carries all three hashes — then, for a ZIP, the file inside it (the
+ * same cartridge has another hash in every ZIP, and one inside), then the name alone, as it was asked before there
+ * were hashes: a hash must never cost a match the name found. Without them (or with other hashes typed by hand):
+ * the one request it always was.
+ */
+function planRomLookups(rom: SsRomQuery | null, systemId: number | null, stored: StoredFile | null): RomLookups | null {
+  if (!rom) return null
+  const filename = romFileName(rom.filename)
+  const h = stored?.hashes ?? null
+  const given = ([['crc', h?.crc32], ['md5', h?.md5], ['sha1', h?.sha1]] as const).filter(([k]) => (rom[k] ?? '').trim())
+  const own = !!h && (given.length
+    ? given.every(([k, v]) => (rom[k] ?? '').trim().toLowerCase() === v)
+    : !!filename && filename === romFileName(stored?.filename))
+  const file: SsRomQuery | null = own && h ? { filename, size: h.size, crc: h.crc32, md5: h.md5, sha1: h.sha1 } : null
+  const inside: SsRomQuery | null = own && h?.content_crc32 ? { filename, size: h.content_size, crc: h.content_crc32 } : null
+  const proofs = [file, inside].filter((q): q is SsRomQuery => !!q)
+  const asked = file ? [...proofs, { filename }] : [rom]
+  const queries = asked
+    .map(q => planSearch({ rom: q, systemId, useName: false }).queries.find(x => x.kind === 'hash' || x.kind === 'filename'))
+    .filter((q): q is PlannedQuery => !!q)
+  return { queries, filename, proofs: file ? proofs : [rom], typed: file ? null : rom }
+}
+
+/**
+ * How a ROM lookup's answer was found: by a hash of this very file, by its verified name, or neither — then it is
+ * ScreenScraper's guess. A name is verified on the game's own system only, so not at all when that is unknown: two
+ * consoles have files of one name. A size or CRC the Odin sent that differs from theirs does not unmake a verified name (their
+ * dump may be the unzipped one, or another revision under the same name): it was one before the hashes came.
+ */
+function romBasis(c: RomAnswer, look: RomLookups, systemId: number | null): 'hash' | 'filename' | 'filename_guess' {
+  if (look.proofs.some(p => verifyHashMatch(p, c))) return 'hash'
+  const named = systemId != null && verifyFilenameMatch({ filename: look.filename, systemId, size: look.typed?.size ?? null, crc: look.typed?.crc ?? null }, c)
+  return named ? 'filename' : 'filename_guess'
+}
+
+/** The marker of a hash match that is filed under another system than the game's (or the game's is not known). */
+const SYSTEM_FLAG = 'system not confirmed'
+
+/** Sure enough to stop asking: the verified name (its check includes the system), or a hash on the game's own system. */
+const romSettled = (basis: MatchBasis, c: Pick<SsCandidate, 'system'>, systemId: number | null): boolean =>
+  basis === 'filename' || (basis === 'hash' && systemId != null && c.system.id === systemId)
 
 /**
  * The stored-copy decision per media type for one game. A type is copied only
@@ -1486,5 +1642,7 @@ Deno.serve(async (req) => {
   if (kind === 'busy' || kind === 'closed') return text(503, 'screenscraper busy', { 'Retry-After': '20' })
   if (kind === 'quota') return text(503, 'daily quota used', { 'Retry-After': '3600' })
   if (kind === 'login') return text(502, 'upstream login failed')
+  // This app's software name is blocked: 403, the one answer the app's image queue never asks again for.
+  if (kind === 'blocked') return text(403, 'software name blocked', { 'Cache-Control': 'no-store' })
   return text(502, 'upstream error')
 })

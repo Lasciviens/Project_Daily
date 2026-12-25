@@ -2,8 +2,9 @@ import { ChevronRight, Star } from 'lucide-react'
 import type { SsCandidate, SsQueryOutcome } from '../../../scraper/ssTypes'
 import type { SearchResponse } from '../../../scraper/ssApi'
 import { useScrapePrefs } from '../../../scraper/useScrape'
-import { BASIS_LABEL, mediaCount, playersText } from './tgScrapeModel'
+import { BASIS_LABEL, mediaCount, playersText, playsRetroAchievements } from './tgScrapeModel'
 import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips } from './TgScrapeParts'
+import { TgRetroMark } from './TgRetroMark'
 import { Truncate } from '../../../../../shared/ui/Truncate'
 
 function outcomeText(o: SsQueryOutcome): string {
@@ -46,6 +47,7 @@ function ResultRow({ c, active, onPick, regions, yourSystem }: { c: SsCandidate;
             {c.values.release_year != null && <TgChip>{String(c.values.release_year)}</TgChip>}
             <TgBasisBadges basis={c.matched_by} />
             <TgFlagChips flags={c.flags} />
+            {playsRetroAchievements(c) && <TgRetroMark />}
           </span>
           <Truncate className="mt-1 text-[11.5px] tg-muted">{[c.values.publisher, extras].filter(Boolean).join(' · ')}</Truncate>
         </span>
@@ -57,10 +59,12 @@ function ResultRow({ c, active, onPick, regions, yourSystem }: { c: SsCandidate;
 
 /** What the search found: every result (exact ones first, your game's system
  *  marked) and, in one quiet line, how each lookup went. */
-export function TgScrapeResults({ response, searching, error, pickedId, onPick, canApply, systemHint }: {
+export function TgScrapeResults({ response, searching, error, refused = null, pickedId, onPick, canApply, systemHint }: {
   response: SearchResponse | null
   searching: boolean
   error: string | null
+  /** ScreenScraper's refusal, said over the form already: not repeated per lookup, and never read as "nothing found". */
+  refused?: string | null
   pickedId: string | null
   onPick: (c: SsCandidate) => void
   canApply: boolean
@@ -77,7 +81,7 @@ export function TgScrapeResults({ response, searching, error, pickedId, onPick, 
   if (error && !response) return <p className="tg-panel p-4 text-[13px] text-[var(--tg-red)]">{error}</p>
   if (!response) return null
   const list = response.candidates
-  const errors = response.outcomes.filter(o => o.status === 'error')
+  const errors = response.outcomes.filter(o => o.status === 'error' && o.message !== refused)
   const quiet = response.outcomes.filter(o => o.status !== 'error')
   return (
     <section aria-label="Results" className={`flex flex-col gap-2 ${searching ? 'opacity-60' : ''}`}>
@@ -91,7 +95,7 @@ export function TgScrapeResults({ response, searching, error, pickedId, onPick, 
       {errors.map((o, i) => (
         <p key={i} className="rounded-lg bg-[var(--tg-red-soft)] px-2.5 py-1.5 text-[12px] text-[var(--tg-red)]">{outcomeText(o)}</p>
       ))}
-      {list.length === 0 ? (
+      {list.length === 0 && refused ? null : list.length === 0 ? (
         <p className="tg-panel p-4 text-[13px] leading-relaxed tg-muted">
           Nothing found. Try a shorter name, set the system to "Any system", or add a CRC/MD5 from the ROM — a hash finds the exact dump even under another name.
         </p>
