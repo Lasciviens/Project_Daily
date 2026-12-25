@@ -68,6 +68,7 @@ GETs that would add nothing, and the five operations new on 22.12.2026 that are 
 | `GET /v1/routines` (`page`, `pageSize`) | `hevy-initial-sync` `syncRoutines`; `hevy-incremental-sync` `refreshRoutines` (prunes routines Hevy no longer lists, only after a complete listing) | Import all; Sync | pageSize ≤ 10 |
 | `POST /v1/routines` | `hevy-api` `create_routine` (also the assistant's `create_hevy_routine`) | New routine | 403 "Routine limit exceeded" |
 | `PUT /v1/routines/{routineId}` | `hevy-api` `update_routine` (also the assistant's `update_hevy_routine`) | Edit routine | replaces the routine; no `folder_id` |
+| `GET /v1/routines/{routineId}`, then `PUT` | `hevy-api` `send_targets` | Send to Hevy (Today, a planned session, the workout just done) | only the working sets' `weight_kg` changes; see "Weights into a routine" |
 | `GET /v1/exercise_templates` (`page`, `pageSize`) | `syncAllExerciseTemplates` (shared block) in both syncs | Import all; **every Sync since 14.10.2026** (new custom exercises, pictures) | pageSize ≤ 100 |
 | `POST /v1/exercise_templates` | `hevy-api` `create_exercise_template` | Training → Library → Exercises → **New exercise** | 403 `exceeds-custom-exercise-limit` |
 | `GET /v1/exercise_templates/{exerciseTemplateId}` | `ensureExerciseTemplates` (shared block): `hevy-sync`, both syncs, `hevy-api` after a workout save and the missing pass; `create_exercise_template`'s read-back | a workout names a template not stored here; after creating one | 404 = skipped |
@@ -82,8 +83,6 @@ GETs that would add nothing, and the five operations new on 22.12.2026 that are 
 
 Not called, deliberately:
 
-- `GET /v1/routines/{routineId}` — create and update already answer the routine (`{ routine }`), and Sync
-  re-reads the whole list (which it needs anyway: routines have no event feed).
 - `GET /v1/body_measurements/{date}` — the save merges with the stored day here, which every Sync refreshes
   from the full list; a second live read of one day hasn't been needed.
 
@@ -151,6 +150,17 @@ New in the spec on 22.12.2026 and not called:
   measurement's values only. (It was built and taken out again the same day, before anything shipped: a table for
   the address that only the service role could read, a mark on the measurement row, a camera button and a read
   through `hevy-api` — none of it is left; `verify-hevy-notes-pictures` checks that.)
+
+## Weights into a routine (`send_targets`, 25.12.2026)
+
+Read in the spec (https://developers.hevy.com/openapi.json, 25.12.2026); no live sample. `PUT` replaces the whole routine, so the server reads it fresh and builds the body from that answer:
+
+- **Kept as read:** the title, the exercises' order, `superset_id`, `rest_seconds`, set `type`, `reps`, `rep_range`, `distance_meters`, `duration_seconds`, `custom_metric`. A set with a rep range goes back with `reps: null` beside it, and one without has no `rep_range` key (Hevy refuses `null`): the shape Edit routine sends.
+- **Notes:** `pinned_notes: [{ content }]` when the answer has the list (an empty list removes them, so it is sent as it was), else the deprecated `notes`. The joined text is never sent beside the list.
+- **The routine's own note** (`notes`) is not in the answer (the spec's Routine has no such field), so it is left out of the body, never sent as `null`. What Hevy does with a `PUT` that leaves it out is **not stated and not tested**. `folder_id` is left out as Edit routine does.
+- **Changed:** `weight_kg` of the working sets (`normal`, `failure`), when their number is still the one the app planned for. An exercise that is in the routine twice, gone, or has another number of sets is left as it is and named. Never `reps` (`docs/features/training.md`). **Undo** sends the weights it expects to find (`expect`): what was changed in Hevy since stays.
+- **An answer that lacks a part** (an exercise without its `sets`) is never written back. A lost answer to the `PUT` says that the weights may be there and to press Sync.
+- **After a workout** Hevy updates a routine's values by itself, except where the exercise has a rep range (https://help.hevyapp.com/hc/en-us/articles/34105442929943, 08.12.2026): there the weight stays old until someone changes it.
 
 ## Pinned notes and workout pictures (migration 243, 22.12.2026)
 

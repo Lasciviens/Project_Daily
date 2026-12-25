@@ -10,9 +10,8 @@ import { Truncate, cx } from '../../shared/ui'
 /**
  * Tablet/desktop top bar (≥768px). No background of its own — it sits on the
  * canvas. Page title · search trigger (opens ⌘K) · Ask AI · Requests · the notifications bell · avatar.
- * `waiting`: the page's name alone (WaitingFrame).
  */
-export function AppTopBar({ waiting = false }: { waiting?: boolean }) {
+export function AppTopBar() {
   const { pathname } = useLocation()
   const openCommandBar = useUIStore(s => s.openCommandBar)
   const isAIOpen = useUIStore(s => s.isAIOpen)
@@ -24,28 +23,24 @@ export function AppTopBar({ waiting = false }: { waiting?: boolean }) {
     <header className="vt-pin-topbar flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 pl-5 pr-3 pt-[env(safe-area-inset-top)] lg:gap-3 lg:pl-8 lg:pr-5">
       <Truncate as="p" className="max-w-[14rem] shrink text-title font-semibold tracking-tight text-fg">{routeTitle(pathname)}</Truncate>
 
-      {!waiting && (
-        <>
-          <button
-            type="button"
-            onClick={openCommandBar}
-            aria-label="Search or jump to"
-            aria-keyshortcuts="Meta+K Control+K"
-            className="flex h-10 min-w-[96px] max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-transparent bg-surface px-4 text-left shadow-float dark:border-line text-body text-fg-faint transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(pointer:coarse)]:h-11"
-          >
-            <Search className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={2} aria-hidden />
-            <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
-            <kbd className="kbd hidden xl:inline-flex">⌘K</kbd>
-          </button>
+      <button
+        type="button"
+        onClick={openCommandBar}
+        aria-label="Search or jump to"
+        aria-keyshortcuts="Meta+K Control+K"
+        className="flex h-10 min-w-[96px] max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-transparent bg-surface px-4 text-left shadow-float dark:border-line text-body text-fg-faint transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(pointer:coarse)]:h-11"
+      >
+        <Search className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={2} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
+        <kbd className="kbd hidden xl:inline-flex">⌘K</kbd>
+      </button>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <ShellToggle label="Ask AI" icon={<Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden />} on={isAIOpen} onClick={toggleAI} />
-            <ShellToggle label="Requests" icon={<ClipboardList className="h-4 w-4" strokeWidth={2} aria-hidden />} on={isDevRequestsOpen} onClick={toggleDevRequests} />
-            <NotificationBell look="bar" />
-            <SettingsMenu />
-          </div>
-        </>
-      )}
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <ShellToggle label="Ask AI" icon={<Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden />} on={isAIOpen} onClick={toggleAI} />
+        <ShellToggle label="Requests" icon={<ClipboardList className="h-4 w-4" strokeWidth={2} aria-hidden />} on={isDevRequestsOpen} onClick={toggleDevRequests} />
+        <NotificationBell look="bar" />
+        <SettingsMenu />
+      </div>
     </header>
   )
 }

@@ -16,6 +16,7 @@ Settled calls, one line each: what was decided, why, and where the full story li
 | The Weekly Review card was removed on request; `ai_reviews` stayed as an unused table until AI phase 5 dropped it (migration 201, 23.11.2026) | Owner request | `docs/features/ai.md` |
 | No MCP layer for the assistant | GitHub Pages can't run a persistent process; the generic `DB_CATALOG` tool layer replaced it | `docs/features/ai.md` |
 | No user-facing activity feed is built on top of `audit_logs`; if one is ever built it is append-only | `audit_logs` already covers the audit trail | `docs/features/developer.md` |
+| **25.12.2026:** the app opens with this device's last answers whatever the time since its last use, also without a connection; the wait for the server after the sign-in's hour (16.11.2026) is gone | Owner: "Remove that security thing that don't show any data after an hour" — "No necessary". A sign-out still deletes them, one made elsewhere as soon as this device reaches the server | `docs/platform-shell.md` |
 | Work has no live clock and no Now/Next timeline | Removed on request | `docs/features/work.md` |
 | Daily's agenda is a list (`DayAgenda`), not the old pixel-grid timeline; drag-to-reschedule went with it | Denser and readable on a phone | `docs/features/daily.md` |
 

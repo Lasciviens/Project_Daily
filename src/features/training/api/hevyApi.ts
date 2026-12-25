@@ -1,6 +1,6 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { EDGE_LIMIT_MS, fetchWithin } from '../../../shared/net/fetchWithin'
-import { currentUserId } from '../../../shared/utils/requireUser'
+import { currentUserId, requireSession } from '../../../shared/utils/requireUser'
 import { logError } from '../../../shared/utils/logError'
 import { workoutWindowFilter, localDayBoundsIso, workoutLocalDay } from '../workoutDates'
 import type { ProgressSetRow, ProgressTemplateRow } from '../progressAggregate'
@@ -20,6 +20,8 @@ import type {
 } from '../types.hevy'
 import { workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
+import type { SentTargets, TargetExercise } from '../plan/hevyTargets'
+import type { WorkoutTime } from '../plan/sessionRows'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
 
@@ -275,6 +277,8 @@ export interface TrainingExerciseTemplate extends ProgressTemplateRow {
 export interface TrainingHistory {
   sets:      ProgressSetRow[]
   templates: TrainingExerciseTemplate[]
+  /** The window's workouts with their times. Missing from an answer this device kept before 25.12.2026. */
+  workouts?: WorkoutTime[]
 }
 
 type HistorySetRow = {
@@ -286,9 +290,9 @@ type HistorySetRow = {
 }
 
 export async function fetchTrainingHistory(fromISO: string, toISO: string): Promise<TrainingHistory> {
-  type W = WorkoutDateRow & { title: string | null; routine_id: string | null }
+  type W = WorkoutDateRow & { title: string | null; routine_id: string | null; end_time: string | null }
   const { workouts, exRows, sets: rows } = await fetchWorkoutTree<W, HistorySetRow>(
-    'id, title, start_time, hevy_created_at, routine_id',
+    'id, title, start_time, end_time, hevy_created_at, routine_id',
     'id, hevy_exercise_id, exercise_template_id, index, type, weight_kg, reps, duration_seconds, distance_meters, rpe', fromISO, toISO)
   if (!workouts.length) return { sets: [], templates: [] }
 
@@ -332,6 +336,7 @@ export async function fetchTrainingHistory(fromISO: string, toISO: string): Prom
   return {
     sets,
     templates: templates.map(t => ({ ...t, secondary_muscle_groups: secondariesByTemplate.get(t.id) ?? [] })),
+    workouts: workouts.map(w => ({ id: w.id, routine_id: w.routine_id ?? null, start_time: w.start_time ?? null, end_time: w.end_time ?? null })),
   }
 }
 
@@ -418,11 +423,11 @@ async function throwEdgeFunctionError(res: Response): Promise<never> {
 }
 
 async function postEdge(fn: string, body?: unknown): Promise<unknown> {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await requireSession()
   const res = await fetchWithin(EDGE_LIMIT_MS, 'Hevy', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${session?.access_token}`,
+      'Authorization': `Bearer ${session.access_token}`,
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -484,6 +489,11 @@ export async function syncMissingHevyWorkouts(): Promise<MissingWorkoutsResult> 
 // upserts the local mirror from Hevy's own response).
 export async function callHevyApi(action: string, payload: unknown): Promise<unknown> {
   return postEdge('hevy-api', { action, payload })
+}
+
+/** The next session's weights into its routine in Hevy: the server reads the routine there first and changes nothing else. */
+export async function sendHevyTargets(input: { id: string; exercises: TargetExercise[] }): Promise<SentTargets> {
+  return await callHevyApi('send_targets', input) as SentTargets
 }
 
 // ─── Routines ─────────────────────────────────────────────────────────────────

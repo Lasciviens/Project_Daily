@@ -24,7 +24,8 @@ export const RHR_RISE_BPM = 5
 
 export type NoteTone = 'success' | 'warn' | 'neutral'
 
-export interface RecoveryNote { text: string; tone: NoteTone }
+/** `short`: the same fact for the one line that shows when nothing needs a sentence. */
+export interface RecoveryNote { text: string; tone: NoteTone; short?: string }
 
 export function fmtHours(h: number): string {
   const total = Math.round(h * 60)
@@ -38,8 +39,8 @@ export function sleepNote(lastNight: { date: string; hours: number } | null, tod
   if (lastNight.date !== today && lastNight.date !== yesterday) return null
   const h = fmtHours(lastNight.hours)
   if (lastNight.hours < SHORT_SLEEP_H) return { tone: 'warn', text: `Slept ${h} — a short night. Performance usually dips; not a day for max-effort attempts.` }
-  if (lastNight.hours < SLEEP_GUIDELINE_H) return { tone: 'neutral', text: `Slept ${h} — a little under the 7-hour guideline.` }
-  return { tone: 'success', text: `Slept ${h} — the 7-hour guideline is met.` }
+  if (lastNight.hours < SLEEP_GUIDELINE_H) return { tone: 'neutral', text: `Slept ${h} — a little under the 7-hour guideline.`, short: `Slept ${h}, a little short` }
+  return { tone: 'success', text: `Slept ${h} — the 7-hour guideline is met.`, short: `Slept ${h}` }
 }
 
 export function restingHrNote(rhr7: number | null, baselineMedian: number | null): RecoveryNote | null {
@@ -50,7 +51,7 @@ export function restingHrNote(rhr7: number | null, baselineMedian: number | null
   const usual = Math.round(baselineMedian)
   if (delta >= RHR_RISE_BPM) return { tone: 'warn', text: `Resting heart rate ${now} bpm, +${delta} above your usual ${usual} — can mean fatigue, illness or stress.` }
   if (delta <= -RHR_RISE_BPM) return { tone: 'neutral', text: `Resting heart rate ${now} bpm, ${delta} below your usual ${usual}.` }
-  return { tone: 'success', text: `Resting heart rate ${now} bpm, in your usual range (${usual}).` }
+  return { tone: 'success', text: `Resting heart rate ${now} bpm, in your usual range (${usual}).`, short: `Resting heart rate ${now}, as usual` }
 }
 
 // ── Muscle recovery map ─────────────────────────────────────────────────────

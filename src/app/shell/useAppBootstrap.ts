@@ -11,7 +11,9 @@ import { qk } from '../../shared/query/keys'
 
 /**
  * App-wide side effects that must run on every shell route, whatever is on
- * screen. Called once by AppShell. (The Calendar token refresh used to hide
+ * screen. Called once by AppShell, through AppBootstrap: once the sign-in is
+ * confirmed, not while it is renewed — most of them run once, and without the
+ * server they would give up and not run again. (The Calendar token refresh used to hide
  * inside SettingsMenu, so moving the menu would have silently stopped it.)
  * Full-screen routes outside the shell (/games) should call this too.
  */

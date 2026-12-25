@@ -1,7 +1,7 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
-import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
+import { storedSessionUserId } from '../../security/storedSession'
 import { dropPacked, holdPacked, packAnswers, watchPacked, type PackedAnswer } from './packedAnswers'
-import { keepsQuery, keptData, mayKeep, mayShowCopy, type KeptCopyFacts } from './persistRules'
+import { KEEP_MS, keepsQuery, keptData, mayKeep, mayShowCopy, type KeptCopyFacts } from './persistRules'
 
 // The device copy of the app's last answers (owner, 16.11.2026: "the first time app loads takes too much time").
 // Before, every start began empty: each page drew its loading copies and waited for a hundred reads. Now the
@@ -29,8 +29,6 @@ const BYTES = 'bytes'
 const STAMP = 'stamp'
 /** The start never waits longer than this for the copy; a later one is still put in behind what has loaded. */
 const RESTORE_WAIT_MS = 800
-/** With an expired stored session the copy waits for the real one; reads are never held longer than this. */
-const SESSION_WAIT_MS = 15_000
 /** A save follows the last change by this long … */
 const SAVE_QUIET_MS = 2000
 /** … and never trails the first unsaved change by more than this. */
@@ -46,8 +44,6 @@ let client: QueryClient | null = null
 let owner: string | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let firstUnsavedAt = 0
-/** A copy waits for the real session: the stored one's hour has passed, so nothing is shown on the hint. */
-let restoreWaits = false
 /** When the copy now in memory was saved: an answer read at or before this has not been read again yet. */
 let restoredSavedAt = 0
 /** Opens the app's reads (startQueryPersistence's promise). */
@@ -129,7 +125,9 @@ async function restore(qc: QueryClient, forUser: string): Promise<void> {
   // Signed out, or another account, while the copy was being read.
   if (owner !== forUser || storedSessionUserId() !== forUser) return
   try {
-    hydrate(qc, copy.state)
+    // The copy is a week old at most, and so is each answer in it: one six days old when it was saved is not shown for six more.
+    const now = Date.now()
+    hydrate(qc, { ...copy.state, queries: copy.state.queries.filter(q => now - q.state.dataUpdatedAt <= KEEP_MS) })
     const packed = withBytes(copy, bytes)
     if (stamp && bytes?.userId === copy.userId) bytesOnDevice = { of: new Map(packed.map(p => [p.queryHash, p.bytes])), stamp }
     holdPacked(qc, packed, copy.savedAt)
@@ -229,7 +227,6 @@ function saveNow() {
 }
 
 function restoreNow(qc: QueryClient, forUser: string): void {
-  restoreWaits = false
   void restore(qc, forUser).catch(() => undefined).then(() => openReads())
   setTimeout(() => openReads(), RESTORE_WAIT_MS)
 }
@@ -239,8 +236,9 @@ function restoreNow(qc: QueryClient, forUser: string): void {
  * (or there is none, or it took too long): the app holds its reads until then, so a page draws with its kept
  * answers instead of asking first. Called once, before the app renders.
  *
- * The copy goes in at once only while the stored session's access is still running; after that hour it waits
- * for the real session (`confirmAnswersOwner`), so a session ended elsewhere shows nothing of it.
+ * The copy goes in at once for the account whose sign-in this browser holds, also when the sign-in's hour is over and
+ * without a connection (owner, 25.12.2026: "Remove that security thing that don't show any data after an hour"). A
+ * sign-in ended elsewhere deletes it as soon as the server says so (useAuth → SIGNED_OUT).
  */
 export function startQueryPersistence(qc: QueryClient): Promise<void> {
   client = qc
@@ -260,25 +258,19 @@ export function startQueryPersistence(qc: QueryClient): Promise<void> {
   if (!owner) {
     void deleteCopy()
     openReads()
-  } else if (storedSessionIsLive()) {
-    restoreNow(qc, owner)
   } else {
-    restoreWaits = true
-    // The session answers within a moment or a round trip; nothing reads behind the sign-in spinner meanwhile.
-    setTimeout(() => openReads(), SESSION_WAIT_MS)
+    restoreNow(qc, owner)
   }
   return reads
 }
 
 /**
  * The account now signed in, from the real session (useAuth). Answers kept for anyone else are dropped — from
- * memory and from the device — before anything of theirs can be shown or written under this account; a copy
- * that waited for the session goes in now.
+ * memory and from the device — before anything can be shown or written under this account.
  */
 export function confirmAnswersOwner(userId: string): void {
   if (owner !== userId) void forgetKeptAnswers()
   owner = userId
-  if (restoreWaits && client) restoreNow(client, userId)
 }
 
 /**
@@ -293,7 +285,6 @@ export function answersOwner(): string | null {
 /** Sign-out, here or elsewhere (accountState.ts): the device copy goes, and so do the answers in memory. */
 export function forgetKeptAnswers(): Promise<void> {
   owner = null
-  restoreWaits = false
   firstUnsavedAt = 0
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
   dropPacked()

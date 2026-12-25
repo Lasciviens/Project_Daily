@@ -13,7 +13,7 @@ export type NextSection = typeof NEXT_SECTIONS[number]
 const NEXT_RAIL = ['session', 'week', 'recovery', 'alerts'] as const
 const NEXT_MAIN = ['exercises', 'note'] as const
 export const NEXT_BOARD: BoardLayouts<NextSection> = {
-  1: ['session', 'week', 'recovery', 'alerts', 'exercises', 'note'],
+  1: ['session', 'exercises', 'note', 'week', 'recovery', 'alerts'],
   2: { lead: 1, columns: [NEXT_RAIL, NEXT_MAIN] },
   3: { lead: 1, columns: [NEXT_RAIL, { stack: NEXT_MAIN, span: 2 }] },
   4: { lead: 1, columns: [NEXT_RAIL, { stack: NEXT_MAIN, span: 3 }] },

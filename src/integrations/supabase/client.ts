@@ -31,7 +31,7 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
 }
 
 /** Said when a call needs the sign-in and it could not be renewed. */
-const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
+export const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
 
 interface StoredSession { refresh_token?: unknown; expires_at?: unknown }
 /** The sign-in this browser holds, as supabase-js stored it. */
@@ -101,7 +101,7 @@ export const supabaseSessionKey = `sb-${new URL(supabaseUrl).hostname.split('.')
 
 export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: appFetch } })
 
-/** The session once the server has answered, however long that takes. Only the start asks this way (useAuth). */
+/** The session once the server has answered, however long that takes. Only the app's own "who is signed in" asks this way (useAuth). */
 export const renewedSession = supabase.auth.getSession.bind(supabase.auth)
 
 /** How long a read or a save waits for the renewal. Then it goes without a session and fails (`asNobody`), so a button never

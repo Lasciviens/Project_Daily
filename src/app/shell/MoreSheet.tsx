@@ -15,9 +15,9 @@ const ROW_IDLE = 'text-fg-2 active:bg-surface-hover [@media(hover:hover)]:hover:
  * Phone "More": the destinations without a tab slot (Wishes first), then the
  * settings a phone otherwise can't reach comfortably. Links REPLACE the
  * sheet's own history entry, so one Back from the new page returns to where
- * the sheet was opened. `waiting` (WaitingFrame): without the notifications switch, which reads this account's devices.
+ * the sheet was opened.
  */
-export function MoreSheet({ open, onClose, waiting = false }: { open: boolean; onClose: () => void; waiting?: boolean }) {
+export function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { pathname } = useLocation()
   const onNav = useNavClick()
   const navigate = useNavigate()
@@ -49,11 +49,9 @@ export function MoreSheet({ open, onClose, waiting = false }: { open: boolean; o
       <Setting label="Appearance"><ThemeSwitch /></Setting>
       <Setting label="Accent"><AccentSwatches /></Setting>
       <Setting label="Display size"><DisplaySizeSwitch /></Setting>
-      {!waiting && (
-        <div className="flex flex-col">
-          <NotificationsControl className={cx(ROW, ROW_IDLE)} />
-        </div>
-      )}
+      <div className="flex flex-col">
+        <NotificationsControl className={cx(ROW, ROW_IDLE)} />
+      </div>
       <SheetLink to="/settings" icon={Settings} label="All settings" navigate={navigate} onClose={onClose} />
       <SheetLink to="/settings?tab=subscriptions" icon={Plug} label="Subscriptions" navigate={navigate} onClose={onClose} />
       <button type="button" onClick={() => signOut()} className={cx(ROW, ROW_IDLE)}>
