@@ -114,10 +114,16 @@ for (const [who, M] of [['source', source], ['function copy', copy]]) {
   p('a different title never matches', [file('Chrono Quest II')], one, v1, [{ do: 'create' }])
   p('a title that folds to nothing never matches, even an equal one', [file('ゼルダの伝説')], [game('g1', 'ゼルダの伝説')], v1, [{ do: 'create' }])
   p('an entry without a system never matches', [{ system: '', name: 'Chrono Quest' }], one, v1, [{ do: 'create' }])
-  p('title variants all read as the one game', ['The Chrono Quest™', 'CHRONO QUEST [!]', 'Chrono  Quést (Rev 1)', 'chrono-quest'].map(n => file(n)), one, v1,
-    Array(4).fill({ do: 'attach', gameId: 'g1' }))
-  p('two new files of one title in a batch: the second joins the first', [file('Brand New (USA)'), file('Other'), file('Brand New (Europe)'), file('Brand New', 'gba')], [], [],
-    [{ do: 'create' }, { do: 'create' }, { do: 'join', entry: 0 }, { do: 'create' }])
+  for (const n of ['The Chrono Quest™', 'CHRONO QUEST [!]', 'Chrono  Quést (Rev 1)', 'chrono-quest']) p(`"${n}" reads as the one game`, [file(n)], one, v1, [{ do: 'attach', gameId: 'g1' }])
+  // Owner, 25.12.2026: "If Odin has sent duplicate it should stay as duplicate and do not merge it."
+  const sent = (gameId, esde) => ({ ...variant(gameId, esde), esde_path: './x.sfc', esde_favorite: false })
+  p('a game that has a file of the Odin takes no second one', [file('Chrono Quest (USA)')], one, [sent('g1', 'snes')], [{ do: 'create' }])
+  p('…also when it was a hand-made game first', [file('Chrono Quest (USA)')], one, [...v1, sent('g1', 'snes')], [{ do: 'create' }])
+  p('a file the earlier handheld left (no favorite flag) does not count', [file('Chrono Quest (USA)')], one, [{ ...sent('g1', 'snes'), esde_favorite: null }], [{ do: 'attach', gameId: 'g1' }])
+  p('a file of the Odin on another system does not count', [file('Chrono Quest (USA)', 'gba')], one, [sent('g1', 'snes'), variant('g1', 'gba')], [{ do: 'attach', gameId: 'g1' }])
+  p('two files in one batch: the first goes to the hand-made game, the second is its own', [file('Chrono Quest (USA)'), file('Chrono Quest (Europe)')], one, v1, [{ do: 'attach', gameId: 'g1' }, { do: 'create' }])
+  p('two new files of one title in a batch are two games', [file('Brand New (USA)'), file('Other'), file('Brand New (Europe)'), file('Brand New', 'gba')], [], [],
+    [{ do: 'create' }, { do: 'create' }, { do: 'create' }, { do: 'create' }])
   p('with several candidates, files of one batch do not join each other either', [file('Twice'), file('Twice (Rev A)')],
     [game('g1', 'Twice'), game('g2', 'Twice')], [variant('g1', 'snes'), variant('g2', 'snes')], [{ do: 'create' }, { do: 'create' }])
   p('rows that are not games are ignored (no id, no title, a number for a title)', [file('Chrono Quest')],

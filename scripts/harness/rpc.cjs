@@ -419,15 +419,18 @@ const RPCS = {
 
 // The journal's snapshots stay server-side, as in the database (the browser never reads them).
 const MERGE_SNAPSHOTS = new Map()
-// The app's own merge rules, read from the TypeScript source once (types stripped; the module imports only types).
+// The app's own merge rules, read from the TypeScript source once (types stripped; its one import is a pure file beside it).
 let mergeFieldsFn = null
 function mergeFields() {
   if (!mergeFieldsFn) {
-    const file = require('node:path').join(__dirname, '../../src/features/games/test-game/tgMergeModel.ts')
-    const { code } = require('sucrase').transform(require('node:fs').readFileSync(file, 'utf8'), { transforms: ['typescript', 'imports'] })
-    const mod = { exports: {} }
-    new Function('module', 'exports', 'require', code)(mod, mod.exports, require)
-    mergeFieldsFn = mod.exports.mergeFields
+    const dir = require('node:path').join(__dirname, '../../src/features/games/test-game')
+    const load = name => {
+      const { code } = require('sucrase').transform(require('node:fs').readFileSync(require('node:path').join(dir, `${name}.ts`), 'utf8'), { transforms: ['typescript', 'imports'] })
+      const mod = { exports: {} }
+      new Function('module', 'exports', 'require', code)(mod, mod.exports, id => (id.startsWith('./') ? load(id.slice(2)) : require(id)))
+      return mod.exports
+    }
+    mergeFieldsFn = load('tgMergeModel').mergeFields
   }
   return mergeFieldsFn
 }

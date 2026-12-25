@@ -1,8 +1,9 @@
 import type { GamePlatform, GameRecord } from '../types'
+import { hasOdinFile } from './tgOdinFile'
 
 // Merging two copies of one retro game into one row: the PREDICTION the
-// Compare & merge popup shows before anything is written. Pure and
-// import-free at runtime (scripts/verify-tg-merge.cjs).
+// Compare & merge popup shows before anything is written. Pure; its one
+// runtime import is as pure (tgOdinFile.ts) (scripts/verify-tg-merge.cjs).
 //
 // ⚠ The SAME rules run in the database: supabase/migrations/131_merge_games.sql
 // (`merge_games(keep_id, drop_id)`) does the real write in one transaction.
@@ -48,7 +49,7 @@ export type MergeGame = Pick<GameRecord,
   | 'igdb_id' | 'igdb_slug' | 'igdb_url' | 'igdb_match' | 'igdb_fetched_at'
   | 'igdb_rating' | 'igdb_rating_count' | 'igdb_critic_rating' | 'igdb_critic_count'
   | 'igdb_total_rating' | 'igdb_total_count' | 'ttb_main_seconds' | 'ttb_extra_seconds' | 'ttb_full_seconds' | 'ttb_count'
->> & { platforms: Pick<GamePlatform, 'id' | 'system' | 'is_primary_variant'>[] }
+>> & { platforms: Pick<GamePlatform, 'id' | 'system' | 'is_primary_variant' | 'esde_favorite'>[] }
 
 /** Appended between the kept game's notes and the other copy's. Same text in 131. */
 export const MERGE_NOTE_SEPARATOR = '\n\n— From the merged copy —\n'
@@ -165,6 +166,7 @@ export function planMerge(keep: MergeGame, drop: MergeGame): MergePlan {
   else if (provider) {
     blocked = `${LIB[provider.library] ?? provider.library} games can't be merged: the next ${LIB[provider.library] ?? provider.library} sync would add the removed copy back. Hide the extra copy instead.`
   }
+  else if (hasOdinFile(keep) && hasOdinFile(drop)) blocked = 'Both copies came from your Odin, so both stay.'
   if (blocked) notes.push({ level: 'block', text: blocked })
 
   const keepPrimary = keep.platforms.find(p => p.is_primary_variant)
