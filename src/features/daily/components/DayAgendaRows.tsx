@@ -226,7 +226,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     : modal.open({ ...repeatDayRequest(r.scheduleBlockId, r.date), startScope: 'day' }))
 
   // A skipped day has no tick (only Undo skip in ⋯); a missed one keeps its late tick and Skip this day.
-  const offers = repeatDayOffers(row.state)
+  const offers = repeatDayOffers(asked.shown)
   const entries: MenuEntry[] = ([
     offers.menu === 'undo-skip'
       ? { key: 'undo', label: 'Undo skip', icon: <Undo2 />, onSelect: () => act('undo') }
@@ -238,7 +238,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   ] as (MenuEntry | null)[]).filter((e): e is MenuEntry => !!e)
   return (
     <RowShell
-      lead={offers.tick || done
+      lead={offers.tick
         ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} justDone={ticked} saving={asked.saving}
             className={LEAD} label={done ? 'Mark as not done' : 'Mark this day done'} />
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}

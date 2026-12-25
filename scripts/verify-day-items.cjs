@@ -178,7 +178,7 @@ console.log('\n== 6b. An overdue task is today\'s: its old day shows "On today" 
   eq([D.carriedToToday({ status: 'waiting', due_date: '2026-11-25' }, '2026-11-25', NOW), D.carriedToToday({ status: 'open', due_date: '2026-11-25' }, NOW, NOW)], [true, false],
     'carriedToToday: any open status on a past day; never on today itself')
   const agenda = require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/components/DayAgenda.tsx'), 'utf8')
-  eq(/<ToDoItem task=\{r\.task\} isNew=\{fresh\.has\(r\.task\.id\)\} carried=\{r\.carried\}( span=\{r\.span\})? \/>/.test(agenda), true,
+  eq(/<ToDoItem task=\{realTask\?\.get\(r\.task\.id\) \?\? r\.task\} carried=\{r\.carried\}( span=\{r\.span\})? \/>/.test(agenda), true,
     'Daily draws a carried row as the one task row in its carried mode (dimmed, "On today", no tick, its whole menu)')
   const item = require('fs').readFileSync(require('path').join(__dirname, '../src/features/todo/components/ToDoItem.tsx'), 'utf8')
   eq([/carried \? <TonePill tone="warn">On today<\/TonePill>/.test(item), /onMarkDone: carried && !isDone \? handleToggle/.test(item)], [true, true],
@@ -257,7 +257,7 @@ console.log('\n== 10. A repeat\'s day is a task on its day (156): ONE row, never
     'a skipped day has no tick (only Undo skip); a missed one keeps its late tick and offers Skip this day')
   const rowsSrc = require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/components/DayAgendaRows.tsx'), 'utf8')
   const repeatRow = rowsSrc.slice(rowsSrc.indexOf('export function RepeatRow'), rowsSrc.indexOf('// ── A planned training session'))
-  eq(/const offers = repeatDayOffers\(row\.state\)/.test(repeatRow) && /lead=\{offers\.tick \|\| pending\s*\?\s*<Tick[\s\S]*?:\s*<Mark /.test(repeatRow), true,
+  eq(/const asked = useAsked\(row\.state\)/.test(repeatRow) && /const offers = repeatDayOffers\(asked\.shown\)/.test(repeatRow) && /lead=\{offers\.tick\s*\?\s*<Tick[\s\S]*?:\s*<Mark /.test(repeatRow), true,
     'RepeatRow draws its tick only where repeatDayOffers gives one (a skipped day: a mark in its place)')
   const moved = day({ day: '2026-10-16', tasks: { open: [task('t-moved', { schedule_block_id: 'water', occurrence_date: TODAY, due_date: '2026-10-16' })] } })
   eq([moved.anytime[0].kind, moved.anytime[0].repeat], ['repeat', { scheduleBlockId: 'water', date: TODAY, acted: true }],

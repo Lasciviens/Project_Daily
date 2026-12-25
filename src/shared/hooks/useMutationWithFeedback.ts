@@ -58,8 +58,7 @@ type FeedbackMutationOptions<TData, TVariables, TContext> =
     invalidates?: Resolve<readonly Target[], [TData | undefined, TVariables]>
     refresh?: 'background' | 'wait'
     logPayload?: boolean
-    instant?: { root: QueryKey; patch: (qc: QueryClient, variables: TVariables) => void }
-  }
+  } & ({ instant?: undefined } | { instant: { root: QueryKey; patch: (qc: QueryClient, variables: TVariables) => void }; onMutate?: undefined })
 
 const resolve = <T, A extends unknown[]>(v: Resolve<T, A> | undefined, ...args: A) =>
   (typeof v === 'function' ? (v as (...a: A) => T)(...args) : v)
