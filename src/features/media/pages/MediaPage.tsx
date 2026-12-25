@@ -135,7 +135,7 @@ export function MediaPage() {
 
       {view === 'library'
         ? (
-          <Suspense fallback={<SkeletonTab />}>
+          <Suspense key="library" fallback={<SkeletonTab />}>
             <LazyLibraryView
               type={mediaType} onType={search.setType} words={search.text} onWords={search.change} onClearWords={search.clear} onEverywhere={() => setView('overview')}
               items={items} itemsOf={itemsOf} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }}
@@ -144,9 +144,9 @@ export function MediaPage() {
           </Suspense>
         )
         : view === 'lists'
-        ? <Suspense fallback={<SkeletonTab />}><LazyListsView onOpenDetail={openDetail} /></Suspense>
+        ? <Suspense key="lists" fallback={<SkeletonTab />}><LazyListsView onOpenDetail={openDetail} /></Suspense>
         : view === 'stats'
-        ? <Suspense fallback={<SkeletonTab />}><LazyMediaStats onOpenDetail={openDetail} /></Suspense>
+        ? <Suspense key="stats" fallback={<SkeletonTab />}><LazyMediaStats onOpenDetail={openDetail} /></Suspense>
         : <PageBoard sections={shown} layout={MEDIA_BOARD} stackGap="gap-5" stackClassName="stagger-in" />}
     </PageContainer>
   )

@@ -69,6 +69,7 @@ export function ProjectsPage() {
               <div className="flex items-center gap-2 max-md:w-full max-md:justify-end">
                 {showAreas && (
                   <SegmentedControl<AreaFilter>
+                    view
                     size="sm"
                     value={area}
                     onChange={v => set('area', v, 'all')}
@@ -81,6 +82,7 @@ export function ProjectsPage() {
           >
             {hasProjects && (
               <SegmentedControl<ProjectStatus>
+                view
                 size="sm"
                 value={status}
                 onChange={v => set('status', v, 'active')}

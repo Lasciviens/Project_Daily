@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HERO_BAND_BLEED, PageBoard, PageContainer, PageHeader, SkeletonTab, cx } from '../../../shared/ui'
+import { HERO_BAND_BLEED, PageBoard, PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { BooksHeroArt } from '../components/BooksHeroArt'
@@ -11,6 +11,7 @@ import { UpNextList } from '../components/library/upNextPart'
 import { SendToKoboCard } from '../components/SendToKoboCard'
 import { useDeliveries, useKoboFeedState } from '../hooks/useBooks'
 import { BOOK_BOARD } from '../booksBoard'
+import { PageTabs } from '../../../shared/components/PageTabs'
 
 // Stats and Kobo load when opened, and in idle time once the page shows: the
 // Kobo settings catalogue alone was two thirds of the page's code.
@@ -38,15 +39,9 @@ export function BooksPage() {
   return (
     <PageContainer>
       <PageHeader title="Books" art={<BooksHeroArt />}>
-        <div role="tablist" aria-label="Books sections" className={cx('scroll-x flex gap-1', HERO_BAND_BLEED)}>
-          {TABS.map(t => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => select(t.id)} className="pill-tab">
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <PageTabs label="Books sections" tabs={TABS} value={tab} onChange={select} className={HERO_BAND_BLEED} />
       </PageHeader>
-      <Suspense fallback={<SkeletonTab />}>
+      <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'library' && <LibraryTab />}
         {tab === 'stats' && <StatsTab />}
         {tab === 'send' && <SendTab />}

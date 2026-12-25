@@ -304,6 +304,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day) |
 | Tick a choice | `<Checkbox checked onChange label tip tint mark>` (`shared/ui`): the browser's checkbox with its word, the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour, and `mark` the emoji before the word when it is the key to that emoji (Personal → Month's kinds; not read aloud) |
 | Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers; an option may be `disabled` (dimmed, not pickable: say why in a line beside the control, since a disabled button shows no tip on touch — the Test bench's Thinking → Off on a model that always thinks) |
+| A page's own tabs as pills | `<PageTabs label tabs value onChange follow>` (`shared/components/PageTabs.tsx`): Training, Books, Settings, Developer; `follow` keeps the lit pill in sight on a phone |
 | Sub-views of a tab | `SegmentedControl size="sm"` at the right end of the page's tab row (own row with the page actions below `lg`), value in `?view=` — Training Log / Library |
 | Filter tabs with counts | `.pill-tab` + `.count-badge`, horizontally scrollable row (`.scroll-x`) |
 | Inputs | `.input`, `.select`, `.field-label` above; focus = accent border + soft halo, no outline. `.input-sm` (with `.input`/`.select`): 32px on every pointer, for a compact sheet's rows. `.input-xs` (with `.input`): 24px on every pointer, for a field inside a glance tile's screen (the Money converter). `.input-bare`: a field whose text is the content (the Add sheet's title) — no box, an accent underline only while focused |
@@ -732,11 +733,13 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
   (`aria-selected`, `aria-pressed`, `aria-checked`), so filters that switch by themselves never slide. Under the tabs in a
   page's header the new section fades in.
-- **The tap first, the view after it.** A tab row that switches a page's view takes `view` (`<SegmentedControl view>`; a row
-  of its own uses `useViewTap`): the tab lights and slides at once, and the view is drawn behind it in slices — drawing a
+- **The tap first, the view after it.** A tab row that switches a page's view takes `view` (`<SegmentedControl view>`), a
+  page's own pills are `<PageTabs>` (`shared/components`), and a row with a look of its own uses `useViewTap`: the tab lights and slides at once, and the view is drawn behind it in slices — drawing a
   full day takes a phone up to half a second, and until then the tap showed nothing. The section fades in when it is there
   (`data-coming` on the row meanwhile). Never on a value in a form. In the bottom bar and the side menu the tapped page
-  lights up before the page change starts (`useShownPath`).
+  lights up before the page change starts (`useShownPath`). A tab whose code comes on its own has its own `<Suspense key>`,
+  so its loading copy shows and not the tab before it. A choice kept in a store (Games' Stats) can't be drawn in slices from
+  there: its view reads it through `useDeferredValue`.
 - **Buttons hold still.** `Button loading` keeps the button's size: the words go see-through and a spinner stands in the
   middle, only after 150 ms, so a quick save shows none. Never change the words too ("Saving…").
 - **Sections open.** A heading with `aria-expanded` (no menu, no search field) or a `<details>`: what the tap adds unfolds,

@@ -25,6 +25,8 @@ const STORE = 'kept'
 const KEY = 'answers'
 /** The packed answers' bytes, a record of their own: megabytes that seldom change, so a save writes them only when one did. */
 const BYTES = 'bytes'
+/** Which writing of the bytes the device holds: another window of the app may have put its own there since. */
+const STAMP = 'stamp'
 /** The start never waits longer than this for the copy; a later one is still put in behind what has loaded. */
 const RESTORE_WAIT_MS = 800
 /** With an expired stored session the copy waits for the real one; reads are never held longer than this. */
@@ -52,8 +54,8 @@ let restoredSavedAt = 0
 let openReads: () => void = () => {}
 /** Answers IndexedDB couldn't copy (a function or a class inside): left out from then on. */
 const unclonable = new Set<string>()
-/** The bytes the device holds now, by query hash; null when that is not known. */
-let bytesOnDevice: ReadonlyMap<string, Uint8Array> | null = null
+/** The bytes this window last read from the device or wrote there, by query hash, and their stamp; null when not known. */
+let bytesOnDevice: { of: ReadonlyMap<string, Uint8Array>; stamp: string } | null = null
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -81,7 +83,7 @@ async function withStore(mode: IDBTransactionMode, run: (store: IDBObjectStore) 
   }
 }
 
-const readCopy = () => withStore('readonly', s => [s.get(KEY), s.get(BYTES)]) as Promise<[KeptCopy | undefined, KeptBytes | undefined]>
+const readCopy = () => withStore('readonly', s => [s.get(KEY), s.get(BYTES), s.get(STAMP)]) as Promise<[KeptCopy | undefined, KeptBytes | undefined, string | undefined]>
 const deleteCopy = (): Promise<void> => {
   bytesOnDevice = null
   return withStore('readwrite', s => [s.clear()]).then(() => undefined, () => undefined)
@@ -93,15 +95,26 @@ function withBytes(copy: KeptCopy, bytes: KeptBytes | undefined): PackedAnswer[]
   return (copy.packed ?? []).flatMap(p => { const b = p.bytes ?? of[p.queryHash]; return b ? [{ ...p, bytes: b }] : [] })
 }
 
-/** Writes the copy, the bytes only when one of them is not the one the device holds. */
+/** Writes the copy, the bytes only when one of them is not the one the device holds — which another window of the app may
+ *  have changed: the stamp says so, asked in the same transaction. */
 async function writeCopy(copy: Omit<KeptCopy, 'packed'>, packed: readonly PackedAnswer[]): Promise<void> {
-  const held = bytesOnDevice, bytes = new Map(packed.map(p => [p.queryHash, p.bytes]))
-  const same = held?.size === bytes.size && [...bytes].every(([hash, b]) => held.get(hash) === b)
+  const held = bytesOnDevice, of = new Map(packed.map(p => [p.queryHash, p.bytes]))
+  const same = held?.of.size === of.size && [...of].every(([hash, b]) => held.of.get(hash) === b)
   const light = { ...copy, packed: packed.map(p => ({ ...p, bytes: undefined })) } satisfies KeptCopy
   // Before the write lands, so a delete meanwhile (a sign-out) has the last word.
-  bytesOnDevice = bytes
+  const now = { of, stamp: held?.stamp ?? '' }
+  bytesOnDevice = now
   try {
-    await withStore('readwrite', s => [s.put(light, KEY), ...(same ? [] : [s.put({ userId: copy.userId, of: Object.fromEntries(bytes) } satisfies KeptBytes, BYTES)])])
+    await withStore('readwrite', s => {
+      const there = s.get(STAMP)
+      there.onsuccess = () => {
+        if (same && there.result === now.stamp) return
+        now.stamp = crypto.randomUUID()
+        s.put({ userId: copy.userId, of: Object.fromEntries(of) } satisfies KeptBytes, BYTES)
+        s.put(now.stamp, STAMP)
+      }
+      return [there, s.put(light, KEY)]
+    })
   } catch (err) {
     bytesOnDevice = null
     throw err
@@ -109,16 +122,16 @@ async function writeCopy(copy: Omit<KeptCopy, 'packed'>, packed: readonly Packed
 }
 
 async function restore(qc: QueryClient, forUser: string): Promise<void> {
-  let copy: KeptCopy | undefined, bytes: KeptBytes | undefined
-  try { [copy, bytes] = await readCopy() } catch { return }
-  if (!copy) return
+  let copy: KeptCopy | undefined, bytes: KeptBytes | undefined, stamp: string | undefined
+  try { [copy, bytes, stamp] = await readCopy() } catch { return }
+  if (!copy) { if (bytes) await deleteCopy(); return }
   if (!mayShowCopy(copy, { userId: forUser, at: Date.now() })) { await deleteCopy(); return }
   // Signed out, or another account, while the copy was being read.
   if (owner !== forUser || storedSessionUserId() !== forUser) return
   try {
     hydrate(qc, copy.state)
     const packed = withBytes(copy, bytes)
-    if (bytes) bytesOnDevice = new Map(packed.map(p => [p.queryHash, p.bytes]))
+    if (stamp && bytes?.userId === copy.userId) bytesOnDevice = { of: new Map(packed.map(p => [p.queryHash, p.bytes])), stamp }
     holdPacked(qc, packed, copy.savedAt)
   } catch {
     dropPacked()

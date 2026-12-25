@@ -12,8 +12,9 @@ export function useViewTap<T>(value: T, onPick: (value: T) => void): { shown: T;
   const [shown, show] = useOptimistic(value)
   const [coming, start] = useTransition()
   const pick = (next: T) => {
-    // The tab already open: what the page does then (back to today) is its own, and nothing is on its way.
-    if (Object.is(next, value)) { onPick(next); return }
+    // The tab already open: what the page does then (back to today) is its own. Not while another is on its way: that
+    // tap goes back.
+    if (Object.is(next, value) && !coming) { onPick(next); return }
     start(() => { show(next); onPick(next) })
   }
   return { shown, coming, pick }

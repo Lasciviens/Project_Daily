@@ -14,8 +14,9 @@ let forget: ReturnType<typeof setTimeout> | undefined
 const watchers = new Set<() => void>()
 function head(to: string | null) {
   clearTimeout(forget)
-  // A link that leads nowhere new (a redirect back) never keeps the wrong entry lit.
-  if (to !== null) forget = setTimeout(() => head(null), 2000)
+  // A link that leads nowhere new (a redirect back) never keeps the wrong entry lit for good; a page whose code comes over
+  // a slow line has time to come.
+  if (to !== null) forget = setTimeout(() => head(null), 10_000)
   if (heading === to) return
   heading = to
   watchers.forEach(w => w())

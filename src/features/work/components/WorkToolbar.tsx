@@ -57,6 +57,7 @@ export default function WorkToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SegmentedControl<ViewMode>
+        view
         value={view}
         onChange={onViewChange}
         options={[

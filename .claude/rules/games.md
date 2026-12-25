@@ -42,3 +42,4 @@ Background: `docs/features/games.md`, `docs/games/screenscraper-integration.md`,
 - `game_play_sessions` is written only by the `game_platforms` trigger for the service role (migration 240); never insert sessions from a function or the browser.
 - The sync writes only `ES-DE/collections/custom-Play Queue.cfg` on the card (plus the installer's spare copy in `ES-DE/scripts/esde-sync/`) and backups to internal storage; never a `gamelist.xml`.
 - The Odin's Tasker project is `scripts/esde-sync/tasker/Lascis_Board_Sync.prj.xml`, exported from the device: a change made in Tasker is exported and committed, so the repo and the device stay the same.
+- The library's lists (`games/all`, `games/library/…`) may be packed on the device and not in the query cache (25.12.2026): code that writes into every cached list under `['games']` calls `unpackUnder(qc, 'games')` first, as `beginEdit` does (`docs/platform-shell.md`).

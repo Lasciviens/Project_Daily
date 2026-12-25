@@ -14,6 +14,7 @@ export function WishFilters({ kind, status, onKind, onStatus }: {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SegmentedControl<KindFilter>
+        view
         value={kind}
         onChange={onKind}
         size="sm"
@@ -22,6 +23,7 @@ export function WishFilters({ kind, status, onKind, onStatus }: {
         ]}
       />
       <SegmentedControl<StatusFilter>
+        view
         value={status}
         onChange={onStatus}
         size="sm"

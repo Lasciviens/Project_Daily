@@ -20,13 +20,15 @@ globalThis.indexedDB = {
     later(() => {
       req.result = { createObjectStore() {}, close() {}, transaction: (_s, mode) => {
         const tx = {}, pending = new Map(disk), log = []; let dead = null
-        const ask = run => { const r = {}; try { r.result = run() } catch (e) { dead = e; throw e } return r }
+        const asked = []
+        const ask = run => { const r = {}; try { r.result = run() } catch (e) { dead = e; throw e } asked.push(r); return r }
         tx.objectStore = () => ({
           get: k => ask(() => (disk.has(k) ? structuredClone(disk.get(k)) : undefined)),
           put: (v, k) => ask(() => { pending.set(k, structuredClone(v)); log.push(k) }),
           clear: () => ask(() => { pending.clear(); log.push('(cleared)') }),
         })
         later(() => {
+          for (let i = 0; i < asked.length; i++) asked[i].onsuccess?.() // what these ask is asked in the same transaction
           if (dead) return
           if (breakNext && mode === 'readwrite') { tx.error = breakNext; breakNext = null; tx.onabort?.(); return }
           if (mode === 'readwrite') { disk.clear(); for (const [k, v] of pending) disk.set(k, v); writes.push(log) }
@@ -46,13 +48,14 @@ globalThis.__BUILD_ID__ = 'test'
 const load = Module._load
 Module._load = function (name, ...rest) { return /security\/storedSession$/.test(name) ? { storedSessionUserId: () => signedIn, storedSessionIsLive: () => signedIn !== null } : load.call(this, name, ...rest) }
 
-/** A start of the app: the module and its memory anew, the device as it was left. */
+/** A start of the app (or one more window of it): the module and its memory anew, the device as it was left. */
 async function start() {
   for (const k of Object.keys(require.cache)) if (/src\/shared\/query\//.test(k)) delete require.cache[k]
   const persist = require('../src/shared/query/persist.ts'), packed = require('../src/shared/query/packedAnswers.ts')
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
   await persist.startQueryPersistence(qc)
-  return { persist, packed, qc, save: async () => { writes = []; hide(); await tick(15); return writes } }
+  const toBackground = hide // this window's own
+  return { persist, packed, qc, save: async () => { writes = []; toBackground(); await tick(15); return writes } }
 }
 const ME = '00000000-0000-4000-8000-000000000001', OTHER = '00000000-0000-4000-8000-000000000002'
 const GAMES = ['games', 'all'], TASKS = ['tasks', 'day', '2026-12-25']
@@ -64,16 +67,16 @@ async function main() {
   signedIn = ME
   let app = await start()
   app.qc.setQueryData(GAMES, games); app.qc.setQueryData(TASKS, [{ id: 't1' }])
-  check('the first save writes the copy and the packed bytes, in one go', JSON.stringify(await app.save()) === '[["answers","bytes"]]', writes)
+  check('the first save writes the copy and the packed bytes, in one go', JSON.stringify(await app.save()) === '[["answers","bytes","stamp"]]', writes)
   check('the copy itself holds no bytes and not one game', !JSON.stringify(disk.get('answers')).includes('Made-up') && disk.get('answers').packed.every(p => p.bytes === undefined) && disk.get('bytes').userId === ME)
   app.qc.setQueryData(TASKS, [{ id: 't1' }, { id: 't2' }])
   check('a ticked task writes the small copy alone', JSON.stringify(await app.save()) === '[["answers"]]', writes)
   app.qc.setQueryData(GAMES, old => old.map(g => (g.id === 'g7' ? { ...g, status: 'playing' } : g)))
-  check('a changed game writes the bytes too', JSON.stringify(await app.save()) === '[["answers","bytes"]]', writes)
+  check('a changed game writes the bytes too', JSON.stringify(await app.save()) === '[["answers","bytes","stamp"]]', writes)
   breakNext = new Error('the disk is full')
   app.qc.setQueryData(GAMES, old => old.slice(0, 299)); await app.save()
   app.qc.setQueryData(TASKS, [])
-  check('after a write that failed the bytes go again with the next one', JSON.stringify(await app.save()) === '[["answers","bytes"]]', writes)
+  check('after a write that failed the bytes go again with the next one', JSON.stringify(await app.save()) === '[["answers","bytes","stamp"]]', writes)
 
   console.log('The next start')
   app = await start()
@@ -88,6 +91,23 @@ async function main() {
   app = await start()
   app.packed.unpackUnder(app.qc, 'games')
   check('they come out first, so the change is in them too', app.qc.getQueryData(GAMES)?.length === 299 && !app.packed.holdsPacked(GAMES) && app.qc.getQueryState(GAMES).isInvalidated)
+
+  console.log('Two windows of the app')
+  {
+    const a = await start(); shows(a, GAMES)
+    const b = await start(); shows(b, GAMES)
+    a.qc.setQueryData(GAMES, old => old.map(g => (g.id === 'g1' ? { ...g, notes: 'the new note' } : g))); await a.save()
+    b.qc.setQueryData(GAMES, old => old.map(g => (g.id === 'g2' ? { ...g, status: 'done' } : g))); await b.save()
+    a.qc.setQueryData(TASKS, [{ id: 't5' }]); await a.save()
+    const next = await start()
+    check('the copy and its bytes are always one window\'s: the last to save brings its own back', shows(next, GAMES)[1].notes === 'the new note' && shows(next, TASKS)[0].id === 't5', shows(next, GAMES)[1])
+    await b.persist.forgetKeptAnswers()
+    a.qc.setQueryData(TASKS, [{ id: 't6' }]); await a.save()
+    check('…also when the other window had emptied the device', disk.has('bytes') && shows(await start(), GAMES)[1].notes === 'the new note')
+    const c = await start(); disk.delete('answers'); await start()
+    check('bytes without a copy are cleared away', disk.size === 0 && !!c, [...disk.keys()])
+    signedIn = ME; app = await start(); app.persist.confirmAnswersOwner(ME); app.qc.setQueryData(GAMES, games); await app.save()
+  }
 
   console.log('Whose it is')
   await app.persist.forgetKeptAnswers()
@@ -107,7 +127,7 @@ async function main() {
   app = await start()
   check('opens as it did', app.packed.holdsPacked(GAMES) && shows(app, GAMES)?.length === 300)
   app.qc.setQueryData(TASKS, [])
-  check('and its next save puts the bytes in their own record', JSON.stringify(await app.save()) === '[["answers","bytes"]]' && disk.get('answers').packed[0].bytes === undefined, writes)
+  check('and its next save puts the bytes in their own record', JSON.stringify(await app.save()) === '[["answers","bytes","stamp"]]' && disk.get('answers').packed[0].bytes === undefined, writes)
 
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

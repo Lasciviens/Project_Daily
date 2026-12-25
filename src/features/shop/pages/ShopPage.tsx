@@ -83,7 +83,7 @@ export function ShopPage() {
   )
 
   const ownedTabs = (fullWidth: boolean) => (
-    <SegmentedControl<OwnedTab> size="sm" fullWidth={fullWidth} value={ownedTab} onChange={t => set('owned', t)}
+    <SegmentedControl<OwnedTab> view size="sm" fullWidth={fullWidth} value={ownedTab} onChange={t => set('owned', t)}
       options={[{ value: 'things', label: 'Things' }, { value: 'stats', label: 'Stats' }]} />
   )
   // "Add the suggested categories (34)" while the pickers have any: one tap, then "34 categories added · Undo".
@@ -158,20 +158,20 @@ export function ShopPage() {
 
       {view === 'quick'
         ? (
-          <Suspense fallback={<SkeletonTab />}>
+          <Suspense key="quick" fallback={<SkeletonTab />}>
             <QuickListView items={items} isLoading={isLoading} />
           </Suspense>
         )
         : view === 'owned'
           ? ownedTab === 'stats'
             ? (
-              <Suspense fallback={<div aria-busy="true" />}>
+              <Suspense key="stats" fallback={<div aria-busy="true" />}>
                 <ShopStatsView items={items} categories={categories} isLoading={isLoading}
                   scope={statsScope} onScope={setStatsScope} year={statsYear} onYear={setStatsYear} />
               </Suspense>
             )
             : (
-              <Suspense fallback={<SkeletonTab />}>
+              <Suspense key="owned" fallback={<SkeletonTab />}>
                 <OwnedView items={items} categories={categories} isLoading={isLoading} />
               </Suspense>
             )

@@ -90,7 +90,8 @@ export function RecipesPage() {
         </div>
       </PageHeader>
 
-      <Suspense fallback={<SkeletonTab />}>
+      {/* One per tab: a tab whose code is still on its way shows its loading copy, not the tab before it. */}
+      <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'today' && <FoodTodayTab date={foodDate} />}
         {tab === 'ingredients' && <IngredientManager focusId={focusFood} />}
         {tab === 'plan' && <MealPlanWeek />}
