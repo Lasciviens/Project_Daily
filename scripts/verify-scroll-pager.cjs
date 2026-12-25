@@ -133,7 +133,7 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/training/pages/TrainingPage.tsx', 'src/features/recipes/components/IngredientList.tsx', 'src/features/recipes/components/MealPlanWeek.tsx',
     'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/CookMode.tsx', 'src/features/developer/components/MemoryTab.tsx',
     'src/features/developer/pages/DeveloperPage.tsx', 'src/features/media/components/stats/MediaStatsView.tsx',
-    'src/features/media/components/EpisodesPanel.tsx', 'src/features/media/components/DiscoveryTabs.tsx', 'src/features/devRequests/components/DevRequestsDrawer.tsx',
+    'src/features/media/components/EpisodesPanel.tsx', 'src/features/media/components/DiscoveryTabs.tsx', 'src/features/media/components/PeopleRow.tsx', 'src/features/devRequests/components/DevRequestsDrawer.tsx',
     'src/features/settings/components/ApisTab.tsx', 'src/features/settings/pages/SettingsPage.tsx', 'src/features/health/components/overview/SectionPanel.tsx',
     'src/features/health/components/BodyCompTrendChart.tsx', 'src/features/shop/components/stats/StatsChrome.tsx', 'src/features/books/components/kobo/KoboTab.tsx',
     'src/features/books/components/LibraryTab.tsx', 'src/features/books/pages/BooksPage.tsx',
