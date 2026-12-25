@@ -1,12 +1,12 @@
 import { useMemo, useState, Fragment } from 'react'
-import { format, addDays, addWeeks, startOfWeek, endOfWeek, isToday, getISOWeek } from 'date-fns'
-import { formatDateRange, formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { addDays, addWeeks, startOfWeek, endOfWeek, isToday, getISOWeek } from 'date-fns'
+import { formatDateRange, formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { Check, CircleCheck, ClipboardList, Plus, ShoppingBag } from 'lucide-react'
 import { useMealPlan, useEatPlannedEntry } from '../hooks/useMealPlan'
 import { useRecipes } from '../hooks/useRecipes'
 import { useAddWeekGroceriesToShop } from '../hooks/useShopIntegration'
 import { stillToShopFor, weekGroceries } from '../weekGroceries'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useFoodLogRange } from '../hooks/useFoodLog'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { DateNav } from '../../../shared/components/DateNav'
@@ -49,8 +49,8 @@ export function MealPlanWeek() {
   const weekStart = weekOffset === 0 ? baseStart : addWeeks(baseStart, weekOffset)
   const weekEnd   = endOfWeek(weekStart, { weekStartsOn: 1 })
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-  const fromStr = format(weekStart, 'yyyy-MM-dd')
-  const toStr   = format(weekEnd, 'yyyy-MM-dd')
+  const fromStr = formatLocalDate(weekStart)
+  const toStr   = formatLocalDate(weekEnd)
 
   const { data: entries = [] } = useMealPlan(fromStr, toStr)     // the PLAN
   const { data: logged = [] }  = useFoodLogRange(fromStr, toStr) // the DIARY (eaten)
@@ -131,12 +131,12 @@ export function MealPlanWeek() {
                   active ? 'border-accent-500 text-on-accent'
                     : cx('bg-surface text-fg-2', isToday(day) ? 'border-accent-500/50' : 'border-line'),
                 )}>
-                <div className="text-micro font-semibold uppercase opacity-80">{format(day, 'EEE')}</div>
-                <div className="text-ui font-bold leading-tight tabular-nums">{format(day, 'd')}</div>
+                <div className="text-micro font-semibold uppercase opacity-80">{formatWeekday(day)}</div>
+                <div className="text-ui font-bold leading-tight tabular-nums">{day.getDate()}</div>
                 {/* The kcal line keeps its room on a day with nothing planned: the row of days grew 12px when
                     the week's plans arrived (a layout shift). */}
                 <div className="text-micro tabular-nums opacity-80">
-                  {kcalByDay.get(format(day, 'yyyy-MM-dd')) ? Math.round(kcalByDay.get(format(day, 'yyyy-MM-dd'))!) : ' '}
+                  {kcalByDay.get(formatLocalDate(day)) ? Math.round(kcalByDay.get(formatLocalDate(day))!) : ' '}
                 </div>
               </button>
             )
@@ -145,7 +145,7 @@ export function MealPlanWeek() {
         {/* Two column stacks once there is room (sideways phone), never a stretched row. */}
         <div className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
           {SLOT_OPTIONS.map(({ id: slot, icon, label }) => {
-            const dateStr = format(days[dayIdx], 'yyyy-MM-dd')
+            const dateStr = formatLocalDate(days[dayIdx])
             const planned = plannedFor(dateStr, slot)
             const eaten = eatenBy.get(`${dateStr}|${slot}`) ?? []
             // Eaten rows keep the action's column when the meal has planned ones, so the kcal line up.
@@ -199,10 +199,10 @@ export function MealPlanWeek() {
           <div />
           {days.map(day => (
             <div key={day.toISOString()} className={cx('rounded-row py-1.5 text-center', isToday(day) && 'bg-accent-50')}>
-              <p className="section-label">{format(day, 'EEE')}</p>
-              <p className={cx('text-ui font-bold tabular-nums', isToday(day) ? 'text-accent-600' : 'text-fg')}>{format(day, 'd')}</p>
+              <p className="section-label">{formatWeekday(day)}</p>
+              <p className={cx('text-ui font-bold tabular-nums', isToday(day) ? 'text-accent-600' : 'text-fg')}>{day.getDate()}</p>
               <p className="text-micro normal-case tracking-normal tabular-nums text-fg-muted">
-                {kcalByDay.get(format(day, 'yyyy-MM-dd')) ? `${Math.round(kcalByDay.get(format(day, 'yyyy-MM-dd'))!)} kcal` : '—'}
+                {kcalByDay.get(formatLocalDate(day)) ? `${Math.round(kcalByDay.get(formatLocalDate(day))!)} kcal` : '—'}
               </p>
             </div>
           ))}
@@ -211,7 +211,7 @@ export function MealPlanWeek() {
             <Fragment key={slot}>
               <div className="flex items-center text-meta font-semibold text-fg-muted">{label}</div>
               {days.map(day => {
-                const dateStr = format(day, 'yyyy-MM-dd')
+                const dateStr = formatLocalDate(day)
                 const planned = plannedFor(dateStr, slot)
                 const eaten = eatenBy.get(`${dateStr}|${slot}`) ?? []
                 const filled = planned.length > 0 || eaten.length > 0

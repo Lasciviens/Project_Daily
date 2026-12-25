@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
-import { subDays, formatDistanceToNow, differenceInCalendarDays } from 'date-fns'
+import { subDays, differenceInCalendarDays } from 'date-fns'
+import { timeAgo } from '../../../shared/utils/relativeTime'
 import { formatDateRange, formatTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import type { ExtendedBodyPart, Slug } from 'react-muscle-highlighter'
 import { Dumbbell } from 'lucide-react'
@@ -165,7 +166,7 @@ export function WorkedMuscles() {
           // Each part stays whole; when the three don't fit one line the date moves under them.
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-row bg-surface-2 px-3.5 py-2.5">
             <span className="flex items-center gap-1 self-center whitespace-nowrap text-meta text-fg-muted"><Dumbbell className="h-3.5 w-3.5" aria-hidden /> Last workout</span>
-            <span className="whitespace-nowrap text-body font-semibold text-fg">{formatDistanceToNow(new Date(lastAt), { addSuffix: true })}</span>
+            <span className="whitespace-nowrap text-body font-semibold text-fg">{timeAgo(new Date(lastAt))}</span>
             <span className="ml-auto whitespace-nowrap text-meta tabular-nums text-fg-muted">{`${formatWeekdayDate(lastAt)} ${formatTime(lastAt)}`}</span>
           </div>
         )}

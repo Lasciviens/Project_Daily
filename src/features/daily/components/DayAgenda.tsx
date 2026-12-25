@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
+import { endOfWeek, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
 import { useImportFilter, useImportView } from '../../calendar/imports/useImportMarks'
@@ -16,7 +16,7 @@ import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../sh
 import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
 import { Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
 import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, repeatDayRequest, repeatsToDoOn, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
@@ -50,8 +50,8 @@ import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekS
 // card); without it the list draws its own card.
 /** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add. */
 export function DayAgenda({ date, bare = false, addButton = true }: { date: Date; bare?: boolean; addButton?: boolean }) {
-  const day = format(date, 'yyyy-MM-dd')
-  const prevDay = format(subDays(date, 1), 'yyyy-MM-dd')
+  const day = formatLocalDate(date)
+  const prevDay = formatLocalDate(subDays(date, 1))
   const today = todayStr()
   const viewingToday = isToday(date)
   const now = new Date()

@@ -1,9 +1,6 @@
 import { useState } from 'react'
-import {
-  format, startOfMonth, endOfMonth,
-  startOfWeek, endOfWeek, addDays,
-  addMonths, subMonths, isSameMonth, isToday, isSameDay,
-} from 'date-fns'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
+import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isToday, isSameDay } from 'date-fns'
 import { formatMonthYear, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { DateNav } from '../../../shared/components/DateNav'
@@ -43,7 +40,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   // it: jump to the month containing highlightDate whenever it lands outside
   // the month currently on screen (adjust-during-render pattern — React's
   // recommended replacement for setState-in-effect).
-  const highlightKey = highlightDate ? format(highlightDate, 'yyyy-MM') : null
+  const highlightKey = highlightDate ? formatLocalDate(highlightDate).slice(0, 7) : null
   const [seenHighlightKey, setSeenHighlightKey] = useState(highlightKey)
   if (highlightKey !== seenHighlightKey) {
     setSeenHighlightKey(highlightKey)
@@ -54,12 +51,12 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
   const monthEnd   = endOfMonth(viewDate)
   const calStart   = startOfWeek(monthStart, { weekStartsOn: 1 })
   const calEnd     = endOfWeek(monthEnd,     { weekStartsOn: 1 })
-  const fromStr    = format(monthStart, 'yyyy-MM-dd')
-  const toStr      = format(monthEnd, 'yyyy-MM-dd')
+  const fromStr    = formatLocalDate(monthStart)
+  const toStr      = formatLocalDate(monthEnd)
 
   const tasksQ = useTasksByMonth(monthStart, monthEnd, { enabled: !hidden.includes('tasks') })
   const lines = useMonthLines(fromStr, toStr, hidden)
-  const neighbour = (d: Date) => ({ from: format(startOfMonth(d), 'yyyy-MM-dd'), to: format(endOfMonth(d), 'yyyy-MM-dd') })
+  const neighbour = (d: Date) => ({ from: formatLocalDate(startOfMonth(d)), to: formatLocalDate(endOfMonth(d)) })
 
   const days: Date[] = []
   let d = calStart
@@ -87,7 +84,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
 
   // A failed read is never an answer (THEME §5): no task line, the header names it.
   const tasksLanded = landed.includes('tasks') && !failed.includes('tasks')
-  const monthDays = days.filter(day => isSameMonth(day, viewDate)).map(day => format(day, 'yyyy-MM-dd'))
+  const monthDays = days.filter(day => isSameMonth(day, viewDate)).map(day => formatLocalDate(day))
   const openCount = tasksLanded ? monthDays.reduce((n, day) => n + calendar.countsOn(day).open, 0) : 0
 
   // Lines where they fit (a grid of 34rem: a day about 4.6rem wide), never on a phone — sideways, its
@@ -171,7 +168,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
             const current   = isToday(day)
             const selected  = highlightDate ? isSameDay(day, highlightDate) : false
             const clickable = !!onDayClick && inMonth
-            const slots     = monthSlots.get(format(day, 'yyyy-MM-dd')) ?? []
+            const slots     = monthSlots.get(formatLocalDate(day)) ?? []
             const name      = dayAccessibleName(formatWeekdayDate(day, 'long'), slots)
 
             return (
@@ -200,7 +197,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
                   big ? 'text-ui' : 'text-body',
                   current ? 'bg-accent-500 text-on-accent' : selected ? 'text-accent-700' : inMonth ? 'text-fg' : 'text-fg-faint',
                 )}>
-                  {format(day, 'd')}
+                  {day.getDate()}
                 </span>
                 {inMonth && hidden.length < MONTH_KINDS.length && (withLines
                   ? <DayLines slots={slots} room={lineRoom} charsPerLine={charsPerLine} />

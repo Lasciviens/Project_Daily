@@ -4,7 +4,7 @@
  * art measured only when its header changed. Run: node scripts/verify-start-work.cjs */
 require('sucrase/register')
 const fs = require('fs'), path = require('path')
-const { format } = require('date-fns')
+const { format, formatDistance } = require('date-fns')
 const { QueryClient } = require('@tanstack/react-query')
 const code = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
 let passed = 0, failed = 0
@@ -20,6 +20,21 @@ console.log('Dates')
   let threw = false; try { formatLocalDate(new Date('no date')) } catch (e) { threw = e instanceof RangeError }
   check('no date is still an error, never "NaN-NaN-NaN"', threw && localDayOf('no date') === null)
   check('a day on is a day on, over a year\'s end and a leap day', shiftDateStr('2026-12-31', 1) === '2027-01-01' && shiftDateStr('2028-02-28', 1) === '2028-02-29')
+}
+
+{
+  const F = require('../src/shared/utils/dateFormat.ts'), { timeAgo } = require('../src/shared/utils/relativeTime.ts')
+  const bad = []
+  for (let i = 0; i < 1500; i++) {
+    const d = new Date(2024, 0, 1, 0, 0); d.setMinutes(i * 997)
+    if (F.formatTime(d) !== format(d, 'HH:mm') || F.formatWeekday(d) !== format(d, 'EEE') || F.formatWeekday(d, 'long') !== format(d, 'EEEE') || F.formatWeekday(d)[0] !== format(d, 'EEEEE') || F.formatMonthYear(d).split(' ')[0] !== format(d, 'MMMM')) bad.push(d.toISOString())
+  }
+  check('a time, a weekday and a month read as date-fns wrote them', bad.length === 0, bad.slice(0, 3))
+  const now = new Date(2026, 11, 25, 14, 20, 11), odd = []
+  for (let i = 0; i < 6000; i++) for (const s of [-1, 1]) { const d = new Date(now.getTime() + s * Math.round(Math.pow(i / 6000, 4) * 12 * 365.25 * 864e5 + i * 1700)); const want = formatDistance(d, now, { addSuffix: true }), got = timeAgo(d, now); if (want !== got) odd.push([d.toISOString(), want, got]) }
+  check('"3 days ago" says what date-fns said, 12,000 distances up to 12 years back and ahead', odd.length === 0, odd.slice(0, 3))
+  const all = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.tsx?$/.test(e.name) && /import \{[^}]*\b(format|formatDistance\w*|parse|formatRelative)\b[^}]*\} from 'date-fns'/.test(fs.readFileSync(p, 'utf8'))) all.push(p) } })(path.join(__dirname, '../src'))
+  check('no file brings date-fns\' formatter back into every page (dateFormat.ts, dateUtils.ts and relativeTime.ts write dates)', all.length === 0, all)
 }
 
 async function settled() {
