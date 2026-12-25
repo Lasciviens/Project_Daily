@@ -7366,7 +7366,7 @@ const COACH_INSTRUCTIONS = `Write today's short coaching note for a training app
 Input tags:
 - <feeling>: undertrained | normal | tired | very tired. <note>: their own words, if any.
 - <verdicts>, one per line:
-  - RECOVERY: short_session | expect_less | normal | no_sleep_data, with reason. A bad night costs little strength, so it never cancels a session. expect_less: do the session; a rep less is normal and repeating last time is fine. short_session: the same, and today the app's Short version is offered: same weights, fewer sets, it counts as done.
+  - RECOVERY: short_session | expect_less | normal | no_sleep_data, with reason. A bad night costs little strength, so it never cancels a session. expect_less: do the session; it may feel harder, a rep less is normal and repeating last time is fine. short_session: the same, and today the app's Short version is offered: same weights, fewer sets, it counts as done.
   - OVERREACH: deload cue and its reasons (lifts not rising, very tired, lifts declining), lifts stalled or down. "none (N weeks without an easy week …)" is no cue. A deload cue is an offer: one easier week, same sessions, about half the sets. High weekly volume alone is never a problem.
   - PRIORITY: the one lift and its action.
   - BELOW MINIMUM VOLUME: hard sets in the last 7 days / the minimum of 4 a week.

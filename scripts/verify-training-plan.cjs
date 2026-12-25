@@ -313,7 +313,7 @@ console.log('\nmuscleBalance')
 
 // ─── improvement.ts ─────────────────────────────────────────────────────────
 console.log('\nimprovement')
-check('S16: the "flat" band is 3 % (day-to-day scatter is 3–6 %), mirrored by the muscle watch', I.FLAT_BAND_PCT === 3 && require('../src/features/health/goal/muscleWatch.ts').LIFT_FLAT_PCT === I.FLAT_BAND_PCT)
+{ const M = require('../src/features/health/goal/muscleWatch.ts'); check('S16: an arrow needs 5 % (or 1.5 reps a set); the muscle watch says "up" at the same line, and "holding" only within 3 %', I.FLAT_BAND_PCT === 5 && I.REPS_ARROW === 1.5 && M.LIFT_UP_PCT === I.FLAT_BAND_PCT && M.LIFT_FLAT_PCT === 3) }
 {
   const row = (w, date, tid, weight, reps, type = 'normal', extra = {}) => ({ workout_id: w, date, exercise_template_id: tid, set_type: type, weight_kg: weight, reps, duration_seconds: null, distance_meters: null, ...extra })
   check('higherIsBetter false only for assistance', !I.higherIsBetter('assistedWeight') && I.higherIsBetter('reps'))
@@ -367,8 +367,8 @@ check('S16: the "flat" band is 3 % (day-to-day scatter is 3–6 %), mirrored by 
 console.log('\nrecovery')
 {
   check('fmtHours 7.5 → 7h 30m', R.fmtHours(7.5) === '7h 30m')
-  check('sleep: a short night says to do the session, calmly', (n => n.tone === 'neutral' && /Do the session: a rep less is normal/.test(n.text) && !n.short)(R.sleepNote({ date: '2026-09-27', hours: 5.6 }, '2026-09-27', '2026-09-26')))
-  check('sleep: the second night under 5 h says a short session is enough; one alone does not', /a short session is enough/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 4.8).text) && !/short session/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 7).text) && !/short session/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26').text))
+  check('sleep: a short night says to do the session, calmly', (n => n.tone === 'neutral' && /Do the session: it may feel harder, and a rep less is normal/.test(n.text) && !n.short)(R.sleepNote({ date: '2026-09-27', hours: 5.6 }, '2026-09-27', '2026-09-26')))
+  check('sleep: the second night under 5 h says a short session is enough; one alone does not', /A short session is enough/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 4.8).text) && !/short session/i.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 7).text) && !/short session/i.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26').text))
   check('sleep: 6.5 h is under guideline, neutral', R.sleepNote({ date: '2026-09-27', hours: 6.5 }, '2026-09-27', '2026-09-26')?.tone === 'neutral')
   check('sleep: 7.2 h meets guideline', R.sleepNote({ date: '2026-09-26', hours: 7.2 }, '2026-09-27', '2026-09-26')?.tone === 'success')
   check('sleep: old night → null', R.sleepNote({ date: '2026-09-20', hours: 8 }, '2026-09-27', '2026-09-26') === null)

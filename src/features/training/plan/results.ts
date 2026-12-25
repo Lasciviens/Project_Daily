@@ -14,7 +14,9 @@
 //    weeks before this one, the longest break (S27) and the easy-week offer (S31/S32, the coach's own rule).
 
 import { metricKindForExerciseType, type ProgressSetRow } from '../progressAggregate'
-import { FLAT_BAND_PCT, exerciseSeries, liftChange, shiftDays, windowStart, type TemplateInfo } from './improvement'
+import { REPS_ARROW, exerciseSeries, liftChange, shiftDays, windowStart, type LiftStatus, type TemplateInfo } from './improvement'
+
+export { REPS_ARROW }
 import { MAJOR_MUSCLES, labelForSlug } from '../muscleMap'
 import { aggregateVolume, buildTplById, volumeRowsFromSets } from '../components/muscles/muscleVolumeModel'
 import { volumeBandOf, type VolumeBand } from './volumeBands'
@@ -31,9 +33,6 @@ export const MAIN_LIFT_WEEKS = 8
 export const ARROW_MIN_DAYS = 21
 /** …and number at least this many (S13: ≥ 4 sessions). */
 export const ARROW_MIN_SESSIONS = 4
-/** Reps per set, over the window, before an arrow shows for a lift counted in reps (S16). One rep more in a session is still
- *  progress (S12): this is only the word for eight weeks. */
-export const REPS_ARROW = 1.5
 
 /** By default the main lifts are each current-program routine's first exercise, in routine order, each once. */
 export function mainLiftIds(routines: readonly { exercises?: readonly { exercise_template_id: string; index: number }[] }[]): string[] {
@@ -86,9 +85,8 @@ export interface MainLift {
 
 const WORKING = new Set(['normal', 'failure'])
 
-function arrowOf(changePct: number): Arrow {
-  return changePct >= FLAT_BAND_PCT ? 'up' : changePct <= -FLAT_BAND_PCT ? 'down' : 'flat'
-}
+/** The arrow is the change's own verdict (S16, `liftChange`). */
+const ARROW_OF: Partial<Record<LiftStatus, Arrow>> = { improved: 'up', declined: 'down', flat: 'flat' }
 
 /** Reps at one load: the latest session's heaviest working sets; the better of the first two sessions at that load
  *  against the better of the last two (the same rule as the e1RM trend, plan/improvement.liftChange). */
@@ -137,11 +135,11 @@ export function mainLiftTrend(sets: readonly ProgressSetRow[], template: Templat
       const spanDays = dayDiff(series[0].date, series[series.length - 1].date)
       const change = liftChange(series, 'est1rm', { templateId: template.id, title: template.title })
       const last2 = series.slice(-2).map(s => s.value)
-      // Whole percent, and the arrow reads the number shown (S16: no false precision).
-      const pct = change.changePct == null ? null : Math.round(change.changePct)
+      // Whole percent, cut towards zero, so the number shown never claims more than the arrow (S16).
+      const pct = change.changePct == null ? null : Math.trunc(change.changePct)
       return {
         kind: 'e1rm', start: change.start, end: change.end ?? Math.max(...last2), changePct: pct,
-        arrow: pct != null && series.length >= ARROW_MIN_SESSIONS && spanDays >= ARROW_MIN_DAYS ? arrowOf(pct) : null,
+        arrow: series.length >= ARROW_MIN_SESSIONS && spanDays >= ARROW_MIN_DAYS ? ARROW_OF[change.status] ?? null : null,
         sessions: series.length, spanDays,
       }
     }

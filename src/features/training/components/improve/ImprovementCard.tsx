@@ -40,8 +40,8 @@ export function ImprovementCard() {
           <InfoBubble>
             Each exercise&apos;s sessions in the window are reduced to one number in its own measure — estimated 1-rep max (e1RM)
             for weighted lifts, top-set reps for bodyweight moves, least assistance for assisted ones. The start is the better
-            of its first two sessions, the end the better of its last two. Within ±5% counts as flat — day-to-day scatter is
-            about 3–6%, so a smaller change is noise. An exercise needs 3 sessions over at least 2 weeks to be judged.
+            of its first two sessions, the end the better of its last two. Up or down needs 5 % (1.5 reps for a
+            bodyweight move): a smaller change can be day-to-day luck. An exercise needs 3 sessions over at least 2 weeks to be judged.
             <span className="mt-1.5 block"><b>e1RM</b> (Epley) is an estimate, only computed for sets of 10 reps or fewer —
             watch its direction, not the exact kilos.</span>
           </InfoBubble>
@@ -59,7 +59,7 @@ export function ImprovementCard() {
       <div className="grid grid-cols-3 gap-3">
         {(['improved', 'flat', 'declined'] as const).map(k => (
           <div key={k} className="min-w-0">
-            <p className="section-label">{k === 'improved' ? 'Improved' : k === 'flat' ? 'Flat' : 'Declined'}</p>
+            <p className="section-label">{k === 'improved' ? 'Improved' : k === 'flat' ? 'No clear change' : 'Declined'}</p>
             <p data-tone={STATUS_TONE[k]} className="tone-text text-kpi font-bold tabular-nums"><AnimatedNumber value={summary[k]} /></p>
           </div>
         ))}

@@ -93,7 +93,10 @@ export interface MuscleWatchInput {
 
 // ── thresholds ─────────────────────────────────────────────────────────────
 export const LIFT_DOWN_PCT = 5
-export const LIFT_FLAT_PCT = 3 // = plan/improvement.FLAT_BAND_PCT (S16: under 3 % is noise)
+// Tighter than Results' ±5 % on purpose (S16): this one guards a reassurance, "strength is holding", and a wider band would
+// say it too easily. Up is only said where Results shows an arrow too.
+export const LIFT_FLAT_PCT = 3
+export const LIFT_UP_PCT = 5 // = plan/improvement.FLAT_BAND_PCT
 export const MIN_LIFTS_DOWN = 2
 export const SCALE_DROP_KG = 1.0
 export const SCALE_MIN_DAYS = 28
@@ -172,7 +175,7 @@ export function summarizeStrength(lifts: LiftTrend[]): StrengthSummary {
   const ok = lifts.filter(l => Number.isFinite(l.changePct))
   const downBig = ok.filter(l => l.changePct < -LIFT_DOWN_PCT).length
   const down = ok.filter(l => l.changePct <= -LIFT_FLAT_PCT).length
-  const up = ok.filter(l => l.changePct >= LIFT_FLAT_PCT).length
+  const up = ok.filter(l => l.changePct >= LIFT_UP_PCT).length
   return { judged: ok.length, downBig, down, up, strengthDown: downBig >= MIN_LIFTS_DOWN, holding: ok.length >= 2 && down === 0 }
 }
 

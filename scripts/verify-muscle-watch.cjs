@@ -70,11 +70,12 @@ check('§1.4 no change under a week apart', MW.massChange([{ date: START, value:
 
 // ── §2 strength summary ────────────────────────────────────────────────────
 {
-  const s = MW.summarizeStrength([{ name: 'a', changePct: -6 }, { name: 'b', changePct: -5.1 }, { name: 'c', changePct: 4 }])
+  const s = MW.summarizeStrength([{ name: 'a', changePct: -6 }, { name: 'b', changePct: -5.1 }, { name: 'c', changePct: 5 }])
   check('§2.1 two lifts down >5 % → strength down', [s.judged, s.downBig, s.up, s.strengthDown], [3, 2, 1, true])
   check('§2.2 exactly −5 % is not "more than 5 %"', MW.summarizeStrength([{ name: 'a', changePct: -5 }, { name: 'b', changePct: -5 }]).strengthDown, false)
   check('§2.3 one lift down is not enough', MW.summarizeStrength([{ name: 'a', changePct: -9 }, { name: 'b', changePct: 0 }]).strengthDown, false)
   check('§2.4 holding: 2+ lifts, none down 2.5 %', MW.summarizeStrength([{ name: 'a', changePct: -2 }, { name: 'b', changePct: 1 }]).holding, true)
+  check('S16: "up" only where Results shows an arrow (5 %); "holding" still breaks at −3 %', [MW.summarizeStrength([{ name: 'a', changePct: 4 }, { name: 'b', changePct: 0 }]).up, MW.summarizeStrength([{ name: 'a', changePct: -3 }, { name: 'b', changePct: 0 }]).holding], [0, false])
   check('§2.5 one lift can\'t be "holding"', MW.summarizeStrength([{ name: 'a', changePct: 3 }]).holding, false)
 }
 

@@ -245,16 +245,45 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - Vasconcelos T, Ruivo A, Refalo MC, et al. Comparative adaptations to different leg extension set-termination strategies in trained men and women: a unilateral within-participant study. *J Strength Cond Res.* 2026;40(10):1205–1213. DOI 10.1519/JSC.0000000000005494 · PMID 42617172.
 - Pareja-Blanco F, Rodríguez-Rosell D, Sánchez-Medina L, et al. Effects of velocity loss during resistance training on athletic performance, strength gains and muscle adaptations. *Scand J Med Sci Sports.* 2017;27(7):724–735. DOI 10.1111/sms.12678 · PMID 27038416.
 
+### 4.3 Rest between sets and exercise order
+
+*(Checked 26.12.2026. Singer: full text; the others: abstract.)*
+
+**Claim.** Resting more than about a minute helps growth slightly; trained people need more than 2 minutes for the most strength. You gain most strength on the exercise you do first; size is unaffected.
+
+**Numbers.**
+- **Singer et al. 2024** (Bayesian meta-analysis, 9 studies). A small growth benefit above 60 s, no appreciable difference above 90 s.
+- **Grgic et al. 2018** (systematic review, 23 studies, 491 people). Trained people need more than 2 min to maximize strength; 60–120 s is enough for untrained people.
+- **Nuzzo 2024** (29 studies, sets to failure). Sets 2 and 3 give about 70 % and 55 % of set 1's reps; longer rest reduces the loss.
+- **Faigenbaum et al. 2008** (17 men, bench press, 3 sets with a 10RM load). Total reps 18.2, 21.4 and 23.9 with 1, 2 and 3 min rest. So a big drop in reps is normal in all-out sets and doesn't prove the rest was short.
+- **Nunes et al. 2021** (meta-analysis, 11 studies). Compound lifts gained more when done first (ES 0.32), isolation lifts too (ES 0.58). All strength tests together: no difference (p = 0.306). Growth: no difference (p = 0.862).
+
+**Practical rule it supports.** For a stalled lift, rest 2 minutes or more, and do it first.
+
+**Confidence: moderate** for rest and order. **Low** for any cut-off in lost reps (**app choice**).
+
+**Citations.**
+- Singer A, Wolf M, Generoso L, et al. Give it a rest: a systematic review with Bayesian meta-analysis on the effect of inter-set rest interval duration on muscle hypertrophy. *Front Sports Act Living.* 2024;6:1429789. DOI 10.3389/fspor.2024.1429789 · PMID 39205815 · PMC11349676.
+- Grgic J, Schoenfeld BJ, Skrepnik M, Davies TB, Mikulic P. Effects of rest interval duration in resistance training on measures of muscular strength: a systematic review. *Sports Med.* 2018;48(1):137–151. DOI 10.1007/s40279-017-0788-x · PMID 28933024.
+- Nuzzo JL. Muscle strength preservation during repeated sets of fatiguing resistance exercise: a secondary analysis. *J Strength Cond Res.* 2024;38(6):1149–1156. DOI 10.1519/JSC.0000000000004794 · PMID 38781472.
+- Faigenbaum AD, Ratamess NA, McFarland J, et al. Effect of rest interval length on bench press performance in boys, teens, and men. *Pediatr Exerc Sci.* 2008;20(4):457–469. DOI 10.1123/pes.20.4.457 · PMID 19168922.
+- Nunes JP, Grgic J, Cunha PM, et al. What influence does resistance exercise order have on muscular strength gains and muscle hypertrophy? A systematic review and meta-analysis. *Eur J Sport Sci.* 2021;21(2):149–157. DOI 10.1080/17461391.2020.1733672 · PMID 32077380.
+
 ---
 
 ## 5. Estimated 1RM (e1RM)
 
-**What the app computes.** One formula everywhere: Epley, `e1RM = weight × (1 + reps / 30)`, and only for sets of 12 reps or fewer (`est1RM` in `src/features/training/progressAggregate.ts`). Example: 80 kg × 8 → 80 × (1 + 8/30) ≈ 101.3 kg.
+**What the app computes.** One formula everywhere: Epley, `e1RM = weight × (1 + reps / 30)`, and only for sets of 10 reps or fewer (`est1RM` in `src/features/training/progressAggregate.ts`). Example: 80 kg × 8 → 80 × (1 + 8/30) ≈ 101.3 kg.
 
 **Claim.** Formulas that predict 1RM from reps to failure are **useful but not exact**. They track the real 1RM closely across a group, but each formula over- or under-predicts by some kilos for a given person, and the error grows with the number of reps.
 - **Mayhew et al. 1995.** 220 men of different training levels did a 1RM bench test and, 4–10 days later, as many reps as possible with a chosen weight. Six prediction equations correlated well with the real 1RM (r = 0.86–0.98 per group; 0.82–0.98 overall). But with ≤ 10 reps, three equations significantly **overpredicted** and two **underpredicted**; with > 10 reps, three overpredicted and three underpredicted. Brzycki was the most accurate at ≤ 10 reps. Averaging two equations may reduce the error.
 - **Reynolds et al. 2006.** 70 adults (34 men, 36 women, 18–69 years) tested 1, 5, 10 and 20RM on bench and leg press. The load falls **non-linearly** as reps rise. Predictions from **5RM were the most accurate** (R² 0.993 bench, 0.974 leg press), then 10RM, then 20RM. The 5RM equation's typical miss (SEE) was **2.98 kg on bench and 16.16 kg on leg press**. The authors: use **no more than 10 reps** in linear equations (Epley is one).
 - **Nickerson et al. 2020.** 20 trained people (half women), bench press, reps to failure at 70 % 1RM. Epley gave smaller mean differences from the measured 1RM than the Wathen and Mayhew equations, and the **lowest standard error** of the methods tested (including a velocity-based one).
+- **Grgic et al. 2020** (systematic review; 32 studies, 1,595 people; checked 26.12.2026, full text). A tested 1RM scatters from one test to the next by a median CV of 4.2 % (0.5–12.1 %): 3.3 % in people with training experience, 5.5 % without.
+- **Mitter et al. 2022** (24 trained people, bench press, retest after a week; checked 26.12.2026, full text). 1RM scattered by 1.8 %. Reps to failure scattered by 1.1 reps at 70 % 1RM and 0.7 at 80 % and 90 %.
+- **Nuzzo et al. 2024** (meta-regression, 269 studies; checked 26.12.2026, abstract). People do more reps on the leg press than on the bench press at every percentage of 1RM, so one formula reads higher on the leg press (derived).
+
+**How big a change is real (own arithmetic, not a study).** The app compares the better of the first two sessions with the better of the last two. With 3.3 % scatter, a lift with no real change shows ±3 % about 4 times in 10 and ±5 % about 2 in 10. The price: a true +3 % reaches +5 % only about 3 times in 10.
 
 **Practical rule it supports.** e1RM is an **estimate** for following one exercise's trend over time — the same exercise, the same formula, similar rep counts — not a true max and not a number to compare between exercises or people. It is most trustworthy from sets of about 3–10 reps taken close to failure. A small session-to-session change is noise (§1.3: day-to-day scatter of 3–6 %).
 
@@ -264,6 +293,9 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - Mayhew JL, Prinster JL, Ware JS, Zimmer DL, Arabas JR, Bemben MG. Muscular endurance repetitions to predict bench press strength in men of different training levels. *J Sports Med Phys Fitness.* 1995;35(2):108–113. PMID 7500624 (no DOI listed in PubMed).
 - Reynolds JM, Gordon TJ, Robergs RA. Prediction of one repetition maximum strength from multiple repetition maximum testing and anthropometry. *J Strength Cond Res.* 2006;20(3):584–592. DOI 10.1519/R-15304.1 · PMID 16937972.
 - Nickerson BS, Williams TD, Snarr RL, Garza JM, Salinas G. Evaluation of load-velocity relationships and repetitions-to-failure equations in the presence of male and female spotters. *J Strength Cond Res.* 2020;34(9):2427–2433. DOI 10.1519/JSC.0000000000003731 · PMID 32740290.
+- Grgic J, Lazinica B, Schoenfeld BJ, Pedisic Z. Test-retest reliability of the one-repetition maximum (1RM) strength assessment: a systematic review. *Sports Med Open.* 2020;6(1):31. DOI 10.1186/s40798-020-00260-z · PMID 32681399 · PMC7367986.
+- Mitter B, Csapo R, Bauer P, Tschan H. Reproducibility of strength performance and strength-endurance profiles: a test-retest study. *PLoS One.* 2022;17(5):e0268074. DOI 10.1371/journal.pone.0268074 · PMID 35511896 · PMC9070879.
+- Nuzzo JL, Pinto MD, Nosaka K, Steele J. Maximal number of repetitions at percentages of the one repetition maximum: a meta-regression and moderator analysis of sex, age, training status, and exercise. *Sports Med.* 2024;54(2):303–321. DOI 10.1007/s40279-023-01937-7 · PMID 37792272 · PMC10933212.
 
 ---
 
@@ -298,6 +330,24 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - Ralston GW, Kilgore L, Wyatt FB, Baker JS. The effect of weekly set volume on strength gain: a meta-analysis. *Sports Med.* 2017;47(12):2585–2601. DOI 10.1007/s40279-017-0762-7 · PMID 28755103 · PMC5684266.
 - Androulakis-Korakakis P, Fisher JP, Steele J. The minimum effective training dose required to increase 1RM strength in resistance-trained men: a systematic review and meta-analysis. *Sports Med.* 2020;50(4):751–765. DOI 10.1007/s40279-019-01236-0 · PMID 31797219.
 - Currier BS, et al. 2026 (§1.1). PMID 41843416 · PMC12965823.
+
+### 6.2 Sets per session, and adding sets
+
+*(Checked 26.12.2026, abstracts only.)*
+
+**Claim.** Extra sets for a muscle in one session help less and less, sooner for strength than for size.
+
+**Numbers.**
+- **Remmert et al. 2026** (meta-regressions). An extra set stops being detectably better at about 11 fractional sets per session for growth and about 2 direct sets for strength. The authors urge caution: the 0.5 weight is not empirically derived, and very high volumes are thinly studied. They disclose that they are coaches and writers in the fitness industry.
+- **Enes et al. 2024** (RCT, 31 trained men, 12 weeks, legs). Adding 4 or 6 weekly sets every 2 weeks raised squat 1RM more than constant volume. Growth did not differ significantly (p = 0.067 and 0.076).
+
+**Practical rule it supports.** Add sets where the week is low (§6.1) and the session is under about 11 for that muscle.
+
+**Confidence: moderate** for the shape, **low** for "11". **Low** that one extra set restarts a stalled lift: not tested.
+
+**Citations.**
+- Remmert JF, Pelland JC, Robinson ZP, Hinson SR, Zourdos MC. Is there too much of a good thing? Meta-regressions of the effect of per-session volume on hypertrophy and strength: a systematic review. *Sports Med.* 2026, online 08.12.2026. DOI 10.1007/s40279-026-02590-6 · PMID 43155272.
+- Enes A, De Souza EO, Souza-Junior TP. Effects of different weekly set progressions on muscular adaptations in trained males: is there a dose-response effect? *Med Sci Sports Exerc.* 2024;56(3):553–563. DOI 10.1249/MSS.0000000000003317 · PMID 37796222.
 
 ---
 
@@ -359,6 +409,26 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - Yang Y, Bay PB, Wang YR, et al. Effects of consecutive versus non-consecutive days of resistance training on strength, body composition, and red blood cells. *Front Physiol.* 2018;9:725. DOI 10.3389/fphys.2018.00725 · PMID 29967584 · PMC6015912.
 - da Silva Carvalho AD, Rodrigues Santos JA. Nonconsecutive versus consecutive-day resistance training in recreationally trained subjects. *J Sports Med Phys Fitness.* 2018;58(3):233–240. DOI 10.23736/S0022-4707.16.06660-3 · PMID 27682004.
 
+### 7.3 Short nights
+
+*(Checked 26.12.2026. Craven: full-text tables; the others: abstract.)*
+
+**Claim.** A short night costs little strength, probably a little more in sets of several reps, and the session feels harder. We found no trial showing that skipping it is better.
+
+**Numbers.**
+- **Craven et al. 2022** (meta-analysis, 69 publications; sleep loss = 6 h or less in 24 h). All tasks together −7.56 %. **Strength** (one all-out effort) −2.85 % (95 % CI −4.47 to −1.23); after a late bedtime −1.16 % (−2.57 to 0.25), not significant. **Strength-endurance** (2 or more reps) −9.85 % (−19.6 to −0.13), from 5 studies of 62 men, and unstable.
+- **Knowles et al. 2022** (10 trained women; nine nights of 5 h in bed). Volume load fell by less than 1 %, session effort rose 11 %, and the bar moved up to 15 % slower on lower-body lifts.
+- **Knowles et al. 2018** (systematic review, 17 studies of moderate or weak quality). One night without sleep had little effect; several short nights in a row could lower force on compound lifts.
+
+**Practical rule it supports.** Do the session and expect about a rep less (3 % is about one rep, §1.3; 10 % of a 10-rep set is one rep). After two very short nights, offer a shorter one.
+
+**Confidence: moderate** that one night costs little. **Low** for the 5 h line and the short session after it (**app choices**).
+
+**Citations.**
+- Craven J, McCartney D, Desbrow B, et al. Effects of acute sleep loss on physical performance: a systematic and meta-analytical review. *Sports Med.* 2022;52(11):2669–2690. DOI 10.1007/s40279-022-01706-y · PMID 35708888 · PMC9584849.
+- Knowles OE, Drinkwater EJ, Roberts SSH, et al. Sustained sleep restriction reduces resistance exercise quality and quantity in females. *Med Sci Sports Exerc.* 2022;54(12):2167–2177. DOI 10.1249/MSS.0000000000003000 · PMID 36136596.
+- Knowles OE, Drinkwater EJ, Urwin CS, Lamon S, Aisbett B. Inadequate sleep and muscle strength: implications for resistance training. *J Sci Med Sport.* 2018;21(9):959–968. DOI 10.1016/j.jsams.2018.01.012 · PMID 29422383.
+
 ---
 
 ## 8. Moved and missed sessions
@@ -390,7 +460,7 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 **Claim.** No trial compares shift, skip and merge after a missed session, so the answer is built from §6, §7, §8.1 and §9:
 1. **Shift** (do the missed session next and push the rest back). Keeps the weekly volume and the sequence, and the exact weekday barely matters (§7.1, §8.1). The best default.
 2. **Skip.** Missing one session in a 3–4 day split loses about a quarter to a third of that week's sets for its muscles. That week costs a little growth (§6.1: about 0.2–0.4 % per weekly set, at the margin). Nothing already built is lost: there is no measurable detraining under 2–3 weeks, and one session a week holds gains for months (§9). Safe, just slightly less productive.
-3. **Merge** (add the missed work to the next session). Weekly volume is what matters, so adding a few sets of the missed muscles to other sessions makes sense. But nobody has measured the cost of a very long session — Pelland's team lists per-session volume as an open question and their per-session analysis is not peer reviewed — and extra fatigue slows recovery (§7.2).
+3. **Merge** (add the missed work to the next session). Weekly volume is what matters, so adding a few sets of the missed muscles to other sessions makes sense. But nobody has measured the cost of a very long session — extra sets for one muscle in one session help less and less (§6.2) — and extra fatigue slows recovery (§7.2).
 
 **Numbers.** None direct; see §6.1, §7.1, §8.1 and §9.
 
@@ -435,6 +505,25 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - Bickel CS, Cross JM, Bamman MM. Exercise dosing to retain resistance training adaptations in young and older adults. *Med Sci Sports Exerc.* 2011;43(7):1177–1187. DOI 10.1249/MSS.0b013e318207c15d · PMID 21131862.
 - Spiering BA, Mujika I, Sharp MA, Foulis SA. Maintaining physical performance: the minimal dose of exercise needed to preserve endurance and strength over time. *J Strength Cond Res.* 2021;35(5):1449–1458. DOI 10.1519/JSC.0000000000003964 · PMID 33629972. (Narrative review.)
 
+### 9.1 The short session
+
+*(Checked 26.12.2026. Iversen: most of the full text; Hermann: abstract.)*
+
+**Claim.** Fewer sets at the same weight hold what you have, and trained people can still progress for weeks on very little.
+
+**Numbers.**
+- **Hermann et al. 2025** (RCT, 42 trained people, 8 weeks). One set of nine exercises, twice a week, gave appreciable gains in most measures, also after higher-volume programmes.
+- **Iversen et al. 2021** (**narrative review**). Short of time: put compound lifts first (a leg press movement, an upper-body pull, an upper-body push), at least 4 weekly sets per muscle.
+- Bickel 2011 and Spiering 2021 (§9): fewer sets hold gains as long as the weight stays.
+
+**Practical rule it supports.** Cut sets, not weight; compound lifts first, isolation last.
+
+**Confidence: moderate** for the principle, **low** for the exact cuts (**app choice**).
+
+**Citations.**
+- Hermann T, Mohan AE, Enes A, et al. Without fail: muscular adaptations in single-set resistance training performed to failure or with repetitions-in-reserve. *Med Sci Sports Exerc.* 2025;57(9):2021–2031. DOI 10.1249/MSS.0000000000003728 · PMID 40249908.
+- Iversen VM, Norum M, Schoenfeld BJ, Fimland MS. No time to lift? Designing time-efficient training programs for strength and hypertrophy: a narrative review. *Sports Med.* 2021;51(10):2079–2095. DOI 10.1007/s40279-021-01490-1 · PMID 34125411 · PMC8449772.
+
 ---
 
 ## 10. Deloads
@@ -453,7 +542,7 @@ There is **no trial that tests double progression's exact trigger** ("all sets a
 - **Pancar et al. 2026** (within-subject RCT; 19 untrained men; 8 weeks). In weeks 4 and 8 one limb dropped to 1 session a week and 2 sets (from 2 sessions and 6–8 sets). Growth and 10RM matched the continuously trained limb.
 - **Pritchard et al. 2018** (§9). A few days fully off after a hard block can raise performance a little, which is why deloads are used before testing.
 
-**Practical rule it supports.** Don't force a deload. Offer one when (a) 4–8 weeks of continuous training have passed with no break, or (b) fatigue signs build: top-set performance stalled or dropped across 2–3 sessions in a row, or the user reports high soreness, joint aches or low motivation. A deload is about 1 week, the same sessions and frequency, about half the sets, a little lighter or 2–3 more reps in reserve — not complete rest. A week with missed sessions, a holiday or illness counts as one.
+**Practical rule it supports.** Don't force a deload, and don't offer one from the calendar alone: programmes of 9 weeks or less with 90 or fewer weekly sets did not need one (Coleman 2024, young people), and longer ones are untested. Offer one on a sign: lifts stalled over weeks, or strong tiredness together with a lift stalled or down. It is about 1 week, the same sessions, about half the sets, a little lighter or 2–3 more reps in reserve — not complete rest. A week with half its sets or fewer counts as one.
 
 **Confidence: low.** Two small RCTs plus a consensus and a survey. The finding that a full week off slightly hurt strength is from one study: **moderate** at best.
 
@@ -497,8 +586,8 @@ These rules are what the science supports, plus marked app choices. Where the ap
 
 ### Estimated 1RM
 
-- **S15. e1RM is an estimate, shown as one.** One formula for every screen (Epley today); computed only from sets of about ≤ 10–12 reps; compared only within the same exercise over time, never between exercises or people. Say it is estimated wherever it is shown. (§5 Reynolds 2006, Mayhew 1995, Nickerson 2020 — moderate)
-- **S16. A small e1RM change is not a signal.** A session-to-session change smaller than day-to-day scatter (about 3–6 %, §1.3) is noise; read the trend over weeks (S13). (§1.3, §5; derived — low)
+- **S15. e1RM is an estimate, shown as one.** One formula for every screen (Epley today); computed only from sets of 10 reps or fewer; compared only within the same exercise over time, never between exercises or people: it reads higher on the leg press than on the bench press. Say it is estimated wherever it is shown. (§5 Reynolds 2006, Mayhew 1995, Nickerson 2020, Nuzzo 2024 — moderate)
+- **S16. A small change is not a signal.** Session to session, less than about 3–6 % is noise; read the trend over weeks (S13). A trend arrow (the better of the first two sessions against the better of the last two) needs **±5 % e1RM, or ±1.5 reps per set at the same weight**. Below that the words are "no clear change yet", never "no progress". *(5 % and 1.5 reps: app choice; about 1 unchanged lift in 5 still shows an arrow, by either)* (§1.3, §5 Grgic 2020, Mitter 2022; own arithmetic — moderate for the noise, low for the line)
 
 ### Volume and frequency
 
@@ -523,9 +612,15 @@ These rules are what the science supports, plus marked app choices. Where the ap
 - **S27. Short gap (14 days or less since a muscle was last trained):** resume the plan unchanged, no warning. (§9 — moderate)
 - **S28. Medium gap (15–28 days):** resume the plan; suggest slightly lighter loads or 2 more reps in reserve for the first 1–2 sessions. *(app choice)* (§9 — low)
 - **S29. Long gap (more than 28 days):** "comeback". The first week runs at about half the sets and lighter loads, then returns to the plan. Tell the user losses come back within a few weeks. (§9; moderate that it comes back fast, low for the cut-off)
-- **S30. Maintenance for busy weeks:** 1 or more sessions per 7 days, heavy (same loads), about one-third of the usual sets. This holds strength and size for months. (§9 Bickel 2011, Spiering 2021 — moderate)
-- **S31. Deload suggestion — offer, never force — when either** (a) 4–8 weeks have passed since the last easy week or break, or (b) the top-set load × reps of a main lift has not risen in its last 3 sessions, or the user reports high fatigue or soreness. The deload is 1 week, same sessions, about half the sets, 2–3 more reps in reserve. (§10 — low)
-- **S32. A week with 50 % or fewer of its planned sessions (holiday, illness) counts as a deload;** the S31(a) clock resets. (§9, §10 — low)
+- **S30. Maintenance for busy weeks:** 1 or more sessions per 7 days with the same weights, about one-third of the usual sets. In young adults this held size and most strength for up to 32 weeks. Cut sets, never the weight; S33 says how. (§9 Bickel 2011, Spiering 2021 — moderate)
+- **S31. Easy week (deload) — offer, never force, and only on a sign.** (a) The calendar alone, 8 weeks or more since the last easy week or break, gives one quiet line and no offer. (b) An offer needs a sign: 2 or more lifts stalled by S13, or "very tired" with a lift stalled or down, or the program's workload review. The easy week is 1 week, same sessions, about half the sets, 2–3 more reps in reserve. *(8 weeks, 2 lifts: app choice)* (§10 Coleman 2024, Bell 2023, Rogerson 2024 — low)
+- **S32. A week with half or fewer of its planned sessions, or half or fewer of its planned sets, counts as an easy week** (holiday, illness, short sessions); the S31(a) clock resets. S31's own easy week keeps every session, so counting sessions alone would miss it. *(half: app choice)* (§9, §10 — low)
+- **S33. Short session (on the lifter's tap):** same weights and rep targets, fewer sets. First main lift 2 sets; other compound lifts 1–2; isolation lifts 1, dropped first when their muscle already has 10 or more sets in the last 7 days. It counts as done, and its missing sets are never read as a worse session (S6, S13). Week after week it holds more than it builds. *(set counts: app choice)* (§9.1, §6.2 — moderate for the principle, low for the cuts)
+
+### Short nights and stalls
+
+- **S34. Sleep alone never cancels a session.** Last night under 6 h: do the session; it may feel harder, about a rep less is normal, and repeating last time is fine. Two nights running under 5 h: the same, and offer the short session (S33). *(5 h and two nights: app choice)* (§7.3 — moderate for one night, low for the lines)
+- **S35. Stall ladder (8-week review).** Only for a lift stalled by S13; one suggestion at a time, then 4 weeks before the next. (1) Planned rest under 2 min, and the last set has 30 % or more fewer reps than the first at the same weight: rest 2 min or more. (2) It stands third or later: do it first. (3) Its main muscle averages under 10 sets a week and gets under 11 in that session: one more set. (4) Otherwise an easy week if S31(b) gives a sign; if not, carry on and look again in 4 weeks. *(the order, 30 %, "third", one set, 4 weeks: app choices)* (§4.3, §6.1, §6.2, §10 — moderate for rest and order, low for the rest)
 
 ---
 
@@ -543,11 +638,11 @@ These rules are what the science supports, plus marked app choices. Where the ap
 - **Long-term progression rates for recreational lifters.** The registry data are competitive powerlifters (Latella 2020) or once-a-week supervised minimal-dose training (Steele 2023); neither matches a 3–4 day split.
 
 **Estimated 1RM**
-- **No single verified error figure for Epley in our setting.** The studies (§5) are bench and leg press with sets to true failure; Hevy sets usually stop short of failure, which makes e1RM read low. Reynolds 2006 advises ≤ 10 reps for linear equations, while the app accepts up to 12 (`EST_1RM_MAX_REPS`). A percentage error (for example "±10 %") should not be quoted until a paper that states it has been checked.
+- **No single verified error figure for Epley in our setting.** The studies (§5) are bench and leg press with sets to true failure; Hevy sets usually stop short of failure, which makes e1RM read low. Reynolds 2006 advises ≤ 10 reps for linear equations, and the app follows that (`EST_1RM_MAX_REPS`). A percentage error (for example "±10 %") should not be quoted until a paper that states it has been checked.
 
 **Volume and schedule**
 - **No direct trial of a missed or moved session.** Shift vs skip vs merge, and the ±2-day "counts as done" window, are built from indirect evidence (volume-equated frequency studies, flexible periodization RCTs). This is the weakest link for the app's schedule features.
-- **Per-session volume ceiling.** Whether merging sessions into a very long one wastes sets is unknown; the Pelland group's per-session work is not peer reviewed as of 27.11.2026.
+- **Per-session volume ceiling.** Growth per extra set fades around 11 fractional sets per session (§6.2, low for the number); whether very long sessions do harm is unknown.
 - **Pelland et al. numbers.** The band edges and slopes come from the 2024 preprint; the peer-reviewed version (Sports Med 2026) could not be read past the paywall and may differ slightly. Very few studies tested more than about 25 sets per muscle per week.
 - **Training status and sex.** Most frequency, break and MPS studies used untrained or lightly trained young men. Trained lifters have shorter MPS rises (Tang 2008) and may respond differently to breaks. Women are under-represented (about 21 % in Pelland, 45 % in Halonen).
 - **Bosquet 2013's week-by-week detraining curve** was not verified (paywall), so the 14- and 28-day cut-offs are app choices.

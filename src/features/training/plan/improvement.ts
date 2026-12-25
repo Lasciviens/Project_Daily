@@ -8,8 +8,8 @@
 // assistance, longest hold, longest distance. The start of the window is the
 // better of its first two sessions and the end the better of its last two —
 // one off-day at either end doesn't decide the verdict. A change within
-// ±3% is "flat": day-to-day scatter is about 3–6 % (S16), so a smaller change
-// is noise. e1RM is an estimate — its direction over time matters, not the
+// ±5% (a move counted in reps: 1.5 a set) is "no clear change": one day differs
+// from the next by about 3 % in trained people, so smaller is noise (S16). e1RM is an estimate — its direction over time matters, not the
 // exact number.
 
 import { est1RM, metricKindForExerciseType, type ProgressMetricKind, type ProgressSetRow } from '../progressAggregate'
@@ -18,6 +18,9 @@ export const WINDOW_WEEKS = [4, 12, 26] as const
 export type WindowWeeks = typeof WINDOW_WEEKS[number]
 
 export const FLAT_BAND_PCT = 5
+/** The same for a lift counted in reps, in reps per set at one weight (S16): percent would call one rep more on twelve "+8 %".
+ *  1.5 keeps an arrow on an unchanged lift about as rare as 5 % does. */
+export const REPS_ARROW = 1.5
 export const MIN_SESSIONS = 3
 export const MIN_SPAN_DAYS = 14
 
@@ -124,11 +127,14 @@ export function liftChange(series: readonly SessionValue[], kind: ProgressMetric
   }
   const start = better(kind, series[0].value, series[1].value)
   const end = better(kind, series[series.length - 1].value, series[series.length - 2].value)
+  const better1 = higherIsBetter(kind) ? end - start : start - end
   let changePct: number
   if (start === 0) changePct = end === 0 ? 0 : (higherIsBetter(kind) ? 100 : -100)
   else changePct = higherIsBetter(kind) ? ((end - start) / start) * 100 : ((start - end) / start) * 100
+  // One decimal, judged and shown alike: the estimates are rounded themselves (100 → 105 kg × 5 comes out as 4.97 %).
   changePct = Math.round(changePct * 10) / 10
-  const status: LiftStatus = changePct >= FLAT_BAND_PCT ? 'improved' : changePct <= -FLAT_BAND_PCT ? 'declined' : 'flat'
+  const [moved, enough] = kind === 'reps' ? [better1, REPS_ARROW] : [changePct, FLAT_BAND_PCT]
+  const status: LiftStatus = moved >= enough ? 'improved' : moved <= -enough ? 'declined' : 'flat'
   return { ...base, start, end, changePct, status }
 }
 

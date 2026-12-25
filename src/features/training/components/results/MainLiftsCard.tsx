@@ -11,7 +11,7 @@ import { MAIN_LIFT_WEEKS, mainLiftIds, mainLifts, type Arrow, type E1rmTrend, ty
 
 const ARROW: Record<Arrow, { icon: typeof ArrowUpRight; word: string; tone: Tone }> = {
   up: { icon: ArrowUpRight, word: 'Up', tone: 'success' },
-  flat: { icon: ArrowRight, word: 'Flat', tone: 'neutral' },
+  flat: { icon: ArrowRight, word: 'No clear change', tone: 'neutral' },
   // Down is information, never a warning (S14: slow progress is not failure).
   down: { icon: ArrowDownRight, word: 'Down', tone: 'neutral' },
 }
@@ -104,9 +104,9 @@ export function MainLiftsCard() {
             <b>Estimated 1RM (e1RM)</b>: the most you could lift once, worked out from your sets — weight × (1 + reps ÷ 30), only
             from sets of 10 reps or fewer. It is an estimate, not a test. Single sessions vary 3–6 % (sleep, food, the day), so
             the trend compares the best of the first two and the last two sessions in the last {MAIN_LIFT_WEEKS} weeks, over 3+
-            weeks and 4+ sessions; within ±5 % (or 1.5 reps a set) reads flat, because one day differs that much from the next.
+            weeks and 4+ sessions. Up or down needs 5 %: a smaller change can be day-to-day luck, so it reads “No clear change”, which is not “no progress”.
             <span className="mt-1.5 block">A lift trained above 10 reps shows its <b>reps at one load</b> instead, by the same
-            rule (the better of the first two and the last two sessions at that weight; a change under 1 rep a set reads flat) —
+            rule (the better of the first two and the last two sessions at that weight; up or down needs 1.5 reps a set) —
             more reps at the same weight is progress too. A timed move (a plank) has no reps or load to compare and is left out. The main lifts are the first exercise of each routine in your current program.</span>
           </InfoBubble>
         </span>}

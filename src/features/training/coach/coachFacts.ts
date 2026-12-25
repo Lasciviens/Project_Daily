@@ -128,7 +128,7 @@ export function easyWeekReasons(i: { weeksSinceEasy: number | null; stalled: num
 /** The calendar alone (S31(a)): one quiet line, no offer. Null while it is short, or while there is a sign (then the offer says it). */
 export function easyWeekNote(weeksSinceEasy: number | null, reasons: readonly string[]): string | null {
   if (reasons.length > 0 || weeksSinceEasy == null || weeksSinceEasy < DELOAD_AFTER_WEEKS) return null
-  return `${weeksSinceEasy} weeks without an easy week. No need for one while your lifts move.`
+  return `${weeksSinceEasy} weeks without an easy week. Optional while your lifts are moving.`
 }
 
 /** `expect_less`: do the session, about a rep less is normal. `short_session`: the same, and the short version is offered. */
