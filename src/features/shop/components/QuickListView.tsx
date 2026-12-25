@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
-import { Card, EmptyState, PageBoard, Skeleton } from '../../../shared/ui'
-import { useEntityModal } from '../../../shared/modals'
+import { Card, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { useBuyNow } from '../hooks/useShop'
+import { useTickHold } from '../../../shared/hooks/useTickHold'
+import { inOldPlace } from '../hooks/useQuickList'
 import { useQuickPrices } from '../hooks/useGrocery'
 import { priceToday } from '../groceryModel'
 import { boughtBefore, dueAgain } from '../buyAgainModel'
@@ -25,15 +25,17 @@ import type { ShopItem } from '../types'
  * basket card says where the whole list is cheapest.
  */
 export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoading: boolean }) {
-  const modal = useEntityModal()
   const today = todayStr()
   const open = useMemo(() => quickOpen(items), [items])
-  const groups = useMemo(() => quickGroups(items, today), [items, today])
+  // A row ticked a moment ago waits in its place, ticked, and only then can it be suggested again; every count is of the
+  // real rows.
+  const held = useTickHold()
+  const placed = useMemo(() => inOldPlace(items, held), [items, held])
+  const groups = useMemo(() => quickGroups(placed, today), [placed, today])
   const picked = useMemo(() => pickedUpOn(items, today), [items, today])
-  const due = useMemo(() => dueAgain(items, today), [items, today])
-  const again = useMemo(() => boughtBefore(items, due), [items, due])
+  const due = useMemo(() => dueAgain(placed, today), [placed, today])
+  const again = useMemo(() => boughtBefore(placed, due), [placed, due])
   const storeList = useMemo(() => storeNames(items), [items])
-  const buyNow = useBuyNow(id => modal.open({ kind: 'shop-item', id }))
   const [find, setFind] = useState<{ id: string; open: boolean } | null>(null)
   const findRow = find ? items.find(i => i.id === find.id) ?? null : null
 
@@ -63,33 +65,29 @@ export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoadi
         description="Add what you need — milk, batteries, a birthday card — or scan a barcode. Tick it off in the shop." />
     </div>
   ) : (
-    <div className="flex flex-col gap-4">
-      {due.length > 0 && <DueAgainCard rows={due} />}
-      {shown === 0 && <p className="text-body text-fg-muted">Everything is picked up.</p>}
+    <RowList className="@container flex flex-col gap-4">
+      {due.length > 0 && <DueAgainCard key="due" rows={due} />}
+      {shown === 0 && <p key="none" className="text-body text-fg-muted">Everything is picked up.</p>}
       {/* Stores A–Z read down each column (THEME W2), so a long store never leaves a hole beside it. */}
-      {shown > 0 && (
-        <div className="@container">
-          <div className="gap-4 @[40rem]:columns-2 @[72rem]:columns-3">
-            {groups.map(store => (
-              <Card key={store.key} padded={false} className="mb-4 break-inside-avoid">
-                {store.title && (
-                  <div className="flex items-baseline gap-2 border-b border-line px-3.5 py-2">
-                    <h2 className="text-ui font-semibold text-fg">{store.title}</h2>
-                    <span className="count-badge">{store.items.length}</span>
-                  </div>
-                )}
-                <ul className="divide-y divide-line">
-                  {store.items.map(item => listOf(item) === 'quick'
-                    ? <QuickRow key={item.id} item={item} price={rowPrice(item)} onFindPrice={findPrice} />
-                    : <WishlistRow key={item.id} item={item} onBuy={buyNow} />)}
-                </ul>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-      {picked.length > 0 && <PickedUpToday items={picked} />}
-    </div>
+      <RowList key="stores" className="gap-4 empty:hidden @[40rem]:columns-2 @[72rem]:columns-3">
+        {groups.map(store => (
+          <Card key={store.key} padded={false} className="mb-4 break-inside-avoid">
+            {store.title && (
+              <div className="flex items-baseline gap-2 border-b border-line px-3.5 py-2">
+                <h2 className="text-ui font-semibold text-fg">{store.title}</h2>
+                <span className="count-badge">{store.items.filter(i => !held.has(i.id)).length}</span>
+              </div>
+            )}
+            <RowList as="ul" className="divide-y divide-line">
+              {store.items.map(item => listOf(item) === 'quick'
+                ? <QuickRow key={item.id} item={item} price={rowPrice(item)} onFindPrice={findPrice} />
+                : <WishlistRow key={item.id} item={item} />)}
+            </RowList>
+          </Card>
+        ))}
+      </RowList>
+      {picked.length > 0 && <PickedUpToday key="picked" items={picked} />}
+    </RowList>
   )
 
   return (

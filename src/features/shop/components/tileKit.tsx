@@ -1,7 +1,10 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Skeleton, Truncate, cx } from '../../../shared/ui'
+import { LEAVE_MS } from '../../../shared/ui/listMotionRules'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
+import { useListMotion } from '../../../shared/hooks/useListMotion'
+import { useMotion } from '../../../shared/hooks/useMotion'
 import {
   BELT, TILE_GAP_REM, TILE_GRID, TILE_LINE, TILE_LINES, TILE_NARROW_REM, TILE_REM, categoryLines, pictureColumns, pictureLines, spanPosition, tileBlocks, tileColumns,
   tilesRem, type BeltKind, type PriceSpan, type TileLayout,
@@ -17,25 +20,56 @@ import type { ShopDisposal, ShopItem } from '../types'
 // history bar, the tile's fixed parts and the loading copy.
 
 /**
+ * The counts a picture view packs by. A tile taken out leaves the places as they are until it is gone (RowList), and only
+ * then the rest pack again: narrower columns in the same moment would throw its neighbours about. Another `scope` (a
+ * filter, a sort) or a tile added packs at once.
+ */
+function useSettled<T extends { key: string; n: number }>(now: readonly T[], scope: string | undefined): readonly T[] {
+  const motion = useMotion()
+  const sig = now.map(x => `${x.key}:${x.n}`).join('|')
+  const [kept, setKept] = useState<{ sig: string; scope?: string; items: readonly T[] } | null>(null)
+  const leaving = motion && kept != null && kept.sig !== sig && kept.scope === scope
+    && now.every(x => (kept.items.find(k => k.key === x.key)?.n ?? 0) >= x.n)
+  if (!leaving && (kept?.sig !== sig || kept.scope !== scope)) setKept({ sig, scope, items: now })
+  useEffect(() => {
+    if (!leaving) return
+    const id = setTimeout(() => setKept(null), LEAVE_MS)
+    return () => clearTimeout(id)
+  }, [leaving, sig])
+  return leaving ? kept.items : now
+}
+
+/** A line's (or the lines') own name: packed again, its blocks have moved, and nothing has left. */
+const scoped = (scope: string | undefined, lines: readonly number[][] | undefined, of: readonly { key: string }[]) =>
+  `${scope} ${lines?.map(l => l.map(i => of[i].key).join()).join('|')}`
+
+/**
  * One category's tiles, each subcategory a block named once above its own tiles — the one layout of every picture view.
  * Every tile is one size: two equal columns on a list under 40rem (a phone), else fixed 12rem tracks. The blocks are laid
  * in lines by `pictureLines` from the list's own width (measured before the first paint): a block shares a line only when
  * all its tiles fit in what is left, so no line has a hole, and a small block fills the end of an earlier line (two
  * one-tile subcategories share a phone's row). Before the measure, every block takes the whole width with the CSS grid
- * (`TILE_GRID`). Inside `PictureCategories` the list hands down the category's `layout` (its own columns).
+ * (`TILE_GRID`). Inside `PictureCategories` the list hands down the category's `layout` (its own columns). `scope`: what
+ * the list shows (its filters and sort), so a tile that leaves is told from another list (RowList).
  */
-export function PictureBlocks({ id, subs, card, layout }: {
+export function PictureBlocks({ id, subs, card, layout, scope }: {
   id?: string
+  scope?: string
   subs: readonly { key: string; title: string | null; items: readonly ShopItem[] }[]
   card: (item: ShopItem) => ReactNode
   layout?: TileLayout
 }) {
   const { ref, width } = useElementWidthRem()
+  // The tiles, the blocks of a line and the lines each close up behind what leaves them.
+  const rows = useListMotion<HTMLElement>()
   const labelled = subs.some(s => s.title)
-  const counts = subs.map(s => s.items.length)
+  const settled = useSettled(subs.map(s => ({ key: s.key, n: s.items.length })), scope)
+  const counts = settled.map(s => s.n)
   const plan = layout ? { ...layout, lines: pictureLines(counts, layout.line) } : width == null ? null : tileBlocks(counts, width)
-  const block = (sub: (typeof subs)[number]) => {
-    const cols = plan ? pictureColumns(sub.items.length, plan.line) : 1
+  const block = ({ key, n }: (typeof settled)[number]) => {
+    const sub = subs.find(s => s.key === key)
+    if (!sub) return null
+    const cols = plan ? pictureColumns(n, plan.line) : 1
     // On a phone the columns share the box: `cols` of `line` equal columns and the gaps between them.
     const box: CSSProperties | undefined = plan == null ? undefined
       : plan.narrow ? { width: cols >= plan.line ? '100%' : `calc((100% - ${plan.line - 1} * ${TILE_GAP_REM}rem) * ${cols / plan.line} + ${cols - 1} * ${TILE_GAP_REM}rem)` }
@@ -45,17 +79,23 @@ export function PictureBlocks({ id, subs, card, layout }: {
     return (
       <div key={sub.key} data-block className={cx('flex min-w-0 shrink-0 flex-col gap-1', plan == null && 'w-full')} style={box}>
         {labelled && <Truncate as="p" className="section-label px-1">{sub.title ?? 'Other'}</Truncate>}
-        <ul className={cx('scroll-rise', plan == null ? TILE_GRID : 'grid items-start gap-2.5')} style={grid}>
+        <ul ref={rows} data-list-scope={scope} className={cx('scroll-rise content-start', plan == null ? TILE_GRID : 'grid items-start gap-2.5')} style={grid}>
           {sub.items.map(item => <li key={item.id} data-tile className="flex min-w-0 flex-col [&>*]:flex-1">{card(item)}</li>)}
         </ul>
       </div>
     )
   }
   return (
-    <div ref={ref} id={id} className={TILE_LINES}>
-      {plan == null
-        ? subs.map(block)
-        : plan.lines.map(line => <div key={subs[line[0]].key} data-line className={TILE_LINE}>{line.map(i => block(subs[i]))}</div>)}
+    <div ref={ref} id={id}>
+      <div ref={rows} data-list-scope={scoped(scope, plan?.lines, settled)} className={TILE_LINES}>
+        {plan == null
+          ? settled.map(block)
+          : plan.lines.map(line => (
+            <div key={settled[line[0]].key} ref={rows} data-list-scope={scoped(scope, [line], settled)} data-line className={TILE_LINE}>
+              {line.map(i => block(settled[i]))}
+            </div>
+          ))}
+      </div>
     </div>
   )
 }
@@ -65,28 +105,36 @@ export function PictureBlocks({ id, subs, card, layout }: {
  * one row is as wide as that row and shares a line with others that fit (first fit, each with its own header, total and
  * fold), so a small category never leaves the rest of the width empty; a category that needs more rows has the whole
  * width. From the list's own width, measured before the first paint; until then, one category under the other. `render`
- * draws item `i` with the layout its `PictureBlocks` gets.
+ * draws item `i` with the layout its `PictureBlocks` gets; `scope` as there.
  */
-export function PictureCategories({ items, render }: {
+export function PictureCategories({ items, render, scope }: {
   items: readonly { key: string; blocks: readonly number[] }[]
+  scope?: string
   render: (i: number, layout: TileLayout | undefined) => ReactNode
 }) {
   const { ref, width } = useElementWidthRem()
   const narrow = width != null && width < TILE_NARROW_REM
   const line = width == null ? 0 : narrow ? 2 : tileColumns(width)
-  const plan = width == null ? null : categoryLines(items.map(x => x.blocks), line)
+  const rows = useListMotion<HTMLElement>()
+  const settled = useSettled(items.map(x => ({ ...x, n: x.blocks.reduce((sum, b) => sum + b, 0) })), scope)
+  const at = new Map(items.map((x, i) => [x.key, i]))
+  const plan = width == null ? null : categoryLines(settled.map(x => x.blocks), line)
   return (
-    <div ref={ref} className="flex min-w-0 flex-col gap-4">
+    <div ref={ref} className="min-w-0">
+      <div ref={rows} data-list-scope={scoped(scope, plan?.lines, settled)} className="flex min-w-0 flex-col gap-4">
       {plan == null ? items.map((x, i) => <div key={x.key}>{render(i, undefined)}</div>) : plan.lines.map(l => (
-        <div key={items[l[0]].key} data-cat-line className={TILE_LINE}>
+        <div key={settled[l[0]].key} ref={rows} data-list-scope={scoped(scope, [l], settled)} data-cat-line className={TILE_LINE}>
           {l.map(i => {
+            const now = at.get(settled[i].key)
+            if (now === undefined) return null
             const cols = plan.cols[i]
             const box: CSSProperties = cols == null || cols >= line ? { width: '100%' }
               : narrow ? { width: `calc((100% - ${TILE_GAP_REM}rem) / 2)` } : { width: `${tilesRem(cols)}rem` }
-            return <div key={items[i].key} data-cat className="min-w-0 shrink-0" style={box}>{render(i, { narrow, line: cols ?? line })}</div>
+            return <div key={settled[i].key} data-cat className="min-w-0 shrink-0" style={box}>{render(now, { narrow, line: cols ?? line })}</div>
           })}
         </div>
       ))}
+      </div>
     </div>
   )
 }

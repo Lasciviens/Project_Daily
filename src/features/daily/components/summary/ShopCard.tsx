@@ -1,11 +1,12 @@
 import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Cell, CellHeader, CellLink } from './cellKit'
-import { Truncate } from '../../../../shared/ui'
+import { RowList, Struck, Tick, Truncate, cx } from '../../../../shared/ui'
+import { useTickHold } from '../../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../../shared/modals'
-import { useBuyNow, useQuickToPickUp } from '../../../shop/hooks/useShop'
+import { useQuickToPickUp, useShopTick } from '../../../shop/hooks/useQuickList'
+import type { ShopQuickRow } from '../../../shop/api/shopApi'
 import { REGION_FLAG } from '../../../shop/shopMeta'
-import { Tick } from '../../../shop/components/quick/Tick'
 
 /** How many quick-list rows the cell lists before "+N more". */
 const SHOWN = 6
@@ -15,32 +16,27 @@ const SHOWN = 6
 // 18.10.2026: "Quick list items only"): quick-list rows (not No rush),
 // wishlist errands and deals due at their store — the Shop page's own
 // `quickDue` + `quickFromWishlist`, over a narrow read of just those rows
-// (`useQuickToPickUp`). A tick buys it, with Undo (`useBuyNow`).
+// (`useQuickToPickUp`). A tick buys it, with Undo; the row waits a moment,
+// ticked, and a tap meanwhile takes it back (`useShopTick`).
 // Wishlist plans for the day and top-wishlist hints are no longer shown here.
 export function ShopCard({ date }: { date: string }) {
-  const { data: quick = [] } = useQuickToPickUp(date)
-  const modal = useEntityModal()
-  const buy = useBuyNow(id => modal.open({ kind: 'shop-item', id }))
-  const more = quick.length - SHOWN
+  const { data: quick, isPending } = useQuickToPickUp(date)
+  const held = useTickHold()
+  // A row ticked a moment ago waits in its place: the next one comes in under it, then it leaves.
+  const waiting = quick?.filter(i => held.has(i.id)).length ?? 0
+  const more = (quick?.length ?? 0) - waiting - SHOWN
+  const scope = isPending ? 'loading' : date
 
   return (
     <Cell>
       <CellHeader icon={<ShoppingCart />} title="Shopping" action={<CellLink to="/shop?view=quick">Quick list</CellLink>} />
 
-      {quick.length > 0 ? (
-        <ul className="flex flex-col">
-          {quick.slice(0, SHOWN).map(i => (
-            <li key={i.id} className="flex items-center gap-1">
-              <Tick label={`Picked up ${i.title}`} hint="Picked up" onClick={() => buy(i)} />
-              <Truncate as="p" fullText={i.title} className="min-w-0 flex-1 text-body text-fg">
-                {i.region && <span className="mr-1">{REGION_FLAG[i.region]}</span>}{i.title}
-              </Truncate>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-body text-fg-muted">Nothing on the quick list.</p>
-      )}
+      <RowList scope={scope}>
+        <RowList as="ul" key="rows" scope={scope} className="flex flex-col">
+          {quick?.slice(0, SHOWN + waiting).map(i => <PickUpRow key={i.id} item={i} />)}
+        </RowList>
+        {!quick?.length && <p key="none" className="text-body text-fg-muted">Nothing on the quick list.</p>}
+      </RowList>
 
       {more > 0 && (
         <Link to="/shop?view=quick" className="flex min-h-[36px] items-center text-meta font-medium text-accent-600 hover:underline">
@@ -48,5 +44,18 @@ export function ShopCard({ date }: { date: string }) {
         </Link>
       )}
     </Cell>
+  )
+}
+
+function PickUpRow({ item }: { item: ShopQuickRow }) {
+  const modal = useEntityModal()
+  const tick = useShopTick(item, id => modal.open({ kind: 'shop-item', id }))
+  return (
+    <li className="flex items-center gap-1">
+      <Tick shape="box" {...tick} label={`${tick.checked ? 'Not picked up:' : 'Picked up'} ${item.title}`} title="Picked up" />
+      <Truncate as="p" fullText={item.title} className={cx('min-w-0 flex-1 text-body transition-colors duration-200', tick.checked ? 'text-fg-faint' : 'text-fg')}>
+        {item.region && <span className="mr-1">{REGION_FLAG[item.region]}</span>}<Struck done={tick.checked} now={tick.justDone}>{item.title}</Struck>
+      </Truncate>
+    </li>
   )
 }
