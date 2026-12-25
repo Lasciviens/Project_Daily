@@ -67,7 +67,7 @@ export const shownOf = (shown: number, total: number) => `Showing ${fmtInt(shown
 export function playingSub(k: TgaKpis, windowed = false): string {
   if (k.stalePlaying > 0) {
     return windowed
-      ? `${fmtInt(k.stalePlaying)} idle in the library`
+      ? `${fmtInt(k.stalePlaying)} idle 60+ days in all`
       : `${fmtInt(k.stalePlaying)} idle for 60+ days`
   }
   return k.queued ? `${fmtInt(k.queued)} in your play queue` : 'Nothing queued next'
@@ -77,9 +77,12 @@ export function playingSub(k: TgaKpis, windowed = false): string {
 export function completedSub(k: TgaKpis, windowed: boolean): string {
   if (windowed) return k.completionBase ? `${fmtPct(k.completed, k.completionBase)} of games played` : 'Nothing to complete yet'
   if (!k.started) return 'Nothing started yet'
-  // Its share of everything owned stands in the Status mix.
   return `${fmtPct(k.completed, k.started)} of games started`
 }
+
+/** Beside the Completed number, all time: of the games you own (the wishlist left out, which Status mix counts). */
+export const ownedShare = (k: TgaKpis, windowed: boolean): string | undefined =>
+  windowed || !k.completionBase ? undefined : `${fmtPct(k.completed, k.completionBase)} of owned`
 
 /** Backlog: in a window these games were played in it, so "no play time" would always read 0. */
 export function backlogSub(k: TgaKpis, windowed: boolean): string {

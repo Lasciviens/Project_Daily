@@ -11,7 +11,7 @@ import { TgAnalyticsRecent } from './TgAnalyticsPlayed'
 import { TgAnalyticsFacts } from './TgAnalyticsFacts'
 
 /** Overview: the headline tiles, then activity, the status mix, recent sessions, what's idle and a few facts. */
-export function TgAnalyticsOverviewTab({ base, onDrill }: { base: TgaBase; onDrill: (t: TgaTile) => void }) {
+export function TgAnalyticsOverviewTab({ base, ready, onDrill }: { base: TgaBase; ready: boolean; onDrill: (t: TgaTile) => void }) {
   const d = useOverviewData(base)
   return (
     <PageBoard
@@ -19,7 +19,7 @@ export function TgAnalyticsOverviewTab({ base, onDrill }: { base: TgaBase; onDri
       sections={{
         tiles: (
           <div className="flex flex-col gap-2">
-            <TgAnalyticsKpis k={d.kpis} windowed={base.start != null} onOpen={onDrill} />
+            <TgAnalyticsKpis k={d.kpis} windowed={base.start != null} ready={ready} onOpen={onDrill} />
             <TgAnalyticsHiddenNote hidden={d.hidden} />
           </div>
         ),

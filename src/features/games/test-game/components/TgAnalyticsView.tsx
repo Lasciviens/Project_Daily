@@ -51,11 +51,11 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
   const windowed = base.start != null
   const leftOut = lib.excludedPlatforms.length
   const baseCaption = tab === 'health'
-    ? 'Data health describes the whole library as it is today — the time window doesn’t apply here.'
+    ? '' // the control says it: "As it is today"
     : windowed
       ? `Games you played, started or finished since ${formatDay(new Date(base.start!).toISOString())}. Play time is each game’s lifetime total — the providers report totals, not individual sessions.`
       : 'Your whole library. Play time is each game’s lifetime total, as ES-DE, Steam and PlayStation report it.'
-  const caption = leftOut ? `${baseCaption} ${leftOut === 1 ? 'One platform is' : `${leftOut} platforms are`} left out (⋯ → Left-out platforms).` : baseCaption
+  const caption = [baseCaption, leftOut ? `${leftOut === 1 ? 'One platform is' : `${leftOut} platforms are`} left out (⋯ → Left-out platforms).` : ''].filter(Boolean).join(' ')
   // Data health reads the whole library, so an empty window doesn't blank it.
   const empty = tab === 'health' ? base.inLibrary.length === 0 : base.scoped.length === 0
 
@@ -75,10 +75,10 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
         ) : tab === 'play' ? <TgAnalyticsPlayTab base={base} />
           : tab === 'collection' ? <TgAnalyticsCollectionTab base={base} />
           : tab === 'health' ? <TgAnalyticsHealthTab base={base} />
-          : <TgAnalyticsOverviewTab base={base} onDrill={setDrill} />}
+          : <TgAnalyticsOverviewTab base={base} ready={!lib.providersLoading || library === 'retro'} onDrill={setDrill} />}
       </TgaBaseContext.Provider>
       {/* What the numbers are, under them: the controls say the window and the library themselves. */}
-      <p className="text-meta text-fg-muted">{caption}</p>
+      {caption && <p className="text-meta text-fg-muted">{caption}</p>}
       <TgAnalyticsDrill kind={drill} scoped={base.scoped} start={base.start} end={base.end} library={library} onClose={() => setDrill(null)} />
     </div>
   )

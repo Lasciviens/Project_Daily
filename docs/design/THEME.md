@@ -762,7 +762,7 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
   first real value the tile keeps only the number's room; later it holds the last number
   (`AnimatedNumber`'s own `ready`). Books' Streak (the Kobo's last sync, the saved goal) and Finished
   (the library) do; every other tile is drawn only once its data is read. `verify-motion-effects` lists
-  the five `StatTile` callers — a new one is looked at and added there.
+  the `StatTile` callers — a new one is looked at and added there.
 - A number that ticks while the screen is open (a running timer) stays plain text. None of today's
   tiles does: Books' Today changes only when the reading events are read again.
 

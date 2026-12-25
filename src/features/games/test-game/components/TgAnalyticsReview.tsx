@@ -31,7 +31,7 @@ export function TgAnalyticsReview({ review, className = '' }: {
         <span className="text-kpi font-semibold leading-none tracking-[-0.02em] tabular-nums text-fg">{fmtInt(games)}</span>
         <span className="text-body font-medium text-fg-2">{reviewHeadline(games)}</span>
       </p>
-      <ul aria-label="Reasons" className="mt-4 flex flex-col gap-0.5">
+      <ul aria-label="Reasons" className="mt-3 flex flex-col gap-0.5 @[40rem]:grid @[40rem]:grid-cols-2 @[40rem]:gap-x-8">
         {reasons.map(r => (
           <li key={r.reason} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_2.75rem] items-center gap-x-3">
             <Truncate className="text-body text-fg-2">{r.reason}</Truncate>

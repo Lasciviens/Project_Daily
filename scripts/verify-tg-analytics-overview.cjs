@@ -61,6 +61,8 @@ ok(C.playingSub(k({ queued: 0 })), 'Nothing queued next', 'playing: empty queue'
 ok(C.playingSub(k({ stalePlaying: 2 })), '2 idle for 60+ days', 'playing: idle count wins')
 ok(C.completedSub(k(), false), '40% of games started', 'all time copy')
 ok(C.completedSub(k(), true), '25% of games played', 'window copy unchanged')
+ok([C.ownedShare(k(), false), C.ownedShare(k(), true)], ['25% of owned', undefined], 'its share of owned games stands beside the number, all time only')
+ok(C.playingSub(k({ stalePlaying: 2 }), true), '2 idle 60+ days in all', 'playing in a window: the idle count is the whole library\'s')
 ok(C.completedSub(k({ started: 0, completed: 0 }), false), 'Nothing started yet', 'all time, nothing started')
 ok(C.playedSub(k()), '40% with no recorded play', 'played: the share without play')
 ok(C.playedSub(k({ played: 10 })), 'All have recorded play', 'played: everything')

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCheck, Gamepad2, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
+import { CheckCheck, Gamepad2, ListChecks, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
 import { FieldSelect } from '../../../../../shared/components/FieldSelect'
 import { LIST_PICK, PickChevron } from '../../../../../shared/components/ListBar'
 import { Button, Card, EmptyState, PageBoard, SkeletonText, Truncate, cx } from '../../../../../shared/ui'
@@ -78,12 +78,15 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
   if (status.isLoading) return <Card><SkeletonText lines={4} /></Card>
   if (!status.data?.configured) return <div className="max-w-3xl"><TgIgdbSetup error={status.error ? (status.error as Error).message : null} /></div>
 
+  const show = (f: IgdbFilter) => { set({ filter: f, focusId: null }); setShown(PAGE); resetStay() }
+  // Rows line up: once one has a tick box, each keeps its room.
+  const ticks = list.slice(0, shown).some(g => rows[g.id]?.pick && !rows[g.id]?.saved && !isIgdbMatched(g))
   const more = Math.min(PAGE, list.length - shown)
   const tools = (
     <TgScrapeCard>
       <div className="flex gap-2">
         <FieldSelect value={filter} options={FILTERS.map(f => ({ value: f.key, label: f.label, count: counts[f.key] }))} label="Show" align="start"
-          onChange={v => { set({ filter: v, focusId: null }); setShown(PAGE); resetStay() }} buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1')}>
+          onChange={show} buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1')}>
           {f => <><Truncate>{`${f?.label ?? ''} · ${n(f?.count ?? 0)}`}</Truncate><PickChevron /></>}
         </FieldSelect>
         <FieldSelect value={library} options={scopes} onChange={v => { set({ library: v }); setShown(PAGE); resetStay() }} label="Library or system"
@@ -124,6 +127,10 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
         {/* Always there, so nothing moves when the first game is ticked. */}
         <Button size="sm" variant={tickedGames.length ? 'primary' : 'secondary'} icon={<Wand2 />} disabled={!tickedGames.length || running} onClick={() => void runner.saveTicked(list)}
           tip={`Save the ${tickedGames.length} ticked`}>Save · {tickedGames.length}</Button>
+        {/* The one filter with something to do in it is never only inside the list. */}
+        {counts.review > 0 && filter !== 'review' && (
+          <Button size="sm" variant="ghost" icon={<ListChecks />} tip={`To review — ${n(counts.review)} found, waiting for your tick`} onClick={() => show('review')}>To review · {n(counts.review)}</Button>
+        )}
         {likely.length > 0 && (
           <Button size="sm" variant="ghost" icon={<CheckCheck />} tip={`Tick all ${likely.length} likely`}
             onClick={() => set({ ticked: { ...ticked, ...Object.fromEntries(likely.map(g => [g.id, true])) } })}>Tick likely · {likely.length}</Button>
@@ -133,27 +140,27 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
             tip="Refresh scores and lengths — ratings and lengths change as IGDB members submit them">Refresh</Button>
         )}
       </div>
-      <p className="mt-3 text-meta text-fg-muted">
-        Steam games match by their app id; others by title, platform and year. Exact matches save by themselves; nothing you set (title, cover, notes) is changed.
-      </p>
-      <p className="mt-1.5 text-meta text-fg-muted">
-        Game data from <a href="https://www.igdb.com" target="_blank" rel="noreferrer" className="font-semibold text-accent-600">IGDB.com</a>. Lengths and member scores are submitted by IGDB members.
-      </p>
     </TgScrapeCard>
+  )
+  const about = (
+    <div className="flex flex-col gap-1.5 px-1 text-meta text-fg-muted">
+      <p>Steam games match by their app id; others by title, platform and year. Exact matches save by themselves; nothing you set (title, cover, notes) is changed.</p>
+      <p>Game data from <a href="https://www.igdb.com" target="_blank" rel="noreferrer" className="font-semibold text-accent-600">IGDB.com</a>. Lengths and member scores are submitted by IGDB members.</p>
+    </div>
   )
 
   return (
     <PageBoard
       layout={IGDB_BOARD}
       sections={{
-        tools,
+        tools, about,
         list: list.length === 0 ? (
           <Card><EmptyState icon={<Gamepad2 />} title={filter === 'review' ? 'Nothing to review' : 'No games here'} description="Pick another filter or library." /></Card>
         ) : (
           <Card padded={false}>
             <ul className="divide-y divide-line">
               {list.slice(0, shown).map(g => (
-                <TgIgdbRow key={g.id} game={g} row={rows[g.id]} ticked={!!ticked[g.id]} busy={!!looking[g.id]}
+                <TgIgdbRow key={g.id} game={g} row={rows[g.id]} ticked={!!ticked[g.id]} tickRoom={ticks} busy={!!looking[g.id]}
                   open={open === g.id} onToggle={() => { keep(g.id); setOpenId(open === g.id ? '' : g.id) }}
                   onLookUp={() => { keep(g.id); void runner.run([g]) }} onSavePick={(c, m) => { keep(g.id); return runner.savePick(g, c, m) }} />
               ))}

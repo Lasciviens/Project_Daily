@@ -21,10 +21,12 @@ function lengthLine(g: TgGame): string | null {
 }
 
 /** One library game on the IGDB page. */
-export function TgIgdbRow({ game: g, row, ticked, busy, open, onToggle, onLookUp, onSavePick }: {
+export function TgIgdbRow({ game: g, row, ticked, tickRoom, busy, open, onToggle, onLookUp, onSavePick }: {
   game: TgGame
   row: IgdbRowState | undefined
   ticked: boolean
+  /** Another row has a tick box: this one keeps its room, so the covers line up. */
+  tickRoom: boolean
   busy: boolean
   open: boolean
   onToggle: () => void
@@ -41,7 +43,7 @@ export function TgIgdbRow({ game: g, row, ticked, busy, open, onToggle, onLookUp
 
   let status: ReactNode
   if (row?.saved) status = <span className="flex items-center gap-1 text-meta font-semibold text-success"><Check className="h-3.5 w-3.5" aria-hidden /> Saved{row.saved.name ? ` · ${row.saved.name}` : ''}</span>
-  else if (matched) status = <Truncate className="text-meta text-fg-muted">{`Matched${g.igdb_match === 'steam' ? ' by Steam id' : ''} · ${lengthLine(g) ?? 'no length on IGDB'}${g.igdb_total_rating != null ? ` · score ${Math.round(g.igdb_total_rating)}` : ''}`}</Truncate>
+  else if (matched) status = <Truncate lines={2} className="text-meta text-fg-muted">{`Matched${g.igdb_match === 'steam' ? ' by Steam id' : ''} · ${lengthLine(g) ?? 'no length on IGDB'}${g.igdb_total_rating != null ? ` · score ${Math.round(g.igdb_total_rating)}` : ''}`}</Truncate>
   else if (row?.error) status = <Truncate className="text-meta text-danger">{`${row.error} — try again`}</Truncate>
   else if (busy) status = <span className="text-meta text-fg-muted">Looking up…</span>
   else if (!d) status = <span className="text-meta text-fg-muted">Not looked up</span>
@@ -51,10 +53,10 @@ export function TgIgdbRow({ game: g, row, ticked, busy, open, onToggle, onLookUp
     <li className="flex flex-col gap-2 px-2.5 py-2 sm:px-3">
       <div className="flex items-center gap-2">
         <Row className={`flex min-w-0 flex-1 items-center gap-3 ${tickable ? 'cursor-pointer' : ''}`}>
-          {tickable && (
+          {tickable ? (
             <input id={tickId} type="checkbox" checked={ticked} onChange={e => set({ ticked: { ...useIgdbBatch.getState().ticked, [g.id]: e.target.checked } })}
               aria-label={`Save ${row?.pick?.name ?? 'match'} for ${g.title}`} className="h-5 w-5 shrink-0 accent-accent-500" />
-          )}
+          ) : tickRoom && <span aria-hidden className="w-5 shrink-0" />}
           <GameThumb game={g} fit="contain" className="h-12 w-9" />
           <span className="min-w-0 flex-1">
             <Truncate className="text-body font-semibold">{g.title}</Truncate>
@@ -121,9 +123,9 @@ function TgIgdbPicker({ game, row, onPick }: { game: TgGame; row: IgdbRowState |
       {found && found.length === 0 && <p className="text-meta text-fg-muted">Nothing on IGDB for “{query}”.</p>}
       <ul className="flex flex-col gap-1">
         {list.slice(0, 8).map(c => (
-          <li key={c.id} className="flex items-center gap-2 rounded-control bg-surface p-2">
+          <li key={c.id} className="flex flex-col gap-2 rounded-control bg-surface p-2 sm:flex-row sm:items-center">
             <span className="min-w-0 flex-1"><TgIgdbCandidate c={c} ours={ours(game)} /></span>
-            <Button size="sm" variant="primary" onClick={() => onPick(c)} className="shrink-0">Save match</Button>
+            <Button size="sm" variant="primary" onClick={() => onPick(c)} className="shrink-0 self-end sm:self-auto">Save match</Button>
           </li>
         ))}
       </ul>

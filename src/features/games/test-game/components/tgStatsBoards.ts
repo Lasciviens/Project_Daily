@@ -30,8 +30,8 @@ export const COLLECTION_SECTIONS = ['scores', 'worth', 'platforms', 'lists', 'pl
 export const COLLECTION_BOARD: BoardLayouts<typeof COLLECTION_SECTIONS[number]> = {
   1: ['scores', 'worth', 'platforms', 'lists', 'players', 'series'],
   2: { columns: [['scores', 'lists', 'series'], ['worth', 'platforms', 'players']] },
-  3: { columns: [['scores', 'lists', 'series'], ['worth', 'players'], ['platforms']] },
-  4: { columns: [['scores', 'lists', 'series'], ['worth'], ['platforms'], ['players']] },
+  3: { columns: [['scores', 'lists'], ['worth', 'players'], ['platforms', 'series']] },
+  4: { columns: [['scores', 'lists'], ['worth'], ['platforms'], ['players', 'series']] },
 }
 
 export const HEALTH_SECTIONS = ['coverage', 'review', 'sources', 'images', 'hidden'] as const
@@ -41,9 +41,9 @@ export const HEALTH_BOARD: BoardLayouts<typeof HEALTH_SECTIONS[number]> = {
   3: { columns: [['coverage', 'images'], ['sources', 'hidden'], ['review']] },
 }
 
-/** ⋯ → IGDB: the filters and the batch beside the list they drive (above it on a phone). */
-export const IGDB_SECTIONS = ['tools', 'list'] as const
+/** ⋯ → IGDB: the filters and the batch beside the list they drive (above it on a phone, where how it works comes last). */
+export const IGDB_SECTIONS = ['tools', 'list', 'about'] as const
 export const IGDB_BOARD: BoardLayouts<typeof IGDB_SECTIONS[number]> = {
-  1: ['tools', 'list'],
-  2: { columns: [['list'], { stack: ['tools'], sticky: true }] },
+  1: ['tools', 'list', 'about'],
+  2: { columns: [['list'], { stack: ['tools', 'about'], sticky: true }] },
 }
