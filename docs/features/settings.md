@@ -99,6 +99,9 @@ The Trakt card in Settings → Subscriptions has a **Titles to match** part (con
   calendar, one kind of data or one change can fail while the rest goes on. "Last worked" is always the last time all of it
   went through, so it can be older than the last run ("The last sync failed" stands under it; for a Trakt import that
   only stopped early, "The import is not finished yet": 25.12.2026).
+  Under Google's "Not fully synced since …" stands the change that waits, with its time and its task's title: "Waiting since
+  23.12.2026 14:00: Buy milk", or "3 changes waiting, the first since …" (25.12.2026; `WaitingForGoogle`, read from
+  `google_tasks_outbox` only while that line is there; tried and still not at Google, 248's own rule).
   Its tooltip says how long the connection may be silent. The database decides (`connections_status()`, 248), from the
   same function as the daily check and its notice (`docs/features/notifications.md` → A connection that stopped, with the
   table of what counts as "worked" and the days).

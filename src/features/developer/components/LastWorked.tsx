@@ -1,12 +1,14 @@
 import { ToneDot, cx } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
+import { WaitingForGoogle } from '../../todo/components/WaitingForGoogle'
 import { useConnectionWatch, useWatchFollows } from '../hooks/useConnectionWatch'
 import { lastWorked, lineWords, type Watched } from '../connectionWatch'
 
 /**
  * "Last worked 24.12.2026 14:30" — the one line every watched card on Settings → Subscriptions says it with, and that
  * the connection has stopped when the database says so (248's connection_watch, which the daily check reads too); a sync of
- * which only a part may fail says "Not fully synced since …". `known`: the time the card reads for itself (lastWorked). Nothing for a connection that is not watched.
+ * which only a part may fail says "Not fully synced since …", and Google's then names the change that waits (Trakt's card has
+ * that in its facts). `known`: the time the card reads for itself (lastWorked). Nothing for a connection that is not watched.
  */
 export function LastWorked({ connection, known }: { connection: Watched; known?: string | null }) {
   const watch = useConnectionWatch()
@@ -15,13 +17,14 @@ export function LastWorked({ connection, known }: { connection: Watched; known?:
   const line = lastWorked(row, known)
   // Its room is kept while the answer is on its way: the card doesn't grow when it lands.
   if (!line) return watch.isPending ? <p aria-hidden className="mt-1 text-meta">&nbsp;</p> : null
-  return (
+  const text = (
     <p className={cx('mt-1 flex items-center gap-1.5 text-meta tabular-nums', line.stopped ? 'font-semibold text-warn' : 'text-fg-2')}
       title={row ? `The app tells you when it has been silent for ${row.silentDays === 1 ? 'a day' : `${row.silentDays} days`}` : undefined}>
       <ToneDot tone={line.stopped ? 'warn' : line.at ? 'success' : 'neutral'} className="shrink-0" />
       {!line.at ? 'Has not worked yet' : `${lineWords(connection, line.stopped)} ${formatDateTime(line.at)}`}
     </p>
   )
+  return connection === 'google' && line.stopped ? <>{text}<WaitingForGoogle /></> : text
 }
 
 /** The watch's own state, at the top of the page: shown only when it can't be trusted — the daily check has not run for
