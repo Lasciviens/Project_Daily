@@ -583,7 +583,11 @@ async function importGames(body: AnyRecord, userId: string): Promise<Response> {
   if (newOnes.length > 0) {
     const found = await titleCandidates(userId, newOnes)
     if (!found.ok) return serverError(found.stage, found.error)
-    const plans = planTitleMatches(newOnes.map(e => ({ system: e.system, name: e.name })), found.games, found.variants)
+    // A file this same request reports for the first time (the RP6's, now on the Odin) is the Odin's too, though its
+    // favorite flag is only written below.
+    const reportedNow = new Set(updates.filter(e => e.favorite !== null).map(e => keyOf(e.system, e.path)))
+    const variants = found.variants.map(v => (reportedNow.has(keyOf(String(v.esde_system), String(v.esde_path))) ? { ...v, esde_favorite: v.esde_favorite ?? false } : v))
+    const plans = planTitleMatches(newOnes.map(e => ({ system: e.system, name: e.name })), found.games, variants)
 
     const gameRows: AnyRecord[] = []
     const platformRows: AnyRecord[] = []

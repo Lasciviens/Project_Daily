@@ -155,9 +155,13 @@ on the same system, among the retro games that are not hidden:
 
 **Two files the Odin sent stay two games** (owner, 25.12.2026: "News about duplicate. If Odin has sent duplicate it should stay as duplicate and do not merge it."). From 24.12.2026 until then
 the sync put a second file into the first one's game, and Merge all merged such copies too. What was
-joined in that day is not taken apart by itself: a merge has its Undo for 30 days (Games → Fix →
-Duplicates). A side effect: the board cannot tell a renamed ROM from a second one (the sync never says
-that a file is gone), so a renamed file comes in as its own game; delete the old one by hand.
+joined in that day is not taken apart by itself. A merge has its Undo for 30 days (Games → Fix →
+Duplicates). A file the **sync** put into a game was no merge and has no Undo: delete that version in
+the game's popup, and the next sync brings it back as its own game (from reading the code, not tried).
+Two side effects. The board cannot tell a renamed or moved ROM from a second one (the sync never says
+that a file is gone), so it comes in as its own game and your rating and notes stay on the old one.
+And one narrow way to join two remains: a file the RP6 left that the Odin reports for the first time
+in a later request than the second file of the same game.
 
 The other copies that already exist are merged there, with one **Merge all** button and Undo
 (`docs/features/games.md`). The rule lives on the server; the Odin's program did not change and

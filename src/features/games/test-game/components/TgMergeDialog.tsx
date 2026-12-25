@@ -30,7 +30,9 @@ function defaultPair(games: MergeCopy[]): [string, string] {
   const retro = games.filter(g => g.library === 'retro')
   if (retro.length < 2) return [ranked[0].id, ranked[1].id]
   const keep = pickKeeper(retro).keepId
-  return [keep, ranked.find(g => g.id !== keep)!.id]
+  // The first copy that may go into it: two the Odin sent never do.
+  const others = ranked.filter(g => g.id !== keep), kept = games.find(g => g.id === keep)!
+  return [keep, (others.find(g => !planMerge(kept, g).blocked) ?? others[0]).id]
 }
 
 const NOTE_ICON = { block: Ban, warn: AlertTriangle, info: Info }

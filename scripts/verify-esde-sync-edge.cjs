@@ -528,6 +528,13 @@ const validRun = () => ({
     check('a second file of a game the Odin sent already: a new game, and the first one is not touched', second.status === 200
       && inserted('games').length === 1 && inserted('game_platforms')[0].game_id === inserted('games')[0].id && !writes.some(w => w.table === 'games' && w.op === 'update'))
 
+    db = library(); writes = []
+    Object.assign(db.game_platforms.find(v => v.id === 'v-one'), { esde_path: './Chrono Quest (USA).sfc', esde_favorite: null })
+    const first = await call({ games: [entry('Chrono Quest (Europe)'), entry('Chrono Quest (USA)', { favorite: false })] })
+    check('a file the RP6 left, reported by the Odin for the first time in the same request as a second one: two games', first.status === 200
+      && inserted('games').length === 1 && inserted('game_platforms').length === 1 && inserted('game_platforms')[0].game_id === inserted('games')[0].id
+      && first.json?.updated === 1 && first.json?.attached === 0)
+
     logged.length = 0
     failOn = q => q.table === 'games' && q.op === 'select' && q.cols?.includes('title')
     const lookup = await send([entry('Chrono Quest (USA)')])

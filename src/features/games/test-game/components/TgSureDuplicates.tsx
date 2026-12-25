@@ -27,8 +27,10 @@ function Copy({ game, copy, kept, stays, canFlip, onOpen, onKeep }: {
       </button>
       {kept
         ? <TonePill tone="success" className="mx-1.5 shrink-0">Kept</TonePill>
-        : stays ? <TonePill tone="neutral" className="mx-1.5 shrink-0">Stays</TonePill>
-        : canFlip && <Button size="sm" className="shrink-0" onClick={onKeep} title={`Keep "${game.title}" instead`} aria-label={`Keep "${game.title}" instead`}>Keep</Button>}
+        : <>
+            {stays && <TonePill tone="neutral" className="mx-1.5 shrink-0">Stays</TonePill>}
+            {canFlip && <Button size="sm" className="shrink-0" onClick={onKeep} title={`Keep "${game.title}" instead`} aria-label={`Keep "${game.title}" instead`}>Keep</Button>}
+          </>}
     </li>
   )
 }

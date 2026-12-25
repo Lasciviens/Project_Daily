@@ -43,12 +43,15 @@ function Group({ group, onOpenDetail, onMerge }: { group: DupGroup<TgGame>; onOp
  */
 export function TgDuplicatesTab({ games, onOpenDetail }: { games: TgGame[]; onOpenDetail: (id: string) => void }) {
   const sure = useMemo(() => findSureDuplicates(games), [games])
-  const groups = useMemo(() => {
+  const { groups, stay } = useMemo(() => {
     // A group that is exactly one sure group is already in the list above; one the Odin sent whole has nothing to merge.
     const listed = new Set(sure.map(g => g.games.map(x => x.id).sort().join('|')))
-    return findDuplicates(games).filter(g => !allFromOdin(g.games) && !listed.has(g.games.map(x => x.id).sort().join('|')))
+    const all = findDuplicates(games)
+    return { groups: all.filter(g => !allFromOdin(g.games) && !listed.has(g.games.map(x => x.id).sort().join('|'))), stay: all.some(g => allFromOdin(g.games)) }
   }, [games, sure])
   const twins = useMemo(() => countOdinTwins(games), [games])
+  const none = sure.length === 0 && groups.length === 0
+  const said = twins === 0 ? null : twins === 1 ? 'Your Odin sent 1 game more than once. Its copies stay.' : `Your Odin sent ${twins} games more than once. Their copies stay.`
   const [mergeKey, setMergeKey] = useState<string | null>(null)
   const keyOf = (g: DupGroup<TgGame>) => `${g.reason}:${g.key}`
   const open = mergeKey ? groups.find(g => keyOf(g) === mergeKey) ?? null : null
@@ -68,14 +71,10 @@ export function TgDuplicatesTab({ games, onOpenDetail }: { games: TgGame[]; onOp
           </ul>
         </section>
       )}
-      {sure.length === 0 && groups.length === 0 && (
-        <EmptyState className="card" icon={<CircleCheck />} title="Nothing to merge" description={twins > 0 ? undefined : 'No two games share a title or a cover.'} />
+      {none && (
+        <EmptyState className="card" icon={<CircleCheck />} title="Nothing to merge" description={said ?? (stay ? 'The copies your Odin sent stay.' : 'No two games share a title or a cover.')} />
       )}
-      {twins > 0 && (
-        <p className="px-1 text-meta text-fg-muted">
-          {twins === 1 ? 'Your Odin sent 1 game more than once. Its copies stay.' : `Your Odin sent ${twins} games more than once. Their copies stay.`}
-        </p>
-      )}
+      {!none && said && <p className="px-1 text-meta text-fg-muted">{said}</p>}
       <TgMergeDialog games={open?.games ?? null} onClose={() => setMergeKey(null)} />
     </div>
   )
