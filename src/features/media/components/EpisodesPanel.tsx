@@ -118,14 +118,15 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
     const row = list.current.querySelector<HTMLElement>(`[data-episode="${to.episode}"]`)
     if (row) scroll.bring(row, list.current, to.asked)
   }, [season, seasonData, scroll])
-  // The open season's tab is one of those on screen, also the ninth.
+  // The open season's tab is one of those on screen, also the ninth (the tabs widen once "4/10" is known).
   const strip = useRef<HTMLDivElement>(null)
+  const counted = watched.length > 0
   useLayoutEffect(() => {
     const row = strip.current, tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
     if (!row || !tab) return
     const from = tab.offsetLeft - row.offsetLeft, to = from + tab.offsetWidth
     if (from < row.scrollLeft || to > row.scrollLeft + row.clientWidth) row.scrollLeft = to - row.clientWidth
-  }, [season])
+  }, [season, counted])
   function toLater(to: number) {
     goTo.current = place?.episode != null ? { season: to, episode: place.episode, asked: true } : null
     setSeason(to)
