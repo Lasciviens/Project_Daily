@@ -35,9 +35,9 @@ function Copy({ game, copy, kept, stays, canFlip, onOpen, onKeep }: {
   )
 }
 
-function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }: {
+function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, onMerge, busy }: {
   group: SureGroup<TgGame>; copies: Map<string, MergeCopy>; plan: GroupPlan | null; out: boolean
-  onOpenDetail: (id: string) => void; onKeep: (id: string) => void; onToggle: () => void; busy: boolean
+  onOpenDetail: (id: string) => void; onKeep: (id: string) => void; onToggle: () => void; onMerge: () => void; busy: boolean
 }) {
   const losses = plan?.steps.flatMap(s => s.losses) ?? []
   const title = group.games[0].title
@@ -60,7 +60,12 @@ function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }:
           />
         ))}
       </ul>
-      <TgMergeReason reason={plan?.reason ?? null} losses={losses} className="mt-auto border-t border-line px-3 py-2" />
+      <div className="mt-auto flex items-center gap-2 border-t border-line py-1.5 pl-3 pr-1.5">
+        <TgMergeReason reason={plan?.reason ?? null} losses={losses} className="min-w-0 flex-1" />
+        {!out && !!plan?.steps.length && (
+          <Button size="sm" variant="ghost" icon={<GitMerge />} className="shrink-0" disabled={busy} onClick={onMerge} title="Merge only this game" aria-label={`Merge only "${title}"`}>Merge</Button>
+        )}
+      </div>
     </li>
   )
 }
@@ -68,7 +73,7 @@ function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }:
 /**
  * The sure duplicates — the same game twice on one platform — in one list (owner, 23.12.2026: "List, then one
  * button"). Each row says which copy is kept and why (tgSureDuplicates: the owner's rule of 24.12.2026) and what the
- * merge would drop; the owner can keep the other copy or take the row out, then one Merge all. Nothing is written
+ * merge would drop; the owner can keep the other copy or take the row out, then one Merge all — or a row's own Merge, for that game alone. Nothing is written
  * to the library before that button's question is answered; Keep and Take out are remembered on this device until
  * the group is merged or is no longer a duplicate (tgDupChoices).
  */
@@ -77,7 +82,10 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
   const { byId, plans, choices, pairs, busy, copies, done } = merge
   const choose = useDupChoices(s => s.choose)
   const keepOnly = useDupChoices(s => s.keepOnly)
+  // What the question is about: every group, or the one row whose Merge was pressed.
+  const [row, setRow] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const ask = (key: string | null) => { setRow(key); setConfirm(true) }
   // A choice lives as long as its group: merged, or no longer a duplicate, and it is forgotten. (The list is only
   // drawn from a loaded library, so an empty list here means there are none.)
   const groupKeys = useMemo(() => groups.map(g => g.key), [groups])
@@ -98,7 +106,7 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
             </p>
             {/* No button with nothing to merge (every row taken out, or a run just merged the rest). */}
             {(n > 0 || copies.isPending || busy) && (
-              <Button variant="primary" icon={<GitMerge />} className="shrink-0" disabled={n === 0 || busy || copies.isPending} onClick={() => setConfirm(true)} title={says} aria-label={says}>
+              <Button variant="primary" icon={<GitMerge />} className="shrink-0" disabled={n === 0 || busy || copies.isPending} onClick={() => ask(null)} title={says} aria-label={says}>
                 Merge all{n > 0 && ` · ${n}`}
               </Button>
             )}
@@ -112,12 +120,12 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
             <Row
               key={g.key} group={g} copies={byId} plan={plans.get(g.key) ?? null} out={!!choices[g.key]?.out} busy={busy} onOpenDetail={onOpenDetail}
               onKeep={id => choose(g.key, { keep: id })}
-              onToggle={() => choose(g.key, { out: !choices[g.key]?.out })}
+              onToggle={() => choose(g.key, { out: !choices[g.key]?.out })} onMerge={() => ask(g.key)}
             />
           ))}
         </ul>
       )}
-      <MergeAllQuestion merge={merge} open={confirm} onClose={() => setConfirm(false)} />
+      <MergeAllQuestion merge={row ? merge.one(row) : merge} game={row ? groups.find(g => g.key === row)?.games[0].title : undefined} open={confirm} onClose={() => setConfirm(false)} />
     </section>
   )
 }

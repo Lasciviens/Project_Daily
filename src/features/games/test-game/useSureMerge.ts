@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { useMergeAllGames, useMergeCopies, useMergeJournal, type MergePair } from '../hooks/useMergeGames'
+import { useMergeAllGames, useMergeCopies, useMergeJournal } from '../hooks/useMergeGames'
 import type { MergeCopy } from '../api/gameMerge'
 import type { TgGame } from './testGameModel'
 import { runSummary } from './tgMergeUndo'
 import { useDupChoices } from './tgDupChoices'
-import { planGroup, type GroupPlan, type SureGroup } from './tgSureDuplicates'
+import { mergeBatch, planGroup, type GroupPlan, type MergeStep, type SureGroup } from './tgSureDuplicates'
 
 /**
  * "Merge all" for its two buttons (the Fix tab's Duplicates card and the Duplicates list): the copies read whole, the
@@ -22,8 +22,7 @@ export function useSureMerge(groups: SureGroup<TgGame>[], read: boolean) {
     return [g.key, whole.length === g.games.length ? planGroup(whole, choices[g.key]?.keep) : null] as const
   })), [groups, byId, choices])
 
-  const steps = groups.filter(g => !choices[g.key]?.out).flatMap(g => plans.get(g.key)?.steps ?? [])
-  const pairs: MergePair[] = steps.map(s => ({ keepId: s.keepId, dropId: s.dropId, title: s.dropTitle }))
+  const press = (steps: readonly MergeStep[]): SurePress => { const b = mergeBatch(steps); return { ...b, start: () => run.start(b.pairs) } }
   // The run's result stays until one of its merges is undone: then the journal (read again after the run) no longer
   // has it, and "5 merged" would no longer be true.
   const finished = !run.busy ? run.last : null
@@ -31,11 +30,15 @@ export function useSureMerge(groups: SureGroup<TgGame>[], read: boolean) {
   const undoneSince = !!finished && !!journal.data && journal.dataUpdatedAt > finished.finishedAt
     && finished.outcomes.some(o => o.journalId && !journal.data.some(r => r.id === o.journalId))
   return {
-    copies, byId, plans, choices, pairs,
-    /** The merges that drop something of the owner's own, by the removed copy's title. */
-    dropping: steps.filter(s => s.losses.some(l => l.own)).map(s => s.dropTitle),
-    busy: run.busy, progress: run.progress, start: () => run.start(pairs),
+    copies, byId, plans, choices,
+    /** Merge all: every group the owner did not take out. */
+    ...press(groups.filter(g => !choices[g.key]?.out).flatMap(g => plans.get(g.key)?.steps ?? [])),
+    /** The same for one group alone (a row's own Merge): the same plan, question, run and Undo. */
+    one: (key: string) => press(plans.get(key)?.steps ?? []),
+    busy: run.busy, progress: run.progress,
     done: finished && !undoneSince ? runSummary(finished.outcomes) : null,
   }
 }
 export type SureMerge = ReturnType<typeof useSureMerge>
+/** One press: what it merges, what that drops of the owner's own (by the removed copy's title), and the press itself. */
+export interface SurePress extends ReturnType<typeof mergeBatch> { start: () => void }

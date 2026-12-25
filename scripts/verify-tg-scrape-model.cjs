@@ -168,6 +168,20 @@ const journalChecks = (async () => {
   eq([shown.length, shown[0].run_id, shown[0].games.length, shown[0].undoable], [12, 'long', 2300, 2300], 'Recent saves: a run of 2,300 games is listed, and undone, whole')
   eq(asked, [0, 1000, 2000], 'and no more is read than the runs shown need')
   eq((await J.readJournalFor(12, () => Promise.resolve({ data: null, error: { code: '42P01' } }))).error.code, '42P01', 'a failed read is said, never shown as "nothing saved"')
+
+  // What a new Fix all skips: the games not found last time, from the whole journal (the oldest rows are the ones a cut read forgets).
+  const rows = [{ game_id: 'again', decision: 'applied' }, ...Array.from({ length: 9_000 }, (_, i) => ({ game_id: `s${i}`, decision: 'applied' })), ...Array.from({ length: 998 }, (_, i) => ({ game_id: `n${i}`, decision: 'no_match' })), { game_id: 'again', decision: 'no_match' }]
+  const table = { select: () => table, in: () => table, order: () => table, limit: n => Promise.resolve({ data: rows.slice(0, Math.min(n, 3000)), error: null }), range: (from, to) => Promise.resolve({ data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null }) }
+  const Module = require('node:module'), load = Module._load
+  Module._load = function (request, ...rest) { return /integrations\/supabase\/client$/.test(request) ? { supabase: { from: () => table } } : load.call(this, request, ...rest) }
+  // It reads import.meta.env, which Node gives only to a module of the other kind.
+  const file = require.resolve('../src/features/games/scraper/ssApi.ts'), compile = Module._extensions['.ts']
+  Module._extensions['.ts'] = (m, f) => (f === file ? m._compile(require('sucrase').transform(require('node:fs').readFileSync(f, 'utf8').replaceAll('import.meta.env', '({})'), { transforms: ['typescript', 'imports'] }).code, f) : compile(m, f))
+  const { fetchKnownNoMatches } = require(file)
+  Module._extensions['.ts'] = compile
+  Module._load = load
+  const none = await fetchKnownNoMatches()
+  eq([none.size, none.has('n997'), none.has('again')], [998, true, false], 'the games not found last time come from all 10,000 rows of the journal; one found since is not among them')
 })()
 
 // ── Field rows follow what the server writes ──

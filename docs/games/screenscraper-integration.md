@@ -140,7 +140,9 @@ once per call (Many games looks up 10 games per call and saves 5), retries once
 after 1.5 s when ScreenScraper says busy, stops at the first refusal (below), and refuses to start when fewer than
 **300 requests or 50 misses** are left today — a floor kept for the handheld,
 read from `requeststoday` as a rough ceiling. The browser loads proxied images
-3 at a time (`ssImageQueue.ts`), retrying after a pause on "busy".
+3 at a time (`ssImageQueue.ts`), retrying after a pause on "busy" and on a file
+that stops arriving (40 s without a byte; the proxy's own limit is 30 s — a limit
+on silence, never on length; 25.12.2026, `docs/integrations/limits.md`).
 
 ### Failure signals to branch on
 
