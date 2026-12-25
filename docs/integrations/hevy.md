@@ -83,8 +83,6 @@ GETs that would add nothing, and the five operations new on 22.12.2026 that are 
 
 Not called, deliberately:
 
-- `GET /v1/routines/{routineId}` — create and update already answer the routine (`{ routine }`), and Sync
-  re-reads the whole list (which it needs anyway: routines have no event feed).
 - `GET /v1/body_measurements/{date}` — the save merges with the stored day here, which every Sync refreshes
   from the full list; a second live read of one day hasn't been needed.
 
