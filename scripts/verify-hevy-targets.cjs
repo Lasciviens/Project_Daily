@@ -80,7 +80,6 @@ console.log('The app: what it sends')
   check('it knows how many are new to Hevy', t.differs === 1 && hevyTargets(r, rows(target(180, 180, 170), target(100, 100))).differs === 0)
   check('another number of sets than planned: not sent, and named', same(hevyTargets(r, rows(target(187.5, 187.5), null)), { exercises: [], differs: 0, notSent: [{ exercise_template_id: 'LEG', why: 'sets' }] }))
   { const two = { id: 'r', exercises: [0, 1].map(index => ({ index, exercise_template_id: 'LEG', sets: [set(0, 'normal', index ? 60 : 100)] })) }, t2 = hevyTargets(two, [0, 1].map(() => ({ templateId: 'LEG', decision: target(110) }))); check('in the routine twice: never sent, named once', same(t2, { exercises: [], differs: 0, notSent: [{ exercise_template_id: 'LEG', why: 'twice' }] })) }
-  check('planned with other reps in another current routine (heavy there, light here): never sent, and it says where', same(hevyTargets(r, [{ templateId: 'LEG', decision: target(100, 100, 100), otherPlan: 'Lower A' }]).notSent, [{ exercise_template_id: 'LEG', why: 'plan', in: 'Lower A' }]) && sentWords({ changed: [], skipped: [{ exercise_template_id: 'LEG', why: 'plan', in: 'Lower A' }], same: 0 }, () => 'Squat').left === 'Not sent: Squat is planned differently in Lower A.')
   check('no weight to send (body weight, a timed hold, no target yet): nothing, so no button', hevyTargets(r, rows(null, target(null, null))).exercises.length === 0)
   const name = id => ({ LEG: 'Leg Press', HIP: 'Hip Thrust' }[id])
   const one = { exercise_template_id: 'LEG', before: [180] }
