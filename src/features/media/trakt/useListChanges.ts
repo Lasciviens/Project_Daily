@@ -3,7 +3,8 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { confirmDelete } from '../../../shared/modals'
 import { qk } from '../../../shared/query/keys'
 import { addAllToTraktList } from './listAdds'
-import { removeFromTraktList, type ListItemRef, type TraktList, type TraktListItem } from './traktApi'
+import { QUEUE_NAME_TAKEN, isQueueName } from './traktQueue'
+import { createTraktList, removeFromTraktList, type ListItemRef, type TraktList, type TraktListItem } from './traktApi'
 
 // Titles into a Trakt list and out of it. Apart from the reads (useTraktExtras), which Home downloads too.
 
@@ -57,5 +58,21 @@ export function useRemoveFromTraktList() {
     restore: async () => { await change.mutateAsync({ listId, items, quiet: true }) },
     done: q.done,
     restored: 'Back on the list (at the end)',
+  })
+}
+
+/** A new list, with titles in it from the start when there are some. */
+export function useCreateTraktList() {
+  return useMutationWithFeedback({
+    action: 'trakt_list_create',
+    loadingMessage: 'Creating list…',
+    successMessage: 'List created',
+    mutationFn: ({ name, description, items }: { name: string; description?: string; items?: ListItemRef[] }) =>
+      // The name "Queue" is the Queue's own (207): New list never makes or reuses it.
+      isQueueName(name) ? Promise.reject(new Error(QUEUE_NAME_TAKEN)) : createTraktList(name, description).then(async list => {
+        if (items?.length) await addAllToTraktList(list.id, items)
+        return list
+      }),
+    invalidates: [qk.trakt.lists()],
   })
 }

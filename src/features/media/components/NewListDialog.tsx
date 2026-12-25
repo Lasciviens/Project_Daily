@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, SegmentedControl } from '../../../shared/ui'
-import { useCreateTraktList } from '../trakt/useTraktExtras'
+import { useCreateTraktList } from '../trakt/useListChanges'
 import type { ListItemRef } from '../trakt/traktApi'
 import type { FollowKind } from '../api/followsApi'
 import { QUEUE_NAME_TAKEN, isQueueName } from '../trakt/traktQueue'
