@@ -50,6 +50,8 @@ const PLATFORM: Columns<GamePlatform> = {
   needs_review: true, created_at: true, updated_at: true,
   // 093 · 100
   esde_system: true, esde_path: true, esde_playcount: true, esde_playtime_seconds: true, esde_last_played: true, esde_assets: true,
+  // 240: also the mark of a file the Odin sent (test-game/tgOdinFile.ts)
+  esde_favorite: true,
 }
 
 const LONG: ReadonlySet<string> = new Set(LONG_TEXTS)

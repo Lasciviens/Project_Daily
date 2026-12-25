@@ -11,8 +11,8 @@ import { MergeAllQuestion, MergeAllState } from './MergeAll'
 import { sureMeta } from './tgMergeFormat'
 import { TgMergeReason } from './TgMergeReason'
 
-function Copy({ game, copy, kept, canFlip, onOpen, onKeep }: {
-  game: TgGame; copy: MergeCopy | undefined; kept: boolean; canFlip: boolean; onOpen: () => void; onKeep: () => void
+function Copy({ game, copy, kept, stays, canFlip, onOpen, onKeep }: {
+  game: TgGame; copy: MergeCopy | undefined; kept: boolean; stays: boolean; canFlip: boolean; onOpen: () => void; onKeep: () => void
 }) {
   // The full row once it is read; the list row until then (the list leaves the long texts out, not these facts).
   const shown = copy ? ({ ...game, ...copy } as TgGame) : game
@@ -27,7 +27,10 @@ function Copy({ game, copy, kept, canFlip, onOpen, onKeep }: {
       </button>
       {kept
         ? <TonePill tone="success" className="mx-1.5 shrink-0">Kept</TonePill>
-        : canFlip && <Button size="sm" className="shrink-0" onClick={onKeep} title={`Keep "${game.title}" instead`} aria-label={`Keep "${game.title}" instead`}>Keep</Button>}
+        : <>
+            {stays && <TonePill tone="neutral" className="mx-1.5 shrink-0">Stays</TonePill>}
+            {canFlip && <Button size="sm" className="shrink-0" onClick={onKeep} title={`Keep "${game.title}" instead`} aria-label={`Keep "${game.title}" instead`}>Keep</Button>}
+          </>}
     </li>
   )
 }
@@ -52,7 +55,7 @@ function Row({ group, copies, plan, out, onOpenDetail, onKeep, onToggle, busy }:
       <ul className="py-1">
         {group.games.map(g => (
           <Copy
-            key={g.id} game={g} copy={copies.get(g.id)} kept={plan?.keepId === g.id} canFlip={!!plan && !out && !busy}
+            key={g.id} game={g} copy={copies.get(g.id)} kept={plan?.keepId === g.id} stays={!!plan?.stays.includes(g.id)} canFlip={!!plan && !out && !busy}
             onOpen={() => onOpenDetail(g.id)} onKeep={() => onKeep(g.id)}
           />
         ))}
