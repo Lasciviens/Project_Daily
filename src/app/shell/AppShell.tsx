@@ -166,7 +166,7 @@ export function AppShell() {
           isReady={pullToRefresh.isReady}
         />
       )}
-      {partsIn && <Suspense fallback={null}><ReadTrouble /></Suspense>}
+      {pageShown && <Suspense fallback={null}><ReadTrouble /></Suspense>}
       <div key={supportsVT ? 'static' : pathname} className={cx(fullHeight && 'h-full', !supportsVT && 'page-in') || undefined}>
         {/* A page whose code is still loading (only in the first moments after start). */}
         <Suspense fallback={<div aria-busy="true" className="min-h-full" />}>

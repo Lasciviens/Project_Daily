@@ -6,7 +6,7 @@ require('sucrase/register')
 const fs = require('fs'), path = require('path')
 const { QueryClient, QueryObserver } = require('@tanstack/react-query')
 const { PostgrestError } = require('@supabase/postgrest-js')
-const { isDatabaseFailure, isTrouble, NOT_THE_PAGE } = require('../src/shared/query/readTrouble')
+const { isDatabaseFailure, readsInTrouble, NOT_THE_PAGE } = require('../src/shared/query/readTrouble')
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
 
 let passed = 0, failed = 0
@@ -26,13 +26,20 @@ async function cache() {
   const world = { down: true }
   const watch = (key, more = {}) => { const o = new QueryObserver(qc, { queryKey: [key], queryFn: async () => { if (world.down) throw pg('XX000'); return [] }, ...more }); return o.subscribe(() => {}) }
   const settle = () => new Promise(r => setTimeout(r, 20))
-  const troubled = () => qc.getQueryCache().findAll({ type: 'active' }).filter(isTrouble).map(q => q.queryKey[0]).sort()
+  let held = new Set()
+  const troubled = () => { held = readsInTrouble(qc.getQueryCache().findAll({ type: 'active' }), held); return [...held].map(h => JSON.parse(h)[0]).sort() }
+  const again = () => qc.refetchQueries({ type: 'active', predicate: q => held.has(q.queryHash) })
   watch('sleep'); watch('bell', { meta: NOT_THE_PAGE }); watch('off', { enabled: false }); const leave = watch('left')
   qc.setQueryData(['kept'], ['from yesterday']); watch('kept', { staleTime: 0 })
   await settle(); leave()
   check('one on the screen with nothing to show counts; not the frame\'s own, one that is off, one that was left, nor one that still shows its last answer', JSON.stringify(troubled()) === '["sleep"]', troubled())
+  const reading = qc.invalidateQueries()
+  check('asked again in the background (a return to the app, a save) it stays, though the cache says "pending"', qc.getQueryState(['sleep']).status === 'pending' && JSON.stringify(troubled()) === '["sleep"]', troubled())
+  await reading; await settle()
+  check('…and after it failed once more', JSON.stringify(troubled()) === '["sleep"]', troubled())
+  watch('new'); check('one that is read for the first time is not in trouble yet', !troubled().includes('new')); await settle(); troubled()
   world.down = false
-  await qc.refetchQueries({ type: 'active', predicate: isTrouble }); await settle()
+  await again(); await settle()
   check('Try again reads those again, and it is over', troubled().length === 0, troubled())
   qc.clear()
 }
@@ -40,8 +47,8 @@ async function cache() {
 cache().then(() => {
   console.log('In the frame')
   const shell = read('src/app/shell/AppShell.tsx'), parts = read('src/app/shell/shellParts.ts'), line = read('src/app/shell/ReadTrouble.tsx')
-  check('once, over every page, and not in the first download', (shell.match(/<ReadTrouble \/>/g) ?? []).length === 1 && shell.indexOf('<ReadTrouble />') < shell.indexOf('<Outlet />') && /lazyPart\('read-trouble'/.test(parts) && /SHELL_PARTS = \[ReadTrouble,/.test(parts))
-  check('it says so and offers to try again, by the one rule', /role="status"/.test(line) && /What looks empty may not be/.test(line) && /refetchQueries\(\{ type: 'active', predicate: isTrouble \}\)/.test(line))
+  check('once, over every page, and not in the first download', (shell.match(/<ReadTrouble \/>/g) ?? []).length === 1 && shell.indexOf('<ReadTrouble />') < shell.indexOf('<Outlet />') && /lazyPart\('read-trouble'/.test(parts) && /\{pageShown && <Suspense fallback=\{null\}><ReadTrouble \/>/.test(shell))
+  check('it says so and offers to try again, by the one rule', /role="status"/.test(line) && /What looks empty may not be/.test(line) && /predicate: q => failed\.current\.has\(q\.queryHash\)/.test(line))
   const own = ['src/features/notifications/hooks/useNotifications.ts', 'src/features/devRequests/hooks/useDevRequests.ts']
   check('the frame\'s own reads (the bell\'s number, the Requests drawer) are not the page\'s', own.every(f => (read(f).match(/meta: NOT_THE_PAGE/g) ?? []).length === 1))
   console.log(`\n${passed} passed, ${failed} failed`)

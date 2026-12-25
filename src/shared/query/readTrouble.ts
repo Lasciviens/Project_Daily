@@ -18,6 +18,17 @@ export function isDatabaseFailure(e: unknown): boolean {
 /** For a read of the app's frame (the bell's number), no part of the page under the line. Goes into the query's `meta`. */
 export const NOT_THE_PAGE = { notThePage: true } as const
 
-type Read = Pick<Query, 'state' | 'meta'>
-export const isTrouble = ({ state, meta }: Read): boolean =>
-  state.status === 'error' && state.data === undefined && meta?.notThePage !== true && isDatabaseFailure(state.error)
+type Read = Pick<Query, 'state' | 'meta' | 'queryHash'>
+const nothingToShow = ({ state }: Read): boolean => state.data === undefined
+
+const isTrouble = (q: Read): boolean =>
+  q.state.status === 'error' && nothingToShow(q) && q.meta?.notThePage !== true && isDatabaseFailure(q.state.error)
+
+/**
+ * The reads in trouble, by their hash, among those on the screen. One that failed `before` and is being asked again (by the
+ * line, a return to the app, a save) stays in it until its answer is known: the cache calls it "pending" meanwhile, and
+ * without the line its card would say "Nothing yet" once more.
+ */
+export function readsInTrouble(onScreen: readonly Read[], before: ReadonlySet<string>): Set<string> {
+  return new Set(onScreen.filter(q => isTrouble(q) || (before.has(q.queryHash) && q.state.status === 'pending' && nothingToShow(q))).map(q => q.queryHash))
+}
