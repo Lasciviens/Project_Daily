@@ -197,7 +197,7 @@ console.log('A failed read is never learned as "nothing there"')
 console.log('Room only for what every outcome shows; the rest from the memory')
 const agenda = code('src/features/daily/components/DayAgenda.tsx')
 check('the day list keeps the room of its last load — the day, else the last today, else about an empty day\'s — not a screen of rows',
-  /<KeepRoom ids=\{roomIds\} loading=\{!settled \|\| width == null\} first=\{ROOM_DEFAULT_REM\[cols\]\}/.test(agenda)
+  /<KeepRoom ids=\{roomIds\} loading=\{!settled \|\| !colsKnown\} first=\{ROOM_DEFAULT_REM\[cols\]\}/.test(agenda)
     && /const ROOM_DEFAULT_REM: Record<1 \| 2, number> = \{ 1: 9\.75, 2: 8\.5 \}/.test(agenda) && /\[roomKey\(day, cols\), todayRoomKey\(cols\)\]/.test(agenda))
 check('the day list shows once its own reads are in (one time order: tasks, slots, the slots\' tasks), never waiting for the wishes or the week',
   /\{!listReady \? <ListSkeleton/.test(agenda) && /const firstAnswer = !list\.isLoading && !templatesLoading && !blocksLoading && !prevLoading/.test(agenda)
@@ -261,8 +261,8 @@ check('Shop Owned: the filter bar keeps its room while loading where it showed l
     && /const listLoading = isLoading \|\| !pictures\.ready/.test(owned))
 const shopPage = code('src/features/shop/pages/ShopPage.tsx')
 check('Shop: the Quick list and Owned\'s Things each load on their own in a SkeletonTab (a screen of room), preloaded with Stats in idle time',
-  /<Suspense fallback=\{<SkeletonTab \/>\}>\s*<QuickListView /.test(shopPage)
-    && /<Suspense fallback=\{<SkeletonTab \/>\}>\s*<OwnedView /.test(shopPage)
+  /<Suspense key="quick" fallback=\{<SkeletonTab \/>\}>\s*<QuickListView /.test(shopPage)
+    && /<Suspense key="owned" fallback=\{<SkeletonTab \/>\}>\s*<OwnedView /.test(shopPage)
     && /const OTHER_VIEWS = \[QuickListView, OwnedView, ShopStatsView\]/.test(shopPage))
 const library = code('src/features/books/components/LibraryTab.tsx')
 check('Books: Reading now keeps room while the library loads only for as many books as it showed last time (none the first time)',
@@ -316,7 +316,7 @@ check('Daily\'s date label has one width for every day (the arrows never move on
 for (const f of ['src/features/recipes/pages/RecipesPage.tsx', 'src/features/training/pages/TrainingPage.tsx', 'src/features/health/pages/HealthPage.tsx', 'src/features/books/pages/BooksPage.tsx']) {
   const c = code(f)
   check(`${path.basename(f, '.tsx')}: a lazy tab loads in a SkeletonTab (a screen of room), never a 0px div`,
-    /<Suspense fallback=\{<SkeletonTab \/>\}>/.test(c) && !/<Suspense fallback=\{<div aria-busy="true" \/>\}>/.test(c))
+    /<Suspense (?:key=\{tab\} )?fallback=\{<SkeletonTab \/>\}>/.test(c) && !/<Suspense [^>]*fallback=\{<div aria-busy="true" \/>\}>/.test(c))
 }
 check('the list sheet shows rows while loading (the parent picker is the item screen\'s Parent row since step 3, mounted only open)',
   /isLoading && Array\.from\(\{ length: Math\.max\(1, loadingRows\) \}/.test(code('src/features/todo/components/MoveToListSheet.tsx'))

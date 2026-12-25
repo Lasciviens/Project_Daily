@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useViewTap } from '../hooks/useViewTap'
 
 export type SegmentedOption<T extends string> = {
   value: T
@@ -26,6 +27,9 @@ type SegmentedControlProps<T extends string> = {
   fit?: boolean
   /** What the control switches, for screen readers. */
   label?: string
+  /** It switches what the page shows (never a value in a form): the tap lights its segment at once and the view follows
+   *  (useViewTap). */
+  view?: boolean
 }
 
 // iOS-style segmented control. Generic over a string-union value so callers get
@@ -38,10 +42,14 @@ export function SegmentedControl<T extends string>({
   size = 'md',
   fit = false,
   label,
+  view = false,
 }: SegmentedControlProps<T>) {
+  const tap = useViewTap(value, onChange)
+  const lit = view ? tap.shown : value
   return (
     <div
       role="tablist"
+      data-coming={tap.coming || undefined}
       aria-label={label}
       className={[
         'seg',
@@ -51,7 +59,7 @@ export function SegmentedControl<T extends string>({
       ].join(' ')}
     >
       {options.map(option => {
-        const isActive = option.value === value
+        const isActive = option.value === lit
         return (
           <button
             key={option.value}
@@ -62,7 +70,7 @@ export function SegmentedControl<T extends string>({
             aria-label={option.tip}
             data-tip={option.tip}
             disabled={option.disabled}
-            onClick={() => onChange(option.value)}
+            onClick={() => (view ? tap.pick : onChange)(option.value)}
             className={[
               'seg-btn flex items-center justify-center gap-1.5 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
               size === 'sm' ? 'text-meta' : '',

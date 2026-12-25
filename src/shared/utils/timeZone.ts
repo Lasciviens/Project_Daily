@@ -44,13 +44,32 @@ export function currentZoneName(zone: string): string {
   return CURRENT_NAMES[zone] ?? zone
 }
 
+/** `itemTimeZone`, each name looked up once: a zone this runtime knows stays known, and asking builds a whole clock. */
+const knownZones = new Map<string, string>()
+function zoneOf(zone: string | null | undefined): string {
+  const name = zone ?? ''
+  let known = knownZones.get(name)
+  if (known === undefined) {
+    known = itemTimeZone(zone)
+    if (knownZones.size < 200) knownZones.set(name, known)
+  }
+  return known
+}
+
+/** How long the phone's zone is taken as read: a start asks for it hundreds of times (every request, every row of the
+ *  day), and landing in another zone still shows within the second. */
+const PHONE_ZONE_MS = 1000
+let phoneZone: { zone: string | null; at: number } | null = null
+
 /** The zone the phone's clock is in, by today's name — or null when it names none a server could take. */
 export function phoneTimeZone(): string | null {
+  const at = Date.now()
+  if (phoneZone && at >= phoneZone.at && at - phoneZone.at < PHONE_ZONE_MS) return phoneZone.zone
   let zone: string | undefined
   try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return null }
-  if (!zone) return null
-  const current = currentZoneName(zone)
-  return itemTimeZone(current) === current ? current : null
+  const current = zone ? currentZoneName(zone) : null
+  phoneZone = { zone: current && zoneOf(current) === current ? current : null, at }
+  return phoneZone.zone
 }
 
 const offsetClocks = new Map<string, Intl.DateTimeFormat>()
@@ -83,7 +102,7 @@ export function sameClock(a: string, b: string, now: number = Date.now()): boole
 /** A zone for people: its place ("Europe/Istanbul" → "Istanbul", "America/Argentina/Buenos_Aires" → "Buenos Aires"),
  *  or its offset for one without a place ("Etc/GMT+1" → "GMT-1", "UTC" → "UTC"). */
 export function zoneCity(zone: string): string {
-  const z = itemTimeZone(zone)
+  const z = zoneOf(zone)
   if (z === 'UTC' || z.startsWith('Etc/')) {
     try {
       const name = new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts(new Date())
@@ -99,7 +118,7 @@ export function zoneCity(zone: string): string {
  * whose time it is ("Oslo") — so "17:00" never silently means two things. A missing or unknown zone is the home zone.
  */
 export function zoneTag(zone: string | null | undefined, phone: string | null = phoneTimeZone(), now: number = Date.now()): string | null {
-  const z = itemTimeZone(zone)
+  const z = zoneOf(zone)
   if (!phone || sameClock(z, phone, now)) return null
   return zoneCity(z)
 }

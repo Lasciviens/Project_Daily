@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { endOfWeek, format, isToday, startOfWeek, subDays } from 'date-fns'
+import { endOfWeek, isToday, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
 import { useImportFilter, useImportView } from '../../calendar/imports/useImportMarks'
@@ -11,12 +11,12 @@ import { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import { useOpenWishes } from '../../wishes/hooks/useWishes'
 import { useEntityModal } from '../../../shared/modals'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
-import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
+import { surelyNarrower, useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
 import { Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
 import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, repeatDayRequest, repeatsToDoOn, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
@@ -50,8 +50,8 @@ import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekS
 // card); without it the list draws its own card.
 /** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add. */
 export function DayAgenda({ date, bare = false, addButton = true }: { date: Date; bare?: boolean; addButton?: boolean }) {
-  const day = format(date, 'yyyy-MM-dd')
-  const prevDay = format(subDays(date, 1), 'yyyy-MM-dd')
+  const day = formatLocalDate(date)
+  const prevDay = formatLocalDate(subDays(date, 1))
   const today = todayStr()
   const viewingToday = isToday(date)
   const now = new Date()
@@ -142,6 +142,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   // sits under the card stays where it is drawn, for a busy day and an empty one alike. Two columns from 54rem.
   const { ref: rootRef, width } = useElementWidthRem<HTMLDivElement>()
   const cols: 1 | 2 = width != null && width >= 54 ? 2 : 1
+  // A phone's list is one column whatever it measures: it is drawn at once, not after a look at its width.
+  const colsKnown = width != null || surelyNarrower(54)
   const roomIds = viewingToday ? [roomKey(day, cols), todayRoomKey(cols)] : [roomKey(day, cols)]
   const hasNext = !!next
   const nextRoom = viewingToday && !settled && !hasNext && rememberedNext(day)
@@ -240,7 +242,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         </div>
       </div>
 
-      <KeepRoom ids={roomIds} loading={!settled || width == null} first={ROOM_DEFAULT_REM[cols]} remember={!failed}>
+      <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={!failed}>
       {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} /> : failed ? (
         // A failed read must never look like an empty day, or a day without its slots.
         <p className="flex flex-wrap items-center gap-2 py-3 text-body text-fg-muted">

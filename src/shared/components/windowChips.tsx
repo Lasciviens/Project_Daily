@@ -2,9 +2,9 @@
    the window math it produces are one contract, consumed together by the wishes
    feature; splitting them would separate a value from the only thing that reads it. */
 import { useState } from 'react'
-import { endOfMonth, format } from 'date-fns'
+import { endOfMonth } from 'date-fns'
 import { DateInput } from './DateInput'
-import { todayStr } from '../utils/dateUtils'
+import { todayStr, formatLocalDate } from '../utils/dateUtils'
 import { formatDate } from '../utils/dateFormat'
 
 // One-tap capture of a *reminder period* (never a deadline) as CONCRETE dates.
@@ -40,7 +40,7 @@ function seasonForAnchorYear(s: SeasonDef, year: number): DateWindow {
   const crossesYear = s.endMonth < s.startMonth
   const start = new Date(year, s.startMonth - 1, 1)
   const end   = endOfMonth(new Date(crossesYear ? year + 1 : year, s.endMonth - 1, 1))
-  return { start: format(start, 'yyyy-MM-dd'), end: format(end, 'yyyy-MM-dd'), label: s.label }
+  return { start: formatLocalDate(start), end: formatLocalDate(end), label: s.label }
 }
 
 // Soonest-first, so the chip row reads as a timeline.

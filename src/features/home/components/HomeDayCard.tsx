@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { format, startOfWeek, addDays, addWeeks, getISOWeek, parseISO } from 'date-fns'
+import { startOfWeek, addDays, addWeeks, getISOWeek, parseISO } from 'date-fns'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { CardHeader, IconButton, cx } from '../../../shared/ui'
-import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { usePrefetchWeek } from '../hooks/usePrefetchWeek'
 import { DayAgenda } from '../../daily/components/DayAgenda'
 import { useSaveItem } from '../../items/useItems'
@@ -12,7 +12,7 @@ import { itemFromQuickAdd } from '../../items/sheetRules'
 import { useItemCalendarApp } from '../../calendar/areas/useItemCalendarApp'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
 import { useCalendarStore } from '../../../app/store'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 
 /**
  * The week, Monday first. A day is picked in place (the card below shows it);
@@ -31,7 +31,7 @@ function WeekStrip({ monday, selected, onSelect, onWeek }: {
       <IconButton label="Previous week" onClick={() => onWeek(-1)} className="shrink-0 text-fg-faint hover:text-fg-2"><ChevronLeft /></IconButton>
       <nav aria-label="Week" className="grid min-w-0 flex-1 grid-cols-7 gap-1">
         {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(day => {
-          const date = format(day, 'yyyy-MM-dd')
+          const date = formatLocalDate(day)
           const isToday = date === today
           const isSelected = date === selected
           return (
@@ -49,8 +49,8 @@ function WeekStrip({ monday, selected, onSelect, onWeek }: {
                 isSelected && isToday && 'ring-2 ring-accent-500/30 ring-offset-1 ring-offset-surface',
               )}
             >
-              <span className={cx('text-micro font-semibold uppercase', !isToday && !isSelected && 'text-fg-muted')}>{format(day, 'EEEEE')}</span>
-              <span className="text-body font-semibold tabular-nums">{format(day, 'd')}</span>
+              <span className={cx('text-micro font-semibold uppercase', !isToday && !isSelected && 'text-fg-muted')}>{formatWeekday(day)[0]}</span>
+              <span className="text-body font-semibold tabular-nums">{day.getDate()}</span>
             </button>
           )
         })}
@@ -66,10 +66,10 @@ function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void 
   const thisMonday = startOfWeek(new Date(), { weekStartsOn: 1 })
   const monday = startOfWeek(parseISO(day), { weekStartsOn: 1 })
   // The shown week is read ahead, so a picked day shows at once.
-  usePrefetchWeek(format(monday, 'yyyy-MM-dd'))
+  usePrefetchWeek(formatLocalDate(monday))
   function changeWeek(delta: number) {
     const next = addWeeks(monday, delta)
-    onDay(format(next, 'yyyy-MM-dd') === format(thisMonday, 'yyyy-MM-dd') ? today : format(next, 'yyyy-MM-dd'))
+    onDay(formatLocalDate(next) === formatLocalDate(thisMonday) ? today : formatLocalDate(next))
   }
   return (
     <div className="px-4 pt-3 sm:px-5">

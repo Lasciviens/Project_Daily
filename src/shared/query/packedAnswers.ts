@@ -2,7 +2,7 @@ import { hashKey, hydrate, type DehydratedState, type QueryClient } from '@tanst
 import { packRows, unpackRows } from './packRows'
 import { KEEP_MS, packsAnswer } from './persistRules'
 
-// The big answers of the device copy (persist.ts): Health's raw points, thousands of rows each. As rows they were
+// The big answers of the device copy (persist.ts): Health's raw points and the Games library's lists. As rows they were
 // most of the copy, and the browser rebuilt every row on every start, whichever page opened. In the copy each is now
 // one block of bytes, which costs a start next to nothing; it becomes rows again the moment a screen asks for that
 // answer — inside the same step, so the screen's first drawing has it, as when all of them were unpacked at the start.
@@ -75,6 +75,12 @@ export function watchPacked(qc: QueryClient): void {
       if (h) unpack(qc, h)
     } else if (event.type === 'removed') held.delete(event.query.queryHash)
   })
+}
+
+/** Everything still packed under `root` goes into the query cache now: before a change is written into every cached
+ *  answer there, or a packed one would come back later as it was before the change. */
+export function unpackUnder(qc: QueryClient, root: string): void {
+  for (const h of [...held.values()]) if (h.answer.queryKey[0] === root && waiting(h.answer.queryHash)) unpack(qc, h)
 }
 
 /** Whether the device holds this answer packed, not asked for yet (the query cache alone does not know of it). */

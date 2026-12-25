@@ -1,5 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
 
+const rootFontPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+
+/** Whether an element can only be narrower than `rem`, before it is measured: the window itself is (a phone). */
+export function surelyNarrower(rem: number): boolean {
+  return typeof window !== 'undefined' && window.innerWidth / rootFontPx() < rem
+}
+
 /**
  * An element's own width in rem (its clientWidth ÷ the root font size), kept
  * current with a ResizeObserver. Null until the first measure, which runs
@@ -17,8 +24,7 @@ export function useElementWidthRem<T extends HTMLElement = HTMLDivElement>() {
   useLayoutEffect(() => {
     if (!el) return
     const read = () => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-      setWidth(el.clientWidth / rem)
+      setWidth(el.clientWidth / rootFontPx())
     }
     read()
     if (typeof ResizeObserver === 'undefined') {

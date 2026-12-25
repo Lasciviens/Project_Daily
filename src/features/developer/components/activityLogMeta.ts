@@ -1,6 +1,6 @@
 import type { Tone } from '../../../shared/ui'
 import type { AuditLog } from '../hooks/useLogs'
-import { formatDistanceToNow } from 'date-fns'
+import { timeAgo } from '../../../shared/utils/relativeTime'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 
 // Friendly, singular labels for the raw table names — every audited table
@@ -59,5 +59,5 @@ export function rowLabel(log: AuditLog): string {
 /** "3 hours ago" beside an exact timestamp in a detail pane (relativeTime would repeat the clock time for today). */
 export function agoLabel(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : formatDistanceToNow(d, { addSuffix: true })
+  return Number.isNaN(d.getTime()) ? '' : timeAgo(d)
 }

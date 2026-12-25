@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense } from 'react'
+import { PageTabs } from '../../../shared/components/PageTabs'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { PageContainer, PageHeader, SegmentedControl, SkeletonTab, SteadySlot } from '../../../shared/ui'
 import { TrainingHeroArt } from '../components/TrainingHeroArt'
@@ -42,12 +43,6 @@ export function TrainingPage() {
     setParams(p => { const n = new URLSearchParams(p); n.set('view', view); return n }, { replace: true })
   }
 
-  // The active pill is scrolled into view on a narrow phone strip.
-  const activePillRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    activePillRef.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-  }, [tab])
-
   // An old tab name (Next, Program, Progress) lands on the tab under its new name, and the URL says the new one.
   const renamed = legacyTrainingTab(params.get('tab'))
   if (renamed) {
@@ -71,25 +66,12 @@ export function TrainingPage() {
     <PageContainer>
       <PageHeader title="Training" art={<TrainingHeroArt />}>
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <div role="tablist" aria-label="Training sections" className="scroll-x -mx-3 flex min-w-0 basis-[calc(100%+1.5rem)] gap-1 px-3 lg:mx-0 lg:basis-auto lg:px-0">
-            {TRAINING_TABS.map(t => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                ref={tab === t.id ? activePillRef : undefined}
-                onClick={() => goTo(t.id)}
-                className="pill-tab shrink-0"
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <PageTabs label="Training sections" follow tabs={TRAINING_TABS} value={tab} onChange={goTo}
+            className="-mx-3 min-w-0 basis-[calc(100%+1.5rem)] px-3 lg:mx-0 lg:basis-auto lg:px-0" />
           {/* A tab's own views follow the tabs (with Sync, their own row below the tabs on a narrow screen). */}
           <SteadySlot className="shrink-0" show={viewsShown} items={{
-            log: <SegmentedControl<LogView> size="sm" value={logView} onChange={setView} options={LOG_VIEWS} />,
-            library: <SegmentedControl<LibraryView> size="sm" value={libraryView} onChange={setView} options={LIBRARY_VIEWS} />,
+            log: <SegmentedControl<LogView> view size="sm" value={logView} onChange={setView} options={LOG_VIEWS} />,
+            library: <SegmentedControl<LibraryView> view size="sm" value={libraryView} onChange={setView} options={LIBRARY_VIEWS} />,
           }} />
           <div className="ml-auto shrink-0"><HevySyncButton /></div>
         </div>

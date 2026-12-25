@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { format } from 'date-fns'
 import { Dumbbell, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
 import { Button, EmptyState, Truncate } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { Time24Field } from '../../../shared/components/plan-modal/fields'
 import { shiftTime } from '../../../shared/components/plan-modal/planModal.config'
+import { formatTime } from '../../../shared/utils/dateFormat'
+import { todayStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
 import { useLogHevyWorkout } from '../hooks/useHevyWorkouts'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
@@ -45,7 +46,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
     title: '',
     description: '',
     // LOCAL wall time, 'yyyy-MM-ddTHH:mm'.
-    startLocal: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
+    startLocal: `${todayStr()}T${formatTime(new Date())}`,
     durationMin: DEFAULT_DURATION_MIN,
     exercises: [],
   }))

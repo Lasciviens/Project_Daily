@@ -1,4 +1,5 @@
-import { format, startOfMonth, endOfMonth } from 'date-fns'
+import { startOfMonth, endOfMonth } from 'date-fns'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { Button, KeepRoom } from '../../../shared/ui'
 import { HappenedList, type HappenedListRow } from '../../diary/components/HappenedList'
 import { useMonthLines } from '../hooks/useMonthLines'
@@ -18,9 +19,9 @@ const KINDS: readonly MonthKind[] = ['training', 'media', 'money']
  * first — nothing under it moves when it lands.
  */
 export function MonthDayHappened({ date, hidden }: { date: Date; hidden: readonly MonthKind[] }) {
-  const from = format(startOfMonth(date), 'yyyy-MM-dd')
-  const to = format(endOfMonth(date), 'yyyy-MM-dd')
-  const day = format(date, 'yyyy-MM-dd')
+  const from = formatLocalDate(startOfMonth(date))
+  const to = formatLocalDate(endOfMonth(date))
+  const day = formatLocalDate(date)
   const lines = useMonthLines(from, to, hidden)
 
   const shown = KINDS.filter(k => !hidden.includes(k))

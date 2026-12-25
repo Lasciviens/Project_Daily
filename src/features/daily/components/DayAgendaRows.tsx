@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { format } from 'date-fns'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import {
@@ -26,7 +25,7 @@ import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import type { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import type { TaskStatus } from '../../todo/types'
 import { hourLabel, repeatDayOffers, repeatDayRequest, repeatState, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { zoneTag } from '../../../shared/utils/timeZone'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { workLogOf } from '../../items/workLog'
@@ -300,7 +299,7 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
     taskMissed: t ? t.closed_reason === 'missed' : b?.task_status === 'cancelled' && b?.task_closed_reason === 'missed',
     firstDate: t?.first_plan_date ?? b?.task_first_plan_date ?? null,
     routineId: plan.info.routineId,
-  }, { today: format(new Date(), 'yyyy-MM-dd'), nowHHMM: hourLabel(nowHour), skips: planCtx.skips, hasActivity: planCtx.hasActivity })
+  }, { today: formatLocalDate(new Date()), nowHHMM: hourLabel(nowHour), skips: planCtx.skips, hasActivity: planCtx.hasActivity })
   const status = sessionStatus(facts)
   // A day of a repeating plan (with its day's task or not): the plan's own entries too.
   const weekly = i.kind === 'recurring' ? { templateId: i.canonicalId } : null

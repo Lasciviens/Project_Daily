@@ -18,6 +18,9 @@ function whenIdle(run: () => void, timeout = 4000): () => void {
 // How long no query may be loading before the page counts as drawn: reads
 // that depend on others start a moment after the first ones answer.
 const QUIET_MS = 500
+/** What the query cache tells is looked at together at most this often: a start tells hundreds of things, and each look
+ *  goes through every query. */
+const LOOK_MS = 100
 
 /**
  * Runs `run` once the open page has its data — no query loading for a moment —
@@ -28,11 +31,13 @@ const QUIET_MS = 500
  */
 export function whenQuiet(qc: QueryClient, run: () => void, maxWaitMs = 10_000): () => void {
   let quiet: ReturnType<typeof setTimeout> | null = null
+  let look: ReturnType<typeof setTimeout> | null = null
   let started = false
   const stopWatching = () => {
     unsubscribe()
     clearTimeout(timer)
     if (quiet) clearTimeout(quiet)
+    if (look) clearTimeout(look)
   }
   const start = () => {
     if (started) return
@@ -41,13 +46,15 @@ export function whenQuiet(qc: QueryClient, run: () => void, maxWaitMs = 10_000):
     run()
   }
   const check = () => {
+    look = null
     if (qc.isFetching() > 0) {
       if (quiet) { clearTimeout(quiet); quiet = null }
     } else if (!quiet) {
-      quiet = setTimeout(start, QUIET_MS)
+      // A read that began since the last look: its end tells again.
+      quiet = setTimeout(() => { quiet = null; if (qc.isFetching() === 0) start() }, QUIET_MS)
     }
   }
-  const unsubscribe = qc.getQueryCache().subscribe(check)
+  const unsubscribe = qc.getQueryCache().subscribe(() => { look ??= setTimeout(check, LOOK_MS) })
   const timer = setTimeout(start, maxWaitMs)
   check()
   return () => {
