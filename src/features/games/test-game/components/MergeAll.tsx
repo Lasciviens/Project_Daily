@@ -1,7 +1,7 @@
 import { ConfirmDialog } from '../../../../shared/components/ConfirmDialog'
 import { Button } from '../../../../shared/ui'
 import { OWN_LOSS_KINDS } from '../tgSureDuplicates'
-import type { SureMerge } from '../useSureMerge'
+import type { SureMerge, SurePress } from '../useSureMerge'
 
 const NAMED = 3
 /** Which merges lose something of the owner's own, by name: the question is asked where the list is not on screen too. */
@@ -12,8 +12,8 @@ function droppingLine(titles: readonly string[]): string | null {
   return `${n} of them drop${n === 1 ? 's' : ''} ${OWN_LOSS_KINDS} of the removed copy: ${named}${n > NAMED ? ` and ${n - NAMED} more (all marked in the Duplicates list)` : ''}.`
 }
 
-/** The one question before "Merge all" writes anything: how many, what is dropped, and that Undo brings it back. */
-export function MergeAllQuestion({ merge, open, onClose }: { merge: SureMerge; open: boolean; onClose: () => void }) {
+/** The one question before "Merge all", or a row's own Merge, writes anything: how many, what is dropped, and that Undo brings it back. */
+export function MergeAllQuestion({ merge, open, onClose, label = 'Merge all' }: { merge: SurePress; open: boolean; onClose: () => void; label?: string }) {
   const n = merge.pairs.length
   return (
     <ConfirmDialog
@@ -24,7 +24,7 @@ export function MergeAllQuestion({ merge, open, onClose }: { merge: SureMerge; o
         droppingLine(merge.dropping),
         'Undo brings each one back: for 30 days, while the kept game stays as the merge left it.',
       ].filter(Boolean).join('\n')}
-      confirmLabel="Merge all"
+      confirmLabel={label}
       onClose={onClose} onConfirm={merge.start}
     />
   )
