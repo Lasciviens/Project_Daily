@@ -312,7 +312,7 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
     'src/features/recipes/pages/RecipesPage.tsx': 'each tab\'s controls in one SteadySlot',
     'src/features/settings/pages/SettingsPage.tsx': 'the page\'s width on every tab',
     'src/features/shop/pages/ShopPage.tsx': 'Owned\'s own controls under the bar on a phone, in its row from a tablet',
-    'src/features/training/pages/TrainingPage.tsx': 'the tabs\' own views in one SteadySlot after the tabs',
+    'src/features/training/pages/TrainingPage.tsx': 'the tabs\' own views in one SteadySlot after the tabs; on a phone the six tabs alone',
   }
   // Section-only header parts that are allowed, with why: they share a row that already has its height.
   const ALLOWED = {
@@ -343,7 +343,8 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
   const training = code('src/features/training/pages/TrainingPage.tsx')
   const trainingHeader = headerOf(training)
   check('Training: Log\'s and Library\'s views sit in one SteadySlot right after the tabs, Sync at the far right',
-    /<PageTabs label="Training sections"[\s\S]*<SteadySlot[\s\S]*show=\{viewsShown\}[\s\S]*log:[\s\S]*library:[\s\S]*ml-auto[\s\S]*<HevySyncButton/.test(trainingHeader) && /viewSlotOf\(tab\)/.test(training))
+    /<PageTabs label="Training sections"[\s\S]*\{!phone && <SteadySlot[^>]*show=\{viewsShown\} items=\{views\}[\s\S]*\{!phone && <div className="ml-auto[^>]*><HevySyncButton/.test(trainingHeader) && /const views = \{\s+log:[\s\S]*?library:/.test(training) && /viewSlotOf\(tab\)/.test(training))
+  check('Training: on a phone the bar is the tabs alone on every tab; Log and Library carry their views and Sync under it', /<\/PageHeader>\s+\{phone && viewsShown && \(\s+<div[^>]*>\{views\[viewsShown\]\}<HevySyncButton \/><\/div>/.test(training))
   const Tt = require('../src/features/training/pages/trainingTabs')
   check('Training: the views slot shows Log\'s and Library\'s views and stays empty on the other tabs', Tt.viewSlotOf('log') === 'log'
     && Tt.viewSlotOf('library') === 'library' && Tt.TRAINING_TABS.filter(t => t.id !== 'log' && t.id !== 'library').every(t => Tt.viewSlotOf(t.id) === null))

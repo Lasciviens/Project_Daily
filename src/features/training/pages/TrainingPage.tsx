@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { PageTabs } from '../../../shared/components/PageTabs'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { PageContainer, PageHeader, SegmentedControl, SkeletonTab, SteadySlot } from '../../../shared/ui'
 import { TrainingHeroArt } from '../components/TrainingHeroArt'
@@ -33,6 +34,7 @@ const OTHER_TABS = [ProgramTab, ResultsTab, LogTab, LibraryTab, PTCoachTab]
 // (trainingBoards.ts): a wide screen adds columns instead of length.
 export function TrainingPage() {
   const [params, setParams] = useSearchParams()
+  const bp = useBreakpoint()
   const tab = parseTrainingTab(params.get('tab'))
   useIdlePreload(OTHER_TABS)
   const rawView = params.get('view')
@@ -57,26 +59,33 @@ export function TrainingPage() {
   const logView = parseLogView(rawView)
   const libraryView = parseLibraryView(rawView)
   const viewsShown = viewSlotOf(tab)
+  const phone = bp === 'phone'
 
   // One bar for every tab (owner, 03.11.2026: "should not be reshaped, moved, resized when changing
   // tabs"): as wide as the page on every tab (Library and Strava take the whole page, so there is no
   // narrower board to stop at), with the same lines and the same places — a tab's own views sit in a
-  // slot kept on every tab, small enough (xs) not to outgrow the Sync buttons' row.
+  // slot kept on every tab, small enough (xs) not to outgrow the Sync buttons' row. On a phone the bar is
+  // the six tabs alone, in one row (owner, 25.12.2026: "Go for 1 and 3"); Log and Library carry their
+  // views and Sync at the top of their own content there.
+  const views = {
+    log: <SegmentedControl<LogView> view size="sm" value={logView} onChange={setView} options={LOG_VIEWS} />,
+    library: <SegmentedControl<LibraryView> view size="sm" value={libraryView} onChange={setView} options={LIBRARY_VIEWS} />,
+  }
   return (
     <PageContainer>
       <PageHeader title="Training" art={<TrainingHeroArt />}>
-        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <PageTabs label="Training sections" follow tabs={TRAINING_TABS} value={tab} onChange={goTo}
-            className="-mx-3 min-w-0 basis-[calc(100%+1.5rem)] px-3 lg:mx-0 lg:basis-auto lg:px-0" />
-          {/* A tab's own views follow the tabs (with Sync, their own row below the tabs on a narrow screen). */}
-          <SteadySlot className="shrink-0" show={viewsShown} items={{
-            log: <SegmentedControl<LogView> view size="sm" value={logView} onChange={setView} options={LOG_VIEWS} />,
-            library: <SegmentedControl<LibraryView> view size="sm" value={libraryView} onChange={setView} options={LIBRARY_VIEWS} />,
-          }} />
-          <div className="ml-auto shrink-0"><HevySyncButton /></div>
+        <div className="flex items-center gap-2">
+          <PageTabs label="Training sections" follow tight tabs={TRAINING_TABS} value={tab} onChange={goTo}
+            className="min-w-0 max-md:-mx-3 max-md:grow max-md:px-1.5" />
+          {/* A tab's own views follow the tabs. */}
+          {!phone && <SteadySlot className="shrink-0" show={viewsShown} items={views} />}
+          {!phone && <div className="ml-auto shrink-0"><HevySyncButton /></div>}
         </div>
       </PageHeader>
 
+      {phone && viewsShown && (
+        <div className="mb-3 flex items-center justify-between gap-2">{views[viewsShown]}<HevySyncButton /></div>
+      )}
       <div className="w-full min-w-0">
         <ErrorBoundary key={tab} label="Training">
           <Suspense fallback={<SkeletonTab />}>

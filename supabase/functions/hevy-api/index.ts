@@ -1203,6 +1203,94 @@ async function handleUpdateRoutine(
   return { ok: true }
 }
 
+// --- targets into a routine: start (pure; verify-hevy-targets runs this part as it stands) ---
+/** One exercise's weights, a working set each, in order; null leaves that set as it is. */
+interface TargetExercise { exercise_template_id: string; weights: (number | null)[] }
+
+/** The targets as the app sends them, checked: ids that are Hevy's, weights a person can lift. */
+function readTargets(v: unknown): TargetExercise[] {
+  const bad = () => new Error('payload.exercises is not a list of targets')
+  if (!Array.isArray(v) || v.length === 0 || v.length > 60) throw bad()
+  return v.map((ex: unknown) => {
+    const e = ex as { exercise_template_id?: unknown; weights?: unknown } | null
+    if (typeof e?.exercise_template_id !== 'string' || !HEVY_TEMPLATE_ID.test(e.exercise_template_id)) throw bad()
+    if (!Array.isArray(e.weights) || e.weights.length === 0 || e.weights.length > 30) throw bad()
+    return {
+      exercise_template_id: e.exercise_template_id,
+      weights: e.weights.map((kg: unknown) => {
+        if (kg === null) return null
+        if (typeof kg !== 'number' || !Number.isFinite(kg) || kg < 0 || kg > 1000) throw bad()
+        return kg
+      }),
+    }
+  })
+}
+
+interface FreshSet { type?: string | null; weight_kg?: number | null; reps?: number | null; rep_range?: { start?: number | null; end?: number | null } | null; distance_meters?: number | null; duration_seconds?: number | null; custom_metric?: number | null }
+interface FreshExercise { index?: number; exercise_template_id: string; superset_id?: number | null; rest_seconds?: number | null; notes?: string | null; pinned_notes?: { content?: string | null }[] | null; sets?: FreshSet[] | null }
+
+/**
+ * A routine as Hevy has it now, with the weights in it. Hevy's PUT replaces the whole routine, so everything read goes
+ * back as it was: order, rest, supersets, notes (each on its own, never the joined text), warm-ups and drop sets. Only the
+ * working sets' weight changes. Never the reps: they are the plan, and the progress engine reads it from this routine. An
+ * exercise that is gone, or has another number of working sets by now, is left as it is and named.
+ */
+function routineWithTargets(routine: { title: string; notes?: string | null; exercises?: FreshExercise[] | null }, targets: TargetExercise[]) {
+  const waiting = new Map<string, (number | null)[][]>()
+  for (const t of targets) waiting.set(t.exercise_template_id, [...waiting.get(t.exercise_template_id) ?? [], t.weights])
+  const changed: { exercise_template_id: string; before: (number | null)[] }[] = []
+  const skipped: { exercise_template_id: string; why: 'sets' | 'gone' }[] = []
+  let same = 0
+  const exercises = [...routine.exercises ?? []].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((ex) => {
+    const sets = (ex.sets ?? []).map((s) => {
+      const range = s.rep_range && (s.rep_range.start != null || s.rep_range.end != null) ? s.rep_range : null
+      return {
+        type: s.type ?? 'normal', weight_kg: s.weight_kg ?? null, reps: range ? null : s.reps ?? null,
+        distance_meters: s.distance_meters ?? null, duration_seconds: s.duration_seconds ?? null, custom_metric: s.custom_metric ?? null,
+        ...(range ? { rep_range: range } : {}),
+      }
+    })
+    const weights = waiting.get(ex.exercise_template_id)?.shift()
+    if (weights) {
+      const working = sets.filter((s) => s.type === 'normal' || s.type === 'failure')
+      if (working.length !== weights.length) skipped.push({ exercise_template_id: ex.exercise_template_id, why: 'sets' })
+      else {
+        const before = working.map((s) => s.weight_kg)
+        working.forEach((s, i) => { s.weight_kg = weights[i] ?? s.weight_kg })
+        if (working.some((s, i) => s.weight_kg !== before[i])) changed.push({ exercise_template_id: ex.exercise_template_id, before })
+        else same++
+      }
+    }
+    const pinned = Array.isArray(ex.pinned_notes) ? ex.pinned_notes.flatMap((n) => (n?.content ? [{ content: n.content }] : [])) : null
+    return {
+      exercise_template_id: ex.exercise_template_id, superset_id: ex.superset_id ?? null, rest_seconds: ex.rest_seconds ?? null,
+      ...(pinned ? { pinned_notes: pinned } : { notes: ex.notes ?? null }), sets,
+    }
+  })
+  for (const [id, left] of waiting) for (let i = 0; i < left.length; i++) skipped.push({ exercise_template_id: id, why: 'gone' })
+  // The routine's own note is not in Hevy's answer (its spec, 25.12.2026): sent only when it is, never as "none".
+  return { body: { title: routine.title, ...(routine.notes !== undefined ? { notes: routine.notes } : {}), exercises }, changed, skipped, same }
+}
+// --- targets into a routine: end ---
+
+/** The app's weights for the next session, written into its routine (owner, 25.12.2026: "Go for 1 and 3"), on a tap. */
+async function handleSendTargets(supabase: SupabaseClient, userId: string, hevy: HevyAccess, payload: Record<string, unknown>) {
+  const routineId = pathId(payload.id, 'send_targets')
+  const targets = readTargets(payload.exercises)
+  const fresh = unwrapEntity<HevyRoutine>(await hevyRequest('GET', `/v1/routines/${routineId}`, hevy), 'routine')
+  if (fresh?.id !== routineId || typeof fresh.title !== 'string' || !Array.isArray(fresh.exercises)) throw new Error('Hevy sent no routine back: nothing was changed')
+  const { body, changed, skipped, same } = routineWithTargets(fresh as unknown as Parameters<typeof routineWithTargets>[0], targets)
+  // Already there: what this app holds may be older, so it is stored all the same.
+  if (changed.length === 0) {
+    await upsertRoutineToDb(supabase, userId, fresh)
+    return { changed, skipped, same }
+  }
+  const saved = unwrapEntity<HevyRoutine>(await hevyRequest('PUT', `/v1/routines/${routineId}`, hevy, { routine: body }), 'routine')
+  if (saved?.id !== routineId) throw new Error('Hevy took the weights but sent nothing back: press Sync to see them here')
+  await upsertRoutineToDb(supabase, userId, saved)
+  return { changed, skipped, same }
+}
+
 async function handleUpsertBodyMeasurement(
   supabase: SupabaseClient,
   userId: string,
@@ -1645,6 +1733,9 @@ Deno.serve(async (req) => {
           break
         case 'update_routine':
           result = await handleUpdateRoutine(supabase, user.id, hevy, payload)
+          break
+        case 'send_targets':
+          result = await handleSendTargets(supabase, user.id, hevy, payload)
           break
         case 'upsert_body_measurement':
           result = await handleUpsertBodyMeasurement(supabase, user.id, hevy, payload)

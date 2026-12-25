@@ -1,15 +1,17 @@
-import { CalendarClock, CalendarPlus, Dumbbell, Moon } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Button, Card, EmptyState, KeepRoom, PageBoard, Skeleton, ToneDot, cx, useBoardStep } from '../../../../shared/ui'
+import { CalendarClock, CalendarPlus, Check, ChevronRight, Dumbbell, Moon } from 'lucide-react'
+import { Button, Card, EmptyState, KeepRoom, PageBoard, Skeleton, ToneDot, Truncate, cx, useBoardStep } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
+import { useEntityModal } from '../../../../shared/modals'
 import { usePlanThis } from '../../../items/usePlanThis'
+import { changesLabel } from '../../plan/sessionRows'
 import { daysBetween } from '../../plan/nextSession'
 import type { TrainingTabId } from '../../pages/trainingTabs'
 import { useNextPlan, type NextPlan } from './useNextPlan'
 import { useRecoveryNotes } from './useRecoveryNotes'
 import type { RecoveryNote } from '../../plan/recovery'
-import { NextExerciseCard } from './NextExerciseCard'
+import { PlannedExerciseRows } from '../session/PlannedExerciseRows'
+import { SendToHevy } from '../session/SendToHevy'
 import { SourceNote } from '../program/SourceNote'
 import { ThisWeekStrip, TodaysCall } from '../week/ThisWeekStrip'
 import { TrainingPlanMenu } from '../session/TrainingPlanActions'
@@ -59,8 +61,10 @@ function SessionHeader({ plan }: { plan: NextPlan }) {
           <p className="section-label">{pick?.source === 'planned' ? 'Next session' : 'Next in your rotation'}</p>
           <h2 className="text-title font-semibold text-fg">{title}</h2>
           <p className="text-meta text-fg-muted">
-            {pick?.source === 'planned' && session ? whenText(session.date, session.startTime, today) : 'Nothing planned — your current-program routine trained longest ago'}
-            {routine ? ` · ${lastDoneText(pick?.lastTrained ?? null, today)}` : ''}
+            {pick?.source === 'planned' && session
+              ? whenText(session.date, session.startTime, today)
+              : `Nothing planned — your current-program routine trained longest ago${routine ? ` · ${lastDoneText(pick?.lastTrained ?? null, today)}` : ''}`}
+            {plan.minutes ? ` · about ${plan.minutes} min` : ''}
           </p>
         </div>
         {planned && status && (
@@ -72,31 +76,47 @@ function SessionHeader({ plan }: { plan: NextPlan }) {
       {pick?.source === 'planned' && !routine && (
         <p className="text-meta text-fg-muted">This session isn&apos;t linked to a Hevy routine, so there&apos;s no exercise list. Plan it from a routine (Library → Routines) to see targets here.</p>
       )}
-      {pick?.source === 'least_recent' && routine && (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" icon={<CalendarPlus />} onClick={() => { void planThis({ kind: 'training', routine, date: today }) }} tip="Plan this session">Plan</Button>
+      {routine && (
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          <SendToHevy routine={routine} rows={plan.rows} />
+          {pick?.source === 'least_recent' && (
+            <Button icon={<CalendarPlus />} onClick={() => { void planThis({ kind: 'training', routine, date: today }) }} tip="Plan this session">Plan</Button>
+          )}
         </div>
       )}
     </Card>
   )
 }
 
+/** The routine done today: its own popup says what was done against the plan and what changes next time. */
+function DoneToday({ done }: { done: NonNullable<NextPlan['doneToday']> }) {
+  const modal = useEntityModal()
+  return (
+    <button type="button" onClick={() => modal.open({ kind: 'training-session', workoutId: done.workoutId })}
+      className="card flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-surface-hover">
+      <Check aria-hidden className="h-4 w-4 shrink-0 text-success" />
+      <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{done.title} done</Truncate>
+      <span className="shrink-0 text-meta text-fg-muted">{done.changes > 0 ? `${changesLabel(done.changes)} next time` : 'See how it went'}</span>
+      <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-fg-faint" />
+    </button>
+  )
+}
+
 /** The recovery line's box: in the wide page's rail it fills the rail like the cards above it (`w-full`); in the
  *  phone stack it hugs its text (`w-fit`). */
-const RECOVERY_BOX = 'flex max-w-2xl flex-col gap-1 rounded-row border border-line bg-surface px-3 py-2'
+const RECOVERY_BOX = 'flex max-w-2xl rounded-row border border-line bg-surface px-3 py-2'
 
 function RecoveryLine() {
   const { notes, isLoading, isError } = useRecoveryNotes()
   const inRail = useBoardStep() > 1
   // Its reads (last night, the resting heart rate) come in on their own: until then it keeps the room it took last
-  // time, the first time its heading and one note — a note shows whenever the reads answer (KeepRoom, THEME.md §5).
+  // time, the first time one line — a note shows whenever the reads answer (KeepRoom, THEME.md §5).
   return (
     <KeepRoom
       ids="training:recovery" loading={isLoading} remember={!isError} className="flex flex-col"
       skeleton={(
-        <div aria-hidden className={cx(RECOVERY_BOX, 'w-full flex-1')}>
-          <span className="flex h-4 items-center"><Skeleton className="h-2.5 w-28" /></span>
-          <span className="flex h-5 items-center"><Skeleton className="h-3.5 w-2/3" /></span>
+        <div aria-hidden className={cx(RECOVERY_BOX, 'w-full flex-1 items-center')}>
+          <span className="flex h-5 items-center"><Skeleton className="h-3.5 w-56" /></span>
         </div>
       )}
     >
@@ -105,19 +125,32 @@ function RecoveryLine() {
   )
 }
 
+const RecoveryInfo = () => (
+  <InfoBubble label="About recovery">
+    <b>Two facts, no score.</b> Last night&apos;s sleep against the 7-hour adult guideline — after a night under 6 hours,
+    strength and performance dip on average — and your resting heart rate over the last 7 days against your own usual level
+    (the 60 days before). A rise of 5+ bpm is a common monitoring cue, not a diagnosis; one signal alone never means
+    &quot;skip training&quot;.
+    <span className="mt-1.5 block"><SourceNote ids={['watson2015', 'craven2022']} /></span>
+  </InfoBubble>
+)
+
+/** One line while nothing needs a sentence; else each fact in full, as a line of its own. */
 function RecoveryNotes({ notes, inRail }: { notes: RecoveryNote[]; inRail: boolean }) {
-  return (
-    <div className={cx(RECOVERY_BOX, inRail ? 'w-full' : 'w-fit')}>
-      <p className="section-label flex items-center gap-1.5">
-        <Moon aria-hidden className="h-3.5 w-3.5" /> Recovery context
-        <InfoBubble>
-          <b>Two facts, no score.</b> Last night&apos;s sleep against the 7-hour adult guideline — after a night under 6 hours,
-          strength and performance dip on average — and your resting heart rate over the last 7 days against your own usual level
-          (the 60 days before). A rise of 5+ bpm is a common monitoring cue, not a diagnosis; one signal alone never means
-          &quot;skip training&quot;.
-          <span className="mt-1.5 block"><SourceNote ids={['watson2015', 'craven2022']} /></span>
-        </InfoBubble>
+  const short = notes.flatMap(n => (n.short ? [n.short] : []))
+  if (short.length === notes.length) {
+    const tone = notes.every(n => n.tone === 'success') ? 'success' : 'neutral'
+    return (
+      <p className={cx(RECOVERY_BOX, 'items-center gap-2 text-meta text-fg-2', inRail ? 'w-full' : 'w-fit')}>
+        <ToneDot tone={tone} className="shrink-0" />
+        <span className="min-w-0">{short.join(' · ')}</span>
+        <RecoveryInfo />
       </p>
+    )
+  }
+  return (
+    <div className={cx(RECOVERY_BOX, 'flex-col gap-1', inRail ? 'w-full' : 'w-fit')}>
+      <p className="section-label flex items-center gap-1.5"><Moon aria-hidden className="h-3.5 w-3.5" /> Recovery context <RecoveryInfo /></p>
       {notes.map((n, i) => (
         <p key={i} className="flex items-start gap-2 text-body text-fg-2">
           <ToneDot tone={n.tone} className="mt-1.5 shrink-0" />{n.text}
@@ -150,25 +183,20 @@ function Alerts({ plan }: { plan: NextPlan }) {
   )
 }
 
-/** The exercise cards: one column on a phone or tablet; once the board gives
- *  them a wide track, as many ≥ 22rem columns as fit, sharing the width (a
- *  fixed maximum would make auto-fill count by the maximum and leave a
- *  column's worth empty — two at 1469, four at 2450). */
-function ExerciseGrid({ children }: { children: ReactNode }) {
+/** The exercises: what changes, then what stays — one under the other on a phone or tablet, side by side once the board
+ *  gives them a wide track. */
+function ExerciseGroups({ plan }: { plan: NextPlan }) {
   const wide = useBoardStep() > 1
   return (
-    <div className={wide
-      ? 'grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-3'
-      : 'grid max-w-2xl grid-cols-1 items-start gap-3'}>
-      {children}
+    <div className={wide ? 'grid grid-cols-[repeat(auto-fit,minmax(22rem,42rem))] items-start gap-3' : 'grid max-w-2xl grid-cols-1 items-start gap-3'}>
+      <PlannedExerciseRows rows={plan.rows} alertOf={plan.alertByExercise} boxed />
     </div>
   )
 }
 
-/** The default Training tab (Today): what to do next, set by set. The session and its exercises show once the plan
- *  is in; the lines above the exercises (this week, recovery, the muscle watch) come in on their own reads, each keeping its room until
- *  then (KeepRoom), so they never push the exercises down nor hold them back; the muscle watch is here and on
- *  Results (every way in). */
+/** The default Training tab (Today): the next session, what changes in it, and what stays. It shows once the plan is in;
+ *  the lines under the exercises (this week, recovery, the muscle watch) come in on their own reads, each keeping its room
+ *  until then (KeepRoom); the muscle watch is here and on Results (every way in). */
 export function TodayTab({ onGoTo }: { onGoTo: (tab: TrainingTabId) => void }) {
   const plan = useNextPlan()
 
@@ -197,19 +225,20 @@ export function TodayTab({ onGoTo }: { onGoTo: (tab: TrainingTabId) => void }) {
     )
   }
 
-  // Placed by PageBoard (trainingBoards.ts → NEXT_BOARD): the session and its
-  // context (this week, recovery, the program's heads-up) in a rail, the exercise cards beside it.
+  // Placed by PageBoard (trainingBoards.ts → NEXT_BOARD): the session and its context (this week, recovery, the
+  // program's heads-up) in a rail with the exercises beside it; on a phone the exercises come right after the session.
   return (
     <PageBoard layout={NEXT_BOARD} stackGap="gap-3" sections={{
-      session: <div className="max-w-2xl"><SessionHeader plan={plan} /></div>,
+      session: (
+        <div className="flex max-w-2xl flex-col gap-3">
+          {plan.doneToday && <DoneToday done={plan.doneToday} />}
+          <SessionHeader plan={plan} />
+        </div>
+      ),
       week: <ThisWeekStrip where="next" className="max-w-2xl" />,
       recovery: <RecoveryLine />,
       alerts: <><MuscleWatchLine /><Alerts plan={plan} /></>,
-      exercises: plan.rows.length > 0 && (
-        <ExerciseGrid>
-          {plan.rows.map(r => <NextExerciseCard key={`${r.templateId}-${r.order}`} row={r} alert={plan.alertByExercise.get(r.templateId) ?? null} />)}
-        </ExerciseGrid>
-      ),
+      exercises: plan.rows.length > 0 && <ExerciseGroups plan={plan} />,
       note: plan.needsCurrentProgram && (
         <p className="max-w-2xl text-meta text-fg-muted">
           Targets need a current program — pick it on the <button type="button" className="font-semibold text-accent-600" onClick={() => onGoTo('plan')}>Plan tab</button>.
