@@ -147,8 +147,12 @@ export const findBatch = (gameIds: string[]) =>
   invoke<{ status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string }>({ action: 'find_batch', game_ids: gameIds })
 
 export interface BatchItem { game_id: string; jeu_id: string; system?: number | string | null; rom_filename?: string | null; matched_by: MatchBasis[] }
+export interface ApplyBatchAnswer { status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string }
+/** The save call's own answer — a refusal at the allowance floor included (Fix all reports that on its card). */
+export const applyBatchAnswer = (items: BatchItem[], runId?: string) =>
+  invoke<ApplyBatchAnswer>({ action: 'apply_batch', items, run_id: runId })
 export async function applyBatch(items: BatchItem[], runId?: string) {
-  const r = await invoke<{ status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string }>({ action: 'apply_batch', items, run_id: runId })
+  const r = await applyBatchAnswer(items, runId)
   if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
   return r
 }

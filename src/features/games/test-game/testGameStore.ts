@@ -101,6 +101,12 @@ interface TgState {
   scrapeReview: { jeuId: string; title: string } | null
   scrapeSettingsOpen: boolean
   scrapeBatch: ScrapeBatchState
+  /** A Fix all run, as the Scrape entry of the navigation shows it ("86/214"); null without one. Written by the run
+   *  itself (its code loads apart from the page); not persisted — the run keeps its own place on the device. */
+  scrapeRun: { text: string; label: string; paused: boolean } | null
+  setScrapeRun: (run: { text: string; label: string; paused: boolean } | null) => void
+  /** Opens Scrape → Many games, where the Fix all card is. */
+  openScrapeRun: () => void
 
   setSection: (s: TgSection) => void
   setPlatform: (p: string) => void
@@ -177,6 +183,12 @@ export const useTestGameStore = create<TgState>()(
       scrapeReview: null,
       scrapeSettingsOpen: false,
       scrapeBatch: EMPTY_BATCH,
+      scrapeRun: null,
+      setScrapeRun: (scrapeRun) => set(s => (s.scrapeRun?.text === scrapeRun?.text && s.scrapeRun?.paused === scrapeRun?.paused && s.scrapeRun?.label === scrapeRun?.label ? {} : { scrapeRun })),
+      openScrapeRun: () => set(s => ({
+        section: 'scrape', scrapeMode: 'batch', scrapeReview: null, scrapeFromBatch: false, statuses: [], scopePlatform: ALL_PLATFORMS, libraryScope: null,
+        ...(s.section !== 'scrape' && LEAVE_SHELF),
+      })),
 
       // Changing section resets the per-section narrowing: a "Playing" tab
       // carried into Completed, or a platform chip carried into Wishlist,

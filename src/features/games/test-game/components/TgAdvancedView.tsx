@@ -36,6 +36,19 @@ const TABS: Record<AdvancedTab, { title: string; intro: string; Icon: LucideIcon
   },
 }
 
+/**
+ * Scrape → Many games on "No cover" — where Data health's Cover art row lands too
+ * (tgAnalyticsNav.openScrapeBatch). Written out here: that module is Analytics' lazy
+ * code, and importing it from this page too would split it into a file of its own,
+ * one more name in the list every page downloads first.
+ */
+function openNoCoverBatch() {
+  const s = useTestGameStore.getState()
+  s.updateScrapeBatch({ filter: 'no_cover', system: '' })
+  s.setSection('scrape')
+  s.setScrapeMode('batch')
+}
+
 export function TgAdvancedView({ onOpenDetail, games = [], loading = false, error = null, onRetry }: {
   onOpenDetail: (id: string) => void
   /** The page's rows — Needs review is computed from them, not re-fetched. */
@@ -50,6 +63,10 @@ export function TgAdvancedView({ onOpenDetail, games = [], loading = false, erro
   const active: AdvancedTab = tab in TABS ? tab : 'review'
   const { title, intro, Icon } = TABS[active]
   const reviewItems = useMemo(() => needsReviewList(games), [games])
+  // The one reason here ScreenScraper can fix for many games at once. A row's
+  // `cover` is its first cover candidate — none is Many games' "No cover" rule,
+  // so the hand-off lands on those games.
+  const coverless = reviewItems.some(x => x.cover === null)
 
   let content: ReactNode
   switch (active) {
@@ -73,7 +90,20 @@ export function TgAdvancedView({ onOpenDetail, games = [], loading = false, erro
         ? <TgErrorState error={error} onRetry={onRetry} />
         : loading
           ? <p role="status" className="py-12 text-center text-[13px] tg-muted">Loading your library…</p>
-          : <NeedsReviewTab onOpenDetail={onOpenDetail} items={reviewItems} />
+          : (
+            <NeedsReviewTab
+              onOpenDetail={onOpenDetail} items={reviewItems}
+              action={coverless ? (
+                <button
+                  type="button" onClick={openNoCoverBatch}
+                  title="Fix covers — open Scrape → Many games on the games without a cover; Fix all looks them up there"
+                  className="ml-auto inline-flex min-h-[44px] shrink-0 items-center px-2 text-xs font-semibold text-accent-600 hover:underline"
+                >
+                  Fix covers
+                </button>
+              ) : undefined}
+            />
+          )
   }
 
   return (

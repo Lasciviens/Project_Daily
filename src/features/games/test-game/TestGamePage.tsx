@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './testGame.css'
 import { useTestGameLibrary } from './useTestGameLibrary'
 import { useProviderAutoSync } from './useProviderSync'
@@ -51,6 +51,11 @@ const TgAnalyticsView = lazyWithReload('games-analytics', () => import('./compon
 const TgScrapeView = lazyWithReload('games-scrape', () => import('./components/scrape/TgScrapeView').then(m => m.TgScrapeView), TgChunkFailed)
 const TgIgdbView = lazyWithReload('games-igdb', () => import('./components/igdb/TgIgdbView').then(m => m.TgIgdbView), TgChunkFailed)
 const TgAdvancedView = lazyWithReload('games-advanced', () => import('./components/TgAdvancedView').then(m => m.TgAdvancedView), TgChunkFailed)
+// A Fix all run belongs to the whole page (it goes on in every section), but its code loads only when there is one:
+// a run kept on this device (tgScrapeQueueStore's key, as text — the store itself is in that code), or Scrape opened.
+// (Plain lazy: if this code cannot load there is simply no run — never a page reload for it.)
+const TgScrapeQueueRunner = lazy(() => import('./components/scrape/TgScrapeQueueRunner').then(m => ({ default: m.TgScrapeQueueRunner }), () => ({ default: () => null })))
+const keptRun = () => { try { return !!localStorage.getItem('lasci.games.scrapeQueue')?.includes('"queue":{') } catch { return false } }
 
 const SECTION_FALLBACK = <div aria-busy="true" className="h-full" />
 
@@ -68,6 +73,9 @@ export function TestGamePage() {
   const chromeHidden = useUIStore(s => s.chromeHidden)
   const rowsHidden = phone && shortScreen && chromeHidden
   const section = useTestGameStore(s => s.section)
+  const [runner, setRunner] = useState(keptRun)
+  if (section === 'scrape' && !runner) setRunner(true)
+  const retroCounted = useMemo(() => lib.countedGames.filter(g => g.library === 'retro'), [lib.countedGames])
   const pickedGenres = useTestGameStore(s => s.genres)
   const pickedStudios = useTestGameStore(s => s.studios)
   const libraryScope = useTestGameStore(s => s.libraryScope)
@@ -309,6 +317,7 @@ export function TestGamePage() {
         </div>
       )}
       <TgExcludedPlatformsDialog groups={groups} />
+      {runner && <Suspense fallback={null}><TgScrapeQueueRunner games={retroCounted} loading={lib.isLoading} /></Suspense>}
       <TgModals
         bp={bp} actions={actions} sheetGame={collapsed ? null : detailGame} onCloseSheet={closeDetail}
         editId={editId} fullId={fullId} provider={provider} onClose={closeModal}

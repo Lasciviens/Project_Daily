@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { CoverImg, SystemChip } from './gameCardKit'
 import type { Game } from '../types'
@@ -16,7 +17,12 @@ export interface ReviewItem { game: Game; reasons: string[]; cover: string | nul
  * The list the Games page computed from rows it already holds
  * (testGameModel.needsReviewList) — no fetch here, so no failure mode of its own.
  */
-export function NeedsReviewTab({ onOpenDetail, items }: { onOpenDetail: (id: string) => void; items: ReviewItem[] }) {
+export function NeedsReviewTab({ onOpenDetail, items, action }: {
+  onOpenDetail: (id: string) => void
+  items: ReviewItem[]
+  /** A button for the whole list, at the end of the count line (the Games page's "Fix covers"). */
+  action?: ReactNode
+}) {
   const list = items
   const games = list.map(x => x.game)
 
@@ -35,6 +41,7 @@ export function NeedsReviewTab({ onOpenDetail, items }: { onOpenDetail: (id: str
         <InfoBubble label="What does this check?">
           A game shows up here if it's missing a cover, genres, a release year, a platform, or a chosen primary platform — or if a future sync explicitly flagged it as an uncertain match. Nothing here is auto-fixed; it's just a pointer to what's incomplete.
         </InfoBubble>
+        {action}
       </div>
       {/* Each row's open-detail button and its scrape button are SIBLINGS
           inside the <li>, never nested: a <button> inside a <button> is

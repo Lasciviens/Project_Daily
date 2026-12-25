@@ -22,6 +22,8 @@ export const SS_KEYS = {
   gameStorage: (id: string) => ['screenscraper', 'game-storage', id] as const,
   runs: ['screenscraper', 'runs'] as const,
   noMatches: ['screenscraper', 'no-matches'] as const,
+  applyByHand: ['screenscraper', 'apply-by-hand'] as const,
+  searchByHand: ['screenscraper', 'search-by-hand'] as const,
 }
 
 export function useScrapePrefs() {
@@ -148,6 +150,8 @@ function undoFeedback(r: UndoResponse) {
 export function useApplyScrape() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
+    // Named, so a Fix all run can tell a save made by hand (it waits for one in flight, and leaves that game alone).
+    mutationKey: SS_KEYS.applyByHand,
     action: 'screenscraper_apply',
     silent: 'the review shows the saved result screen',
     mutationFn: (req: ApplyRequest) => applyScrape(req),
@@ -171,6 +175,39 @@ export function useApplyBatch() {
 export function useAfterScrapeWrite() {
   const qc = useQueryClient()
   return (gameIds: string[]) => afterWrite(qc, gameIds)
+}
+
+/**
+ * Undoes a "Fix all" run in parts (25 games a call), so a long run's undo
+ * never depends on one call finishing in time. One summary at the end; a part
+ * that fails stops it and says how far it got — what was undone stays undone.
+ */
+export function useUndoScrapeRun() {
+  const qc = useQueryClient()
+  return useMutationWithFeedback({
+    action: 'screenscraper_undo_run',
+    silent: 'undoFeedback reports what was really undone',
+    mutationFn: async ({ runId, gameIds, chunk }: { runId: string; gameIds: string[]; chunk: number }): Promise<UndoResponse & { stopped?: string }> => {
+      const out: UndoResponse & { stopped?: string } = { status: 'ok', reverted: 0, reverted_ids: [], skipped: [] }
+      for (let i = 0; i < gameIds.length; i += chunk) {
+        let r: UndoResponse
+        try { r = await undoScrape(runId, gameIds.slice(i, i + chunk)) } catch (e) {
+          if (!out.reverted) throw e
+          return { ...out, stopped: (e as Error).message }
+        }
+        if (r.status === 'no_journal') return out.reverted ? { ...out, stopped: r.message } : r
+        out.reverted! += r.reverted ?? 0
+        out.reverted_ids!.push(...(r.reverted_ids ?? []))
+        out.skipped!.push(...(r.skipped ?? []))
+      }
+      return out
+    },
+    onSuccess: (r, v) => {
+      undoFeedback(r)
+      if (r.stopped) toast.warning(`The undo stopped part-way: ${r.stopped}`)
+      afterWrite(qc, [...new Set([...v.gameIds, ...(r.reverted_ids ?? [])])])
+    },
+  })
 }
 
 export function useFindBatch() {
