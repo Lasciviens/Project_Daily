@@ -732,6 +732,11 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
   (`aria-selected`, `aria-pressed`, `aria-checked`), so filters that switch by themselves never slide. Under the tabs in a
   page's header the new section fades in.
+- **The tap first, the view after it.** A tab row that switches a page's view takes `view` (`<SegmentedControl view>`; a row
+  of its own uses `useViewTap`): the tab lights and slides at once, and the view is drawn behind it in slices — drawing a
+  full day takes a phone up to half a second, and until then the tap showed nothing. The section fades in when it is there
+  (`data-coming` on the row meanwhile). Never on a value in a form. In the bottom bar and the side menu the tapped page
+  lights up before the page change starts (`useShownPath`).
 - **Buttons hold still.** `Button loading` keeps the button's size: the words go see-through and a spinner stands in the
   middle, only after 150 ms, so a quick save shows none. Never change the words too ("Saving…").
 - **Sections open.** A heading with `aria-expanded` (no menu, no search field) or a `<details>`: what the tap adds unfolds,

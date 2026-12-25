@@ -32,6 +32,18 @@ console.log('\n1. Tabs')
     && app.every(([, s]) => !/slide-tab[\s\S]{0,260}bg-accent-500/.test(s)))
 }
 
+console.log('\n1b. The tap first, the view after it (useViewTap)')
+{
+  const hook = code('src/shared/hooks/useViewTap.ts'), seg = code('src/shared/components/SegmentedControl.tsx')
+  check('the tapped tab lights at once and the view is drawn behind it; the open tab again is plain', /start\(\(\) => \{ show\(next\); onPick\(next\) \}\)/.test(hook) && /if \(Object\.is\(next, value\)\) \{ onPick\(next\); return \}/.test(hook))
+  check('only where a tab row says it switches a view: a value in a form is set plainly', /const lit = view \? tap\.shown : value/.test(seg) && /\(view \? tap\.pick : onChange\)\(option\.value\)/.test(seg))
+  const views = all.filter(([, s]) => /<SegmentedControl(<[^>]*>)?\s+view\b/.test(s)).map(([f]) => f)
+  check('the pages whose views are big use it, and no form or popup does', ['daily/pages/DailyPage', 'recipes/pages/RecipesPage', 'shop/pages/ShopPage', 'media/pages/MediaPage'].every(p => views.includes(`src/features/${p}.tsx`)) && views.every(f => /\/pages\//.test(f)) && /useViewTap\(value, onChange\)/.test(code('src/features/health/components/overview/SectionPanel.tsx')), views)
+  check('the section fades in when it is there, not at the tap', /if \(!rowOf\(move\.to\.el\)\?\.hasAttribute\(COMING\)\) sectionComes\(move\.to\.el\)/.test(engine) && /r\.attributeName === COMING && r\.oldValue !== null && isEl\(r\.target\) && !r\.target\.hasAttribute\(COMING\)/.test(engine) && /data-coming=\{tap\.coming \|\| undefined\}/.test(seg))
+  const nav = code('src/app/shell/useNavClick.ts')
+  check('a tapped page lights up in the bottom bar and the side menu before the page is drawn, and no link stays lit for a page that never came', /head\(to\)\n    go\(to/.test(nav) && /setTimeout\(\(\) => head\(null\), 2000\)/.test(nav) && ['BottomTabBar', 'AppSidebar'].every(f => /isActive\(e, shown\)/.test(code(`src/app/shell/${f}.tsx`))))
+}
+
 console.log('\n2. Buttons')
 {
   const b = code('src/shared/ui/Button.tsx')
