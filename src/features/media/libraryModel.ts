@@ -1,3 +1,4 @@
+import { rewatchOf } from './rewatch'
 import type { MediaType, UserMovieEntry, UserTVEntry } from './types'
 import type { Tone } from '../../shared/ui/Tone'
 import { stageTones, type Stage } from '../../shared/theme/stage'
@@ -31,6 +32,8 @@ export interface LibraryItem {
   /** Rotten Tomatoes Tomatometer (MDBList), when known. */
   rt?: number | null
   favorite?: boolean
+  /** Being watched again (rewatch.ts): still under Watching, with a mark of its own. */
+  rewatch?: boolean
   /** Watched at a cinema at least once (movie_cinema_visits, migration 120). */
   cinema?: boolean
   /** TMDB's original language (ISO 639-1, e.g. "ja"), from the stored record. */
@@ -55,6 +58,9 @@ export const BUCKET_LABEL: Record<LibraryBucket, string> = {
   completed: 'Completed',
   dropped: 'Dropped',
 }
+
+/** What a cover's mark says. */
+export const markWord = (bucket: LibraryBucket, rewatch?: boolean) => (rewatch ? 'Rewatching' : BUCKET_LABEL[bucket])
 
 /** Each status's shared stage (shared/theme/stage.ts) — the one colour rule for every page. */
 export const BUCKET_STAGE: Record<LibraryBucket, Stage> = {
@@ -85,12 +91,12 @@ export function libraryItems(tab: 'movies' | 'tv', movies: UserMovieEntry[], tv:
   if (tab === 'movies') {
     for (const e of movies) {
       const bucket = bucketFor(e.status, e.movie.release_date, today)
-      if (bucket) out.push({ mediaType: 'movie', tmdbId: e.movie.tmdb_id, title: e.movie.title, originalTitle: e.movie.original_title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime, watchedAt: e.watched_at })
+      if (bucket) out.push({ mediaType: 'movie', tmdbId: e.movie.tmdb_id, title: e.movie.title, originalTitle: e.movie.original_title, year: yearOf(e.movie.release_date), posterPath: e.movie.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.movie.rt_critics ?? null, favorite: !!e.is_favorite, rewatch: e.status === 'watching' && !!rewatchOf(e), cinema: !!cinemaMovieIds?.has(e.movie_id), language: e.movie.metadata_json?.original_language ?? null, releaseDate: e.movie.release_date, genres: (e.movie.genres ?? []).map(g => g.name), runtime: e.movie.runtime, watchedAt: e.watched_at })
     }
   } else {
     for (const e of tv) {
       const bucket = bucketFor(e.status, e.tv_series.first_air_date, today)
-      if (bucket) out.push({ mediaType: 'tv', tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, originalTitle: e.tv_series.original_title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
+      if (bucket) out.push({ mediaType: 'tv', tmdbId: e.tv_series.tmdb_id, title: e.tv_series.title, originalTitle: e.tv_series.original_title, year: yearOf(e.tv_series.first_air_date), posterPath: e.tv_series.poster_path, bucket, rating: e.rating, addedAt: e.created_at, rt: e.tv_series.rt_critics ?? null, favorite: !!e.is_favorite, rewatch: e.status === 'watching' && !!rewatchOf(e), language: e.tv_series.metadata_json?.original_language ?? null, releaseDate: e.tv_series.first_air_date, genres: (e.tv_series.genres ?? []).map(g => g.name), runtime: e.tv_series.episode_run_time })
     }
   }
   return out

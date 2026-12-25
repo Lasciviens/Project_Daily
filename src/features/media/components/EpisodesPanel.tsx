@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { episodeAirDates, useSeasonDetails } from '../hooks/useTMDB'
@@ -10,25 +10,30 @@ import { useWatchesWaitForTrakt } from '../trakt/useTrakt'
 import { useDeleteWatches, WAITS_FOR_TRAKT } from '../hooks/useWatches'
 import { useWatchPick } from '../hooks/useWatchPick'
 import type { WatchPickAnswer } from './WatchPickSheet'
-import { CalendarDays, CalendarPlus, CalendarRange, Check, History, Hourglass, ListChecks, RotateCcw, Undo2 } from 'lucide-react'
+import { ArrowRight, CalendarDays, CalendarPlus, CalendarRange, Check, History, Hourglass, ListChecks, RotateCcw, Undo2 } from 'lucide-react'
 import { Button, SectionLabel, Skeleton, TonePill, Truncate } from '../../../shared/ui'
 import { usePlanThis } from '../../items/usePlanThis'
-import type { TMDBTVFull, WatchedEpisode } from '../types'
+import type { TMDBTVFull, UserTVEntry, WatchedEpisode } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
 import { useTraktPlayback } from '../trakt/useTraktExtras'
 import { pausedEpisodes, seasonGaps } from '../episodeGaps'
-import { cacheWatches, doneInRound, editableWatches, isPlaceholder, sortWatches, watchDate, watchFor, watchMark, type Watch } from '../watches'
+import { useNextEpisode } from '../hooks/useNextEpisode'
+import type { TitleScroll } from '../hooks/useTitleScroll'
+import { rewatchOf } from '../rewatch'
+import { laterSeason, openingOf, opensWhereYouWere, showPlace, type Opening, type ShowPlace } from '../showPlace'
+import { allAiredWatched } from '../statusRules'
+import { cacheWatches, doneInRound, editableWatches, firstWatch, firstWatchedWords, isPlaceholder, showFirstWatched, sortWatches, watchDate, watchFor, watchMark, type Watch } from '../watches'
 import { SpreadWatchedSheet } from './SpreadWatchedSheet'
 import { WatchesSheet } from './WatchesSheet'
 import { WatchHistoryButton } from './WatchHistoryButton'
 
 interface Props {
-  tv:         TMDBTVFull
-  tvEntryId:  string
-  /** Watching it again (migration 149): the round under way and when it started — progress follows it. */
-  rewatch?: { round: number; startedAt: string } | null
+  tv:     TMDBTVFull
+  entry:  UserTVEntry
+  /** The page around it: where it was left, and the way to an episode. */
+  scroll: TitleScroll
 }
 
 type EpisodeKey = { season: number; episode: number }
@@ -36,10 +41,38 @@ type EpisodeKey = { season: number; episode: number }
 /** An episode's watches: the list (migration 149), else its plays at the one kept date. */
 const watchesOf = (row: WatchedEpisode): Watch[] => row.watches ?? cacheWatches(row)
 
-export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
+/**
+ * A show's episodes, opened where the owner was (showPlace.ts): on the season of what comes next, with that episode brought
+ * into view while it is being watched. Fixed once per opening — a mark, a refresh or another status later moves nothing —
+ * and it waits for that answer rather than show season 1 first.
+ */
+export function EpisodesPanel({ tv, entry, scroll }: Props) {
+  const seasons = (tv.seasons ?? []).filter(s => s.season_number > 0).map(s => s.season_number)
+  const next = useNextEpisode(entry.id, tv.id, tv.number_of_episodes ?? null)
+  const place = showPlace(next.data, seasons)
+  const [opening, setOpening] = useState<Opening | null>(() => (scroll.kept?.season != null ? { season: scroll.kept.season, bring: false } : null))
+  const asking = opensWhereYouWere(entry.status) && next.fetchStatus === 'fetching'
+  if (!opening && !asking) setOpening(openingOf(entry.status, place, seasons))
+
+  if (seasons.length === 0) return null
+  if (!opening) return <div><SectionLabel className="mb-2">Episodes</SectionLabel><EpisodesSkeleton /></div>
+  return <Episodes tv={tv} entry={entry} scroll={scroll} place={place} opening={opening} />
+}
+
+const EpisodesSkeleton = () => (
+  <div className="space-y-1.5">
+    {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} rounded="rounded-row" className="h-11 w-full" />)}
+  </div>
+)
+
+function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPlace | null; opening: Opening }) {
   const TODAY = todayStr()
+  const tvEntryId = entry.id
   const realSeasons = (tv.seasons ?? []).filter(s => s.season_number > 0)
-  const [season,    setSeason]    = useState(realSeasons[0]?.season_number ?? 1)
+  // Watching it again: progress follows the round (watches since it started).
+  const again = rewatchOf(entry), rewatch = again?.startedAt ? { startedAt: again.startedAt } : null
+  const following = entry.status === 'watching' || entry.status === 'paused'
+  const [season,    setSeason]    = useState(opening.season)
   const [selected,  setSelected]  = useState<Set<number>>(new Set())
   const [marking,   setMarking]   = useState(false)
   // The Spread popup: the Spread button (a from–to range), or "Spread over
@@ -68,10 +101,36 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
   // A rewatch round: an episode is done once it has a watch since the round started.
   const doneSet = rewatch ? doneInRound(watched, rewatch.startedAt) : null
   const belowRound = (r: EpisodeKey) => !!doneSet && !doneSet.has(`${r.season}x${r.episode}`)
-  // The next episode of the round in this season's list: the first aired one not done (no air date = not aired).
-  const nextInSeason = rewatch
-    ? (seasonData?.episodes ?? []).find(e => !!e.air_date && e.air_date <= TODAY && belowRound({ season, episode: e.episode_number }))?.episode_number ?? null
-    : null
+  // What comes next, by the app's one rule; just marked, it is not next any more though the answer is still on its way.
+  const isDone = (episode: number) => (rewatch ? !belowRound({ season, episode }) : watchedSet.has(episode))
+  const nextHere = following && place && place.state !== 'done' && place.season === season && place.episode != null && !isDone(place.episode) ? place.episode : null
+  const airedHere = (seasonData?.episodes ?? []).filter(e => !!e.air_date && e.air_date <= TODAY)
+  const later = following ? laterSeason(place, season, airedHere.filter(e => isDone(e.episode_number)).length, airedHere.length) : null
+
+  // Brings an episode into view: by itself once, as the page opens; from "Season 4" because that was asked.
+  const list = useRef<HTMLDivElement>(null)
+  const goTo = useRef(opening.bring && place?.episode != null ? { season: place.season, episode: place.episode, asked: false } : null)
+  useLayoutEffect(() => {
+    scroll.onSeason(season)
+    const to = goTo.current
+    if (!to || to.season !== season || !seasonData || !list.current) return
+    goTo.current = null
+    const row = list.current.querySelector<HTMLElement>(`[data-episode="${to.episode}"]`)
+    if (row) scroll.bring(row, list.current, to.asked)
+  }, [season, seasonData, scroll])
+  // The open season's tab is one of those on screen, also the ninth.
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = strip.current, tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!row || !tab) return
+    const from = tab.offsetLeft - row.offsetLeft, to = from + tab.offsetWidth
+    if (from < row.scrollLeft || to > row.scrollLeft + row.clientWidth) row.scrollLeft = to - row.clientWidth
+  }, [season])
+  function toLater(to: number) {
+    goTo.current = place?.episode != null ? { season: to, episode: place.episode, asked: true } : null
+    setSeason(to)
+    setSelected(new Set())
+  }
   // The watches a date change or a removal may act on (never a placeholder waiting for Trakt's dates).
   const editableOf = (row: WatchedEpisode) => (row.watches ? editableWatches(row.watches, traktWaits) : [])
   // Trakt's paused playbacks (the same read as Continue watching, one query
@@ -138,10 +197,10 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
     if (rewatch) {
       const todo = refs.filter(belowRound)
       if (todo.length === 0) return
-      const timed = await withWhen(todo, `Round ${rewatch.round} up to ${label}`, 'again')
+      const timed = await withWhen(todo, `Watched again up to ${label}`, 'again')
       if (!timed) return
       // Unwatched ones get their first watch, the rest one more — both through the one write path.
-      await runMarkRefs(timed, 'again', `Counting round ${rewatch.round} up to ${label}…`, `Round ${rewatch.round} up to ${label}`)
+      await runMarkRefs(timed, 'again', `Marking up to ${label}…`, `Watched again up to ${label}`)
       return
     }
     const todo = refs.filter(r => !watchedAll.has(`${r.season}x${r.episode}`))
@@ -279,10 +338,11 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
     setSelected(new Set())
   }
 
-  if (realSeasons.length === 0) return null
+  // First time through and not at its end yet: since when. Else the days of its first watches.
+  const first = showFirstWatched(watched, entry.status !== 'watching' || !!again || allAiredWatched(tv, watched), traktWaits)
 
   return (
-    <div>
+    <div ref={list}>
       {dialog}
       {pick$.dialog}
       {sheetRow && sheetRef && (
@@ -317,10 +377,13 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
           onClose={saved => { setSpread(null); if (saved) setSelected(new Set()) }}
         />
       )}
-      <SectionLabel className="mb-2">Episodes</SectionLabel>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <SectionLabel>Episodes</SectionLabel>
+        {first && <p className="text-micro text-fg-muted tabular-nums">{first}</p>}
+      </div>
 
       <div className="mb-3 flex items-center gap-1">
-        <div role="tablist" aria-label="Seasons" className="scroll-x flex min-w-0 flex-1 gap-1 pb-1">
+        <div ref={strip} role="tablist" aria-label="Seasons" className="scroll-x flex min-w-0 flex-1 gap-1 pb-1">
           {realSeasons.map(s => {
             const done = watchedBySeason.get(s.season_number) ?? 0
             const pct = s.episode_count > 0 ? Math.min(100, (done / s.episode_count) * 100) : 0
@@ -426,9 +489,7 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
       )}
 
       {isLoading ? (
-        <div className="space-y-1.5">
-          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} rounded="rounded-row" className="h-11 w-full" />)}
-        </div>
+        <EpisodesSkeleton />
       ) : (
         <div className="space-y-0.5">
           {(seasonData?.episodes ?? []).map(ep => {
@@ -439,17 +500,20 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
             const runtime    = ep.runtime ?? tv.episode_run_time?.[0] ?? null
             const aired      = !!ep.air_date && ep.air_date <= TODAY
             const paused     = pausedAt.get(ep.episode_number) ?? null
-            const isNext     = nextInSeason === ep.episode_number
+            const isNext     = nextHere === ep.episode_number
             // In a rewatch, Up to here stays one tap on every episode still to watch in the round.
             const upToHere   = aired && (rewatch ? belowRound({ season, episode: ep.episode_number }) : !isWatched)
-            const waitsForTrakt = watches.length > 0 && watches.every(w => isPlaceholder(w, traktWaits))
+            // Watched more than once: when first, small; the counter beside the row has them all.
+            const firstOf    = watches.length > 1 ? firstWatch(watches, traktWaits) : null
+            const waitsForTrakt = firstOf === 'waits' || (watches.length > 0 && watches.every(w => isPlaceholder(w, traktWaits)))
             // What the row shows of its watches (watches.ts): in a rewatch round an episode reads as
             // done only once watched in it; ×N counts every watch ever; only the round's ✓ is green.
             const mark       = watchMark(watches, rewatch?.startedAt)
             const done       = mark.done
 
             return (
-              <div key={ep.episode_number} className="group flex items-center gap-1">
+              <Fragment key={ep.episode_number}>
+              <div data-episode={ep.episode_number} className="group flex items-center gap-1">
               <button
                 type="button"
                 aria-pressed={isSelected}
@@ -478,6 +542,7 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
                       E{String(ep.episode_number).padStart(2, '0')}
                     </span>
                     <Truncate className={`min-w-0 text-body font-medium ${done ? 'text-fg-muted' : 'text-fg'}`}>{ep.name}</Truncate>
+                    {isNext && <TonePill tone="info" className="shrink-0 self-center">Next</TonePill>}
                   </span>
                   {/* Each fact stays whole; the watches wrap between dates on a narrow row. */}
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro text-fg-muted tabular-nums">
@@ -485,9 +550,9 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
                     {ep.air_date && (
                       <span className="whitespace-nowrap">{formatDate(ep.air_date)}</span>
                     )}
-                    {isNext && <TonePill tone="info" className="shrink-0">Next · round {rewatch?.round}</TonePill>}
                     {/* One watch: its date (green outside a round only); 2+: the ×N counter beside the row. */}
                     {mark.line && <span className={`whitespace-nowrap font-medium ${mark.lineDone ? 'text-success' : ''}`}>{mark.line}</span>}
+                    {firstOf && firstOf !== 'waits' && <span className="whitespace-nowrap">{firstWatchedWords(firstOf)}</span>}
                     {/* Placeholders: the real dates come with the next Trakt sync. */}
                     {waitsForTrakt && <Hourglass role="img" aria-label="Waiting for Trakt's dates" className="h-3 w-3 shrink-0 text-fg-muted"><title>Waiting for Trakt's dates</title></Hourglass>}
                     {!isWatched && paused != null && (
@@ -520,8 +585,15 @@ export function EpisodesPanel({ tv, tvEntryId, rewatch = null }: Props) {
                 <WatchHistoryButton counter={mark.counter} of={`episode ${ep.episode_number}`} onOpen={() => setWatchesFor(ep.episode_number)} disabled={marking} />
               )}
               </div>
+              {following && place?.line && place.last?.season === season && place.last.episode === ep.episode_number && (
+                <p className="px-2 py-1.5 text-meta font-medium text-fg-2 tabular-nums">{place.line}</p>
+              )}
+              </Fragment>
             )
           })}
+          {later != null && (
+            <Button size="sm" className="mt-2" icon={<ArrowRight />} tip={`Season ${later} — what comes next is there`} onClick={() => toLater(later)}>Season {later}</Button>
+          )}
         </div>
       )}
     </div>

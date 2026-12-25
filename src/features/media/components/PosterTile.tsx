@@ -3,7 +3,7 @@ import { Check, Heart, Star, Ticket } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { CoverBand, CoverTile } from '../../../shared/ui/CoverTile'
 import { Truncate } from '../../../shared/ui/Truncate'
-import { BUCKET_LABEL, type LibraryBucket } from '../libraryModel'
+import { markWord, type LibraryBucket } from '../libraryModel'
 import { coverLanguage } from '../discoverModel'
 import type { BookmarkFilm } from '../bookmarks/bookmarkRules'
 import { BookmarkToggle } from './BookmarkToggle'
@@ -30,6 +30,8 @@ interface Props {
   rating?: number | null
   /** Library status → its mark on the cover (StatusMark). */
   bucket?: LibraryBucket | null
+  /** …watched again (LibraryItem's `rewatch`). */
+  rewatch?: boolean
   /** Rotten Tomatoes Tomatometer → the banner along the bottom of the cover. */
   rt?: number | null
   favorite?: boolean
@@ -51,12 +53,12 @@ interface Props {
 }
 
 /** One cover (`CoverTile`, shared with Games): the status's mark top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
-export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, bookmark, ticked, hold }: Props) {
+export function PosterTile({ posterPath, title, meta, rating, bucket, rewatch, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, bookmark, ticked, hold }: Props) {
   const lang = compact ? null : coverLanguage(language)
   const showRt = rt != null && !compact
   return (
     <div className="relative min-w-0">
-      <CoverTile onClick={onOpen} aria-pressed={ticked} data-hold={hold ? '' : undefined} title={title} coverTip={bucket ? BUCKET_LABEL[bucket] : undefined} line={rating == null ? meta : (
+      <CoverTile onClick={onOpen} aria-pressed={ticked} data-hold={hold ? '' : undefined} title={title} coverTip={bucket ? markWord(bucket, rewatch) : undefined} line={rating == null ? meta : (
         <span className="flex items-center justify-between gap-1">
           <span>{meta}</span>
           <span className="flex shrink-0 items-center gap-0.5 font-semibold text-fg-2"><Star aria-hidden className="h-3 w-3 fill-star text-star" strokeWidth={0} /><span className="sr-only">Your rating </span>{rating}</span>
@@ -64,7 +66,7 @@ export function PosterTile({ posterPath, title, meta, rating, bucket, rt, favori
       )} cover={(
         <>
           <Poster path={posterPath} size={compact ? 'w185' : 'w342'} className={`h-full w-full transition-[filter] duration-150 group-hover:brightness-90 ${dimmed ? 'grayscale' : ''}`} />
-          {bucket && <StatusMark bucket={bucket} small={compact} />}
+          {bucket && <StatusMark bucket={bucket} rewatch={rewatch} small={compact} />}
           {(showRt || lang) && (
             // One band along the bottom: Rotten Tomatoes on the left, the
             // original language (full name) on the right — either one alone is centred.

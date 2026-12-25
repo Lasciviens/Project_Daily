@@ -16,7 +16,8 @@ import { useAddTV, useDeleteTV, useUpdateTV } from '../hooks/useTVSeries'
 import { useNextEpisode } from '../hooks/useNextEpisode'
 import { useAddMovieWatch, useMovieNotWatched, useStartRewatch, WAITS_FOR_TRAKT } from '../hooks/useWatches'
 import { useWatchesWaitForTrakt } from '../trakt/useTrakt'
-import { cacheWatches, isPlaceholder, rewatchStartRound, rewatchTotals, watchCounts } from '../watches'
+import { rewatchOf } from '../rewatch'
+import { cacheWatches, firstWatch, firstWatchedWords, isPlaceholder, rewatchStartRound, rewatchTotals, watchCounts } from '../watches'
 import { airedUnwatched, allAiredWatched, atTheirTime, completedMovie, completedShow, movieStep, regularEpisodes, showStep } from '../statusRules'
 import { PlanThisButton } from './PlanThisButton'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
@@ -127,8 +128,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const tvEntry    = !isMovie && userEntry ? (userEntry as UserTVEntry) : null
   const movieEntry = isMovie && userEntry ? (userEntry as UserMovieEntry) : null
   const updating   = updateMovie.isPending || updateTV.isPending || startRewatch.isPending || addMovieWatch.isPending || movieNotWatched.busy
-  // Being watched again (migration 149): the round under way.
-  const rewatchRound = userEntry && (userEntry.status === 'watching' || userEntry.status === 'paused') ? userEntry.rewatch_round ?? null : null
+  const rewatching = rewatchOf(userEntry)
+  const firstOfFilm = movieEntry ? firstWatch(movieEntry.watches ?? cacheWatches(movieEntry), traktWaits) : null
 
   // The same source of truth as Daily's "Watch next" card (handles season
   // rollover from the real watched rows); the query is shared, so this is free.
@@ -244,7 +245,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   }
 
   // Watch it again: Watching + a round the database plans (161; the hook says
-  // "Watching again · round N"). `round` is only the pre-161 fallback: one more
+  // "Rewatching · Nth time"). `round` is only the pre-161 fallback: one more
   // than its fewest watches (a movie: its watches + 1).
   async function handleWatchAgain() {
     const round = movieEntry
@@ -264,7 +265,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
 
   // A show on Watching or Paused with every aired episode watched and no round: watching it
   // again starts here (161's app_start_rewatch — any title being watched may start one).
-  const canStartRewatch = !!tvEntry && (tvEntry.status === 'watching' || tvEntry.status === 'paused') && rewatchRound == null && allAiredWatched(tv, watchedRows)
+  const canStartRewatch = !!tvEntry && (tvEntry.status === 'watching' || tvEntry.status === 'paused') && !rewatching && allAiredWatched(tv, watchedRows)
 
   // What a status does is statusRules' — the same for several titles at once (useManyTitles).
   async function handleStatusChange(status: MediaStatus) {
@@ -276,7 +277,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       // Ending a rewatch: a movie gets its new watch; a show simply goes back to Completed.
       case 'finish-rewatch': return finishMovieRewatch()
       case 'end-rewatch': return save(step.patch, 'Rewatch ended · Completed')
-      // The round starts in one write and says which ("Watching again · round 3").
+      // The round starts in one write and says which ("Rewatching · 3rd time").
       case 'start-rewatch': return handleWatchAgain()
       // The Not watched question and its Undo.
       case 'not-watched': await movieNotWatched.run(movieEntry!, traktWaits); return
@@ -370,21 +371,20 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Watch again</span>
             </button>
           ) : null} />
-        {tvEntry && rewatchRound != null ? (
-          // A rewatch reads as one: its round and the next episode of it.
+        {tvEntry && rewatching ? (
+          // The header says which time and how far; here, where it goes on.
           <p className="text-meta text-fg-muted tabular-nums">
-            Rewatching · round {rewatchRound}
-            {nextEp.data?.rewatch && (nextEp.data.caughtUp
-              ? ' · round finished'
+            Rewatching{nextEp.data?.rewatch && (nextEp.data.caughtUp
+              ? ' · all watched again'
               : nextEp.data.season != null && ` · next S${String(nextEp.data.season).padStart(2, '0')}E${String(nextEp.data.episode).padStart(2, '0')}`)}
           </p>
         ) : tvEntry && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-meta text-fg-muted tabular-nums">Progress: S{tvEntry.current_season} E{tvEntry.current_episode}</p>
             {canStartRewatch && (
-              // The hook says which round ("Watching again · round 3", "· from …" when it picked up a pass under way).
+              // The hook says which ("Rewatching · 3rd time", "· since …" when it picked up a pass under way).
               <Button size="sm" variant="ghost" icon={<Repeat />} disabled={updating} loading={startRewatch.isPending} onClick={() => { void handleWatchAgain() }}
-                title="Start rewatch — watch it again from the start: progress follows the new round until every episode is watched again">
+                title="Start rewatch — watch it again from the start: progress starts over until every episode is watched again">
                 Start rewatch
               </Button>
             )}
@@ -398,11 +398,11 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
             <Truncate>{`${rewatched.episodes} episode${rewatched.episodes === 1 ? '' : 's'} rewatched · ${rewatched.extraWatches} extra watch${rewatched.extraWatches === 1 ? '' : 'es'}`}</Truncate>
           </TonePill>
         )}
-        {movieEntry?.status === 'watching' && (rewatchRound != null
+        {movieEntry?.status === 'watching' && (rewatching
           ? (
-            // Watched again: its round, and every watch so far behind ×N (the History icon for one).
+            // Watched again (the header says which time): when it was first, and every watch so far behind ×N (the History icon for one).
             <div className="flex items-center gap-1">
-              <p className="min-w-0 flex-1 text-meta text-fg-muted tabular-nums">Rewatching · watch {rewatchRound}</p>
+              <p className="min-w-0 flex-1 text-meta text-fg-muted tabular-nums">{firstOfFilm ? firstWatchedWords(firstOfFilm) : 'Rewatching'}</p>
               <MovieWatchHistory entry={movieEntry} disabled={updating} className="-my-1" />
             </div>
           )
@@ -468,7 +468,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         )}
         {movieEntry?.status === 'watching' && (
           <Button size="sm" icon={<CheckCircle2 />} disabled={updating}
-            onClick={() => { void (rewatchRound != null ? finishMovieRewatch() : handleStatusChange('completed')) }}>
+            onClick={() => { void (rewatching ? finishMovieRewatch() : handleStatusChange('completed')) }}>
             Mark watched
           </Button>
         )}

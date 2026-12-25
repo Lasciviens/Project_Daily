@@ -1,3 +1,4 @@
+import { rewatchOf } from './rewatch'
 import type { MediaStatus, TMDBTVFull, UserMovieEntry, UserTVEntry, WatchedEpisode } from './types'
 import { airedRegularEpisodes, cacheWatches, type RoundEpisode } from './watches'
 import { resolveWatchedAt, seriesWatchedDates, type WatchedWhen } from './watchedWhen'
@@ -20,12 +21,9 @@ export type StatusStep =
   /** Wishlist on a watched film takes every watch off, here and on Trakt: asked first. */
   | { do: 'not-watched' }
 
-/** The round a title is being watched again in (149). */
-export const roundOf = (e: Pick<UserMovieEntry | UserTVEntry, 'status' | 'rewatch_round'>): number | null => (e.status === 'watching' || e.status === 'paused' ? e.rewatch_round ?? null : null)
-
 export function movieStep(e: UserMovieEntry, status: MediaStatus): StatusStep {
   const wanted = status === 'wishlist' || status === 'upcoming'
-  if (status === 'completed' && roundOf(e) != null) return { do: 'finish-rewatch' }
+  if (status === 'completed' && rewatchOf(e)) return { do: 'finish-rewatch' }
   if (status === 'watching' && e.status === 'completed') return { do: 'start-rewatch' }
   if (wanted && (e.watches ?? cacheWatches(e)).length > 0 && (e.watches || e.status === 'completed')) return { do: 'not-watched' }
   if (status === 'completed' && e.status !== 'completed') return { do: 'complete' }
@@ -34,7 +32,7 @@ export function movieStep(e: UserMovieEntry, status: MediaStatus): StatusStep {
 
 /** `allWatched`: every aired episode has a watch, by TMDB's live data — asked only where it decides. */
 export function showStep(e: UserTVEntry, status: MediaStatus, allWatched: () => boolean, now: string): StatusStep {
-  if (status === 'completed' && roundOf(e) != null) return { do: 'end-rewatch', patch: { status } }
+  if (status === 'completed' && rewatchOf(e)) return { do: 'end-rewatch', patch: { status } }
   // One back on Watching for a new season is plain watching.
   if (status === 'watching' && e.status === 'completed' && allWatched()) return { do: 'start-rewatch' }
   if (status === 'completed' && e.status !== 'completed') return { do: 'complete' }

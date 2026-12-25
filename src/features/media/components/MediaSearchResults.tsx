@@ -158,7 +158,7 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
                     title={isMovie(h) ? h.title : h.name}
                     meta={[h.date?.slice(0, 4), h.vote_average > 0 ? `TMDB ${h.vote_average.toFixed(1)}` : null].filter(Boolean).join(' · ') || undefined}
                     language={h.original_language}
-                    bucket={lib?.bucket}
+                    bucket={lib?.bucket} rewatch={lib?.rewatch}
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}

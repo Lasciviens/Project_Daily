@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowUp, ChevronLeft, ChevronRight, Repeat } from 'lucide-react'
 import { posterUrl } from '../../../integrations/tmdb/client'
+import { useNextEpisode } from '../hooks/useNextEpisode'
 import { useMovieFull, useTVFull } from '../hooks/useTMDB'
-import type { MediaType } from '../types'
+import { rewatchOf, rewatchingWords } from '../rewatch'
+import type { MediaType, UserMovieEntry, UserTVEntry } from '../types'
 import { PosterLightbox } from './PosterLightbox'
 
 const NAV_BTN = 'absolute bottom-3 z-10 grid h-11 w-11 place-items-center sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 rounded-full bg-scrim/55 text-white backdrop-blur-sm transition-colors hover:bg-scrim/80 disabled:pointer-events-none disabled:opacity-0'
@@ -13,14 +15,20 @@ const HERO_H = 'h-36 sm:h-56'
 interface Props {
   tmdbId: number
   mediaType: MediaType
+  userEntry?: UserMovieEntry | UserTVEntry | null
   /** Shown when something was opened inside this popup: back to the one before. */
   onBack?: () => void
+  /** The page went down to an episode by itself: the way back up. */
+  onUp?: () => void
   /** Previous / next title of the list this popup was opened from. */
   nav?: { position: number; total: number; onPrev?: () => void; onNext?: () => void }
 }
 
 /** The title popup's header: the backdrop with the poster, the name and TMDB's score, and the way to the list's titles before and after it. */
-export function TitleHero({ tmdbId, mediaType, onBack, nav }: Props) {
+export function TitleHero({ tmdbId, mediaType, userEntry, onBack, onUp, nav }: Props) {
+  const again = rewatchOf(userEntry)
+  const show = again && mediaType === 'tv' && userEntry && 'tv_series' in userEntry ? userEntry : null
+  const round = useNextEpisode(show?.id ?? null, show ? tmdbId : null, show?.tv_series.number_of_episodes ?? null).data?.rewatch
   // Phones: both arrows sit bottom-right, clear of the close button; sm+: one on each side.
   // ← / → step through the list, except while typing (the note, a date).
   const navRef = useRef(nav)
@@ -88,6 +96,11 @@ export function TitleHero({ tmdbId, mediaType, onBack, nav }: Props) {
             <ChevronLeft aria-hidden className="h-4 w-4" /> Back
           </button>
         )}
+        {onUp && (
+          <button type="button" title="Details — back up to the facts and your controls" onClick={onUp} className="absolute right-16 top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface">
+            <ArrowUp aria-hidden className="h-4 w-4" /> Details
+          </button>
+        )}
         <div className={`absolute bottom-0 left-0 p-4 ${nav ? 'pr-28 sm:px-14' : ''}`}>
           <div className="flex items-end gap-3">
             {detail?.poster_path && (
@@ -107,6 +120,12 @@ export function TitleHero({ tmdbId, mediaType, onBack, nav }: Props) {
                 {year && <span>{year}</span>}
                 {detail?.vote_average ? <span title="Average rating from TMDB users, out of 10">TMDB ★ {detail.vote_average.toFixed(1)}/10</span> : null}
               </div>
+              {again && (
+                <p className="mt-0.5 flex items-center gap-1 text-meta font-semibold text-white tabular-nums">
+                  <Repeat aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                  <span>{rewatchingWords(again.time)}{round && ` · ${round.done} of ${round.total}`}</span>
+                </p>
+              )}
             </div>
           </div>
         </div>

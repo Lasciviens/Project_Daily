@@ -112,7 +112,7 @@ function PersonCover({ title: t, mine, onOpen }: { title: PersonTitle; mine: Ret
   return (
     <li className="min-w-0">
       <PosterTile
-        posterPath={t.posterPath} title={t.title} language={t.language} bucket={mine?.bucket} rt={mine?.rt} favorite={mine?.favorite} cinema={mine?.cinema}
+        posterPath={t.posterPath} title={t.title} language={t.language} bucket={mine?.bucket} rewatch={mine?.rewatch} rt={mine?.rt} favorite={mine?.favorite} cinema={mine?.cinema}
         meta={t.date == null ? 'TBA' : coming ? formatDate(t.date) : t.date.slice(0, 4)}
         bookmark={t.type === 'movie' ? { tmdbId: t.tmdbId, title: t.title, posterPath: t.posterPath, releaseDate: t.date } : null}
         onOpen={() => onOpen?.(t.tmdbId, t.type)}

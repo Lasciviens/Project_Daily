@@ -4,7 +4,7 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { scheduleTraktSync } from '../trakt/traktAutoSync'
 import { addWatches, isBefore161, NEEDS_149, NEEDS_149_DATES, setWatchDates, startRewatch, type RewatchStart } from '../api/watchesApi'
-import { formatDate } from '../../../shared/utils/dateFormat'
+import { rewatchStartedWords } from '../rewatch'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
 import { updateMovieEntry } from '../api/moviesApi'
 import { putMovieWatchesBack, takeMovieWatches, type WatchesTaken } from '../api/notWatchedApi'
@@ -122,10 +122,6 @@ export function useMovieNotWatched() {
 const rewatchFailed = (e: unknown) =>
   ['42703', 'PGRST204'].includes(String((e as { code?: string })?.code ?? '')) ? new Error('Watching again needs migration 149 (rewatch rounds) — it is not applied yet') : e
 
-/** "Watching again · round 3", plus where a pass already under way was picked up. */
-export const rewatchStartedText = (r: RewatchStart) =>
-  `Watching again · round ${r.round}${r.pickedUp ? ` · from ${formatDate(r.startedAt)}` : ''}`
-
 /**
  * Watch a title again: Watching + a rewatch round, planned by the database
  * (migration 161, app_start_rewatch — one rule for the app, the assistant and
@@ -137,7 +133,7 @@ export function useStartRewatch() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'start_rewatch',
-    successMessage: (r: RewatchStart, v) => (v.quiet ? undefined : rewatchStartedText(r)),
+    successMessage: (r: RewatchStart, v) => (v.quiet ? undefined : rewatchStartedWords(r.round, r.pickedUp ? r.startedAt : null)),
     // `quiet`: one of several, the caller says the result.
     mutationFn: async ({ kind, id, round }: { kind: 'movie' | 'tv'; id: string; round?: number; quiet?: boolean }): Promise<RewatchStart> => {
       try {

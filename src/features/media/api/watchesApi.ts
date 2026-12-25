@@ -88,7 +88,7 @@ export async function startRewatch(kind: 'movie' | 'tv', entryId: string): Promi
   const { data, error } = await supabase.rpc('app_start_rewatch', { p_kind: kind, p_entry: entryId })
   if (error) throw error
   const row = data as { round?: unknown; started_at?: unknown; picked_up?: unknown } | null
-  if (typeof row?.round !== 'number' || typeof row.started_at !== 'string') throw new Error('Starting a rewatch gave no round back')
+  if (typeof row?.round !== 'number' || typeof row.started_at !== 'string') throw new Error('Starting a rewatch gave no answer back')
   return { round: row.round, startedAt: row.started_at, pickedUp: row.picked_up === true }
 }
 

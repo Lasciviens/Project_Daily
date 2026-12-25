@@ -4,6 +4,7 @@ import { PopupBackSteps } from '../../../shared/modals/PopupBackSteps'
 import { usePopupSteps } from '../../../shared/modals/usePopupSteps'
 import { MediaDetailModal } from '../components/MediaDetailModal'
 import type { PersonPlace } from '../components/PersonPage'
+import type { TitlePlace } from '../hooks/useTitleScroll'
 import { useMovieEntryByTmdb } from '../hooks/useMovies'
 import { useTVEntryByTmdb } from '../hooks/useTVSeries'
 import type { MediaPopupRef, MediaRef } from '../types'
@@ -25,6 +26,10 @@ export function MediaEntityModal({ request, onClose }: EntityModalProps<'media'>
   const { tmdbId, mediaType } = steps.current
   // What a person's page was left on (its tabs, how far down): Back from one of their titles finds it so.
   const places = useRef(new Map<string, PersonPlace>())
+  // …and a title's (how far down, a show's season), for Back from a person or another title.
+  const titlePlaces = useRef(new Map<string, TitlePlace>())
+  // Walking the list opens each title anew.
+  const anew = (step: (() => void) | undefined) => step && (() => { titlePlaces.current.clear(); step() })
 
   const movie = useMovieEntryByTmdb(tmdbId, mediaType === 'movie')
   const tv = useTVEntryByTmdb(tmdbId, mediaType === 'tv')
@@ -44,9 +49,10 @@ export function MediaEntityModal({ request, onClose }: EntityModalProps<'media'>
         onRemoved={steps.inner > 0 ? undefined : steps.close}
         onOpenDetail={(id, type) => steps.open({ tmdbId: id, mediaType: type })}
         onOpenPerson={id => steps.open({ tmdbId: id, mediaType: 'person' })}
-        nav={steps.nav}
+        nav={steps.nav && { ...steps.nav, onPrev: anew(steps.nav.onPrev), onNext: anew(steps.nav.onNext) }}
         places={places}
-        place={`${steps.inner}:${tmdbId}`}
+        titlePlaces={titlePlaces}
+        place={`${steps.inner}:${mediaType}:${tmdbId}`}
       />
     </>
   )

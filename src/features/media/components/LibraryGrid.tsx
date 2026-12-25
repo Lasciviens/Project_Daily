@@ -16,7 +16,7 @@ const Cover = memo(function Cover({ item: i, at, of, ticked, onPress }: { item: 
   return (
     <li data-key={libraryKey(i.mediaType, i.tmdbId)} aria-posinset={at} aria-setsize={of} className="min-w-0">
       <PosterTile
-        posterPath={i.posterPath} title={i.title} bucket={i.bucket} rt={i.rt} rating={i.rating} favorite={i.favorite} cinema={i.cinema} language={i.language}
+        posterPath={i.posterPath} title={i.title} bucket={i.bucket} rewatch={i.rewatch} rt={i.rt} rating={i.rating} favorite={i.favorite} cinema={i.cinema} language={i.language}
         meta={i.bucket === 'coming' && i.releaseDate ? formatDate(i.releaseDate) : String(i.year ?? NO_YEAR)}
         bookmark={i.mediaType === 'movie' ? { tmdbId: i.tmdbId, title: i.title, posterPath: i.posterPath, releaseDate: i.releaseDate } : null}
         ticked={ticked} hold onOpen={e => onPress(i, e)}

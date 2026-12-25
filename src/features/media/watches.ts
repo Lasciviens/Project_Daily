@@ -50,6 +50,45 @@ export function watchDates(watches: readonly Watch[]): string {
 /** One watch: "Watched 08.01.2026", or "Watched · date unknown". */
 export const watchedOnce = (w: Watch) => (watchDate(w) === 'date unknown' ? 'Watched · date unknown' : `Watched ${watchDate(w)}`)
 
+// ── First watched ───────────────────────────────────────────────────────────
+
+/** When something was first watched: its day, or honestly that nobody knows it (`unknown`), or not yet (`waits`: a placeholder). */
+export type FirstWatch = { iso: string } | 'unknown' | 'waits'
+
+/** The one rule: the oldest watch. One without a date may be older than any other, so then the first is unknown. */
+export function firstWatch(watches: readonly Watch[], traktWaits = false): FirstWatch | null {
+  const first = sortWatches(watches)[0]
+  if (!first) return null
+  if (watches.some(w => isPlaceholder(w, traktWaits))) return 'waits'
+  return !first.watched_at || isUnknownWatchedAt(first.watched_at) ? 'unknown' : { iso: first.watched_at }
+}
+
+/** A film watched more than once: "First watched 12.10.2018 · again 01.12.2024 · 08.01.2026" — the first, then all of the rest or the two latest. */
+export function filmWatchedWords(watches: readonly Watch[]): string {
+  const [first, ...rest] = sortWatches(watches), again = rest.map(watchDate)
+  if (!first) return ''
+  return `${firstWatchedWords(firstWatch([first])!)}${again.length ? ` · again ${(again.length > 2 ? ['…', ...again.slice(-2)] : again).join(' · ')}` : ''}`
+}
+
+const WAITS = "waits for Trakt's dates"
+/** A film's, or an episode's with more than one watch: "First watched 12.10.2018". */
+export const firstWatchedWords = (f: FirstWatch) => (f === 'waits' ? `First watched · ${WAITS}` : f === 'unknown' ? 'First watched · date unknown' : `First watched ${formatDate(f.iso)}`)
+
+/**
+ * A show's, from the first watch of each regular episode: "First watched 12.10.2018 – 03.02.2019", one day alone when it
+ * was one; still on its first way through (`through` false): "Watching since 12.10.2018". Episodes without a date are counted, never
+ * given one. Null: nothing watched.
+ */
+export function showFirstWatched(rows: readonly { season_number: number; watches?: readonly Watch[]; id: string; watched_at: string | null; repeat_count?: number | null }[], through: boolean, traktWaits = false): string | null {
+  const firsts = rows.filter(r => r.season_number > 0 && r.watched_at != null).map(r => firstWatch(r.watches?.length ? r.watches : cacheWatches(r), traktWaits)).filter(f => f != null)
+  if (firsts.length === 0) return null
+  const days = firsts.flatMap(f => (typeof f === 'object' ? [f.iso] : [])).sort((a, b) => Date.parse(a) - Date.parse(b))
+  const n = (what: FirstWatch) => firsts.filter(f => f === what).length, unknown = n('unknown'), waits = n('waits')
+  if (days.length === 0) return `First watched · ${waits > 0 ? WAITS : 'dates unknown'}`
+  const from = formatDate(days[0]), to = formatDate(days[days.length - 1])
+  return [`${through ? 'First watched' : 'Watching since'} ${from}${through && to !== from ? ` – ${to}` : ''}`, unknown > 0 && `${unknown} without a date`, waits > 0 && `${waits} ${waits === 1 ? 'waits' : 'wait'} for Trakt's dates`].filter(Boolean).join(' · ')
+}
+
 /** What an episode row (or a movie) shows of its watches — `watchMark`. */
 export interface WatchMark {
   /** Reads as watched (✓, tint): it has a watch — during a rewatch round, a watch of the round. */
