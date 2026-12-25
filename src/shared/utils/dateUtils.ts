@@ -1,4 +1,4 @@
-import { format, addDays, parseISO } from 'date-fns'
+import { addDays, parseISO } from 'date-fns'
 
 // Canonical local-calendar-date helpers. Several places independently
 // hand-rolled this (getFullYear/getMonth/getDate string-building, or
@@ -6,7 +6,9 @@ import { format, addDays, parseISO } from 'date-fns'
 // day near midnight in non-UTC timezones) — use these instead.
 
 export function formatLocalDate(d: Date): string {
-  return format(d, 'yyyy-MM-dd')
+  // By hand: a start files hundreds of rows under their day, and date-fns' format reads its pattern anew each time.
+  if (Number.isNaN(d.getTime())) throw new RangeError('Invalid time value')
+  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export function todayStr(): string {

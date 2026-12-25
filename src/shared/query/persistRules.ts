@@ -94,9 +94,17 @@ export function keptData(queryKey: readonly unknown[], data: unknown): unknown {
   })
 }
 
-/** Health's raw points (qk.health.metricSeries / metricBatch): thousands of rows an answer, kept packed (packedAnswers.ts). */
+/**
+ * The big answers few pages ask for, kept packed (packedAnswers.ts): Health's raw points (qk.health.metricSeries /
+ * metricBatch), thousands of rows each, and the Games library's lists, over a thousand games with every field. As rows
+ * they cost every start, whichever page opens, and every save.
+ */
+const PACKED: ReadonlyMap<unknown, ReadonlySet<unknown>> = new Map([
+  ['health', new Set(['metric-series', 'metric-batch'])],
+  ['games', new Set(['all', 'library'])],
+])
 export function packsAnswer(queryKey: readonly unknown[]): boolean {
-  return queryKey[0] === 'health' && (queryKey[1] === 'metric-series' || queryKey[1] === 'metric-batch')
+  return PACKED.get(queryKey[0])?.has(queryKey[1]) ?? false
 }
 
 export interface KeptCopyFacts {

@@ -23,9 +23,12 @@ eq([Z.currentZoneName('Asia/Calcutta'), Z.currentZoneName('Europe/Kiev'), Z.curr
   ['Asia/Kolkata', 'Europe/Kyiv', 'Europe/Istanbul'], 'old names a browser may report become today\'s; others stay')
 {
   const saved = process.env.TZ
-  const as = tz => { process.env.TZ = tz; return Z.phoneTimeZone() }
+  // The zone is taken as read for a second, so each look is two seconds on.
+  const now = Date.now; let later = 0; Date.now = () => now() + later
+  const as = tz => { process.env.TZ = tz; later += 2000; return Z.phoneTimeZone() }
   eq(as('Europe/Istanbul'), 'Europe/Istanbul', 'the phone\'s zone is the one its clock uses')
   eq(as('Asia/Calcutta'), 'Asia/Kolkata', '…by today\'s name')
+  Date.now = now
   process.env.TZ = saved ?? ''
   if (saved === undefined) delete process.env.TZ
 }
