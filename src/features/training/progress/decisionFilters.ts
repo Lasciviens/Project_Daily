@@ -7,6 +7,7 @@
 // (progressModel.ts: musclesByTemplateId, routineIdsByTemplateId) — neither
 // changes a decision, they only choose which ones are listed.
 
+import { resultTitle } from '../exercisePlans'
 import { labelForSlug, MAJOR_MUSCLES, type MuscleCredit, type TemplateMuscleCredit } from '../muscleMap'
 import { daysAgo } from './decisionTabs'
 import type { EvidenceLevel, ExerciseProgressResult } from '../progress-engine/types'
@@ -133,10 +134,10 @@ export function applyDecisionFilters(
   const q = f.query.trim().toLowerCase()
   return list.filter(d => {
     const id = d.exerciseTemplateId
-    if (q && !(data.titleById.get(id) ?? '').toLowerCase().includes(q)) return false
+    if (q && !resultTitle(d, data.titleById.get(id) ?? '').toLowerCase().includes(q)) return false
     if (f.evidence !== 'any' && d.evidence.progress !== f.evidence) return false
     if (f.muscle !== 'any' && !muscleRoleFor(data.musclesByTemplateId.get(id), f.muscle)) return false
-    if (f.routineId !== 'any' && !(data.routineIdsByTemplateId.get(id) ?? []).includes(f.routineId)) return false
+    if (f.routineId !== 'any' && !(d.plan?.routineIds ?? data.routineIdsByTemplateId.get(id) ?? []).includes(f.routineId)) return false
     return withinDateWindow(d, f.window, data.today)
   })
 }

@@ -1,3 +1,4 @@
+import { resultTitle } from '../exercisePlans'
 import { actionLabel, formatSetTargets, formatSessionSets, progressVerdictHeadline, workloadLabel, type ExerciseProgressResult } from '../progress-engine'
 import { MOVEMENT_PATTERN_LABEL, labelForSlug, movementPatternLabel, resolveMovementPattern } from '../muscleMap'
 import { volumeBandOf } from '../plan/volumeBands'
@@ -113,7 +114,7 @@ export function formatPtSnapshot(d: CoachData): string {
       lines.push(`PROGRESS: ${progressVerdictHeadline(progress.program.progressVerdict)} — ${progress.program.improvingCount}/${progress.program.analyzableCount} lifts improving · workload: ${workloadLabel(progress.program.workload)}${progress.program.corroboratingSignal ? ` (${progress.program.corroboratingSignal})` : ''}`)
     }
     for (const r of progress.decisions) {
-      const title = progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId
+      const title = resultTitle(r, progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId)
       const latest = r.currentState.latest ? formatSessionSets(r.currentState.latest.sets, r.metricKind, { rpe: true }) : '—'
       const next = nextTargetText(r)
       const nextText = next ? ` · next: ${next}` : ''
@@ -252,7 +253,7 @@ export function buildCoachJson(d: CoachData, windowDays: number): Record<string,
       }
   if (!progress.needsCurrentProgram) {
     ctx.progress = progress.decisions.map(r => ({
-      n: progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId,
+      n: resultTitle(r, progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId),
       tid: r.exerciseTemplateId,
       action: r.currentAction,
       last: r.currentState.latest ? formatSessionSets(r.currentState.latest.sets, r.metricKind, { rpe: true }) : null,

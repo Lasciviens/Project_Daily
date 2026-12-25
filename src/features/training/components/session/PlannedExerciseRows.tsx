@@ -6,7 +6,7 @@ import { fmtTrainingDate } from '../../dateFormat'
 import { ACTION_TONE } from '../../plan/actionTone'
 import type { PlanRow } from '../../plan/sessionPlan'
 import type { TrainingAlert } from '../../plan/nextSession'
-import { changeReason, changeTarget, changesLabel, groupRows, otherPlanNote, stayNote } from '../../plan/sessionRows'
+import { changeReason, changeTarget, changesLabel, groupRows, stayNote } from '../../plan/sessionRows'
 import { ExerciseRow } from './ExerciseRow'
 import { TargetsInfo } from './TargetsInfo'
 
@@ -91,8 +91,7 @@ export function PlannedExerciseRows({ rows, targetsLoading = false, alertOf, box
         order={r.order}
         meta={targetsLoading ? <Skeleton className="mt-1 h-3 w-28" />
           : change ? <span className="text-lead font-semibold text-fg">{changeTarget(r)}</span> : stayLine(r)}
-        sub={targetsLoading ? null : change ? [changeReason(r), otherPlanNote(r), r.restSeconds != null ? `${fmtRest(r.restSeconds)}.` : null].filter(Boolean).join(' ')
-          : r.otherPlan ? otherPlanNote(r)
+        sub={targetsLoading ? null : change ? [changeReason(r), r.restSeconds != null ? `${fmtRest(r.restSeconds)}.` : null].filter(Boolean).join(' ')
           : alert ? <span className="flex items-start gap-1.5"><ToneDot tone={alert.tone} className="mt-1 shrink-0" />{alert.short ?? alert.text}</span> : stayNote(r)}
         open={open.has(key)}
         onToggle={() => toggle(key)}

@@ -11,9 +11,8 @@ interface RoutineForTargets { id: string; exercises?: readonly { exercise_templa
 
 /** `expect` (Undo only): touch it only while Hevy still has these weights. */
 export interface TargetExercise { exercise_template_id: string; weights: (number | null)[]; expect?: (number | null)[] }
-/** Why an exercise with a target is not sent: another number of sets, gone from the routine, in it twice, changed since, or
- *  planned with other sets or reps in another routine (`in`). */
-export type NotSent = { exercise_template_id: string; why: 'sets' | 'gone' | 'twice' | 'changed' | 'plan'; in?: string }
+/** Why an exercise with a target is not sent: another number of sets, gone from the routine, in it twice, changed since. */
+export type NotSent = { exercise_template_id: string; why: 'sets' | 'gone' | 'twice' | 'changed' }
 export interface HevyTargets {
   /** What the server is sent; empty when no exercise has a weight to send. */
   exercises: TargetExercise[]
@@ -27,8 +26,7 @@ const isWorking = (s: RoutineSet) => s.type === 'normal' || s.type === 'failure'
 
 /** `rows` are the routine's own (buildSessionPlan: its exercises in their order). An exercise whose target has another
  *  number of sets than the routine plans is left out, and so is one that is in the routine twice (a heavy entry and a
- *  back-off) or in another current routine with other sets or reps (heavy there, light here): the engine has one target for
- *  it, and which sets it is for would be a guess. */
+ *  back-off): the engine has one target for it in a routine, and which sets it is for would be a guess. */
 export function hevyTargets(routine: RoutineForTargets, rows: readonly PlanRow[]): HevyTargets {
   const out: HevyTargets = { exercises: [], differs: 0, notSent: [] }
   const inOrder = [...routine.exercises ?? []].sort((a, b) => a.index - b.index)
@@ -38,11 +36,8 @@ export function hevyTargets(routine: RoutineForTargets, rows: readonly PlanRow[]
     const targets = row?.templateId === id ? row.decision?.nextTargets?.nextSession.setTargets : null
     if (!targets || !targets.some(t => t.weightKg != null)) return
     const planned = [...ex.sets ?? []].sort((a, b) => a.index - b.index).filter(isWorking)
-    const why = ids.indexOf(id) !== ids.lastIndexOf(id) ? 'twice' as const : row.otherPlan ? 'plan' as const : targets.length !== planned.length ? 'sets' as const : null
-    if (why) {
-      if (!out.notSent.some(n => n.exercise_template_id === id)) out.notSent.push({ exercise_template_id: id, why, ...(why === 'plan' ? { in: row.otherPlan as string } : {}) })
-      return
-    }
+    const why = ids.indexOf(id) !== ids.lastIndexOf(id) ? 'twice' as const : targets.length !== planned.length ? 'sets' as const : null
+    if (why) { if (!out.notSent.some(n => n.exercise_template_id === id)) out.notSent.push({ exercise_template_id: id, why }); return }
     const weights = targets.map(t => t.weightKg)
     out.exercises.push({ exercise_template_id: id, weights })
     if (weights.some((kg, n) => kg != null && kg !== planned[n].weight_kg)) out.differs++
@@ -62,7 +57,7 @@ export const undoOf = (sent: SentTargets): TargetExercise[] =>
 
 const WHY: Record<NotSent['why'], string> = {
   sets: 'has another number of sets in Hevy', gone: 'is no longer in this routine in Hevy',
-  twice: 'is in this routine twice', changed: 'was changed in Hevy since', plan: 'is planned differently in',
+  twice: 'is in this routine twice', changed: 'was changed in Hevy since',
 }
 
 /** What the tap did, in words. `titleOf`: an exercise's name by its id. `left`: what was not touched, and why. */
@@ -72,5 +67,5 @@ export function sentWords(sent: SentTargets, titleOf: (id: string) => string, un
     ? n === 0 ? 'Nothing was put back' : 'The old weights are back in Hevy'
     : n === 0 ? 'Hevy has these weights already' : n === 1 ? `${titleOf(sent.changed[0].exercise_template_id)}: new weight in Hevy` : `${n} exercises: new weights in Hevy`
   if (sent.skipped.length === 0) return { done, left: null }
-  return { done, left: `${undo ? 'Not put back' : 'Not sent'}: ${sent.skipped.map(s => `${titleOf(s.exercise_template_id)} ${WHY[s.why]}${s.in ? ` ${s.in}` : ''}`).join('; ')}.` }
+  return { done, left: `${undo ? 'Not put back' : 'Not sent'}: ${sent.skipped.map(s => `${titleOf(s.exercise_template_id)} ${WHY[s.why]}`).join('; ')}.` }
 }

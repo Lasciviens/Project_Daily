@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useProgressDataContext } from '../progress/progressDataContext'
 import { buildCanonicalSessions } from '../progress-engine'
 import { computeProgressModel } from '../progressModel'
+import { sessionsInRoutine } from '../exercisePlans'
 import { afterWorkout, isNewestOf, type AfterWorkout } from '../plan/afterWorkout'
 import type { PlanRow } from '../plan/sessionPlan'
 import type { HevyRoutine, HevyWorkout } from '../types.hevy'
@@ -49,7 +50,7 @@ export function useAfterWorkout(workout: HevyWorkout): { view: AfterWorkoutView 
       sleepPoints: [], bodyweight: [], targetDays: null, today: date,
     })
     const rows = routinePlanRows(routine, progress, history)
-    const sessionsOf = (id: string) => progress.sessionsByTemplateId.get(id) ?? buildCanonicalSessions(history.sets, id)
+    const sessionsOf = (id: string) => sessionsInRoutine(progress, id, routine.id, progress.sessionsByTemplateId.get(id) ?? buildCanonicalSessions(history.sets, id))
     return { ...afterWorkout(workout.id, routinePlanRows(routine, then, earlier), rows, sessionsOf), routine, rows }
   }, [history, newest, routines, program, overrides, inProgram, progress, workout])
 

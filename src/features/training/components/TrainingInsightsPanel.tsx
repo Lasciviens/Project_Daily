@@ -1,3 +1,4 @@
+import { resultTitle } from '../exercisePlans'
 import { useMemo } from 'react'
 import { daysAgoStr } from '../../../shared/utils/dateUtils'
 import { useTrainingHistory, useBodyweightHistory } from '../hooks/useTrainingProgress'
@@ -97,7 +98,7 @@ export function TrainingInsightsPanel() {
     out.push(...computeRelativeStrengthFindings(relInputs, anchors.length))
 
     out.push(...computeExerciseTrendFindings(
-      progress.decisions.map(result => ({ title: progress.titleById.get(result.exerciseTemplateId) ?? 'Unknown exercise', result })),
+      progress.decisions.map(result => ({ title: resultTitle(result, progress.titleById.get(result.exerciseTemplateId) ?? 'Unknown exercise'), result })),
       !progress.needsCurrentProgram,
     ))
 

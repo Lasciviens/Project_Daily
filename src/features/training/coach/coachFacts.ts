@@ -1,3 +1,4 @@
+import { resultTitle } from '../exercisePlans'
 import { actionLabel, workloadLabel } from '../progress-engine'
 import { labelForSlug } from '../muscleMap'
 import { VOLUME_MIN_SETS, volumeBandOf } from '../plan/volumeBands'
@@ -77,11 +78,10 @@ export function weeksSinceEasyWeek(sessionDates: readonly string[], today: strin
 }
 
 /** The engine's decisions S31(b) reads: lifts not rising at their load, and lifts down. */
-export function stalledAndDown(decisions: readonly { currentAction: string }[]): { stalled: number; regression: number } {
-  return {
-    stalled: decisions.filter(r => STALLED_ACTIONS.includes(r.currentAction)).length,
-    regression: decisions.filter(r => REGRESSION_ACTIONS.includes(r.currentAction)).length,
-  }
+export function stalledAndDown(decisions: readonly { currentAction: string; exerciseTemplateId?: string }[]): { stalled: number; regression: number } {
+  // Exercises are counted: one planned differently in two routines has two results.
+  const count = (actions: readonly string[]) => new Set(decisions.flatMap((r, i) => (actions.includes(r.currentAction) ? [r.exerciseTemplateId ?? i] : []))).size
+  return { stalled: count(STALLED_ACTIONS), regression: count(REGRESSION_ACTIONS) }
 }
 
 /**
@@ -156,8 +156,9 @@ export function ptVerdicts(d: CoachData, feeling: PtFeeling): PtVerdicts {
   const recovery = recoveryOf(d, feeling)
   const workloadReview = d.progress.program?.workload === 'review_workload'
   const titleOf = (id: string) => d.progress.titleById.get(id) ?? id
-  const regressionLifts = d.progress.decisions.filter(r => REGRESSION_ACTIONS.includes(r.currentAction)).map(r => titleOf(r.exerciseTemplateId))
-  const stalledLifts = d.progress.decisions.filter(r => STALLED_ACTIONS.includes(r.currentAction)).map(r => titleOf(r.exerciseTemplateId))
+  const liftsWith = (actions: readonly string[]) => [...new Set(d.progress.decisions.filter(r => actions.includes(r.currentAction)).map(r => titleOf(r.exerciseTemplateId)))]
+  const regressionLifts = liftsWith(REGRESSION_ACTIONS)
+  const stalledLifts = liftsWith(STALLED_ACTIONS)
   const weeksSinceEasy = weeksSinceEasyWeek(d.sessions.map(s => s.date), d.today, d.profile?.training_days_per_week)
 
   const deloadReasons = easyWeekReasons({ weeksSinceEasy, stalled: stalledLifts.length, regression: regressionLifts.length, feeling, workloadReview })
@@ -169,7 +170,7 @@ export function ptVerdicts(d: CoachData, feeling: PtFeeling): PtVerdicts {
   const pick = d.progress.decisions.find(r => READY_ACTIONS.includes(r.currentAction)) ?? d.progress.decisions.find(r => WATCH_ACTIONS.includes(r.currentAction))
   const priority = pick
     ? {
-        exercise: d.progress.titleById.get(pick.exerciseTemplateId) ?? pick.exerciseTemplateId,
+        exercise: resultTitle(pick, titleOf(pick.exerciseTemplateId)),
         action: pick.currentAction, actionTitle: actionLabel(pick.currentAction, pick.metricKind), next: nextTargetText(pick),
       }
     : null

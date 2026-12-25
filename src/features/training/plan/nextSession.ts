@@ -8,6 +8,7 @@
 // is what a rotating split does next. Nothing is guessed when there is no
 // current program: the tab asks for one instead.
 
+import { resultKey, resultTitle } from '../exercisePlans'
 import type { ExerciseProgressResult } from '../progress-engine/types'
 
 export interface RoutineRef { id: string; title: string }
@@ -107,9 +108,11 @@ export interface TrainingAlert {
   /** The same words without the exercise's name, for its own card. */
   short?: string
   exerciseIds: string[]
+  /** The routines it is about, when they plan the exercise differently; else it is about all of them. */
+  routineIds?: readonly string[]
 }
 
-type AlertDecision = Pick<ExerciseProgressResult, 'exerciseTemplateId' | 'currentAction' | 'trend'> & Partial<Pick<ExerciseProgressResult, 'metricKind'>>
+type AlertDecision = Pick<ExerciseProgressResult, 'exerciseTemplateId' | 'currentAction' | 'trend'> & Partial<Pick<ExerciseProgressResult, 'metricKind' | 'plan'>>
 
 /** Where a flat lift is flat: its load, or — a timed hold — its time. */
 function atWhat(d: AlertDecision): string {
@@ -135,11 +138,12 @@ export function buildTrainingAlerts(
   program?: { workload: 'continue' | 'review_workload'; corroboratingSignal: string | null; affectedCount: number } | null,
 ): TrainingAlert[] {
   const out: TrainingAlert[] = []
+  const nameOf = (d: AlertDecision) => resultTitle(d, titleOf(d.exerciseTemplateId))
   const ready = decisions.filter(d => d.currentAction === 'READY_TO_INCREASE')
   if (ready.length > 0) {
     out.push({
       id: 'ready', tone: 'success', exerciseIds: ready.map(d => d.exerciseTemplateId),
-      text: `${ready.length} ${ready.length === 1 ? 'lift' : 'lifts'} ready for more weight: ${listNames(ready.map(d => titleOf(d.exerciseTemplateId)))}`,
+      text: `${ready.length} ${ready.length === 1 ? 'lift' : 'lifts'} ready for more weight: ${listNames(ready.map(nameOf))}`,
     })
   }
   for (const d of decisions) {
@@ -147,14 +151,14 @@ export function buildTrainingAlerts(
     if (d.currentAction === 'WATCH_FOR_PLATEAU') {
       const n = d.trend.currentLoadCycleSessions
       const flat = `flat for ${n} ${n === 1 ? 'session' : 'sessions'}${atWhat(d)}`
-      out.push({ id: `flat:${d.exerciseTemplateId}`, tone: 'warn', exerciseIds: [d.exerciseTemplateId], text: `${titleOf(d.exerciseTemplateId)} ${flat}`, short: `F${flat.slice(1)}` })
+      out.push({ id: `flat:${resultKey(d)}`, tone: 'warn', exerciseIds: [d.exerciseTemplateId], ...(d.plan ? { routineIds: d.plan.routineIds } : {}), text: `${nameOf(d)} ${flat}`, short: `F${flat.slice(1)}` })
     }
     if (d.currentAction === 'WATCH_FOR_REGRESSION') {
       // Down is information, never a warning (S14): the same calm tone as the card's own pill.
-      out.push({ id: `down:${d.exerciseTemplateId}`, tone: 'neutral', exerciseIds: [d.exerciseTemplateId], text: `${titleOf(d.exerciseTemplateId)} dropping at its current load`, short: 'Dropping at its current load' })
+      out.push({ id: `down:${resultKey(d)}`, tone: 'neutral', exerciseIds: [d.exerciseTemplateId], ...(d.plan ? { routineIds: d.plan.routineIds } : {}), text: `${nameOf(d)} dropping at its current load`, short: 'Dropping at its current load' })
     }
     if (d.currentAction === 'REVIEW_LOAD_REDUCTION') {
-      out.push({ id: `lower:${d.exerciseTemplateId}`, tone: 'info', exerciseIds: [d.exerciseTemplateId], text: `${titleOf(d.exerciseTemplateId)}: lighter than last time — build reps there`, short: 'Lighter than last time — build reps there' })
+      out.push({ id: `lower:${resultKey(d)}`, tone: 'info', exerciseIds: [d.exerciseTemplateId], ...(d.plan ? { routineIds: d.plan.routineIds } : {}), text: `${nameOf(d)}: lighter than last time — build reps there`, short: 'Lighter than last time — build reps there' })
     }
   }
   if (program?.workload === 'review_workload') {
@@ -170,7 +174,7 @@ export function buildTrainingAlerts(
  *  under its target); everything else stays in the Heads-up box — the program-level one and an alert about a lift
  *  that is not in this session (nothing leaves Today). "Ready" (a list of lifts) is not repeated: each card's pill
  *  already says Add weight, and Results groups every lift by its next action. */
-export function splitTodayAlerts(alerts: readonly TrainingAlert[], sessionTemplateIds: Iterable<string>): { byExercise: Map<string, TrainingAlert>; program: TrainingAlert[] } {
+export function splitTodayAlerts(alerts: readonly TrainingAlert[], sessionTemplateIds: Iterable<string>, routineId: string | null = null): { byExercise: Map<string, TrainingAlert>; program: TrainingAlert[] } {
   const inSession = new Set(sessionTemplateIds)
   const byExercise = new Map<string, TrainingAlert>()
   const program: TrainingAlert[] = []
@@ -178,7 +182,8 @@ export function splitTodayAlerts(alerts: readonly TrainingAlert[], sessionTempla
     if (a.exerciseIds.length === 0) { program.push(a); continue }
     if (a.id === 'ready') continue
     const id = a.exerciseIds[0]
-    if (a.exerciseIds.length === 1 && inSession.has(id) && !byExercise.has(id)) byExercise.set(id, a)
+    const here = !a.routineIds || (routineId != null && a.routineIds.includes(routineId))
+    if (a.exerciseIds.length === 1 && here && inSession.has(id) && !byExercise.has(id)) byExercise.set(id, a)
     else program.push(a)
   }
   return { byExercise, program }
