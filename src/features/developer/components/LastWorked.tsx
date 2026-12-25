@@ -1,8 +1,12 @@
+import { Suspense } from 'react'
 import { ToneDot, cx } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
-import { WaitingForGoogle } from '../../todo/components/WaitingForGoogle'
 import { useConnectionWatch, useWatchFollows } from '../hooks/useConnectionWatch'
 import { lastWorked, lineWords, type Watched } from '../connectionWatch'
+import { lazyPart } from '../../../shared/utils/lazyPage'
+
+/** Only while Google is stuck, so not in Settings' first download. */
+const WaitingForGoogle = lazyPart('waiting-for-google', () => import('../../todo/components/WaitingForGoogle').then(m => m.WaitingForGoogle))
 
 /**
  * "Last worked 24.12.2026 14:30" — the one line every watched card on Settings → Subscriptions says it with, and that
@@ -24,7 +28,7 @@ export function LastWorked({ connection, known }: { connection: Watched; known?:
       {!line.at ? 'Has not worked yet' : `${lineWords(connection, line.stopped)} ${formatDateTime(line.at)}`}
     </p>
   )
-  return connection === 'google' && line.stopped ? <>{text}<WaitingForGoogle /></> : text
+  return connection === 'google' && line.stopped ? <>{text}<Suspense fallback={null}><WaitingForGoogle /></Suspense></> : text
 }
 
 /** The watch's own state, at the top of the page: shown only when it can't be trusted — the daily check has not run for

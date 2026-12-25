@@ -82,7 +82,7 @@ async function waiting() {
   check('the words: how many, the title last (a long one is cut); the time stands in the line above', [0, 2].map(more => waitingText({ title: 'Buy milk', more })), ['Waiting: Buy milk', '3 changes waiting, first: Buy milk'])
   db = { from: () => ({ select: () => ({ gt: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: null, error: new Error('offline') }) }) }) }) }) }) }
   check('a read that failed is an error, never "nothing waits"', await fetchWaitingForGoogle().then(() => 'an answer', e => e.message), 'offline')
-  check('it stands under Google\'s line alone, and only while that says "Not fully synced"', /connection === 'google' && line\.stopped \? <>\{text\}<WaitingForGoogle \/><\/> : text/.test(line), true)
+  check('it stands under Google\'s line alone, and only while that says "Not fully synced"', /connection === 'google' && line\.stopped \? <>\{text\}<Suspense fallback=\{null\}><WaitingForGoogle \/><\/Suspense><\/> : text/.test(line), true)
 }
 
 waiting().catch(e => { bad++; console.log(`  ✗ crashed: ${e.stack}`) }).then(() => {
