@@ -1,5 +1,5 @@
 'use strict'
-// The `screenscraper-sync` edge function as the harness plays it, for Games → Scrape
+// The `screenscraper-sync` edge function as the harness plays it, for Games' Scrape screens (Fix → Not scraped, ⋯ → Scrape one)
 // (supabase/functions/screenscraper-sync/index.ts). ScreenScraper itself is never asked: a test says what each
 // made-up game's lookup and save answer, and the mock keeps the function's own limits — at most 10 games a lookup
 // call, at most 5 a save call, the day's allowance with its floor, the storage budget, the journal

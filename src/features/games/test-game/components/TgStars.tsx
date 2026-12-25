@@ -16,12 +16,12 @@ const POSITIONS = [1, 2, 3, 4, 5]
 export function TgStarIcon({ size = 14, fill = 1 }: { size?: number; fill?: number }) {
   return (
     <span aria-hidden className="relative inline-block shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 24 24" width={size} height={size} className="absolute inset-0 text-[var(--tg-star-empty)]">
+      <svg viewBox="0 0 24 24" width={size} height={size} className="absolute inset-0 text-line-strong">
         <path d={STAR} fill="currentColor" />
       </svg>
       {fill > 0 && (
         <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${Math.min(1, fill) * 100}%` }}>
-          <svg viewBox="0 0 24 24" width={size} height={size} className="max-w-none text-[var(--tg-star)]">
+          <svg viewBox="0 0 24 24" width={size} height={size} className="max-w-none text-star">
             <path d={STAR} fill="currentColor" />
           </svg>
         </span>

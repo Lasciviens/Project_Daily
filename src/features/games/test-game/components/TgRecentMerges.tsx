@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Undo2 } from 'lucide-react'
-import { Truncate } from '../../../../shared/ui/Truncate'
+import { Button, Truncate, cx } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { useMergeJournal, useUndoGameMerges, type UndoTarget } from '../../hooks/useMergeGames'
 import type { MergeJournalRow } from '../../api/gameMerge'
 import type { TgGame } from '../testGameModel'
-
-const UNDO_BTN = 'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-[var(--tg-accent)] disabled:opacity-50 [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(pointer:coarse)]:min-h-[44px]'
 
 /** The journal's rows as the list shows them: one entry per "Merge all" run, one per single merge; newest first. */
 function runsOf(rows: MergeJournalRow[]): { key: string; rows: MergeJournalRow[] }[] {
@@ -26,12 +24,10 @@ function Merge({ row, kept, busy, onUndo }: { row: MergeJournalRow; kept: string
   return (
     <li className="flex items-center gap-2 py-1 pl-3 pr-1">
       <span className="min-w-0 flex-1">
-        <Truncate className="text-[14px] font-medium text-[var(--tg-text)]">{row.removed_title}</Truncate>
-        <Truncate className="text-[12.5px] text-[var(--tg-muted)]">{`into ${kept} · ${formatDateTime(row.created_at)}`}</Truncate>
+        <Truncate className="text-body font-medium text-fg">{row.removed_title}</Truncate>
+        <Truncate className="text-meta text-fg-muted">{`into ${kept} · ${formatDateTime(row.created_at)}`}</Truncate>
       </span>
-      <button type="button" disabled={busy} onClick={onUndo} title={`Undo the merge of "${row.removed_title}"`} aria-label={`Undo the merge of "${row.removed_title}"`} className={UNDO_BTN}>
-        <Undo2 aria-hidden className="h-4 w-4" /> Undo
-      </button>
+      <Button size="sm" variant="ghost" icon={<Undo2 />} className="shrink-0" disabled={busy} onClick={onUndo} tip={`Undo the merge of "${row.removed_title}"`}>Undo</Button>
     </li>
   )
 }
@@ -55,34 +51,29 @@ export function TgRecentMerges({ games }: { games: TgGame[] }) {
 
   return (
     <section aria-label="Merged" className="flex flex-col gap-2">
-      <p className="text-[13.5px] leading-snug text-[var(--tg-text-2)]">Merged in the last 30 days. Undo brings the removed copy back.</p>
-      <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+      <h2 className="section-label px-1">Merged in the last 30 days</h2>
+      <ul className="grid grid-cols-1 gap-2 @[48rem]/page:grid-cols-2 @[90rem]/page:grid-cols-3">
         {runs.map(run => (run.rows.length === 1
           ? (
-            <li key={run.key} className="rounded-xl border border-[var(--tg-border)] bg-[var(--tg-panel)]">
+            <li key={run.key} className="card">
               <ul><Merge row={run.rows[0]} kept={kept(run.rows[0])} busy={undo.isPending} onUndo={() => undo.mutate(targets(run.rows))} /></ul>
             </li>
           )
           : (
-            <li key={run.key} className="rounded-xl border border-[var(--tg-border)] bg-[var(--tg-panel)]">
+            <li key={run.key} className="card">
               <div className="flex items-center gap-1 py-1 pl-1 pr-1">
                 <button
                   type="button" aria-expanded={!!open[run.key]} onClick={() => setOpen(o => ({ ...o, [run.key]: !o[run.key] }))}
                   title={open[run.key] ? 'Hide the merges of this run' : 'Show the merges of this run'}
-                  className="flex min-h-[36px] min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(pointer:coarse)]:min-h-[44px]"
+                  className="row row-interactive min-w-0 flex-1 !gap-2 !px-2 text-left"
                 >
-                  <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 tg-muted transition-transform ${open[run.key] ? 'rotate-180' : ''}`} />
-                  <Truncate className="min-w-0 flex-1 text-[14px] font-medium text-[var(--tg-text)]">{`${run.rows.length} merges · ${formatDateTime(run.rows[0].created_at)}`}</Truncate>
+                  <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', !open[run.key] && '-rotate-90')} />
+                  <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{`${run.rows.length} merges · ${formatDateTime(run.rows[0].created_at)}`}</Truncate>
                 </button>
-                <button
-                  type="button" disabled={undo.isPending} onClick={() => undo.mutate(targets(run.rows))}
-                  title={`Undo all ${run.rows.length} merges of this run`} aria-label={`Undo all ${run.rows.length} merges of this run`} className={UNDO_BTN}
-                >
-                  <Undo2 aria-hidden className="h-4 w-4" /> Undo all
-                </button>
+                <Button size="sm" variant="ghost" icon={<Undo2 />} className="shrink-0" disabled={undo.isPending} onClick={() => undo.mutate(targets(run.rows))} tip={`Undo all ${run.rows.length} merges of this run`}>Undo all</Button>
               </div>
               {open[run.key] && (
-                <ul className="border-t border-[var(--tg-border)]">
+                <ul className="border-t border-line">
                   {run.rows.map(r => <Merge key={r.id} row={r} kept={kept(r)} busy={undo.isPending} onUndo={() => undo.mutate(targets([r]))} />)}
                 </ul>
               )}

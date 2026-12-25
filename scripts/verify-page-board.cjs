@@ -305,6 +305,7 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
     'src/features/daily/pages/DailyPage.tsx': 'the page\'s width on every section, a steady one-line title',
     'src/features/developer/pages/DeveloperPage.tsx': 'every tab is the same list + detail board',
     'src/features/football/pages/FootballPage.tsx': 'a filter: the same pills in every view',
+    'src/features/games/test-game/page/GamesHeader.tsx': 'the tabs, ⋯ and Add game, the same on every screen',
     'src/features/health/pages/HealthPage.tsx': 'only the tabs (the range bar sits under the bar)',
     'src/features/media/pages/MediaPage.tsx': 'only the switch',
     'src/features/projects/pages/ProjectsPage.tsx': 'the page\'s width on every status, the counts on every status',
@@ -323,7 +324,7 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
   const pages = fs.readdirSync(path.join(root, 'src/features')).flatMap(feature => {
     const dir = path.join(root, 'src/features', feature, 'pages')
     return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.tsx')).map(f => `src/features/${feature}/pages/${f}`) : []
-  })
+  }).concat('src/features/games/test-game/page/GamesHeader.tsx') // the Games page keeps its header beside the page
   const withSwitch = pages.filter(f => SWITCH.test(headerOf(code(f))))
   check('every page with a section switch in its header is listed (a new one: list it, check it at 402 / 1469 / 2450)',
     withSwitch.every(f => f in PAGES), withSwitch.filter(f => !(f in PAGES)).join(', '))

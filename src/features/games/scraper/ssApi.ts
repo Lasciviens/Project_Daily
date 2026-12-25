@@ -1,4 +1,5 @@
-import { recentRuns, undoableApplies, type JournalRow, type RecentRun } from './ssJournal'
+import { fetchAllPages } from '../api/gameRows'
+import { readJournalFor, recentRuns, undoableApplies, type JournalRow, type RecentRun } from './ssJournal'
 import { requireUser } from '../../../shared/utils/requireUser'
 import { supabase } from '../../../integrations/supabase/client'
 import { parseFunctionErrorBody } from '../../../shared/utils/functionError'
@@ -6,6 +7,7 @@ import type { FieldPolicy, MatchBasis, SsCandidate, SsField, SsFileHashes, SsMed
 import { defaultPrefs, normalizePrefs, storedHashes } from './ssPlan'
 import { noteServers } from './ssServers'
 import { PROXY_PATH, proxyQuery, type ProxyRef } from './ssProxy'
+import { readApplyAnswer, readApplyBatchAnswer, readFindAnswer, readSearchAnswer } from './ssAnswers'
 
 // Browser side of `screenscraper-sync` (search, apply, undo, batch) and of the
 // `screenscraper-media` proxy (URLs only — the proxy is fetched by <img>).
@@ -50,7 +52,10 @@ export interface ScraperStatus {
 }
 
 export const fetchScraperStatus = () => invoke<ScraperStatus>({ action: 'status' })
-export const fetchStorageUsage = () => invoke<{ status: 'ok'; storage: StorageUsage | null }>({ action: 'storage' }).then(r => r.storage)
+export const fetchStorageUsage = () => invoke<{ status: 'ok'; storage?: StorageUsage | null } | null>({ action: 'storage' }).then(r => {
+  if (r?.storage === undefined) throw new Error('ScreenScraper’s function did not say how full the storage is — try again.')
+  return r.storage
+})
 export const refreshSystems = () => invoke<{ status: 'ok'; systems: number }>({ action: 'refresh_systems' })
 
 // ─── Search ──────────────────────────────────────────────────────────────────
@@ -81,9 +86,9 @@ export interface SearchResponse {
 }
 
 export async function searchScreenScraper(req: SearchRequest): Promise<SearchResponse> {
-  const r = await invoke<SearchResponse>({ action: 'search', ...req })
-  if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
-  return r
+  const raw = await invoke<Partial<SearchResponse> | null>({ action: 'search', ...req })
+  if (raw?.status === 'quota_exhausted') throw new Error(raw.message ?? "Today's ScreenScraper allowance is nearly used up.")
+  return readSearchAnswer(raw)
 }
 
 export interface CandidateResponse {
@@ -129,7 +134,7 @@ export interface ApplyResult {
 }
 
 export async function applyScrape(req: ApplyRequest): Promise<{ status: 'ok'; run_id: string; result: ApplyResult }> {
-  const r = await invoke<{ status: 'ok' | 'quota_exhausted'; run_id: string; result: ApplyResult; message?: string }>({ action: 'apply', ...req })
+  const r = readApplyAnswer(await invoke({ action: 'apply', ...req }))
   if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
   return r as { status: 'ok'; run_id: string; result: ApplyResult }
 }
@@ -137,8 +142,8 @@ export async function applyScrape(req: ApplyRequest): Promise<{ status: 'ok'; ru
 export interface UndoResponse { status: 'ok' | 'no_journal'; reverted?: number; reverted_ids?: string[]; skipped?: { game_id: string; reason: string }[]; message?: string }
 /** Undoes a run — or, with `gameIds`, only those games' applies in it (a
  *  game's own "Undo last scrape" never touches the rest of its batch). */
-export const undoScrape = (runId: string, gameIds?: string[]) =>
-  invoke<UndoResponse>({ action: 'undo', run_id: runId, ...(gameIds?.length ? { game_ids: gameIds } : {}) })
+export const undoScrape = (runId: string, gameIds: string[]) =>
+  invoke<UndoResponse>({ action: 'undo', run_id: runId, game_ids: gameIds })
 
 // ─── Batch ───────────────────────────────────────────────────────────────────
 
@@ -153,14 +158,13 @@ export interface FindResult {
   /** Not decided: ScreenScraper refused (`stopped` says why) or was too slow — the game waits to be looked up. */
   waiting?: boolean
 }
-export const findBatch = (gameIds: string[]) =>
-  invoke<{ status: 'ok' | 'quota_exhausted'; results?: FindResult[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }>({ action: 'find_batch', game_ids: gameIds })
+export const findBatch = async (gameIds: string[]) => readFindAnswer(await invoke({ action: 'find_batch', game_ids: gameIds }))
 
 export interface BatchItem { game_id: string; jeu_id: string; system?: number | string | null; rom_filename?: string | null; matched_by: MatchBasis[] }
 export interface ApplyBatchAnswer { status: 'ok' | 'quota_exhausted'; run_id: string; results: ApplyResult[]; not_started?: string[]; remaining_today?: number | null; message?: string; stopped?: SsStopped }
 /** The save call's own answer — a refusal at the allowance floor included (Fix all reports that on its card). */
-export const applyBatchAnswer = (items: BatchItem[], runId?: string) =>
-  invoke<ApplyBatchAnswer>({ action: 'apply_batch', items, run_id: runId })
+export const applyBatchAnswer = async (items: BatchItem[], runId?: string) =>
+  readApplyBatchAnswer(await invoke({ action: 'apply_batch', items, run_id: runId }))
 export async function applyBatch(items: BatchItem[], runId?: string) {
   const r = await applyBatchAnswer(items, runId)
   if (r.status === 'quota_exhausted') throw new Error(r.message ?? "Today's ScreenScraper allowance is nearly used up.")
@@ -181,24 +185,27 @@ export async function signMediaRefs(items: { jeu_id: string; system_id: number }
  *  journal, which the browser may read but never write. */
 export type { RecentRun } from './ssJournal'
 export async function fetchRecentRuns(limit = 12): Promise<RecentRun[]> {
-  const { data, error } = await supabase.from('scrape_decisions')
+  const { rows, error } = await readJournalFor(limit, (from, to) => supabase.from('scrape_decisions')
     .select('id, run_id, game_id, decision, matched_title, created_at, written_values')
-    .in('decision', ['applied', 'undone']).order('created_at', { ascending: false }).limit(1000)
+    .in('decision', ['applied', 'undone']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to)
+    .overrideTypes<JournalRow[], { merge: false }>())
   if (error) {
     if (missingTable(error)) return []
     throw error
   }
-  return recentRuns((data ?? []) as JournalRow[], limit)
+  return recentRuns(rows, limit)
 }
 
 /** Game ids whose last automatic lookup found nothing (so a batch can set them apart). */
 export async function fetchKnownNoMatches(): Promise<Set<string>> {
-  const { data, error } = await supabase.from('scrape_decisions').select('game_id, decision, created_at')
-    .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).limit(3000)
-  if (error) return new Set()
+  let rows: { game_id: string; decision: string }[]
+  try {
+    rows = await fetchAllPages<{ game_id: string; decision: string }>((from, to) => supabase.from('scrape_decisions').select('game_id, decision')
+      .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to))
+  } catch { return new Set() }
   const seen = new Set<string>()
   const none = new Set<string>()
-  for (const r of data ?? []) {
+  for (const r of rows) {
     if (seen.has(r.game_id)) continue
     seen.add(r.game_id)
     if (r.decision === 'no_match') none.add(r.game_id)

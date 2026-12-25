@@ -17,9 +17,11 @@ import type { PlayStatRow } from '../gameStats'
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
-export async function fetchGameDetail(id: string): Promise<GameRecord> {
-  const { data: game, error } = await supabase.from('games').select('*').eq('id', id).single()
+/** One game, every column; null when it is not in the library (any more). */
+export async function fetchGameDetail(id: string): Promise<GameRecord | null> {
+  const { data: game, error } = await supabase.from('games').select('*').eq('id', id).maybeSingle()
   if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED) : error
+  if (!game) return null
   const { data: platforms, error: pErr } = await supabase.from('game_platforms').select('*').eq('game_id', id)
   if (pErr) throw isMissingTable(pErr) ? new Error(NOT_MIGRATED) : pErr
   return attachPlatforms([game as Omit<GameRecord, 'platforms'>], platforms ?? [])[0]

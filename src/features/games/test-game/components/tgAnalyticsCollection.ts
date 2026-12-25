@@ -59,7 +59,7 @@ export const TGA_PLATFORM_EMPTY: Record<TgaPlatformMetric, { title: string; hint
 
 /** A row's action, for its accessible name: the completed metric lands on that platform's completed games. */
 export function platformOpenLabel(metric: TgaPlatformMetric, row: TgaBarRow): string {
-  return metric === 'completed' ? `Show completed ${row.label} games` : `Open the ${row.label} shelf`
+  return metric === 'completed' ? `Show completed ${row.label} games` : `Open the ${row.label} games`
 }
 
 // ─── Studios ─────────────────────────────────────────────────────────────────

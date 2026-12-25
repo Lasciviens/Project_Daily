@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react'
+import { cx } from '../../../../shared/ui'
 import type { MergeLoss } from '../tgSureDuplicates'
 
 /**
@@ -8,11 +9,11 @@ import type { MergeLoss } from '../tgSureDuplicates'
  */
 export function TgMergeReason({ reason, losses, className = '' }: { reason: string | null; losses: readonly MergeLoss[]; className?: string }) {
   return (
-    <div className={`flex flex-col gap-1 text-[12.5px] leading-snug ${className}`}>
-      <p className="tg-muted">{reason ? `Kept because: ${reason}` : 'Reading the copies…'}</p>
+    <div className={cx('flex flex-col gap-1 text-meta', className)}>
+      <p className="text-fg-muted">{reason ? `Kept because: ${reason}` : 'Reading the copies…'}</p>
       {losses.map(l => (
-        <p key={l.text} className={`flex gap-1.5 ${l.own ? 'text-[var(--tg-text)]' : 'tg-muted'}`}>
-          {l.own && <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--tg-star)]" />}
+        <p key={l.text} className={cx('flex gap-1.5', l.own ? 'text-fg' : 'text-fg-muted')}>
+          {l.own && <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />}
           <span>{l.text}</span>
         </p>
       ))}

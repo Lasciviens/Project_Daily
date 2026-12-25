@@ -15,6 +15,8 @@ import { isScraped, primaryVariant, scrapedId } from './tgScrapeModel'
 
 export type BatchFilter = ScrapeBatchState['filter']
 
+export const FILTER_LABEL: Record<BatchFilter, string> = { todo: 'Not scraped', old: 'Old matches', no_cover: 'No cover', no_desc: 'No description', all: 'All games' }
+
 /** One round looks up this many games (the function's FIND_MAX)… */
 export const FIND_CHUNK = 10
 /** …and one save call takes this many (its APPLY_BATCH_MAX). */
@@ -38,7 +40,7 @@ export const BUDGET_REASON = 'over your storage budget'
 
 // ─── Which games ─────────────────────────────────────────────────────────────
 
-/** Does a game belong to a Many games filter? (The list and the queue ask the same question.) */
+/** Does a game belong to one of Not scraped's filters? (The list and the queue ask the same question.) */
 export function batchMatches(g: TgGame, f: BatchFilter): boolean {
   if (f === 'todo') return !isScraped(g)
   // Matched by the old scraper: an id, but never saved by this version.
@@ -68,6 +70,22 @@ export function queueScope(games: readonly TgGame[], o: {
   const skipped: string[] = []
   for (const g of list) (o.known.has(g.id) || o.rejected.has(g.id) ? skipped : ids).push(g.id)
   return { ids, skipped }
+}
+
+const WHICH: Record<BatchFilter, string> = { todo: '', old: ' with an old match', no_cover: ' without a cover', no_desc: ' without a description', all: '' }
+
+/** What one tap on Fix all does, in one short line: "Looks up 41 games without a cover · SNES". */
+export function scopeLine(n: number, filter: BatchFilter, system: string | null): string {
+  return `Looks up ${filter === 'all' && n > 1 ? 'all ' : ''}${n.toLocaleString('en-GB')} game${n === 1 ? '' : 's'}${WHICH[filter]} · ${system ?? 'All systems'}`
+}
+
+/**
+ * Is a lookup or save made by hand out right now? The run marks its own games in the same list (`inFlight`), and those
+ * are not the owner's: a pick can be accepted while the run looks others up (it is saved with the run's next save).
+ */
+export function handBusy(inFlight: Readonly<Record<string, unknown>>, q: Pick<ScrapeQueue, 'step'> | null): boolean {
+  const own = new Set(q?.step?.ids)
+  return Object.keys(inFlight).some(id => !own.has(id))
 }
 
 // ─── What a lookup's answer means ────────────────────────────────────────────
@@ -566,15 +584,15 @@ export function queueAccounted(q: ScrapeQueue): number {
     + q.misses.length + q.failed.length + q.skipped + q.undone
 }
 
-/** The run on the Scrape entry of the page's navigation: "86/214" while it runs, the same with a paused mark otherwise; a finished run shows the picks that wait. */
-export function queueBadge(q: ScrapeQueue | null): { text: string; label: string; paused: boolean } | null {
+/** The run on the Fix tab: "86/214" while it runs (`short`, for a phone's narrow tab: "40%"), the same with a paused mark otherwise; a finished run shows the picks that wait. */
+export function queueBadge(q: ScrapeQueue | null): { text: string; short: string; label: string; paused: boolean } | null {
   if (!q) return null
   const c = queueCounters(q)
-  if (q.status === 'done') return c.waiting ? { text: String(c.waiting), label: `Fix all finished — ${c.waiting} wait for your pick`, paused: false } : null
-  const at = `${c.done}/${c.total}`
+  if (q.status === 'done') return c.waiting ? { text: String(c.waiting), short: String(c.waiting), label: `Fix all finished — ${c.waiting} wait for your pick`, paused: false } : null
+  const at = `${c.done}/${c.total}`, part = `${Math.floor((c.done / Math.max(1, c.total)) * 100)}%`
   return q.status === 'running'
-    ? { text: at, label: `Fix all is running: ${c.done} of ${c.total}`, paused: false }
-    : { text: `‖ ${at}`, label: `Fix all is paused at ${c.done} of ${c.total}`, paused: true }
+    ? { text: at, short: part, label: `Fix all is running: ${c.done} of ${c.total}`, paused: false }
+    : { text: `‖ ${at}`, short: `‖ ${part}`, label: `Fix all is paused at ${c.done} of ${c.total}`, paused: true }
 }
 
 /** A finished run says what is left for the owner to do. */
@@ -585,7 +603,7 @@ function finishedLine(q: ScrapeQueue): string {
     q.failed.length ? `${q.failed.length} failed` : null,
     q.limbo.length ? `${q.limbo.length} not confirmed` : null,
   ].filter(Boolean)
-  return parts.length ? `Finished — ${parts.join(', ')} below.` : 'Finished.'
+  return parts.length ? `Finished — ${parts.join(', ')}.` : 'Finished.'
 }
 
 /** Why the run is not running, in the owner's words. */
@@ -606,7 +624,7 @@ export function stopLine(q: ScrapeQueue): string | null {
 export const AWAY = {
   games: 'Paused while you are away from Games — it goes on when you are back.',
   hidden: 'Paused while the app is in the background — it goes on when you are back.',
-  oneGame: 'Paused while One game is open — it goes on when you leave it.',
+  oneGame: 'Paused while you scrape one game — it goes on when you leave that.',
 } as const
 
 export const MISS_LABEL: Record<MissWhy, string> = {
@@ -615,11 +633,32 @@ export const MISS_LABEL: Record<MissWhy, string> = {
   rejected: 'You answered “None of these”',
 }
 
-/** What the progress line says while a call is in flight. */
-export function stepLine(q: ScrapeQueue): string | null {
-  if (!q.step) return null
-  const n = q.step.ids.length
-  return q.step.kind === 'find' ? `Looking up ${n}…` : `Saving ${n}…`
+/** What the call in flight is about: its verb, its first game and how many more go with it. */
+export function stepNow(q: ScrapeQueue, title: (id: string) => string): { verb: 'Looking up' | 'Saving'; first: string; more: number } | null {
+  if (!q.step?.ids.length) return null
+  return { verb: q.step.kind === 'find' ? 'Looking up' : 'Saving', first: title(q.step.ids[0]), more: q.step.ids.length - 1 }
+}
+
+export type QueueTone = 'success' | 'warn' | 'neutral' | 'danger' | 'info'
+
+/** The run's state in one word. A paused run whose last call is still out is "Pausing". */
+export function runState(q: ScrapeQueue): { label: string; tone: QueueTone } {
+  if (q.status === 'running') return { label: 'Running', tone: 'info' }
+  if (q.status === 'done') return { label: 'Finished', tone: 'success' }
+  if (q.step) return { label: 'Pausing', tone: 'neutral' }
+  if (q.status === 'paused') return { label: 'Paused', tone: 'neutral' }
+  return { label: 'Stopped', tone: q.reason === 'allowance' || q.reason === 'storage' ? 'warn' : 'danger' }
+}
+
+/** The bar's parts, in the order of the figures under it; together they are the part that is done. */
+export function runParts(c: QueueCounters): { key: string; label: string; n: number; tone: QueueTone; always: boolean }[] {
+  return [
+    { key: 'saved', label: 'Saved', n: c.saved, tone: 'success', always: true },
+    { key: 'waiting', label: 'Waiting for your pick', n: c.waiting, tone: 'warn', always: true },
+    { key: 'noMatch', label: 'Not found', n: c.noMatch, tone: 'neutral', always: true },
+    { key: 'failed', label: 'Failed', n: c.failed, tone: 'danger', always: false },
+    { key: 'skipped', label: 'Skipped', n: c.skipped, tone: 'neutral', always: false },
+  ]
 }
 
 // ─── What is kept on the device ──────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Check, Heart, Ticket } from 'lucide-react'
 import { posterUrl } from '../../../integrations/tmdb/client'
+import { CoverBand, CoverTile } from '../../../shared/ui/CoverTile'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { BUCKET_LABEL, BUCKET_TONE, type LibraryBucket } from '../libraryModel'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -47,15 +48,15 @@ interface Props {
   bookmark?: BookmarkFilm | null
 }
 
-/** One cover: status ribbon top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
+/** One cover (`CoverTile`, shared with Games): status ribbon top-left, Rotten Tomatoes + language band at the bottom, cinema and favourite marks. */
 export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cinema, onOpen, corner, dimmed, compact, language, releaseDate, bookmark }: Props) {
   const lang = compact ? null : coverLanguage(language)
   const showRt = rt != null && !compact
   const soonDate = bucket === 'coming' && releaseDate ? formatDate(releaseDate) : null
   return (
     <div className="relative min-w-0">
-      <button type="button" onClick={onOpen} className="press-feedback group flex w-full min-w-0 flex-col gap-1 rounded-md text-left focus-visible:outline-accent-500">
-        <span data-popup-origin="" className="@container relative block aspect-[2/3] w-full overflow-hidden rounded-md bg-surface-2">
+      <CoverTile onClick={onOpen} title={title} line={meta} cover={(
+        <>
           <img
             src={posterUrl(posterPath, compact ? 'w185' : 'w342')}
             alt=""
@@ -85,7 +86,7 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
           {(showRt || lang) && (
             // One band along the bottom: Rotten Tomatoes on the left, the
             // original language (full name) on the right — either one alone is centred.
-            <span className={`absolute inset-x-0 bottom-0 flex items-center gap-2 bg-scrim/75 px-2 py-1 text-micro font-bold text-white tabular-nums ${showRt && lang ? 'justify-between' : 'justify-center'}`}>
+            <CoverBand className={showRt && lang ? 'justify-between' : 'justify-center'}>
               {showRt && (
                 <span className="flex shrink-0 items-center gap-1">
                   <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: rt! >= 60 ? RT_FRESH : RT_ROTTEN }} />
@@ -96,7 +97,7 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
               {lang && (
                 <Truncate className="min-w-0 font-semibold" fullText={`Original language: ${lang}`}>{lang}</Truncate>
               )}
-            </span>
+            </CoverBand>
           )}
           {(cinema || favorite) && (
             <span className="absolute right-1 top-1 flex flex-col items-end gap-1">
@@ -105,13 +106,8 @@ export function PosterTile({ posterPath, title, meta, bucket, rt, favorite, cine
             </span>
           )}
           {bucket && <span className="sr-only">{BUCKET_LABEL[bucket]}</span>}
-        </span>
-        <Truncate className="px-0.5 text-meta font-medium text-fg">{title}</Truncate>
-        {/* One line, so every cover in a row lines its title up with the next. */}
-        {meta && (typeof meta === 'string'
-          ? <Truncate className="px-0.5 text-micro text-fg-muted tabular-nums">{meta}</Truncate>
-          : <span className="px-0.5 text-micro text-fg-muted tabular-nums">{meta}</span>)}
-      </button>
+        </>
+      )} />
       {(corner || bookmark) && (
         <div className={`absolute ${cinema || favorite ? 'right-8' : 'right-1'} top-1 flex items-start gap-1`}>
           {bookmark && <BookmarkToggle film={bookmark} look="cover" />}

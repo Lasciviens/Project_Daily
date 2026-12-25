@@ -2,7 +2,7 @@ import { formatDay, platformInfo } from '../testGameModel'
 import type { TgaPlayingBreakdown } from './tgAnalyticsMore'
 import { fmtInt, plural } from './tgAnalyticsFormat'
 import { idleLabel, idleSplit } from './tgAnalyticsDrillCopy'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { useAnalyticsHandoff } from './tgAnalyticsHandoff'
 import { TgCover } from './TgCover'
 import { TgAnalyticsCard } from './TgAnalyticsCard'
@@ -41,7 +41,7 @@ export function TgAnalyticsIdle({ breakdown, windowed, className = '' }: {
           <li key={game.id}>
             <button
               type="button"
-              onClick={() => openGameFromAnalytics(game.id)}
+              onClick={() => openGame(game.id)}
               aria-label={`${game.title}, ${idleLabel(idleDays)}. Open details`}
               className={`${PRESS} -mx-2 grid min-h-[52px] w-[calc(100%+1rem)] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}
             >

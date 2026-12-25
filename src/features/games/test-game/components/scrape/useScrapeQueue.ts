@@ -212,7 +212,7 @@ export function useScrapeQueueRunner(games: TgGame[], loading: boolean) {
   const qc = useQueryClient()
   const { prefs } = useScrapePrefs()
   const visible = useSyncExternalStore(subscribeVisible, isVisible, () => true)
-  const oneGame = useTestGameStore(s => s.section === 'scrape' && s.scrapeMode === 'search')
+  const oneGame = useTestGameStore(s => s.section === 'scrape')
   const setScrapeRun = useTestGameStore(s => s.setScrapeRun)
 
   useEffect(() => {
@@ -259,7 +259,7 @@ export function useScrapeQueueRunner(games: TgGame[], loading: boolean) {
     file(q => reconcileSaves(pruneQueue(q, games, byHand(qc, q.startedAt).saved), games))
   }, [games, loading, qc])
 
-  // The run on the navigation's Scrape entry.
+  // The run on the Fix tab.
   useEffect(() => { setScrapeRun(queueBadge(queue)) }, [queue, setScrapeRun])
   useEffect(() => () => setScrapeRun(null), [setScrapeRun])
 }

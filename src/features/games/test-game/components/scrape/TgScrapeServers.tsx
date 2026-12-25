@@ -7,7 +7,7 @@ export function TgScrapeServers() {
   const line = serversLine(useSsServers(s => s.servers))
   if (!line) return null
   return (
-    <p role="status" title={line.title} className="flex items-start gap-1.5 text-[12px] leading-snug text-[var(--tg-red)]">
+    <p role="status" title={line.title} className="flex items-start gap-1.5 text-meta text-danger">
       <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /> {line.text}
     </p>
   )

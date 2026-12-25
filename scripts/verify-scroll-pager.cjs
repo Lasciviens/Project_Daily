@@ -8,12 +8,11 @@
  * 2. ScrollPager: the buttons show on a mouse or trackpad only (touch keeps its swipe), have
  *    names, answer ←/→, never pass a click to the tile under them, stay mounted at an end
  *    (aria-disabled, invisible: the focus is never lost), and the glance chevrons are no
- *    taller than the 16px line they sit on (a glance tile keeps its height). The Games look
- *    is the page's own `tg-chevron-btn`.
+ *    taller than the 16px line they sit on (a glance tile keeps its height). One look for
+ *    the whole app.
  * 3. Every glance tile goes through GlanceCarousel, which uses the paged inline pager.
  * 4. Every strip of cards or pictures is a PagedStrip; every row that hides its bar
- *    (`overflow-x-auto` with `scrollbar-none` or `[scrollbar-width:none]`, or the Games
- *    page's `tg-scroll-x`) is a PagedStrip — in a className or a const alike — and every
+ *    (`overflow-x-auto` with `scrollbar-none` or `[scrollbar-width:none]`) is a PagedStrip — in a className or a const alike — and every
  *    `.scroll-x` row (a thin bar with a mouse) is a chip or tab row on the list below.
  *    A new one fails here until it is decided.
  *
@@ -63,12 +62,7 @@ const pager = read('src/shared/ui/ScrollPager.tsx')
   const overlay = (pager.match(/const OVERLAY_BTN = '([^']+)'/) || [])[1] || ''
   check('an app overlay button at an end is invisible and lets clicks through', /aria-disabled:opacity-0/.test(overlay) && /aria-disabled:pointer-events-none/.test(overlay))
   check('touch keeps its swipe: the app buttons hide on a coarse pointer', /const TOUCH_HIDDEN = '\[@media\(pointer:coarse\)\]:hidden'/.test(pager) && (pager.match(/TOUCH_HIDDEN\)/g) || []).length === 2 && /cx\(OVERLAY_BTN, TOUCH_HIDDEN/.test(pager))
-  const css = read('src/features/games/test-game/testGame.css')
-  check('the Games look is the page\'s own chevron (tg-chevron-btn), hidden on touch, invisible at an end', /'tg-chevron-btn tg-pager-btn'/.test(pager)
-    && /@media \(pointer: coarse\) \{ \.tg-pager-btn \{ display: none; \} \}/.test(css)
-    && /\.tg-pager-btn\[aria-disabled="true"\] \{ opacity: 0; pointer-events: none; \}/.test(css)
-    && css.indexOf('.tg-pager-btn[aria-disabled') > css.indexOf('.tg-chevron-btn {'))
-  check('the Games look scrolls on the page\'s own tg-scroll-x', /look === 'games' \? 'tg-scroll-x'/.test(pager))
+  check('one look for the whole app: no page brings its own', !/look/.test(pager) && !/\btg-/.test(pager))
   check('reduced motion moves without the smooth scroll', /behavior: reduced \? 'auto' : 'smooth'/.test(pager))
   // Through the barrel it joined the `ui` chunk every page loads first (+1 kB gzip on each, over
   // Work's and Settings' budgets); imported by its path, only the pages that use it load it.
@@ -93,7 +87,7 @@ const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withF
 walk('src')
 /** Every string in a file (a className, a const, a template), so a class held in a const is seen too. */
 const strings = (src) => src.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) || []
-const hidesBar = (s) => (/\boverflow-x-auto\b/.test(s) && (/\bscrollbar-none\b/.test(s) || /\[scrollbar-width:none\]/.test(s))) || /(^|[\s'"`])tg-scroll-x\b/.test(s)
+const hidesBar = (s) => (/\boverflow-x-auto\b/.test(s) && (/\bscrollbar-none\b/.test(s) || /\[scrollbar-width:none\]/.test(s)))
 const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
 {
   // Strips of cards or pictures: the same job as Steam's "Last 2 weeks", so a PagedStrip.
@@ -101,6 +95,7 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/games/components/SteamTab.tsx': 'games',
     'src/features/games/components/PlayStationTab.tsx': 'games',
     'src/features/games/components/SteamGameModal.tsx': 'screenshots',
+    'src/features/games/popup/GameShots.tsx': 'pictures',
     'src/features/media/components/ContinueWatching.tsx': 'titles',
     'src/features/media/components/SimilarRow.tsx': 'titles',
     'src/features/media/components/CollectionListButton.tsx': 'films',
@@ -111,16 +106,12 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/home/components/WeatherDetails.tsx': 'hours',
   }
   for (const [f, noun] of Object.entries(CARD_STRIPS)) check(`${path.basename(f)}: a PagedStrip (${noun})`, read(f).includes(`<PagedStrip noun="${noun}"`))
-  // Chip rows that hid their bar: a PagedStrip too (the Games page's in its own look).
+  // Chip rows that hid their bar: a PagedStrip too.
   const CHIP_STRIPS = {
     'src/features/games/components/PsnTrophyPanel.tsx': '<PagedStrip noun="trophy groups"',
     'src/features/daily/components/summary/FootballCard.tsx': '<PagedStrip noun="teams"',
-    'src/features/games/test-game/components/TgHeader.tsx': '<PagedStrip look="games" noun="filters"',
-    'src/features/games/test-game/components/igdb/TgIgdbView.tsx': '<PagedStrip look="games" noun="filters"',
-    'src/features/games/test-game/components/scrape/TgScrapeBatch.tsx': '<PagedStrip look="games" noun="filters"',
-    'src/features/games/test-game/components/scrape/TgScrapeTarget.tsx': '<PagedStrip look="games" noun="filters"',
-    'src/features/games/test-game/components/TgMobileHeader.tsx': '<PagedStrip look="games" noun="views"',
-    'src/features/games/test-game/components/TgMobileSections.tsx': '<PagedStrip\n        look="games"\n        noun="sections"',
+    'src/features/games/test-game/components/igdb/TgIgdbView.tsx': '<PagedStrip noun="filters"',
+    'src/features/games/test-game/components/scrape/TgScrapeTarget.tsx': '<PagedStrip noun="filters"',
   }
   for (const [f, tag] of Object.entries(CHIP_STRIPS)) check(`${path.basename(f)}: a PagedStrip`, read(f).includes(tag))
 
@@ -130,7 +121,6 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
     'src/features/home/components/GlanceCarousel.tsx': 'the glance track, with ScrollPager inline',
     'src/features/daily/pages/DailyPage.tsx': 'a page-header SegmentedControl sized to fit from sm up; never a strip',
     'src/shared/components/plan-modal/DayTimeline.tsx': 'the item screen\'s 24-hour timeline: dragged (cursor-grab) with its own thumb; hours are positions, not pages',
-    'src/features/games/test-game/components/TgScreenshotStrip.tsx': 'its own ‹ › (tg-chevron-btn) beside the strip, drawn on touch too, as the Games design has it',
   }
   const hidden = files.filter(f => !HIDDEN_OK[f] && strings(read(f)).some(hidesBar))
   check('no other row hides its bar without the buttons (className, const or template)', hidden.length === 0, hidden)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRemoveFromQueue, useReorderQueue, useSetPlayStatus } from '../../hooks/useGames'
 import type { TgGame } from '../testGameModel'
@@ -11,15 +11,12 @@ interface Props {
   games: TgGame[]
   /** Each game's place in the whole queue (hidden rows left out) — `queueRanks`. */
   ranks: ReadonlyMap<string, number>
-  selectedId: string | null
-  onSelect: (id: string) => void
-  /** Tablet/desktop: fill the column and scroll inside it. The phone lets the page scroll. */
-  fill: boolean
+  onOpen: (id: string) => void
   /** Plan a session in the calendar (the shell's planner). */
   onPlan?: (game: TgGame) => void
 }
 
-export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }: Props) {
+export function TgQueueView({ games, ranks, onOpen, onPlan }: Props) {
   const qc = useQueryClient()
   const { mutateAsync: reorder } = useReorderQueue()
   const { mutate: removeFromQueue } = useRemoveFromQueue()
@@ -30,18 +27,9 @@ export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }
   const writes = useRef<{ queued: number; failed: boolean; chain: Promise<void> }>({
     queued: 0, failed: false, chain: Promise.resolve(),
   })
-  const listRef = useRef<HTMLDivElement>(null)
 
   const ordered = useMemo(() => withOrderOverrides(games, overrides), [games, overrides])
   const shownRanks = useMemo(() => displayRanks(games, ranks, overrides), [games, ranks, overrides])
-
-  // Keep the selected row in view when the selection changes from elsewhere
-  // (the detail sheet, a search that narrows the list).
-  useEffect(() => {
-    if (!selectedId) return
-    const row = listRef.current?.querySelector<HTMLElement>(`[data-queue-id="${CSS.escape(selectedId)}"]`)
-    row?.scrollIntoView({ block: 'nearest' })
-  }, [selectedId])
 
   // Drag and drop (the shared DragReorderList), Move up / Move down and the arrow keys share one write path. The overrides
   // put the rows in their new order at once; the writes follow in the background.
@@ -78,12 +66,7 @@ export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }
   const play = useCallback((id: string) => setPlayStatus({ id, status: 'playing' }), [setPlayStatus])
 
   return (
-    // The wrapper holds the scroll and the Tg panel; the list inside is the shared drag's.
-    <div
-      ref={listRef}
-      // Capped: on a monitor a full-width row put a title ~1400px from its own buttons.
-      className={`tg-queue tg-panel w-full max-w-[72rem] p-1.5 sm:p-2 ${fill ? 'tg-scroll-y h-full' : ''}`}
-    >
+    <div className="-mx-1.5">
       <DragReorderList ids={ordered.map(g => g.id)} onMove={reorderTo} label="Play queue" className="space-y-1"
         nameOf={id => ordered.find(g => g.id === id)?.title ?? 'The game'}>
         {ordered.map(g => (
@@ -91,8 +74,7 @@ export function TgQueueView({ games, ranks, selectedId, onSelect, fill, onPlan }
             key={g.id}
             game={g}
             slots={slots}
-            selected={g.id === selectedId}
-            onSelect={onSelect}
+            onOpen={onOpen}
             onRemove={remove}
             onPlay={play}
             onPlan={onPlan}

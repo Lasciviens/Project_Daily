@@ -1,4 +1,5 @@
-import type { ComponentType, LazyExoticComponent } from 'react'
+import type { ComponentType } from 'react'
+import { lazyPart } from '../utils/lazyPage'
 import { lazyWithReload } from '../utils/lazyWithReload'
 import { ModalChunkFailed } from './ModalChunkFailed'
 import type { EntityModalProps, ModalKind } from './types'
@@ -7,9 +8,12 @@ import type { EntityModalProps, ModalKind } from './types'
 // popups it actually opens. Each module exports a component taking exactly
 // EntityModalProps<K> and loading its own data by id (see types.ts rules).
 // The mapped type makes a missing kind a compile error.
-type Entry<K extends ModalKind> = LazyExoticComponent<ComponentType<EntityModalProps<K>>>
+type Entry<K extends ModalKind> = ComponentType<EntityModalProps<K>>
 const L = <K extends ModalKind>(kind: K, load: () => Promise<ComponentType<EntityModalProps<K>>>): Entry<K> =>
   lazyWithReload(`modal-${kind}`, load, ModalChunkFailed)
+
+/** A game's popup: the Games page loads its code ahead (useIdlePreload), so the first tap doesn't wait for it. */
+export const GAME_POPUP = lazyPart('modal-game', () => import('../../features/games/modals/GameEntityModal').then(m => m.GameEntityModal), ModalChunkFailed)
 
 const plan = () => import('../components/plan-modal/PlanEntityModals')
 const shop = () => import('../../features/shop/modals/ShopEntityModals')
@@ -30,6 +34,7 @@ export const MODAL_REGISTRY: { [K in ModalKind]: Entry<K> } = {
   'supplement-schedule': L('supplement-schedule', () => import('../../features/supplements/modals/SupplementScheduleEntityModal').then(m => m.SupplementScheduleEntityModal)),
   'supplement-dose': L('supplement-dose', () => import('../../features/supplements/modals/SupplementDoseEntityModal').then(m => m.SupplementDoseEntityModal)),
   'media':          L('media', () => import('../../features/media/modals/MediaEntityModal').then(m => m.MediaEntityModal)),
+  'game':           GAME_POPUP,
   'training-session': L('training-session', () => import('../../features/training/modals/TrainingSessionEntityModal').then(m => m.TrainingSessionEntityModal)),
   'training-plan-move': L('training-plan-move', () => import('../../features/training/modals/TrainingPlanSheets').then(m => m.TrainingPlanMoveModal)),
   'training-plan-skip': L('training-plan-skip', () => import('../../features/training/modals/TrainingPlanSheets').then(m => m.TrainingPlanSkipModal)),

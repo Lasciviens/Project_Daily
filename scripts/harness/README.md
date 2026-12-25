@@ -53,7 +53,7 @@ mock answers as the database does for the allowed owner.
    node scripts/audit-cls.mjs --harness scripts/harness --slow 800 --tabs --data seed,light,empty --revisit
    node scripts/audit-home-weather.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots   # Home's rain line, weather warning and air quality: MET's four addresses answered by the script (`outside`)
    node scripts/audit-food-scores.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots    # Food's Nutri-Score / NOVA / Green-Score marks on a scanned or searched product: Open Food Facts answered by the script (`outside`)
-   node scripts/audit-games-fix-all.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots   # Games → Scrape → Fix all: a whole run (sure, unsure, not found, failing games), Pause, a reload, the allowance floor, a broken save, the storage budget, picks, Undo, a refusal mid-round, a match by the file's hash and every way in (`--flows refusal,hash` runs only those): `screenscraper-sync` played by `screenscraper.cjs`
+   node scripts/audit-games-fix-all.mjs --harness scripts/harness --base http://127.0.0.1:5371/Project_Daily --shots /tmp/shots   # Games → Fix → Not scraped → Fix all: a whole run (sure, unsure, not found, failing games), Pause, a reload, the allowance floor, a broken save, the storage budget, picks, Undo, a refusal mid-round, a match by the file's hash and every way in (`--flows refusal,hash` runs only those): `screenscraper-sync` played by `screenscraper.cjs`
    ```
 
    `audit-cls.mjs` loads each page at 402, 874 (the phone sideways), 1469 and 2450, records every
@@ -108,7 +108,7 @@ await page.goto('http://127.0.0.1:5371/#/daily')
   the test's own, over `functions.cjs`. The `claude` function (Developer → AI, the item
   screen's ✨) has a ready one in `claude.cjs`: `functions: { claude: claudeMock({ stop:
   'not_configured' }) }` makes every run stop with that reason (`busy`, `refused`, `budget` …),
-  `claudeMock({ configured: false })` plays a server without the key. Games → Scrape has one too, in
+  `claudeMock({ configured: false })` plays a server without the key. Games' Scrape screens have one too, in
   `screenscraper.cjs`: `functions: { 'screenscraper-sync': screenScraperMock({ entries: { [gameId]: 'name' } }),
   'screenscraper-media': screenScraperMedia }` — per game what its lookup and save answer (found by file, by name,
   not at all, failing), with the function's own limits (10 and 5 a call, the allowance floor, the storage budget),

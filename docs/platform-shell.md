@@ -117,7 +117,7 @@ Not changed: how many reads a start makes (Daily's 105; each also costs the brow
 /#/projects   → ProjectsPage
 /#/training   → TrainingPage
 /#/health     → HealthPage   (Apple Health; a Training tab until 27.09.2026)
-/#/games      → TestGamePage (inside AppShell, fullHeight; ?section=&platform= in the address)
+/#/games      → TestGamePage (?section= names the screen, the Library has ?platform=&status=; old section names still open)
 /#/games-legacy → redirects to /#/games (the old Games page was deleted 26.09.2026; /#/games-demo and /#/games-cover-demo redirect too)
 /#/wishes     → WishesPage   (reached from the phone More sheet — the 5 tab-bar slots are full — and the sidebar)
 /#/books      → BooksPage    (More sheet + sidebar; ?tab=library|reading|send)

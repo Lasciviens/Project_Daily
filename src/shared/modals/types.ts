@@ -54,6 +54,9 @@ export type EntityModalRequest =
   // Other features.
   /** `sequence`: the list it was opened from, in on-screen order — the popup's previous / next. */
   | { kind: 'media'; tmdbId: number; mediaType: MediaType; sequence?: MediaRef[] }
+  /** One game, from any page. `sequence` answers the ids of the list it was opened from (asked once, as it opens: the
+   *  Library is over a thousand games, and a function is left out where a request is written down). */
+  | { kind: 'game'; id: string; sequence?: () => readonly string[] }
   /** One training session: a logged Hevy workout (`workoutId`) or a planned
    *  one (`plan` — a recurring occurrence has no row, so it carries its day). */
   | { kind: 'training-session'; workoutId?: string; plan?: { kind: 'block' | 'recurring'; id: string; date: string }; taskId?: string }

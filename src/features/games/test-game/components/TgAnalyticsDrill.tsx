@@ -5,7 +5,7 @@ import { formatDay, type TgGame } from '../testGameModel'
 import { useBreakpoint } from '../../../../shared/hooks/useBreakpoint'
 import { TGA_LIBRARIES, tileGames, type TgaLibrary, type TgaTile } from './tgAnalyticsModel'
 import { drillFigure, drillNote, drillTitle, shownOf } from './tgAnalyticsDrillCopy'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { TgAnalyticsDrillList } from './TgAnalyticsDrillList'
 import { TgMobileSheet } from './TgMobileSheet'
 import { useHistoryDismiss } from '../../../../shared/hooks/useHistoryDismiss'
@@ -78,16 +78,8 @@ export function TgAnalyticsDrill({ kind, scoped, start, end, library, onClose }:
   const libLabel = TGA_LIBRARIES.find(l => l.key === library)?.label ?? 'All'
   const scope = `${windowed ? `Since ${formatDay(new Date(start).toISOString())}` : 'All time'} · ${library === 'all' ? 'all libraries' : libLabel}`
 
-  const onPick = (id: string) => {
-    onClose()
-    if (bp !== 'phone') { openGameFromAnalytics(id); return }
-    // The phone sheet closes by popping its history entry; open the game's
-    // sheet only once that Back has landed, or its own entry would be the one popped.
-    let done = false
-    const go = () => { if (!done) { done = true; openGameFromAnalytics(id) } }
-    window.addEventListener('popstate', go, { once: true })
-    window.setTimeout(go, 350)
-  }
+  // The game opens over this list and turns through it; closing it is back on the list.
+  const onPick = (id: string) => openGame(id, () => games.map(g => g.id))
 
   const title = drillTitle(shownKind, windowed)
   const body = <Body key={shownKind} kind={shownKind} games={games} windowed={windowed} scope={scope} onPick={onPick} />

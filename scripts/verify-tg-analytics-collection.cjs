@@ -56,7 +56,7 @@ ok(C.platformLegend('played'), { filled: 'Played', rest: 'No recorded play' }, '
 ok(C.platformLegend('completed').filled, 'Completed', 'completed names its filled tone')
 for (const m of M.TGA_PLATFORM_METRICS) ok(typeof C.TGA_PLATFORM_EMPTY[m.key].title, 'string', `an empty state for ${m.key}`)
 ok(C.platformOpenLabel('completed', { label: 'PS2' }), 'Show completed PS2 games', 'completed rows land on completed games')
-ok(C.platformOpenLabel('hours', { label: 'PS2' }), 'Open the PS2 shelf', 'other rows open the shelf')
+ok(C.platformOpenLabel('hours', { label: 'PS2' }), 'Open the PS2 games', 'other rows open the platform\'s games')
 
 // ── Studios ──────────────────────────────────────────────────────────────────
 ok(C.studiosMeta(12, 3), '12 studios · 3 with none recorded', 'studios meta with missing')

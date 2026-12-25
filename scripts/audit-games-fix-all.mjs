@@ -1,17 +1,18 @@
 #!/usr/bin/env node
-// Games → Scrape → Many games → "Fix all" in the real app on the mock harness, at 402×874, the phone sideways
+// Games → Fix → Not scraped → "Fix all" in the real app on the mock harness, at 402×874, the phone sideways
 // 874×402 and 1469×680: a run with sure, unsure, not-found, unmatchable and failing games; Pause; a reload (Resume
 // from the same place, nothing written by opening the page); the day's allowance at its floor; a save call that
 // breaks off (nothing lost, no game sent twice); the storage budget; Accept / Others / None of these; the run's Undo;
 // lookups made by hand joining a run; the Old matches filter (a previous match waits for a tap); where the run lives
-// (it goes on in another Games section, pauses by itself when Games is left, the app is hidden or One game is open,
-// continues by itself on return — but not after a reload — with its badge on the Scrape entry and the screen kept awake);
-// and every way in (Many games, Data health's hand-off, Needs review, the detail's own Scrape button unchanged);
+// (it goes on on another Games tab, pauses by itself when Games is left, the app is hidden or Scrape one game is open,
+// continues by itself on return — but not after a reload — with its badge on the Fix tab and the screen kept awake);
+// and every way in (the Fix tab, Data health's hand-off, Needs review, the detail's own Scrape button unchanged);
+// the Fix tab's first screen (its cards, one tap to start, Merge all's question, Pick, an accept while it runs) and an
+// answer from the function without its list;
 // ScreenScraper refusing in the middle of a lookup round and of a save round (nothing more is sent, nothing failed or
-// skipped, Resume goes on, an accepted pick keeps its Accept), the same for Find and Save by hand and for One game, this
-// app's blocked name; and what the Odin's file
-// hashes bring: One game's form filled in, a match by hash saved without a tap, the RetroAchievements mark, and the
-// one line about ScreenScraper's servers.
+// skipped, Resume goes on, an accepted pick keeps its Accept), the same for Find and Save by hand and for Scrape one,
+// this app's blocked name; and what the Odin's file hashes bring: Scrape one's form filled in, a match by hash saved
+// without a tap, the RetroAchievements mark, and the one line about ScreenScraper's servers.
 //
 //   node scripts/audit-games-fix-all.mjs --harness scripts/harness [--base http://127.0.0.1:5371/Project_Daily] [--shots <dir>] [--sizes phone,laptop] [--flows run,refusal]
 //
@@ -158,22 +159,43 @@ async function pressStart(phone, page, name) {
 const card = page => page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).first()
 const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('lasci.games.scrapeQueue') ?? 'null'))
 
-async function toManyGames(page, phone) {
-  await page.goto(`${BASE}/#/games?section=scrape`)
-  const many = page.getByRole('button', { name: 'Many games' }).first()
-  await many.waitFor({ timeout: 20_000 })
-  await press(phone, many)
-  await card(page).waitFor({ timeout: 10_000 })
-  await page.getByText(/^\d+ games?\b/).first().waitFor({ timeout: 10_000 })
+const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).first()
+/** ⋯ → a line of the page's More menu. */
+async function more(page, phone, name) {
+  await press(phone, page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).first())
+  await press(phone, page.getByRole('menuitem', { name }))
 }
+async function toManyGames(page, phone) {
+  await page.goto(`${BASE}/#/games?section=fix`)
+  const list = page.getByRole('button', { name: /^Not scraped/ }).first()
+  await list.waitFor({ timeout: 20_000 })
+  await press(phone, list)
+  await card(page).waitFor({ timeout: 10_000 })
+  // The start card has counted its games, or a run stands in its place.
+  await card(page).getByText(/^(Looks up|Nothing to look up)|^(Running|Paused|Stopped|Finished)$/).first().waitFor({ timeout: 10_000 })
+}
+/** Opens the closed fold "By hand" (Find and Save, ten at a time, and the list). */
+async function openByHand(page, phone) {
+  const fold = page.getByRole('button', { name: /^By hand/ })
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await press(phone, fold)
+}
+/** Picks a line of one of the app's own lists ("Which games", "System"). */
+async function choose(page, phone, list, option) {
+  await press(phone, page.getByRole('button', { name: new RegExp(`^${list}:`) }).filter({ visible: true }).first())
+  await page.getByRole('option', { name: option }).first().click()
+}
+/** The same number on the phone's narrow tab as a share, on a wide one as a count. */
+const badgeText = phone => (phone ? /\d+%/ : /\d+\/85/)
 
-/** "Saved 17 To pick 4 No match 3 Failed 2" → { Saved: 17, … } plus done/total. */
+/** "Saved 17 Waiting for your pick 4 Not found 3 Failed 2" → { saved: 17, … } plus done/total. */
 async function counters(page) {
   const text = (await card(page).innerText()).replace(/\s+/g, ' ')
   const n = label => { const m = new RegExp(`${label} (\\d+)`).exec(text); return m ? Number(m[1]) : null }
   const p = /(\d+) \/ (\d+)/.exec(text)
-  return { done: p ? Number(p[1]) : null, total: p ? Number(p[2]) : null, saved: n('Saved'), pick: n('To pick'), noMatch: n('No match'), failed: n('Failed'), text }
+  return { done: p ? Number(p[1]) : null, total: p ? Number(p[2]) : null, saved: n('Saved'), pick: n('Waiting for your pick'), noMatch: n('Not found'), failed: n('Failed') ?? 0, text }
 }
+/** Waits until the card counts so many saved. */
+const savedIs = async (page, n, ms = 15_000) => { for (let i = 0; i < ms / 250 && (await counters(page)).saved !== n; i++) await page.waitForTimeout(250) }
 /** Waits for the card to say something; when it never does, the error says what the card showed instead. */
 const settled = async (page, what, timeout = 30_000) => card(page).getByText(what).first().waitFor({ timeout }).catch(async e => {
   const text = (await card(page).innerText().catch(() => '(no card)')).replace(/\s+/g, ' ')
@@ -185,7 +207,7 @@ const laidOut = page => page.evaluate(() => {
   const main = document.querySelector('[data-app-scroller]')
   const wide = document.documentElement.scrollWidth > window.innerWidth + 1 || (main && main.scrollWidth > main.clientWidth + 1)
   const cardEl = [...document.querySelectorAll('section')].find(s => s.querySelector('h2')?.textContent?.trim().toLowerCase() === 'fix all')
-  const picks = document.querySelector('section[aria-label="Needs your pick"]')
+  const picks = document.querySelector('section[aria-label="Waiting for your pick"]')
   const out = []
   for (const root of [cardEl, picks]) {
     if (!root) continue
@@ -217,11 +239,14 @@ async function runFlow(browser, size) {
   const first = await fix.evaluate(el => {
     const r = el.getBoundingClientRect()
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return { onScreen: r.top >= 0 && r.bottom <= window.innerHeight && !!at && (at === el || el.contains(at)), scrolled: el.closest('.tg-scroll-y')?.scrollTop ?? 0, top: Math.round(r.top) }
+    return { onScreen: r.top >= 0 && r.bottom <= window.innerHeight && !!at && (at === el || el.contains(at)), scrolled: el.closest('[data-app-scroller]')?.scrollTop ?? 0, top: Math.round(r.top) }
   })
-  note(first.onScreen && first.scrolled === 0, `the quick button is first: Fix all is on screen when Many games opens, without scrolling (its top at ${first.top}px of ${size.h})`)
-  const order = await page.evaluate(() => [...document.querySelectorAll('h2')].filter(h => h.offsetParent).map(h => h.textContent.trim().toLowerCase()).filter(t => t === 'fix all' || t === 'which games'))
-  note(same(order, ['fix all', 'which games']), 'Fix all is above the by-hand Find and Save, which stay below it')
+  note(first.onScreen && first.scrolled === 0, `the quick button is first: Fix all is on screen when Not scraped opens, without scrolling (its top at ${first.top}px of ${size.h})`)
+  const hand = page.getByRole('button', { name: /^By hand/ })
+  const below = (await hand.boundingBox()).y - (await card(page).boundingBox()).y
+  note(below > 0 && (await hand.getAttribute('aria-expanded')) === 'false' && (await page.locator('button[title^="Find matches"]').count()) === 0, 'the by-hand Find and Save are there below it, folded away')
+  await openByHand(page, phone)
+  note(await page.locator('button[title^="Find matches"]').first().isVisible() && (await page.getByRole('button', { name: 'Open', exact: true }).count()) > 20, '…one tap opens them, with the list')
   note((await fix.innerText()).trim() === 'Fix all · 25', `one button: "${(await fix.innerText()).trim()}" (26 unscraped, 1 had no match last time)`)
   note(/1 game left out/.test(await card(page).innerText()), 'the game ScreenScraper did not know last time is left out, and the card says so')
   note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch') && store.rows('games').every(g => !g.ss_jeu_id), 'opening the screen looks nothing up and writes nothing')
@@ -231,7 +256,7 @@ async function runFlow(browser, size) {
   // Start, and pause while the first lookup is out.
   hold.ms = 4000
   await pressStart(phone, page, /^Fix all/)
-  await settled(page, 'Looking up 10…')
+  await settled(page, /^\+9$/)
   note(await page.locator('button[title^="Find matches"]').first().isDisabled(), 'while Fix all has a call out, the by-hand Find waits (one line of calls)')
   await shot(page, `${name}-2-running`, card(page))
   await press(phone, card(page).getByRole('button', { name: 'Pause' }))
@@ -245,15 +270,14 @@ async function runFlow(browser, size) {
   // Resume to the end of round one's saves, then leave by reloading mid-run.
   hold.ms = 1500
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
-  await settled(page, /Saving \d+…/)
-  await settled(page, 'Looking up 10…')
+  await settled(page, /^Saving$/)
+  await settled(page, /^\+9$/)
+  note(await card(page).getByRole('button', { name: /^Undo run/ }).isDisabled() && await card(page).getByText('Pause first').isVisible(), 'while it runs Undo run is greyed and says "Pause first" beside it')
   const beforeReload = { calls: ss.calls.length, saved: store.rows('games').filter(g => g.ss_jeu_id).length }
   const keptBefore = await kept(page)
   hold.gen++ // the lookup that is out is lost with the page
   await page.reload()
-  const many = page.getByRole('button', { name: 'Many games' }).first()
-  await many.waitFor({ timeout: 20_000 })
-  await press(phone, many)
+  await card(page).waitFor({ timeout: 20_000 })
   await settled(page, 'Paused: the app was closed or reloaded.')
   await page.waitForTimeout(1200)
   c = await counters(page)
@@ -297,16 +321,16 @@ async function runFlow(browser, size) {
   note(ss.calls.every(x => (x.action !== 'find_batch' || x.ids.length <= 10) && (x.action !== 'apply_batch' || x.ids.length <= 5)), 'rounds of at most 10 lookups and 5 saves')
   note(!ss.calls.some(x => x.action === 'find_batch' && x.ids.includes(KNOWN_MISS)), 'the game with no match last time was not asked about again')
   // 25 in the run: 16 by file (one of them refused on save), 2 by name, 1 guess, 1 hack → 4 picks; 2 unknown + 1 unmatchable; 1 lookup error.
-  note(/Finished — 4 wait for your pick, 2 failed below\./.test(c.text), 'a finished run says the next step: "Finished — 4 wait for your pick, 2 failed below."')
+  note(/Finished — 4 wait for your pick, 2 failed\./.test(c.text), 'a finished run says the next step: "Finished — 4 wait for your pick, 2 failed."')
   note(same([c.done, c.total, c.saved, c.pick, c.noMatch, c.failed], [25, 25, 16, 4, 3, 2]), `the counters: ${c.done} / ${c.total}, saved ${c.saved}, to pick ${c.pick}, no match ${c.noMatch}, failed ${c.failed}`)
   const savedRows = store.rows('games').filter(g => g.ss_jeu_id)
   note(savedRows.length === 16 && [13, 14, 15, 16].every(n => !store.rows('games').find(g => g.id === uid(n)).ss_jeu_id), 'only matches by the exact file were saved by themselves; name, guess and hack-flagged matches were not')
   await layout(page, 'finished')
   await shot(page, `${name}-7-finished`, card(page))
 
-  // Needs your pick.
-  const picks = page.locator('section[aria-label="Needs your pick"]')
-  note((await picks.locator('li').count()) === 4 && /Needs your pick · 4/i.test(await picks.innerText()), 'Needs your pick lists the four unsure matches, each with its cover, console and how it was found')
+  // Waiting for your pick.
+  const picks = page.locator('section[aria-label="Waiting for your pick"]')
+  note((await picks.locator('li').count()) === 4 && /Waiting for your pick · 4/i.test(await picks.innerText()) && (await picks.locator('li').first().innerText()).toUpperCase().includes('YOURS'), 'Waiting for your pick lists the four unsure matches, each cover beside yours, with its console and how it was found')
   await layout(page, 'the pick list')
   await shot(page, `${name}-8-picks`, picks)
   const row = n => picks.locator('li', { hasText: NAMES[n - 1] })
@@ -325,31 +349,31 @@ async function runFlow(browser, size) {
   note((await savedToast.count()) > 0, `Accept says its result: "Saved ${NAMES[12]} (Europe)"`)
   await shot(page, `${name}-19-toast-accept`)
   await row(13).waitFor({ state: 'detached', timeout: 10_000 })
-  await card(page).getByText(/Saved 17/).waitFor({ timeout: 10_000 }).catch(() => {})
+  await savedIs(page, 17)
   c = await counters(page)
   note(c.saved === 17 && !!store.rows('games').find(g => g.id === uid(13)).ss_jeu_id, `Accept: one tap saves the pick like the others (saved ${c.saved})`)
   await press(phone, row(15).getByRole('button', { name: /^None of these/ }))
   await left.first().waitFor({ timeout: 5000 })
   await row(15).waitFor({ state: 'detached', timeout: 10_000 })
   c = await counters(page)
-  note(c.noMatch === 4 && (await kept(page)).rejected.includes(uid(15)) && !store.rows('games').find(g => g.id === uid(15)).ss_jeu_id, '"None of these": nothing saved, counted under No match, remembered on the device')
+  note(c.noMatch === 4 && (await kept(page)).rejected.includes(uid(15)) && !store.rows('games').find(g => g.id === uid(15)).ss_jeu_id, '"None of these": nothing saved, counted under Not found, remembered on the device')
 
-  // Failed and No match, with the reason.
+  // Failed and Not found, with the reason.
   const failed = page.locator('section', { has: page.getByRole('button', { name: /^Failed · 2/ }) })
   note(/the journal refused the save/.test(await failed.innerText()) && /ScreenScraper is busy/.test(await failed.innerText()), 'Failed lists each game with the reason (a refused save, a failed lookup)')
-  const misses = page.getByRole('button', { name: /^No match · 4/ })
+  const misses = page.getByRole('button', { name: /^Not found · 4/ })
   await press(phone, misses)
   const missBox = page.locator('section', { has: misses })
-  note(/does not know this game/.test(await missBox.innerText()) && /Cannot be looked up: ScreenScraper needs at least 4 letters/.test(await missBox.innerText()) && /None of these/.test(await missBox.innerText()), 'No match lists each game with the reason (unknown, cannot be looked up, your own answer)')
+  note(/does not know this game/.test(await missBox.innerText()) && /Cannot be looked up: ScreenScraper needs at least 4 letters/.test(await missBox.innerText()) && /None of these/.test(await missBox.innerText()), 'Not found lists each game with the reason (unknown, cannot be looked up, your own answer)')
   await layout(page, 'the lists')
   await shot(page, `${name}-9-failed-and-no-match`, failed)
 
-  // Others: the other candidates are one tap away, in One game.
+  // Others: the other candidates are one tap away, on Scrape one game.
   await press(phone, row(14).getByRole('button', { name: /^Others/ }))
   await page.getByText(`${NAMES[13]} II`).first().waitFor({ timeout: 10_000 })
-  note((await page.getByText(/\(Prototype\)/).count()) > 0, 'Others: one tap opens One game on that game, with ScreenScraper\'s other results')
+  note((await page.getByText(/\(Prototype\)/).count()) > 0, 'Others: one tap opens Scrape on that game, with ScreenScraper\'s other results')
   await shot(page, `${name}-10-others`)
-  await press(phone, page.getByRole('button', { name: 'Many games' }).first())
+  await press(phone, page.getByRole('button', { name: /^Not scraped — back/ }))
   await card(page).waitFor()
 
   // The run's Undo.
@@ -358,7 +382,7 @@ async function runFlow(browser, size) {
   await dialog.getByText('Undo this run of 17 games?').waitFor({ timeout: 5000 })
   await shot(page, `${name}-11-undo-question`)
   await press(phone, dialog.getByRole('button', { name: 'Undo', exact: true }))
-  await card(page).getByText(/Saved 0/).waitFor({ timeout: 15_000 }).catch(() => {})
+  await savedIs(page, 0)
   c = await counters(page)
   note(c.saved === 0 && store.rows('games').every(g => !g.ss_jeu_id), 'Undo run asks first, then puts every game of the run back (accepted picks included)')
   note(ss.calls.filter(x => x.action === 'undo').every(x => x.ids.length > 0 && x.ids.length <= 25), 'the undo goes to the function in parts of at most 25 games')
@@ -378,10 +402,27 @@ async function runFlow(browser, size) {
   note(label === 'Fix all · 22' && /4 games left out/.test(text), `a new run would skip the 4 games without a match or answered "None of these": "${label}"`)
   await layout(page, 'closed')
   await shot(page, `${name}-12-next-run`, card(page))
-  await pressStart(phone, page, /^Retry · \d+$/)
+  await pressStart(phone, page, /^Retry —/)
   await settled(page, /Finished/, 30_000)
   c = await counters(page)
   note(c.total === 4 && ss.calls.filter(x => x.action === 'find_batch').at(-1).ids.includes(uid(15)), 'Retry: only when the owner asks are those four looked up again')
+
+  // Accept one, close the finished run: Close says where its Undo is, and it is there — the whole run, in parts.
+  await press(phone, picks.getByRole('button', { name: /^Accept/ }).first())
+  await savedIs(page, 1)
+  await press(phone, card(page).getByRole('button', { name: 'Close' }))
+  const last = page.getByRole('dialog')
+  if (await last.count()) await press(phone, last.getByRole('button', { name: 'End run' }))
+  else await page.getByText('Closed. Undo is under Fix → Not scraped → Recent saves.').first().waitFor({ timeout: 5000 })
+  const recent = page.getByRole('button', { name: /^Recent saves/ })
+  await press(phone, recent)
+  const back = page.locator('section', { has: recent }).getByRole('button', { name: 'Undo' }).first()
+  await back.waitFor({ timeout: 10_000 })
+  await shot(page, `${name}-36-recent-saves`, back)
+  await press(phone, back)
+  await press(phone, page.getByRole('dialog').getByRole('button', { name: 'Undo', exact: true }))
+  for (let i = 0; i < 40 && store.rows('games').some(g => g.ss_jeu_id); i++) await page.waitForTimeout(250)
+  note(store.rows('games').every(g => !g.ss_jeu_id) && ss.calls.filter(x => x.action === 'undo').every(x => x.ids.length > 0 && x.ids.length <= 25), 'a closed run is undone from Recent saves on the same screen, also in parts')
 
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
@@ -413,6 +454,7 @@ async function byHandFlow(browser, size) {
   console.log(`\n── ${name}: by hand first, and Old matches`)
   const { context, page, store, ss, errors } = await open(browser, size)
   await toManyGames(page, phone)
+  await openByHand(page, phone)
   await press(phone, page.locator('button[title^="Find matches"]').first())
   await page.getByText(`→ ${NAMES[0]} (ScreenScraper)`).first().waitFor({ timeout: 10_000 })
   const byHand = ss.calls.filter(x => x.action === 'find_batch')[0].ids
@@ -421,22 +463,21 @@ async function byHandFlow(browser, size) {
   const later = ss.calls.filter(x => x.action === 'find_batch').slice(1).flatMap(x => x.ids)
   let c = await counters(page)
   note(byHand.length === 10 && !later.some(id => byHand.includes(id)) && c.saved === 16, `the 10 lookups made by hand joined the run without a second request (saved ${c.saved})`)
-  note(new Set(ss.state.started).size === ss.state.started.length && (await page.getByRole('button', { name: /^Save \d+ ticked/ }).innerText()).includes('Save 0 ticked'), '…and are no longer offered to "Save ticked": no game can be saved twice')
+  note(new Set(ss.state.started).size === ss.state.started.length && (await page.getByRole('button', { name: /^Save · \d+/ }).innerText()).includes('Save · 0'), '…and are no longer offered to "Save ticked": no game can be saved twice')
   await press(phone, card(page).getByRole('button', { name: 'Close' }))
   await press(phone, page.getByRole('dialog').getByRole('button', { name: 'End run' }))
   await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 })
-  await press(phone, page.getByRole('button', { name: 'Old matches', exact: true }).first())
-  const fix = card(page).getByRole('button', { name: 'Fix all · 1', exact: true })
-  await fix.waitFor({ timeout: 10_000 })
-  await pressStart(phone, page, 'Fix all · 1')
+  await choose(page, phone, 'Which games', 'Old matches')
+  await card(page).getByRole('button', { name: /^Fix all — Looks up 1 game with an old match/ }).waitFor({ timeout: 10_000 })
+  await pressStart(phone, page, /^Fix all/)
   await settled(page, /Finished/, 30_000)
   c = await counters(page)
   const old = () => store.rows('games').find(g => g.id === OLD_MATCH)
-  const picks = page.locator('section[aria-label="Needs your pick"]')
+  const picks = page.locator('section[aria-label="Waiting for your pick"]')
   note(c.saved === 0 && c.pick === 1 && !old().ss_scraped_at && /Previous match/.test(await picks.innerText()) && !/replaces its match/.test(await picks.innerText()), 'Old matches: a previous match found by its id alone is not saved by itself — it waits for one tap')
   await shot(page, `${name}-17-old-match-pick`, picks)
   await press(phone, picks.getByRole('button', { name: /^Accept/ }))
-  await card(page).getByText(/Saved 1/).waitFor({ timeout: 10_000 }).catch(() => {})
+  await savedIs(page, 1)
   note(old().ss_jeu_id === '777' && !!old().ss_scraped_at, '…and Accept saves it')
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
@@ -458,23 +499,22 @@ async function awayFlow(browser, size) {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
     document.dispatchEvent(new Event('visibilitychange'))
   }, hidden)
-  const scrapeEntry = what => page.getByRole('button', { name: new RegExp(`^Scrape · Fix all is ${what}`) }).filter({ visible: true }).first()
-  const section = label => page.getByRole('button', { name: new RegExp(`^${label}`) }).filter({ visible: true }).first()
+  const fixTab = what => page.getByRole('tab', { name: new RegExp(`^Fix · Fix all is ${what}`) }).first()
 
   await toManyGames(page, phone)
   hold.ms = 900
   await pressStart(phone, page, /^Fix all/)
-  await settled(page, /Looking up 10…|Saving \d+…/)
+  await settled(page, /^(Looking up|Saving)$/)
   await shot(page, `${name}-20-card-first-running`, card(page))
 
-  // Another section of Games: the run goes on, and the Scrape entry shows it.
-  await press(phone, section('Library'))
-  note(await goesOn() && await goesOn(), 'in another Games section (Library) the run goes on')
-  await scrapeEntry('running: \\d+ of 85').waitFor({ timeout: 5000 }).catch(() => {})
-  const badge = await scrapeEntry('running').innerText().catch(() => '')
-  note(/\d+\/85/.test(badge), `…and the Scrape entry shows it: "${badge.replace(/\s+/g, ' ').trim()}"`)
+  // Another tab of Games: the run goes on, and the Fix tab shows it.
+  await press(phone, tab(page, 'Library'))
+  note(await goesOn() && await goesOn(), 'on another Games tab (Library) the run goes on')
+  await fixTab('running: \\d+ of 85').waitFor({ timeout: 5000 }).catch(() => {})
+  const badge = await fixTab('running').innerText().catch(() => '')
+  note(badgeText(phone).test(badge), `…and the Fix tab shows it: "${badge.replace(/\s+/g, ' ').trim()}"`)
   note((await wake()).held === 1, 'the screen is kept awake while it runs')
-  await shot(page, `${name}-21-badge-running`, scrapeEntry('running'))
+  await shot(page, `${name}-21-badge-running`, fixTab('running'))
 
   // The app goes to the background (another app, the screen locks).
   await setHidden(true)
@@ -486,43 +526,43 @@ async function awayFlow(browser, size) {
 
   // Another page of the app.
   await page.evaluate(() => { window.location.hash = '#/media' })
-  await page.locator('.tg-root').first().waitFor({ state: 'detached', timeout: 10_000 })
+  await page.locator('[data-games-heading]').waitFor({ state: 'detached', timeout: 10_000 })
   note(await still() && (await state()) === 'paused/away', `Games left for another page: the run pauses (${await state()})`)
   await page.evaluate(() => { window.location.hash = '#/games' })
-  await page.locator('.tg-root').first().waitFor({ timeout: 10_000 })
+  await page.locator('[data-games-heading]').waitFor({ state: 'attached', timeout: 10_000 })
   note(await goesOn() && (await state()) === 'running/null', 'back on Games: it continues by itself')
 
-  // The badge is the way to the card; One game beside a run.
-  await press(phone, scrapeEntry('running'))
+  // The badge is the way to the card; Scrape one game beside a run.
+  await press(phone, fixTab('running'))
   await card(page).getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }).catch(() => {})
-  note(await card(page).getByRole('button', { name: 'Pause' }).isVisible(), 'a tap on the Scrape entry\'s badge opens Many games on the run\'s card')
-  await press(phone, page.getByRole('button', { name: 'One game' }).first())
-  note(await still() && (await state()) === 'paused/away', `One game open: the run pauses, so its search and save have the account\'s parallel requests (${await state()})`)
-  await press(phone, page.getByRole('button', { name: 'Many games' }).first())
-  note(await goesOn() && (await state()) === 'running/null', 'One game closed: it continues by itself')
+  note(await card(page).getByRole('button', { name: 'Pause' }).isVisible(), 'a tap on the Fix tab with its badge opens the run\'s card')
+  await more(page, phone, /^Scrape one/)
+  note(await still() && (await state()) === 'paused/away', `Scrape one game open: the run pauses, so its search and save have the account\'s parallel requests (${await state()})`)
+  await press(phone, tab(page, 'Fix'))
+  note(await goesOn() && (await state()) === 'running/null', 'Scrape one game closed: it continues by itself')
 
   // A press on Pause is not undone by coming back.
   await press(phone, card(page).getByRole('button', { name: 'Pause' }))
   await settled(page, 'Paused.')
-  await press(phone, section('Library'))
+  await press(phone, tab(page, 'Library'))
   await setHidden(true); await setHidden(false)
   note(await still() && (await state()) === 'paused/owner', 'paused by the owner: leaving and coming back does not start it')
-  await scrapeEntry('paused at').waitFor({ timeout: 5000 }).catch(() => {})
-  const pausedBadge = await scrapeEntry('paused at').innerText().catch(() => '')
-  note(/‖ \d+\/85/.test(pausedBadge), `the badge with its paused mark: "${pausedBadge.replace(/\s+/g, ' ').trim()}"`)
-  await shot(page, `${name}-22-badge-paused`, scrapeEntry('paused at'))
+  await fixTab('paused at').waitFor({ timeout: 5000 }).catch(() => {})
+  const pausedBadge = await fixTab('paused at').innerText().catch(() => '')
+  note(pausedBadge.includes('‖') && badgeText(phone).test(pausedBadge), `the badge with its paused mark: "${pausedBadge.replace(/\s+/g, ' ').trim()}"`)
+  await shot(page, `${name}-22-badge-paused`, fixTab('paused at'))
 
   // A reload while it runs: it comes back paused and waits for Resume.
-  await press(phone, scrapeEntry('paused at'))
+  await press(phone, fixTab('paused at'))
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
-  await settled(page, /Saving \d+…/)
+  await settled(page, /^Saving$/)
   hold.gen++ // the save that is out never reaches the function
   await page.reload()
-  await page.locator('.tg-root').first().waitFor({ timeout: 20_000 })
-  await press(phone, section('Library'))
+  await page.locator('[data-games-heading]').waitFor({ state: 'attached', timeout: 20_000 })
+  await press(phone, tab(page, 'Library'))
   note(await still(), 'after a reload it does not continue by itself')
-  note((await scrapeEntry('paused at').count()) === 1, '…and the Scrape entry shows it paused, also outside Scrape')
-  await press(phone, scrapeEntry('paused at'))
+  note((await fixTab('paused at').count()) === 1, '…and the Fix tab shows it paused, also from the Library')
+  await press(phone, fixTab('paused at'))
   await settled(page, 'Paused: the app was closed or reloaded.')
   hold.ms = 100
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
@@ -530,9 +570,9 @@ async function awayFlow(browser, size) {
   // The save that was out at the reload: not failed, not sent again by the run — "not confirmed" until the owner asks.
   let c = await counters(page)
   const unconfirmed = Number(/Not confirmed (\d+)/.exec(c.text)?.[1] ?? 0)
-  note(unconfirmed > 0 && c.failed === 2 && c.done + unconfirmed === 85 && /not confirmed below/.test(c.text), `the save cut off by the reload is no failure and was not sent again: ${unconfirmed} not confirmed, ${c.done} / ${c.total} done`)
+  note(unconfirmed > 0 && c.failed === 2 && c.done + unconfirmed === 85 && /not confirmed\./.test(c.text), `the save cut off by the reload is no failure and was not sent again: ${unconfirmed} not confirmed, ${c.done} / ${c.total} done`)
   await press(phone, card(page).getByRole('button', { name: /^Check again/ }))
-  await card(page).getByText(/85 \/ 85/).waitFor({ timeout: 60_000 }).catch(() => {})
+  for (let i = 0; i < 240 && (await counters(page)).done !== 85; i++) await page.waitForTimeout(250)
   const started = ss.state.started
   note(new Set(started).size === started.length, `through every pause and the reload no game was started by a save twice (${started.length} saves)`)
   c = await counters(page)
@@ -544,16 +584,17 @@ async function awayFlow(browser, size) {
 // ── The run never puts its entry over one the owner saved by hand ────────────────────────────────────────────────
 async function handOverFlow(browser, size) {
   const { name, phone } = size
-  console.log(`\n── ${name}: a save made by hand in One game while the run is paused`)
+  console.log(`\n── ${name}: a save made by hand on Scrape one game while the run is paused`)
   const { context, page, store, ss, hold, errors } = await open(browser, size)
   await toManyGames(page, phone)
   hold.ms = 4000
   await pressStart(phone, page, /^Fix all/)
-  await settled(page, 'Looking up 10…')
+  await settled(page, /^\+9$/)
   await press(phone, card(page).getByRole('button', { name: 'Pause' }))
   await settled(page, 'Paused.')
   hold.ms = 100
-  // Ten sure matches wait unsaved. The owner opens the first game in One game and saves ANOTHER entry for it.
+  // Ten sure matches wait unsaved. The owner opens the first game and saves ANOTHER entry for it.
+  await openByHand(page, phone)
   await press(phone, page.locator('li', { hasText: `${NAMES[0]} (Europe)` }).getByRole('button', { name: 'Open' }).first())
   const other = page.getByRole('button', { name: new RegExp(`${NAMES[0]} II`) }).filter({ visible: true }).first()
   await other.waitFor({ timeout: 10_000 })
@@ -564,8 +605,8 @@ async function handOverFlow(browser, size) {
   for (let i = 0; i < 50 && !store.rows('games').find(g => g.id === uid(1)).ss_jeu_id; i++) await page.waitForTimeout(200)
   const byOwner = store.rows('games').find(g => g.id === uid(1)).ss_jeu_id
   note(!!byOwner && ss.calls.some(x => x.action === 'apply'), `the owner saved another entry for ${NAMES[0]} by hand (entry ${byOwner})`)
-  // Back to the card through the run's badge on the Scrape entry (on the phone the review hides the mode tabs).
-  await press(phone, page.getByRole('button', { name: /^Scrape · Fix all is paused/ }).filter({ visible: true }).first())
+  // Back to the card through the run's badge on the Fix tab.
+  await press(phone, page.getByRole('tab', { name: /^Fix · Fix all is paused/ }).first())
   await settled(page, 'Paused.')
   await press(phone, card(page).getByRole('button', { name: 'Resume' }))
   await settled(page, /Finished/, 60_000)
@@ -573,7 +614,7 @@ async function handOverFlow(browser, size) {
   note(store.rows('games').find(g => g.id === uid(1)).ss_jeu_id === byOwner && !sent.includes(uid(1)), 'Resume does not send the run\'s old entry for that game: the owner\'s entry stays')
   const c = await counters(page)
   note(c.saved === 16 && c.done === 25, `…and the game counts as saved, not skipped (saved ${c.saved} of ${c.done})`)
-  note(/Undo run \(15\)/.test(c.text), 'the run\'s Undo covers only what the run saved (15)')
+  note((await card(page).getByRole('button', { name: /^Undo run — put back the 15 games/ }).count()) === 1, 'the run\'s Undo covers only what the run saved (15)')
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
 }
@@ -583,10 +624,11 @@ async function waysIn(browser, size) {
   const { name, phone } = size
   console.log(`\n── ${name}: every way in`)
   const { context, page, ss, errors } = await open(browser, size)
-  const active = async label => page.getByRole('button', { name: label, exact: true }).first().getAttribute('aria-pressed')
+  const noCover = async () => (await page.getByRole('button', { name: 'Which games: No cover' }).count()) === 1
+    && (await card(page).getByRole('button', { name: /^Fix all — Looks up \d+ games? without a cover/ }).count()) === 1
 
   // Analytics → Data health → the Cover art row.
-  await page.goto(`${BASE}/#/games?section=analytics`)
+  await page.goto(`${BASE}/#/games?section=analytics`) // the old address: Stats
   const health = page.getByRole('tab', { name: /Data health/ }).or(page.getByRole('button', { name: /Data health/ })).first()
   await health.waitFor({ timeout: 20_000 })
   await press(phone, health)
@@ -595,11 +637,14 @@ async function waysIn(browser, size) {
   await shot(page, `${name}-14-data-health`, coverRow)
   await press(phone, coverRow)
   await card(page).waitFor({ timeout: 10_000 })
-  note((await active('No cover')) === 'true' && (await card(page).getByRole('button', { name: /^Fix all · \d+/ }).count()) === 1, 'Data health\'s Cover art row lands on Many games → No cover, with Fix all on it')
+  note(await noCover(), 'Data health\'s Cover art row lands on Not scraped → No cover, with Fix all on it')
   await shot(page, `${name}-15-from-data-health`, card(page))
 
-  // Advanced → Needs review → Fix covers.
+  // The Fix tab → Needs review → Fix covers (the old address of Advanced opens the Fix tab).
   await page.goto(`${BASE}/#/games?section=advanced`)
+  const review = page.getByRole('button', { name: /^Needs review/ }).first()
+  await review.waitFor({ timeout: 20_000 })
+  await press(phone, review)
   const fixCovers = page.getByRole('button', { name: 'Fix covers' })
   await fixCovers.waitFor({ timeout: 20_000 })
   await shot(page, `${name}-16-needs-review`, fixCovers)
@@ -607,20 +652,101 @@ async function waysIn(browser, size) {
   note(!l.wide, 'Needs review: the new button does not widen the page')
   await press(phone, fixCovers)
   await card(page).waitFor({ timeout: 10_000 })
-  note((await active('No cover')) === 'true' && (await card(page).getByRole('button', { name: /^Fix all · \d+/ }).count()) === 1, 'Needs review\'s "Fix covers" lands on the same screen, on No cover')
+  note(await noCover(), 'Needs review\'s "Fix covers" lands on the same screen, on No cover')
   note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch'), 'neither hand-off starts a run by itself: nothing is looked up until Fix all is pressed')
 
-  // The detail's own Scrape button: One game, its search running — as before.
-  await press(phone, page.getByRole('button', { name: /^Library/ }).filter({ visible: true }).first())
-  const first = page.getByRole('button', { name: new RegExp(`^${NAMES[0]} `) }).first()
+  // The detail's own Scrape button: Scrape one game, its search running — as before.
+  await press(phone, tab(page, 'Library'))
+  const first = page.locator('[data-game-id]').filter({ hasText: NAMES[0] }).first()
   await first.waitFor({ timeout: 20_000 })
   await press(phone, first)
   const scrape = page.getByRole('button', { name: `Scrape ${NAMES[0]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
   await scrape.waitFor({ timeout: 10_000 })
   await press(phone, scrape)
   await page.getByText(`${NAMES[0]} II`).first().waitFor({ timeout: 10_000 }).catch(() => {})
-  note(ss.calls.some(c => c.action === 'search') && (await page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).filter({ visible: true }).count()) === 0, 'the detail\'s Scrape button still opens One game with its search running (no queue there)')
+  note(ss.calls.some(c => c.action === 'search') && (await page.locator('section', { has: page.getByRole('heading', { name: 'Fix all' }) }).filter({ visible: true }).count()) === 0, 'the detail\'s Scrape button still opens Scrape one game with its search running (no queue there)')
 
+  note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
+  await context.close()
+}
+
+// ── The Fix tab's first screen: its three cards, the run under them, and an answer that says nothing ──────────────────
+async function landingFlow(browser, size) {
+  const { name, phone } = size
+  console.log(`\n── ${name}: the Fix tab's first screen`)
+  // Aurora Quest twice: one more copy under another file, the same system.
+  const tables = fixtures(30)
+  tables.games.push({ ...tables.games[0], id: uid(900), title: 'Aurora Quest', rating: 7 })
+  tables.game_platforms.push({ ...tables.game_platforms[0], id: uid(1900), game_id: uid(900), esde_path: './Aurora Quest.sfc' })
+  const { context, page, ss, hold, errors } = await open(browser, size, {}, 0, tables)
+  const area = title => page.locator(`main section[aria-label="${title}"]`).first()
+  await page.goto(`${BASE}/#/games?section=fix`)
+  const start = area('Not scraped').getByRole('button', { name: /^Fix all/ })
+  await start.waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(1500)
+  const text = async title => (await area(title).innerText()).replace(/\s+/g, ' ')
+  note(/^Not scraped 56 Fix all .*and 5\d more Looks up 56 games · exact matches are saved 1 not found last time$/.test(await text('Not scraped')), `Not scraped says how many, a few names and what one tap does: "${await text('Not scraped')}"`)
+  note(/Duplicates 1/.test(await text('Duplicates')) && /Needs review \d+/.test(await text('Needs review')), 'Duplicates and Needs review have their counts and buttons')
+  note(ss.calls.every(c => c.action !== 'find_batch' && c.action !== 'apply_batch'), 'opening it looks nothing up')
+  const wide = await laidOut(page)
+  note(!wide.wide, 'nothing widens the page')
+  await shot(page, `${name}-33-landing`)
+  await press(phone, area('Duplicates').getByRole('button', { name: /^Merge all/ }))
+  const ask = page.getByRole('dialog')
+  await ask.getByText('Merge 1 duplicate?').waitFor({ timeout: 10_000 })
+  note(/1 copy is merged into the copy marked Kept and removed\./.test(await ask.innerText()) && /for 30 days/.test(await ask.innerText()), 'Merge all asks first, with the list\'s own question')
+  await press(phone, ask.getByRole('button', { name: 'Cancel' }))
+  await ask.waitFor({ state: 'detached', timeout: 5000 })
+
+  // A filter chosen on Not scraped (or by Needs review's Fix covers) is that screen's: this button runs what it counts.
+  await press(phone, area('Needs review').getByRole('button', { name: /^Needs review/ }))
+  await press(phone, page.getByRole('button', { name: 'Fix covers' }))
+  await page.getByRole('button', { name: 'Which games: No cover' }).waitFor({ timeout: 10_000 })
+  await press(phone, page.getByRole('button', { name: /^Fix — back/ }))
+  await start.waitFor({ timeout: 10_000 })
+  note(/Looks up 56 games · exact/.test(await text('Not scraped')) && /^Fix all — Looks up 56 games · All systems/.test(await start.getAttribute('aria-label')), 'after Fix covers the card still counts and runs every unscraped game')
+
+  // One tap starts it; the run's card stands under the three.
+  hold.ms = 1200
+  await press(phone, start)
+  await settled(page, /^(Looking up|Saving)$/)
+  const q0 = (await kept(page)).queue
+  note(q0.filter === 'todo' && q0.system === '' && q0.total === 56, `the run is what the card said: ${q0.total} games, ${q0.filter}, every system`)
+  const pause = await card(page).getByRole('button', { name: 'Pause' }).boundingBox()
+  if (size.h < 500) note(pause.y >= 0 && pause.y + pause.height <= size.h - 60, `held sideways the run stands first: Pause is on screen (at ${Math.round(pause.y)}px of ${size.h})`)
+  note((await card(page).getByRole('button', { name: 'Pause' }).count()) === 1 && (await start.count()) === 0, 'one tap on Fix all starts the run here; its card stands under the three, and no second one can start')
+  for (let i = 0; i < 120 && ((await counters(page)).pick ?? 0) < 2; i++) await page.waitForTimeout(250)
+  await shot(page, `${name}-34-landing-running`, card(page))
+  // Pick leads to the first waiting pick, and it can be accepted while the run has a call of its own out.
+  await press(phone, card(page).getByRole('button', { name: /^Pick/ }))
+  const picks = page.locator('section[aria-label="Waiting for your pick"]')
+  await picks.waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(900)
+  const top = (await picks.boundingBox()).y
+  note(top >= -4 && top < size.h * 0.35, `Pick brings the first pick to the top of the screen (at ${Math.round(top)}px of ${size.h})`)
+  const accept = picks.getByRole('button', { name: /^Accept/ }).first()
+  note(await accept.isEnabled() && (await kept(page)).queue.status === 'running', 'a pick can be accepted while the run looks others up')
+  const id = (await kept(page)).queue.picks[0].game_id
+  await press(phone, accept)
+  for (let i = 0; i < 60 && !ss.state.started.includes(id); i++) await page.waitForTimeout(250)
+  note(ss.state.started.filter(x => x === id).length === 1, '…and it is saved with the run\'s next save, once')
+  await layout(page, 'the picks of a running run')
+
+  // An answer without its list: said in plain words, nothing lost.
+  hold.ms = 0
+  await press(phone, tab(page, 'Library'))
+  await context.route(url => url.pathname.endsWith('/screenscraper-sync'), route => route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: '{}' }))
+  await press(phone, tab(page, 'Fix'))
+  await settled(page, /ScreenScraper’s function (answered without a list of results|did not say what was saved)/, 20_000)
+  const q = (await kept(page)).queue
+  note(q.status === 'stopped' && q.skipped === 0, `an empty answer stops the run with its reason; no game is counted as gone (${q.pending.length} still to look up)`)
+  await more(page, phone, /^Scrape one/)
+  await press(phone, page.getByRole('button', { name: /^Pick a game/ }).filter({ visible: true }).first())
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(NAMES[16]) }).first().click()
+  const said = page.getByText('ScreenScraper’s function answered without a list of results. Nothing was saved — try again.').filter({ visible: true })
+  await said.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  note((await said.count()) > 0 && (await page.getByRole('heading', { name: 'Search by' }).filter({ visible: true }).count()) === 1, 'Scrape one says it in plain words and keeps its form: the page does not break')
+  await shot(page, `${name}-35-empty-answer`)
   note(errors.length === 0, `no page error (${errors.length}${errors[0] ? `: ${errors[0].slice(0, 160)}` : ''})`)
   await context.close()
 }
@@ -639,6 +765,7 @@ async function refusalFlow(browser, size) {
 
   // By hand first: Find looks up ten, the fourth is refused.
   ss.state.refuse = { kind: 'closed', message: CLOSED, after: 3 }
+  await openByHand(page, phone)
   await press(phone, page.locator('button[title^="Find matches"]').first())
   await page.getByText(CLOSED).first().waitFor({ timeout: 10_000 }).catch(() => {})
   note((await page.getByText(CLOSED).count()) > 0, 'Find by hand: the reason is said')
@@ -647,10 +774,10 @@ async function refusalFlow(browser, size) {
   await shot(page, `${name}-23-find-refused`)
   // …and Save by hand, refused after the first.
   ss.state.refuse = { kind: 'quota', message: USED_UP, after: 1 }
-  await press(phone, page.getByRole('button', { name: /^Save 3 ticked/ }))
+  await press(phone, page.getByRole('button', { name: /^Save · 3/ }))
   await page.getByText(USED_UP).first().waitFor({ timeout: 10_000 }).catch(() => {})
-  await page.getByRole('button', { name: /^Save 2 ticked/ }).waitFor({ timeout: 10_000 }).catch(() => {})
-  note(saved() === 1 && (await page.getByRole('button', { name: /^Save 2 ticked/ }).count()) === 1 && rounds('apply_batch').length === 1, 'Save by hand: one saved, the other two stay ticked, no further call is sent')
+  await page.getByRole('button', { name: /^Save · 2/ }).waitFor({ timeout: 10_000 }).catch(() => {})
+  note(saved() === 1 && (await page.getByRole('button', { name: /^Save · 2/ }).count()) === 1 && rounds('apply_batch').length === 1, 'Save by hand: one saved, the other two stay ticked, no further call is sent')
 
   // Fix all: refused in the middle of its first lookup round.
   ss.state.refuse = { kind: 'closed', message: CLOSED, after: 4 }
@@ -691,7 +818,7 @@ async function refusalFlow(browser, size) {
   await settled(page, /Finished/, 60_000)
   c = await counters(page)
   // A pick accepted into a refusal: it keeps its Accept.
-  const picks = page.locator('section[aria-label="Needs your pick"]')
+  const picks = page.locator('section[aria-label="Waiting for your pick"]')
   ss.state.refuse = { kind: 'quota', message: USED_UP, after: 0 }
   await press(phone, picks.locator('li', { hasText: NAMES[12] }).getByRole('button', { name: /^Accept/ }))
   await settled(page, 'Today’s ScreenScraper allowance is used — continue tomorrow.')
@@ -708,11 +835,11 @@ async function refusalFlow(browser, size) {
   note([13, 14].every(n => !!store.rows('games').find(g => g.id === uid(n)).ss_jeu_id), 'Resume saves both without a second tap')
   note(c.done === c.total && c.failed === 2 && new Set(ss.state.started).size === ss.state.started.length, `Resume goes on to the end: ${c.done} / ${c.total}, saved ${c.saved}, failed ${c.failed} (the two made-up failures), no game saved twice`)
 
-  // One game, refused before a single lookup was sent.
+  // Scrape one, refused before a single lookup was sent.
   const searchButton = () => page.locator('form[aria-label="Search ScreenScraper"] button[type="submit"]').filter({ visible: true }).first()
   ss.state.refuse = { kind: 'blocked', message: BLOCKED, after: 0 }
   await page.goto(`${BASE}/#/games?section=library`)
-  const tile = page.getByRole('button', { name: new RegExp(`^${NAMES[16]} `) }).filter({ visible: true }).first()
+  const tile = page.locator('[data-game-id]').filter({ hasText: NAMES[16] }).first()
   await tile.waitFor({ timeout: 20_000 })
   await press(phone, tile)
   const scrape = page.getByRole('button', { name: `Scrape ${NAMES[16]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
@@ -723,7 +850,7 @@ async function refusalFlow(browser, size) {
   await page.waitForTimeout(800)
   const inView = await red.first().evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight }).catch(() => false)
   note((await red.count()) === 1 && (await page.getByText(/Nothing found/).filter({ visible: true }).count()) === 0 && (await page.getByText(/0 results/).filter({ visible: true }).count()) === 0,
-    'One game refused: the reason in red, no "Nothing found" and no empty result')
+    'Scrape one refused: the reason in red, no "Nothing found" and no empty result')
   if (size.h > 500) note(inView, '…on screen without scrolling')
   note(rounds('search').length === 1, '…and it is not asked again by itself')
   await shot(page, `${name}-32-one-game-refused`, red.first())
@@ -761,9 +888,9 @@ async function hashFlow(browser, size) {
   Object.assign(old, { ss_jeu_id: '1002', ss_scraped_at: '2026-12-20T12:00:00Z', provider_data: { v: 2, source: 'screenscraper', fetched_at: '2026-12-20T12:00:00Z', jeu_id: '1002', rom_id: '9001', system_id: 4, system_name: 'Super Nintendo', matched_by: ['hash'], verified_rom: true, saved: {}, linked: {} } })
   store.tables.game_scrape_records = [{ game_id: uid(2), user_id: old.user_id, provider: 'screenscraper', jeu_id: '1002', fetched_at: '2026-12-20T12:00:00Z', summary: record('Brass Kingdom (Europe)'), raw: null }]
 
-  // The detail's own Scrape button → One game, its search with the file's hash.
+  // The detail's own Scrape button → Scrape one, its search with the file's hash.
   await page.goto(`${BASE}/#/games`)
-  const tile = page.getByRole('button', { name: new RegExp(`^${NAMES[0]} `) }).first()
+  const tile = page.locator('[data-game-id]').filter({ hasText: NAMES[0] }).first()
   await tile.waitFor({ timeout: 20_000 })
   await press(phone, tile)
   const scrape = page.getByRole('button', { name: `Scrape ${NAMES[0]} (Europe) on ScreenScraper` }).filter({ visible: true }).first()
@@ -771,7 +898,7 @@ async function hashFlow(browser, size) {
   await press(phone, scrape)
   await page.getByText('Exact ROM').first().waitFor({ timeout: 10_000 }).catch(() => {})
   const search = ss.calls.find(x => x.action === 'search')
-  note(same(search?.rom, { filename: 'Renamed 01.zip', size: HASHES.size, crc: HASHES.crc32, md5: HASHES.md5, sha1: HASHES.sha1, serial: null }) && search.game === uid(1), 'One game: its first search already carries the size and hashes the Odin sent, and the game')
+  note(same(search?.rom, { filename: 'Renamed 01.zip', size: HASHES.size, crc: HASHES.crc32, md5: HASHES.md5, sha1: HASHES.sha1, serial: null }) && search.game === uid(1), 'Scrape one: its first search already carries the size and hashes the Odin sent, and the game')
   note(ss.calls.filter(x => x.action === 'search').length === 1, '…in one search, not one before and one after they arrive')
   const mark = page.getByRole('img', { name: /^RetroAchievements: ScreenScraper lists your exact ROM file as compatible/ })
   note((await mark.filter({ visible: true }).count()) === 1, 'the result found by hash carries the RetroAchievements mark; the two found by name do not')
@@ -803,11 +930,13 @@ async function hashFlow(browser, size) {
 
   // The detail of a game saved before.
   await page.goto(`${BASE}/#/games?section=library`)
-  const other = page.getByRole('button', { name: new RegExp(`^${NAMES[1]} `) }).filter({ visible: true }).first()
+  const other = page.locator('[data-game-id]').filter({ hasText: NAMES[1] }).first()
   await other.waitFor({ timeout: 20_000 })
   await press(phone, other)
-  const block = page.locator('section', { has: page.getByRole('heading', { name: 'ScreenScraper', exact: true }) }).filter({ visible: true }).first()
+  // Folded until it is asked for (nothing is read for it before that).
+  const block = page.locator('section[aria-label="ScreenScraper"]').first()
   await block.waitFor({ timeout: 15_000 })
+  await press(phone, block.getByRole('button', { name: /^ScreenScraper/ }))
   const inBlock = block.getByRole('img', { name: /^RetroAchievements/ })
   await inBlock.first().waitFor({ timeout: 10_000 }).catch(() => {})
   note((await inBlock.count()) === 1 && !/retroachievement\b/.test(await block.innerText()), 'the detail\'s ScreenScraper block shows the mark at the matched ROM, once — not on their other dumps')
@@ -825,7 +954,7 @@ try {
     { name: 'phone-sideways', w: 874, h: 402, phone: true },
     { name: 'laptop', w: 1469, h: 680, phone: false },
   ].filter(s => SIZES.includes(s.name))) {
-    const flows = { run: runFlow, storage: storageFlow, byhand: byHandFlow, handover: handOverFlow, away: awayFlow, ways: waysIn, refusal: refusalFlow, hash: hashFlow }
+    const flows = { run: runFlow, storage: storageFlow, byhand: byHandFlow, handover: handOverFlow, away: awayFlow, ways: waysIn, landing: landingFlow, refusal: refusalFlow, hash: hashFlow }
     for (const [flow, run] of Object.entries(flows)) if (!FLOWS || FLOWS.includes(flow)) await run(browser, size)
   }
 } finally { await browser.close() }

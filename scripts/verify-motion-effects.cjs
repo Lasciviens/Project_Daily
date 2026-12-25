@@ -133,7 +133,12 @@ check('the origins: the book cover, Shop\'s picture, the Food library card and e
 // Every way in: a cover inside a control that opens the title popup is an origin, in grids and in rows.
 const mediaCovers = using(/posterUrl\(/).filter(f => /\.tsx$/.test(f) && /kind: 'media'|onOpenDetail\(|onOpen\b|openMedia\(/.test(code(f))
   && !/MediaDetailModal|NotificationList|NoticeMediaPanel|TraktMatchSheet|DiscoverFilters|TitleWatchFacts|PosterLightbox/.test(f))
-const unmarked = mediaCovers.filter(f => !origins.includes(f))
+// PosterTile's cover is CoverTile's (shared with Games), an origin unless the caller says no.
+const coverTile = code('src/shared/ui/CoverTile.tsx')
+check('CoverTile\'s cover is an origin by default, and PosterTile keeps it',
+  /popupOrigin = true/.test(coverTile) && /data-popup-origin=\{popupOrigin \? '' : undefined\}/.test(coverTile)
+    && /<CoverTile\b/.test(code('src/features/media/components/PosterTile.tsx')) && !/popupOrigin/.test(code('src/features/media/components/PosterTile.tsx')))
+const unmarked = mediaCovers.filter(f => !origins.includes(f) && !/<CoverTile\b/.test(code(f)))
 check(`every media cover that opens the title popup is an origin (${mediaCovers.length} files)`, mediaCovers.length >= 10 && unmarked.length === 0, unmarked.join(', '))
 const growRules = rules(growCss, `::view-transition-group(${G.POPUP_GROW_NAME})`)
 check('popupGrow.css styles the same name the code gives', growRules.length >= 1, G.POPUP_GROW_NAME)
@@ -276,6 +281,8 @@ check('on the phone the range starts at the tab bar\'s top edge, for the page\'s
     && /--scroll-rise-edge:\s*calc\(var\(--app-tabbar-h\) \+ env\(safe-area-inset-bottom\)\)/.test(edge.body)
     && edge.around.some(a => /^@supports \(animation-timeline: view\(\)\)$/.test(a)))
 const lists = using(/scroll-rise/)
+check('a list that keeps only the rows around the screen in the page (Games) goes without it: its first 48 children are always those rows, so all of them would animate all the time (measured 24.12.2026)',
+  !/scroll-rise(?!`)/.test(code('src/features/games/test-game/page/GameGrid.tsx').replace(/\/\*[\s\S]*?\*\//g, '')) && /useGridWindow\(/.test(code('src/features/games/test-game/page/GameGrid.tsx')))
 check('the long lists use the one class: media covers, Shop\'s pictures, the Books grids, the notification center',
   ['src/features/media/components/PosterTile.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
     'src/features/books/components/library/FacetView.tsx', 'src/features/notifications/components/NotificationList.tsx'].every(f => lists.includes(f)), lists.join(', '))

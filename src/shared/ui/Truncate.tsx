@@ -44,13 +44,8 @@ function spokenText(el: HTMLElement): string {
 
 function readPlace(el: HTMLElement) {
   const inner = [...el.querySelectorAll(TAPPABLE_SELECTOR)].some(n => !n.hasAttribute(OWN_TRIGGER))
-  return {
-    // A control around the text (a row) or inside it (an ⓘ in a title) rules out a trigger.
-    tappable: !!el.parentElement?.closest(TAPPABLE_SELECTOR) || inner,
-    // /games draws with its own tokens: the page itself, or one of its
-    // portalled menus and dialogs (they carry `tg-portal`, outside `.tg-root`).
-    tg: !!el.closest('.tg-root, .tg-portal'),
-  }
+  // A control around the text (a row) or inside it (an ⓘ in a title) rules out a trigger.
+  return { tappable: !!el.parentElement?.closest(TAPPABLE_SELECTOR) || inner }
 }
 
 /**
@@ -201,7 +196,6 @@ export function Truncate({ children, lines = 1, as = 'span', className, reveal =
         <TruncateBubble
           reference={cutEl}
           text={text}
-          tg={place?.tg ?? false}
           onPointerEnter={ctl.cancelClose}
           onPointerLeave={ctl.scheduleClose}
           onDismiss={ctl.close}

@@ -1,4 +1,4 @@
-# Games — plan for the next round (written 23.12.2026, nothing built yet)
+# Games — plan for the next round (written 23.12.2026; parts 1, 2 and 3 and steps 1 and 2 of part 4 are built)
 
 A plan, not a description: `docs/features/games.md` says how the page works today. Delete this file when its last
 part has shipped.
@@ -23,7 +23,7 @@ The owner's answers to the lead's four questions, the same day (the option texts
 | Which copy a merge keeps, and Undo (24.12.2026)? | "If Odin has sent a file about that game and it exists then it wins the duplicate merge process. If there are no Odin file than the one that have more data wins. If they are identical just merge them." and "Undone yes" |
 
 Then: "Only easy jobs now. We will continue later" and "Just make a deep plan"; on 24.12.2026, on this plan: "Go".
-Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 is built after they have merged, because it
+Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 was built after they had merged, because it
 rebuilds the screens they change.
 
 ## What the lead checked in the code (main b939ec76) — check again before building
@@ -170,6 +170,16 @@ older one") was replaced by the owner's rule above. What was built, and where it
   - the phone header: one row, every control with a name;
   - Scrape opens on "Pick a game" and "Fix all"; the ROM and hash fields move under "More ways to search".
 - Split by screen if it is large (the owner merges one PR per request; a redesign may be offered in steps).
+- **Built 24.12.2026 — the owner picked C**, in three steps, one PR (`games.md` → "The page" describes the result):
+  - **the frame and the Library:** the app's header with Library · Queue · Fix · Stats, ⋯ More, Media's cover grid with
+    one bar of filters, only the rows around the screen in the page, the app's own scroller, the old addresses and saved
+    state carried over;
+  - **the opened game:** one popup like Media's on every screen size and from every way in, also a plan's Linked chip on
+    any page; the side panel, the phone sheet and the classic record popup are gone;
+  - **the Fix tab:** three cards with one button each and the running Fix all under them, as in `C-phone-fix.png`; the
+    screens behind them in the app's own cards and dialogs, the picks as your cover beside theirs, the by-hand Find and
+    Save in a closed fold, Scrape one opening on "Pick a game".
+  - Left in the older look: the inside of Stats and IGDB (`testGame.css`, loaded with those two only).
 - Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
   changes.
 

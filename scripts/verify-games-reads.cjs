@@ -417,7 +417,12 @@ async function main() {
   // gameMerge.ts: a merge shows and compares the copies' whole rows, so it reads those few by id — never a list.
   same(wholeRows, ['src/features/games/api/gameMerge.ts', 'src/features/games/api/gamesApi.ts'], 'only the record popup\'s one-row read (and a create\'s own answer) and a merge\'s copies take whole rows')
   check('…and a merge reads the copies it was given, by id', /from\('games'\)\.select\('\*'\)\.in\('id', chunk\)/.test(code('src/features/games/api/gameMerge.ts')))
-  check('…and that read is of one game', /from\('games'\)\.select\('\*'\)\.eq\('id', id\)\.single\(\)/.test(code('src/features/games/api/gamesApi.ts')))
+  check('…and that read is of one game', /from\('games'\)\.select\('\*'\)\.eq\('id', id\)\.maybeSingle\(\)/.test(code('src/features/games/api/gamesApi.ts')))
+  // The game's popup opens from any page by an id: it reads that one game there, and never asks for the library's lists.
+  const openedSrc = code('src/features/games/popup/useOpenedGame.ts')
+  check('the popup reads one game by its id away from the Games page, and nothing on it (the library has the row)', /useGameDetail\(onPage && row \? null : id\)/.test(openedSrc))
+  check('…and takes the lists only as they are at hand: no list request', /useTestGameLibrary\(false\)/.test(openedSrc) && !/\bfetch\w*\(|useAllGames|useLibraryGames/.test(openedSrc)
+    && ['useAllGames(live)', "useLibraryGames('steam', live)", "useLibraryGames('playstation', live)", 'enabled: live && steamIds.length > 0'].every(x => code('src/features/games/test-game/useTestGameLibrary.ts').includes(x)))
   // Home, Daily, the Diary and the plan popup read the library through the reads module: their first download
   // holds no write of the Games page (and the page's own api stays inside the page's code).
   for (const f of ['src/features/home/components/GamesHomeWidget.tsx', 'src/features/daily/components/summary/GamesCard.tsx', 'src/features/diary/hooks/useDiaryDay.ts', 'src/features/diary/diaryDayReads.ts', 'src/shared/components/plan-modal/DetailsSection.tsx']) {

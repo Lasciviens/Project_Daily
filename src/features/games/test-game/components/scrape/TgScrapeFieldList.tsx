@@ -6,20 +6,22 @@ import { FIELD_MEDIA, sameValue } from '../../../scraper/ssPlan'
 import { pickMediaEntry } from '../../../scraper/ssRules'
 import { display, type FieldChoice, type FieldRow } from './tgScrapeModel'
 import { TgSegmented, TgSsMedia } from './TgScrapeParts'
-import { Truncate } from '../../../../../shared/ui/Truncate'
+import { Truncate, cx } from '../../../../../shared/ui'
 
 const LONG = 180
+const CHOICE = 'min-h-[30px] min-w-[40px] rounded-control border px-2 text-micro font-semibold uppercase [@media(pointer:coarse)]:min-h-[38px]'
+const CHOSEN = 'border-accent-500/50 bg-accent-50 text-accent-700'
 
 function Value({ v, field, muted, clamp }: { v: unknown; field: SsField; muted?: boolean; clamp?: boolean }) {
   const text = display(v, field)
   const [open, setOpen] = useState(false)
   const long = clamp && text.length > LONG
   return (
-    <span className={`block min-w-0 break-words text-[13px] leading-snug ${muted ? 'tg-muted' : 'text-[var(--tg-text)]'}`}>
+    <span className={cx('block min-w-0 break-words text-body', muted ? 'text-fg-muted' : 'text-fg')}>
       {long && !open ? `${text.slice(0, LONG)}…` : text}
       {long && (
         // Inline so the line box keeps its height; the ::after extends the tap target.
-        <button type="button" onClick={() => setOpen(o => !o)} className="relative ml-1 inline text-[12px] font-semibold text-[var(--tg-accent)] after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']">
+        <button type="button" onClick={() => setOpen(o => !o)} className="relative ml-1 inline text-meta font-semibold text-accent-600 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']">
           {open ? 'Less' : 'More'}
         </button>
       )}
@@ -27,7 +29,6 @@ function Value({ v, field, muted, clamp }: { v: unknown; field: SsField; muted?:
   )
 }
 
-/** Variant chips for the title (regions) or the description (languages). */
 /** Variant chips for the title (regions) or the description (languages).
  *  With nothing picked, the variant shown by default (your language order)
  *  is marked, so "which one am I reading?" always has an answer. */
@@ -43,17 +44,13 @@ function Variants({ list, value, shown, onPick, label }: { list: SsLocalized[]; 
           <button
             key={v.key} type="button" role="radio" aria-checked={picked || isDefault} title={v.text}
             onClick={() => onPick(picked ? null : v.key)}
-            className={`min-h-[30px] min-w-[40px] rounded-md px-2 text-[11px] font-semibold uppercase [@media(pointer:coarse)]:min-h-[44px] ${
-              picked ? 'bg-[var(--tg-seg-active-bg,var(--tg-accent-soft))] text-[var(--tg-nav-active-text,var(--tg-accent))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--tg-accent)_35%,transparent)]'
-                : isDefault ? 'bg-[var(--tg-panel-2)] text-[var(--tg-text)] shadow-[inset_0_0_0_1px_var(--tg-border-strong)]'
-                : 'bg-[var(--tg-panel-2)] text-[var(--tg-text-2)]'
-            }`}
+            className={cx(CHOICE, picked ? CHOSEN : isDefault ? 'border-line-strong bg-surface text-fg' : 'border-line bg-surface-2 text-fg-2')}
           >
             {v.key}
           </button>
         )
       })}
-      {defaultKey && <span className="ml-1 text-[10.5px] tg-muted">showing {defaultKey.toUpperCase()} (your order)</span>}
+      {defaultKey && <span className="ml-1 text-micro text-fg-muted">showing {defaultKey.toUpperCase()} (your order)</span>}
     </div>
   )
 }
@@ -61,16 +58,17 @@ function Variants({ list, value, shown, onPick, label }: { list: SsLocalized[]; 
 /** Yours and theirs as pictures — the one decision that is purely visual. */
 function ImagePair({ current, candidate, type, token, fromHandheld }: { current: unknown; candidate: SsCandidate; type: string; token: string | undefined; fromHandheld?: boolean }) {
   const entry = candidate.media.find(m => m.token === token && m.type === type) ?? pickMediaEntry(candidate.media, type, [])
-  const box = 'relative h-[62px] w-[62px] overflow-hidden rounded-lg border border-[var(--tg-border)] bg-[var(--tg-panel-2)]'
+  // Big enough to compare on a phone: half its row each, up to 10rem.
+  const box = 'relative block h-28 min-w-0 max-w-[10rem] flex-1 overflow-hidden rounded-row border border-line bg-surface-2'
   return (
     <div className="mt-1 flex items-center gap-2">
       <span className={box} title={fromHandheld ? 'Yours — from the handheld (ES-DE)' : 'Yours'}>
-        {fromHandheld && <span className="absolute inset-x-0 bottom-0 z-[1] bg-black/60 px-0.5 text-center text-[9px] font-semibold text-white">handheld</span>}
+        {fromHandheld && <span className="absolute inset-x-0 bottom-0 z-[1] bg-scrim/75 px-0.5 text-center text-micro font-semibold text-white">handheld</span>}
         {typeof current === 'string' && current
           ? <img src={current} alt="Yours" loading="lazy" className="h-full w-full object-contain" />
-          : <span className="grid h-full place-items-center text-[10.5px] tg-faint">None</span>}
+          : <span className="grid h-full place-items-center text-meta text-fg-faint">None</span>}
       </span>
-      <span aria-hidden className="text-[12px] tg-faint">→</span>
+      <span aria-hidden className="shrink-0 text-meta text-fg-faint">→</span>
       <TgSsMedia candidate={candidate} entry={entry ?? null} width={200} className={box} alt="Theirs" />
     </div>
   )
@@ -110,7 +108,7 @@ export function TgScrapeFieldList({ candidate, rows, choices, onChoice, mediaMod
   const shown = [...offered.filter(r => !folds(r)), ...(showSame ? same : []), ...(showNothing ? nothing : [])]
 
   return (
-    <div className="flex flex-col divide-y divide-[var(--tg-border)]">
+    <div className="flex flex-col divide-y divide-line">
       {shown.map(r => {
         const choice = choices[r.field] ?? 'keep'
         const type = FIELD_MEDIA[r.field]
@@ -122,9 +120,9 @@ export function TgScrapeFieldList({ candidate, rows, choices, onChoice, mediaMod
         return (
           <div key={r.field} className="py-2.5">
             <div className="flex min-h-[36px] items-center justify-between gap-2">
-              <Truncate className="text-[12.5px] font-semibold text-[var(--tg-text)]" fullText={rowSame ? `${r.label} · same as yours` : r.label}>
+              <Truncate className="text-body font-semibold text-fg" fullText={rowSame ? `${r.label} · same as yours` : r.label}>
                 {r.label}
-                {rowSame && <span className="ml-1.5 text-[11px] font-normal tg-faint">same as yours</span>}
+                {rowSame && <span className="ml-1.5 text-micro font-normal text-fg-muted">same as yours</span>}
               </Truncate>
               {!r.theirsEmpty && !rowSame && (
                 <TgSegmented size="sm" label={`${r.label}: what to do`} value={choice} options={options} onChange={c => onChoice(r.field, c)} />
@@ -134,14 +132,14 @@ export function TgScrapeFieldList({ candidate, rows, choices, onChoice, mediaMod
               <>
                 {!r.theirsEmpty && <ImagePair current={r.current} candidate={candidate} type={type} token={tokens[type]} fromHandheld={r.fromHandheld} />}
                 {!r.theirsEmpty && choice !== 'keep' && mediaModeOf(type) !== 'store' && (
-                  <p className="mt-1 text-[11.5px] tg-muted">Their image is set to Online below — switch it to Copy to use it here.</p>
+                  <p className="mt-1 text-meta text-fg-muted">Their image is set to Online below — switch it to Copy to use it here.</p>
                 )}
               </>
             ) : (
               <div className="mt-0.5 grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5">
-                <span className="text-[11px] uppercase tracking-[0.06em] tg-faint">Yours</span>
+                <span className="pt-px text-micro uppercase tracking-[0.06em] text-fg-muted">Yours</span>
                 <Value v={r.current} field={r.field} muted clamp />
-                <span className="text-[11px] uppercase tracking-[0.06em] tg-faint">Theirs</span>
+                <span className="pt-px text-micro uppercase tracking-[0.06em] text-fg-muted">Theirs</span>
                 <Value v={r.theirs} field={r.field} clamp />
               </div>
             )}
@@ -151,15 +149,15 @@ export function TgScrapeFieldList({ candidate, rows, choices, onChoice, mediaMod
         )
       })}
       {same.length > 0 && (
-        <button type="button" onClick={() => setShowSame(s => !s)} className="min-h-[44px] pt-2 text-left text-[12.5px] leading-snug">
-          <span className="tg-muted">Same as yours: {same.map(r => r.label).join(', ')} </span>
-          <span className="font-semibold text-[var(--tg-accent)]">{showSame ? 'Hide' : 'Show'}</span>
+        <button type="button" onClick={() => setShowSame(s => !s)} className="min-h-[44px] pt-2 text-left text-meta">
+          <span className="text-fg-muted">Same as yours: {same.map(r => r.label).join(', ')} </span>
+          <span className="font-semibold text-accent-600">{showSame ? 'Hide' : 'Show'}</span>
         </button>
       )}
       {nothing.length > 0 && (
-        <button type="button" onClick={() => setShowNothing(s => !s)} className="min-h-[44px] text-left text-[12.5px] leading-snug">
-          <span className="tg-muted">They have nothing for: {nothing.map(r => r.label).join(', ')} </span>
-          <span className="font-semibold text-[var(--tg-accent)]">{showNothing ? 'Hide' : 'Show'}</span>
+        <button type="button" onClick={() => setShowNothing(s => !s)} className="min-h-[44px] text-left text-meta">
+          <span className="text-fg-muted">They have nothing for: {nothing.map(r => r.label).join(', ')} </span>
+          <span className="font-semibold text-accent-600">{showNothing ? 'Hide' : 'Show'}</span>
         </button>
       )}
     </div>

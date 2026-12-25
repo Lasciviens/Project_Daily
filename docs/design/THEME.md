@@ -269,7 +269,7 @@ badges, avatars, tabs). Thumbnails 6–8px.
 deeper, darker shadows automatically. Never stack border + heavy shadow + tinted background on one element.
 
 **Layers** (`z-*` classes / CSS vars): `chrome` 40 (phone header, tab bar, the phone's docked request
-composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's own sheets and dialogs;
+composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's Stats drill;
 `ModalShell` sheets sit on the modal layer) · `popover` 70 (`.menu`, popovers) · `modal` 100 (+10 per
 stacked popup, from the host's depth) · `float` 150 (the floating request composer and its pick
 highlight: above popups so it stays usable while one is open) · `confirm` 200 · `toast` 300 (toasts,
@@ -284,6 +284,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Need | Use |
 |---|---|
 | A panel | `<Card>` (`.card`, renders a `<section>`, `p-4 sm:p-5` unless `padded={false}`), interactive `<Card as="button" interactive>` (`.card-interactive`; an entity popup opened by pressing it grows out of it, §7) |
+| A cover in a grid | `<CoverTile title line cover aspect coverTip>` + `<CoverBand>` (`shared/ui/CoverTile.tsx`, imported by its path) — a rounded box with the picture and what sits on it, the title and one line under it: Media's posters (`PosterTile`, 2:3) and the Games library (`GameTile`, 3:4). Its cover is a popup's origin (§7) unless `popupOrigin={false}` |
 | Card heading | `<CardHeader title icon subtitle action />`, dense: `variant="label"`; `wrap` lets a long title/subtitle wrap (and the action drop below it on a phone) instead of being cut off — use it wherever the text is user data (a routine name) or a sentence that must be read |
 | Eyebrow label | `<SectionLabel>` (`.section-label`) |
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
@@ -314,7 +315,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Detail on demand (W5 peek) | `<HoverPeek trigger label? panelClassName>` (`shared/components`) — a button whose panel opens on hover with a mouse (and stays while the pointer moves into it), on tap, click or Enter; Esc or a press elsewhere closes. The panel renders only while open, through Headless UI's `Portal`. A value that opens one wears a dotted underline (Food's macro totals) |
 | Contain a render crash | `<ErrorBoundary label action>` around surfaces whose data shape isn't guaranteed |
 | Dates | `DateInput`, `DateNav` (prev / next / pick), `WindowChips` (season chips) in `shared/components` |
-| Scrolling strips | `.scroll-x` (no scrollbar on touch, a thin one with a mouse) / `.scroll-y` (thin), `.snap-x-mandatory` + `snap-start` children. A strip of cards or pictures is a `<PagedStrip noun>` (`shared/ui/ScrollPager.tsx`, imported by its path): round ‹ › over its edges on a mouse or trackpad, visible only while there is more that way (at an end still mounted, aria-disabled, so the focus stays) — a mouse without a sideways wheel can't swipe (owner, 24.11.2026); `look="games"` is the Games page's `tg-chevron-btn`. A chip or tab row may be `.scroll-x` (its thin bar shows with a mouse). Nothing hides its bar without the buttons (`verify-scroll-pager`) |
+| Scrolling strips | `.scroll-x` (no scrollbar on touch, a thin one with a mouse) / `.scroll-y` (thin), `.snap-x-mandatory` + `snap-start` children. A strip of cards or pictures is a `<PagedStrip noun>` (`shared/ui/ScrollPager.tsx`, imported by its path): round ‹ › over its edges on a mouse or trackpad, visible only while there is more that way (at an end still mounted, aria-disabled, so the focus stays) — a mouse without a sideways wheel can't swipe (owner, 24.11.2026). A chip or tab row may be `.scroll-x` (its thin bar shows with a mouse). Nothing hides its bar without the buttons (`verify-scroll-pager`) |
 | Swipe a row to act (217: the notification center's archive) | `useSwipeAction(onCommit)` (`shared/hooks/useSwipeAction.ts`) on the row: touch and pen only, left past a third of the row (at most 96px) arms it — the layer behind shows the action's icon and word, tinted with its tone (`tone-soft tone-text`) once armed —, letting go there slides the row out and runs it (at once with Reduce Motion); short of it the row springs back; the click that ends a swipe is swallowed. The same action is always a visible button on the row (mouse, keyboard). Different from `useSwipeToReveal` (a delete button revealed, then tapped) |
 | A list of server notices (the notification center) | `NotificationList` (`features/notifications`): tabs Unread n · Archive (`SegmentedControl size="sm" fit`), a `Type` field list (`FieldSelect`), Read all; rows grouped by day under a `text-micro uppercase` heading (Today, Yesterday, `DD.MM.YYYY`), each with its kind's icon in a 32px `rounded-control` tile with its tone (`tone-soft tone-text`), the title (up to two lines) and its time `HH:MM` beside it, the detail under it; a film's 32×48 poster takes the icon tile's place (hidden when it fails to load); labels that don't fit a phone become icons with their tip (`@container`). On the page the day groups sit under type headings (21.12.2026): a `.row` button with a chevron, the type in `text-ui font-semibold` and a `.count-badge`, ⚙ (`IconButton size="sm"`, `Settings2`) beside it, a hairline between types; the drop-down's rows start their detail line with the type (`font-medium text-fg-2`); a film or TV notice opens (chevron) into an inset tile under its row (`NoticeMediaPanel`: `bg-surface-2 rounded-row`, its parts side by side from 36rem of its own width) |
 | Pages side by side (a glance tile) | `<ScrollPager track noun="screen" paged placement="inline">` around the dots: ‹ › 16px tall, 14px wide on a mouse or trackpad, dimmed (aria-disabled) at an end, ←/→ on them; touch keeps its swipe |
@@ -449,8 +450,8 @@ icon, group, `tab` slot or `more`; optional `parent` for a sub-page with no row 
 
 **The document never scrolls.** `<main>` is the one scroll container (pull-to-refresh, scroll
 restore and the glass chrome depend on it). Pages must not create their own full-height scroller;
-the exception is a page flagged `fullHeight` in the registry (Shop's two panes, Games), whose wrapper
-gets `h-full`. Header height `--app-header-h`, tab bar `--app-tabbar-h`, sidebar `--app-sidebar-w`
+the exception would be a page flagged `fullHeight` in the registry, whose wrapper gets `h-full` — none is
+today (Games was until 24.12.2026). Header height `--app-header-h`, tab bar `--app-tabbar-h`, sidebar `--app-sidebar-w`
 (also Tailwind spacing names: `h-header`, `h-tabbar`, `w-sidebar`) — offsets use the variables, with
 safe areas composed in `calc()` (e.g. `pb-[calc(var(--app-tabbar-h)+env(safe-area-inset-bottom)+16px)]`
 on `<main>`), never magic numbers. `--ios-viewport-gap` (`app/iosViewportFix.ts`) corrects the
@@ -459,8 +460,9 @@ Back restores a page's scroll offset once the page is tall enough (`restoreScrol
 PageBoard lays out in a second pass, so one `scrollTo` was clamped to the top), and a page that folds
 the sidebar is drawn folded from its first frame (`selectSidebarCollapsed(routeFolds)`).
 
-Games is a `fullHeight` page with its own token set (`testGame.css`, `.tg-root` / `.tg-portal`) and
-its own left navigation panel; it uses the shell's `ModalHost` and `Toaster`. See `docs/features/games.md`.
+Games is in the app's own look since 24.12.2026 (the owner's pick "C"): the frame, the Library, the Queue and the Fix tab
+are these primitives, and a game opens in a popup like Media's. Only the inside of Stats and IGDB still wears `testGame.css`
+(`.tg-root` / `.tg-portal`), with the app's tokens as its colours. See `docs/features/games.md`.
 
 ### 6.2 Page anatomy
 
@@ -699,8 +701,8 @@ rules: `popupGrowRules.ts`).
   by itself. Today: every media cover that opens the title popup (`PosterTile`'s grids, and the rows and strips with a
   cover of their own: Continue watching, the Queue, Coming soon, Bookmarked, Following, Airing this week,
   Tonight's pick, the Year-in-review rows, Home's recent titles, Daily's Watching card), the book cover
-  (`BookCover`, so every list of books), Shop's picture (`PictureWell`), the Food library card. Not the
-  Games page: its popups are its own `Tg*` dialogs, not `ModalShell`.
+  (`BookCover`, so every list of books), Shop's picture (`PictureWell`), the Food library card, a game's cover
+  (the Library's `GameTile` and list, the Queue).
 - No screen does anything else: the modal store notes the origin of the press that opened a request (the
   origin the click was on, or the one inside the pressed button), `ModalShell` lets the browser morph the
   origin into its panel with one view transition (the shared name `popup-grow`, given only while it runs),
@@ -765,7 +767,9 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
 
 **4. Rows rise in as they scroll onto the screen** — the class `.scroll-rise` on a long list or grid
 (`index.css`): each child fades in and rises 12px while it crosses the bottom edge. Today: every poster
-grid, Shop's picture tiles, the Books grids, the notification center's rows.
+grid, Shop's picture tiles, the Books grids, the notification center's rows. Not the Games library: it keeps
+only the rows around the screen in the page, so the class's "first 48 children" would be every row, all the
+time (at a quarter of the processor's speed it cost a fifth of the frames).
 
 - The scroll drives it (`animation-timeline: view()`), so it runs on no timer and nothing on screen at
   first paint moves; only transform and opacity. Inside `@supports`: a browser without scroll-driven
@@ -792,7 +796,9 @@ grid, Shop's picture tiles, the Books grids, the notification center's rows.
   (default) · `lg` 42rem · `xl` 56rem.
 - Backdrop `bg-scrim/45` with a 2px blur (`/70` in dark).
 - Header: title (`text-title`) + optional subtitle + `headerActions` + a 44px close button (on phones
-  the header is a drag handle too); or a `hero` (image/art) with the close button floating over it;
+  the header is a drag handle too); or a `hero` (image/art) with the close button floating over it
+  (`heroToEdge`: the art reaches the sheet's top edge, the handle and the × lie on it in white, and the whole
+  hero drags — a game);
   no title → pass `ariaLabel`. Body padding defaults to `p-4 sm:p-5` (`bodyClassName` overrides).
   Sticky footer for actions: primary on the right, full-width buttons on phones.
 - `grouped` — the sheet is the canvas (`bg-canvas`) and its body holds surface groups: the item screen's
@@ -940,7 +946,7 @@ row of empty pills, never a dashed box. Pickers: `choiceClass(active, …, 'sm')
 
 **Headless UI pieces** (`@headlessui/react` v2) — never hand-made open/close state for these. They
 handle click-outside, Escape, focus trap, portal rendering and ARIA; anything portalled uses token
-classes (and, on `/games`, the `tg-portal` class).
+classes (and, in Games' Stats and IGDB, the `tg-portal` class).
 
 | Use case | Component | Notes |
 |---|---|---|
@@ -954,7 +960,9 @@ classes (and, on `/games`, the `tg-portal` class).
 "İ loved the dropdown from "Show"/"Movie" selecting... I almodt want everything to use that type dropdown.."
 — "Also make sure it is on design md so this is our default from now on"). Every dropdown or choice list in new or changed UI uses it: `FieldOptions`
 (`shared/components/FieldOptions.tsx`) for a search, `FieldSelect` (`shared/components/FieldSelect.tsx`) for plain
-choices. One look and one behaviour (`useOptionsRoom.ts`): anchored under its row or field, the menu card
+choices. Several choices at once (a filter: Games' statuses) are its `FieldMultiSelect` — the list stays open while you
+tick, its first line clears them; a choice may carry a `count` and stand under a `group` heading (platforms by maker),
+and a list of many (`long`) scrolls instead of moving the page up to fit. One look and one behaviour (`useOptionsRoom.ts`): anchored under its row or field, the menu card
 (`FIELD_LIST`), one line per choice — its words, a short hint line when it needs one (or why it can't be picked),
 an icon before, ✓ after the one chosen; sized to what the keyboard leaves of the screen (`visualViewport`) — a
 search's list up to 18rem, a plain choice's to all the room there is, cut in the middle of a row where even that is
@@ -971,7 +979,7 @@ time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
   `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`; the
-  Games page's own `TgDropdown` / `TgMultiDropdown` (its look, `docs/features/games.md`) when Games moves;
+  Games page's own `TgDropdown` (Stats, IGDB — the parts still in its older look);
 - native `<select>`: about 70 files (`grep -rl '<select' src`) — Books' Kobo settings, Developer's filters and AI
   settings, Games, Media's filters and sheets, Projects' modals, Recipes, Settings, Shop's forms and filters,
   Training's forms, Work's toolbar, and `plan-modal/fields.tsx`'s `ChipSelect` for the sheets outside the item
@@ -1012,6 +1020,8 @@ modal.open({ kind: 'task', id: task.id })                          // edit
 modal.open({ kind: 'task', defaults: { title: 'Call dentist' } })   // create
 modal.open({ kind: 'plan-block', blockId })                         // routes to its task or block
 modal.open({ kind: 'food-log', date, slot: 'lunch' })
+modal.open({ kind: 'media', tmdbId, mediaType, sequence })           // previous / next walk `sequence`
+modal.open({ kind: 'game', id, sequence: () => ids })                // the same; a function, so 1,400 ids are never written down
 modal.open({ kind: 'training-session', workoutId })                 // the one popup for a workout…
 modal.open({ kind: 'training-session', plan: { kind, id, date } })  // …or a planned session
 modal.open({ kind: 'health-workout', id })                          // an Apple Watch workout
@@ -1022,7 +1032,8 @@ if (!(await modal.confirm({ title: 'Delete this entry?', confirmLabel: 'Delete' 
 - `<ModalHost/>` is mounted once, in `AppShell`. It renders the
   stack from `useModalStore`, each entry lazily loaded (one code chunk per kind, via `lazyWithReload`:
   a chunk missing after a deploy reloads once, then shows `ModalChunkFailed`), inside an
-  `ErrorBoundary` and `Suspense`.
+  `ErrorBoundary` and `Suspense`. The first opening of a kind waits for its code, and React then holds it back up to
+  300 ms; a page whose popup is opened all the time loads it ahead (`GAME_POPUP`: a `lazyPart` in `useIdlePreload`).
 - The request union lives in `src/shared/modals/types.ts`; the kind → component map in `registry.ts`
   (a mapped type, so an unregistered kind is a compile error). Outside React, `entityModal` offers the
   same `open` / `close` / `confirm`.
@@ -1052,7 +1063,10 @@ if (!(await modal.confirm({ title: 'Delete this entry?', confirmLabel: 'Delete' 
 7. A detail popup is compact: one stats row, collapsed rows that expand in place, secondary sections
    (e.g. Apple Watch) collapsed, and editing of a related entity behind a header ⋯ that opens that
    entity's own kind stacked above.
-8. A link from one popup to another opens it stacked, unless the popup right below already shows the
+8. A popup that turns through a list (a title, a game) uses `usePopupSteps` + `<PopupBackSteps>` (`shared/modals`):
+   Previous / Next walk the list it was opened from, a thing of the same kind opened inside takes its place, and Back
+   returns to the one before.
+9. A link from one popup to another opens it stacked, unless the popup right below already shows the
    target; then the link is Back (closes the top one).
 
 ---

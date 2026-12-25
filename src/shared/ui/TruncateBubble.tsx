@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Portal } from '@headlessui/react'
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react'
-import { cx } from './cx'
 import { bubbleZIndex } from './truncateRules'
 
 const BUBBLE = 'z-popover max-w-[min(20rem,85vw)] whitespace-pre-line break-words rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-meta font-medium text-fg shadow-menu select-text motion-pop-in'
@@ -9,8 +8,6 @@ const BUBBLE = 'z-popover max-w-[min(20rem,85vw)] whitespace-pre-line break-word
 interface TruncateBubbleProps {
   reference: HTMLElement
   text: string
-  /** Inside /games: the bubble needs the page's own tokens. */
-  tg: boolean
   onPointerEnter: () => void
   onPointerLeave: () => void
   onDismiss: () => void
@@ -36,7 +33,7 @@ function layerZIndex(el: HTMLElement): number | undefined {
  * closed the popup and threw away what was in it. A press anywhere else or
  * Esc closes the bubble only.
  */
-export function TruncateBubble({ reference, text, tg, onPointerEnter, onPointerLeave, onDismiss }: TruncateBubbleProps) {
+export function TruncateBubble({ reference, text, onPointerEnter, onPointerLeave, onDismiss }: TruncateBubbleProps) {
   const { refs, floatingStyles } = useFloating({
     elements: { reference },
     placement: 'top-start',
@@ -79,7 +76,7 @@ export function TruncateBubble({ reference, text, tg, onPointerEnter, onPointerL
         ref={node => { own.current = node; refs.setFloating(node) }}
         style={zIndex != null ? { ...floatingStyles, zIndex } : floatingStyles}
         role="tooltip"
-        className={cx(BUBBLE, tg && 'tg-portal')}
+        className={BUBBLE}
         onPointerEnter={e => { if (e.pointerType === 'mouse') onPointerEnter() }}
         onPointerLeave={e => { if (e.pointerType === 'mouse') onPointerLeave() }}
       >

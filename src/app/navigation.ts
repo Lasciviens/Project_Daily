@@ -29,12 +29,13 @@ export interface NavEntry {
   /**
    * The page sizes itself against <main>'s height (a fixed two-pane layout
    * with its own scrolling panes). Everything else flows and scrolls in <main>.
+   * No page needs it today (Games did until 24.12.2026).
    */
   fullHeight?: boolean
   /**
-   * The desktop sidebar folds to its icon rail whenever this page opens (it
-   * has a navigation panel of its own); the toggle there is the page's own
-   * and leaves the saved preference for every other page alone.
+   * The desktop sidebar folds to its icon rail whenever this page opens (a
+   * grid of covers uses the width); the toggle there is the page's own and
+   * leaves the saved preference for every other page alone.
    */
   collapseSidebar?: boolean
   /** Leads the phone More sheet (the rest follow in registry order). */
@@ -64,7 +65,7 @@ export const NAV: NavEntry[] = [
   { id: 'media', label: 'Media', path: '/media', icon: Clapperboard, group: 'play', tab: 3, keywords: ['movies', 'tv', 'series', 'watch'] },
   { id: 'football', label: 'Football', path: '/football', icon: Trophy, group: 'play', more: true, keywords: ['soccer', 'matches', 'fixtures', 'results', 'table', 'standings', 'galatasaray', 'champions league'] },
   { id: 'books', label: 'Books', path: '/books', icon: BookOpen, group: 'play', more: true, keywords: ['kobo', 'ebook', 'epub', 'send to kobo', 'reading', 'koreader'] },
-  { id: 'games', label: 'Games', path: '/games', icon: Gamepad2, group: 'play', more: true, fullHeight: true, collapseSidebar: true, keywords: ['library', 'steam', 'playstation', 'retro', 'queue', 'backlog', 'scrape'] },
+  { id: 'games', label: 'Games', path: '/games', icon: Gamepad2, group: 'play', more: true, collapseSidebar: true, keywords: ['library', 'steam', 'playstation', 'retro', 'queue', 'backlog', 'scrape', 'wishlist', 'duplicates', 'igdb'] },
   { id: 'work', label: 'Work', path: '/work', icon: Briefcase, group: 'work', more: true, keywords: ['board', 'kanban'] },
   { id: 'projects', label: 'Projects', path: '/projects', icon: FolderKanban, group: 'work', more: true, match: ['/projects', '/projects/*'], keywords: ['phases', 'plan', 'parts', 'log'] },
   // Reached from the avatar menu, the More sheet and the sidebar footer (not a nav group).

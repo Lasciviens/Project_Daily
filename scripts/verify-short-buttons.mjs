@@ -42,6 +42,7 @@ const EXCEPTIONS = {
   'src/features/media/components/stats/MediaStatsView.tsx::with an unknown date': 'a link inside a sentence that explains a count: its words are the sentence',
   'src/features/books/components/library/UpNextBook.tsx::BookCover': 'a book\'s row (cover, title, author): its words are the book, not a label',
   'src/features/home/components/ruter/QuaySavePanel.tsx::All directions': 'a choice card: its words name the choice and what it covers',
+  'src/features/games/popup/GameFooter.tsx::Add to queue': 'the game popup\'s one main action, as drawn in the picture the owner picked (look C, 24.12.2026: docs/design/games-look/C-phone-game.png); its other words are its state ("In queue · #3")',
   'src/features/shop/components/stats/MoneyChart.tsx::spent ·': 'a chip that is one month\'s figures (spent and got back): its words are the data it opens',
 }
 
