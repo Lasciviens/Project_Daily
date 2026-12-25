@@ -25,7 +25,7 @@ export function TgAnalyticsActivity({ series, period, className = '' }: { series
     >
       {empty ? (
         <TgAnalyticsEmpty
-          icon={Activity} className="min-h-[210px]"
+          icon={Activity}
           title={`No sessions ${TGA_RANGE[period]}`}
           hint="Games land here at their latest session once ES-DE, Steam or PlayStation reports one — a launch under five minutes doesn’t count."
         />
@@ -38,12 +38,12 @@ export function TgAnalyticsActivity({ series, period, className = '' }: { series
               caption={`Games per ${series.unit} by their latest session, and completions by finish date, ${TGA_RANGE[period]}`}
             />
           </div>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--tg-muted)]">
+          <p className="mt-3 text-meta leading-relaxed text-fg-muted">
             Each game counts once, in the period of its latest session — providers don’t report earlier sessions.
           </p>
         </>
       )}
-      {note && <p className={`${empty ? 'mt-3' : 'mt-1'} text-[11.5px] text-[var(--tg-muted)]`}>{note}</p>}
+      {note && <p className={`${empty ? 'mt-3' : 'mt-1'} text-meta text-fg-muted`}>{note}</p>}
     </TgAnalyticsCard>
   )
 }

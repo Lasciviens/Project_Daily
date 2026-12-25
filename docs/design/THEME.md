@@ -129,7 +129,7 @@ and import that map everywhere. No per-component colour maps.
 **Status stages — one meaning, one colour, on every page** (`src/shared/theme/stage.ts`, owner
 02.10.2026). A feature's status enum maps onto a `Stage` first (`stageTones({...})`), never straight
 to a tone, so the same meaning reads the same everywhere — media covers and the title popup, Games
-(`[data-status]` in `testGame.css` reads the same tokens), Work, Projects, tasks, Dev Requests:
+(`playStatusTones.ts`), Work, Projects, tasks, Dev Requests:
 
 | Stage | Tone | Statuses |
 |---|---|---|
@@ -269,7 +269,7 @@ badges, avatars, tabs). Thumbnails 6–8px.
 deeper, darker shadows automatically. Never stack border + heavy shadow + tinted background on one element.
 
 **Layers** (`z-*` classes / CSS vars): `chrome` 40 (phone header, tab bar, the phone's docked request
-composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's Stats drill;
+composer) · `drawer` 50 (side drawers) · `sheet` 60 (free since the Games page's Stats list became a `SideDrawer`;
 `ModalShell` sheets sit on the modal layer) · `popover` 70 (`.menu`, popovers) · `modal` 100 (+10 per
 stacked popup, from the host's depth) · `float` 150 (the floating request composer and its pick
 highlight: above popups so it stays usable while one is open) · `confirm` 200 · `toast` 300 (toasts,
@@ -290,7 +290,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Eyebrow label | `<SectionLabel>` (`.section-label`) |
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
 | Icon-only button | `<IconButton label="…" bordered?>` (label is required: it's the accessible name and the hover `title`; `.icon-btn`, `.icon-btn-bordered`) |
-| A short button's description on touch | nothing to add: `app/longPressTips.ts` (one listener, loaded in idle time) shows, while a finger rests on a control (575 ms) — a button, link, label, tab, chip or menu line — its nearest `data-tip` or `title`, else its accessible name, in a bubble; that press does not tap, a quick tap still taps, a key ends a held press, and a text field (input, textarea, select, contenteditable) is never touched. Give a short label its words: `Button tip`, `IconButton label`, a `SegmentedControl` option's `tip`, a chip's `tip`, a plain button's `title` |
+| A short button's description on touch | nothing to add: `app/longPressTips.ts` (one listener, loaded in idle time) shows, while a finger rests on a control (575 ms) — a button, link, label, tab, chip or menu line — its nearest `data-tip` or `title`, else its accessible name, in a bubble; that press does not tap, a quick tap still taps, a key ends a held press, and a text field (input, textarea, select, contenteditable) or a thing with a press and hold of its own (`data-hold`: a cover of the media library, held to select it) is never touched. Give a short label its words: `Button tip`, `IconButton label`, a `SegmentedControl` option's `tip`, a chip's `tip`, a plain button's `title` |
 | KPI tile | `<StatTile label value unit hint change icon tone onClick inset />` — `change` sits on the number's line after the unit (the weekly report's "↗ +55 %", a tone); `inset` is a compact recessed tile inside a card (`bg-surface-2`, no border or shadow, a `text-lead` number), never a card in a card; a whole-number `value` counts up (`AnimatedNumber`, §7) — pass `ready={false}` while a read it depends on is out, never a placeholder number |
 | Page frame | `<PageContainer width="narrow|wide|full">` (caps `max-w-3xl` · `max-w-[135rem]`, the default = the widest board · none; `@container/page`) + `<PageHeader title subtitle actions showTitle>{tabs}</PageHeader>` |
 | Page layout | `<PageBoard sections layout />` (§6.3) |
@@ -464,8 +464,8 @@ PageBoard lays out in a second pass, so one `scrollTo` was clamped to the top), 
 the sidebar is drawn folded from its first frame (`selectSidebarCollapsed(routeFolds)`).
 
 Games is in the app's own look since 24.12.2026 (the owner's pick "C"): the frame, the Library, the Queue and the Fix tab
-are these primitives, and a game opens in a popup like Media's. Only the inside of Stats and IGDB still wears `testGame.css`
-(`.tg-root` / `.tg-portal`), with the app's tokens as its colours. See `docs/features/games.md`.
+are these primitives, and a game opens in a popup like Media's; Stats and IGDB followed on 25.12.2026 and the page's own
+stylesheet is gone. See `docs/features/games.md`.
 
 ### 6.2 Page anatomy
 
@@ -820,7 +820,7 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
   first real value the tile keeps only the number's room; later it holds the last number
   (`AnimatedNumber`'s own `ready`). Books' Streak (the Kobo's last sync, the saved goal) and Finished
   (the library) do; every other tile is drawn only once its data is read. `verify-motion-effects` lists
-  the five `StatTile` callers — a new one is looked at and added there.
+  the `StatTile` callers — a new one is looked at and added there.
 - A number that ticks while the screen is open (a running timer) stays plain text. None of today's
   tiles does: Books' Today changes only when the reading events are read again.
 
@@ -1005,7 +1005,7 @@ row of empty pills, never a dashed box. Pickers: `choiceClass(active, …, 'sm')
 
 **Headless UI pieces** (`@headlessui/react` v2) — never hand-made open/close state for these. They
 handle click-outside, Escape, focus trap, portal rendering and ARIA; anything portalled uses token
-classes (and, in Games' Stats and IGDB, the `tg-portal` class).
+classes.
 
 | Use case | Component | Notes |
 |---|---|---|
@@ -1037,8 +1037,7 @@ and a file that moves comes off its list. **Migration backlog** — today's scre
 time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
-  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`; the
-  Games page's own `TgDropdown` (Stats, IGDB — the parts still in its older look);
+  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
 - native `<select>`: about 70 files (`grep -rl '<select' src`) — Books' Kobo settings, Developer's filters and AI
   settings, Games, Media's filters and sheets, Projects' modals, Recipes, Settings, Shop's forms and filters,
   Training's forms, Work's toolbar, and `plan-modal/fields.tsx`'s `ChipSelect` for the sheets outside the item
@@ -1080,6 +1079,7 @@ modal.open({ kind: 'task', defaults: { title: 'Call dentist' } })   // create
 modal.open({ kind: 'plan-block', blockId })                         // routes to its task or block
 modal.open({ kind: 'food-log', date, slot: 'lunch' })
 modal.open({ kind: 'media', tmdbId, mediaType, sequence })           // previous / next walk `sequence`
+modal.open({ kind: 'media', mediaType: 'person', tmdbId })          // an actor's, a director's or a creator's page, in the same sheet
 modal.open({ kind: 'game', id, sequence: () => ids })                // the same; a function, so 1,400 ids are never written down
 modal.open({ kind: 'training-session', workoutId })                 // the one popup for a workout…
 modal.open({ kind: 'training-session', plan: { kind, id, date } })  // …or a planned session

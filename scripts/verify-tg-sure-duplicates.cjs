@@ -119,6 +119,9 @@ const rich = over => game('rich', { play_status: 'completed', rating: 9, play_no
   eq(plan([o1, h1], 'h1'), ['h1', [['h1', 'o1']], []], 'the owner keeps the hand-made one instead: the one file of the Odin goes into it')
   eq(plan([o1, o2, h1], 'h1'), ['h1', [['h1', 'o1']], ['o2']], '…and never a second one')
   eq(plan([game('m1', { platforms: [handAdded('p5'), odinFile('p6')] }), o2]), ['m1', [], ['o2']], 'a game that already holds a file of the Odin takes no other')
+  const b = S.mergeBatch(S.planGroup([game('o1', { platforms: [odinFile('p1')] }), game('h1', { title: 'Mine', rating: 8, platforms: [handAdded('p3')], coop_notes: 'Two pads' }), h2]).steps)
+  eq(b.pairs.map(p => [p.keepId, p.dropId]).sort(), [['o1', 'h1'], ['o1', 'h2']], 'a press merges exactly the steps it is given: one row\'s, or every row\'s')
+  eq(S.mergeBatch([]), { pairs: [], dropping: [] }, 'nothing given, nothing merged')
   eq([T.planMerge(o1, o2).blocked, T.planMerge(o1, h1).blocked, T.planMerge(h1, o1).blocked, T.planMerge(h1, h2).blocked], ['Both copies came from your Odin, so both stay.', null, null, null],
     'Compare & merge refuses two copies from the Odin, and only those')
 }

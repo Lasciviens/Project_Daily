@@ -1,6 +1,7 @@
+import { PageBoard } from '../../../../shared/ui'
 import type { TgaTile } from './tgAnalyticsModel'
 import { useOverviewData, type TgaBase } from './tgAnalyticsData'
-import { TGA_GRID, TGA_SPAN_WIDE } from './tgAnalyticsFormat'
+import { OVERVIEW_BOARD, OVERVIEW_BOARD_NO_IDLE } from './tgStatsBoards'
 import { TgAnalyticsKpis } from './TgAnalyticsKpis'
 import { TgAnalyticsHiddenNote } from './TgAnalyticsHiddenNote'
 import { TgAnalyticsActivity } from './TgAnalyticsActivity'
@@ -9,37 +10,25 @@ import { TgAnalyticsIdle } from './TgAnalyticsIdle'
 import { TgAnalyticsRecent } from './TgAnalyticsPlayed'
 import { TgAnalyticsFacts } from './TgAnalyticsFacts'
 
-// Spans and a reorder pair cards of similar height per row. Screen-reader
-// order stays Activity · Status · Idle · Recent · Facts; only the visual rows move.
-//                   2 columns                                3 columns                                 4 columns
-// all cards:  [Activity ··] [Status · Facts] [Idle · Recent]  [Activity ·· · Status] [Idle · Facts · Recent]  [Activity ·· · Status · Idle] [Recent ·· · Facts ··]
-// no Idle:    [Activity ··] [Status · Facts] [Recent ··]      [Activity ·· · Status] [Facts · Recent ··]      [Activity ·· · Status · Recent] [Facts ····]
-// no Facts:   [Activity ··] [Status · Idle] [Recent ··]       [Activity ·· · Status] [Idle · Recent ··]       [Activity ·· · Status · Idle] [Recent ··]
-// neither:    [Activity ··] [Status · Recent]                 [Activity ·· · Status] [Recent ··]              [Activity ·· · Status · Recent]
-const LAYOUT = {
-  all: { idle: '@2xl:order-1 @[62rem]:order-none', recent: '@2xl:order-1 @[100rem]:order-none @[100rem]:col-span-2', facts: '@[100rem]:col-span-2' },
-  noIdle: { idle: '', recent: '@2xl:order-1 @2xl:col-span-2 @[100rem]:order-none @[100rem]:col-span-1', facts: '@[100rem]:col-span-4' },
-  noFacts: { idle: '', recent: '@2xl:col-span-2', facts: '' },
-  neither: { idle: '', recent: '@[62rem]:col-span-2 @[100rem]:col-span-1', facts: '' },
-}
-
-/** Overview: the headline tiles, then activity, the status mix, what's idle, recent sessions and a few facts. */
-export function TgAnalyticsOverviewTab({ base, onDrill }: { base: TgaBase; onDrill: (t: TgaTile) => void }) {
+/** Overview: the headline tiles, then activity, the status mix, recent sessions, what's idle and a few facts. */
+export function TgAnalyticsOverviewTab({ base, ready, onDrill }: { base: TgaBase; ready: boolean; onDrill: (t: TgaTile) => void }) {
   const d = useOverviewData(base)
-  const hasIdle = d.playing.stale.length > 0
-  const hasFacts = d.facts.length > 0
-  const at = LAYOUT[hasIdle ? (hasFacts ? 'all' : 'noFacts') : hasFacts ? 'noIdle' : 'neither']
   return (
-    <>
-      <TgAnalyticsKpis k={d.kpis} windowed={base.start != null} onOpen={onDrill} />
-      <TgAnalyticsHiddenNote hidden={d.hidden} />
-      <div className={TGA_GRID}>
-        <TgAnalyticsActivity series={d.activity} period={base.period} className={TGA_SPAN_WIDE} />
-        <TgAnalyticsStatusMix mix={d.mix} total={base.scoped.length} />
-        <TgAnalyticsIdle breakdown={d.playing} windowed={base.start != null} className={at.idle} />
-        <TgAnalyticsRecent items={d.recent} className={at.recent} />
-        <TgAnalyticsFacts facts={d.facts} className={at.facts} />
-      </div>
-    </>
+    <PageBoard
+      layout={d.playing.stale.length > 0 ? OVERVIEW_BOARD : OVERVIEW_BOARD_NO_IDLE}
+      sections={{
+        tiles: (
+          <div className="flex flex-col gap-2">
+            <TgAnalyticsKpis k={d.kpis} windowed={base.start != null} ready={ready} onOpen={onDrill} />
+            <TgAnalyticsHiddenNote hidden={d.hidden} />
+          </div>
+        ),
+        activity: <TgAnalyticsActivity series={d.activity} period={base.period} />,
+        status: <TgAnalyticsStatusMix mix={d.mix} total={base.scoped.length} />,
+        recent: <TgAnalyticsRecent items={d.recent} />,
+        idle: <TgAnalyticsIdle breakdown={d.playing} windowed={base.start != null} />,
+        facts: <TgAnalyticsFacts facts={d.facts} />,
+      }}
+    />
   )
 }

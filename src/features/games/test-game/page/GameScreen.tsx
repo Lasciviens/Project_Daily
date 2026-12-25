@@ -49,7 +49,7 @@ function useBack(section: TgSection, sideBySide: boolean) {
   return { label: 'Library', tip: 'Library — back to your games', go: () => setSection('library') }
 }
 
-/** A screen that is not a list of games: Stats, Fix's three lists and what ⋯ opens. Stats and IGDB keep the page's older look inside (`.tg-root`). */
+/** A screen that is not a list of games: Stats, Fix's three lists and what ⋯ opens. */
 export function GameScreen({ lib, phone, section }: {
   lib: TestGameLibrary; phone: boolean; section: GameScreenKey
 }) {
@@ -64,7 +64,7 @@ export function GameScreen({ lib, phone, section }: {
   useScreenScroll(root, section === 'scrape' ? `scrape:${target ?? ''}` : section, true)
 
   return (
-    <div ref={root} className={section === 'stats' || section === 'igdb' ? 'tg-root' : undefined}>
+    <div ref={root}>
       {section !== 'stats' && (
         <ScreenBar
           back={back} title={TITLE[section].title} intro={TITLE[section].intro}

@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { TgaBarRow } from './tgAnalyticsModel'
-import { TGA_ROW_H, TGA_TINT, fmtInt } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_BAR_QUIET, TGA_ROW_H, TGA_TINT, fmtInt } from './tgAnalyticsFormat'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
 /**
- * Horizontal bars, one series: every bar in the accent, length = count,
+ * Horizontal bars, one series: every bar in the chart's first colour, length = count,
  * the count in a right-aligned column so the numbers scan as a table. A row
  * with a target opens that shelf; a folded "N more" row only lists its names.
  * A row with a `part` is two-tone: the whole bar is the row's count in a
- * soft tint, the filled share (played, completed…) in the accent over it.
+ * soft tint, the filled share (played, completed…) solid over it.
  * The folded row sums a long tail, so it draws no bar and never sets the
  * scale (it would dwarf every named row); a zero draws nothing.
  */
@@ -30,34 +30,34 @@ export function TgAnalyticsBarList({ rows, icon, onOpen, openLabel }: {
     : 'grid-cols-[minmax(5rem,8.5rem)_minmax(0,1fr)_minmax(3.25rem,auto)_14px]'
 
   return (
-    <ul className="-mx-2 flex flex-col gap-0.5">
+    <ul className="-mx-2 flex flex-col gap-0.5 @[40rem]:grid @[40rem]:grid-cols-2 @[40rem]:gap-x-6">
       {rows.map(row => {
         const body = (
           <>
-            {icon && <span className="grid place-items-center text-[var(--tg-text-2)]">{icon(row)}</span>}
-            <Truncate fullText={row.label} className={`text-[13px] ${row.target ? 'font-medium text-[var(--tg-text)]' : 'text-[var(--tg-muted)]'}`}>
+            {icon && <span className="grid place-items-center text-fg-2">{icon(row)}</span>}
+            <Truncate fullText={row.label} className={`text-body ${row.target ? 'font-medium text-fg' : 'text-fg-muted'}`}>
               {row.label}
               {row.title && <span className="sr-only">: {row.title}</span>}
             </Truncate>
             <span className="flex h-full items-center">
               {row.key === FOLD ? null : row.part != null ? (
-                <span className={`relative h-2.5 overflow-hidden rounded-r-[4px] ${TGA_TINT}`} style={{ width: width(row) }}>
-                  <span className="absolute inset-y-0 left-0 bg-[var(--tg-accent)] transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110" style={{ width: `${row.count ? Math.min(100, (row.part / row.count) * 100) : 0}%` }} />
+                <span className={`relative h-2.5 overflow-hidden rounded-r ${TGA_TINT}`} style={{ width: width(row) }}>
+                  <span className={`absolute inset-y-0 left-0 ${TGA_BAR} transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110`} style={{ width: `${row.count ? Math.min(100, (row.part / row.count) * 100) : 0}%` }} />
                 </span>
               ) : (
                 <span
-                  className={`h-2.5 rounded-r-[4px] transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110 ${row.target ? 'bg-[var(--tg-accent)]' : 'bg-[color-mix(in_srgb,var(--tg-accent)_45%,var(--tg-panel))]'}`}
+                  className={`h-2.5 rounded-r transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110 ${row.target ? TGA_BAR : TGA_BAR_QUIET}`}
                   style={{ width: width(row) }}
                 />
               )}
             </span>
-            <span className="whitespace-nowrap text-right text-[13px] font-semibold tabular-nums text-[var(--tg-text)]">{row.valueLabel ?? fmtInt(row.count)}</span>
-            <span className="grid place-items-center text-[var(--tg-faint)]">
+            <span className="whitespace-nowrap text-right text-body font-semibold tabular-nums text-fg">{row.valueLabel ?? fmtInt(row.count)}</span>
+            <span className="grid place-items-center text-fg-faint">
               {row.target && <ChevronRight size={14} strokeWidth={2.2} aria-hidden />}
             </span>
           </>
         )
-        const grid = `grid w-full ${cols} items-center gap-x-3 rounded-[10px] px-2 text-left ${TGA_ROW_H}`
+        const grid = `grid w-full ${cols} items-center gap-x-3 rounded-control px-2 text-left ${TGA_ROW_H}`
         return (
           <li key={row.key}>
             {row.target ? (
@@ -65,7 +65,7 @@ export function TgAnalyticsBarList({ rows, icon, onOpen, openLabel }: {
                 type="button"
                 onClick={() => onOpen(row)}
                 aria-label={`${openLabel(row)}, ${row.valueLabel ?? fmtInt(row.count)}${row.title ? ` (${row.title})` : ''}`}
-                className={`${grid} group transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]`}
+                className={`${grid} group transition-colors [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:none)]:active:bg-surface-hover`}
               >
                 {body}
               </button>

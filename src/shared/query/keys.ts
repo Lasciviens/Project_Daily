@@ -84,6 +84,8 @@ export const qk = {
     all: ['google-tasks'] as const,
     /** google_tasks_sync_state: the server's last sync run. */
     syncState: () => ['google-tasks', 'sync-state'] as const,
+    /** google_tasks_outbox: the change that has waited longest. */
+    waiting: () => ['google-tasks', 'waiting'] as const,
   },
   schedule: {
     all: ['schedule'] as const,

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { WatchedWhenSheet, type WatchedWhenAnswer, type WatchedWhenAsk } from '../components/WatchedWhenSheet'
 import type { WatchedWhen } from '../watchedWhen'
 
@@ -11,6 +11,8 @@ import type { WatchedWhen } from '../watchedWhen'
 export function useWatchedWhenPrompt() {
   const [state, setState] = useState<WatchedWhenAsk | null>(null)
   const resolver = useRef<((w: WatchedWhenAnswer | null) => void) | null>(null)
+  // The page is left with the sheet open: that is a cancel, not a question that is never answered.
+  useEffect(() => { const open = resolver; return () => open.current?.(null) }, [])
   const askMany = useCallback((a: Omit<WatchedWhenAsk, 'allowSpread'>) => new Promise<WatchedWhenAnswer | null>(resolve => {
     resolver.current = resolve
     setState({ ...a, allowSpread: true })

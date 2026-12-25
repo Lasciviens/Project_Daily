@@ -1,62 +1,48 @@
 import { CalendarX2 } from 'lucide-react'
-import { TGA_CARD, TGA_GRID, TGA_SPAN_WIDE } from './tgAnalyticsFormat'
+import { Button, Card, EmptyState, PageBoard, SkeletonText } from '../../../../shared/ui'
+import { OVERVIEW_BOARD_NO_IDLE } from './tgStatsBoards'
 
-const BONE = 'tg-skeleton rounded-md'
-
-function CardBones({ className = '', rows = 5, chart = false }: { className?: string; rows?: number; chart?: boolean }) {
+function CardBones({ rows = 5, chart = false }: { rows?: number; chart?: boolean }) {
   return (
-    <div className={`${TGA_CARD} p-5 ${className}`}>
-      <div className={`${BONE} h-3 w-28`} />
+    <Card>
+      <div className="skeleton mb-4 h-4 w-28" />
       {chart ? (
-        <div className="mt-6 flex h-[180px] items-end gap-2">
-          {[38, 62, 45, 80, 30, 55, 70, 42, 90, 50, 64, 36].map((h, i) => (
-            <div key={i} className={`${BONE} flex-1 rounded-t-[4px] rounded-b-none`} style={{ height: `${h}%` }} />
-          ))}
+        <div className="flex h-48 items-end gap-2">
+          {[38, 62, 45, 80, 30, 55, 70, 42, 90, 50, 64, 36].map((h, i) => <div key={i} className="skeleton flex-1" style={{ height: `${h}%` }} />)}
         </div>
-      ) : (
-        <div className="mt-6 flex flex-col gap-4">
-          {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex items-center gap-3">
-              <div className={`${BONE} h-4 w-4 rounded-full`} />
-              <div className={`${BONE} h-3 w-20`} />
-              <div className={`${BONE} h-2.5`} style={{ width: `${70 - i * 11}%` }} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      ) : <SkeletonText lines={rows} />}
+    </Card>
   )
 }
 
-/** The screen's own shape while the library loads — same grid, same cards, no jump when it lands. */
+/** The screen's own shape while the library loads: the control row, the tiles and the cards, no jump when it lands. */
 export function TgAnalyticsSkeleton() {
   return (
-    <div aria-busy aria-label="Loading analytics" className="flex flex-col gap-5">
-      <div className="flex gap-2">
-        {[76, 118, 90, 104].map(w => <div key={w} className={`${BONE} h-[34px] rounded-full`} style={{ width: w }} />)}
+    <div aria-busy aria-label="Loading stats" className="flex flex-col gap-3 sm:gap-4">
+      <div className="flex flex-col gap-2 @[40rem]:flex-row @[40rem]:gap-3">
+        <div className="skeleton h-9 w-full rounded-row @[40rem]:w-96" />
+        <div className="skeleton h-9 w-full rounded-input @[40rem]:w-80" />
       </div>
-      {/* The Overview · Play · Collection · Data health strip. */}
-      <div className={`${BONE} h-[48px] w-full rounded-[12px] @[34rem]:w-[27rem]`} />
-      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @[62rem]:grid-cols-6 @[62rem]:gap-4">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className={`${TGA_CARD} p-4`}>
-            <div className="flex items-center gap-2.5"><div className={`${BONE} h-8 w-8 rounded-[10px]`} /><div className={`${BONE} h-3 w-16`} /></div>
-            <div className={`${BONE} mt-4 h-6 w-20`} />
-            <div className={`${BONE} mt-3 h-3 w-28`} />
-          </div>
-        ))}
-      </div>
-      <div className={TGA_GRID}>
-        <CardBones chart className={TGA_SPAN_WIDE} />
-        <CardBones rows={5} />
-        <CardBones rows={6} />
-        <CardBones rows={4} />
-      </div>
+      <PageBoard
+        layout={OVERVIEW_BOARD_NO_IDLE}
+        sections={{
+          tiles: (
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 @[40rem]:grid-cols-3 @[62rem]:grid-cols-6">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="card p-3 sm:p-4">
+                  <div className="skeleton h-3 w-16" /><div className="skeleton mt-3 h-6 w-20" /><div className="skeleton mt-2 h-3 w-24" />
+                </div>
+              ))}
+            </div>
+          ),
+          activity: <CardBones chart />, status: <CardBones />, recent: <CardBones rows={4} />, facts: <CardBones rows={4} />, idle: null,
+        }}
+      />
     </div>
   )
 }
 
-/** The library has games, but none in this window (or library). */
+/** A window (or a library in it) with nothing to count. */
 export function TgAnalyticsScopeEmpty({ range, windowed, filtered, onAllTime, onAllLibraries }: {
   range: string
   windowed: boolean
@@ -65,18 +51,17 @@ export function TgAnalyticsScopeEmpty({ range, windowed, filtered, onAllTime, on
   onAllLibraries: () => void
 }) {
   return (
-    <div className={`${TGA_CARD} tg-fade-in flex min-h-[320px] flex-col items-center justify-center px-6 py-12 text-center`}>
-      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--tg-accent-soft)] text-[var(--tg-accent)]">
-        <CalendarX2 size={26} strokeWidth={1.75} aria-hidden />
-      </span>
-      <h2 className="mt-4 text-[17px] font-semibold text-[var(--tg-text)]">Nothing played {range}</h2>
-      <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-[var(--tg-muted)]">
-        No game in this view was played, started or finished in this period. A longer window, or every library, will have numbers to show.
-      </p>
-      <div className="mt-5 flex flex-wrap justify-center gap-2">
-        {windowed && <button type="button" className="tg-btn tg-btn-primary" onClick={onAllTime} title="All time — show all time">All time</button>}
-        {filtered && <button type="button" className="tg-btn tg-btn-secondary" onClick={onAllLibraries}>All libraries</button>}
-      </div>
-    </div>
+    <Card>
+      <EmptyState
+        icon={<CalendarX2 />} title={`Nothing played ${range}`}
+        description="No game in this view was played, started or finished in this period. A longer window, or every library, will have numbers to show."
+        action={(
+          <div className="flex flex-wrap justify-center gap-2">
+            {windowed && <Button variant="primary" onClick={onAllTime}>All time</Button>}
+            {filtered && <Button onClick={onAllLibraries}>All libraries</Button>}
+          </div>
+        )}
+      />
+    </Card>
   )
 }

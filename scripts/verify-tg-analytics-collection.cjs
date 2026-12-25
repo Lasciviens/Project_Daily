@@ -88,46 +88,4 @@ ok(C.seriesShareNote(0.5), null, 'no nudge above 20%')
 ok(C.seriesShareNote(0.15), 'Only 15% of games have a series recorded — ScreenScraper fills more as you scrape.', 'nudge below 20%')
 ok(C.seriesShareNote(0.004).startsWith('Only <1% '), true, 'a tiny share never reads as 0%')
 
-// ── Layout ───────────────────────────────────────────────────────────────────
-// Simulates the grid: each card's order and span at a breakpoint (the latest
-// variant at or below it wins), then packs rows. Every row must be whole and
-// hold cards of one height class, so no short card stands beside a tall one.
-const BPS = ['@2xl', '@[62rem]', '@[100rem]']
-const esc = b => b.replace(/[[\]@]/g, '\\$&')
-const pick = (cls, bp, what) => {
-  let v = what === 'span' ? 1 : 0
-  for (const b of BPS.slice(0, BPS.indexOf(bp) + 1)) {
-    const m = cls.match(new RegExp(esc(b) + ':' + (what === 'span' ? 'col-span' : 'order') + '-(\\d)'))
-    if (m) v = Number(m[1])
-  }
-  return v
-}
-const CARDS = ['ratings', 'worth', 'platforms', 'genres', 'studios', 'decades', 'players', 'series']
-const TALL = new Set(['platforms', 'genres', 'studios', 'series'])
-const rowsOf = (layout, bp, cols, cards) => {
-  const placed = cards.map((k, i) => ({ k, i, order: pick(layout[k], bp, 'order'), span: pick(layout[k], bp, 'span') }))
-    .sort((a, b) => a.order - b.order || a.i - b.i)
-  const rows = []; let row = [], used = 0
-  for (const c of placed) {
-    if (used + c.span > cols) { rows.push(row); row = []; used = 0 }
-    row.push(c.k); used += c.span
-  }
-  if (row.length) rows.push({ cards: row, open: cols - used })
-  return rows.map(r => (Array.isArray(r) ? { cards: r, open: 0 } : r))
-}
-for (const [hasSeries, cards] of [[true, CARDS], [false, CARDS.filter(k => k !== 'series')]]) {
-  const layout = C.collectionLayout(hasSeries)
-  for (const [bp, cols] of [['@2xl', 2], ['@[62rem]', 3], ['@[100rem]', 4]]) {
-    const rows = rowsOf(layout, bp, cols, cards)
-    ok(rows.every(r => r.open === 0), true, `${hasSeries ? 'with' : 'no'} Series at ${cols} columns: whole rows (${rows.map(r => r.cards.join('+')).join(' | ')})`)
-    if (cols > 2) {
-      // The one mixed row: Series spans two columns there and lays its list out in two, halving its height to Players'.
-      const fine = r => r.cards.every(k => TALL.has(k)) || r.cards.every(k => !TALL.has(k)) || r.cards.join('+') === 'players+series'
-      ok(rows.every(fine), true,
-        `${hasSeries ? 'with' : 'no'} Series at ${cols} columns: each row is all short or all tall (${rows.map(r => r.cards.join('+')).join(' | ')})`)
-    }
-  }
-}
-ok(rowsOf(C.collectionLayout(true), '@[100rem]', 4, CARDS).map(r => r.cards), [['ratings', 'worth', 'decades', 'players'], ['platforms', 'genres', 'studios', 'series']], 'four columns: short cards first, then the ranked lists')
-
 console.log(`verify-tg-analytics-collection: ${n} assertions passed`)

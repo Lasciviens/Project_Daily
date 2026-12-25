@@ -7,6 +7,7 @@ import type { TgaLibrary } from './tgAnalyticsModel'
 import { useSeenOnce } from './tgAnalyticsTrophiesSeen'
 import { TgAnalyticsCard } from './TgAnalyticsCard'
 import { TgAnalyticsTrophiesBody, TgAnalyticsTrophiesSkeleton } from './TgAnalyticsTrophiesBody'
+import { Button } from '../../../../shared/ui'
 
 function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const text = isPsnReauthRequired(error)
@@ -14,10 +15,8 @@ function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
     : 'Couldn’t load your trophies from PlayStation just now.'
   return (
     <div role="alert" className="flex flex-1 flex-col items-start justify-center gap-3 py-4">
-      <p className="text-[13px] leading-relaxed text-[var(--tg-text-2)]">{text}</p>
-      <button type="button" onClick={onRetry} className="tg-btn tg-btn-secondary">
-        <RotateCw size={15} strokeWidth={2} aria-hidden />Try again
-      </button>
+      <p className="text-body leading-relaxed text-fg-2">{text}</p>
+      <Button size="sm" icon={<RotateCw />} onClick={onRetry}>Try again</Button>
     </div>
   )
 }

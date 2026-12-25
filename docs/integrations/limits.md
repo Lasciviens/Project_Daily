@@ -41,6 +41,7 @@ cuts off answers to things that *were* done, so each write below says what happe
 | Steam (`steam-api`) | 15 s | once (all reads) | store pages stop at 100 s; the rest are "missing", asked for later |
 | IGDB, Twitch (`igdb-api`) | 15 s | once (all reads; a new app token ends no other) | calls end at 120 s |
 | PlayStation (`psn-api`) | 15 s; sign-in 30 s | reads once; the sign-in never | the list of bought games stops at 100 s and says it is partial |
+| ScreenScraper's pictures, manuals and videos (`screenscraper-media`; the browser's queue, `ssImageQueue.ts`) | **silence** only: 30 s without a byte, before the answer begins and between two pieces of a file; the browser 75 s and 40 s | only their "busy", once; the browser's queue three times, as before | a file may take as long as the platform lets the function run |
 | News feeds and pictures (`news-proxy`) | 15 s, all redirects included | once | — |
 | MET forecast, Open Exchange Rates, Entur (browser) | 15 s | TanStack; Entur never after a 429 | — |
 | Open Food Facts (browser) | a code 20 s; a search 30 s for its three tries | as before | — |
@@ -63,6 +64,7 @@ and a sign-in are waited for longer, because cutting one off costs more than wai
 | Trakt: ratings, watch list, favorites, dropped | sent again: harmless (a set, not a count) | only the last change of an item is sent: an earlier one that waits is dropped |
 | Trakt: list items, removals | sent again: harmless | the same |
 | Trakt: a change it **refuses** (the account's limit, a value it won't take: 4xx) | the run stopped there, and it was tried for ever | tried again as before, but it stops nothing else: a refused bundle is halved until the change it means stands alone, and the Trakt card names it ("Not taken by Trakt: …") |
+| Trakt: a change it **fails on** every time (5xx) | its whole bundle waited with it, for ever | the bundle is tried whole twice, as before; from the third try it goes one by one (more than 12: in 12 parts, and the failing part one by one the next time), so only that change waits, and the card names it. What has not failed twice goes first, so many failing changes never keep a good one waiting for ever. Three 5xx in a row mean Trakt itself is down: the run stops asking (25.12.2026) |
 | Trakt: a new note | sent again: maybe a second note | its text is stored before the POST (`trakt_note_text` with no note id); the full comparison reads Trakt's notes first and knows it by that text: linked, brought up to what is written here now, or deleted with the note here |
 | Trakt: a new list | pressed again: a second list (never the Queue, which is looked up first) | the error says to look at the lists first |
 | Hevy: a new workout, routine, exercise, folder | the error said nothing; saving again made a second one | "It may be saved in Hevy already: press Sync before saving it again" |
@@ -138,6 +140,26 @@ What can't be told apart: a *true* empty list (HTTP 200, `[]`) for a kind with o
 before. If it was an outage, the next sync brings them back from the service.
 
 ## Log
+### 25.12.2026 — a file that stops arriving, and one change that fails
+Three points of the earlier PRs' "To do later" lists (which ones: the lead's choice; the numbers: the builder's).
+- **Silence, never length** (`endWhenSilent` in `ssProxy.ts`, one source for the function and the browser). The function's
+  limit used to end when the headers were in, on purpose: a limit on the whole had cut long manuals in the middle. A file
+  that stopped halfway then held the function until the platform's 150 s, and one of the browser queue's three places for
+  ever. Now a file that is silent breaks off **with an error**, so no browser takes the part for the whole; the queue goes
+  on with the next picture and tries that one again as its rules say. The wait counts only while a byte is asked for: a
+  paused video, or a slow phone, is no silence.
+  - *What a broken or hostile answer can still do:* send one byte every 29 s and hold one run of the function until the
+    platform ends it (as before), and one of the queue's three places as long, three times over. It can't choose where a
+    request goes (the address is built from the signed ids; one redirect, only to an https screenscraper.fr host), and
+    nothing it says is shown or logged.
+- **One change Trakt fails on** (`drainOutbox`; the table above). A change goes out at most once in a run. A failed write now
+  waits its second before the next one too, so a refused or broken bundle no longer sends two writes within a second.
+  - *What a broken or hostile answer can still do:* do the work and answer 500 all the same. A watch is looked for on Trakt
+    before it is sent again (as for a lost answer), and everything else is a state, not a count: a second one changes
+    nothing. Answering 500 to everything costs three writes per sync instead of one; nothing is lost and nothing here changes.
+- An import that stopped early is no failure on the Trakt card: `docs/integrations/trakt.md`, 25.12.2026.
+- Cases: `verify-service-answers traktBroken traktStopped pictures`. **Not seen live:** any of it.
+
 ### 24.12.2026 — written
 The helpers, the limits and everything above. The two reviews of the same day found the sequences that now have their own
 cases in `verify-service-answers` ("the second review's sequences"): a page missing in the middle, a note or a watch
@@ -149,4 +171,4 @@ The security review's second pass (also 24.12.2026) found that a change Trakt re
 of its film, that a yes covered a number and not the things themselves, that an unanswered create could take the owner's
 own task for ours, and (on main too) that a stored Google id was put into an address as it was. Their cases: "the security
 review's second pass". The third pass found that a question and a Keep were forgotten as soon as the list held something
-again ("the security review's third pass"). Still open: `screenscraper-media` stops its limit when the headers are in (the Games page is other open work).
+again ("the security review's third pass").

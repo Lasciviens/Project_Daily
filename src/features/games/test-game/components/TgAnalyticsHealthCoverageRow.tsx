@@ -13,16 +13,16 @@ const run = (fix: TgaFixAction) => (fix.kind === 'review' ? openNeedsReview() : 
 // name and figures sit over a full-width bar; from 28rem it is one line whose
 // fixed-width columns line the bars up across rows.
 const GRID = [
-  '-mx-2 grid w-[calc(100%+1rem)] grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 gap-y-1.5 rounded-[10px] px-2 py-1.5 text-left',
+  '-mx-2 grid w-[calc(100%+1rem)] grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 gap-y-1.5 rounded-control px-2 py-1.5 text-left',
   '@[28rem]/hrow:grid-cols-[minmax(6.5rem,10.5rem)_minmax(0,1fr)_minmax(7.75rem,auto)_1.25rem] @[28rem]/hrow:gap-y-0 @[28rem]/hrow:py-1',
   '@[32rem]/hrow:grid-cols-[minmax(6.5rem,10.5rem)_minmax(0,1fr)_minmax(7.75rem,auto)_4.5rem]',
   TGA_ROW_H,
 ].join(' ')
-const LABEL = 'col-start-1 row-start-1 text-[13px] font-medium text-[var(--tg-text)]'
-const VALUE = 'col-start-2 row-start-1 whitespace-nowrap text-right text-[12.5px] tabular-nums @[28rem]/hrow:col-start-3'
+const LABEL = 'col-start-1 row-start-1 text-body font-medium text-fg'
+const VALUE = 'col-start-2 row-start-1 whitespace-nowrap text-right text-body tabular-nums @[28rem]/hrow:col-start-3'
 const BAR = 'col-span-2 col-start-1 row-start-2 @[28rem]/hrow:col-span-1 @[28rem]/hrow:col-start-2 @[28rem]/hrow:row-start-1'
 const ACT = 'col-start-3 row-span-2 row-start-1 flex items-center justify-end gap-1.5 @[28rem]/hrow:col-start-4 @[28rem]/hrow:row-span-1'
-const PRESS = 'group transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]'
+const PRESS = 'group transition-colors [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:none)]:active:bg-surface-hover'
 
 /**
  * One field: how many of the games it applies to have it. A field with a fix
@@ -39,21 +39,21 @@ export function TgAnalyticsHealthCoverageRow({ field, retro }: { field: TgaCover
     <>
       <Truncate className={LABEL}>{label}</Truncate>
       <span className={VALUE}>
-        <span className="text-[var(--tg-muted)]">{fmtInt(filled)} of {fmtInt(total)}</span>
-        <span className="text-[var(--tg-faint)]"> · </span>
-        <span className="font-semibold text-[var(--tg-text)]">{pct}</span>
+        <span className="text-fg-muted">{fmtInt(filled)} of {fmtInt(total)}</span>
+        <span className="text-fg-faint"> · </span>
+        <span className="font-semibold text-fg">{pct}</span>
       </span>
       <span className={BAR}><TgAnalyticsHealthMeter value={filled} max={total} track /></span>
       <span className={ACT}>
         {done ? (
           <>
-            <CircleCheck size={15} strokeWidth={2.2} aria-hidden className="text-[var(--tg-green)]" />
+            <CircleCheck size={15} strokeWidth={2.2} aria-hidden className="text-success" />
             <span className="sr-only">Complete</span>
           </>
         ) : fix ? (
-          <span className="flex items-center gap-1.5 text-[var(--tg-accent)]">
+          <span className="flex items-center gap-1.5 text-accent-600">
             <Icon size={14} strokeWidth={2.1} aria-hidden />
-            <span className="hidden text-[12px] font-semibold @[32rem]/hrow:inline">{fix.short}</span>
+            <span className="hidden text-meta font-semibold @[32rem]/hrow:inline">{fix.short}</span>
           </span>
         ) : null}
       </span>

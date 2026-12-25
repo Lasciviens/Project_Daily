@@ -1,4 +1,4 @@
-import { ArrowDownUp, Dices } from 'lucide-react'
+import { ArrowDownUp, Dices, ListChecks } from 'lucide-react'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron } from '../../../shared/components/ListBar'
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
@@ -14,11 +14,11 @@ const SORT: Record<LibrarySort, [name: string, word: string]> = {
   rating: ['Your rating', 'Rating'], rt: ['Rotten Tomatoes', 'RT'], length: ['Length', 'Length'], watched: ['Last watched', 'Watched'],
 }
 const n = (x: number) => x.toLocaleString('en-GB')
-/** Left out where a phone at a large Display scale has room for the words alone. */
-const ROOMY = 'hidden @[18rem]:block'
+/** The arrows are left out on a phone's card, whose second row has four controls: the words come first. */
+const ROOMY = 'hidden @[22rem]:block'
 
 /** What the library is narrowed by: two rows on a phone, one on a wide card. */
-export function LibraryBar({ type, onType, found, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom }: {
+export function LibraryBar({ type, onType, found, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom, selecting, onSelect }: {
   type: MediaType; onType: (t: MediaType) => void
   /** While searching: how many titles of each type have the words. */
   found: Record<MediaType, string> | undefined
@@ -31,6 +31,8 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
   picked: number; onFilters: () => void
   /** Opens one of the titles shown; absent while there are none. */
   onRandom: (() => void) | undefined
+  /** Ticking several titles: on, and its button (off again when it is on); absent with nothing to tick. */
+  selecting: boolean; onSelect: (() => void) | undefined
 }) {
   const noun = type === 'movie' ? 'movies' : 'shows'
   const statuses: FieldChoice<StatusPick>[] = [
@@ -52,10 +54,13 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
         >
           {s => (
             <>
-              <span className="flex min-w-0 items-center gap-1.5">
-                {status !== 'all' && <ToneDot tone={BUCKET_TONE[status]} />}
-                <Truncate>{s?.label ?? 'All'}</Truncate>
-                <span className={cx('shrink-0 tabular-nums text-fg-muted', ROOMY)}>{n(s?.count ?? 0)}</span>
+              {/* One line: with no room for both, the number wraps out of it and the status stays whole. */}
+              <span className="flex h-6 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden leading-6">
+                <span className="flex min-w-0 max-w-full items-center gap-1.5">
+                  {status !== 'all' && <ToneDot tone={BUCKET_TONE[status]} />}
+                  <Truncate>{s?.label ?? 'All'}</Truncate>
+                </span>
+                <span className="tabular-nums text-fg-muted">{n(s?.count ?? 0)}</span>
               </span>
               <PickChevron className={ROOMY} />
             </>
@@ -74,6 +79,7 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
           )}
         </FieldSelect>
         <FiltersButton picked={picked} label={picked ? `Filters (${picked} on)` : 'Filters'} onClick={onFilters} />
+        <IconButton bordered label="Select several titles" aria-pressed={selecting} disabled={!onSelect} onClick={onSelect} className={cx(LIST_ICON, 'shrink-0 disabled:opacity-50 aria-pressed:bg-accent-50 aria-pressed:text-accent-700')}><ListChecks aria-hidden /></IconButton>
       </div>
     </div>
   )

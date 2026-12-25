@@ -10,6 +10,7 @@ const Wk = require('../src/features/work/workBoard')
 const P = require('../src/features/projects/projectBoard')
 const D = require('../src/features/developer/developerBoards')
 const F = require('../src/features/football/footballBoard')
+const G = require('../src/features/games/test-game/components/tgStatsBoards')
 
 let passed = 0, failed = 0
 function check(name, cond, detail) {
@@ -46,10 +47,23 @@ for (const [name, layout, known] of [
   ['Developer list + detail', D.LIST_DETAIL_BOARD, D.LIST_DETAIL_SECTIONS],
   ['Connections', D.CONNECTIONS_BOARD, D.CONNECTION_SECTIONS],
   ['Football', F.FOOTBALL_BOARD, F.FOOTBALL_SECTIONS],
+  ['Games Stats, Overview', G.OVERVIEW_BOARD, G.OVERVIEW_SECTIONS],
+  ['Games Stats, Overview with nothing idle', G.OVERVIEW_BOARD_NO_IDLE, G.OVERVIEW_SECTIONS],
+  ['Games Stats, Play', G.PLAY_BOARD, G.PLAY_SECTIONS],
+  ['Games Stats, Collection', G.COLLECTION_BOARD, G.COLLECTION_SECTIONS],
+  ['Games Stats, Data health', G.HEALTH_BOARD, G.HEALTH_SECTIONS],
+  ['Games IGDB', G.IGDB_BOARD, G.IGDB_SECTIONS],
 ]) {
   const problems = B.validateBoardLayouts(layout, known)
   check(`${name}: no problems`, problems.length === 0, problems.join('; '))
 }
+
+console.log('Games Stats')
+for (const [name, layout, sections] of [['Overview', G.OVERVIEW_BOARD, G.OVERVIEW_SECTIONS], ['Overview, nothing idle', G.OVERVIEW_BOARD_NO_IDLE, G.OVERVIEW_SECTIONS], ['Play', G.PLAY_BOARD, G.PLAY_SECTIONS], ['Collection', G.COLLECTION_BOARD, G.COLLECTION_SECTIONS], ['Data health', G.HEALTH_BOARD, G.HEALTH_SECTIONS]]) {
+  check(`${name}: every card has a place at every step`, STEPS.every(s => eq([...keys(layout, s)].sort(), [...sections].sort())))
+}
+check('the tiles are a band over the cards at every wide step', [2, 3, 4].every(s => columnOf(G.OVERVIEW_BOARD, s, 'tiles') === 'band'))
+check('what can be absent ends its column: the idle list, trophies, the review card', [[G.OVERVIEW_BOARD, 'idle'], [G.PLAY_BOARD, 'trophies']].every(([l, k]) => [2, 3, 4].every(s => B.resolveBoardLayout(l, s).columns.some(c => c.stack.at(-1) === k))))
 
 console.log('Media')
 check('step 1: search card (with What to watch?, Continue watching, Coming soon), then Bookmarked, above Discover', eq(M.MEDIA_BOARD[1], ['library', 'bookmarks', 'discovery']))

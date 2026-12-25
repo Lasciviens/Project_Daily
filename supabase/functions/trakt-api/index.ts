@@ -3437,6 +3437,15 @@ async function putOff(db: Db, rows: AnyRec[], why: string) {
   }
 }
 
+/** A bundle Trakt failed on (5xx) or didn't answer twice goes in at most this many parts from then on: one by one up to
+ *  this size, a larger one in two tries. Each change still goes out once per run; an outage's backlog of watches, which
+ *  are looked up one by one first, may take a few runs. */
+const PARTS = 12
+/** So many 5xx in a row, and it is Trakt that is down, not one change it breaks on. */
+const DOWN_AFTER = 3
+const isBroken = (e: unknown) => e instanceof TraktError && e.status >= 500
+const failedTwice = (r: AnyRec) => wentOut(r) && Number(r.attempts) >= 2
+
 /** The rows as the pure rules read them (traktWatchPlan.ts). */
 const change = (r: AnyRec): OutboxChange => ({ id: String(r.id), op: String(r.op), item_key: String(r.item_key), payload: (r.payload ?? null) as AnyRec | null })
 
@@ -3486,11 +3495,27 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
   const noteRows = waiting.filter(r => NOTE_OPS.has(String(r.op)))
   let rows = waiting.filter(r => !NOTE_OPS.has(String(r.op)))
   let calls = 0
-  // How many rows of an op go together: halved while Trakt refuses them, until the one it means stands alone.
+  // How many rows of an op go together: halved while Trakt refuses them, until the one it means stands alone; a part of
+  // them (PARTS) once Trakt failed on them twice.
   const most = new Map<string, number>()
+  let broken = 0
+  // What Trakt has not failed on twice goes first, then what it did, the fewest tries first: failing changes in front of
+  // a good one would otherwise stop every run (DOWN_AFTER) before its turn. What must follow another counts as that one.
+  const hard = waitBehind(rows.map(change), r => rows.some(x => String(x.id) === r.id && failedTwice(x)))
+  const tries = new Map<string, number>()
+  rows.forEach((r, i) => tries.set(String(r.id), !hard.has(String(r.id)) ? 0 : Math.max(Number(r.attempts ?? 0),
+    ...rows.slice(0, i).filter(b => mustFollow(change(b), change(r))).map(b => tries.get(String(b.id)) ?? 0))))
+  rows.sort((x, y) => (tries.get(String(x.id)) ?? 0) - (tries.get(String(y.id)) ?? 0))
   while (rows.length && calls < 40 && Date.now() < deadline) {
-    const batch = pickBatch(rows, most.get(String(rows[0].op)))
-    const op = String(batch[0].op)
+    const fresh = rows.filter(r => !hard.has(String(r.id)))
+    const from = fresh.length ? fresh : rows
+    const op = String(from[0].op)
+    if (!fresh.length && !most.has(op)) {
+      const together = pickBatch(rows)
+      // The third try in parts; a part that failed as one goes one by one.
+      if (together.some(failedTwice)) most.set(op, together.some(r => Number(r.attempts) > 2) ? 1 : Math.ceil(together.length / PARTS))
+    }
+    const batch = pickBatch(from, most.get(op))
     let ids = batch.map(r => r.id)
     const path = OUTBOX_PATHS[op]
     try {
@@ -3516,6 +3541,7 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
           const sent = await post(path, token, { ids: r.ids })
           out.notFound += notFoundCount(sent)
           calls++
+          broken = 0
         }
         const keep = new Set(still.map(x => x.id))
         ids = ids.filter(id => !keep.has(id))
@@ -3549,6 +3575,7 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
         const sent = await post(path, token, outboxBody(op, send))
         out.notFound += notFoundCount(sent)
         calls++
+        broken = 0
       }
       const { error: delError } = ids.length ? await db.from('trakt_outbox').delete().in('id', ids) : { error: null }
       if (delError) throw delError
@@ -3559,15 +3586,18 @@ async function drainOutbox(db: Db, userId: string, token: Access, deadline: numb
       const message = e instanceof Error ? e.message : String(e)
       if (e instanceof TraktError && e.status === 401) throw e
       calls++
+      await sleep(1100) // a failed write counts as one too: the next waits its second
       if (isRefusal(e) && batch.length > 1) { most.set(op, Math.ceil(batch.length / 2)); continue }
-      most.delete(op)
+      // Trakt broke on a part of what it broke on before: that part waits, the others still get their try.
+      const partOnly = isBroken(e) && batch.some(failedTwice) && ++broken < DOWN_AFTER
+      if (!partOnly) most.delete(op)
       // The account is full: every other row of this op would hear the same.
       const refused = isRefusal(e) && e.status === 420 ? rows.filter(r => r.op === op) : batch.filter(r => ids.includes(r.id))
       await putOff(db, refused, message)
       out.failed += refused.length
       out.error = message
-      if (!isRefusal(e)) break // Trakt is down or busy: the rest waits for the next run
-      // A change refused for good stops only what must follow it.
+      if (!isRefusal(e) && !partOnly) break // Trakt is down or busy: the rest waits for the next run
+      // A change refused for good, or one Trakt keeps breaking on, stops only what must follow it.
       const no = new Set(refused.map(r => String(r.id)))
       const after = waitBehind(rows.map(change), r => no.has(r.id))
       rows = rows.filter(r => !after.has(String(r.id)))
@@ -4693,7 +4723,8 @@ async function runImport(db: Db, userId: string, token: Access, username: string
   const lastActivities = await readLastActivities(token)
   return {
     applied, sent, tally, unmatched, drained: summary(drained), watches, lookedUp: looked.lookedUp,
-    warnings: [
+    // What it left for the next import, on purpose: nothing failed.
+    early: [
       looked.cut.size && `Trakt’s own list of plays stopped early for ${titleNames(local.lib, [...looked.cut])}, so those plays were not sent: they could end up there twice`,
       looked.later && `${looked.later} title${looked.later === 1 ? '' : 's'} that may be on Trakt already could not be looked up yet, so their plays were not sent: import again in a few minutes to go on`,
     ].filter((x): x is string => !!x),
@@ -4890,6 +4921,8 @@ Deno.serve(async (req: Request) => {
         connectedAt: tok?.connected_at ?? null,
         lastSyncAt: st.last_sync_at ?? null,
         lastError: st.last_error ?? null,
+        // The last word is an import's that only stopped early; a run that failed after it has left its own error.
+        importStopped: !!st.last_error && st.last_error === (st.last_result as AnyRec | null)?.stoppedEarly,
         needsReconnect: st.last_error === REAUTH_MESSAGE,
         lastResult: forCard(st.last_result ?? null),
         // The first import has finished (sync runs only after it); before migration 124, last_full_at.
@@ -5060,14 +5093,18 @@ Deno.serve(async (req: Request) => {
           const r = await runImport(db, userId, accessToken, username)
           const notes = notesResult(r.drained.notes, r.notes)
           const result = { kind: 'import', at: now, applied: r.applied, sent: r.sent, tally: r.tally, unmatched: r.unmatched, drained: r.drained, watches: r.watches, favorites: r.favorites, notes, ...r.waits, lookedUp: r.lookedUp }
-          const problems = [...r.warnings, r.favorites.warning && `Favorites not all sent: ${r.favorites.warning}`, r.watches.error && `Watch dates: ${r.watches.error}`, notes?.error && `Notes: ${notes.error}`].filter(Boolean)
+          const problems = [...r.early, r.favorites.warning && `Favorites not all sent: ${r.favorites.warning}`, r.watches.error && `Watch dates: ${r.watches.error}`, notes?.error && `Notes: ${notes.error}`].filter(Boolean)
+          const said = problems.length ? problems.join(' · ') : null
+          // The mark of an import that only stopped early: what it says is then no failure (`status`).
+          const stopped = r.early.length > 0 && r.early.length === problems.length && !r.drained.error
+          const marked = { ...result, ...(stopped ? { stoppedEarly: said } : {}) }
           await stamp(db, userId, {
             last_sync_at: now, last_full_at: now, imported_at: now, last_activities: r.lastActivities,
             // An unfinished comparison clears the stamp, so the next sync compares again.
             ...(r.notes ? { notes_synced_at: r.notes.complete ? now : null } : {}),
-            last_error: problems.length ? problems.join(' · ') : null, last_result: result,
+            last_error: said, last_result: marked,
           })
-          return json(forCard(result))
+          return json(forCard(marked))
         }
         const r = await runSync(db, userId, accessToken, username, { full: body.full, yes: typeof body.yes === 'string' ? body.yes : null })
         const notes = notesResult(r.drained.notes, r.notes)

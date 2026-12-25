@@ -9,6 +9,7 @@ import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { libraryKey } from '../listModel'
 import { quoted } from '../mediaSearchRules'
 import { InYourLibrary } from './InYourLibrary'
+import { PeopleRow } from './PeopleRow'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { SkeletonGrid } from './DiscoverFilters'
 import type { MediaType, OpenMediaDetail, TMDBSearchMovie, TMDBSearchTV } from '../types'
@@ -75,15 +76,18 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
   }, [narrowed, unique.length, active, loaded])
 
   const yours = !filters.notInLibrary && <InYourLibrary {...mine} type={mediaType} onLibrary={onLibrary} onOpenDetail={onOpenDetail} />
+  const named = useMemo(() => [movies.data, tv.data].flatMap(d => d?.pages[0]?.results ?? []).map(h => ({ title: isMovie(h) ? h.title : h.name, votes: h.vote_count ?? 0 })), [movies.data, tv.data])
+  const people = <PeopleRow words={words} query={q} titles={named} />
   const elsewhere = total(other) ?? 0, otherName = mediaType === 'movie' ? 'TV' : 'Movies'
   const otherType = <Button variant="primary" tip={`${otherName} — ${elsewhere.toLocaleString('en-GB')} found there`} onClick={() => onType(mediaType === 'movie' ? 'tv' : 'movie')}>{otherName} · {elsewhere.toLocaleString('en-GB')}</Button>
 
   if (pending || !q) {
-    return <section aria-label="Search results" className="card @container p-3 sm:p-5">{yours}<SkeletonGrid count={9} /></section>
+    return <section aria-label="Search results" className="card @container p-3 sm:p-5">{people}{yours}<SkeletonGrid count={9} /></section>
   }
 
   return (
     <section aria-label="Search results" className="card @container p-3 sm:p-5">
+      {people}
       <h2 className="sr-only">Results for {q}</h2>
       {yours}
       {/* The type (with each type's count) is the switch beside the search box.
@@ -154,7 +158,7 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
                     title={isMovie(h) ? h.title : h.name}
                     meta={[h.date?.slice(0, 4), h.vote_average > 0 ? `TMDB ${h.vote_average.toFixed(1)}` : null].filter(Boolean).join(' · ') || undefined}
                     language={h.original_language}
-                    bucket={lib?.bucket}
+                    bucket={lib?.bucket} rewatch={lib?.rewatch}
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}

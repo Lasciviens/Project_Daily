@@ -18,7 +18,7 @@ export function InYourLibrary({ strip, all, closest, type, onLibrary, onOpenDeta
       <PagedStrip noun="titles" className="flex gap-2.5 pb-1">
         {strip.map(i => (
           <div key={i.tmdbId} className="w-20 shrink-0 self-start">
-            <PosterTile compact posterPath={i.posterPath} title={i.title} meta={i.year == null ? undefined : String(i.year)} bucket={i.bucket} favorite={i.favorite} cinema={i.cinema}
+            <PosterTile compact posterPath={i.posterPath} title={i.title} meta={i.year == null ? undefined : String(i.year)} bucket={i.bucket} rewatch={i.rewatch} favorite={i.favorite} cinema={i.cinema}
               bookmark={type === 'movie' ? { tmdbId: i.tmdbId, title: i.title, posterPath: i.posterPath, releaseDate: i.releaseDate } : null}
               onOpen={() => onOpenDetail(i.tmdbId, type, sequence)} />
           </div>

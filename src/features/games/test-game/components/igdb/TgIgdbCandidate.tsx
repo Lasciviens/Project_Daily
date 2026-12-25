@@ -1,18 +1,16 @@
-import type { ReactNode } from 'react'
 import { igdbImage, type ScoredCandidate } from '../../../igdb/igdbMatch'
-import { Truncate } from '../../../../../shared/ui/Truncate'
+import { Truncate } from '../../../../../shared/ui'
+import type { Tone } from '../../../../../shared/ui/Tone'
 
-const CONFIDENCE: Record<ScoredCandidate['confidence'], { label: string; cls: string; title: string }> = {
-  exact: { label: 'Exact', cls: 'bg-[color-mix(in_srgb,var(--tg-green)_16%,transparent)] text-[var(--tg-green)]', title: 'Same title on the same platform or year, and no other game like it' },
-  likely: { label: 'Likely', cls: 'bg-[var(--tg-panel-2)] text-[var(--tg-text)] border border-[var(--tg-border)]', title: 'Close — check it before saving' },
-  unsure: { label: 'Unsure', cls: 'bg-[color-mix(in_srgb,var(--tg-red)_12%,transparent)] text-[var(--tg-red)]', title: 'The title or platform differs — probably another game' },
+const CONFIDENCE: Record<ScoredCandidate['confidence'], { label: string; tone: Tone; title: string }> = {
+  exact: { label: 'Exact', tone: 'success', title: 'Same title on the same platform or year, and no other game like it' },
+  likely: { label: 'Likely', tone: 'info', title: 'Close — check it before saving' },
+  unsure: { label: 'Unsure', tone: 'danger', title: 'The title or platform differs — probably another game' },
 }
 
-function Chip({ children, tone = 'neutral', title }: { children: ReactNode; tone?: 'neutral' | 'good' | 'bad'; title?: string }) {
-  const cls = tone === 'good' ? 'text-[var(--tg-green)] border-[color-mix(in_srgb,var(--tg-green)_40%,transparent)]'
-    : tone === 'bad' ? 'text-[var(--tg-red)] border-[color-mix(in_srgb,var(--tg-red)_40%,transparent)]'
-    : 'text-[var(--tg-text-2)] border-[var(--tg-border)]'
-  return <span title={title} className={`inline-flex h-[22px] items-center rounded-md border bg-[var(--tg-panel)] px-1.5 text-[11px] font-semibold ${cls}`}>{children}</span>
+/** One fact of the result: agreeing, differing, or only said. */
+function Chip({ children, agrees, title }: { children: string; agrees?: boolean | null; title?: string }) {
+  return <span data-tone={agrees === true ? 'success' : agrees === false ? 'danger' : 'neutral'} title={title} className="tone-pill"><Truncate>{children}</Truncate></span>
 }
 
 export interface IgdbOurs { title: string; platform: string; year: number | null }
@@ -20,7 +18,7 @@ export interface IgdbOurs { title: string; platform: string; year: number | null
 const MARK = { good: '✓', close: '≈', bad: '✗', unknown: '?' } as const
 type MarkKind = keyof typeof MARK
 const MARK_CLS: Record<MarkKind, string> = {
-  good: 'text-[var(--tg-green)]', close: 'text-[var(--tg-text)]', bad: 'text-[var(--tg-red)]', unknown: 'tg-muted',
+  good: 'text-success', close: 'text-fg', bad: 'text-danger', unknown: 'text-fg-muted',
 }
 
 /** What agreed and what didn't: title, platform and year, yours beside IGDB's. */
@@ -38,10 +36,10 @@ function Comparison({ c, ours }: { c: ScoredCandidate; ours: IgdbOurs }) {
     ['Year', yearKind, yearNote],
   ]
   return (
-    <span className="mt-1 grid grid-cols-[4.2rem_1rem_minmax(0,1fr)] gap-x-1 text-[11.5px] leading-snug">
+    <span className="mt-1 grid grid-cols-[4.2rem_1rem_minmax(0,1fr)] gap-x-1 text-meta leading-snug">
       {rows.map(([label, kind, note]) => (
         <span key={label} className="contents">
-          <span className="tg-muted">{label}</span>
+          <span className="text-fg-muted">{label}</span>
           <span aria-hidden className={`font-bold ${MARK_CLS[kind]}`}>{MARK[kind]}</span>
           <span className="min-w-0"><span className="sr-only">{kind === 'good' ? 'matches' : kind === 'close' ? 'close' : kind === 'bad' ? 'does not match' : 'unknown'}: </span>{note}</span>
         </span>
@@ -57,15 +55,15 @@ export function TgIgdbCandidate({ c, ours }: { c: ScoredCandidate; ours?: IgdbOu
   const platformText = c.platformNames.slice(0, 2).join(', ') + (c.platformNames.length > 2 ? ` +${c.platformNames.length - 2}` : '')
   return (
     <span className="flex min-w-0 items-start gap-2">
-      <span className="mt-0.5 h-[34px] w-[25px] shrink-0 overflow-hidden rounded bg-[var(--tg-panel-2)]">
+      <span className="mt-0.5 h-9 w-[1.6875rem] shrink-0 overflow-hidden rounded bg-surface-2">
         {cover && <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover" />}
       </span>
       <span className="min-w-0">
-        <Truncate lines={2} className="text-[12.5px] leading-snug">{c.name}</Truncate>
+        <Truncate lines={2} className="text-body leading-snug">{c.name}</Truncate>
         <span className="mt-0.5 flex flex-wrap gap-1">
-          <span title={conf.title} className={`inline-flex h-[22px] items-center rounded-md px-1.5 text-[11px] font-semibold ${conf.cls}`}>{conf.label}</span>
-          {c.year ? <Chip tone={c.yearMatch === true ? 'good' : c.yearMatch === false ? 'bad' : 'neutral'}>{String(c.year)}</Chip> : null}
-          {platformText && <Chip tone={c.platformMatch === true ? 'good' : c.platformMatch === false ? 'bad' : 'neutral'} title={c.platformNames.join(', ')}>{platformText}</Chip>}
+          <span data-tone={conf.tone} title={conf.title} className="tone-pill">{conf.label}</span>
+          {c.year ? <Chip agrees={c.yearMatch}>{String(c.year)}</Chip> : null}
+          {platformText && <Chip agrees={c.platformMatch} title={c.platformNames.join(', ')}>{platformText}</Chip>}
           {c.type && !/main/i.test(c.type) && <Chip>{c.type}</Chip>}
         </span>
         {ours && <Comparison c={c} ours={ours} />}

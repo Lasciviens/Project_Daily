@@ -9,7 +9,7 @@ import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgAnalyticsPlaytimeBars } from './TgAnalyticsPlaytimeBars'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
-const PRESS = 'transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]'
+const PRESS = 'transition-colors [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:none)]:active:bg-surface-hover'
 
 /**
  * Where the hours go: how much of all play time the top few games hold (each
@@ -28,7 +28,7 @@ export function TgAnalyticsPlaytime({ buckets, concentration: c, className = '' 
       {sentence ? (
         <div className="grid gap-6 @[40rem]:grid-cols-2 @[40rem]:gap-8">
           <div className="min-w-0">
-            <p className="text-[13.5px] font-medium leading-snug text-[var(--tg-text)]">{sentence}</p>
+            <p className="text-body font-medium leading-snug text-fg">{sentence}</p>
             <ol className="-mx-2 mt-3 flex flex-col">
               {c.top.map(({ game, seconds }, i) => {
                 const lib = TGA_LIB_META[libraryOf(game)]
@@ -37,12 +37,12 @@ export function TgAnalyticsPlaytime({ buckets, concentration: c, className = '' 
                     <button
                       type="button" onClick={() => openGame(game.id)}
                       aria-label={`${game.title} (${lib.label}), ${fmtHours(seconds)}. Open details`}
-                      className={`grid w-full grid-cols-[1rem_10px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[10px] px-2 text-left ${TGA_ROW_H} ${PRESS}`}
+                      className={`grid w-full grid-cols-[1rem_10px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-2 text-left ${TGA_ROW_H} ${PRESS}`}
                     >
-                      <span className="text-right text-[12px] font-semibold tabular-nums text-[var(--tg-muted)]">{i + 1}</span>
+                      <span className="text-right text-meta font-semibold tabular-nums text-fg-muted">{i + 1}</span>
                       <span aria-hidden title={lib.label} className="h-2.5 w-2.5 rounded-full" style={{ background: lib.color }} />
-                      <Truncate className="text-[13px] font-medium text-[var(--tg-text)]">{game.title}</Truncate>
-                      <span className="whitespace-nowrap text-right text-[13px] font-semibold tabular-nums text-[var(--tg-text)]">{fmtHours(seconds)}</span>
+                      <Truncate className="text-body font-medium text-fg">{game.title}</Truncate>
+                      <span className="whitespace-nowrap text-right text-body font-semibold tabular-nums text-fg">{fmtHours(seconds)}</span>
                     </button>
                   </li>
                 )

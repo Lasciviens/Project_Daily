@@ -7,7 +7,17 @@
 // kept as an object URL for the session so a re-render or a remount never
 // asks again. The browser's HTTP cache (the proxy sends a year-long,
 // immutable Cache-Control) covers the next session.
+//
+// A file that stops arriving gives its place back: the limits are on silence,
+// never on how long a file takes, and both are a little longer than the proxy's
+// own (30 s without a byte), so that one speaks first.
 
+import { fetchStarting } from '../../../shared/net/fetchWithin'
+import { endWhenSilent } from './ssProxy'
+
+/** The proxy may ask twice (a redirect, a busy answer) before its own answer begins. */
+const START_MS = 75_000
+const SILENCE_MS = 40_000
 const MAX_ACTIVE = 3
 const MAX_KEPT = 300
 const RETRY_DELAYS = [2000, 6000]
@@ -37,8 +47,11 @@ function remember(src: string, r: Result) {
 }
 
 async function fetchOnce(src: string): Promise<Result | 'retry'> {
-  const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
-  if (res.ok) return { url: URL.createObjectURL(await res.blob()) }
+  const res = await fetchStarting(START_MS, 'ScreenScraper', src, { mode: 'cors', credentials: 'omit' })
+  if (res.ok) {
+    const file = res.body ? new Response(endWhenSilent(res.body, SILENCE_MS), { headers: res.headers }) : res
+    return { url: URL.createObjectURL(await file.blob()) }
+  }
   if (res.status === 404) return { error: 'missing' }
   if (res.status === 503 || res.status === 502 || res.status === 429) return 'retry'
   return { error: 'failed' }

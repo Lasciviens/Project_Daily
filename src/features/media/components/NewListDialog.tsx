@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, SegmentedControl } from '../../../shared/ui'
-import { useCreateTraktList } from '../trakt/useTraktExtras'
+import { useCreateTraktList } from '../trakt/useListChanges'
 import type { ListItemRef } from '../trakt/traktApi'
 import type { FollowKind } from '../api/followsApi'
 import { QUEUE_NAME_TAKEN, isQueueName } from '../trakt/traktQueue'
@@ -16,9 +16,11 @@ type Mode = 'manual' | 'auto'
  * about the title in hand); without Trakt only that way is offered, and it
  * waits in the app until Trakt is connected.
  */
-export function NewListDialog({ items, onClose, auto = false, traktConnected = true, onAutoCreated }: {
+export function NewListDialog({ items, onClose, onCreated, auto = false, traktConnected = true, onAutoCreated }: {
   items?: ListItemRef[]
   onClose: () => void
+  /** The list is made, with its titles. */
+  onCreated?: () => void
   auto?: boolean
   traktConnected?: boolean
   onAutoCreated?: (kind: FollowKind, tmdbId: number) => void
@@ -30,7 +32,7 @@ export function NewListDialog({ items, onClose, auto = false, traktConnected = t
   const queueName = isQueueName(name)
   const submit = async () => {
     if (!name.trim() || queueName) return
-    try { await create.mutateAsync({ name: name.trim(), items }); onClose() } catch { /* toasted */ }
+    try { await create.mutateAsync({ name: name.trim(), items }); onClose(); onCreated?.() } catch { /* toasted */ }
   }
   const manual = mode === 'manual'
   return (

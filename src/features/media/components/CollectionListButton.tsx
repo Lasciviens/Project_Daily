@@ -49,7 +49,7 @@ export function CollectionListButton({ movie, onOpenDetail }: { movie: TMDBMovie
                 posterPath={p.poster_path}
                 title={p.title}
                 meta={`${i + 1} · ${p.release_date?.slice(0, 4) ?? 'TBA'}`}
-                bucket={lib?.bucket}
+                bucket={lib?.bucket} rewatch={lib?.rewatch}
                 cinema={lib?.cinema}
                     language={lib?.language}
                 favorite={lib?.favorite}

@@ -1,34 +1,42 @@
-import { memo } from 'react'
+import { memo, type MouseEvent } from 'react'
 import { useGridWindow } from '../../../shared/list/useGridWindow'
 import { Skeleton } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { useHoldPress } from '../hooks/useHoldPress'
 import type { LibraryItem } from '../libraryModel'
+import { libraryKey } from '../listModel'
 import { POSTER_COLUMNS, PosterTile } from './PosterTile'
 
 /** Every cover has its line, a title without a year too: the rows are one height (useGridWindow counts on it). */
 const NO_YEAR = '\u00a0'
 
-const Cover = memo(function Cover({ item: i, at, of, onOpen }: { item: LibraryItem; at: number; of: number; onOpen: (item: LibraryItem) => void }) {
+type Press = (item: LibraryItem, e: MouseEvent) => void
+
+const Cover = memo(function Cover({ item: i, at, of, ticked, onPress }: { item: LibraryItem; at: number; of: number; ticked: boolean | undefined; onPress: Press }) {
   return (
-    <li aria-posinset={at} aria-setsize={of} className="min-w-0">
+    <li data-key={libraryKey(i.mediaType, i.tmdbId)} aria-posinset={at} aria-setsize={of} className="min-w-0">
       <PosterTile
-        posterPath={i.posterPath} title={i.title} bucket={i.bucket} rt={i.rt} rating={i.rating} favorite={i.favorite} cinema={i.cinema} language={i.language}
+        posterPath={i.posterPath} title={i.title} bucket={i.bucket} rewatch={i.rewatch} rt={i.rt} rating={i.rating} favorite={i.favorite} cinema={i.cinema} language={i.language}
         meta={i.bucket === 'coming' && i.releaseDate ? formatDate(i.releaseDate) : String(i.year ?? NO_YEAR)}
         bookmark={i.mediaType === 'movie' ? { tmdbId: i.tmdbId, title: i.title, posterPath: i.posterPath, releaseDate: i.releaseDate } : null}
-        onOpen={() => onOpen(i)}
+        ticked={ticked} hold onOpen={e => onPress(i, e)}
       />
     </li>
   )
 })
 
-/** The library's covers. Only the rows around the screen are in the page (useGridWindow), so without `.scroll-rise` (THEME §7). */
-export function LibraryGrid({ items, listKey, onOpen }: { items: readonly LibraryItem[]; listKey: string; onOpen: (item: LibraryItem) => void }) {
+/**
+ * The library's covers. `picked`: the titles ticked, while selecting; `onHold` starts that with one (a press and hold on
+ * touch). Only the rows around the screen are in the page (useGridWindow), so without `.scroll-rise` (THEME §7).
+ */
+export function LibraryGrid({ items, listKey, picked, onPress, onHold }: { items: readonly LibraryItem[]; listKey: string; picked: ReadonlySet<string> | null; onPress: Press; onHold: (key: string) => void }) {
   const { from, to, room, gridRef, aboveRef, belowRef } = useGridWindow<HTMLUListElement>({ kind: 'posters', count: items.length, listKey })
+  const hold = useHoldPress(el => { const key = el.closest<HTMLElement>('[data-key]')?.dataset.key; if (key) onHold(key) })
   return (
     <div className="[overflow-anchor:none]">
       <div ref={aboveRef} aria-hidden style={{ height: room.above }} />
-      <ul ref={gridRef} className={POSTER_COLUMNS}>
-        {items.slice(from, to).map((i, k) => <Cover key={`${i.mediaType}:${i.tmdbId}`} item={i} at={from + k + 1} of={items.length} onOpen={onOpen} />)}
+      <ul ref={gridRef} {...hold} className={POSTER_COLUMNS}>
+        {items.slice(from, to).map((i, k) => <Cover key={`${i.mediaType}:${i.tmdbId}`} item={i} at={from + k + 1} of={items.length} ticked={picked ? picked.has(libraryKey(i.mediaType, i.tmdbId)) : undefined} onPress={onPress} />)}
       </ul>
       <div ref={belowRef} aria-hidden style={{ height: room.below }} />
     </div>

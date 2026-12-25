@@ -6,7 +6,7 @@
 
 import type { ScrapeBatchState } from '../testGameStore'
 import { calendarDaysSince, type TgaCoverageField, type TgaCoverageFix, type TgaFreshness } from './tgAnalyticsHealth'
-import { fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
+import { TGA_LIB_COLOR, fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
 
 type Lib = TgaFreshness['library']
 
@@ -56,7 +56,7 @@ export function coverageScopeNote(fields: TgaCoverageField[], retro: number): st
 /** A gap nothing on this page can close says where it is closed instead. */
 export function coverageFootnote(fields: TgaCoverageField[]): string | null {
   const esde = fields.find(f => f.key === 'esde')
-  return esde && esde.filled < esde.total ? 'ES-DE original images come from the handheld — run the Termux widget to upload them.' : null
+  return esde && esde.filled < esde.total ? 'ES-DE original images came from the old handheld; nothing sends them any more.' : null
 }
 
 // ─── Needs review ────────────────────────────────────────────────────────────
@@ -98,9 +98,9 @@ export const mirroredLine = (n: number) => `${plural(n, 'game')} also ${n === 1 
 // ─── Sources ─────────────────────────────────────────────────────────────────
 
 export const SOURCE_META: Record<Lib, { name: string; color: string }> = {
-  retro: { name: 'Retro · ES-DE', color: 'var(--tg-lib-retro)' },
-  steam: { name: 'Steam', color: 'var(--tg-lib-steam)' },
-  playstation: { name: 'PlayStation', color: 'var(--tg-lib-playstation)' },
+  retro: { name: 'Retro · ES-DE', color: TGA_LIB_COLOR.retro },
+  steam: { name: 'Steam', color: TGA_LIB_COLOR.steam },
+  playstation: { name: 'PlayStation', color: TGA_LIB_COLOR.playstation },
 }
 
 /** Calendar days from the sync to `today` (local midnight): 0 today, 1 yesterday — the same count as the stale flag. */
