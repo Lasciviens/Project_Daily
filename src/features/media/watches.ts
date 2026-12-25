@@ -76,17 +76,18 @@ export const firstWatchedWords = (f: FirstWatch) => (f === 'waits' ? `First watc
 
 /**
  * A show's, from the first watch of each regular episode: "First watched 12.10.2018 – 03.02.2019", one day alone when it
- * was one; still on its first way through (`through` false): "Watching since 12.10.2018". Episodes without a date are counted, never
+ * was one; still on its first way through: "Watching since 12.10.2018", or "Started 12.10.2018" for one put aside. Episodes without a date are counted, never
  * given one. Null: nothing watched.
  */
-export function showFirstWatched(rows: readonly { season_number: number; watches?: readonly Watch[]; id: string; watched_at: string | null; repeat_count?: number | null }[], through: boolean, traktWaits = false): string | null {
+export function showFirstWatched(rows: readonly { season_number: number; watches?: readonly Watch[]; id: string; watched_at: string | null; repeat_count?: number | null }[], how: 'through' | 'watching' | 'aside', traktWaits = false): string | null {
+  const through = how === 'through'
   const firsts = rows.filter(r => r.season_number > 0 && r.watched_at != null).map(r => firstWatch(r.watches?.length ? r.watches : cacheWatches(r), traktWaits)).filter(f => f != null)
   if (firsts.length === 0) return null
   const days = firsts.flatMap(f => (typeof f === 'object' ? [f.iso] : [])).sort((a, b) => Date.parse(a) - Date.parse(b))
   const n = (what: FirstWatch) => firsts.filter(f => f === what).length, unknown = n('unknown'), waits = n('waits')
   if (days.length === 0) return `First watched · ${waits > 0 ? WAITS : 'dates unknown'}`
   const from = formatDate(days[0]), to = formatDate(days[days.length - 1])
-  return [`${through ? 'First watched' : 'Watching since'} ${from}${through && to !== from ? ` – ${to}` : ''}`, unknown > 0 && `${unknown} without a date`, waits > 0 && `${waits} ${waits === 1 ? 'waits' : 'wait'} for Trakt's dates`].filter(Boolean).join(' · ')
+  return [`${through ? 'First watched' : how === 'watching' ? 'Watching since' : 'Started'} ${from}${through && to !== from ? ` – ${to}` : ''}`, unknown > 0 && `${unknown} without a date`, waits > 0 && `${waits} ${waits === 1 ? 'waits' : 'wait'} for Trakt's dates`].filter(Boolean).join(' · ')
 }
 
 /** What an episode row (or a movie) shows of its watches — `watchMark`. */
@@ -116,6 +117,16 @@ export function watchMark(watches: readonly Watch[], roundStartedAt?: string | n
     line: n === 1 ? watchedOnce(watches[0]) : '',
     lineDone: n === 1 && !roundStartedAt,
   }
+}
+
+/** Of the dates a film's watches had, the ones it has no watch at now — each watch counts once, and a time is its minute (241). */
+export function missingDates(wanted: readonly (string | null)[], have: readonly (string | null)[]): (string | null)[] {
+  const minute = (at: string | null) => (at == null ? null : Math.floor(Date.parse(at) / 60_000)), left = have.map(minute)
+  return wanted.filter(at => {
+    const i = left.indexOf(minute(at))
+    if (i >= 0) left.splice(i, 1)
+    return i < 0
+  })
 }
 
 export type WatchPick = 'latest' | 'first'

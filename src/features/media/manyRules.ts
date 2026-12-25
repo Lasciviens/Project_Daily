@@ -17,9 +17,11 @@ export function names(all: readonly string[]): string {
 }
 
 /** What was done, in one line: "10 titles → Dropped · 2 already · not Dune: TMDB didn't answer". */
-export function resultLine({ done, same = 0, waits = 0, failed }: {
+export function resultLine({ done, noUndo, same = 0, waits = 0, failed }: {
   /** "10 titles → Dropped"; null when nothing was. */
   done: string | null
+  /** An Undo that can't be offered is said: "no Undo". */
+  noUndo?: string | false
   /** Left alone: they have it already. */
   same?: number
   /** Left alone: their watches wait for Trakt's dates. */
@@ -28,6 +30,7 @@ export function resultLine({ done, same = 0, waits = 0, failed }: {
 }): string {
   return [
     done,
+    noUndo,
     same > 0 && `${same.toLocaleString('en-GB')} already`,
     waits > 0 && `${waits.toLocaleString('en-GB')} wait${waits === 1 ? 's' : ''} for Trakt's dates`,
     failed.length > 0 && `not ${names(failed.map(f => f.title))}: ${failed[0].why}`,

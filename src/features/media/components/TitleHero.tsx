@@ -9,8 +9,8 @@ import { PosterLightbox } from './PosterLightbox'
 
 const NAV_BTN = 'absolute bottom-3 z-10 grid h-11 w-11 place-items-center sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 rounded-full bg-scrim/55 text-white backdrop-blur-sm transition-colors hover:bg-scrim/80 disabled:pointer-events-none disabled:opacity-0'
 
-/** Hero height; MediaDetailBody's sticky rail subtracts it to fit under it. */
-const HERO_H = 'h-36 sm:h-56'
+/** Hero height; MediaDetailBody's sticky rail subtracts it to fit under it. A short screen (a phone on its side) keeps most of it for the page. */
+const HERO_H = 'h-36 sm:h-56', HERO_MOST = '36dvh'
 
 interface Props {
   tmdbId: number
@@ -74,7 +74,7 @@ export function TitleHero({ tmdbId, mediaType, userEntry, onBack, onUp, nav }: P
 
   return (
     <>
-      <div className={`relative ${HERO_H} shrink-0 bg-scrim`} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
+      <div className={`relative ${HERO_H} shrink-0 bg-scrim`} style={{ maxHeight: HERO_MOST }} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
         {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover object-[center_25%]" />}
         {/* The picture loses its light from top to bottom: 90 % at the top, none at the bottom edge. */}
         <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(var(--scrim)/0.1)_0%,rgb(var(--scrim)/0.45)_55%,rgb(var(--scrim)/1)_100%)]" />

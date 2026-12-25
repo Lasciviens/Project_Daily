@@ -35,9 +35,9 @@ export function MediaDetailBody({ detail, mediaType, userEntry, onRemoved, onOpe
   return (
     <div className="grid grid-cols-1 gap-5 p-4 sm:p-5 md:grid-cols-[15rem_minmax(0,1fr)]" style={{ gridTemplateRows: 'auto auto 1fr' }}>
       {/* md+: the rail stays put while the facts and episodes scroll. It is
-          as tall as the popup's scroll area at most (88dvh − the 14rem hero −
+          as tall as the popup's scroll area at most (88dvh − the hero, TitleHero's HERO_H and HERO_MOST −
           padding) and scrolls inside itself when the controls are longer. */}
-      <aside className="scroll-y order-2 flex min-w-0 flex-col gap-4 md:order-1 md:row-span-3 md:sticky md:top-5 md:max-h-[calc(88dvh-14rem-2.5rem)] md:self-start md:overflow-y-auto md:overscroll-contain md:pr-1">
+      <aside className="scroll-y order-2 flex min-w-0 flex-col gap-4 md:order-1 md:row-span-3 md:sticky md:top-5 md:max-h-[calc(88dvh-min(14rem,36dvh)-2.5rem)] md:self-start md:overflow-y-auto md:overscroll-contain md:pr-1">
         {/* The title's outward links (the poster is in the header — tap it to see it big). */}
         <div className="flex flex-wrap gap-1">
           <FollowMenu detail={detail} isMovie={isMovie} />

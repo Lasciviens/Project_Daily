@@ -49,6 +49,9 @@ eq([M.names(['Dune']), M.names(['Dune', 'Heat']), M.names(['Dune', 'Heat', 'Arri
 eq(M.resultLine({ done: '10 titles → Dropped', same: 2, waits: 1, failed: [{ title: 'Dune', why: 'TMDB didn\'t answer' }] }), '10 titles → Dropped · 2 already · 1 waits for Trakt\'s dates · not Dune: TMDB didn\'t answer', 'one line')
 eq(M.resultLine({ done: null, failed: [{ title: 'Dune', why: 'x' }, { title: 'Heat', why: 'y' }] }), 'not Dune and Heat: x', 'nothing was done')
 eq([M.nTitles(1), M.nTitles(1200)], ['1 title', '1,200 titles'], 'titles')
+eq([M.resultLine({ done: '2 titles → Completed', noUndo: 'no Undo', failed: [] }), M.resultLine({ done: '5 titles → Completed', noUndo: 'no Undo for 2 of them', same: 1, failed: [] })], ['2 titles → Completed · no Undo', '5 titles → Completed · no Undo for 2 of them · 1 already'], 'no Undo: said')
+const W = require('../src/features/media/watches.ts'), at = m => `2026-12-24T10:${m}:00+00:00`
+eq([W.missingDates([at('01'), at('02'), null], []), W.missingDates([at('01'), at('02'), null], [null, '2026-12-24T10:01:30.000Z']), W.missingDates([at('01'), at('01')], [at('01')]), W.missingDates([at('01')], [at('01'), at('05')])], [[at('01'), at('02'), null], [at('02')], [at('01')], []], 'watches put back a second time: only the ones that are not there, each once, by the minute')
 const before = [{ id: 'a', watched_at: '2010' }, { id: 'b', watched_at: null }]
 eq(M.watchChanges(before, [{ id: 'a', watched_at: '2020', source: 'app' }, { id: 'b', watched_at: null, source: 'app' }, { id: 'c', watched_at: '2021', source: 'app' }, { id: 'd', watched_at: '2022', source: 'trakt' }]), { added: ['c'], moved: [{ id: 'a', at: '2010' }] }, 'its own new watch and the date it moved — not one the sync brought in meanwhile')
 
@@ -82,6 +85,9 @@ eq(M.watchChanges(before, [{ id: 'a', watched_at: '2020', source: 'app' }, { id:
   eq(/status === '(completed|watching|wishlist)' &&/.test(page.slice(page.indexOf('handleStatusChange'), page.indexOf('const spreadDialog'))), false, 'the page keeps no rule of its own')
   for (const [name, s] of [['several at once', many], ['the Queue', code('features/media/queue/useQueueAddCheck.ts')]]) eq([asks(s) > 0, asks(s)], [true, asides(s)], `${name}: no question under a message`)
   eq([/supabase/.test(bar), /supabase/.test(many)], [false, false], 'the database is the api\'s')
+  const back = code('features/media/api/notWatchedApi.ts')
+  eq([/before\.status === 'watching' && before\.rewatch_round == null && now\.rewatch_round != null\) await save\(\{ rewatch_round: null \}\)/.test(back), /putStatusBack\('movie', entryId, was\.before\)/.test(back), /putStatusBack\(t\.type, t\.entry\.id, before\)/.test(many), /patch\(t, before\)\)\n\}/.test(many)], [true, true, true, true], 'one way back to a status, and it leaves no rewatch nobody asked for')
+  eq(/fetchEntryStates\('movie'[\s\S]{0,120}fetchEntryStates\('tv'/.test(many), true, 'a Retry plans from the database, not the screen')
   eq(/takeMovieWatches[\s\S]*putMovieWatchesBack/.test(code('features/media/hooks/useWatches.ts')), true, 'Not watched is one write for both')
   eq([/useQueueAddCheck/.test(code('features/media/components/AddToListMenu.tsx')), /<AddToListMenu/.test(bar) && /<AddToListMenu/.test(page)], [true, true], 'one menu of lists, with the Queue\'s question')
   eq([/\[data-hold\]/.test(code('app/longPressTips.ts')), /data-hold=\{hold/.test(code('features/media/components/PosterTile.tsx')), /closest<HTMLElement>\('\[data-hold\]'\)/.test(code('features/media/hooks/useHoldPress.ts'))], [true, true, true], 'a cover that is held shows no tip')

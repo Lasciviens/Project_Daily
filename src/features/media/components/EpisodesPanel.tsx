@@ -339,8 +339,9 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
     setSelected(new Set())
   }
 
-  // First time through and not at its end yet: since when. Else the days of its first watches.
-  const first = showFirstWatched(watched, entry.status !== 'watching' || !!again || allAiredWatched(tv, watched), traktWaits)
+  // Not at the end of its first time through yet: since when. Else the days of its first watches.
+  const through = entry.status === 'completed' || !!again || allAiredWatched(tv, watched)
+  const first = showFirstWatched(watched, through ? 'through' : entry.status === 'watching' ? 'watching' : 'aside', traktWaits)
 
   return (
     <div ref={list}>
