@@ -1310,7 +1310,7 @@ async function handleSendTargets(supabase: SupabaseClient, userId: string, hevy:
     await upsertRoutineToDb(supabase, userId, saved)
   } catch (err) {
     console.error(`hevy-api: weights sent, not stored: ${(err as { message?: string }).message}`)
-    throw new Error('The weights are in Hevy, but could not be stored here: press Sync (Training → Log)')
+    throw new Error('The weights are in Hevy, but could not be stored here: press Sync (Training → Log)', { cause: err })
   }
   return { changed, skipped, same }
 }
