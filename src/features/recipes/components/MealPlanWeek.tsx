@@ -10,7 +10,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { useFoodLogRange } from '../hooks/useFoodLog'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, IconButton, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, IconButton, RowList, Truncate, cx } from '../../../shared/ui'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot, MealPlanEntry } from '../types'
 import type { RangeFood } from '../api/foodLogApi'
@@ -160,7 +160,7 @@ export function MealPlanWeek() {
                   </button>
                 </header>
                 {planned.length > 0 || eaten.length > 0 ? (
-                  <ul className="divide-y divide-line">
+                  <RowList as="ul" scope={dateStr} className="divide-y divide-line">
                     {planned.map(p => (
                       <li key={p.entry.id} className="flex items-center gap-1 pl-4 pr-2 text-body">
                         <button type="button" onClick={() => openPlan(p.entry)} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left">
@@ -181,7 +181,7 @@ export function MealPlanWeek() {
                         {actionCol && <span aria-hidden className="w-11 shrink-0" />}
                       </li>
                     ))}
-                  </ul>
+                  </RowList>
                 ) : (
                   <button title="+ Meal — plan a meal" type="button" onClick={() => openAdd(dateStr, slot)} className="flex min-h-[44px] w-full items-center px-4 text-left text-body text-fg-faint transition-colors hover:text-accent-600">
                     + Meal
@@ -227,7 +227,7 @@ export function MealPlanWeek() {
                       </button>
                     ) : (
                       <>
-                        <div className="flex flex-1 flex-col gap-0.5 p-1">
+                        <RowList className="flex flex-1 flex-col gap-0.5 p-1">
                           {planned.map(p => (
                             <div key={p.entry.id} className="flex items-start gap-0.5 rounded-md transition-colors hover:bg-surface-hover">
                               <button type="button" onClick={() => openPlan(p.entry)}
@@ -250,7 +250,7 @@ export function MealPlanWeek() {
                               {actionCol && <span aria-hidden className="w-6 shrink-0" />}
                             </div>
                           ))}
-                        </div>
+                        </RowList>
                         <button type="button" onClick={() => openAdd(dateStr, slot)} aria-label={`Add to ${label} on ${formatWeekdayDate(day)}`}
                           className="flex w-full items-center gap-1 border-t border-line px-2 py-1 text-left text-micro text-fg-faint transition-colors hover:bg-accent-50 hover:text-accent-600">
                           <Plus aria-hidden className="h-3 w-3" />Add

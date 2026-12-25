@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Brain, Plus } from 'lucide-react'
 import { entityModal } from '../../../shared/modals'
-import { Button, EmptyState, PageBoard, Skeleton, useBoardStep } from '../../../shared/ui'
+import { Button, EmptyState, PageBoard, RowList, Skeleton, useBoardStep } from '../../../shared/ui'
 import { useMemories, useCreateMemory, useDeleteMemory } from '../../ai/hooks/useMemory'
 import { MemoryRow } from './MemoryRow'
 import { MemoryDetail } from './MemoryDetail'
@@ -43,15 +43,17 @@ function QuickAdd() {
   )
 }
 
-function MemoryList({ memories, picked, onPick, onDelete }: {
+function MemoryList({ memories, kind, picked, onPick, onDelete }: {
   memories: AiMemory[]
+  /** The kind the list is filtered to. */
+  kind: string
   picked: string | null
   onPick: (id: string) => void
   onDelete: (memory: AiMemory) => void
 }) {
   const paneMode = useBoardStep() >= DETAIL_PANE_FROM
   return (
-    <ul className="card divide-y divide-line overflow-hidden">
+    <RowList as="ul" scope={kind} className="card divide-y divide-line overflow-hidden">
       {memories.map(memory => (
         <MemoryRow
           key={memory.id}
@@ -62,7 +64,7 @@ function MemoryList({ memories, picked, onPick, onDelete }: {
           selected={paneMode && picked === memory.id}
         />
       ))}
-    </ul>
+    </RowList>
   )
 }
 
@@ -138,7 +140,7 @@ export function MemoryTab() {
       />
     )
   } else {
-    list = <MemoryList memories={filtered} picked={shownId} onPick={id => { void pick(id) }} onDelete={m => { void handleDelete(m) }} />
+    list = <MemoryList memories={filtered} kind={kindFilter} picked={shownId} onPick={id => { void pick(id) }} onDelete={m => { void handleDelete(m) }} />
   }
 
   const sections: Record<ListDetailSection, ReactNode> = {

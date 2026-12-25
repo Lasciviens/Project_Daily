@@ -1,6 +1,6 @@
 import { confirmDelete } from '../../../shared/modals'
 import { BookOpen, Inbox, X } from 'lucide-react'
-import { Card, CardHeader, EmptyState, IconButton, SkeletonText, TonePill, Truncate } from '../../../shared/ui'
+import { Card, CardHeader, EmptyState, IconButton, RowList, SkeletonText, TonePill, Truncate } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { displayTitle } from '../opdsFeed'
 import { useCancelDelivery, useDeleteDeliveryRow } from '../hooks/useBooks'
@@ -18,7 +18,7 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
       {loading ? <div aria-hidden className="flex min-h-[12.25rem] flex-col justify-center gap-3 px-4"><SkeletonText lines={3} /></div> : rows.length === 0 ? (
         <EmptyState icon={<BookOpen />} title="Nothing sent yet" description="Books you send appear here until the Kobo has them." />
       ) : (
-        <ul className="divide-y divide-line">
+        <RowList as="ul" className="divide-y divide-line">
           {rows.map(d => {
             const done = d.status === 'expired' || d.status === 'cancelled'
             return (
@@ -41,7 +41,7 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
     </Card>
   )

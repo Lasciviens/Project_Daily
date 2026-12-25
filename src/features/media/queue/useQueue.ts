@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useOrderSave } from '../../../shared/hooks/useOrderSave'
 import { qk } from '../../../shared/query/keys'
-import { addToTraktList, createTraktList, fetchTraktLists, removeFromTraktList, reorderTraktList, type ListItemRef, type TraktListItem } from '../trakt/traktApi'
+import { addToTraktList, createTraktList, fetchTraktLists, removeFromTraktList, reorderTraktList, type ListItemRef, type TraktList, type TraktListItem } from '../trakt/traktApi'
+import { LIST_CHANGES, showListChange } from '../trakt/useListChanges'
 import { useTraktLists, useTraktListItems } from '../trakt/useTraktExtras'
 import { QUEUE_NAME, findQueueList, sortQueue } from './queueModel'
 
@@ -23,7 +23,6 @@ export function useQueue() {
 
 /** Adds a title to the end of the Queue — creating the Trakt list the first time — or takes it out. */
 export function useToggleQueue() {
-  const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'media_queue_toggle',
     mutationFn: async ({ item, remove }: { item: ListItemRef; title: string; remove?: boolean }) => {
@@ -35,7 +34,16 @@ export function useToggleQueue() {
       return list.id
     },
     successMessage: (_r, v) => (v.remove ? `“${v.title}” left the Queue` : `“${v.title}” is in the Queue`),
-    onSuccess: id => { if (id) void qc.invalidateQueries({ queryKey: qk.trakt.listItems(id) }) },
+    // The first title makes the list: nothing to show it in before that.
+    instant: {
+      root: qk.trakt.lists(),
+      patch: (qc, v) => {
+        const list = findQueueList(qc.getQueryData<TraktList[]>(qk.trakt.lists()))
+        if (list) showListChange(qc, list.id, [v.item], v)
+      },
+    },
+    scope: LIST_CHANGES,
+    // The lists' key holds each list's items too.
     invalidates: [qk.trakt.lists()],
   })
 }
@@ -51,7 +59,8 @@ export function useReorderQueue(listId: number | null) {
     action: 'media_queue_reorder',
     queryKey: qk.trakt.listItems(listId ?? 0),
     show: (_d, order) => ranked(order),
-    send: ordered => reorderTraktList(listId!, ordered.map(i => i.listItemId)),
+    // A title added a moment ago has no Trakt id yet (showListChange): Trakt has it at the end.
+    send: ordered => reorderTraktList(listId!, ordered.map(i => i.listItemId).filter(id => id > 0)),
     // Rows Trakt skipped are said as a warning (onSaved), never as a plain "saved".
     successMessage: r => (r.skipped.length ? undefined : 'Queue order saved'),
     onSaved: r => {

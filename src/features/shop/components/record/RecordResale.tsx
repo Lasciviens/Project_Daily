@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { Plus, RefreshCw, X } from 'lucide-react'
-import { Button, CardHeader, MetaLine, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { Button, CardHeader, MetaLine, RowList, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { lazyPart } from '../../../../shared/utils/lazyPage'
@@ -100,9 +100,9 @@ function ResaleEvidence({ r, watch }: { r: ShopRecordModel; watch: ShopPriceWatc
         {loading ? <Skeleton className="h-4 w-3/4" /> : rows.length === 0 && !adding ? (
           <p className="text-meta text-fg-muted">Ads you note (asking or sold), trade-in quotes and shops' used prices for it show here, with a suggested range.</p>
         ) : (
-          <ul className="-mx-2 flex flex-col">
+          <RowList as="ul" className="-mx-2 flex flex-col">
             {rows.map(e => <EvidenceRow key={`${e.kind}:${e.ref}`} e={e} notes={notes.data ?? []} quotes={quotes.data ?? []} />)}
-          </ul>
+          </RowList>
         )}
       </div>
       {history.length > 0 && (

@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../../app/store'
+import { useAsked } from '../../../shared/hooks/useAsked'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { removeRowsFromCache } from '../../../shared/query/cachePatch'
@@ -9,6 +10,7 @@ import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
 import { deleteRows } from '../../../shared/utils/deletedRows'
 import { useTitleStates } from '../hooks/useTitleStates'
+import type { BookmarkFilm } from './bookmarkRules'
 import { addBookmark, fetchBookmarks, type MediaBookmark } from './bookmarksApi'
 
 /** Every bookmarked film, newest first — one read shared by every toggle and the Bookmarked list. */
@@ -63,4 +65,30 @@ export function useAddBookmark() {
 /** Remove bookmarks through the shared delete: "Bookmark removed · Undo" puts the same row back. */
 export function useRemoveBookmark() {
   return useRowsDelete({ table: 'media_bookmarks', action: 'media_bookmark_remove', invalidates: [qk.mediaBookmarks.all], cache: qk.mediaBookmarks.all })
+}
+
+/**
+ * One film's bookmark, on and off (BookmarkToggle): the tap shows at once, a failed save goes back. Quick taps go out in
+ * turn — taking it off needs the row the first tap's answer made.
+ */
+export function useToggleBookmark(film: Pick<BookmarkFilm, 'tmdbId' | 'title' | 'posterPath'>) {
+  const qc = useQueryClient()
+  const { index, ready } = useBookmarkIndex()
+  const stored = index.has(film.tmdbId)
+  const asked = useAsked(stored)
+  const add = useAddBookmark()
+  const remove = useRemoveBookmark()
+  const last = useRef<Promise<unknown>>(Promise.resolve())
+
+  async function takeOff() {
+    const row = qc.getQueryData<MediaBookmark[]>(qk.mediaBookmarks.list())?.find(b => b.tmdb_id === film.tmdbId)
+    if (row && await remove.run([row.id], { ask: false, title: 'Remove this bookmark?', done: 'Bookmark removed' }) === 'failed') throw new Error('still bookmarked')
+  }
+  const toggle = () => {
+    const on = !asked.shown
+    const write = last.current.then<unknown>(() => (on ? add.mutateAsync(film) : takeOff()))
+    last.current = write.catch(() => undefined)
+    asked.ask(on, write)
+  }
+  return { stored, on: asked.shown, ready, toggle }
 }

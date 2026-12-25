@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BookOpen, Search } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
-import { Card, CardHeader, EmptyState, PageBoard, SkeletonCard } from '../../../shared/ui'
+import { Card, CardHeader, EmptyState, PageBoard, RowList, SkeletonCard } from '../../../shared/ui'
 import { LIBRARY_BOARD, LIBRARY_BROWSE_BOARD } from '../booksBoard'
 import { READ_STATUS_LABEL, READ_STATUSES } from '../bookTones'
 import { useLibrary } from '../hooks/useLibrary'
@@ -133,9 +133,9 @@ export function LibraryTab() {
           ) : shown.length === 0 ? (
             <EmptyState icon={<Search />} title="No book matches" description="Try another word or filter." />
           ) : (
-            <div className="@container"><ul className="scroll-rise grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-4 @[34rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
+            <div className="@container"><RowList as="ul" scope={[status, where, sort, query].join(' ')} className="scroll-rise grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-4 @[34rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
               {shown.map(b => <li key={b.id} className="min-w-0"><BookTile book={b} /></li>)}
-            </ul></div>
+            </RowList></div>
           )}
         </Card>
       ),

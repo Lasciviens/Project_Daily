@@ -3,11 +3,13 @@ import { format } from 'date-fns'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import {
-  AlertTriangle, Briefcase, CalendarArrowUp, Check, Clock3, CornerDownRight, MoreHorizontal, Pencil, Repeat,
+  AlertTriangle, Briefcase, CalendarArrowUp, Clock3, CornerDownRight, MoreHorizontal, Pencil, Repeat,
   SkipForward, Timer, Trash2, Undo2,
 } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { TonePill, Truncate, cx } from '../../../shared/ui'
+import { Struck, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
+import { useAsked } from '../../../shared/hooks/useAsked'
+import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { addDaysIso, type RepeatRule } from '../recurrence'
 import { repeatEndNote } from '../../items/itemCalendarFields'
 import { useDeleteTimeBlock, useUpdateTimeBlock } from '../hooks/useSchedule'
@@ -23,7 +25,8 @@ import { planFacts } from '../../training/plan/planFacts'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import type { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import type { TaskStatus } from '../../todo/types'
-import { hourLabel, repeatDayOffers, repeatDayRequest, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
+import { hourLabel, repeatDayOffers, repeatDayRequest, repeatState, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
+import { todayStr } from '../../../shared/utils/dateUtils'
 import { zoneTag } from '../../../shared/utils/timeZone'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { workLogOf } from '../../items/workLog'
@@ -103,27 +106,6 @@ const ROW = 'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5
 // one-line row stays 44px tall.
 const LEAD = '-my-2 -ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:my-0 lg:ml-0 lg:mt-0.5 lg:h-5 lg:min-h-0 lg:w-5 lg:min-w-0'
 
-function Tick({ checked, onToggle, disabled, label }: { checked: boolean; onToggle: () => void; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={e => { e.stopPropagation(); onToggle() }}
-      disabled={disabled}
-      title={disabled ? label : undefined}
-      aria-label={label}
-      aria-pressed={checked}
-      className={cx(LEAD, 'disabled:cursor-default')}
-    >
-      <span className={cx(
-        'flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors duration-150',
-        checked ? 'border-accent-500 bg-accent-500 text-on-accent' : 'border-line-strong hover:border-accent-500',
-      )}>
-        {checked && <Check className="h-3 w-3" strokeWidth={3} aria-hidden />}
-      </span>
-    </button>
-  )
-}
-
 /** Where there is nothing to tick: what the row is, in the tick's place. */
 function Mark({ children, label }: { children: ReactNode; label: string }) {
   return <span className={cx(LEAD, 'text-fg-faint [&_svg]:h-4 [&_svg]:w-4')} aria-label={label} role="img">{children}</span>
@@ -140,23 +122,25 @@ function RepeatMark({ rule, day }: { rule: RepeatRule | null | undefined; day: s
   )
 }
 
-function RowShell({ lead, title, icons, pills, menu, onOpen, dim, struck }: {
+function RowShell({ lead, title, icons, pills, menu, onOpen, dim, struck, ticked }: {
   lead: ReactNode; title: string; icons?: ReactNode; pills?: ReactNode; menu?: ReactNode; onOpen: () => void; dim?: boolean
   /** Done: the title is struck through, as a done task's is. */
   struck?: boolean
+  /** Ticked here a moment ago (useTickedNow): the line crosses the words, and the row dims after it. */
+  ticked?: boolean
 }) {
   return (
     <div
       role="button" tabIndex={0}
       onClick={onOpen}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
-      className={cx(ROW, dim && 'opacity-60')}
+      className={cx(ROW, 'transition-[opacity,background-color]', dim && !ticked && 'opacity-60')}
     >
       {lead}
       <div className="min-w-0 flex-1 py-0.5">
-        <p className={cx('flex min-w-0 items-start gap-1.5 text-body leading-snug', struck ? 'text-fg-faint line-through' : 'text-fg')}>
+        <p className={cx('flex min-w-0 items-start gap-1.5 text-body leading-snug', struck ? 'text-fg-faint' : 'text-fg')}>
           {/* The row opens the editor, which shows the whole title. */}
-          <Truncate lines={2} reveal="none">{title}</Truncate>
+          <Truncate lines={2} reveal="none" fullText={title}><Struck done={!!struck} now={ticked}>{title}</Struck></Truncate>
           {icons && <span className="mt-[3px] flex shrink-0 items-center gap-1 [&_svg]:h-3.5 [&_svg]:w-3.5">{icons}</span>}
         </p>
         {pills && <div className="mt-1 flex flex-wrap items-center gap-1.5">{pills}</div>}
@@ -202,13 +186,21 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const repeatDay = useRepeatDay()
   const askJob = useJobDayQuestion()
   const r = row.repeat!
-  // The tick answers at once; the hook's own toast says what was saved.
-  const pending = repeatDay.isPending ? repeatDay.variables?.action : null
-  const done = pending ? pending === 'done' : row.state === 'done'
-  const skipped = row.state === 'skipped' && pending !== 'undo' && pending !== 'done'
+  // The tick answers at once, and until the lists have read it back; the hook's own toast says what was saved.
+  const asked = useAsked(row.state)
+  const done = asked.shown === 'done'
+  const skipped = asked.shown === 'skipped'
+  const missed = asked.shown === 'missed'
+  const ticked = useTickedNow(row.key)
   const act = (action: RepeatDayAction) => {
     // The job's day with no Where yet asks Home / Office / On leave first (225); its answer does the tick.
-    const send = () => { void repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action }).catch(() => {}) }
+    const send = () => {
+      if (action === 'done') holdTick(row.key)
+      else releaseTick(row.key)
+      const write = repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action })
+      if (action === 'skip') void write.catch(() => {})
+      else asked.ask(action === 'done' ? 'done' : repeatState(null, r.date, todayStr()), write)
+    }
     if (action === 'done' && askJob({ scheduleBlockId: r.scheduleBlockId, date: r.date, title: row.title, details: row.task?.details, taskId: row.task?.id }, send)) return
     send()
   }
@@ -234,7 +226,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     : modal.open({ ...repeatDayRequest(r.scheduleBlockId, r.date), startScope: 'day' }))
 
   // A skipped day has no tick (only Undo skip in ⋯); a missed one keeps its late tick and Skip this day.
-  const offers = repeatDayOffers(row.state)
+  const offers = repeatDayOffers(asked.shown)
   const entries: MenuEntry[] = ([
     offers.menu === 'undo-skip'
       ? { key: 'undo', label: 'Undo skip', icon: <Undo2 />, onSelect: () => act('undo') }
@@ -246,21 +238,23 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   ] as (MenuEntry | null)[]).filter((e): e is MenuEntry => !!e)
   return (
     <RowShell
-      lead={offers.tick || pending
-        ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} label={done ? 'Mark as not done' : 'Mark this day done'} />
+      lead={offers.tick
+        ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} justDone={ticked} saving={asked.saving}
+            className={LEAD} label={done ? 'Mark as not done' : 'Mark this day done'} />
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
       icons={<><RepeatMark rule={row.item?.template} day={r.date} />{mark && <ImportBadge mark={mark} />}{active && <NowWord />}</>}
-      pills={skipped || (row.state === 'missed' && !done) || workLogOf(row.task?.details) ? <>
+      pills={skipped || missed || workLogOf(row.task?.details) ? <>
         {/* A day skipped On leave (225) says so in its log's pill: "On leave · Vacation". */}
         {skipped ? (workLogOf(row.task?.details)?.where === 'leave' ? null : <TonePill tone="neutral">Skipped</TonePill>)
-          : row.state === 'missed' && !done ? <TonePill tone="danger">Missed</TonePill> : null}
+          : missed ? <TonePill tone="danger">Missed</TonePill> : null}
         <WorkLogPill details={row.task?.details} />
       </> : undefined}
       menu={<RowMenu entries={entries} />}
       onOpen={open}
       dim={done || skipped}
       struck={done}
+      ticked={ticked}
     />
   )
 }
@@ -311,7 +305,10 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
   // A day of a repeating plan (with its day's task or not): the plan's own entries too.
   const weekly = i.kind === 'recurring' ? { templateId: i.canonicalId } : null
   const can = sessionActions(status, { hasTask: plan.target.kind === 'task', weekly: !!weekly })
-  const isDone = status.state === 'done'
+  // The tick shows on the tap; until the session's own answer it is a shade lighter, and a failed write takes it back.
+  const asked = useAsked(status.state === 'done')
+  const ticked = useTickedNow(row.key)
+  const isDone = asked.shown
   const mark = isDone || status.state === 'skipped' || status.state === 'missed' ? status.state : null
   // Closed by a workout on another day (a late workout completes its week's plan): "Done 26.11.2026", opens that workout.
   const elsewhere = useDoneElsewhere(status, plan.info.date)
@@ -319,13 +316,14 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
     ? modal.open({ kind: 'training-session', workoutId: elsewhere.workoutId })
     : modal.open({ kind: 'training-session', plan: { kind: i.kind === 'recurring' ? 'recurring' : 'block', id: i.canonicalId, date: plan.info.date } }))
   const toggle = () => {
-    if (!isDone && can.includes('done')) void actions.markDone(plan).catch(() => {})
-    else if (isDone && can.includes('reopen')) void actions.reopen(plan).catch(() => {})
+    if (!isDone && can.includes('done')) { holdTick(row.key); asked.ask(true, actions.markDone(plan)) }
+    else if (isDone && can.includes('reopen')) { releaseTick(row.key); asked.ask(false, actions.reopen(plan)) }
   }
-  const canToggle = isDone ? can.includes('reopen') : can.includes('done')
+  const canToggle = asked.saving || (isDone ? can.includes('reopen') || status.state !== 'done' : can.includes('done') || status.state === 'done')
   return (
     <RowShell
-      lead={<Tick checked={isDone} onToggle={toggle} disabled={!canToggle || actions.busy}
+      lead={<Tick checked={isDone} onToggle={toggle} disabled={!canToggle || actions.busy} justDone={ticked} saving={asked.saving} className={LEAD}
+        title={canToggle ? undefined : isDone ? 'Done by a workout' : SESSION_LABEL[status.state]}
         label={isDone ? (canToggle ? 'Reopen the session' : 'Done by a workout') : canToggle ? 'Mark the session done' : SESSION_LABEL[status.state]} />}
       title={row.title}
       icons={<>{(i.kind === 'recurring' || row.repeat) && <RepeatMark rule={i.template} day={i.planDate} />}{active && <NowWord />}</>}
@@ -334,6 +332,7 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
       onOpen={open}
       dim={isDone || status.state === 'skipped'}
       struck={isDone}
+      ticked={ticked}
     />
   )
 }

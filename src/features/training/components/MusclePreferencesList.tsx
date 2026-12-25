@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, Plus } from 'lucide-react'
-import { Button } from '../../../shared/ui'
+import { Button, RowList } from '../../../shared/ui'
 import { useMusclePreferences, useUpsertMusclePreference, useDeleteMusclePreference } from '../hooks/useAthleteProfile'
 import { MAJOR_MUSCLES, labelForSlug } from '../muscleMap'
 import type { AthleteMusclePreference, MusclePreference } from '../types.athlete'
@@ -88,11 +88,11 @@ export function MusclePreferencesList() {
       </p>
 
       {preferences.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <RowList as="ul" className="flex flex-col gap-2">
           {preferences.map(item => (
             <PrefRow key={item.id} item={item} onDeleteRequest={() => void confirmDelete(item)} />
           ))}
-        </ul>
+        </RowList>
       )}
 
       {available.length > 0 && (

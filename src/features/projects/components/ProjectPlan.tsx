@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, Card, CardHeader } from '../../../shared/ui'
+import { Button, Card, CardHeader, RowList } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
 import { useMovePhase } from '../hooks/useProjects'
@@ -58,7 +58,7 @@ export function ProjectPlan({ project, phases, tasks, currentId, focusAdd }: {
       {(loose.length > 0 || addTarget === 'loose') && (
         <section className={phases.length ? 'mt-3 border-t border-line pt-2' : ''} aria-label="Other tasks">
           {phases.length > 0 && <h3 className="section-label px-1.5 pb-1">Other tasks</h3>}
-          {loose.length > 0 && <ul className="flex flex-col">{loose.map(t => <ProjectTaskRow key={t.id} task={t} phases={phases} />)}</ul>}
+          <RowList as="ul" className="flex flex-col empty:hidden">{loose.map(t => <ProjectTaskRow key={t.id} task={t} phases={phases} />)}</RowList>
           <AddTaskInline key={addTarget === 'loose' ? focusAdd : 0} projectId={project.id} phaseId={null} area={area}
             nextOrder={nextSortOrder(loose)} autoFocus={focusAdd > 0 && addTarget === 'loose'} />
         </section>

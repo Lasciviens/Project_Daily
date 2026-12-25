@@ -1,5 +1,5 @@
 import { Check, CircleHelp, Plus, X } from 'lucide-react'
-import { Button, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { Button, RowList, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useUpdateShopItem } from '../../hooks/useShop'
@@ -35,7 +35,7 @@ export function RecordModels({ wish, models, watches, onBuy }: { wish: ShopItem;
       {models.length === 0 ? (
         <p className="text-meta text-fg-muted">Add the models you are thinking of — with a Prisjakt link each one's price is checked every morning, and the must-haves become a comparison.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <RowList as="ul" className="flex flex-col gap-2">
           {order.map(m => {
             const p = price(m)
             const watched = watches.get(m.id)
@@ -85,7 +85,7 @@ export function RecordModels({ wish, models, watches, onBuy }: { wish: ShopItem;
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
     </div>
   )

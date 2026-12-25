@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { MoreHorizontal, Pencil, Plus, Power, RotateCcw } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, MetaLine, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { Button, MetaLine, RowList, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDealDayRows, useEditDealDay, useResetDealDay } from '../../hooks/useShopStores'
 import { dealDayProblem, type DealDayInput } from '../../api/shopStoresApi'
@@ -103,7 +103,7 @@ export function DealDaysList() {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-meta text-fg-muted">Needs a look counts these for the wishes with a target. Each is a rule, so it comes back every year.</p>
-      <ul className="flex flex-col">
+      <RowList as="ul" className="flex flex-col">
         {rows.map(r => {
           const shown = r.own ?? r.source
           if (!shown) return null
@@ -138,7 +138,7 @@ export function DealDaysList() {
             </li>
           )
         })}
-      </ul>
+      </RowList>
       <Button size="sm" icon={<Plus />} className="w-fit" onClick={() => setEditing('new')}>Deal day</Button>
       {editing && <DealDaySheet row={editing === 'new' ? null : editing} taken={taken} onClose={() => setEditing(null)} />}
     </div>

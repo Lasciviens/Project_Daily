@@ -1,5 +1,5 @@
 // Pure pieces of the motion test set (THEME.md §7): number easing, what a
-// count-up shows mid-way, when it runs at all, and which list rows are new.
+// count-up shows mid-way, and when it runs at all.
 // Import-free so scripts/verify-truncate-and-motion.cjs can check them.
 
 /** Fast start, gentle landing — the curve every count-up and ring sweep uses. */
@@ -55,35 +55,4 @@ export function shouldTween(from: number | null, next: number, enabled: boolean)
   if (!enabled || from == null) return false
   if (!Number.isFinite(from) || !Number.isFinite(next)) return false
   return from !== next
-}
-
-export interface NewIdsState {
-  /** The context the ids belong to (a day, a list); a new scope starts a fresh baseline. */
-  scope: string
-  /** Ids on screen last time; null until the list has loaded once. */
-  known: ReadonlySet<string> | null
-  /** Ids that appeared in the latest change. */
-  fresh: ReadonlySet<string>
-}
-
-const NONE: ReadonlySet<string> = new Set()
-
-/**
- * How long a row counts as new: longer than the 260ms `motion-row-in`
- * animation, so the class only goes once the row has settled (removing a
- * finished `both`-filled animation changes nothing on screen).
- */
-export const FRESH_ROW_MS = 400
-
-/**
- * Which rows are NEW since the list was last seen. The first load (and the
- * first load in a new scope — another day) is the baseline and marks nothing,
- * so a page's rows never all "arrive" on open. A row that comes back (an Undo)
- * counts as new again.
- */
-export function nextNewIds(prev: NewIdsState | null, ids: readonly string[], scope: string): NewIdsState {
-  if (!prev || prev.known == null || prev.scope !== scope) return { scope, known: new Set(ids), fresh: NONE }
-  const fresh = new Set<string>()
-  for (const id of ids) if (!prev.known.has(id)) fresh.add(id)
-  return { scope, known: new Set(ids), fresh: fresh.size ? fresh : NONE }
 }

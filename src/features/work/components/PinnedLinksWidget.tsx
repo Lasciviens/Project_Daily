@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
-import { Button } from '../../../shared/ui'
+import { Button, RowList } from '../../../shared/ui'
 import { usePinnedLinks, useCreatePinnedLink, useDeletePinnedLink } from '../hooks/useWork'
 
 const MAX_LINKS = 10
@@ -46,30 +46,29 @@ export default function PinnedLinksWidget() {
 
   return (
     <div className="flex flex-col gap-2">
-      {links.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {links.map(link => (
-            <li key={link.id} className="group flex min-h-[40px] items-center rounded-full border border-line bg-surface-2 pl-3 [@media(pointer:coarse)]:min-h-[44px]">
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 whitespace-nowrap text-body font-medium text-fg-2 [@media(hover:hover)]:hover:text-accent-600"
-              >
-                {link.title} <ExternalLink aria-hidden className="h-3 w-3 text-fg-faint" />
-              </a>
-              <button
-                type="button"
-                onClick={() => void deleteLink.run([link.id], { title: 'Remove this link?', message: link.title, confirmLabel: 'Remove', done: 'Link removed' })}
-                aria-label={`Remove ${link.title}`}
-                className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full text-fg-faint transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-danger focus-visible:opacity-100 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* There also without links, so the last one can leave. */}
+      <RowList as="ul" className="flex flex-wrap gap-2 empty:hidden">
+        {links.map(link => (
+          <li key={link.id} className="group flex min-h-[40px] items-center rounded-full border border-line bg-surface-2 pl-3 [@media(pointer:coarse)]:min-h-[44px]">
+            <a
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-body font-medium text-fg-2 [@media(hover:hover)]:hover:text-accent-600"
+            >
+              {link.title} <ExternalLink aria-hidden className="h-3 w-3 text-fg-faint" />
+            </a>
+            <button
+              type="button"
+              onClick={() => void deleteLink.run([link.id], { title: 'Remove this link?', message: link.title, confirmLabel: 'Remove', done: 'Link removed' })}
+              aria-label={`Remove ${link.title}`}
+              className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full text-fg-faint transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-danger focus-visible:opacity-100 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        ))}
+      </RowList>
 
       {showAdd ? (
         <div className="flex flex-col gap-2">

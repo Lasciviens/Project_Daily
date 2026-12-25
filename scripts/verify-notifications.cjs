@@ -598,7 +598,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   qc.setQueryData(['x'], { pages: [[{ id: 'a' }, { id: 'b' }]], pageParams: [null] })
   C.removeRowsFromPagedCache(qc, ['x'], new Set(['a']))
   check('2. …a plain paged list still works as before', qc.getQueryData(['x']).pages, [[{ id: 'b' }]])
-  const hooks = read('src/features/notifications/hooks/useNotifications.ts')
+  const hooks = read('src/features/notifications/hooks/useNotifications.ts') + read('src/features/notifications/hooks/useNoticeMoves.ts')
   check('2. the feed\'s next page comes from its page; a changed count refreshes every list (the bell calls it; a refresh already running is kept)',
     [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\?\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
       /if \(last\.current !== undefined && last\.current !== count\) refreshLists\(qc\)/.test(hooks)
@@ -632,10 +632,45 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
     [true, true, 2, true, true, true, true, true, 'supplement_due'])
   check('collapse: its Archive and swipe archive every unread dose, loaded or not, through Read all of the kind ("N archived · Undo", Undo brings back exactly those ids); the armed swipe says "Archive all"',
     [/if \(doses\) archiveAll\.mutate\(\[DOSE_KIND\], \{ onError: \(\) => swipe\.reset\(\) \}\)/.test(list), /const archiveAll = useMarkAllNoticesRead\(\)/.test(list),
-      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(ids\.length\) toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(\{ ids, moves \}\)\)/.test(hooks),
-      /mutationFn: \(v: \{ ids: string\[\]; moves: GroupMoves \}\) => setNoticesRead\(v\.ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
+      /mutationFn: \(kinds\?: readonly NoticeKind\[\]\) => markAllNoticesRead\(kinds\)/.test(hooks), /if \(!ids\.length\) return\n[\s\S]{0,700}?\n\s+toast\.undo\(`\$\{ids\.length\} archived`, \(\) => back\.mutate\(\{ ids, rows, moves, total: ids\.length, read: false \}\)\)/.test(hooks),
+      /mutationFn: \(v: Moved\) => setNoticesRead\(v\.ids, false\)/.test(hooks), /\{doses \? 'Archive all' : unread \? 'Archive' : 'Unread'\}/.test(list),
       /label=\{doses \? `Archive all \$\{doses\.total\}: /.test(list), /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(hooks)],
     [true, true, true, true, true, true, true, true])
+  // Shown on the tap (THEME §7, 25.12.2026): the row changes tab and every count goes with it, before the write answers.
+  {
+    const M = require('../src/features/notifications/hooks/useNoticeMoves.ts'), { snapshotCache } = require('../src/shared/query/cachePatch.ts'), { qk } = require('../src/shared/query/keys.ts')
+    const N = qk.notifications, fresh = () => new QueryClient()
+    const note = (id, kind, day, read_at = null) => ({ id, kind, read_at, created_at: `2026-12-${day}T08:00:00Z` })
+    const page = (rows, next = null) => ({ pages: [{ rows, next }], pageParams: [null] })
+    const seed = () => {
+      const c = fresh()
+      c.setQueryData(N.feed('list', 'unread', 'all', 8), page([note('m2', 'title_trailer', 24), note('d1', 'supplement_due', 23), note('m1', 'title_trailer', 22)], { at: '2026-12-22T08:00:00Z', id: 'm1' }))
+      c.setQueryData(N.feed('list', 'unread', 'media', 10), page([note('m2', 'title_trailer', 24), note('m1', 'title_trailer', 22)]))
+      c.setQueryData(N.feed('list', 'archive', 'media', 10), page([note('m0', 'title_trailer', 20, '2026-12-21T08:00:00Z')]))
+      c.setQueryData(N.unread(), 12); c.setQueryData(N.unread('media'), 9); c.setQueryData(N.unreadKind('supplement_due'), 1)
+      c.setQueryData(N.groupCounts('unread'), { media: 9, food: 1, shop: 2 }); c.setQueryData(N.groupCounts('archive'), { media: 5, food: 0, shop: 0 })
+      return c
+    }
+    const ids = (c, ...k) => c.getQueryData(N.feed(...k)).pages.flatMap(p => p.rows.map(x => x.id)).join()
+    const state = c => [ids(c, 'list', 'unread', 'all', 8), ids(c, 'list', 'unread', 'media', 10), ids(c, 'list', 'archive', 'media', 10), c.getQueryData(N.unread()), c.getQueryData(N.unread('media')),
+      c.getQueryData(N.groupCounts('unread')).media, c.getQueryData(N.groupCounts('archive')).media]
+    const c = seed(), before = state(c)
+    const move = M.moveOf(snapshotCache(c, N.all), { id: 'm2', read: true })
+    M.showMoved(c, move)
+    check('on the tap: an archived notice leaves every Unread list, stands in the Archive by time, and the bell, its tab and its heading count it at once (More stays)',
+      [state(c), c.getQueryData(N.feed('list', 'unread', 'all', 8)).pages[0].next?.id, M.moveOf(snapshotCache(c, N.all), { id: 'm2', read: true }).moves],
+      [['d1,m1', 'm1', 'm2,m0', 11, 8, 8, 6], 'm1', {}])
+    M.showMoved(c, { ...move, read: false })
+    check('…its Undo puts all of it back where it was', state(c), before)
+    const d = seed(), cached = snapshotCache(d, N.all), rows = M.unreadOf(cached, K.kindsOfGroup('media'))
+    M.showMoved(d, { ids: rows.map(n => n.id), rows, moves: M.readAllMoves(cached, rows, K.kindsOfGroup('media')), read: true })
+    check('…Read all of a type takes its whole count (9, with 2 loaded) off the bell and the heading; the other types stay', state(d), ['d1', '', 'm2,m1,m0', 3, 0, 0, 14])
+    check('…of every type, what each heading counts; the missed doses by their own count',
+      [M.readAllMoves(cached, M.unreadOf(cached)), M.readAllMoves(cached, M.unreadOf(cached, ['supplement_due']), ['supplement_due'])], [{ media: 9, food: 1, shop: 2 }, { food: 1 }])
+    check('…a count the owner\'s own tap changed never reads the lists again: they would still hold the notice (its write reads them once it has landed)',
+      /if \(qc\.isMutating\(\{ predicate: m => String\(m\.options\.mutationKey\)\.startsWith\('notice_'\) \}\)\) last\.current = count\n\s+if \(last\.current !== undefined/.test(hooks)
+        && (hooks.match(/instant: \{ root: ALL, patch: showMoved \}/g) || []).length === 2 && (hooks.match(/action: 'notice_(all_)?read(_undo)?'/g) || []).length === 4, true)
+  }
   calls.length = 0
   fakeSupabase.from = () => chain({ data: [{ id: 'd1' }, { id: 'd2' }], error: null })
   const archived = await A.markAllNoticesRead(['supplement_due'])

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, FolderKanban } from 'lucide-react'
-import { Button, EmptyState, PageBoard, PageContainer, PageHeader, Skeleton, useBoardStep } from '../../../shared/ui'
+import { Button, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton, useBoardStep } from '../../../shared/ui'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
 import type { Task } from '../../todo/types'
@@ -129,7 +129,7 @@ function MainTrack({ project, phases, tasks, blocks, entriesOf, currentId, focus
         <SectionChips sections={[{ id: 'plan', label: 'Plan' }, ...blocks.map(b => ({ id: `block-${b.id}`, label: b.title }))]} />
       )}
       <ProjectPlan project={project} phases={phases} tasks={tasks} currentId={currentId} focusAdd={focusAdd} />
-      <BlockList blocks={blocks} here={here} entriesOf={entriesOf} />
+      <BlockList blocks={blocks} here={here} entriesOf={entriesOf} scope={String(step)} />
     </>
   )
 }
@@ -149,8 +149,10 @@ function SideTrack({ blocks, entriesOf }: { blocks: ProjectBlock[]; entriesOf: (
  * Move up / down, or Alt+↑ / Alt+↓. A move lands at the place of the block it
  * went to in the project's whole order (the other track's blocks keep theirs).
  */
-function BlockList({ blocks, here, entriesOf, className = 'flex min-w-0 flex-col gap-3 sm:gap-4' }: {
+function BlockList({ blocks, here, entriesOf, scope, className = 'flex min-w-0 flex-col gap-3 sm:gap-4' }: {
   blocks: ProjectBlock[]; here: ProjectBlock[]; entriesOf: (b: ProjectBlock) => ProjectEntry[]; className?: string
+  /** Which of the blocks this track shows (the board's step): a window made wider is no block leaving. */
+  scope?: string
 }) {
   const move = useMoveBlock(blocks[0]?.project_id ?? '')
   if (here.length === 0) return null
@@ -161,7 +163,8 @@ function BlockList({ blocks, here, entriesOf, className = 'flex min-w-0 flex-col
   return (
     <DragReorderList as="div" ids={here.map(b => b.id)} onMove={reorder} label="Blocks" className={className}
       nameOf={id => here.find(b => b.id === id)?.title ?? 'The block'}>
-      {here.map(b => <BlockCard key={b.id} block={b} entries={entriesOf(b)} />)}
+      {/* A deleted block leaves; the drag measures its own list, so that one keeps the gap's class too. */}
+      <RowList scope={scope} className={className}>{here.map(b => <BlockCard key={b.id} block={b} entries={entriesOf(b)} />)}</RowList>
     </DragReorderList>
   )
 }

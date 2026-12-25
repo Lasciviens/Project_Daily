@@ -10,11 +10,11 @@ import { ToDoItem } from '../../todo/components/ToDoItem'
 import { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import { useOpenWishes } from '../../wishes/hooks/useWishes'
 import { useEntityModal } from '../../../shared/modals'
-import { useNewIds } from '../../../shared/hooks/useNewIds'
+import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { countTasks, isOpenTask } from '../../todo/taskRules'
-import { Button, KeepRoom, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
+import { Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
@@ -95,7 +95,11 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const linkedIds = [...new Set([...blocks, ...prevBlocks, ...spans].map(b => b.task_id).filter((id): id is string => !!id && !onList.has(id)))].sort()
   const linked = useTasksByIds(linkedIds)
   const linkedTasks = linked.data ?? []
-  const rows = buildDayRows({ day, today, tasks: list, items, linkedTasks, repeatDays: list.repeatDays, hidden })
+  // A task ticked a moment ago waits in its place, ticked (useTickHold); every count below uses the real list.
+  const held = useTickHold()
+  const placed = useMemo(() => (held.size === 0 ? list : dayTasks(inOldPlace(list.all, held), day, today)), [list, held, day, today])
+  const realTask = held.size === 0 ? null : new Map(list.all.map(t => [t.id, t]))
+  const rows = buildDayRows({ day, today, tasks: placed, items, linkedTasks, repeatDays: list.repeatDays, hidden })
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
   // answered, so a row never lands between rows already drawn.
   const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading && !spansLoading
@@ -133,8 +137,6 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const planned = plannedMinutes(items)
   const next = viewingToday && !failed ? aheadOnDay(items, true, nowHour)[0] : undefined
   const planCtx = useDayPlanContext(day, rows.timed.some(r => r.kind === 'training') || rows.anytime.some(r => r.kind === 'training'))
-  // A task added while the day is on screen rises in; the day's own rows don't.
-  const fresh = useNewIds([...onList], day, !list.isLoading)
 
   // Until every read has answered, the list keeps the room it took when this day last loaded (THEME.md §5): what
   // sits under the card stays where it is drawn, for a busy day and an empty one alike. Two columns from 54rem.
@@ -176,7 +178,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         return (
           <div className={cx(r.state !== 'open' && 'opacity-60')}>
             {/* A past day's row whose open task today's list carries (dayItems.carriedToToday): its old place. */}
-            <ToDoItem task={r.task} isNew={fresh.has(r.task.id)} carried={r.carried} span={r.span} />
+            <ToDoItem task={realTask?.get(r.task.id) ?? r.task} carried={r.carried} span={r.span} />
           </div>
         )
     }
@@ -189,7 +191,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const rowZones = rows.timed.map(r => zoneTag(rowTimeZone(r)))
   const sharedZone = rowZones.length > 0 && rowZones.every(z => z !== null && z === rowZones[0]) ? rowZones[0] : null
   const timedList = (
-    <div className="flex flex-col gap-1">
+    <RowList scope={day} className="flex flex-col gap-1">
       {rows.timed.map((r, n) => (
         <div key={r.key} className="flex flex-col gap-1">
           {nowAt === n && <NowMarker hour={nowHour} />}
@@ -200,9 +202,9 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         </div>
       ))}
       {nowAt === -1 && rows.timed.length > 0 && <NowMarker hour={nowHour} />}
-    </div>
+    </RowList>
   )
-  const list1 = (rs: DayRow[]) => <div className="flex flex-col gap-1">{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</div>
+  const list1 = (rs: DayRow[]) => <RowList scope={day} className="flex flex-col gap-1">{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
 
   const nothing = rows.timed.length + rows.anytime.length + rows.done.length + rows.cancelled.length === 0
 
@@ -269,11 +271,14 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         // 2; the last row is 1fr, so a tall Schedule grows that row and never
         // stretches the gaps between Anytime and Done (spacing is margins, so
         // a part that isn't there leaves no gap).
-        <div className="flex flex-col gap-3 @[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]">
+        <RowList scope={day} className="flex flex-col gap-3 @[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]">
           <div className={cx('order-1 empty:hidden', RIGHT, '@[54rem]:row-start-1 @[54rem]:mb-3')}>{wishesBand}</div>
-          <Group label="Anytime" empty="Nothing without a time" className={cx('order-1', RIGHT, '@[54rem]:row-start-2')} count={rows.anytime.length}>
-            {list1(rows.anytime)}
-          </Group>
+          {/* In one column an empty Anytime is not there at all, so its last row takes the heading with it. */}
+          {(rows.anytime.length > 0 || cols === 2) && (
+            <Group label="Anytime" empty="Nothing without a time" className={cx('order-1', RIGHT, '@[54rem]:row-start-2')} count={rows.anytime.length}>
+              {list1(rows.anytime)}
+            </Group>
+          )}
           <Group
             label="Schedule"
             note={[planned > 0 ? `${formatDurationMinutes(planned)} planned` : null, sharedZone ? `${sharedZone} time` : null].filter(Boolean).join(' · ') || undefined}
@@ -294,7 +299,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
             </Group>
           )}
           <div className={cx('order-5 empty:hidden', RIGHT, '@[54rem]:row-start-5 @[54rem]:mt-3')}>{undatedBand}</div>
-        </div>
+        </RowList>
       )}
       </KeepRoom>
     </div>

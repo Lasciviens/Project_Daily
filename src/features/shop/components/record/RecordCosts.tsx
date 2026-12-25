@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { Button, CardHeader, Truncate, cx } from '../../../../shared/ui'
+import { Button, CardHeader, RowList, Truncate, cx } from '../../../../shared/ui'
 import { REBATE_LABEL } from '../../complaintModel'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -75,7 +75,7 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
       )}
       {costs.length === 0 && !drafts?.length && !open && canAdd && <p className="text-meta text-fg-muted">A repair, shipping, a fee, insurance — or money back. They count in what it cost you.</p>}
       {costs.length > 0 && (
-        <ul className="-mx-2 flex flex-col">
+        <RowList as="ul" className="-mx-2 flex flex-col">
           {costs.map(c => {
             const nok = nokAt(c.amount, c.currency, c.fx_nok)
             return (
@@ -94,7 +94,7 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
       {open && (
         <div className="mt-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2">

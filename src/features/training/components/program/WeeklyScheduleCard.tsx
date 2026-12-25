@@ -1,5 +1,5 @@
 import { CalendarDays, Plus } from 'lucide-react'
-import { Button, Card, CardHeader } from '../../../../shared/ui'
+import { Button, Card, CardHeader, RowList } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import type { ScheduleBlock } from '../../../daily/types'
@@ -71,7 +71,7 @@ export function WeeklyScheduleCard({ templates, targetDays, routineCount, passes
       </div>
       </div>
       {other.length > 0 && (
-        <ul className="mt-2 flex flex-col">
+        <RowList as="ul" className="mt-2 flex flex-col">
           {other.map(t => (
             <li key={t.id}>
               <button type="button" onClick={() => edit(t)} className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 rounded-control py-1 text-left text-meta hover:underline">
@@ -80,7 +80,7 @@ export function WeeklyScheduleCard({ templates, targetDays, routineCount, passes
               </button>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
       <div className="mt-3 flex flex-col gap-1 border-t border-line pt-3">
         <p className="flex items-center gap-1.5 text-meta text-fg-muted">

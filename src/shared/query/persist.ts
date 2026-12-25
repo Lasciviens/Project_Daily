@@ -151,6 +151,8 @@ async function save(): Promise<void> {
   const userId = storedSessionUserId()
   // Signed out, or the answers in memory are another account's: nothing is written.
   if (!qc || !userId || userId !== owner) return
+  // A tap still on its way shows as done (`instant`): never kept as if it were stored. It is saved once it has landed.
+  if (qc.isMutating() > 0) { scheduleSave(); return }
   const now = Date.now()
   const write = (kept: Pick<KeptCopy, 'state' | 'packed'>) => withStore('readwrite', s => s.put({ build: __BUILD_ID__, userId, savedAt: now, ...kept } satisfies KeptCopy, KEY))
   const kept = keptState(qc, now)

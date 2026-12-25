@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+import { useListMotion } from '../../../shared/hooks/useListMotion'
 import { Skeleton } from '../../../shared/ui'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
 import { moveItem } from '../../../shared/ui/dragReorder/dragReorderModel'
@@ -5,7 +7,7 @@ import { useLibraryEntries, useLibraryIndex } from '../hooks/useLibraryIndex'
 import { usePlanThis } from '../../items/usePlanThis'
 import { libraryKey } from '../listModel'
 import { useQueue, useReorderQueue } from '../queue/useQueue'
-import { useRemoveFromTraktList } from '../trakt/useTraktExtras'
+import { useRemoveFromTraktList } from '../trakt/useListChanges'
 import type { TraktListItem } from '../trakt/traktApi'
 import type { MediaType, OpenMediaDetail } from '../types'
 import { QueueRow } from './QueueRow'
@@ -22,6 +24,9 @@ export function QueuePanel({ onOpen }: { onOpen: OpenMediaDetail }) {
   const index = useLibraryIndex()
   const entries = useLibraryEntries()
   const planThis = usePlanThis()
+  // Titles leave as in every list; the drag's own list takes no ref, so it is found in the panel (a move is not a row leaving).
+  const watch = useListMotion()
+  const panel = useCallback((el: HTMLElement | null) => watch(el?.querySelector('ol') ?? null), [watch])
 
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!list || items.length === 0) {
@@ -49,7 +54,7 @@ export function QueuePanel({ onOpen }: { onOpen: OpenMediaDetail }) {
   }
 
   return (
-    <div className="@container flex flex-col gap-3">
+    <div ref={panel} className="@container flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-fg-muted">
         {/* The count is in the list's header line already. */}
         <span title="Drag a row (on touch: hold it, then drag), or use ↑ ↓ (⋯ on a narrow screen) — or Alt+↑ / Alt+↓ on a row. The order is saved on Trakt.">

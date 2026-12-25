@@ -5,9 +5,9 @@ import {
 } from '@dnd-kit/core'
 import type { Task, TaskStatus } from '../../todo/types'
 import { ChevronDown, Plus } from 'lucide-react'
-import { cx } from '../../../shared/ui'
+import { RowList, cx } from '../../../shared/ui'
 import WorkTaskCard from './WorkTaskCard'
-import { BOARD_COLUMNS, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
+import { BOARD_COLUMNS, asReal, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
 import { isOverdueOn } from '../../todo/taskRules'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { closedOn } from '../../todo/taskRules'
@@ -16,6 +16,9 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 interface BoardColumnProps {
   col: StatusMeta
   colTasks: Task[]
+  /** How many it holds now: a card ticked a moment ago still waits in its column, but counts in Done. */
+  count: number
+  scope: string
   isDropTarget: boolean
   collapsed: boolean
   focusedTaskIds: string[]
@@ -32,7 +35,7 @@ interface BoardColumnProps {
 // Split out so useDroppable (a hook) isn't called inside BOARD_COLUMNS.map's
 // callback in the parent — hooks can only run at a component's top level.
 function BoardColumn({
-  col, colTasks, isDropTarget, collapsed, focusedTaskIds, draggingId,
+  col, colTasks, count, scope, isDropTarget, collapsed, focusedTaskIds, draggingId,
   onToggleCollapse, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday, onAddTask,
 }: BoardColumnProps) {
   const isDoneCol = col.id === 'done'
@@ -59,7 +62,7 @@ function BoardColumn({
         <span className="flex items-center gap-2">
           <span className="tone-dot" aria-hidden />
           <span className="section-label">{col.label}</span>
-          <span className="count-badge">{colTasks.length}</span>
+          <span className="count-badge">{count}</span>
         </span>
         <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-faint transition-transform lg:hidden', collapsed && '-rotate-90')} />
       </button>
@@ -75,20 +78,22 @@ function BoardColumn({
             {isDoneCol ? 'Nothing completed today' : isDropTarget ? 'Drop here' : 'No tasks'}
           </p>
         )}
-        {colTasks.map(task => (
-          <WorkTaskCard
-            key={task.id}
-            task={task}
-            accentTone={col.tone}
-            onStatusChange={onStatusChange}
-            onDelete={onDelete}
-            onEdit={onEdit}
-            onFocus={onFocus}
-            onMoveToToday={onMoveToToday}
-            isFocused={focusedTaskIds.includes(task.id)}
-            isDragging={task.id === draggingId}
-          />
-        ))}
+        <RowList scope={scope} className="flex flex-col gap-2 empty:hidden">
+          {colTasks.map(task => (
+            <WorkTaskCard
+              key={task.id}
+              task={task}
+              accentTone={col.tone}
+              onStatusChange={onStatusChange}
+              onDelete={onDelete}
+              onEdit={onEdit}
+              onFocus={onFocus}
+              onMoveToToday={onMoveToToday}
+              isFocused={focusedTaskIds.includes(task.id)}
+              isDragging={task.id === draggingId}
+            />
+          ))}
+        </RowList>
         {!isDoneCol && (
           <button
             type="button"
@@ -105,8 +110,12 @@ function BoardColumn({
 
 interface Props {
   tasks: Task[]                 // already search/priority-filtered by the page
+  placed: Task[]                // the same, for places: a task ticked a moment ago as it stood before
+  scope: string                 // what the page's lists show (RowList)
   focusedTaskIds: string[]
   onStatusChange: (id: string, status: TaskStatus, waitingFor?: string) => void
+  /** A card dropped on a column: no waiting in its place. */
+  onDropStatus: (id: string, status: TaskStatus) => void
   onDelete: (id: string) => void
   onEdit: (task: Task, row?: 'waiting') => void
   onFocus: (task: Task) => void
@@ -118,8 +127,11 @@ interface Props {
 // stacked collapsible sections on mobile. Overdue is NOT a column — it's a
 // property, shown as the alert strip above the board (see WorkPage).
 export default function WorkBoard({
-  tasks, focusedTaskIds, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday, onAddTask,
+  tasks, placed, scope, focusedTaskIds, onStatusChange, onDropStatus, onDelete, onEdit, onFocus, onMoveToToday, onAddTask,
 }: Props) {
+  // A card the hand moved is where it was dropped: a drop makes both its columns another list, so neither plays it
+  // leaving or arriving (RowList).
+  const [drops, setDrops] = useState<Partial<Record<TaskStatus, number>>>({})
   const [draggingId,  setDraggingId]  = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<BoardStatus | null>(null)
   const [mobileCollapsed, setMobileCollapsed] = useState<Partial<Record<BoardStatus, boolean>>>({ done: true })
@@ -136,9 +148,9 @@ export default function WorkBoard({
   const today = todayStr()
   // An iPhone event over several days still on is never overdue: it stays in its column (220, D9).
   const lastDayOf = useSpanLastDays()
-  const columnTasks = Object.fromEntries(
+  const columnsOf = (list: readonly Task[]) => Object.fromEntries(
     BOARD_COLUMNS.map(col => {
-      let colTasks = tasks.filter(t => t.status === col.id)
+      let colTasks = list.filter(t => t.status === col.id)
       // Done today = closed today (taskRules), as on Daily and Home.
       if (col.id === 'done') colTasks = colTasks.filter(t => closedOn(t, today))
       // Overdue tasks live in the alert strip, not in To-do/Waiting columns…
@@ -147,6 +159,8 @@ export default function WorkBoard({
       return [col.id, sortTasks(colTasks)]
     })
   ) as Record<BoardStatus, Task[]>
+  const columnTasks = columnsOf(placed)
+  const counted = placed === tasks ? columnTasks : columnsOf(tasks)
 
   function handleDragStart(e: DragStartEvent) {
     setDraggingId(String(e.active.id))
@@ -160,7 +174,11 @@ export default function WorkBoard({
     const { active, over } = e
     setDraggingId(null)
     setDragOverCol(null)
-    if (over) onStatusChange(String(active.id), over.id as BoardStatus)
+    if (!over) return
+    const from = tasks.find(t => t.id === active.id)?.status
+    const to = over.id as BoardStatus
+    if (from && from !== to) setDrops(d => ({ ...d, [from]: (d[from] ?? 0) + 1, [to]: (d[to] ?? 0) + 1 }))
+    onDropStatus(String(active.id), to)
   }
 
   return (
@@ -179,7 +197,9 @@ export default function WorkBoard({
           <BoardColumn
             key={col.id}
             col={col}
-            colTasks={columnTasks[col.id]}
+            colTasks={asReal(columnTasks[col.id], tasks)}
+            count={counted[col.id].length}
+            scope={`${scope}:${drops[col.id] ?? 0}`}
             isDropTarget={dragOverCol === col.id}
             collapsed={!!mobileCollapsed[col.id]}
             focusedTaskIds={focusedTaskIds}

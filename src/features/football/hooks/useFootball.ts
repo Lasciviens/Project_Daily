@@ -7,7 +7,7 @@ import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { confirmDelete } from '../../../shared/modals'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
-import { putRowsInCache } from '../../../shared/query/cachePatch'
+import { mapRowsInCache, putRowsInCache } from '../../../shared/query/cachePatch'
 import { qk, STALE } from '../../../shared/query'
 import { logError } from '../../../shared/utils/logError'
 import { rowsOf, type DeletedRows } from '../../../shared/utils/deletedRows'
@@ -134,6 +134,10 @@ export function useFollow() {
   })
 }
 
+/** A follow's own switch, on the tap: every row, chip and star of it (THEME §7). */
+const showFollow = (qc: QueryClient, id: string, change: Partial<Pick<FootballFollow, 'subscribed' | 'favourite'>>) =>
+  mapRowsInCache<FootballFollow>(qc, qk.football.follows(), new Set([id]), f => ({ ...f, ...change }))
+
 /** A team's coming matches into the day (Subscribe), or no more when nothing of it is in the day (Unsubscribe — useStopSubscription decides). */
 export function useSetSubscribed() {
   const qc = useQueryClient()
@@ -142,6 +146,7 @@ export function useSetSubscribed() {
     // The subscription's own run follows at once and says what it added.
     successMessage: f => (f.subscribed ? `Subscribed to ${f.name}` : `Unsubscribed from ${f.name}`),
     mutationFn: ({ follow, on }: { follow: FootballFollow; on: boolean }) => setSubscribed(follow.id, on),
+    instant: { root: qk.football.follows(), patch: (c, { follow, on }) => showFollow(c, follow.id, { subscribed: on }) },
     onSuccess: f => {
       putRowsInCache(qc, qk.football.follows(), [f])
       if (f.subscribed) void runFootballSync(qc, { within: 0, sayNothing: true })
@@ -152,12 +157,11 @@ export function useSetSubscribed() {
 
 /** A followed team starred as a favourite, or no more (168): the Personal page's Football card shows each favourite. */
 export function useSetFavourite() {
-  const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'football_favourite',
     successMessage: f => (f.favourite ? `${f.name} is a favourite` : `${f.name} is no longer a favourite`),
     mutationFn: ({ follow, on }: { follow: FootballFollow; on: boolean }) => setFavourite(follow.id, on),
-    onSuccess: f => putRowsInCache(qc, qk.football.follows(), [f]),
+    instant: { root: qk.football.follows(), patch: (c, { follow, on }) => showFollow(c, follow.id, { favourite: on }) },
     invalidates: [qk.football.follows()],
   })
 }
@@ -203,6 +207,7 @@ export function useStopSubscription() {
     action: 'football_subscribe',
     silent: 'the unsubscribe question reports it',
     mutationFn: ({ id, on }: { id: string; on: boolean }) => setSubscribed(id, on),
+    instant: { root: qk.football.follows(), patch: (c, { id, on }) => showFollow(c, id, { subscribed: on }) },
     onSuccess: f => putRowsInCache(qc, qk.football.follows(), [f]),
     invalidates: [qk.football.follows()],
   })

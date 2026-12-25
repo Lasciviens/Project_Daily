@@ -81,10 +81,6 @@ check('ready → the value', M.ringShare({ armed: true, ready: true, value: 0.3,
 check('loading → holds the last real share (no drain to the placeholder)', M.ringShare({ armed: true, ready: false, value: 0, lastReal: 0.49 }) === 0.49)
 check('first load not armed stays empty even while loading', M.ringShare({ armed: false, ready: false, value: 0, lastReal: 0 }) === 0)
 
-console.log('row "new" window')
-check('a row stays new longer than its 260ms rise-in', M.FRESH_ROW_MS > 260)
-check('…but not long enough to replay on a quick remount', M.FRESH_ROW_MS <= 600)
-
 console.log('shouldTween')
 check('first appearance (from 0) animates', M.shouldTween(0, 1166, true))
 check('a real change animates', M.shouldTween(1166, 900, true))
@@ -92,26 +88,6 @@ check('a refetch of the same value does not', !M.shouldTween(1166, 1166, true))
 check('disabled setting never animates', !M.shouldTween(0, 1166, false))
 check('NaN / Infinity never animate', !M.shouldTween(0, NaN, true) && !M.shouldTween(Infinity, 5, true))
 check('no known start → no animation', !M.shouldTween(null, 5, true))
-
-console.log('nextNewIds')
-{
-  const a = M.nextNewIds(null, ['t1', 't2'], '2026-09-28')
-  check('first load is the baseline: nothing new', a.fresh.size === 0 && a.known.size === 2)
-  const b = M.nextNewIds(a, ['t1', 't2', 't3'], '2026-09-28')
-  check('an added row is new', b.fresh.size === 1 && b.fresh.has('t3'))
-  const c = M.nextNewIds(b, ['t1', 't2', 't3'], '2026-09-28')
-  check('the next render with the same rows marks nothing', c.fresh.size === 0)
-  const d = M.nextNewIds(c, ['t1', 't3'], '2026-09-28')
-  check('a removed row is not "new"', d.fresh.size === 0)
-  const e = M.nextNewIds(d, ['t1', 't2', 't3'], '2026-09-28')
-  check('a row that comes back (Undo) is new again', e.fresh.size === 1 && e.fresh.has('t2'))
-  const f = M.nextNewIds(e, ['x1', 'x2'], '2026-09-29')
-  check('another day is a new baseline: nothing new', f.fresh.size === 0 && f.scope === '2026-09-29')
-  const g = M.nextNewIds({ scope: 's', known: null, fresh: new Set() }, ['a'], 's')
-  check('an unloaded state is a baseline too', g.fresh.size === 0)
-  const h = M.nextNewIds(M.nextNewIds(null, [], 's'), ['a', 'b'], 's')
-  check('rows arriving in an empty (loaded) list are new', h.fresh.size === 2)
-}
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)
