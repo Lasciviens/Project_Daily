@@ -8,4 +8,7 @@ export const CommandPalette = lazyPart('command-palette', () => import('../../sh
 export const AIPanel = lazyPart('ai-panel', () => import('../../features/ai/chat/AskAiPanel').then(m => m.AskAIPanel))
 export const DevRequestsDrawer = lazyPart('dev-requests-drawer', () => import('../../features/devRequests/components/DevRequestsDrawer').then(m => m.DevRequestsDrawer))
 
-export const SHELL_PARTS = [CommandPalette, AIPanel, DevRequestsDrawer]
+/** The line over a page whose data could not be read. */
+export const ReadTrouble = lazyPart('read-trouble', () => import('./ReadTrouble').then(m => m.ReadTrouble))
+
+export const SHELL_PARTS = [ReadTrouble, CommandPalette, AIPanel, DevRequestsDrawer]

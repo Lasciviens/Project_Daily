@@ -5,6 +5,7 @@ import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk } from '../../../shared/query/keys'
 import { snapshotCache, type CacheSnapshot } from '../../../shared/query/cachePatch'
 import { STALE } from '../../../shared/query/stale'
+import { NOT_THE_PAGE } from '../../../shared/query/readTrouble'
 import {
   fetchDelivery, fetchMorningLines, fetchNoticePage, fetchNoticePrefs, fetchNotices, fetchUnreadCount, saveMorningLine,
   saveNoticePref, setNoticeActed,
@@ -30,6 +31,7 @@ export function useUnreadNotices(group: NoticeGroup | 'all' = 'all') {
   return useQuery({
     queryKey: qk.notifications.unread(group),
     queryFn: () => fetchUnreadCount(group === 'all' ? undefined : kindsOfGroup(group)),
+    meta: NOT_THE_PAGE,
     staleTime: STALE.short,
     refetchInterval: 5 * 60_000,
   })
