@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import { CalendarPlus, ChevronDown, ClipboardList, FolderPlus, Pencil, Plus } from 'lucide-react'
-import { Button, Card, EmptyState, IconButton, Skeleton, TonePill } from '../../../shared/ui'
+import { Button, Card, EmptyState, IconButton, RowList, Skeleton, TonePill } from '../../../shared/ui'
 import { SET_TYPE_META } from '../setTypeMeta'
 import { formatSet } from '../setFormat'
 import { usePlanThis } from '../../items/usePlanThis'
@@ -160,9 +160,9 @@ export function RoutinesTab() {
       {routines.length === 0 ? (
         <EmptyState bordered icon={<ClipboardList />} title="No routines yet" description="Sync from Hevy or create one here." />
       ) : (
-        <div className={ROUTINE_GRID}>
+        <RowList className={ROUTINE_GRID}>
           {routines.map(r => <RoutineCard key={r.id} routine={r} typeById={typeById} onEdit={setEditingRoutine} />)}
-        </div>
+        </RowList>
       )}
 
       <NewRoutineModal isOpen={newOpen} onClose={() => setNewOpen(false)} />

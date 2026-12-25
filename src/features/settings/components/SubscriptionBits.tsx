@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Button, Card, TonePill, Truncate } from '../../../shared/ui'
+import { Button, Card, RowList, TonePill, Truncate } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useSubscriptionRates, useSubscriptions } from '../hooks/useSubscriptions'
@@ -81,9 +81,9 @@ export function CardSubscriptions({ service }: { service: string }) {
   return (
     <div className="mt-3 border-t border-line pt-2">
       {mine.length > 0 && (
-        <ul className="mb-1 space-y-0.5">
+        <RowList as="ul" className="mb-1 space-y-0.5">
           {mine.map(s => <SubscriptionRow key={s.id} sub={s} today={today} rates={rates} onEdit={() => edit({ sub: s })} />)}
-        </ul>
+        </RowList>
       )}
       <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => edit({ sub: null, service })} tip={mine.length ? 'Add another subscription' : 'Add a subscription'}>
         {mine.length ? 'Add another' : 'Add'}
@@ -176,7 +176,7 @@ export function OtherSubscriptions({ cardKeys }: { cardKeys: readonly string[] }
       <Card>
         {other.length === 0
           ? <p className="text-meta text-fg-muted">Services without an integration here (ScreenScraper, Supabase…) are listed once you add one.</p>
-          : <ul className="space-y-0.5">{other.map(s => <SubscriptionRow key={s.id} sub={s} today={today} rates={rates} showService onEdit={() => edit({ sub: s })} />)}</ul>}
+          : <RowList as="ul" className="space-y-0.5">{other.map(s => <SubscriptionRow key={s.id} sub={s} today={today} rates={rates} showService onEdit={() => edit({ sub: s })} />)}</RowList>}
         <Button size="sm" variant="ghost" className="mt-1" icon={<Plus />} onClick={() => edit({ sub: null })}>Add subscription</Button>
       </Card>
       {sheet}

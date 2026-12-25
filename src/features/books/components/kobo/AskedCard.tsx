@@ -1,5 +1,5 @@
 import { MessageCircleQuestion, Trash2 } from 'lucide-react'
-import { Card, CardHeader, IconButton, Truncate } from '../../../../shared/ui'
+import { Card, CardHeader, IconButton, RowList, Truncate } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useAiNotes, useDeleteAiNote } from '../../hooks/useKoboControl'
 import type { BookAiNote } from '../../types'
@@ -33,7 +33,7 @@ export function AskedCard({ bookId, title = 'Asked on the Kobo' }: { bookId?: st
 export function AskedList({ rows, onDelete, showBook }: { rows: BookAiNote[]; onDelete: (id: string) => void; showBook: boolean }) {
   const ask = (id: string) => onDelete(id)
   return (
-    <ul className="flex flex-col divide-y divide-line">
+    <RowList as="ul" className="flex flex-col divide-y divide-line">
       {rows.map(n => (
         <li key={n.id} className="flex items-start gap-2 py-2">
           <div className="min-w-0 flex-1">
@@ -47,6 +47,6 @@ export function AskedList({ rows, onDelete, showBook }: { rows: BookAiNote[]; on
           <IconButton label="Delete this question" onClick={() => { void ask(n.id) }}><Trash2 /></IconButton>
         </li>
       ))}
-    </ul>
+    </RowList>
   )
 }

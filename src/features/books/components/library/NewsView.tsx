@@ -1,5 +1,5 @@
 import { Newspaper, Tablet } from 'lucide-react'
-import { Card, EmptyState, Truncate } from '../../../../shared/ui'
+import { Card, EmptyState, RowList, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatDuration, matchesSearch } from '../../readingAggregate'
@@ -17,7 +17,7 @@ export function NewsView({ news, query }: { news: Book[]; query: string }) {
   return (
     <Card>
       <p className="mb-2 text-meta text-fg-muted">News issues are kept apart from books: they never get a status, a rating or a place in Want to read. Their reading time still counts in Stats, as news.</p>
-      <ul className="flex flex-col divide-y divide-line">
+      <RowList as="ul" scope={query} className="flex flex-col divide-y divide-line">
         {rows.map(b => (
           <li key={b.id}>
             <button type="button" onClick={() => modal.open({ kind: 'book', id: b.id })}
@@ -34,7 +34,7 @@ export function NewsView({ news, query }: { news: Book[]; query: string }) {
             </button>
           </li>
         ))}
-      </ul>
+      </RowList>
     </Card>
   )
 }

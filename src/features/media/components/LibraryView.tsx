@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import { EmptyState, ToneDot } from '../../../shared/ui'
+import { EmptyState, RowList, ToneDot } from '../../../shared/ui'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, bucketCounts, defaultSortFor, filterLibrary, type LibraryBucket, type LibraryItem, type LibrarySort } from '../libraryModel'
 import type { MediaType, OpenMediaDetail } from '../types'
@@ -65,7 +65,7 @@ export function LibraryView({ items, mediaType, typeSwitch, bucket, onBucketChan
       {shown.length === 0 ? (
         <EmptyState title={query ? 'Nothing matches that search' : 'Nothing here yet'} />
       ) : (
-        <ul className={POSTER_GRID}>
+        <RowList as="ul" scope={[mediaType, bucket, sort, query].join(' ')} className={POSTER_GRID}>
           {shown.map(i => (
             <li key={i.tmdbId} className="min-w-0">
               <PosterTile
@@ -83,7 +83,7 @@ export function LibraryView({ items, mediaType, typeSwitch, bucket, onBucketChan
               />
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </section>
   )

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Bookmark, X } from 'lucide-react'
 import { posterUrl } from '../../../integrations/tmdb/client'
-import { IconButton, Truncate } from '../../../shared/ui'
+import { IconButton, RowList, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { bookmarkDate, sortBookmarks } from '../bookmarks/bookmarkRules'
@@ -50,7 +50,7 @@ function BookmarkRows({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
   const sequence = rows.map(r => ({ tmdbId: r.tmdb_id, mediaType: 'movie' as const }))
 
   return (
-    <ul className="-mx-2 space-y-0.5">
+    <RowList as="ul" className="-mx-2 space-y-0.5">
       {rows.map(r => (
         <li key={r.id} className="flex items-center gap-1">
           <button type="button" onClick={() => onOpenDetail(r.tmdb_id, 'movie', sequence)} className="row row-interactive min-w-0 flex-1 py-1.5 text-left">
@@ -70,6 +70,6 @@ function BookmarkRows({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
           </IconButton>
         </li>
       ))}
-    </ul>
+    </RowList>
   )
 }

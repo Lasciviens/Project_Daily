@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PencilLine, Plus, Ticket } from 'lucide-react'
-import { Button } from '../../../shared/ui'
+import { Button, RowList } from '../../../shared/ui'
 import { formatDate, toLocalDate } from '../../../shared/utils/dateFormat'
 import { haptic } from '../../../shared/utils/haptics'
 import type { CinemaVisit } from '../api/cinemaApi'
@@ -72,7 +72,7 @@ export function CinemaVisits({ entry }: { entry: UserMovieEntry }) {
         )}
       </div>
       {marked && (
-        <ul className="flex flex-col gap-1">
+        <RowList as="ul" className="flex flex-col gap-1">
           {visits.map(v => (
             <li key={v.id}>
               <button type="button" onClick={() => setEditing(v)} className="row row-interactive w-full gap-2 py-1 text-left">
@@ -84,7 +84,7 @@ export function CinemaVisits({ entry }: { entry: UserMovieEntry }) {
               </button>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
       {editing && (
         <CinemaVisitSheet

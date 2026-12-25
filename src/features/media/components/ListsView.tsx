@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudUpload, ListPlus, ListVideo } from 'lucide-react'
-import { Button, EmptyState, Skeleton, Truncate } from '../../../shared/ui'
+import { Button, EmptyState, RowList, Skeleton, Truncate } from '../../../shared/ui'
 import { useFollows } from '../hooks/useFollows'
 import { useCreateAutoList } from '../hooks/useAutoLists'
 import { useTraktStatus } from '../trakt/useTrakt'
@@ -98,16 +98,18 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
           {loading ? <Skeleton className="h-10 w-full" />
             : traktLists.length === 0 && pending.length === 0 ? (
               <p className="px-1 text-meta text-fg-muted">No lists yet — make one, or use “+ Queue” / “Add to list” on a title.</p>
-            ) : traktLists.map(l => {
+            ) : <RowList className="flex flex-col gap-1">{traktLists.map(l => {
               const rule = ruleFor(l.id)
               return <RailButton key={l.id} active={current?.src === 'trakt' && current.id === l.id} label={l.id === queue?.id ? '▶ Queue' : railLabel(l.name, !!rule)} meta={String(l.itemCount)} onClick={() => setPicked({ src: 'trakt', id: l.id })} />
-            })}
+            })}</RowList>}
           {pending.length > 0 && (
             <div className="mt-2 border-t border-line pt-2">
               <span className="section-label px-1">Not on Trakt yet</span>
+              <RowList>
               {pending.map(f => (
                 <RailButton key={f.id} active={current?.src === 'pending' && current.id === f.id} label={`✦ ${f.name}`} meta={KIND_LABEL[f.kind]} onClick={() => setPicked({ src: 'pending', id: f.id })} />
               ))}
+              </RowList>
             </div>
           )}
           {lists.error && <p className="px-1 text-meta text-danger">{(lists.error as Error).message}</p>}
