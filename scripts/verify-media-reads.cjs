@@ -89,6 +89,18 @@ async function main() {
   check('the films still bring their watches', /watches:media_watches\(/.test(asked[0].select) && movies.some(m => m.watches.length === 2))
   check('no part of the big answer arrives', !/credits|seasons|cast/.test(JSON.stringify([movies, tv])))
 
+  // A library past one answer's 1,000 rows comes whole, films and shows alike, each row once.
+  for (const [table, read] of [['user_movie_entries', films.fetchUserMovieEntries], ['user_tv_entries', shows.fetchUserTVEntries]]) {
+    const own = store.tables[table], row = own[0], before = own.length
+    for (let i = 0; i < 1500; i++) own.push({ ...row, id: `ffffffff-0000-4000-8000-${String(i).padStart(12, '0')}`, created_at: row.created_at })
+    asked = []
+    const all = await read()
+    check(`${table}: all ${before + 1500} rows, in two requests`, all.length === before + 1500 && new Set(all.map(e => e.id)).size === all.length && asked.length === 2)
+    own.length = before
+  }
+  asked = []
+  await films.fetchUserMovieEntries(); await shows.fetchUserTVEntries()
+
   // Every column named is one the database has (a wrong name would refuse the whole library).
   const sql = ['002_media', '116_trakt', '118_trakt_favorites_scores'].map(f => fs.readFileSync(path.join(root, `supabase/migrations/${f}.sql`), 'utf8')).join('\n')
   for (const [r, table] of [[asked[0], 'movies'], [asked[1], 'tv_series']]) {

@@ -7,11 +7,12 @@ import type {
 
 interface PagedResponse<T> { page?: number; results: T[]; total_results: number; total_pages: number }
 
-export const searchMovies = (query: string, page = 1) =>
-  tmdbFetch<PagedResponse<TMDBSearchMovie>>('/search/movie', { query, page: String(page) })
+// A year is a parameter of its own, named apart for films and shows (TMDB's reference, read 24.12.2026: docs/integrations/tmdb.md).
+export const searchMovies = (query: string, page = 1, year?: number) =>
+  tmdbFetch<PagedResponse<TMDBSearchMovie>>('/search/movie', { query, page: String(page), ...(year && { primary_release_year: String(year) }) })
 
-export const searchTV = (query: string, page = 1) =>
-  tmdbFetch<PagedResponse<TMDBSearchTV>>('/search/tv', { query, page: String(page) })
+export const searchTV = (query: string, page = 1, year?: number) =>
+  tmdbFetch<PagedResponse<TMDBSearchTV>>('/search/tv', { query, page: String(page), ...(year && { first_air_date_year: String(year) }) })
 
 export const getTrendingMovies = (window: 'day' | 'week') =>
   tmdbFetch<PagedResponse<TMDBSearchMovie>>(`/trending/movie/${window}`)

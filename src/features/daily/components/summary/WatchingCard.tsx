@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Clapperboard, Clock, Film, Shuffle, Tv } from 'lucide-react'
+import { CalendarDays, Clapperboard, Clock, Shuffle, Tv } from 'lucide-react'
 import { Cell, CellHeader, CellLink, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { IconButton, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
-import { posterUrl } from '../../../../integrations/tmdb/client'
+import { Poster } from '../../../../integrations/tmdb/Poster'
 import { useWatchingGlance } from '../../../media/hooks/useYearReview'
 import { libraryItems, type LibraryItem } from '../../../media/libraryModel'
 import type { DayWatch } from '../../../media/yearReview'
@@ -22,18 +22,12 @@ import { aboutMinutes, pickBySeed } from '../../personalGlance'
 const code = (w: DayWatch) => (w.kind === 'episode' && w.season != null && w.episode != null
   ? `S${String(w.season).padStart(2, '0')}E${String(w.episode).padStart(2, '0')}` : 'Film')
 
-function Poster({ path }: { path: string | null }) {
-  return path
-    ? <img data-popup-origin="" src={posterUrl(path, 'w92')} alt="" className="h-12 w-8 shrink-0 rounded-[6px] border border-line bg-surface-2 object-cover" />
-    : <span data-popup-origin="" aria-hidden className="grid h-12 w-8 shrink-0 place-items-center rounded-[6px] bg-surface-2 text-fg-faint"><Film className="h-4 w-4" /></span>
-}
-
 function TitleRow({ poster, title, line, onOpen, label }: { poster: string | null; title: string; line: string; onOpen: () => void; label: string }) {
   return (
     <li>
       <button type="button" onClick={onOpen} aria-label={label}
         className="row row-interactive -mx-2 w-[calc(100%+1rem)] gap-2.5 px-2 py-1 text-left">
-        <Poster path={poster} />
+        <Poster data-popup-origin="" path={poster} size="w92" className="h-12 w-8 shrink-0 rounded-[6px] border border-line" />
         <span className="min-w-0 flex-1">
           <Truncate as="span" className="block text-body font-semibold text-fg">{title}</Truncate>
           <span className="block text-meta tabular-nums text-fg-muted">{line}</span>

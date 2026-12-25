@@ -1,5 +1,4 @@
-// Keyboard-shortcut guards shared by the page's single-key shortcuts
-// ("/" for search, "r" for a random game).
+// Guards shared by a page's single-key shortcuts ("/" for its search, "r" for a random title).
 
 export function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false

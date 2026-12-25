@@ -5,7 +5,7 @@ import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { Poster } from '../../../integrations/tmdb/Poster'
 import { useSearchTitles } from '../hooks/useTMDB'
 import type { TMDBSearchMovie, TMDBSearchTV } from '../types'
 import type { ManualMatch, MatchKind } from './traktMatchApi'
@@ -29,9 +29,7 @@ function Pick({ r, selected, onSelect }: { r: TMDBSearchMovie | TMDBSearchTV; se
       type="button" onClick={onSelect} aria-pressed={selected}
       className={`flex w-full items-start gap-3 rounded-control border px-2 py-2 text-left ${selected ? 'border-accent bg-surface-2' : 'border-line'}`}
     >
-      {r.poster_path
-        ? <img src={posterUrl(r.poster_path, 'w92')} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-control bg-surface-2 object-cover" />
-        : <span aria-hidden className="h-16 w-11 shrink-0 rounded-control bg-surface-2" />}
+      <Poster path={r.poster_path} size="w92" className="h-16 w-11 shrink-0 rounded-control" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Truncate className="text-ui font-semibold text-fg">{`${nameOf(r)}${year ? ` (${year})` : ''}`}</Truncate>
         {r.overview ? <Truncate lines={2} className="text-meta text-fg-2">{r.overview}</Truncate> : <span className="text-meta text-fg-muted">No description</span>}

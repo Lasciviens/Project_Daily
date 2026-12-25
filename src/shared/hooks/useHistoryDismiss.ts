@@ -240,6 +240,25 @@ export function whenHistorySettled(fn: () => void): () => void {
 }
 
 /**
+ * A page's address as it is when such a write runs, not as the last render knew it: its query (HashRouter: after the `?`
+ * in the hash) and the entry's location state, which a replace has to carry on. Null while another page is open.
+ */
+export function livePage(path: string): { query: URLSearchParams; state: unknown } | null {
+  const [at, query = ''] = window.location.hash.slice(1).split('?')
+  return at === path ? { query: new URLSearchParams(query), state: (window.history.state as { usr?: unknown } | null)?.usr ?? null } : null
+}
+
+/**
+ * A page's own entry that has nothing of its own to show any more (Media: a search that was cleared): from now on Back and
+ * Forward pass over it, as over a popup's dead entry (historyEntries.ts). `query` is what its address says if it is ever
+ * rested on. The caller leaves it right after.
+ */
+export function passOverEntry(path: string, query: URLSearchParams): void {
+  const words = query.toString()
+  window.history.replaceState({ ...window.history.state, usr: null, __overlay: 0, __overlayLoad: LOAD }, '', `#${path}${words ? `?${words}` : ''}`)
+}
+
+/**
  * Native "Back closes the overlay" (#6). While `open`, pushes a throwaway
  * history entry so the hardware / browser Back button — and the iOS edge-swipe
  * back gesture — pops it and fires `onClose` instead of navigating the app away.

@@ -131,7 +131,7 @@ check('the origins: the book cover, Shop\'s picture, the Food library card and e
   ['src/features/books/components/BookCover.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/recipes/components/LibraryCard.tsx', 'src/shared/ui/Card.tsx']
     .every(f => origins.includes(f)), origins.join(', '))
 // Every way in: a cover inside a control that opens the title popup is an origin, in grids and in rows.
-const mediaCovers = using(/posterUrl\(/).filter(f => /\.tsx$/.test(f) && /kind: 'media'|onOpenDetail\(|onOpen\b|openMedia\(/.test(code(f))
+const mediaCovers = using(/posterUrl\(|<Poster\b/).filter(f => /\.tsx$/.test(f) && /kind: 'media'|onOpenDetail\(|onOpen\b|openMedia\(/.test(code(f))
   && !/MediaDetailModal|NotificationList|NoticeMediaPanel|TraktMatchSheet|DiscoverFilters|TitleWatchFacts|PosterLightbox/.test(f))
 // PosterTile's cover is CoverTile's (shared with Games), an origin unless the caller says no.
 const coverTile = code('src/shared/ui/CoverTile.tsx')
@@ -281,8 +281,10 @@ check('on the phone the range starts at the tab bar\'s top edge, for the page\'s
     && /--scroll-rise-edge:\s*calc\(var\(--app-tabbar-h\) \+ env\(safe-area-inset-bottom\)\)/.test(edge.body)
     && edge.around.some(a => /^@supports \(animation-timeline: view\(\)\)$/.test(a)))
 const lists = using(/scroll-rise/)
-check('a list that keeps only the rows around the screen in the page (Games) goes without it: its first 48 children are always those rows, so all of them would animate all the time (measured 24.12.2026)',
-  !/scroll-rise(?!`)/.test(code('src/features/games/test-game/page/GameGrid.tsx').replace(/\/\*[\s\S]*?\*\//g, '')) && /useGridWindow\(/.test(code('src/features/games/test-game/page/GameGrid.tsx')))
+const windowed = using(/useGridWindow[<(]/).filter(f => /\.tsx$/.test(f)), bare = f => code(f).replace(/\/\*[\s\S]*?\*\//g, '')
+check('a list that keeps only the rows around the screen in the page (Games, Media\'s library) goes without it: its first 48 children are always those rows, so all of them would animate all the time (measured 24.12.2026)',
+  ['src/features/games/test-game/page/GameGrid.tsx', 'src/features/media/components/LibraryGrid.tsx'].every(f => windowed.includes(f))
+    && windowed.every(f => !/scroll-rise|\b(POSTER_GRID|DISCOVER_GRID)\b/.test(bare(f))) && !/scroll-rise/.test(/POSTER_COLUMNS = '[^']*'/.exec(code('src/features/media/components/PosterTile.tsx'))?.[0] ?? 'scroll-rise'), windowed.join(', '))
 check('the long lists use the one class: media covers, Shop\'s pictures, the Books grids, the notification center',
   ['src/features/media/components/PosterTile.tsx', 'src/features/shop/components/tileKit.tsx', 'src/features/books/components/LibraryTab.tsx',
     'src/features/books/components/library/FacetView.tsx', 'src/features/notifications/components/NotificationList.tsx'].every(f => lists.includes(f)), lists.join(', '))

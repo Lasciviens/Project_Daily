@@ -33,6 +33,9 @@ const IPHONE_FILTER_KEY = 'lasci.daily.iphoneFilter'
 // …and the Notifications page's collapsed types (useCollapsedNoticeGroups' COLLAPSED_NOTICE_GROUPS_KEY).
 const COLLAPSED_NOTICE_GROUPS_KEY = 'lasci.notifications.collapsed'
 
+// …and Media's last searches (recentSearches' RECENT_SEARCHES_KEY: titles this account looked for).
+const MEDIA_SEARCHES_KEY = 'lasci.media.searches'
+
 const PUSH_LOOKUP_MS = 3000
 
 /** Stops the morning brief for this device. Runs while the session still works. */
@@ -104,6 +107,8 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
   // Notifications: which types the page shows collapsed.
   try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
+  // Media: the last searches.
+  try { localStorage.removeItem(MEDIA_SEARCHES_KEY) } catch { /* */ }
   // Games: the IGDB review list (this account's games), the daily auto-sync marks, the Fix all run and the duplicates' choices.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
   try {

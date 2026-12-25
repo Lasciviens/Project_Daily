@@ -215,9 +215,9 @@ days — ten years back is three taps, not 120 (`dateCalendarMath.ts`, `verify-d
 A chart's month bars may name the month ("January", no year when the year is already picked); a
 date never does.
 
-**Poster covers** (Media): one `PosterTile`. Status is a belt across the top-left corner using `.poster-belt` + `data-tone` — fixed dark colours, not theme tones, because it sits on artwork in both themes and must keep white text ≥ 4.5:1; its size is in `cqw` of the cover. A score banner runs along the bottom. The user's own rating is never drawn on a cover.
+**Poster covers** (Media): one `PosterTile`. Status is a small round icon in the top-left corner (`StatusMark`, the one component that draws it) using `.poster-belt` + `data-tone` — fixed dark colours, not theme tones, because it sits on artwork in both themes and must stay readable (≥ 4.5:1); the icon says the status too, the whole word is its tip and its spoken name (the lead's decision, 24.12.2026, from the pictures sent to the owner; a belt with the word across the corner until then). A score banner runs along the bottom. The user's own rating is never drawn on a cover; in the library it stands under it, at the end of the year's line. A poster that is missing is a film icon on the surface colour in the same box (`integrations/tmdb/Poster.tsx`), in every grid and row — never an `<img>` without a picture.
 
-**Product pictures** (Shop's Wishlist tiles, `components/tileKit.tsx`): the same belt on the picture well — **one** per tile, the first that holds of At target · Lowest seen · Restocked · Deal on · Need it (`wishTile.beltOf`), a tone, never the accent; a belt's word fits the corner (about 11 letters at 10rem). A non-default priority is a tone pill with its word in the well's top-right corner (colour is never the only signal). A thing with no picture of its own shows its category's **default picture** — a lucide icon, `strokeWidth` 1.5, 44 % of the well's height, 75 % opacity, `.tint-ink` on `.tint-well` (§2.5), centred like Apple's placeholders; never a stock photo or an emoji — and with none, its initials on the tint, drawn as SVG text so they scale with the tile.
+**Product pictures** (Shop's Wishlist tiles, `components/tileKit.tsx`): a belt across the corner of the picture well, in the same fixed colours, its size in `cqw` — **one** per tile, the first that holds of At target · Lowest seen · Restocked · Deal on · Need it (`wishTile.beltOf`), a tone, never the accent; a belt's word fits the corner (about 11 letters at 10rem). A non-default priority is a tone pill with its word in the well's top-right corner (colour is never the only signal). A thing with no picture of its own shows its category's **default picture** — a lucide icon, `strokeWidth` 1.5, 44 % of the well's height, 75 % opacity, `.tint-ink` on `.tint-well` (§2.5), centred like Apple's placeholders; never a stock photo or an emoji — and with none, its initials on the tint, drawn as SVG text so they scale with the tile.
 
 | Class | Size / line | Weight | Role |
 |---|---|---|---|
@@ -285,6 +285,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 |---|---|
 | A panel | `<Card>` (`.card`, renders a `<section>`, `p-4 sm:p-5` unless `padded={false}`), interactive `<Card as="button" interactive>` (`.card-interactive`; an entity popup opened by pressing it grows out of it, §7) |
 | A cover in a grid | `<CoverTile title line cover aspect coverTip>` + `<CoverBand>` (`shared/ui/CoverTile.tsx`, imported by its path) — a rounded box with the picture and what sits on it, the title and one line under it: Media's posters (`PosterTile`, 2:3) and the Games library (`GameTile`, 3:4). Its cover is a popup's origin (§7) unless `popupOrigin={false}` |
+| A long list of covers (Games' and Media's libraries) | the bar's parts in `shared/components/ListBar.tsx` (`ListSearch` with "/" and Escape — Media's box, `MediaSearch`, is it with the last searches —, the choices' look `LIST_PICK`, `FiltersButton`), the filters in `FilterSheet` + `FilterChips` (`shared/components/FilterSheet.tsx`: a count on each chip, they act at once, "Show N" only closes), and in the page only the rows around the screen: `useGridWindow` with `useScreenScroll` (`shared/list/`; every row one height, no `.scroll-rise`) |
 | Card heading | `<CardHeader title icon subtitle action />`, dense: `variant="label"`; `wrap` lets a long title/subtitle wrap (and the action drop below it on a phone) instead of being cut off — use it wherever the text is user data (a routine name) or a sentence that must be read |
 | Eyebrow label | `<SectionLabel>` (`.section-label`) |
 | Buttons | `<Button variant="primary|secondary|ghost|danger" size="md|sm" icon loading block tip>` — default `secondary`; `sm` is 36px with a mouse, 44px on touch (`.btn-*`, `.btn-sm`); `tip` is the full description of a short button (its `title` and accessible name); an `icon` with a `tip` and no words is a square button |
@@ -767,7 +768,7 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
 
 **4. Rows rise in as they scroll onto the screen** — the class `.scroll-rise` on a long list or grid
 (`index.css`): each child fades in and rises 12px while it crosses the bottom edge. Today: every poster
-grid, Shop's picture tiles, the Books grids, the notification center's rows. Not the Games library: it keeps
+grid, Shop's picture tiles, the Books grids, the notification center's rows. Not the Games and Media libraries: they keep
 only the rows around the screen in the page, so the class's "first 48 children" would be every row, all the
 time (at a quarter of the processor's speed it cost a fifth of the frames).
 

@@ -1,15 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { whenHistorySettled } from '../../../shared/hooks/useHistoryDismiss'
+import { livePage, whenHistorySettled } from '../../../shared/hooks/useHistoryDismiss'
 import { useTestGameStore } from './testGameStore'
 import { ALL_PLATFORMS, placeFromUrl, urlFromPlace, type TgPlace } from './tgPlaces'
 
-/** The query of the address as it is right now (HashRouter: after the `?` in the hash). */
-function liveQuery(): URLSearchParams {
-  const hash = window.location.hash
-  const at = hash.indexOf('?')
-  return new URLSearchParams(at === -1 ? '' : hash.slice(at + 1))
-}
 const placeOf = (q: URLSearchParams) => placeFromUrl(q.get('section'), q.get('platform'), q.get('status'))
 const WHOLE_LIBRARY: TgPlace = { section: 'library', platform: ALL_PLATFORMS, statuses: [] }
 
@@ -56,8 +50,8 @@ export function useTgUrlSync(): void {
     pending.current?.()
     pending.current = whenHistorySettled(() => {
       pending.current = null
-      if (!/^#\/games(\?|$)/.test(window.location.hash)) return
-      const next = liveQuery()
+      const next = livePage('/games')?.query
+      if (!next) return
       const from = (placeOf(next) ?? WHOLE_LIBRARY).section
       const s = useTestGameStore.getState()
       const want = urlFromPlace(s)

@@ -1,4 +1,4 @@
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { Poster } from '../../../integrations/tmdb/Poster'
 import { Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useTmdbBasic } from '../hooks/useTMDB'
@@ -10,7 +10,7 @@ export interface DrillRow { key: string; tmdbId: number; type: MediaType; title:
 function DrillPoster({ row }: { row: DrillRow }) {
   const { data } = useTmdbBasic(row.type, row.tmdbId, !row.poster)
   const path = row.poster ?? data?.poster_path ?? null
-  return <img data-popup-origin="" src={posterUrl(path, 'w92')} alt="" loading="lazy" className="h-12 w-8 shrink-0 rounded-md bg-surface-2 object-cover" />
+  return <Poster data-popup-origin="" path={path} size="w92" className="h-12 w-8 shrink-0 rounded-md" />
 }
 
 /** The titles and episodes behind one Year-in-review number; a row opens the title. */

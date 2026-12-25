@@ -1,40 +1,36 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useMemo, type ReactNode } from 'react'
 import { preconnect } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { MediaHeroArt } from '../components/MediaHeroArt'
 import { MediaSearch } from '../components/MediaSearch'
-import { MediaSearchResults } from '../components/MediaSearchResults'
-import { MediaTypePills } from '../components/MediaTypePills'
+import { MediaTypeSwitch } from '../components/MediaTypeSwitch'
 import { useSearchTitles } from '../hooks/useTMDB'
 import { useMediaSearchSession } from '../hooks/useMediaSearchSession'
 import { DiscoveryTabs } from '../components/DiscoveryTabs'
-import { WhatToWatchButton } from '../components/TonightPicker'
+import { WhatToWatchButton } from '../components/WhatToWatchButton'
 import { ReleaseCalendar } from '../components/ReleaseCalendar'
 import { BookmarkedList } from '../components/BookmarkedList'
 import { useBookmarkedCardShown } from '../bookmarks/useBookmarks'
 import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLanding'
-import { LibraryView } from '../components/LibraryView'
 import { ListsView } from '../components/ListsView'
-import { QUEUE_PART } from '../components/queuePart'
-import { MediaStatsView } from '../components/stats/MediaStatsView'
+import { LazyLibraryView, LazyMediaStats, LazySearchResults, MEDIA_PARTS } from '../components/mediaParts'
 import { ContinueWatching } from '../components/ContinueWatching'
-import { BUCKET_ORDER, libraryItems, type LibraryBucket } from '../libraryModel'
+import { libraryItems } from '../libraryModel'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useMovies } from '../hooks/useMovies'
 import { useTVSeries } from '../hooks/useTVSeries'
 import { useCinemaMovieIds } from '../hooks/useLibraryIndex'
 import { useEntityModal } from '../../../shared/modals'
-import { PageBoard, PageContainer, PageHeader, SegmentedControl } from '../../../shared/ui'
+import { PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { IMAGE_HOST } from '../../../integrations/tmdb/client'
 import { MEDIA_BOARD, type MediaSection } from '../mediaBoard'
 import type { MediaType, OpenMediaDetail } from '../types'
 
-type Tab = 'movies' | 'tv'
+/** One empty list for a read not in yet, so nothing is worked out again for it. */
+const NONE: never[] = []
 type View = 'overview' | 'library' | 'lists' | 'stats'
-
-const isBucket = (v: string | null): v is LibraryBucket => !!v && (BUCKET_ORDER as string[]).includes(v)
 
 /**
  * Media, laid out by PageBoard (mediaBoard.ts says which card goes where at
@@ -43,20 +39,18 @@ const isBucket = (v: string | null): v is LibraryBucket => !!v && (BUCKET_ORDER 
 export function MediaPage() {
   // The posters' host is known before the lists that name them: its connection opens while they load.
   preconnect(IMAGE_HOST)
-  const [tab, setTab] = useState<Tab>('movies')
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const viewParam = params.get('view')
   // ?view=year is the old address of Stats.
   const view: View = viewParam === 'library' || viewParam === 'lists' ? viewParam : viewParam === 'stats' || viewParam === 'year' ? 'stats' : 'overview'
-  const statusParam = params.get('status')
-  const bucket: LibraryBucket | 'all' = isBucket(statusParam) ? statusParam : 'all'
+  // The words, Movies | TV and the library's status, order and filters are the page's: kept in every view.
+  const search = useMediaSearchSession(view === 'overview')
+  const { searching, type: mediaType } = search
   const modal = useEntityModal()
   // A push about a film or show (218's media alerts) opens its popup here.
   useNoticeTitleLanding()
-  useIdlePreload(QUEUE_PART)
+  useIdlePreload(MEDIA_PARTS)
 
-  const search = useMediaSearchSession()
-  const searching = view === 'overview' && search.inSearch
   // Each type's result count rides on the type switch (the results read the same queries).
   const searchedMovies = useSearchTitles('movie', searching && !search.pending ? search.settled : '')
   const searchedTv = useSearchTitles('tv', searching && !search.pending ? search.settled : '')
@@ -68,40 +62,23 @@ export function MediaPage() {
     ? { movie: countOf(searchedMovies), tv: countOf(searchedTv) }
     : undefined
 
-  // The Library view lives in the address (?view=library&status=…) so Back returns to the overview.
-  const openLibrary = (b?: LibraryBucket) => setParams(p => {
-    const next = new URLSearchParams(p)
-    next.set('view', 'library')
-    next.delete('q')
-    if (b) next.set('status', b); else next.delete('status')
-    return next
-  })
-  // Overview while searching leaves the search (one Back), like ✕.
-  const setView = (v: View) => (v === 'overview' && search.inSearch ? search.leave() : v === 'library' ? openLibrary() : setParams(p => {
-    const next = new URLSearchParams(p)
-    next.delete('status')
-    next.delete('q')
-    if (v === 'lists' || v === 'stats') next.set('view', v); else next.delete('view')
-    return next
-  }))
-  const setBucket = (b: LibraryBucket | 'all') => setParams(p => {
-    const next = new URLSearchParams(p)
-    if (b === 'all') next.delete('status'); else next.set('status', b)
-    return next
-  }, { replace: true })
+  // Each view is a step in the address, so Back returns to the one before.
+  // Overview pressed on the results leaves the search (one Back), like ✕.
+  const setView = (v: View) => { if (v === 'overview' && searching) search.clear(); else search.go(v === 'overview' ? null : v) }
 
-  const { data: movieEntries = [], isLoading: moviesLoading } = useMovies()
-  const { data: tvEntries = [], isLoading: tvLoading } = useTVSeries()
+  const movies = useMovies(), tv = useTVSeries()
+  const { data: movieEntries = NONE, isLoading: moviesLoading } = movies
+  const { data: tvEntries = NONE, isLoading: tvLoading } = tv
+  const ofType = mediaType === 'movie' ? movies : tv
 
-  const openDetail: OpenMediaDetail = (tmdbId, mediaType, sequence) => modal.open({ kind: 'media', tmdbId, mediaType, sequence })
-  const mediaType: MediaType = tab === 'movies' ? 'movie' : 'tv'
-  const setMediaType = (t: MediaType) => setTab(t === 'movie' ? 'movies' : 'tv')
-  const typePills = (counts?: Partial<Record<MediaType, string>>) => <MediaTypePills value={mediaType} onChange={setMediaType} counts={counts} />
+  const { remember } = search
+  const openDetail: OpenMediaDetail = useCallback((tmdbId, mediaType, sequence) => { remember(); modal.open({ kind: 'media', tmdbId, mediaType, sequence }) }, [modal, remember])
   const isPhone = useBreakpoint() === 'phone'
 
   const libraryLoading = moviesLoading || tvLoading
   const cinema = useCinemaMovieIds()
-  const items = useMemo(() => libraryItems(tab, movieEntries, tvEntries, todayStr(), cinema), [tab, movieEntries, tvEntries, cinema])
+  const itemsOf = useCallback((type: MediaType) => libraryItems(type === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, todayStr(), cinema), [movieEntries, tvEntries, cinema])
+  const items = useMemo(() => itemsOf(mediaType), [itemsOf, mediaType])
   // Library posters by type:tmdb, so Trakt-only tiles (Continue watching) skip a TMDB read when the title is known.
   const posters = useMemo(() => new Map<string, string | null>([
     ...movieEntries.map(e => [`movie:${e.movie.tmdb_id}`, e.movie.poster_path] as const),
@@ -116,11 +93,12 @@ export function MediaPage() {
     // Cards keep their own width (56rem, the main track); only Discover takes the whole page.
     library: (
       <div className="flex max-w-[56rem] flex-col gap-4">
-        <section className="card p-3 sm:p-4">
+        {/* Above the cards under it, for the search's recent chips. */}
+        <section className="card relative z-10 p-3 sm:p-4">
           {/* One row from the tablet up; on a phone the type switch wraps under the box. */}
           <div className="flex flex-wrap items-center gap-2">
-            <MediaSearch value={search.text} onChange={search.change} onClear={search.leave} active={searching} />
-            {typePills(searchCounts)}
+            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and TV" placeholders={['Search movies and TV…', 'Search…']} />
+            <MediaTypeSwitch value={mediaType} onChange={search.setType} counts={searchCounts} />
             <WhatToWatchButton movieEntries={movieEntries} tvEntries={tvEntries} onOpenDetail={openDetail} />
           </div>
         </section>
@@ -137,7 +115,7 @@ export function MediaPage() {
   const shown: Record<MediaSection, ReactNode> = searching
     ? {
         ...sections,
-        discovery: <MediaSearchResults query={search.settled} pending={search.pending} mediaType={mediaType} onOpenDetail={openDetail} onClear={search.leave} />,
+        discovery: <Suspense fallback={<SkeletonTab />}><LazySearchResults words={search.text} query={search.settled} pending={search.pending} mediaType={mediaType} onOpenDetail={openDetail} onClear={search.clear} onType={search.setType} onLibrary={() => search.go('library', true)} /></Suspense>,
       }
     : sections
 
@@ -156,11 +134,19 @@ export function MediaPage() {
       </PageHeader>
 
       {view === 'library'
-        ? <LibraryView items={items} mediaType={mediaType} typeSwitch={typePills()} bucket={bucket} onBucketChange={setBucket} onOpenDetail={openDetail} />
+        ? (
+          <Suspense fallback={<SkeletonTab />}>
+            <LazyLibraryView
+              type={mediaType} onType={search.setType} words={search.text} onWords={search.change} onClearWords={search.clear} onEverywhere={() => setView('overview')}
+              items={items} itemsOf={itemsOf} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }}
+              place={search.place} onPlace={search.setPlace} onOpenDetail={openDetail}
+            />
+          </Suspense>
+        )
         : view === 'lists'
         ? <ListsView onOpenDetail={openDetail} />
         : view === 'stats'
-        ? <MediaStatsView onOpenDetail={openDetail} />
+        ? <Suspense fallback={<SkeletonTab />}><LazyMediaStats onOpenDetail={openDetail} /></Suspense>
         : <PageBoard sections={shown} layout={MEDIA_BOARD} stackGap="gap-5" stackClassName="stagger-in" />}
     </PageContainer>
   )

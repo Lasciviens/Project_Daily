@@ -15,7 +15,7 @@ import { useFixCounts, useFixLeft } from '../useFixCounts'
 import { useSureMerge } from '../useSureMerge'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { LibraryFailed } from './GamesStates'
-import { useScreenScroll } from './useScreenScroll'
+import { useScreenScroll } from '../../../../shared/list/useScreenScroll'
 
 /** The Fix tab (the owner's pick, docs/design/games-look/C-phone-fix.png): what the library still needs, one card per kind with its one button, and under them the Fix all that runs. */
 export function FixHome({ lib }: { lib: TestGameLibrary }) {

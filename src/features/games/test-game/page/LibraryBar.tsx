@@ -1,66 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
-import { IconButton, ToneDot, Truncate, cx } from '../../../../shared/ui'
+import { useState } from 'react'
+import { ToneDot, Truncate, cx } from '../../../../shared/ui'
 import { FieldMultiSelect, FieldSelect, type FieldChoice } from '../../../../shared/components/FieldSelect'
+import { FiltersButton, LIST_PICK, ListSearch, PickChevron } from '../../../../shared/components/ListBar'
 import { PLAY_STATUS_TONE } from '../../playStatusTones'
 import type { PlayStatus } from '../../types'
 import { ALL_PLATFORMS, SORT_LABEL, STATUS_FILTERS, STATUS_TEXT, multiLabel, platformLabels, type PlatformGroup, type StatusCounts, type TgSort } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { PlatformIcon } from '../components/platformArt'
-import { dialogIsOpen, isTypingTarget } from '../components/tgKeys'
 import { GameFilterSheet } from './GameFilterSheet'
 
 const n = (x: number) => x.toLocaleString('en-GB')
 const SORTS: FieldChoice<TgSort>[] = (Object.keys(SORT_LABEL) as TgSort[]).map(value => ({ value, label: SORT_LABEL[value] }))
 const STATUSES = STATUS_FILTERS.filter((s): s is PlayStatus => s !== 'all')
-/** A choice's button: the search field's own look, as wide as its room on a phone and as its words on a wide card. */
-const PICK = 'input flex cursor-pointer items-center justify-between gap-1.5 text-left font-medium'
-
-const Chevron = () => <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-fg-faint" />
-
-/** The search field. "/" jumps to it (⌘K / Ctrl+K is the app's own search, over everything). */
-function SearchField({ total }: { total: number | null }) {
-  const search = useTestGameStore(s => s.search)
-  const setSearch = useTestGameStore(s => s.setSearch)
-  const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || dialogIsOpen(e.target)) return
-      e.preventDefault()
-      input.current?.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  return (
-    <div className="relative min-w-0 flex-1 @[40rem]:max-w-md">
-      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-      <input
-        ref={input} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" spellCheck={false} name="games-query"
-        aria-label="Search games" aria-keyshortcuts="/"
-        placeholder={total ? `Search ${n(total)} games…` : 'Search games…'}
-        value={search} onChange={e => setSearch(e.target.value)}
-        onKeyDown={e => {
-          if (e.key === 'Enter') e.currentTarget.blur() // the phone's keyboard goes, the covers show
-          if (e.key !== 'Escape') return
-          e.preventDefault()
-          if (search) setSearch(''); else e.currentTarget.blur()
-        }}
-        className={cx('input pl-9', search && 'pr-10')}
-      />
-      {search && (
-        <button
-          type="button" aria-label="Clear search" title="Clear search" onClick={() => { setSearch(''); input.current?.focus() }}
-          className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-input text-fg-muted [@media(hover:hover)]:hover:text-fg"
-        >
-          <X aria-hidden className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  )
-}
-
 function StatusPick({ counts }: { counts: StatusCounts }) {
   const statuses = useTestGameStore(s => s.statuses)
   const setStatuses = useTestGameStore(s => s.setStatuses)
@@ -71,7 +23,7 @@ function StatusPick({ counts }: { counts: StatusCounts }) {
     <FieldMultiSelect
       values={statuses} options={options} onChange={setStatuses} all={{ label: 'All statuses', count: counts.all }}
       label="Status" spoken={all ? 'all' : statuses.map(s => STATUS_TEXT[s]).join(', ')}
-      buttonClassName={cx(PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:flex-none')}
+      buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:flex-none')}
     >
       <span className="flex min-w-0 items-center gap-1">
         {statuses.length === 1 && <ToneDot tone={PLAY_STATUS_TONE[statuses[0]]} />}
@@ -79,7 +31,7 @@ function StatusPick({ counts }: { counts: StatusCounts }) {
         {/* The number stands beside "All" on a phone and beside a pick on a wide card: never both words and number in a phone's half row. */}
         <span className={cx('shrink-0 tabular-nums text-fg-muted', all ? '@[40rem]:hidden' : 'hidden @[40rem]:inline')}>{count > 0 || !all ? `· ${n(count)}` : ''}</span>
       </span>
-      <Chevron />
+      <PickChevron />
     </FieldMultiSelect>
   )
 }
@@ -100,9 +52,9 @@ function PlatformPick({ groups, platform, excluded }: { groups: PlatformGroup[];
   return (
     <FieldSelect
       value={platform} options={options} onChange={setPlatform} label="Platform" align="start" long
-      buttonClassName={cx(PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:max-w-[14em] @[40rem]:flex-none')}
+      buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:max-w-[14em] @[40rem]:flex-none')}
     >
-      {shown => <><Truncate>{shown?.label ?? 'All platforms'}</Truncate><Chevron /></>}
+      {shown => <><Truncate>{shown?.label ?? 'All platforms'}</Truncate><PickChevron /></>}
     </FieldSelect>
   )
 }
@@ -113,9 +65,9 @@ function SortPick() {
   return (
     <FieldSelect
       value={sort} options={SORTS} onChange={setSort} label="Sort" align="end" long
-      buttonClassName={cx(PICK, '!w-auto min-w-[9.5em] max-w-[12em] shrink-0 @[40rem]:order-last @[40rem]:ml-auto')}
+      buttonClassName={cx(LIST_PICK, '!w-auto min-w-[9.5em] max-w-[12em] shrink-0 @[40rem]:order-last @[40rem]:ml-auto')}
     >
-      {shown => <><Truncate>{shown?.label ?? SORT_LABEL.recent}</Truncate><Chevron /></>}
+      {shown => <><Truncate>{shown?.label ?? SORT_LABEL.recent}</Truncate><PickChevron /></>}
     </FieldSelect>
   )
 }
@@ -139,19 +91,17 @@ export function LibraryBar({ lib, groups, platform, counts, total, shown, phone,
 }) {
   const [open, setOpen] = useState(false)
   const picked = useTestGameStore(s => s.genres.length + s.studios.length)
-  const filters = (
-    <span className="relative shrink-0">
-      <IconButton bordered label={picked ? `Filters — genre and studio (${picked} picked)` : 'Filters — genre and studio'} onClick={() => setOpen(true)} className="!h-10 !w-10 !rounded-input [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
-        <SlidersHorizontal aria-hidden />
-      </IconButton>
-      {picked > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-500 px-1 text-micro font-bold tabular-nums text-on-accent ring-2 ring-surface">{picked}</span>}
-    </span>
-  )
+  const search = useTestGameStore(s => s.search)
+  const setSearch = useTestGameStore(s => s.setSearch)
+  const filters = <FiltersButton picked={picked} label={picked ? `Filters — genre and studio (${picked} picked)` : 'Filters — genre and studio'} onClick={() => setOpen(true)} />
   return (
     <div className="flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">
         {/* A phone's field has room for the words only. */}
-        <SearchField total={phone ? null : total} />
+        <ListSearch
+          value={search} onChange={setSearch} label="Search games" name="games-query"
+          placeholder={!phone && total ? `Search ${n(total)} games…` : 'Search games…'}
+        />
         {queue ? filters : <SortPick />}
       </div>
       {!queue && (
