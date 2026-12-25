@@ -4,9 +4,10 @@
 // Deliberately NO readiness score (house rule: no synthetic composite
 // metrics). Two plain facts and one map:
 //  - Last night's sleep against the ≥7 h adult guideline (Watson 2015,
-//    AASM/SRS consensus). After a night of ≤6 h, performance drops on average
-//    (Craven 2022, Sports Med meta-analysis: about −7.6% across tasks), so the
-//    line suggests no max-effort attempts that day.
+//    AASM/SRS consensus). After a short night strength drops only a little
+//    (Craven 2022; science.md, sleep), so the line never cancels a session: it
+//    says that a rep less is normal, and after two very short nights that a
+//    short session is enough.
 //  - Resting heart rate: the last-7-day average against your own 60-day
 //    median. A rise of ≥5 bpm is a common monitoring convention for fatigue,
 //    illness or stress (a heuristic, not a validated threshold — see the
@@ -20,6 +21,7 @@ import type { ProgressSetRow } from '../progressAggregate'
 
 export const SLEEP_GUIDELINE_H = 7
 export const SHORT_SLEEP_H = 6
+export const VERY_SHORT_SLEEP_H = 5
 export const RHR_RISE_BPM = 5
 
 export type NoteTone = 'success' | 'warn' | 'neutral'
@@ -34,11 +36,14 @@ export function fmtHours(h: number): string {
 
 /** Last night's sleep, or null when the newest night isn't from today's or
  *  yesterday's wake-up (an old night says nothing about today). */
-export function sleepNote(lastNight: { date: string; hours: number } | null, today: string, yesterday: string): RecoveryNote | null {
+export function sleepNote(lastNight: { date: string; hours: number } | null, today: string, yesterday: string, nightBefore: number | null = null): RecoveryNote | null {
   if (!lastNight || lastNight.hours <= 0) return null
   if (lastNight.date !== today && lastNight.date !== yesterday) return null
   const h = fmtHours(lastNight.hours)
-  if (lastNight.hours < SHORT_SLEEP_H) return { tone: 'warn', text: `Slept ${h} — a short night. Performance usually dips; not a day for max-effort attempts.` }
+  if (lastNight.hours < VERY_SHORT_SLEEP_H && nightBefore != null && nightBefore > 0 && nightBefore < VERY_SHORT_SLEEP_H) {
+    return { tone: 'neutral', text: `Slept ${h}, the second very short night. Train if you like: a short session is enough today.` }
+  }
+  if (lastNight.hours < SHORT_SLEEP_H) return { tone: 'neutral', text: `Slept ${h}, a short night. Do the session: a rep less is normal, and repeating last time is fine.` }
   if (lastNight.hours < SLEEP_GUIDELINE_H) return { tone: 'neutral', text: `Slept ${h} — a little under the 7-hour guideline.`, short: `Slept ${h}, a little short` }
   return { tone: 'success', text: `Slept ${h} — the 7-hour guideline is met.`, short: `Slept ${h}` }
 }

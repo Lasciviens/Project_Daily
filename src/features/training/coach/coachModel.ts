@@ -47,6 +47,7 @@ export function sessionsFromHistory(history: TrainingHistory): CoachSession[] {
   return [...byWorkout.entries()]
     .map(([workoutId, w]) => ({
       workoutId, date: w.date, title: w.title, routineId: w.routineId,
+      workingSets: [...w.byExercise.values()].flat().filter(x => x.set_type !== 'warmup').length,
       exercises: [...w.byExercise.entries()].map(([tid, sets]) => ({
         title: titleById.get(tid) ?? 'Exercise',
         sets: summarizeWorkingSets([...sets].sort((a, b) => (a.set_index ?? 0) - (b.set_index ?? 0))),

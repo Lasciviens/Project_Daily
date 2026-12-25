@@ -127,8 +127,8 @@ function RecoveryLine() {
 
 const RecoveryInfo = () => (
   <InfoBubble label="About recovery">
-    <b>Two facts, no score.</b> Last night&apos;s sleep against the 7-hour adult guideline — after a night under 6 hours,
-    strength and performance dip on average — and your resting heart rate over the last 7 days against your own usual level
+    <b>Two facts, no score.</b> Last night&apos;s sleep against the 7-hour adult guideline — one short night costs little
+    strength, so it never cancels a session — and your resting heart rate over the last 7 days against your own usual level
     (the 60 days before). A rise of 5+ bpm is a common monitoring cue, not a diagnosis; one signal alone never means
     &quot;skip training&quot;.
     <span className="mt-1.5 block"><SourceNote ids={['watson2015', 'craven2022']} /></span>

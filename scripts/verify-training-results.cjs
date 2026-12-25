@@ -186,9 +186,9 @@ console.log('\nConsistency (plan/results.ts, sessionState.weekCount)')
 
   const none = CF.easyWeekReasons({ weeksSinceEasy: 3, stalled: 1, regression: 0, feeling: null, workloadReview: false })
   check('easy week: not offered without an S31 reason', none.length === 0)
-  check('…offered after 6 weeks without an easy week (S31(a); S32\'s half-weeks reset it)', CF.easyWeekReasons({ weeksSinceEasy: 6, stalled: 0, regression: 0, feeling: null, workloadReview: false }).length === 1)
+  check('…never by the calendar alone (S31(a)): from 8 weeks one quiet line, before that nothing', CF.easyWeekReasons({ weeksSinceEasy: 12, stalled: 0, regression: 0, feeling: null, workloadReview: false }).length === 0 && /^12 weeks without an easy week\. No need/.test(CF.easyWeekNote(12, [])) && CF.easyWeekNote(7, []) === null && CF.easyWeekNote(12, ['2 lifts']) === null)
   check('…offered with 2 lifts stalled (S31(b))', CF.easyWeekReasons({ weeksSinceEasy: null, stalled: 2, regression: 0, feeling: null, workloadReview: false })[0] === '2 lifts not rising at their load')
-  check('S32: a week at half the planned sessions resets the clock', CF.weeksSinceEasyWeek(['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-11', '2026-11-03', '2026-11-05', '2026-11-07'], TODAY, 3) === 1)
+  check('S32: a week at half the planned sessions resets the clock', CF.weeksSinceEasyWeek(['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-11', '2026-11-03', '2026-11-05', '2026-11-07'].map(date => ({ date, sets: 15 })), TODAY, 3) === 1)
 }
 
 // ─── The exercise list ──────────────────────────────────────────────────────

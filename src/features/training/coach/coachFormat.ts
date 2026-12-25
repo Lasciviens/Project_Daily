@@ -27,7 +27,7 @@ import type { CoachBalance } from './coachModel'
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface CoachSetLine { title: string; sets: string }
-export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; exercises: CoachSetLine[] }
+export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; workingSets: number; exercises: CoachSetLine[] }
 export interface CoachMuscleDose { slug: string; sets: number; restriction: 'avoid' | 'limit' | null }
 export interface CoachDay { date: string; value: number }
 export interface CoachSleepNight { date: string; total: number; deep: number; rem: number }

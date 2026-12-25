@@ -4,7 +4,7 @@
 //
 //  - Main lifts: each current-program routine's first exercise, its trend over the last 8 weeks. Estimated 1RM
 //    (e1RM) only from sets of 10 reps or fewer (S15, `est1RM`); the start and end are the better of the first two and
-//    the last two sessions (`plan/improvement.liftChange`, the same rule as the Improvement summary); within ±3 % is
+//    the last two sessions (`plan/improvement.liftChange`, the same rule as the Improvement summary); within ±5 % is
 //    flat (S16); an arrow only once the lift has 3 weeks of data (S13). A lift with no e1RM (every set above 10 reps,
 //    or a bodyweight move) shows its reps at one load instead (S12).
 //  - Weekly sets per muscle: hard sets — a direct set 1, a helper muscle's 0.5, warm-ups 0 (S17, the counting every
@@ -31,6 +31,9 @@ export const MAIN_LIFT_WEEKS = 8
 export const ARROW_MIN_DAYS = 21
 /** …and number at least this many (S13: ≥ 4 sessions). */
 export const ARROW_MIN_SESSIONS = 4
+/** Reps per set, over the window, before an arrow shows for a lift counted in reps (S16). One rep more in a session is still
+ *  progress (S12): this is only the word for eight weeks. */
+export const REPS_ARROW = 1.5
 
 /** By default the main lifts are each current-program routine's first exercise, in routine order, each once. */
 export function mainLiftIds(routines: readonly { exercises?: readonly { exercise_template_id: string; index: number }[] }[]): string[] {
@@ -70,7 +73,7 @@ export interface RepsTrend {
   earlierDate: string | null
   /** Sessions in the window with sets at that load. */
   sessions: number
-  /** More reps at the same load is progress (S12): the mean reps per set moved by 1 or more (S16: ±1 rep is noise);
+  /** More reps at the same load is progress (S12): the mean reps per set moved by REPS_ARROW or more (S16: less is noise);
    *  null until ARROW_MIN_SESSIONS sessions at the load span ARROW_MIN_DAYS (S13). */
   arrow: Arrow | null
 }
@@ -116,7 +119,7 @@ export function repsAtLoad(sets: readonly ProgressSetRow[], templateId: string):
   let arrow: Arrow | null = null
   if (start && atLoad.length >= ARROW_MIN_SESSIONS && dayDiff(atLoad[0].date, atLoad[atLoad.length - 1].date) >= ARROW_MIN_DAYS) {
     const d = mean(end.reps) - mean(start.reps)
-    arrow = d >= 1 ? 'up' : d <= -1 ? 'down' : 'flat'
+    arrow = d >= REPS_ARROW ? 'up' : d <= -REPS_ARROW ? 'down' : 'flat'
   }
   return { kind: 'reps', loadKg: load, latest: end.reps, latestDate: end.date, earlier: start?.reps ?? null, earlierDate: start?.date ?? null, sessions: atLoad.length, arrow }
 }

@@ -16,8 +16,8 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 //  came from. The model's part is what code cannot do: read the owner's own words (pain, motivation), pick what to
 //  say first, and write a few calm sentences that follow the verdicts (never against them).
 //
-//  The thresholds are the PT rules' own (sleep under 6 h trims a session, under 5 h twice running is a rest day); the
-//  deload cue follows S31 in docs/training/science.md — offered, never forced — and high weekly volume alone is never
+//  Sleep alone never cancels a session (science.md, sleep): a short night costs about a rep, two very short ones or "very
+//  tired" offer the short session. Until 26.12.2026 the rules called a "technique day" and a "rest day" there. The deload cue follows S31 in docs/training/science.md — offered, never forced — and high weekly volume alone is never
 //  one (S18: high volume is not an error). Each threshold is one constant below. Pure: no React, no I/O
 //  (scripts/verify-coach-context.cjs).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -51,27 +51,52 @@ const WATCH_ACTIONS: readonly string[] = ['STEP_BACK', 'WATCH_FOR_PLATEAU', 'WAT
 /** The lifts to push: two sessions at the top of the range (Add weight), or Almost (reps first, or jump). */
 const READY_ACTIONS: readonly string[] = ['READY_TO_INCREASE', 'ALMOST_READY']
 
-/** S31(a): offer a deload after this many weeks without an easy week (S31 says 4–8; the middle is an app choice). */
-export const DELOAD_AFTER_WEEKS = 6
+/** S31(a): after this many weeks without an easy week the calendar alone is worth a quiet line, never an offer. */
+export const DELOAD_AFTER_WEEKS = 8
 /** S31(b): this many stalled lifts at once (the app doesn't know which lifts are "main", so one is not enough). */
 export const DELOAD_STALLED_LIFTS = 2
 /** How far back the easy-week count looks (the coach's training history is 6 months). */
 const EASY_WEEK_LOOKBACK = 26
 
+/** One workout for the easy-week count: its day and how many working sets it had. */
+export interface SessionLoad { date: string; sets: number }
+
+/** Working sets per workout day (a warm-up is none), for `weeksSinceEasyWeek`. */
+export function sessionLoads(sets: readonly { workout_id: string; date: string; set_type: string }[]): SessionLoad[] {
+  const byWorkout = new Map<string, SessionLoad>()
+  for (const s of sets) {
+    const w = byWorkout.get(s.workout_id) ?? { date: s.date, sets: 0 }
+    if (s.set_type !== 'warmup') w.sets++
+    byWorkout.set(s.workout_id, w)
+  }
+  return [...byWorkout.values()]
+}
+
+/** The working sets a planned week holds: the current routines' own average, once per planned session. Null without either. */
+export function plannedWeeklySets(routines: readonly { exercises?: readonly { sets?: readonly { type: string }[] }[] }[], targetPerWeek: number | null | undefined): number | null {
+  const perRoutine = routines.map(r => (r.exercises ?? []).reduce((n, e) => n + (e.sets ?? []).filter(s => s.type !== 'warmup').length, 0)).filter(n => n > 0)
+  if (!targetPerWeek || targetPerWeek <= 0 || perRoutine.length === 0) return null
+  return perRoutine.reduce((a, b) => a + b, 0) / perRoutine.length * targetPerWeek
+}
+
 /**
- * S31(a) + S32: complete Monday–Sunday weeks in a row, newest first, each with more than half of the planned sessions.
- * A week with half or fewer counts as easy (S32) and ends the run. Null without a weekly target (nothing to compare).
+ * S31(a) + S32: complete Monday–Sunday weeks in a row, newest first, each with more than half of the planned sessions and
+ * more than half of the planned sets. A week with half or fewer of either counts as easy (S32) and ends the run. Null
+ * without a weekly target (nothing to compare); without `plannedSets` only the sessions are counted.
  */
-export function weeksSinceEasyWeek(sessionDates: readonly string[], today: string, targetPerWeek: number | null | undefined): number | null {
+export function weeksSinceEasyWeek(sessions: readonly SessionLoad[], today: string, targetPerWeek: number | null | undefined, plannedSets: number | null = null): number | null {
   if (!targetPerWeek || targetPerWeek <= 0) return null
-  const perWeek = new Map<string, number>()
-  for (const date of sessionDates) {
-    const week = mondayOfStr(date)
-    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
+  const perWeek = new Map<string, { sessions: number; sets: number }>()
+  for (const s of sessions) {
+    const week = perWeek.get(mondayOfStr(s.date)) ?? { sessions: 0, sets: 0 }
+    week.sessions++
+    week.sets += s.sets
+    perWeek.set(mondayOfStr(s.date), week)
   }
   let weeks = 0
   for (let start = shiftDateStr(mondayOfStr(today), -7); weeks < EASY_WEEK_LOOKBACK; start = shiftDateStr(start, -7)) {
-    if ((perWeek.get(start) ?? 0) * 2 <= targetPerWeek) break
+    const week = perWeek.get(start) ?? { sessions: 0, sets: 0 }
+    if (week.sessions * 2 <= targetPerWeek || (plannedSets != null && week.sets * 2 <= plannedSets)) break
     weeks++
   }
   return weeks
@@ -85,21 +110,29 @@ export function stalledAndDown(decisions: readonly { currentAction: string; exer
 }
 
 /**
- * S31 — when to offer an easy week (offered, never forced), any one of: a long run without an easy week (S31(a), with
- * S32's easy weeks), lifts stalled at their load (S31(b)), or very tired while a lift is stalled or down; plus the
- * program-level workload review (several lifts declining). High volume alone is never a cue (S18). The ONE rule: the
- * coach's verdict and the Results tab's Consistency card both call it (`feeling` null where none was given).
+ * S31 — when to offer an easy week (offered, never forced). It takes a sign: lifts stalled at their load (S31(b)), very
+ * tired while a lift is stalled or down, or the program-level workload review (several lifts declining). The calendar is
+ * no sign by itself (S31(a)): beside one it is named, alone it is `easyWeekNote`'s quiet line. High volume alone is never
+ * a cue (S18). The ONE rule: the coach's verdict and the Results tab's Consistency card both call it (`feeling` null where
+ * none was given).
  */
 export function easyWeekReasons(i: { weeksSinceEasy: number | null; stalled: number; regression: number; feeling: PtFeeling | null; workloadReview: boolean }): string[] {
   const out: string[] = []
-  if (i.weeksSinceEasy != null && i.weeksSinceEasy >= DELOAD_AFTER_WEEKS) out.push(`${i.weeksSinceEasy} weeks without an easy week`)
   if (i.stalled >= DELOAD_STALLED_LIFTS) out.push(`${i.stalled} lifts not rising at their load`)
   if (i.feeling === 'very tired' && (i.stalled > 0 || i.regression > 0)) out.push('very tired, with a lift stalled or down')
   if (i.workloadReview) out.push(`program workload: ${workloadLabel('review_workload')}`)
+  if (out.length > 0 && i.weeksSinceEasy != null && i.weeksSinceEasy >= DELOAD_AFTER_WEEKS) out.push(`${i.weeksSinceEasy} weeks without an easy week`)
   return out
 }
 
-export type RecoveryGate = 'rest_day' | 'technique_day' | 'normal' | 'no_sleep_data'
+/** The calendar alone (S31(a)): one quiet line, no offer. Null while it is short, or while there is a sign (then the offer says it). */
+export function easyWeekNote(weeksSinceEasy: number | null, reasons: readonly string[]): string | null {
+  if (reasons.length > 0 || weeksSinceEasy == null || weeksSinceEasy < DELOAD_AFTER_WEEKS) return null
+  return `${weeksSinceEasy} weeks without an easy week. No need for one while your lifts move.`
+}
+
+/** `expect_less`: do the session, about a rep less is normal. `short_session`: the same, and the short version is offered. */
+export type RecoveryGate = 'short_session' | 'expect_less' | 'normal' | 'no_sleep_data'
 
 export interface PtVerdicts {
   recovery: {
@@ -121,6 +154,8 @@ export interface PtVerdicts {
   deloadCue: boolean
   /** Why the cue is on, in short clauses; empty when it is off. */
   deloadReasons: string[]
+  /** Many weeks without an easy week and no sign that one is needed (`easyWeekNote`). */
+  easyWeekNote: string | null
   /** Muscles under S18's minimum of 4 hard sets a week (plan/volumeBands.ts) that no limitation restricts, fewest first. */
   belowMinimum: { muscle: string; sets: number; min: number }[]
   /** The one lift for the next session: the first to add weight (or Almost), else a step back, else a watch flag. */
@@ -136,7 +171,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 function recoveryOf(d: CoachData, feeling: PtFeeling): PtVerdicts['recovery'] {
   const nights = [...d.sleep].sort((a, b) => a.date.localeCompare(b.date))
   const last = nights[nights.length - 1]
-  if (!last) return { gate: 'no_sleep_data', lastNightHours: null, lastNightDate: null, sevenNightAverage: null, reason: 'no sleep data' }
+  // How someone feels says more than any sensor: "very tired" offers the short session, whatever the night was.
+  const veryTired = feeling === 'very tired' ? 'very tired' : ''
+  if (!last) return { gate: veryTired ? 'short_session' : 'no_sleep_data', lastNightHours: null, lastNightDate: null, sevenNightAverage: null, reason: veryTired || 'no sleep data' }
   const recent = nights.slice(-7)
   const average = recent.reduce((sum, n) => sum + n.total, 0) / recent.length
   const base = {
@@ -144,10 +181,10 @@ function recoveryOf(d: CoachData, feeling: PtFeeling): PtVerdicts['recovery'] {
   }
   const before = nights[nights.length - 2]
   if (last.total < VERY_SHORT_NIGHT_HOURS && before && before.total < VERY_SHORT_NIGHT_HOURS) {
-    return { gate: 'rest_day', ...base, reason: `under ${VERY_SHORT_NIGHT_HOURS} h two nights running` }
+    return { gate: 'short_session', ...base, reason: `under ${VERY_SHORT_NIGHT_HOURS} h two nights running` }
   }
-  if (last.total < SHORT_NIGHT_HOURS) return { gate: 'technique_day', ...base, reason: `last night was under ${SHORT_NIGHT_HOURS} h` }
-  if (feeling === 'very tired' && last.total < average) return { gate: 'technique_day', ...base, reason: 'very tired, and last night was below the seven-night average' }
+  if (veryTired) return { gate: 'short_session', ...base, reason: veryTired }
+  if (last.total < SHORT_NIGHT_HOURS) return { gate: 'expect_less', ...base, reason: `last night was under ${SHORT_NIGHT_HOURS} h` }
   return { gate: 'normal', ...base, reason: '' }
 }
 
@@ -159,7 +196,8 @@ export function ptVerdicts(d: CoachData, feeling: PtFeeling): PtVerdicts {
   const liftsWith = (actions: readonly string[]) => [...new Set(d.progress.decisions.filter(r => actions.includes(r.currentAction)).map(r => titleOf(r.exerciseTemplateId)))]
   const regressionLifts = liftsWith(REGRESSION_ACTIONS)
   const stalledLifts = liftsWith(STALLED_ACTIONS)
-  const weeksSinceEasy = weeksSinceEasyWeek(d.sessions.map(s => s.date), d.today, d.profile?.training_days_per_week)
+  const target = d.profile?.training_days_per_week
+  const weeksSinceEasy = weeksSinceEasyWeek(d.sessions.map(s => ({ date: s.date, sets: s.workingSets })), d.today, target, plannedWeeklySets(d.progress.activeRoutines, target))
 
   const deloadReasons = easyWeekReasons({ weeksSinceEasy, stalled: stalledLifts.length, regression: regressionLifts.length, feeling, workloadReview })
   const belowMinimum = d.weeklyMuscleSets
@@ -189,7 +227,7 @@ export function ptVerdicts(d: CoachData, feeling: PtFeeling): PtVerdicts {
   }
   return {
     recovery, workloadReview, regressionLifts, stalledLifts, weeksSinceEasy,
-    deloadCue: deloadReasons.length > 0, deloadReasons,
+    deloadCue: deloadReasons.length > 0, deloadReasons, easyWeekNote: easyWeekNote(weeksSinceEasy, deloadReasons),
     belowMinimum, priority, balanceFlags,
     missed: (d.missedSessions ?? []).map(m => `${m.title} (planned ${formatDate(m.date)}, ${m.state === 'skipped' ? 'skipped' : 'still open'})`),
   }
@@ -201,7 +239,7 @@ export function formatPtVerdicts(v: PtVerdicts): string {
   const r = v.recovery
   const night = r.lastNightHours === null ? '' : ` · last night ${r.lastNightHours} h${r.lastNightDate ? ` (${r.lastNightDate})` : ''}, seven-night average ${r.sevenNightAverage} h`
   lines.push(`RECOVERY: ${r.gate}${r.reason ? ` (${r.reason})` : ''}${night}`)
-  lines.push(`OVERREACH: ${v.deloadCue ? `deload cue (${v.deloadReasons.join('; ')})` : 'none'}${v.stalledLifts.length ? ` · stalled: ${v.stalledLifts.join(', ')}` : ''}${v.regressionLifts.length ? ` · down: ${v.regressionLifts.join(', ')}` : ''}`)
+  lines.push(`OVERREACH: ${v.deloadCue ? `deload cue (${v.deloadReasons.join('; ')})` : v.easyWeekNote ? `none (${v.easyWeekNote.replace(/\.$/, '')})` : 'none'}${v.stalledLifts.length ? ` · stalled: ${v.stalledLifts.join(', ')}` : ''}${v.regressionLifts.length ? ` · down: ${v.regressionLifts.join(', ')}` : ''}`)
   lines.push(`PRIORITY: ${v.priority ? `${v.priority.exercise} — ${v.priority.action} "${v.priority.actionTitle}"${v.priority.next ? ` · next: ${v.priority.next}` : ''}` : 'none (no decision to act on)'}`)
   lines.push(`BELOW MINIMUM VOLUME: ${v.belowMinimum.length ? v.belowMinimum.slice(0, 4).map(b => `${b.muscle} ${b.sets}/${b.min}`).join(', ') : 'none'}`)
   lines.push(`IMBALANCE: ${v.balanceFlags.length ? v.balanceFlags.join('; ') : 'none'}`)

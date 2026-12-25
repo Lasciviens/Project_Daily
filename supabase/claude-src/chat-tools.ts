@@ -473,13 +473,14 @@ const GET_HEALTH_TRENDS: ToolDef = {
  * The verdict lines of a saved assessment, in the shapes the coaching rules write them (coachFacts.ts `formatPtVerdicts`) and
  * nothing else. `pt_assessments.snapshot` is written by the BROWSER (a stolen session could put any text there), so a line is
  * kept only when it starts with one of the six labels, its value is a short plain line of letters, digits and the punctuation
- * the rules use (no angle brackets, no markup, no new lines), and a RECOVERY line names one of the four gates. Whatever
+ * the rules use (no angle brackets, no markup, no new lines), and a RECOVERY line names one of the known gates. Whatever
  * else is in the snapshot (the figures, a forged paragraph) is never handed over. Why not recompute them here: the verdicts
  * need the progress engine and a dozen browser reads (coachData.ts), which have no copy in this function.
  */
 const VERDICT_LABELS = ['RECOVERY', 'OVERREACH', 'PRIORITY', 'BELOW MINIMUM VOLUME', 'IMBALANCE', 'MISSED'] as const
 const VERDICT_VALUE = /^[\p{L}\p{N} ,.:;()[\]/'"&#·—%+\-_]{1,300}$/u
-const RECOVERY_GATES = ['rest_day', 'technique_day', 'normal', 'no_sleep_data']
+// The first two are what an assessment stored before 26.12.2026 holds.
+const RECOVERY_GATES = ['rest_day', 'technique_day', 'short_session', 'expect_less', 'normal', 'no_sleep_data']
 const SAVED_FEELINGS = ['undertrained', 'normal', 'tired', 'very tired']
 export function verdictLines(snapshot: unknown): string[] {
   const out: string[] = []

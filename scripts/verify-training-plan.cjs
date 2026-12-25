@@ -367,7 +367,8 @@ check('S16: the "flat" band is 3 % (day-to-day scatter is 3–6 %), mirrored by 
 console.log('\nrecovery')
 {
   check('fmtHours 7.5 → 7h 30m', R.fmtHours(7.5) === '7h 30m')
-  check('sleep: short night warns', R.sleepNote({ date: '2026-09-27', hours: 5.6 }, '2026-09-27', '2026-09-26')?.tone === 'warn')
+  check('sleep: a short night says to do the session, calmly', (n => n.tone === 'neutral' && /Do the session: a rep less is normal/.test(n.text) && !n.short)(R.sleepNote({ date: '2026-09-27', hours: 5.6 }, '2026-09-27', '2026-09-26')))
+  check('sleep: the second night under 5 h says a short session is enough; one alone does not', /a short session is enough/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 4.8).text) && !/short session/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26', 7).text) && !/short session/.test(R.sleepNote({ date: '2026-09-27', hours: 4.5 }, '2026-09-27', '2026-09-26').text))
   check('sleep: 6.5 h is under guideline, neutral', R.sleepNote({ date: '2026-09-27', hours: 6.5 }, '2026-09-27', '2026-09-26')?.tone === 'neutral')
   check('sleep: 7.2 h meets guideline', R.sleepNote({ date: '2026-09-26', hours: 7.2 }, '2026-09-27', '2026-09-26')?.tone === 'success')
   check('sleep: old night → null', R.sleepNote({ date: '2026-09-20', hours: 8 }, '2026-09-27', '2026-09-26') === null)

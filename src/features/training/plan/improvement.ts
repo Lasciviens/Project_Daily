@@ -17,7 +17,7 @@ import { est1RM, metricKindForExerciseType, type ProgressMetricKind, type Progre
 export const WINDOW_WEEKS = [4, 12, 26] as const
 export type WindowWeeks = typeof WINDOW_WEEKS[number]
 
-export const FLAT_BAND_PCT = 3
+export const FLAT_BAND_PCT = 5
 export const MIN_SESSIONS = 3
 export const MIN_SPAN_DAYS = 14
 

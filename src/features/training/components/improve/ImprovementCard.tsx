@@ -40,7 +40,7 @@ export function ImprovementCard() {
           <InfoBubble>
             Each exercise&apos;s sessions in the window are reduced to one number in its own measure — estimated 1-rep max (e1RM)
             for weighted lifts, top-set reps for bodyweight moves, least assistance for assisted ones. The start is the better
-            of its first two sessions, the end the better of its last two. Within ±3% counts as flat — day-to-day scatter is
+            of its first two sessions, the end the better of its last two. Within ±5% counts as flat — day-to-day scatter is
             about 3–6%, so a smaller change is noise. An exercise needs 3 sessions over at least 2 weeks to be judged.
             <span className="mt-1.5 block"><b>e1RM</b> (Epley) is an estimate, only computed for sets of 10 reps or fewer —
             watch its direction, not the exact kilos.</span>
