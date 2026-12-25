@@ -1,4 +1,5 @@
 import { supabase } from '../../../integrations/supabase/client'
+import { EDGE_LIMIT_MS, fetchWithin } from '../../../shared/net/fetchWithin'
 import { currentUserId } from '../../../shared/utils/requireUser'
 import { logError } from '../../../shared/utils/logError'
 import { workoutWindowFilter, localDayBoundsIso, workoutLocalDay } from '../workoutDates'
@@ -418,7 +419,7 @@ async function throwEdgeFunctionError(res: Response): Promise<never> {
 
 async function postEdge(fn: string, body?: unknown): Promise<unknown> {
   const { data: { session } } = await supabase.auth.getSession()
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
+  const res = await fetchWithin(EDGE_LIMIT_MS, 'Hevy', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${session?.access_token}`,
@@ -449,8 +450,9 @@ export interface IncrementalHevySyncResult extends HevySyncParts {
   routines?: number
 }
 
-export async function triggerIncrementalHevySync(): Promise<IncrementalHevySyncResult> {
-  return postEdge('hevy-incremental-sync') as Promise<IncrementalHevySyncResult>
+/** `acceptNoNotes`: the owner said the pinned notes Hevy no longer lists should go here too. */
+export async function triggerIncrementalHevySync({ acceptNoNotes = false } = {}): Promise<IncrementalHevySyncResult> {
+  return postEdge('hevy-incremental-sync', acceptNoNotes ? { accept_no_notes: true } : undefined) as Promise<IncrementalHevySyncResult>
 }
 
 // ─── Hevy reads and writes through hevy-api (migration 154) ──────────────────

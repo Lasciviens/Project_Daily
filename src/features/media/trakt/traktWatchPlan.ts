@@ -41,13 +41,16 @@ export interface KeyedPlay extends TraktPlay { key: string; kind: 'movie' | 'epi
 
 export interface WatchUpdate { id: string; watchedAt: string | null; historyId: number; source: WatchSource }
 export interface WatchInsert { key: string; watchedAt: string | null; historyId: number }
-export interface ItemMatch { updates: WatchUpdate[]; inserts: { watchedAt: string | null; historyId: number }[]; removes: string[] }
+/** `held`: the watches a history that may not be whole would have removed. */
+export interface ItemMatch { updates: WatchUpdate[]; inserts: { watchedAt: string | null; historyId: number }[]; removes: string[]; held?: string[] }
 export interface WatchPlan {
   updates: WatchUpdate[]
   inserts: WatchInsert[]
   removes: string[]
   /** Items whose history came back without plays (left alone this run). */
   skipped: string[]
+  /** The watches a history that may not be whole would have removed: they stay until the owner says so. */
+  held: string[]
 }
 
 export const watchKey = {
@@ -125,8 +128,11 @@ const SOURCE_RANK: Record<WatchSource, number> = { app: 0, backfill: 1, trakt: 2
  * One item: the watches here made to match Trakt's plays of it. `linkOnly`:
  * only link watches to plays by id and same minute — no date moves, nothing
  * added or removed (an item whose single-play remove waits for the ids).
+ * `short`: the history may lack plays, so no date moves by the order of the
+ * list and nothing is removed (`held` names what would have been); its plays
+ * are added only when every watch here has its own.
  */
-export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays: TraktPlay[], opts: { linkOnly?: boolean } = {}): ItemMatch {
+export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays: TraktPlay[], opts: { linkOnly?: boolean; short?: boolean } = {}): ItemMatch {
   const updates: WatchUpdate[] = []
   const inserts: ItemMatch['inserts'] = []
   const removes: string[] = []
@@ -160,9 +166,14 @@ export function matchItem(kind: 'movie' | 'episode', local: LocalWatch[], plays:
   if (opts.linkOnly) return { updates, inserts, removes }
   // 3. The rest in date order: Trakt's date wins.
   left.sort(byMinute)
+  const add = (p: TraktPlay) => inserts.push({ watchedAt: storedWatchedAt(kind, p.watchedAt), historyId: p.historyId })
+  if (opts.short) {
+    if (!left.length) rest.forEach(add)
+    return { updates, inserts, removes, held: left.slice(rest.length).map(w => w.id) }
+  }
   const n = Math.min(left.length, rest.length)
   for (let i = 0; i < n; i++) link(left[i], rest[i])
-  for (const p of rest.slice(n)) inserts.push({ watchedAt: storedWatchedAt(kind, p.watchedAt), historyId: p.historyId })
+  rest.slice(n).forEach(add)
   for (const w of left.slice(n)) removes.push(w.id)
   return { updates, inserts, removes }
 }
@@ -176,6 +187,8 @@ export interface WatchPlanInput {
   plays: Map<string, TraktPlay[]>
   /** Item keys whose history was read this run. */
   read: Set<string>
+  /** Of those, the ones whose history may lack plays (shortHistories). */
+  short?: Set<string>
   /** Item keys with a change still waiting in the outbox (or just sent). */
   pending: Set<string>
   /** Of those, the items whose only waiting change is a single-play remove waiting for the ids: linked only. */
@@ -183,7 +196,7 @@ export interface WatchPlanInput {
 }
 
 export function buildWatchPlan(input: WatchPlanInput): WatchPlan {
-  const plan: WatchPlan = { updates: [], inserts: [], removes: [], skipped: [] }
+  const plan: WatchPlan = { updates: [], inserts: [], removes: [], skipped: [], held: [] }
   for (const key of [...input.watched].sort()) {
     if (!input.read.has(key)) continue
     const linkOnly = input.pending.has(key)
@@ -191,12 +204,30 @@ export function buildWatchPlan(input: WatchPlanInput): WatchPlan {
     const plays = input.plays.get(key) ?? []
     if (!plays.length) { plan.skipped.push(key); continue }
     const kind = key.startsWith('movie:') ? 'movie' : 'episode'
-    const m = matchItem(kind, input.local.get(key) ?? [], plays, { linkOnly })
+    const m = matchItem(kind, input.local.get(key) ?? [], plays, { linkOnly, short: input.short?.has(key) })
     plan.updates.push(...m.updates)
     plan.inserts.push(...m.inserts.map(i => ({ ...i, key })))
     plan.removes.push(...m.removes)
+    plan.held.push(...(m.held ?? []))
   }
   return plan
+}
+
+/**
+ * The items of these titles whose history may lack plays: read from a list that was not whole (`cut`), or with fewer
+ * plays than Trakt's own watched summary counts. The rest of an item's plays may still be on Trakt.
+ */
+export function shortHistories(snap: TraktSnapshot, titles: SummaryTitle[], plays: Map<string, TraktPlay[]>, cut: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>()
+  const films = new Map(snap.watchedMovies.map(m => [m.item.ids.tmdb, m]))
+  const shows = new Map(snap.watchedShows.map(s => [s.item.ids.tmdb, s]))
+  for (const t of titles) {
+    const counts: [string, number][] = t.kind === 'movie'
+      ? [[watchKey.movie(t.tmdb), films.get(t.tmdb)?.plays ?? 0]]
+      : (shows.get(t.tmdb)?.episodes ?? []).map(([season, episode, n]) => [watchKey.episode(t.tmdb, season, episode), n])
+    for (const [key, n] of counts) if (cut.has(t.key) || (plays.get(key)?.length ?? 0) < n) out.add(key)
+  }
+  return out
 }
 
 export const watchPlanSize = (p: WatchPlan) => p.updates.length + p.inserts.length + p.removes.length
@@ -285,11 +316,18 @@ export function titleItemKeys(snap: TraktSnapshot, title: SummaryTitle): string[
 /**
  * A pull never removes a big part of the watches here by itself: more than
  * max(10, 10 %) of them at once waits for the owner's confirm (the Trakt
- * card's "Sync anyway"), like the library's own removals.
+ * card's Review), like the library's own removals.
  */
-export function watchRemovalsNeedConfirm(plan: WatchPlan, localCount: number): boolean {
-  return plan.removes.length > Math.max(10, Math.floor(localCount * 0.1))
+export function watchRemovalsNeedConfirm(removes: number, localCount: number): boolean {
+  return removes > Math.max(10, Math.floor(localCount * 0.1))
 }
+
+/** The title ('movie:<tmdb>' | 'show:<tmdb>') of an item key. */
+export const titleOfItem = (key: string) => (key.startsWith('ep:') ? `show:${key.split(':')[1]}` : key)
+/** A held-back or kept watch, as it is remembered: its item, then its Trakt play (its own id when it has none). */
+export const heldWatchId = (item: string, w: { id: string; historyId: number | null }) => `${item}|${w.historyId ?? w.id}`
+export const heldWatchItem = (id: string) => id.slice(0, id.indexOf('|'))
+export const heldWatchTitle = (id: string) => titleOfItem(heldWatchItem(id))
 
 /** Every item Trakt's watched summary lists, by key. */
 export function summaryKeys(snap: TraktSnapshot): Set<string> {
@@ -351,17 +389,32 @@ export function tickPlayOnTrakt(tick: { watchedAt: string | null }, plays: Trakt
 }
 
 /**
+ * An add sent before whose answer never came (a limit, a lost connection, a stopped run): Trakt has it already when it
+ * holds a play of the item in the add's own minute that the other watches here don't account for (playToRemove's
+ * count). It is then not sent again — Trakt doesn't check duplicates. `others` are the item's watches here without the
+ * add's own.
+ */
+export function sentAddOnTrakt(add: { watchedAt: string | null }, plays: TraktPlay[], others: { historyId: number | null; watchedAt: string | null }[]): boolean {
+  const keptIds = new Set(others.filter(k => k.historyId != null).map(k => k.historyId!))
+  const open = plays.filter(p => sameMinute(p.watchedAt, add.watchedAt) && !keptIds.has(p.historyId)).length
+  const claimed = others.filter(k => k.historyId == null && sameMinute(k.watchedAt, add.watchedAt)).length
+  return open > claimed
+}
+
+/**
  * Outbox rows that cancel out before anything is sent — every waiting row,
  * whatever its next_retry_at, in send order (seq):
- *   · an add not sent yet (or failed and waiting), then a remove of that watch
- *     (removed, or re-dated): both go, Trakt never gets that play;
+ *   · an add not sent yet, then a remove of that watch (removed, or re-dated):
+ *     both go, Trakt never gets that play;
  *   · a remove, then an add of the same watch in the same minute (deleted,
  *     then Undo before the drain): both go, Trakt keeps the play it has.
  * Never across a whole-item remove (history_remove) of that item between the
  * two: it removes every play of the item, so what came before it and what
- * comes after it are both still needed.
+ * comes after it are both still needed. And never a row that may have reached
+ * Trakt (`sent`: it went out and no answer said what became of it): dropped,
+ * that play would come back with the next pull — or be missed there for good.
  */
-export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null }[]): string[] {
+export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null; sent?: boolean }[]): string[] {
   const out: string[] = []
   const adds = new Map<string, { id: string; key: string }>()
   const removes = new Map<string, { id: string; at: string | null; key: string }>()
@@ -378,14 +431,45 @@ export function cancelledOutboxRows(rows: { id: string; op: string; item_key?: s
     if (r.op === 'history_add') {
       const rem = removes.get(watch)
       if (rem && sameMinute(rem.at, at)) { out.push(rem.id, r.id); removes.delete(watch); continue }
-      adds.set(watch, { id: r.id, key })
+      if (!r.sent) adds.set(watch, { id: r.id, key })
     } else if (r.op === 'history_remove_play') {
       const add = adds.get(watch)
       if (add) { out.push(add.id, r.id); adds.delete(watch); continue }
-      removes.set(watch, { id: r.id, at, key })
+      if (!r.sent) removes.set(watch, { id: r.id, at, key })
     }
   }
   return out
+}
+
+export interface OutboxChange { id: string; op: string; item_key?: string | null; payload?: Record<string, unknown> | null }
+
+/** What a change is about: `history`, `rating`, `watchlist`, `dropped`, `favorite`. Two families never wait for each other. */
+export const changeFamily = (op: string) => op.split('_')[0]
+
+/** Whether `later` must stay behind `earlier`: both change one item's plays, and they are about the same watch, or one of
+ *  them is about every play of it. Another watch of the same film is its own play. */
+export function mustFollow(earlier: OutboxChange, later: OutboxChange): boolean {
+  if (earlier.item_key !== later.item_key || changeFamily(earlier.op) !== 'history' || changeFamily(later.op) !== 'history') return false
+  return earlier.op === 'history_remove' || later.op === 'history_remove' || earlier.payload?.watch_id === later.payload?.watch_id
+}
+
+/** The changes that wait behind one that must go first: `stuck` itself, and what follows it (in send order). */
+export function waitBehind(rows: OutboxChange[], isStuck: (r: OutboxChange) => boolean): Set<string> {
+  const stuck: OutboxChange[] = []
+  for (const r of rows) if (isStuck(r) || stuck.some(s => mustFollow(s, r))) stuck.push(r)
+  return new Set(stuck.map(r => r.id))
+}
+
+/**
+ * Of everything but plays, only the last change of an item counts: a rating, a place on the watch list, a dropped show or
+ * a heart is one state, not a count. The earlier ones go unsent — also one Trakt refuses for good (the account's
+ * limit), which would otherwise be tried for ever, and one whose answer was lost: the last change says it all again.
+ */
+export function supersededRows(rows: OutboxChange[]): string[] {
+  const last = new Map<string, string>()
+  const state = rows.filter(r => ['rating', 'watchlist', 'dropped', 'favorite'].includes(changeFamily(r.op)))
+  for (const r of state) last.set(`${r.item_key}|${changeFamily(r.op)}`, r.id)
+  return state.filter(r => last.get(`${r.item_key}|${changeFamily(r.op)}`) !== r.id).map(r => r.id)
 }
 
 /**

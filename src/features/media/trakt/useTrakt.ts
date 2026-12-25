@@ -89,7 +89,7 @@ function syncSummary(r: TraktRunResult): string {
   const a = r.applied
   if (a && (a.movies || a.shows || a.episodes)) parts.push(`${a.movies + a.shows + a.episodes} updated from Trakt`)
   if (a?.removed) parts.push(`${a.removed} removed`)
-  if (r.heldBack) parts.push(`${r.heldBack} removals waiting for you`)
+  if (r.question) parts.push(`${r.heldBack} removal${r.heldBack === 1 ? '' : 's'} waiting for your OK`)
   if (r.watches?.wholeHistory && !r.watches.finished) parts.push('watch dates still coming in from Trakt')
   if (r.drained?.alreadyOnTrakt) parts.push(`${r.drained.alreadyOnTrakt} planned watch${r.drained.alreadyOnTrakt === 1 ? '' : 'es'} already on Trakt`)
   if (r.drained?.waitingForIds) parts.push(`${r.drained.waitingForIds} removed watch${r.drained.waitingForIds === 1 ? '' : 'es'} waiting for Trakt's play ids`)
@@ -98,13 +98,13 @@ function syncSummary(r: TraktRunResult): string {
   return parts.length ? `Synced · ${parts.join(' · ')}` : 'Synced · already the same'
 }
 
-/** Sync now (Settings card). `force` applies removals a sync held back. */
+/** Sync now (Settings card), or the owner's `yes` to the question about removals a sync held back. */
 export function useSyncTrakt() {
   return useMutationWithFeedback({
     action: 'trakt_sync',
     loadingMessage: 'Syncing with Trakt…',
     successMessage: syncSummary,
-    mutationFn: (opts: { full?: boolean; force?: boolean } = {}) => syncTrakt(opts),
+    mutationFn: (opts: { full?: boolean; yes?: string } = {}) => syncTrakt(opts),
     invalidates: ['media', qk.trakt.all],
   })
 }

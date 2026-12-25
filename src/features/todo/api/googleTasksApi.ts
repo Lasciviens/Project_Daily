@@ -1,8 +1,10 @@
 import type { Task } from '../types'
+import { fetchWithin } from '../../../shared/net/fetchWithin'
 import {
   dateToGoogleDue, googleErrorReasons, googleTasksFailureKind, googleTasksFailureText,
   type GoogleTasksFailureKind,
 } from './googleTasksRules'
+import { googleId, googlePage, hasGoogleId, listAt, taskAt, tasksOf } from './googleTasksAnswers'
 
 const BASE = 'https://www.googleapis.com/tasks/v1'
 
@@ -27,8 +29,10 @@ export function isGoogleTaskNotFound(error: unknown): boolean {
   return error instanceof GoogleTasksApiError && error.status === 404
 }
 
+const UNREADABLE = 'Google Tasks sent an answer this app could not read — try again in a moment'
+
 async function request(token: string, path: string, options: RequestInit = {}): Promise<unknown> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetchWithin(20_000, 'Google Tasks', `${BASE}${path}`, {
     ...options,
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -45,6 +49,13 @@ async function request(token: string, path: string, options: RequestInit = {}): 
   return data
 }
 
+/** A call whose answer is one task or one list: anything without its id (an error page, a cut answer) is a failure. */
+async function requestOne<T>(token: string, path: string, options?: RequestInit): Promise<T> {
+  const data = await request(token, path, options)
+  if (!hasGoogleId(data)) throw new Error(UNREADABLE)
+  return data as T
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Task lists (google_task_lists mirror — migration 071)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -57,21 +68,21 @@ export interface GoogleRemoteTaskList {
 }
 
 export async function createGoogleTaskList(token: string, title: string): Promise<GoogleRemoteTaskList> {
-  return request(token, '/users/@me/lists', {
+  return requestOne(token, '/users/@me/lists', {
     method: 'POST',
     body: JSON.stringify({ title }),
-  }) as Promise<GoogleRemoteTaskList>
+  })
 }
 
 export async function renameGoogleTaskList(token: string, googleListId: string, title: string): Promise<GoogleRemoteTaskList> {
-  return request(token, `/users/@me/lists/${googleListId}`, {
+  return requestOne(token, listAt(googleListId), {
     method: 'PATCH',
     body: JSON.stringify({ title }),
-  }) as Promise<GoogleRemoteTaskList>
+  })
 }
 
 export async function deleteGoogleTaskList(token: string, googleListId: string): Promise<void> {
-  await request(token, `/users/@me/lists/${googleListId}`, { method: 'DELETE' })
+  await request(token, listAt(googleListId), { method: 'DELETE' })
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -96,7 +107,20 @@ export interface GoogleRemoteTask {
 }
 
 export async function getGoogleTask(token: string, googleListId: string, googleTaskId: string): Promise<GoogleRemoteTask> {
-  return request(token, `/lists/${googleListId}/tasks/${googleTaskId}`) as Promise<GoogleRemoteTask>
+  return requestOne(token, taskAt(googleListId, googleTaskId))
+}
+
+/** The tasks of one list changed since `updatedMin`, every page: the look for a create whose answer never came. */
+export async function googleTasksSince(token: string, googleListId: string, updatedMin: string): Promise<GoogleRemoteTask[]> {
+  const out: GoogleRemoteTask[] = []
+  for (let next: string | undefined, first = true; first || next; first = false) {
+    const qs = new URLSearchParams({ maxResults: '100', showCompleted: 'true', showHidden: 'true', updatedMin, ...(next ? { pageToken: next } : {}) })
+    const page = googlePage<GoogleRemoteTask>(await request(token, `${tasksOf(googleListId)}?${qs}`))
+    if (!page) throw new Error(UNREADABLE)
+    out.push(...page.items)
+    next = page.next
+  }
+  return out
 }
 
 export async function createGoogleTask(
@@ -108,13 +132,13 @@ export async function createGoogleTask(
   if (due) body.due = due
   if (task.description) body.notes = task.description
   const qs = new URLSearchParams()
-  if (opts?.parent)   qs.set('parent', opts.parent)
-  if (opts?.previous) qs.set('previous', opts.previous)
+  if (opts?.parent)   qs.set('parent', googleId(opts.parent))
+  if (opts?.previous) qs.set('previous', googleId(opts.previous))
   const suffix = qs.toString() ? `?${qs}` : ''
-  return request(token, `/lists/${googleListId}/tasks${suffix}`, {
+  return requestOne(token, `${tasksOf(googleListId)}${suffix}`, {
     method: 'POST',
     body: JSON.stringify(body),
-  }) as Promise<GoogleRemoteTask>
+  })
 }
 
 export async function updateGoogleTask(token: string, googleListId: string, googleTaskId: string, task: Task): Promise<GoogleRemoteTask> {
@@ -123,29 +147,29 @@ export async function updateGoogleTask(token: string, googleListId: string, goog
     notes: task.description ?? '',
     due:   dateToGoogleDue(task.due_date),
   }
-  return request(token, `/lists/${googleListId}/tasks/${googleTaskId}`, {
+  return requestOne(token, taskAt(googleListId, googleTaskId), {
     method: 'PATCH',
     body: JSON.stringify(body),
-  }) as Promise<GoogleRemoteTask>
+  })
 }
 
 export async function completeGoogleTask(token: string, googleListId: string, googleTaskId: string): Promise<GoogleRemoteTask> {
-  return request(token, `/lists/${googleListId}/tasks/${googleTaskId}`, {
+  return requestOne(token, taskAt(googleListId, googleTaskId), {
     method: 'PATCH',
     body: JSON.stringify({ status: 'completed' }),
-  }) as Promise<GoogleRemoteTask>
+  })
 }
 
 export async function reopenGoogleTask(token: string, googleListId: string, googleTaskId: string): Promise<GoogleRemoteTask> {
-  return request(token, `/lists/${googleListId}/tasks/${googleTaskId}`, {
+  return requestOne(token, taskAt(googleListId, googleTaskId), {
     method: 'PATCH',
     // completed must be cleared when reopening
     body: JSON.stringify({ status: 'needsAction', completed: null }),
-  }) as Promise<GoogleRemoteTask>
+  })
 }
 
 export async function deleteGoogleTask(token: string, googleListId: string, googleTaskId: string): Promise<void> {
-  await request(token, `/lists/${googleListId}/tasks/${googleTaskId}`, { method: 'DELETE' })
+  await request(token, taskAt(googleListId, googleTaskId), { method: 'DELETE' })
 }
 
 // tasks.move — the ONLY way to change parent/position/list after creation.
@@ -158,11 +182,11 @@ export async function moveGoogleTask(
   opts: { destinationTasklist?: string; parent?: string; previous?: string },
 ): Promise<GoogleRemoteTask> {
   const qs = new URLSearchParams()
-  if (opts.destinationTasklist) qs.set('destinationTasklist', opts.destinationTasklist)
-  if (opts.parent)               qs.set('parent', opts.parent)
-  if (opts.previous)             qs.set('previous', opts.previous)
+  if (opts.destinationTasklist) qs.set('destinationTasklist', googleId(opts.destinationTasklist))
+  if (opts.parent)               qs.set('parent', googleId(opts.parent))
+  if (opts.previous)             qs.set('previous', googleId(opts.previous))
   const suffix = qs.toString() ? `?${qs}` : ''
-  return request(token, `/lists/${googleListId}/tasks/${googleTaskId}/move${suffix}`, {
+  return requestOne(token, `${taskAt(googleListId, googleTaskId)}/move${suffix}`, {
     method: 'POST',
-  }) as Promise<GoogleRemoteTask>
+  })
 }

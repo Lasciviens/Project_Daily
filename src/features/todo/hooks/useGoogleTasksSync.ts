@@ -4,8 +4,7 @@ import { toast, useCalendarStore } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
-import { drainGoogleTasksOutbox } from '../api/googleTasksOutbox'
-import { fetchGoogleTasksSyncState, runGoogleTasksSync } from '../api/googleTasksSync'
+import { fetchGoogleTasksSyncState, googleTasksOutbox, runGoogleTasksSync } from '../api/googleTasksSync'
 import { googleTasksPushCandidates, googleTasksSyncHealth, googleTasksSyncMessage, shouldBackgroundSync, type GoogleTasksSyncSummary } from '../api/googleTasksRules'
 import { updateTask } from '../api/tasksApi'
 import { isOpenTask } from '../taskRules'
@@ -67,6 +66,7 @@ export function usePushToGoogleTasks() {
         await updateTask(t.id, { google_sync_enabled: true })
       }
 
+      const { drainGoogleTasksOutbox } = await googleTasksOutbox()
       const { failed } = await drainGoogleTasksOutbox(token, { force: true })
       return { pushed: Math.max(0, candidates.length - failed), failed }
     },

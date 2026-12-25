@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { fetchWithin } from '../../../shared/net/fetchWithin'
 import { qk, STALE } from '../../../shared/query'
 import { normalizeTokens, type IndexedExercise } from '../exerciseGifResolver'
 
@@ -19,7 +20,7 @@ export function useExerciseImageDb() {
   return useQuery({
     queryKey: qk.training.exerciseGifDb,
     queryFn: async (): Promise<IndexedExercise[]> => {
-      const res = await fetch(MANIFEST_URL)
+      const res = await fetchWithin(60_000, 'The exercise pictures', MANIFEST_URL)
       if (!res.ok) throw new Error(`exercise-gif-db ${res.status}`)
       // Manifest is { count, exercises: [...] } — not a bare array.
       const json = await res.json()

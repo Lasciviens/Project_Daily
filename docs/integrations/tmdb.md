@@ -385,6 +385,11 @@ and of the documented `release_dates` example:
 
 ## Log
 
+### 24.12.2026 — limits
+`limits.md`: the browser's reads end at 15 s; `trakt-api`'s at 10 s, tried once more. `media-watch` kept its own. In
+`trakt-api` an answer without the title's own id, or without the list asked for, is a failure: a follow's check used to
+drop earlier news when one page of a studio's films came back without its list.
+
 ### 22.12.2026 — re-checked against the provider
 - **Owner's decision on the terms' AI and 6-month clauses (22.12.2026):** of the options the lead offered (refresh every 6 months; leave as is; keep films out of the AI), the owner picked "Leave as is". Nothing changes.
 

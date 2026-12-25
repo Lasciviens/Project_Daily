@@ -1,3 +1,5 @@
+import { fetchWithin, jsonOf } from '../../shared/net/fetchWithin'
+
 // TMDB's v4 "API Read Access Token", sent as `Authorization: Bearer` — a key never travels in a URL (AGENTS.md → Security).
 // It is still part of the public website bundle (a browser has no other place for it): TMDB's read-only token, not a secret.
 const READ_TOKEN = (import.meta.env.VITE_TMDB_READ_TOKEN as string | undefined)?.trim()
@@ -13,10 +15,10 @@ export async function tmdbFetch<T>(path: string, params: Record<string, string> 
   url.searchParams.set('language', 'en-US')
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
 
-  const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${READ_TOKEN}`, Accept: 'application/json' } })
+  const res = await fetchWithin(15_000, 'TMDB', url.toString(), { headers: { Authorization: `Bearer ${READ_TOKEN}`, Accept: 'application/json' } })
   if (res.status === 401) throw new Error('TMDB rejected the app\'s read token (VITE_TMDB_READ_TOKEN). Put a valid TMDB API Read Access Token in the GitHub secret and redeploy.')
   if (!res.ok) throw new Error(`TMDB ${res.status}: ${path}`)
-  return res.json() as Promise<T>
+  return jsonOf('TMDB', res) as Promise<T>
 }
 
 /**
