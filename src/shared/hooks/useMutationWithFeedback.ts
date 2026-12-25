@@ -34,7 +34,8 @@ import { restoreCache, snapshotCache, type CacheSnapshot } from '../query/cacheP
 // - `instant`         the result shows on the tap (THEME §7 "Answer the tap at once"): `patch` writes it into the
 //                     cached answers under `root` before the request goes out. It fails → they go back and the
 //                     error toast says why. Taps in a row all count: while another of the same action is on its
-//                     way nothing is read again or put back, and the last one to land reads the truth. Not with
+//                     way nothing is read again or put back, and the last one to land reads the truth. They are
+//                     sent one after the other, so of two taps on one thing the last is what is stored. Not with
 //                     an onMutate of its own.
 // - `logPayload`      false: the input never reaches app_error_logs. Set it
 //                     when the input IS a secret (a pasted token, an OAuth
@@ -87,6 +88,7 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
     ...rest,
     ...(instant && {
       mutationKey: [action],
+      scope: { id: action },
       onMutate: async (variables: TVariables) => {
         await qc.cancelQueries({ queryKey: instant.root })
         const before = snapshotCache(qc, instant.root)

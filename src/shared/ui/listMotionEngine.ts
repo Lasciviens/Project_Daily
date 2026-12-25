@@ -54,6 +54,28 @@ function openUp(list: HTMLElement, el: HTMLElement): void {
 
 const places = (els: readonly HTMLElement[]) => new Map(els.map(el => [el, el.getBoundingClientRect()] as const))
 
+/** The tiles that stay glide from where they were, and the list (so everything under it) from the height it had. */
+function glide(list: HTMLElement, stay: readonly HTMLElement[], was: ReadonlyMap<HTMLElement, DOMRect>, height: number, ms: number): void {
+  for (const [el, now] of places(stay)) {
+    const old = was.get(el)
+    const dx = old ? old.left - now.left : 0, dy = old ? old.top - now.top : 0
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: ms, easing: LIST_EASE })
+  }
+  const now = list.getBoundingClientRect().height
+  if (Math.abs(height - now) > 1) list.animate([{ height: `${height}px` }, { height: `${now}px` }], { duration: ms, easing: LIST_EASE })
+}
+
+/** Tiles: the new ones are taken out for a moment to see where the others stood, then grow in as those make room. */
+function openTiles(list: HTMLElement, added: readonly HTMLElement[]): void {
+  const next = added.map(el => el.nextSibling)
+  const stay = [...list.children].filter(isEl).filter(el => !added.includes(el))
+  added.forEach(el => el.remove())
+  const was = places(stay), height = list.getBoundingClientRect().height
+  for (let i = added.length - 1; i >= 0; i--) list.insertBefore(added[i], next[i])
+  glide(list, stay, was, height, ENTER_MS)
+  added.forEach(el => el.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: LIST_EASE }))
+}
+
 /** Tiles: `gone` are back in the list when this is called; they leave, and the rest glide from where they were. */
 function closeTiles(list: HTMLElement, gone: readonly HTMLElement[]): void {
   // The tiles that go are placed on the list itself.
@@ -62,13 +84,7 @@ function closeTiles(list: HTMLElement, gone: readonly HTMLElement[]): void {
   const was = places([...list.children].filter(isEl))
   gone.forEach(el => el.remove())
   const stay = [...list.children].filter(isEl).filter(el => !leaving.has(el))
-  const height = list.getBoundingClientRect().height
-  for (const [el, now] of places(stay)) {
-    const old = was.get(el)
-    const dx = old ? old.left - now.left : 0, dy = old ? old.top - now.top : 0
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: LEAVE_MS, easing: LIST_EASE })
-  }
-  if (Math.abs(box.height - height) > 1) list.animate([{ height: `${box.height}px` }, { height: `${height}px` }], { duration: LEAVE_MS, easing: LIST_EASE })
+  glide(list, stay, was, box.height, LEAVE_MS)
   // The tiles that go fade where they stood, out of the list's own layout.
   for (const el of gone) {
     const r = was.get(el)
@@ -98,8 +114,9 @@ export function watchList(list: HTMLElement): () => void {
     rows = list.childElementCount
     if (!motion) return
     if (motion === 'enter') {
-      if (!isTiles(list)) into.forEach(el => openUp(list, el))
-      else into.forEach(el => el.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: ENTER_MS, easing: LIST_EASE }))
+      if (isTiles(list)) openTiles(list, [...into])
+      else into.forEach(el => openUp(list, el))
+      observer.takeRecords()
       return
     }
     // Back to where each was, the last one first: its next sibling may itself have been taken out after it.

@@ -69,8 +69,6 @@ export function useUpdateTV() {
     mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof updateTVEntry>[1] }) =>
       updateTVEntry(id, patch),
     instant: { root: qk.media.userTv(), patch: showEntryChange(qk.media.userTv()) },
-    // One at a time: of two quick ratings the last tap is the one stored.
-    scope: { id: 'update_tv' },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })

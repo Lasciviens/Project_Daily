@@ -71,8 +71,6 @@ export function useUpdateMovie() {
     mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof updateMovieEntry>[1] }) =>
       updateMovieEntry(id, patch),
     instant: { root: qk.media.userMovies(), patch: showEntryChange(qk.media.userMovies()) },
-    // One at a time: of two quick ratings the last tap is the one stored.
-    scope: { id: 'update_movie' },
     invalidates: ['media'],
     onSuccess: () => scheduleTraktSync(qc),
   })
