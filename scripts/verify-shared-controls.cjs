@@ -47,8 +47,8 @@ console.log('\n3. Sections and menus')
   check('a menu below its button unfolds down, one above it up', R.panelFolded('bottom end').clip === 'inset(-40px -40px 100% -40px)' && R.panelFolded('top start').clip === 'inset(100% -40px -40px -40px)' && R.panelFolded('').shift === '0 -6px')
   check('it goes faster than it comes', R.PANEL_OUT_MS < R.PANEL_IN_MS && R.PANEL_IN_MS <= 220)
   const own = app.filter(([f, s]) => /<(MenuItems|PopoverPanel|ListboxOptions|ComboboxOptions)\b[^>]*\banchor[\s\S]{0,260}?data-\[closed\]/.test(s)).map(([f]) => f)
-  // AddToListMenu: its file is another session's until PR #716 is merged; the engine leaves its own fade alone.
-  check('no menu outside Games has an entrance of its own', own.every(f => f.endsWith('/AddToListMenu.tsx')), own)
+  // Media's two: their files are another session's until PR #716 is merged; the engine leaves their own fade alone.
+  check('no menu outside Games has an entrance of its own', own.every(f => /\/(AddToListMenu|SelectionBar)\.tsx$/.test(f)), own)
   check('a menu or a search field is no section', /const HEADING = '\[aria-expanded\]:not\(\[aria-haspopup\]\):not\(\[role="combobox"\]\):not\(input\):not\(\[id\^="headlessui-popover-button"\]\)'/.test(engine))
   check('…nor is a popover: its panel, or anything a panel is drawn in, is never put back as a section', /!n\.matches\(PORTALS\) && !n\.querySelector\(PORTALS\)/.test(engine) && /const PORTALS = `#\$\{PORTAL\}, \[data-headlessui-portal\]`/.test(engine))
   check('a panel opened inside a popup unfolds too (it is drawn in the popup), and leaves in the popup\'s own layer', /inRoot\.observe\(root, \{ childList: true, subtree: true \}\)/.test(engine) && /into\.closest\('\[role="dialog"\]'\)/.test(engine))
