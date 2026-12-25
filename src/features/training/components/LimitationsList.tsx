@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, Plus } from 'lucide-react'
-import { Button } from '../../../shared/ui'
+import { Button, RowList } from '../../../shared/ui'
 import {
   useAthleteLimitations, useCreateLimitation, useUpdateLimitation, useDeleteLimitation,
 } from '../hooks/useAthleteProfile'
@@ -107,11 +107,11 @@ export function LimitationsList() {
       <p className="section-label">Limitations</p>
 
       {limitations.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <RowList as="ul" className="flex flex-col gap-2">
           {limitations.map(item => (
             <LimitationRow key={item.id} item={item} onDeleteRequest={() => void confirmDelete(item)} />
           ))}
-        </ul>
+        </RowList>
       )}
 
       <div className="flex flex-col gap-2 rounded-row border border-dashed border-line p-3">

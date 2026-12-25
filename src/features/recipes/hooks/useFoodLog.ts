@@ -1,11 +1,14 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
+import { removeRowsFromCache } from '../../../shared/query/cachePatch'
+import { rowsOf } from '../../../shared/utils/deletedRows'
+import { dropFromDays } from '../../daily/dayCache'
 import {
   fetchFoodLog, addFoodLogEntries, fetchRecentFoods, fetchFoodLogRange,
-  fetchFoodLogEntry, fetchFoodFavorites, addFoodFavorite, removeFoodFavorite, hideRecentFood, saveFoodEntry, undoFoodEntrySave,
-  type EntrySave, type EntryUndo, type LoggedFood, type RecentFood,
+  fetchFoodLogEntry, saveFoodEntry, undoFoodEntrySave,
+  type EntrySave, type EntryUndo, type LoggedFood,
 } from '../api/foodLogApi'
 import { addPlannedEntries } from '../api/mealPlanApi'
 import { SLOT_OPTIONS } from '../components/foodLogUtils'
@@ -74,7 +77,16 @@ export function useAddFoodLogEntries() {
  * are computed again from their source, migration 106).
  */
 export function useRemoveFoodLogEntries() {
-  return useRowsDelete({ table: 'food_log_entries', action: 'remove_food_log_entries', invalidates: ['nutrition'], cache: qk.foodLog.all })
+  const qc = useQueryClient()
+  return useRowsDelete({
+    table: 'food_log_entries', action: 'remove_food_log_entries', invalidates: ['nutrition'], cache: qk.foodLog.all,
+    // They leave the day (its rows and totals) and the plan's week with the delete's own answer too.
+    afterDelete: snapshot => {
+      const ids = new Set(rowsOf<{ id: string }>(snapshot, 'food_log_entries').map(r => r.id))
+      dropFromDays(qc, ids)
+      removeRowsFromCache(qc, qk.mealPlan.all, ids)
+    },
+  })
 }
 
 /**
@@ -133,46 +145,6 @@ export function useSaveFoodEntry() {
     mutationFn: ({ save, before }: { save: EntrySave; before: FoodLogEntry; done: string; name: string }) => saveFoodEntry(save, before),
     invalidates: ['nutrition'],
     onSuccess: (u, v) => toast.undo(v.done, () => undo.mutate({ u, name: v.name })),
-  })
-}
-
-// Pinned shortcuts (migration 087) — separate from "Recent" (which is only
-// ever derived from eaten history) so a food can stay reachable even if it
-// hasn't been logged in a while.
-export function useFoodFavorites() {
-  return useQuery({
-    queryKey: qk.foodLog.favorites(),
-    queryFn:  fetchFoodFavorites,
-    staleTime: STALE.short,
-  })
-}
-
-export function useAddFoodFavorite() {
-  return useMutationWithFeedback({
-    action:         'add_food_favorite',
-    successMessage: 'Added to favourites',
-    mutationFn:     (food: RecentFood) => addFoodFavorite(food),
-    invalidates:    [qk.foodLog.favorites()],
-  })
-}
-
-export function useRemoveFoodFavorite() {
-  return useMutationWithFeedback({
-    action:      'remove_food_favorite',
-    successMessage: 'Removed from favourites',
-    mutationFn:  (foodKey: string) => removeFoodFavorite(foodKey),
-    invalidates: [qk.foodLog.favorites()],
-  })
-}
-
-// "Remove from Recent" — a standing preference (migration 087), not a
-// one-off dismissal; persists across sessions/devices.
-export function useHideRecentFood() {
-  return useMutationWithFeedback({
-    action:         'hide_recent_food',
-    successMessage: 'Removed from recent',
-    mutationFn:     (foodKey: string) => hideRecentFood(foodKey),
-    invalidates:    [qk.foodLog.recents()],
   })
 }
 

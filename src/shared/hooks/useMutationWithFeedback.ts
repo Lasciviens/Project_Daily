@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient, type QueryKey, type UseMutationOptions, type UseMutationResult } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryClient, type QueryKey, type UseMutationOptions, type UseMutationResult } from '@tanstack/react-query'
 import { toast } from '../../app/store'
 import { logError } from '../utils/logError'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
+import { dueNow, inOrder, showTap, takeBack } from '../query/instantWrites'
 
 // THE mutation primitive (THEME.md §10). Every failure is GUARANTEED to be
 // toasted and logged to app_error_logs — forgetting an onError no longer means
@@ -30,6 +31,13 @@ import { invalidate, type InvalidationGroup } from '../query/invalidate'
 //                     included), which is what kept the UI waiting. 'wait'
 //                     only for a flow that reads the refreshed cache right
 //                     after (two clicks must see the first one's row).
+// - `instant`         the result shows on the tap (THEME §7 "Answer the tap at once"): `patch` writes it into the
+//                     cached answers under `root` before the request goes out. It fails → they go back and the
+//                     error toast says why. Taps in a row all count: while another of the same action is on its
+//                     way (any that shows under the same root) nothing is read again, one that fails takes only
+//                     itself back, and the last one to land reads the truth. Taps on one thing (`variables.id`; without one, the whole action) are sent
+//                     in order: the last is what is stored. onSuccess gets the answers from before the tap. Not with
+//                     an onMutate of its own.
 // - `logPayload`      false: the input never reaches app_error_logs. Set it
 //                     when the input IS a secret (a pasted token, an OAuth
 //                     code) — the AI can read that table (security audit).
@@ -52,7 +60,10 @@ type FeedbackMutationOptions<TData, TVariables, TContext> =
     invalidates?: Resolve<readonly Target[], [TData | undefined, TVariables]>
     refresh?: 'background' | 'wait'
     logPayload?: boolean
-  }
+  } & ({ instant?: undefined } | { instant: { root: QueryKey; patch: (qc: QueryClient, variables: TVariables) => void }; onMutate?: undefined })
+
+/** The one thing a write is about, when its input names one. */
+const idOf = (v: unknown) => { const id = (v as { id?: unknown } | null | undefined)?.id; return typeof id === 'string' || typeof id === 'number' ? id : '' }
 
 const resolve = <T, A extends unknown[]>(v: Resolve<T, A> | undefined, ...args: A) =>
   (typeof v === 'function' ? (v as (...a: A) => T)(...args) : v)
@@ -65,6 +76,7 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
   invalidates,
   refresh = 'background',
   logPayload = true,
+  instant,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a type-level contract only, kept out of useMutation's options
   silent: _silent,
   mutationFn,
@@ -76,11 +88,16 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
   const qc = useQueryClient()
   return useMutation<TData, Error, TVariables, TContext>({
     ...rest,
+    ...(instant && {
+      mutationKey: [action],
+      meta: { instant: instant.root[0] },
+      onMutate: async (variables: TVariables) => await showTap(qc, instant.root, () => instant.patch(qc, variables)) as TContext,
+    }),
     mutationFn: mutationFn && (async (variables, ctx) => {
       const label = resolve(loadingMessage, variables)
       const tid = label ? toast.loading(label) : undefined
       try {
-        return await mutationFn(variables, ctx)
+        return await (instant ? inOrder(`${action}:${idOf(variables)}`, () => mutationFn(variables, ctx)) : mutationFn(variables, ctx))
       } finally {
         if (tid !== undefined) toast.dismiss(tid)
       }
@@ -94,11 +111,13 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
       const msg = (err as Error)?.message || errorFallback || 'Something went wrong'
       toast.error(msg)
       logError(`${action}: ${msg}`, logPayload ? { action, payload: variables } : { action })
+      if (instant) takeBack(onMutateResult)
       return onError?.(err, variables, onMutateResult, context)
     },
     onSettled: async (data, error, variables, onMutateResult, context) => {
-      const targets = resolve(invalidates, data, variables)
-      if (targets?.length) {
+      const changed = resolve(invalidates, data, variables) ?? []
+      const targets = instant ? dueNow(qc, instant.root, changed) : changed
+      if (targets.length) {
         const refreshed = invalidate(qc, ...targets)
         if (refresh === 'wait') await refreshed
         else void refreshed.catch(() => undefined)

@@ -3,11 +3,11 @@ import { useAllTasks } from '../../todo/hooks/useTodos'
 import { useNeedsDecision } from '../../todo/hooks/useNeedsDecision'
 import { NeedsDecisionCard } from './NeedsDecisionCard'
 import { ToDoItem } from '../../todo/components/ToDoItem'
-import { useNewIds } from '../../../shared/hooks/useNewIds'
-import { taskGroups } from '../../todo/taskRules'
+import { useTickHold } from '../../../shared/hooks/useTickHold'
+import { inOldPlace, taskGroups } from '../../todo/taskRules'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { CheckCircle2 } from 'lucide-react'
-import { Card, EmptyState, PageBoard, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
+import { Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
 import { useSpanLastDays } from '../hooks/useSchedule'
@@ -40,7 +40,7 @@ const EMPTY_TEXT: Record<TaskSection, string> = {
   noDateDone: 'No undated tasks, nothing done today.',
 }
 
-function Section({ title, tasks, tone, fresh }: { title: string; tasks: Task[]; tone: Tone; fresh: ReadonlySet<string> }) {
+function Section({ title, tasks, tone }: { title: string; tasks: Task[]; tone: Tone }) {
   if (tasks.length === 0) return null
   return (
     <section className="border-t border-line pt-3 first:border-t-0 first:pt-0">
@@ -49,9 +49,9 @@ function Section({ title, tasks, tone, fresh }: { title: string; tasks: Task[]; 
         <span className="section-label">{title}</span>
         <span className="count-badge">{tasks.length}</span>
       </h3>
-      <div className="flex flex-col gap-1">
-        {tasks.map(t => <ToDoItem key={t.id} task={t} isNew={fresh.has(t.id)} />)}
-      </div>
+      <RowList className="flex flex-col gap-1">
+        {tasks.map(t => <ToDoItem key={t.id} task={t} />)}
+      </RowList>
     </section>
   )
 }
@@ -62,13 +62,20 @@ export function TasksPanel() {
   // stays as it is: NEVER_HIDES).
   const hidden = useHiddenImport()
   const tasks = useMemo(() => (read ?? []).filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id })), [read, hidden])
-  const fresh = useNewIds(tasks.map(t => t.id), 'all', !isLoading)
   const today = formatLocalDate(new Date())
 
   // The groups come from the task rules every page shares (taskRules.taskGroups).
   // An iPhone event over several days still on is today's, never overdue (220, D9).
   const lastDayOf = useSpanLastDays()
-  const g = useMemo(() => taskGroups(tasks, today, lastDayOf), [tasks, today, lastDayOf])
+  // A task ticked a moment ago waits in its group; its row shows the real, ticked task.
+  const held = useTickHold()
+  const g = useMemo(() => {
+    const groups = taskGroups(inOldPlace(tasks, held), today, lastDayOf)
+    if (held.size === 0) return groups
+    const real = new Map(tasks.map(t => [t.id, t]))
+    const shown = (ts: readonly Task[]) => ts.map(t => real.get(t.id) ?? t)
+    return { overdue: shown(groups.overdue), openNow: shown(groups.openNow), today: shown(groups.today), upcoming: shown(groups.upcoming), noDate: shown(groups.noDate), done: shown(groups.done) }
+  }, [tasks, today, lastDayOf, held])
   const decisions = useNeedsDecision(tasks)
 
   if (isLoading) {
@@ -90,7 +97,9 @@ export function TasksPanel() {
     const empty = groups.every(id => g[id].length === 0)
     return (
       <Card className={className ?? 'flex flex-col gap-3'}>
-        {groups.map(id => <Section key={id} title={GROUP_META[id].title} tasks={g[id]} tone={GROUP_META[id].tone} fresh={fresh} />)}
+        <RowList className="flex flex-col gap-3 empty:hidden">
+          {groups.map(id => <Section key={id} title={GROUP_META[id].title} tasks={g[id]} tone={GROUP_META[id].tone} />)}
+        </RowList>
         {/* An empty column keeps the same heading row (with a 0 badge) as its
             neighbours, so the column tops line up. */}
         {empty && (

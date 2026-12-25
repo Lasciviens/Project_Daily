@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton } from '../../../shared/ui'
+import { Button, IconButton, RowList } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { isUnknownWatchedAt } from '../trakt/traktDates'
@@ -88,6 +88,7 @@ export function WatchesSheet({ title, target, watches, editable, traktWaits = fa
       }
     >
       <div className="flex flex-col gap-1">
+        <RowList className="flex flex-col gap-1">
         {list.map((w, i) => editing === w.id ? (
           <WatchDateEditor key={w.id} start={w.watched_at} target={target} saveLabel="Save"
             onCancel={() => setEditing(null)} onSave={at => { void run(onSetDate(w, at)) }} />
@@ -106,6 +107,7 @@ export function WatchesSheet({ title, target, watches, editable, traktWaits = fa
             )}
           </div>
         ))}
+        </RowList>
         {editing === 'new' && (
           <WatchDateEditor start={null} target={target} saveLabel="Add"
             onCancel={() => setEditing(null)} onSave={at => { void run(onAdd(at)) }} />

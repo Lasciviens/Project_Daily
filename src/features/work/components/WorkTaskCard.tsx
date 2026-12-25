@@ -1,10 +1,11 @@
 import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/react'
-import { AlignLeft, Ban, CalendarArrowUp, Check, Hourglass, MoreHorizontal, Pencil, RotateCcw, Trash2, Zap } from 'lucide-react'
+import { AlignLeft, Ban, CalendarArrowUp, Hourglass, MoreHorizontal, Pencil, Trash2, Zap } from 'lucide-react'
 import type { Task, TaskStatus } from '../../todo/types'
 import type { Tone } from '../../../shared/ui'
-import { Truncate, cx } from '../../../shared/ui'
+import { Struck, Tick, Truncate, cx } from '../../../shared/ui'
+import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { haptic } from '../../../shared/utils/haptics'
 import { DueChip, PriorityMark } from './WorkTaskBits'
 import { TaskLabelPills } from '../../todo/components/TaskLabelPills'
@@ -37,6 +38,8 @@ export default function WorkTaskCard({
   isFocused, isDragging,
 }: Props) {
   const isDone = task.status === 'done'
+  // Ticked here a moment ago: the card waits in its column (WorkPage), then leaves it.
+  const ticked = useTickedNow(task.id)
 
   // dnd-kit (not native HTML5 draggable) — see WorkBoard.tsx for why. The
   // whole card is the drag source; a plain tap still opens the editor since
@@ -65,7 +68,7 @@ export default function WorkTaskCard({
         'group relative cursor-pointer select-none touch-pan-y rounded-row border bg-surface p-3 transition-[box-shadow,border-color,opacity]',
         '[@media(hover:hover)]:hover:shadow-card-hover',
         isFocused ? 'border-accent-500/40 ring-1 ring-accent-500/25' : 'border-line [@media(hover:hover)]:hover:border-line-strong',
-        isDone && 'opacity-60',
+        isDone && !ticked && 'opacity-60',
         isDragging && 'relative z-10 scale-95 opacity-30 shadow-menu',
       )}
     >
@@ -77,8 +80,8 @@ export default function WorkTaskCard({
         <Zap aria-label="Focused" className="absolute right-2.5 top-3 h-3.5 w-3.5 fill-current text-accent-600" />
       )}
 
-      <Truncate as="p" lines={2} className={cx('pr-5 text-body font-medium', isDone ? 'text-fg-faint line-through' : 'text-fg')}>
-        {task.title}
+      <Truncate as="p" lines={2} fullText={task.title} className={cx('pr-5 text-body font-medium transition-colors duration-200', isDone ? 'text-fg-faint' : 'text-fg')}>
+        <Struck done={isDone} now={ticked}>{task.title}</Struck>
       </Truncate>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -109,16 +112,12 @@ export default function WorkTaskCard({
         className="-mb-1 -ml-1 mt-1.5 flex items-center gap-0.5 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
         onClick={e => e.stopPropagation()}
       >
-        <button
-          type="button"
-          onClick={() => { haptic('light'); onStatusChange(task.id, isDone ? 'open' : 'done') }}
-          aria-label={isDone ? 'Reopen' : 'Mark done'}
-          title={isDone ? 'Reopen' : 'Mark done'}
-          data-tone="success"
-          className={cx(ACTION, 'tone-text [@media(hover:hover)]:hover:bg-success-soft')}
-        >
-          {isDone ? <RotateCcw /> : <Check />}
-        </button>
+        {/* Held or slid, the tick is no handle of the card: it would lose its own tap. */}
+        <span onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}>
+          <Tick checked={isDone} onToggle={() => { haptic('light'); onStatusChange(task.id, isDone ? 'open' : 'done') }} justDone={ticked}
+            label={isDone ? 'Reopen' : 'Mark done'} title={isDone ? 'Reopen' : 'Mark done'}
+            className="h-11 w-11 md:h-7 md:w-7" />
+        </span>
         {/* Focus is for work still to do (taskRules.isFocusedOpen). */}
         {isOpenTask(task) && <button
           type="button"

@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
+import { mapRowsInCache } from '../../../shared/query/cachePatch'
 import { qk, STALE } from '../../../shared/query'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { fetchWishes, createWish, updateWish } from '../api/wishesApi'
@@ -49,6 +50,10 @@ export function useUpdateWish() {
       return 'Wish saved'
     },
     mutationFn:  ({ id, patch }: { id: string; patch: UpdateWishInput }) => updateWish(id, patch),
+    // Done, Drop and their way back show on the tap; an edit's other fields with its save.
+    instant: { root: qk.wishes.all, patch: (qc, { id, patch: { status } }) => {
+      if (status) mapRowsInCache<WishItem>(qc, qk.wishes.all, new Set([id]), w => ({ ...w, status }))
+    } },
     invalidates: [qk.wishes.all],
   })
 }

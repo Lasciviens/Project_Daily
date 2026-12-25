@@ -121,6 +121,15 @@ export function countTasks<T extends DayFields>(tasks: readonly T[], day: string
   return c
 }
 
+/**
+ * For grouping only: a task ticked a moment ago (`held`, useTickHold) counts as still open, so it keeps its group and its
+ * place in it while its tick is seen. The row itself draws the real task (`realTasks`), and counts use the real list.
+ */
+export function inOldPlace<T extends Pick<Task, 'id' | 'status' | 'completed_at'>>(tasks: readonly T[], held: ReadonlySet<string>): readonly T[] {
+  if (held.size === 0) return tasks
+  return tasks.map(t => (t.status === 'done' && held.has(t.id) ? { ...t, status: 'open' as const, completed_at: null } : t))
+}
+
 export interface DayTasks<T extends DayFields = Task> {
   /** Still to do, overdue first, then in their own order. */
   open:      T[]

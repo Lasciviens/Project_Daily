@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { Button, CardHeader, Truncate } from '../../../../shared/ui'
+import { Button, CardHeader, RowList, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { add, boughtOn, costOf, DISPOSAL_LABEL, type MoneyCtx } from '../../ownModel'
@@ -25,7 +25,7 @@ export function RecordAccessories({ item, accessories, ctx, canAdd }: { item: Sh
       {accessories.length === 0 ? (
         <p className="text-meta text-fg-muted">A case, a memory card, a controller — add what came with it or was bought for it. When you sell it, you choose which go along.</p>
       ) : (
-        <ul className="-mx-2 flex flex-col">
+        <RowList as="ul" className="-mx-2 flex flex-col">
           {accessories.map(a => {
             const day = boughtOn(a)
             return (
@@ -42,7 +42,7 @@ export function RecordAccessories({ item, accessories, ctx, canAdd }: { item: Sh
               </li>
             )
           })}
-        </ul>
+        </RowList>
       )}
     </div>
   )

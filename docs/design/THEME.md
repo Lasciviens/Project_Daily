@@ -660,6 +660,8 @@ Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways
 | A popup opened from a card or cover | grows out of it on the enter's own time and curve (300ms phone sheet, 200ms dialog) and shrinks back into it in 240 / 180ms (View Transitions, `popupGrow.ts`); anywhere else the enter above |
 | Route change | 180–220ms slide/crossfade (View Transitions), else the `.page-in` rise (300ms) |
 | Phone content entrance | `.stagger-in` (≤ 639px): children cascade in 35ms steps from 25ms, capped at the 8th |
+| A tick (`Tick`) | the mark pops from its middle (380ms), the check draws (280ms), a line crosses the words (340ms); the row waits 700ms in its place, then leaves |
+| A row leaving / arriving (`RowList`, `useListMotion`) | fades and slides 24px while the gap closes / the gap opens and it fades in: 320ms `cubic-bezier(0.2,0.8,0.2,1)` |
 | Active tab icon | `animate-tabPop` (300ms overshoot) |
 | A small chart's bars | `motion-safe:animate-barGrow` / `barGrowX` (500ms from the baseline, once, 30–40ms apart; the weekly report) |
 | A chart (recharts) | draws itself in once, 450ms `cubic-bezier(0.2,0.8,0.2,1)`, when it first comes on screen (`useChartDrawIn`); static after |
@@ -670,19 +672,50 @@ Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways
 Count-ups (`AnimatedNumber`) keep the number on screen while a new value loads (`ready={false}`) and
 always count from it. While counting, the box keeps the width of the wider end (`align="end"` next to
 text, `center` in a ring), so neighbouring text doesn't move. `ProgressRing` sweeps from empty once,
-then keeps the last real share while loading. `useNewIds` marks a row new for `FRESH_ROW_MS` (400ms)
-only, so a remount never replays the rise-in.
+then keeps the last real share while loading.
 
 **The motion set is always on** (the Animations setting was removed 2026-09-29): card hover lift of 2px (mouse only);
 `AnimatedNumber` count-up (500ms ease-out); `ProgressRing` sweep (600ms); task check pop + strike
-fade-in; newly added rows rise in (`useNewIds` → `.motion-row-in`, the first load in a scope marks
-nothing); toasts fade out (150ms); the Truncate bubble fades in. CSS lives outside `@layer`;
+fade-in; rows leave and arrive (`RowList`); toasts fade out (150ms); the Truncate bubble fades in. CSS lives outside `@layer`;
 JavaScript motion checks `useMotion()` (false only under reduced motion).
 **`prefers-reduced-motion` always wins**: a global rule takes every animation and transition to ~0 (the
 loading spinner excepted), including popup slides, `tabPop` and the toast entrance. No decorative
 looping animation. View-transition and runtime-only selectors live **outside** `@layer` in `index.css`
 (Tailwind purges them otherwise); the growing popup's own are in `shared/modals/popupGrow.css`, plain CSS
 that loads with its engine.
+
+### Everyday taps (25.12.2026)
+
+The owner, 25.12.2026, on the review page's proposals: "I almost see no animation on the website.. So it's important that
+they are visible at least a bit" · "Haptic feedback worked here on Claude app yes" · "Go for 1". Round 1 is three
+things, one shared piece each; what follows is the lead's design, not the owner's words.
+
+**1. Answer the tap at once.** What a tap asked for shows on the tap, never after the server's answer.
+- The value is a cached row or list: the hook's `useMutationWithFeedback({ instant: { root, patch } })`. `patch` writes the
+  result into the cached answers; a write that fails takes only its own tap back (`takeBack.ts`: whatever else changed
+  meanwhile stays) and its toast says why. Taps in a row all count: nothing is read again while another write that shows
+  under the same root is on its way, and two taps on one thing are sent in order, so the last is what is stored
+  (`shared/query/instantWrites.ts`). The device copy waits for them (`persist.ts`), so a tap never sent is not kept as done.
+- The value is worked out from several reads (a repeat's day, a dose, a session): `useAsked(real)` in the row.
+- Not stored yet is a shade lighter where a mark or a bar shows it (`Tick saving`, `.is-saving`); a control is never greyed
+  out or disabled because its own last tap is on its way, unless a second tap would do harm.
+- A failed save never looks saved, and a write that asks first (a confirm, a Where question) shows nothing before the answer.
+
+**2. A tick you can see.** `Tick` is the one tick for something the owner does and marks done (`Struck` for its words;
+`shape="box"` for a thing to buy). `holdTick(id)` on the tap, `releaseTick(id)` when it is taken back; the row passes
+`useTickedNow(id)` as `justDone`, and a list that puts done rows elsewhere keeps held ones where they were
+(`useTickHold`; tasks: `taskRules.inOldPlace`). Only the row's place waits: the write and every count go at once.
+
+**3. Rows leave, lists settle.** `RowList` (or `ref={useListMotion()}`) on the element whose direct children are the keyed
+rows. A row taken out fades while its gap closes; one added, or back by Undo, opens its gap. A group that empties leaves
+the same way when the list around the groups is one too. `scope` names what the list shows (a day, a tab, a filter), so a
+switch never plays; nor does a first load, a row swapped for itself, or more than 12 rows at once. The code
+(`listMotionEngine.ts`) loads once the page has drawn, is no part of the first download, and does nothing under Reduce
+Motion (the tick is still held, so it is still seen).
+
+**The small tap in the hand.** Safari gives it for its own `<input type="checkbox" switch>` and nothing else (no Vibration
+API on the iPhone), so `HapticInput` lies see-through over `Tick` and `Switch`: the finger is on the real switch. The owner
+tried eight ways of building it on an iPhone (25.12.2026: "All of them works"). Never click it from code: that gives nothing.
 
 ### Four effects, one mechanism each (22.12.2026)
 

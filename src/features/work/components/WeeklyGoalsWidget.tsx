@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Plus, X } from 'lucide-react'
-import { Button } from '../../../shared/ui'
+import { Button, RowList, Struck, Tick, cx } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import {
   useWeeklyGoals,
@@ -34,6 +35,7 @@ export default function WeeklyGoalsWidget() {
   const createGoal = useCreateWeeklyGoal()
   const toggleGoal = useToggleWeeklyGoal()
   const deleteGoal = useDeleteWeeklyGoal()
+  const ticked = useTickHold()
 
   const [showAdd, setShowAdd] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -50,22 +52,24 @@ export default function WeeklyGoalsWidget() {
     if (title) createGoal.mutate({ weekStart, title })
   }
 
+  function toggle(id: string, done: boolean) {
+    if (done) holdTick(id)
+    else releaseTick(id)
+    toggleGoal.mutate({ id, done })
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <span className="self-end text-meta tabular-nums text-fg-muted">{formatWeekRange(weekStart)}</span>
 
-      <ul className="flex flex-col">
+      <RowList as="ul" className="flex flex-col">
         {goals.map(goal => (
           <li key={goal.id} className="group flex items-center gap-1 rounded-row pl-1 transition-colors [@media(hover:hover)]:hover:bg-surface-hover">
-            <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={goal.done}
-                onChange={() => toggleGoal.mutate({ id: goal.id, done: !goal.done })}
-                className="h-4 w-4 shrink-0 cursor-pointer rounded accent-accent-500"
-              />
-              <span className={goal.done ? 'flex-1 text-body text-fg-faint line-through' : 'flex-1 text-body text-fg'}>
-                {goal.title}
+            <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-1">
+              <Tick checked={goal.done} onToggle={() => toggle(goal.id, !goal.done)} justDone={ticked.has(goal.id)}
+                label={goal.title} className="-ml-1.5 h-11 w-9" />
+              <span className={cx('flex-1 text-body transition-colors duration-200', goal.done ? 'text-fg-faint' : 'text-fg')}>
+                <Struck done={goal.done} now={ticked.has(goal.id)}>{goal.title}</Struck>
               </span>
             </label>
             <button
@@ -78,7 +82,7 @@ export default function WeeklyGoalsWidget() {
             </button>
           </li>
         ))}
-      </ul>
+      </RowList>
 
       {showAdd ? (
         <input

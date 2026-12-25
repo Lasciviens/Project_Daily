@@ -14,6 +14,8 @@ export { type BoardLayouts, type BoardLayout, type PageStep } from './pageBoardR
 export { ToneDot, TonePill, type Tone } from './Tone'
 export { Switch } from './Switch'
 export { Checkbox } from './Checkbox'
+export { Tick, Struck } from './Tick'
+export { RowList } from './RowList'
 export { Truncate } from './Truncate'
 export { MetaLine } from './MetaLine'
 export { AnimatedNumber } from './AnimatedNumber'

@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+import { useListMotion } from '../../../../shared/hooks/useListMotion'
 import { cx } from '../../../../shared/ui'
 import { DragReorderList } from '../../../../shared/ui/dragReorder/DragReorderList'
 import { moveItem } from '../../../../shared/ui/dragReorder/dragReorderModel'
@@ -12,14 +14,17 @@ export function UpNextList({ queue, shown, title, onOpen }: { queue: Book[]; sho
   const order = useSaveQueueOrder()
   // The shown rows are the queue's first ones, so a place in the list is its place in the queue.
   const move = (from: number, to: number) => order.save(moveItem(queue, from, to))
+  // Books leave as in every list; the drag's own list takes no ref, so it is found here (a move is not a row leaving).
+  const watch = useListMotion()
+  const panel = useCallback((el: HTMLElement | null) => watch(el?.querySelector('ol') ?? null), [watch])
   return (
-    <>
+    <div ref={panel}>
       <DragReorderList ids={shown.map(b => b.id)} onMove={move} label={title}
         nameOf={id => queue.find(b => b.id === id)?.title ?? 'The book'} className="flex flex-col gap-1">
         {shown.map(b => <UpNextRow key={b.id} book={b} onOpen={() => onOpen(b)} />)}
       </DragReorderList>
       {order.saving && <span className="sr-only" aria-live="polite">Saving the order…</span>}
-    </>
+    </div>
   )
 }
 

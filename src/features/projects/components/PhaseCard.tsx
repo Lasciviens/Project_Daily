@@ -2,7 +2,8 @@ import { Disclosure, DisclosureButton, DisclosurePanel, Menu, MenuButton, MenuIt
 import { ArrowDown, ArrowUp, Check, ChevronDown, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { cx } from '../../../shared/ui'
+import { RowList, cx } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import type { Task } from '../../todo/types'
@@ -33,6 +34,12 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
   const row = useDragReorderRow(phase.id, { handle: true })
   const del = useDeletePhase()
   const done = phase.status === 'done'
+  const ticked = useTickedNow(phase.id)
+  const toggle = () => {
+    if (done) releaseTick(phase.id)
+    else holdTick(phase.id)
+    update.mutate({ id: phase.id, patch: { status: done ? 'in_progress' : 'done' } })
+  }
   const counted = tasks.filter(t => t.status !== 'cancelled')
   const doneCount = counted.filter(t => t.status === 'done').length
   const dateText = phase.done_at ? `Done ${formatDate(phase.done_at)}` : phase.target_on ? `Target ${formatDate(phase.target_on)}` : null
@@ -44,7 +51,7 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
         <>
           <div {...row.handleProps} className={cx(row.handleClassName, 'flex items-center gap-2 py-1.5 pl-2 pr-1')}>
             <DisclosureButton className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 rounded-row text-left">
-              <PhaseMark done={done} current={current} />
+              <PhaseMark done={done} current={current} ticked={ticked} />
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-ui text-fg">
                   {/* While a phase is dragged every phase shows the number it gets if it drops now. */}
@@ -65,8 +72,7 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                   </button>
                 </MenuItem>
                 <MenuItem>
-                  <button type="button" className="menu-item"
-                    onClick={() => update.mutate({ id: phase.id, patch: { status: done ? 'in_progress' : 'done' } })}>
+                  <button type="button" className="menu-item" onClick={toggle}>
                     {done ? <RotateCcw aria-hidden className="h-4 w-4" /> : <Check aria-hidden className="h-4 w-4" />} {done ? 'Reopen' : 'Mark done'}
                   </button>
                 </MenuItem>
@@ -104,7 +110,7 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                 {dateText && <p className="mt-1 text-fg-muted">{dateText}</p>}
               </HoverPeek>
             ) : dateText && <p className="px-1.5 pb-1 text-meta text-fg-muted">{dateText}</p>}
-            {tasks.length > 0 && <ul className="flex flex-col">{tasks.map(t => <ProjectTaskRow key={t.id} task={t} phases={phases} />)}</ul>}
+            <RowList as="ul" className="flex flex-col empty:hidden">{tasks.map(t => <ProjectTaskRow key={t.id} task={t} phases={phases} />)}</RowList>
             <AddTaskInline projectId={phase.project_id} phaseId={phase.id} area={area} nextOrder={nextSortOrder(tasks)} autoFocus={focusAdd} />
           </DisclosurePanel>
         </>
@@ -113,10 +119,10 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
   )
 }
 
-function PhaseMark({ done, current }: { done: boolean; current: boolean }) {
+function PhaseMark({ done, current, ticked }: { done: boolean; current: boolean; ticked: boolean }) {
   if (done) {
     return (
-      <span aria-label="Done" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-success text-white">
+      <span aria-label="Done" className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full bg-success text-white', ticked && 'motion-check-pop')}>
         <Check aria-hidden className="h-3 w-3" strokeWidth={3} />
       </span>
     )

@@ -6,7 +6,7 @@ import { Button, MetaLine, SkeletonText, Truncate } from '../../../shared/ui'
 import { Time24Field } from '../../../shared/components/plan-modal/fields'
 import { shiftTime } from '../../../shared/components/plan-modal/planModal.config'
 import { formatTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { useSkipDose, useSnoozeDose, useSupplementDoses, useTakeDoses } from '../hooks/useSupplements'
+import { useDosesSaving, useSkipDose, useSnoozeDose, useSupplementDoses, useTakeDoses } from '../hooks/useSupplements'
 import { doseWhen, minutesOf, type Dose, type LocalNow } from '../supplementDoses'
 
 const hm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
@@ -40,12 +40,10 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
   const today = dose.date === now.date
   // "Taken earlier" starts at the dose's own time (or now, for one not due yet).
   const [at, setAt] = useState(() => (today && minutesOf(dose.time) > now.minutes ? hm(roundDown5(now.minutes)) : dose.time))
-  const busy = take.isPending || skip.isPending || snooze.isPending
-  const run = (p: Promise<unknown>) => { void p.then(onClose, () => undefined) }
   const openDose = dose.status === 'due' || dose.status === 'missed' || dose.status === 'upcoming'
 
   return (
-    <ModalShell onClose={onClose} size="sm" dismissible={!busy}
+    <ModalShell onClose={onClose} size="sm"
       title={`${dose.title} ${dose.label}`}
       subtitle={<MetaLine as="span" items={[dose.time, today ? 'today' : formatWeekdayDate(dose.date), doseWhen(dose, now)]} />}>
       {!openDose ? (
@@ -55,25 +53,25 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <Button variant="primary" icon={<Check />} block disabled={busy}
-            onClick={() => run(take.mutateAsync({ doses: [dose] }))}>
+          <Button variant="primary" icon={<Check />} block
+            onClick={() => { onClose(); take.mutate({ doses: [dose] }) }}>
             {today ? 'Taken now' : `Taken · ${dose.time}`}
           </Button>
           <div className="flex flex-col gap-1.5 rounded-control border border-line p-2.5">
             <span className="text-meta text-fg-muted">Taken earlier</span>
             <div className="flex flex-wrap items-center gap-2">
               <Time24Field size="sm" value={at} onChange={setAt} onShift={d => setAt(shiftTime(at, d))} />
-              <Button size="sm" disabled={busy || (today && minutesOf(at) > now.minutes)} onClick={() => run(take.mutateAsync({ doses: [dose], at }))}>
+              <Button size="sm" disabled={today && minutesOf(at) > now.minutes} onClick={() => { onClose(); take.mutate({ doses: [dose], at }) }}>
                 Taken at {at}
               </Button>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" icon={<SkipForward />} disabled={busy} onClick={() => run(skip.mutateAsync(dose))}>
+            <Button size="sm" variant="ghost" icon={<SkipForward />} onClick={() => { onClose(); skip.mutate(dose) }}>
               {today ? 'Skip today' : 'Skip'}
             </Button>
             {dose.status === 'due' && (
-              <Button size="sm" variant="ghost" icon={<AlarmClock />} disabled={busy} onClick={() => run(snooze.mutateAsync({ dose }))}>
+              <Button size="sm" variant="ghost" icon={<AlarmClock />} onClick={() => { onClose(); snooze.mutate({ dose }) }}>
                 Snooze 1 h
               </Button>
             )}
@@ -95,15 +93,15 @@ function DueDoses({ doses, date, now, handled, onClose }: {
   const take = useTakeDoses()
   const skip = useSkipDose()
   const snooze = useSnoozeDose()
-  const busy = take.isPending || skip.isPending || snooze.isPending
+  const saving = useDosesSaving()
   const left = doses.filter(d => d.status === 'due' || d.status === 'missed')
   const mark = (d: Dose) => handled.add(d.key)
 
   const footer = left.length > 1 ? (
     <div className="flex items-center gap-1.5">
       <Button variant="ghost" size="sm" onClick={onClose} className="ml-auto">Close</Button>
-      <Button variant="primary" size="sm" icon={<Check />} disabled={busy}
-        onClick={() => { left.forEach(mark); void take.mutateAsync({ doses: left }).then(onClose, () => undefined) }}>
+      <Button variant="primary" size="sm" icon={<Check />} disabled={left.some(d => saving.has(d.key))}
+        onClick={() => { onClose(); take.mutate({ doses: left }) }}>
         Take all ({left.length})
       </Button>
     </div>
@@ -117,6 +115,8 @@ function DueDoses({ doses, date, now, handled, onClose }: {
       ) : (
         <ul className="-mx-1 divide-y divide-line">
           {doses.map(d => {
+            // Its last write (a snooze) still on its way: a second one could land before it.
+            const busy = saving.has(d.key)
             const isOpen = d.status === 'due' || d.status === 'missed'
             return (
               <li key={d.key} className="flex items-center gap-1.5 px-1 py-1.5">
