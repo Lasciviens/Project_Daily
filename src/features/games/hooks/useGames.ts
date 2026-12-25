@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
+import { unpackUnder } from '../../../shared/query/packedAnswers'
 import {
   fetchGameDetail,
   createGame, updateGame, reorderQueue, addToQueue, removeFromQueue, removeManyFromQueue,
@@ -97,6 +98,8 @@ async function beginEdit(qc: QC, apply: () => readonly unknown[] | null | void):
   // Reads cancelled here are re-run when the edit settles — a cancelled
   // first load must never be left stuck without data.
   const interrupted = qc.getQueryCache().findAll({ queryKey: ['games'], fetchStatus: 'fetching' }).map(q => q.queryHash)
+  // The library's lists may still be packed (an edit made on Home or Daily): they take the change too.
+  unpackUnder(qc, 'games')
   await qc.cancelQueries({ queryKey: ['games'] })
   const snapshot = qc.getQueriesData({ queryKey: ['games'] })
   const seeded = apply() ?? null

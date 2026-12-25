@@ -46,10 +46,22 @@ function slideTabs(records: readonly MutationRecord[]): void {
       [{ left: `${a.left - b.left}px`, right: `${b.right - a.right}px`, top: `${a.top - b.top}px`, bottom: `${b.bottom - a.bottom}px` }, { left: '0px', right: '0px', top: '0px', bottom: '0px' }],
       { duration: SLIDE_MS, easing: SLIDE_EASE, pseudoElement: '::before' },
     )
-    // A page's own tabs: what stands under the header is another section now.
-    const header = move.to.el.closest('main header')
-    for (let el = header?.nextElementSibling ?? null; el; el = el.nextElementSibling) el.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: TAB_FADE_MS, easing: 'ease-out' })
+    // A page's own tabs: what stands under the header is another section now — or will be, once it is drawn (COMING).
+    if (!rowOf(move.to.el)?.hasAttribute(COMING)) sectionComes(move.to.el)
   }
+}
+
+/** On a tab row while the view it switches to is being drawn (useViewTap): the section fades in when it is there. */
+const COMING = 'data-coming'
+
+function sectionComes(tabOrRow: Element): void {
+  for (let el = tabOrRow.closest('main header')?.nextElementSibling ?? null; el; el = el.nextElementSibling) el.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: TAB_FADE_MS, easing: 'ease-out' })
+}
+
+function tabsChanged(records: MutationRecord[]): void {
+  slideTabs(records.filter(r => r.attributeName !== COMING))
+  const drawn = new Set(records.filter(r => r.attributeName === COMING && r.oldValue !== null && isEl(r.target) && !r.target.hasAttribute(COMING)).map(r => r.target as Element))
+  if (drawn.size > 0 && !reduced()) for (const row of drawn) sectionComes(row)
 }
 
 // ── The glass switch (.seg): its pill lifts, stretches to the next place and lands; a finger can drag it there ────────
@@ -323,7 +335,7 @@ let installed = false
 export function install(): void {
   if (installed) return
   installed = true
-  new MutationObserver(slideTabs).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked'] })
+  new MutationObserver(tabsChanged).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', COMING] })
   new MutationObserver(stepViews).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-step-view'] })
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element) || reduced()) return

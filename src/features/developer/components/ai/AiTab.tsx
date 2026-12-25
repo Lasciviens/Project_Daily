@@ -54,11 +54,11 @@ export function AiTab() {
   return (
     <>
       <div className="mb-3 sm:mb-4">
-        <SegmentedControl<AiView> fit size="sm" label="AI views" options={options} value={view} onChange={v => go(v, learn)} />
+        <SegmentedControl<AiView> view fit size="sm" label="AI views" options={options} value={view} onChange={v => go(v, learn)} />
       </div>
       {view === 'learn' && (
         <div className="mb-3 sm:mb-4">
-          <SegmentedControl<AiLearnView> fit size="xs" label="Learn" options={learnOptions} value={learn} onChange={l => go('learn', l)} />
+          <SegmentedControl<AiLearnView> view fit size="xs" label="Learn" options={learnOptions} value={learn} onChange={l => go('learn', l)} />
         </div>
       )}
       <ErrorBoundary key={view === 'learn' ? learn : view} label={`AI · ${view === 'learn' ? AI_LEARN_LABEL[learn] : AI_VIEW_LABEL[view]}`} action="developer_ai_render">

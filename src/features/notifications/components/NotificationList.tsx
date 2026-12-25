@@ -157,7 +157,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
 
       {!shop && (
         <div className={cx('@container flex min-w-0 items-center gap-1.5', !page && 'px-1')}>
-          <SegmentedControl size="sm" fit label="Notifications to show" value={tab} onChange={setTab}
+          <SegmentedControl view size="sm" fit label="Notifications to show" value={tab} onChange={setTab}
             options={[
               { value: 'unread', label: <>Unread{unread > 0 && <span className="tabular-nums text-fg-muted">{unread > 99 ? '99+' : unread}</span>}</>, tip: `Unread: ${unread} notification${unread === 1 ? '' : 's'} to look at` },
               { value: 'archive', label: 'Archive', tip: 'Archive: the notifications you have read' },

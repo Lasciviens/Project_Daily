@@ -20,14 +20,15 @@ const inWeek = (day: string, today: string, end: string) => day >= today && day 
  */
 export function useAiringThisWeek(enabled = true) {
   const { data: tv = [] } = useTVSeries()
-  const { data: trakt } = useTraktStatus()
+  const { data: trakt, isPending: traktUnknown } = useTraktStatus()
   const cal = useTraktCalendar()
   // In-progress shows first; TMDB only has a next episode for a show still running.
   const following = [
     ...tv.filter(e => e.status === 'watching'),
     ...tv.filter(e => e.status === 'completed'),
   ].slice(0, 30)
-  const useTmdb = enabled && !trakt?.connected
+  // Not before Trakt's status is known: with Trakt connected its calendar answers for all of them in one request.
+  const useTmdb = enabled && !traktUnknown && !trakt?.connected
   // The local day, read on every render: the installed app stays open for days.
   const today = todayStr()
   const end = shiftDateStr(today, 6)

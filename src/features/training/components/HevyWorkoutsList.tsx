@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { format, startOfMonth } from 'date-fns'
+import { formatMonthYear } from '../../../shared/utils/dateFormat'
+import { startOfMonth } from 'date-fns'
 import { ChevronLeft, ChevronRight, Dumbbell, Plus } from 'lucide-react'
 import { useHevyWorkouts, useHevyWorkoutsRange } from '../hooks/useHevyWorkouts'
 import { useTodayStr } from '../hooks/useTrainingSessions'
@@ -37,7 +38,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
     }
   }, [recent, weekStart, monthStart, today])
   // "This month" is the calendar month — name it so it's never read as 30 days.
-  const monthLabel = format(new Date(`${today}T12:00:00`), 'MMMM')
+  const monthLabel = formatMonthYear(new Date(`${today}T12:00:00`)).split(' ')[0]
 
   // Open planned sessions by the day they're SCHEDULED (the linked block's
   // date), falling back to the task's due date — since migration 077 those

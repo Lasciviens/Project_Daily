@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { format } from 'date-fns'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE } from '../../../shared/query'
@@ -54,7 +54,7 @@ export function useMarkEpisodeWatched(opts?: { successMessage?: string }) {
     // checkbox list stays silent.
     successMessage: opts?.successMessage,
     mutationFn: async ({ tvEntryId, episodes, watched = true, again, watchedOn }) => {
-      const day = watchedOn ?? format(new Date(), 'yyyy-MM-dd')
+      const day = watchedOn ?? formatLocalDate(new Date())
       if (again) {
         await rewatchEpisodes(tvEntryId, episodes.map(e => ({ season: e.season, episode: e.episode, at: e.at ?? day })))
         return

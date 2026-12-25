@@ -354,7 +354,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   const calendarHook = src('src/features/daily/hooks/useCalendarTasks.ts')
   const strip = src('src/features/daily/components/WeekStrip.tsx')
   ok(/useTasksByMonth\(monthStart, monthEnd, \{ enabled: !hidden\.includes\('tasks'\) \}\)/.test(widget) && /useCalendarTasks\(fromStr, toStr, tasksQ\.data, \{ withoutTraining: trainingShown/.test(widget)
-    && /useCalendarTasks\(format\(weekStart, 'yyyy-MM-dd'\), format\(weekEnd, 'yyyy-MM-dd'\), tasks\)/.test(strip) && /calendar\.countsOn\(format\(d, 'yyyy-MM-dd'\)\)\.open/.test(strip),
+    && /useCalendarTasks\(formatLocalDate\(weekStart\), formatLocalDate\(weekEnd\), tasks\)/.test(strip) && /calendar\.countsOn\(formatLocalDate\(d\)\)\.open/.test(strip),
     'the month and the week strip count through one rule (useCalendarTasks) over their one task read')
   ok(/timedEntriesByDay\(/.test(calendarHook) && /calendarTaskCounts\(/.test(calendarHook) && /open: c\.open \+ repeats\.toDoOn\(day\), missed: c\.missed \+ repeats\.missedOn\(day\)/.test(calendarHook),
     'a day counts its tasks with a time plus the repeat days with a time to do, or missed')

@@ -1,26 +1,28 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { PageBoard, type BoardLayouts } from '../../../../shared/ui'
+import { useViewTap } from '../../../../shared/hooks/useViewTap'
 import { HEALTH_SECTIONS, type HealthSectionId } from '../sectionTypes'
 
 /** The window strip. It scrolls sideways on a phone, so the ACTIVE pill is
  *  kept in view (the edge fade would otherwise cover it). */
 export function HealthSectionTabs({ value, onChange }: { value: HealthSectionId; onChange: (id: HealthSectionId) => void }) {
   const activeRef = useRef<HTMLButtonElement>(null)
+  const tap = useViewTap(value, onChange)
   useEffect(() => {
     activeRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' })
-  }, [value])
+  }, [tap.shown])
   return (
-    <div role="tablist" aria-label="Health sections" className="scroll-x -mx-1 flex gap-1 px-1">
+    <div role="tablist" aria-label="Health sections" data-coming={tap.coming || undefined} className="scroll-x -mx-1 flex gap-1 px-1">
       {HEALTH_SECTIONS.map(s => (
         <button
           key={s.id}
           id={`health-tab-${s.id}`}
           type="button"
           role="tab"
-          aria-selected={value === s.id}
+          aria-selected={tap.shown === s.id}
           aria-controls={`health-panel-${s.id}`}
-          ref={value === s.id ? activeRef : undefined}
-          onClick={() => onChange(s.id)}
+          ref={tap.shown === s.id ? activeRef : undefined}
+          onClick={() => tap.pick(s.id)}
           className="pill-tab shrink-0 gap-1.5 px-3"
         >
           <s.icon className="h-4 w-4" aria-hidden />{s.label}

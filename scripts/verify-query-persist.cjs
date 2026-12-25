@@ -107,7 +107,7 @@ const persist = src('src/shared/query/persist.ts')
 check('a copy is shown only through mayShowCopy, and deleted otherwise',
   /if \(!mayShowCopy\(copy, \{ userId: forUser, at: Date\.now\(\) \}\)\) \{ await deleteCopy\(\); return \}/.test(persist))
 check('the account is checked again after the read, before anything is put back',
-  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)\s+holdPacked\(/.test(persist))
+  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)\s+const packed = withBytes\(copy, bytes\)\s+if \(stamp && bytes\?\.userId === copy\.userId\) bytesOnDevice = [^\n]+\s+holdPacked\(/.test(persist))
 check('a start reads every kept answer again (they are marked out of date)',
   /qc\.invalidateQueries\(\{ refetchType: 'none', predicate: q => q\.state\.dataUpdatedAt <= savedAt \}\)/.test(persist))
 check('nothing is written while signed out or for another account',
@@ -192,7 +192,7 @@ check('the backend connection opens with the page (preconnect, without cookies)'
   const P = require('../src/shared/query/packedAnswers.ts')
   const T = Date.now()
   const SERIES = ['health', 'metric-series', 'step_count', '2026-11-10', '2026-11-16'], BATCH = ['health', 'metric-batch', 'step_count', '2026-11-10', '2026-11-16'], TASKS = ['tasks', 'day', '2026-11-16']
-  check('only Health\'s raw points are packed', R.packsAnswer(SERIES) && R.packsAnswer(BATCH) && !R.packsAnswer(TASKS) && !R.packsAnswer(['health', 'bodyweight', 'latest', 'now']) && !R.packsAnswer(['health']))
+  check('only Health\'s raw points and the Games library\'s lists are packed', R.packsAnswer(['games', 'all']) && R.packsAnswer(['games', 'library', 'steam']) && !R.packsAnswer(['games', 'queue']) && !R.packsAnswer(['games', 'stats']) && R.packsAnswer(SERIES) && R.packsAnswer(BATCH) && !R.packsAnswer(TASKS) && !R.packsAnswer(['health', 'bodyweight', 'latest', 'now']) && !R.packsAnswer(['health']))
   check('…under the names keys.ts gives them', keys.includes("['health', 'metric-series', metric, from, to]") && keys.includes("['health', 'metric-batch', "))
   // gcTime Infinity: no clean-up timer keeps this script running.
   const make = () => { const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } }); P.watchPacked(qc); return qc }
@@ -244,8 +244,7 @@ check('the backend connection opens with the page (preconnect, without cookies)'
   check('an app left open past the week shows no packed answer older than that, and does not count it as held',
     new QueryObserver(open, { queryKey: SERIES, queryFn: () => rows, enabled: false }).getCurrentResult().isPending && !P.holdsPacked(BATCH) && pack(open, Date.now()).packed.length === 0)
   P.dropPacked()
-  check('a copy from before the packing opens as it did: its points sit with the rest, and none is packed',
-    /hydrate\(qc, copy\.state\)\s+holdPacked\(qc, copy\.packed \?\? \[\], copy\.savedAt\)/.test(persist) && /packed\?: PackedAnswer\[\]/.test(persist))
+  // A copy from an earlier version, the bytes' own record, a sign-out: scripts/verify-kept-copy.cjs, on the real module.
   const A = require('../src/features/diary/readAheadRules.ts')
   const asked = []
   P.holdPacked(late, saved.packed.filter(p => p.queryKey[1] === 'metric-series').map(p => ({ ...p, queryKey: [...SERIES.slice(0, 4), 'x'], queryHash: JSON.stringify([...SERIES.slice(0, 4), 'x']) })), T)

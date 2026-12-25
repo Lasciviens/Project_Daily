@@ -297,7 +297,7 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
     const ends = [src.indexOf('</PageHeader>', at), src.indexOf(`\n${indent}/>`, at)].filter(i => i >= 0)
     return src.slice(at, ends.length ? Math.min(...ends) : undefined)
   }
-  const SWITCH = /role="tablist"|<SegmentedControl\b|SectionTabs\b|className="pill-tab/
+  const SWITCH = /role="tablist"|<SegmentedControl\b|<PageTabs\b|SectionTabs\b|className="pill-tab/
   // Every page whose header holds a section switch, and how its bar keeps one size, the same lines and the
   // same places in every section. A new one fails here until it is listed (and checked in a browser).
   const PAGES = {
@@ -343,7 +343,7 @@ console.log('steady page headers (owner, 31.10.2026 and 03.11.2026: a section sw
   const training = code('src/features/training/pages/TrainingPage.tsx')
   const trainingHeader = headerOf(training)
   check('Training: Log\'s and Library\'s views sit in one SteadySlot right after the tabs, Sync at the far right',
-    /role="tablist"[\s\S]*<SteadySlot[\s\S]*show=\{viewsShown\}[\s\S]*log:[\s\S]*library:[\s\S]*ml-auto[\s\S]*<HevySyncButton/.test(trainingHeader) && /viewSlotOf\(tab\)/.test(training))
+    /<PageTabs label="Training sections"[\s\S]*<SteadySlot[\s\S]*show=\{viewsShown\}[\s\S]*log:[\s\S]*library:[\s\S]*ml-auto[\s\S]*<HevySyncButton/.test(trainingHeader) && /viewSlotOf\(tab\)/.test(training))
   const Tt = require('../src/features/training/pages/trainingTabs')
   check('Training: the views slot shows Log\'s and Library\'s views and stays empty on the other tabs', Tt.viewSlotOf('log') === 'log'
     && Tt.viewSlotOf('library') === 'library' && Tt.TRAINING_TABS.filter(t => t.id !== 'log' && t.id !== 'library').every(t => Tt.viewSlotOf(t.id) === null))

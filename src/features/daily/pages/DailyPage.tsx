@@ -1,7 +1,7 @@
 import { Suspense, useState, useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { addDays, format, startOfMonth, endOfMonth, isToday, isYesterday, isTomorrow, isSameDay, differenceInCalendarDays } from 'date-fns'
-import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { addDays, startOfMonth, endOfMonth, isToday, isYesterday, isTomorrow, isSameDay, differenceInCalendarDays } from 'date-fns'
+import { formatWeekdayDate, formatTime } from '../../../shared/utils/dateFormat'
 import { DayAgenda } from '../components/DayAgenda'
 import { WeekStrip } from '../components/WeekStrip'
 import { DayQuickRail } from '../components/DayQuickRail'
@@ -142,10 +142,10 @@ export function DailyPage() {
         actions={
           <>
             <div className="w-full sm:hidden">
-              <SegmentedControl fullWidth options={PERIODS} value={period} onChange={pickPeriod} />
+              <SegmentedControl view fullWidth options={PERIODS} value={period} onChange={pickPeriod} />
             </div>
             <div className="hidden max-w-full overflow-x-auto scrollbar-none sm:block">
-              <SegmentedControl options={PERIODS} value={period} onChange={pickPeriod} />
+              <SegmentedControl view options={PERIODS} value={period} onChange={pickPeriod} />
             </div>
           </>
         }
@@ -168,7 +168,7 @@ function useGreeting() {
   }, [])
   const h = now.getHours()
   const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-  return { greeting, timeStr: format(now, 'HH:mm') }
+  return { greeting, timeStr: formatTime(now) }
 }
 
 // One unified day view: the schedule hero (week strip + Schedule + Tasks in

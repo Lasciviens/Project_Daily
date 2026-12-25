@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { formatDate } from '../../../shared/utils/dateFormat'
+import { differenceInCalendarDays, parseISO } from 'date-fns'
+import { formatDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { buildDailyBrief, type BriefInput, type BriefSectionId, type DailyBrief } from '../briefRules'
 import { hoursFromNow, weatherLabel, type WeatherData } from '../api/weatherApi'
 import { useTodayOverview } from './useTodayOverview'
@@ -78,7 +78,7 @@ function dayLabel(date: string): string {
   const days = differenceInCalendarDays(parseISO(date), new Date())
   if (days <= 0) return 'today'
   if (days === 1) return 'tomorrow'
-  if (days < 7) return format(parseISO(date), 'EEEE')
+  if (days < 7) return formatWeekday(parseISO(date), 'long')
   return formatDate(date)
 }
 

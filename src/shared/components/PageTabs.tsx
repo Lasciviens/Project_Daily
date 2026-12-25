@@ -1,0 +1,40 @@
+import { useEffect, useRef } from 'react'
+import { useViewTap } from '../hooks/useViewTap'
+import { cx } from '../ui/cx'
+
+/**
+ * A page's own tabs as pills in its header (Training, Books, Settings, Developer). The tap lights its pill at once and
+ * the page follows (useViewTap). The strip scrolls sideways where it does not fit; `follow` keeps the lit pill in sight.
+ */
+export function PageTabs<T extends string>({ label, tabs, value, onChange, follow = false, className }: {
+  /** What the tabs switch, for screen readers. */
+  label: string
+  tabs: readonly { id: T; label: string }[]
+  value: T
+  onChange: (id: T) => void
+  follow?: boolean
+  className?: string
+}) {
+  const tap = useViewTap(value, onChange)
+  const lit = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (follow) lit.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [follow, tap.shown])
+  return (
+    <div role="tablist" aria-label={label} data-coming={tap.coming || undefined} className={cx('scroll-x flex gap-1', className)}>
+      {tabs.map(t => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={tap.shown === t.id}
+          ref={tap.shown === t.id ? lit : undefined}
+          onClick={() => tap.pick(t.id)}
+          className="pill-tab shrink-0"
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}

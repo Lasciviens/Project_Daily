@@ -69,7 +69,7 @@ export function RecipesPage() {
       <PageHeader title="Food" art={<FoodHeroArt />}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="w-full sm:w-auto [&_.seg-btn]:px-1.5 [&_.seg]:w-full sm:[&_.seg-btn]:px-3 sm:[&_.seg]:w-auto">
-            <SegmentedControl options={TABS} value={tab} onChange={setTab} />
+            <SegmentedControl view options={TABS} value={tab} onChange={setTab} />
           </div>
           <SteadySlot className="min-w-0 flex-auto" show={tab === 'today' || tab === 'library' ? tab : 'other'} items={{
             today: (
@@ -90,7 +90,8 @@ export function RecipesPage() {
         </div>
       </PageHeader>
 
-      <Suspense fallback={<SkeletonTab />}>
+      {/* One per tab: a tab whose code is still on its way shows its loading copy, not the tab before it. */}
+      <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'today' && <FoodTodayTab date={foodDate} />}
         {tab === 'ingredients' && <IngredientManager focusId={focusFood} />}
         {tab === 'plan' && <MealPlanWeek />}

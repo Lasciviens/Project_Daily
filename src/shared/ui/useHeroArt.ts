@@ -10,9 +10,11 @@ const GAP_PX = 12
  * Places a host's header art (THEME.md §6.5): measures the controls and texts
  * in `contentRef` against the art layer (`layerRef`, passed to PageHeroArt —
  * it covers the host exactly) and returns where the art goes (`place`) or
- * that it sits behind them (`behind`). Re-measured before paint on every
- * render, and whenever the host or the content changes size or the font
- * arrives.
+ * that it sits behind them (`behind`). Re-measured before paint whenever
+ * something in the content changed (its elements, texts or attributes), and
+ * whenever the host or the content changes size or the font arrives — not on
+ * a render that changed nothing there: measuring makes the browser lay the
+ * whole page out on the spot.
  */
 export function useHeroArt<C extends HTMLElement = HTMLDivElement>() {
   const layerRef = useRef<HTMLDivElement>(null)
@@ -35,14 +37,33 @@ export function useHeroArt<C extends HTMLElement = HTMLDivElement>() {
     }
   }, [])
 
-  useLayoutEffect(() => { measure() })
+  // What the content looked like at the last measure: its element, and a watch on what changes inside it.
+  const watch = useRef<{ content: C; host: HTMLDivElement; changes: MutationObserver; size: ResizeObserver } | null>(null)
+  const stop = useCallback(() => {
+    watch.current?.changes.disconnect()
+    watch.current?.size.disconnect()
+    watch.current = null
+  }, [])
+  useLayoutEffect(() => {
+    const host = layerRef.current, content = contentRef.current
+    const w = watch.current
+    if (w && w.host === host && w.content === content) {
+      if (w.changes.takeRecords().length > 0) measure()
+      return
+    }
+    stop()
+    if (!host || !content) return
+    const changes = new MutationObserver(measure), size = new ResizeObserver(measure)
+    changes.observe(content, { childList: true, characterData: true, attributes: true, subtree: true })
+    size.observe(host)
+    size.observe(content)
+    watch.current = { content, host, changes, size }
+    measure()
+  })
   useEffect(() => {
-    const ro = new ResizeObserver(measure)
-    if (layerRef.current) ro.observe(layerRef.current)
-    if (contentRef.current) ro.observe(contentRef.current)
     void document.fonts?.ready.then(measure)
-    return () => ro.disconnect()
-  }, [measure])
+    return stop
+  }, [measure, stop])
 
   return { layerRef, contentRef, place: state.place, behind: state.behind }
 }

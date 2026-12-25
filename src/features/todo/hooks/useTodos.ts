@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { doneMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
 import { changeStatusWithEffects, sendWatchesSoon, type StatusChange } from './taskEffects'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
-import { format } from 'date-fns'
 import {
   fetchAllTasks,
   fetchTasksBySection,
@@ -30,7 +29,7 @@ import { rowsOf, type RowOverrides } from '../../../shared/utils/deletedRows'
 import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, sectionForDay } from '../taskRules'
-import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
+import { localDayOf, todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { applyTaskPatch, doneAtOnDay, doneOnBounds, lateTickDay, plainOwnDay, taskUpdateMessage } from '../taskWrites'
 import { isTrainingTask } from '../taskRules'
@@ -94,7 +93,7 @@ export const tasksByWeekQuery = (startStr: string, endStr: string) => queryOptio
 })
 
 export function useTasksByWeek(weekStart: Date, weekEnd: Date) {
-  return useQuery(tasksByWeekQuery(format(weekStart, 'yyyy-MM-dd'), format(weekEnd, 'yyyy-MM-dd')))
+  return useQuery(tasksByWeekQuery(formatLocalDate(weekStart), formatLocalDate(weekEnd)))
 }
 
 /** Shared options (Personal → Month prefetches its neighbouring months with them). yyyy-MM-dd, both in. */
@@ -104,7 +103,7 @@ export const tasksByMonthQuery = (startStr: string, endStr: string) => queryOpti
 })
 
 export function useTasksByMonth(monthStart: Date, monthEnd: Date, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({ ...tasksByMonthQuery(format(monthStart, 'yyyy-MM-dd'), format(monthEnd, 'yyyy-MM-dd')), enabled })
+  return useQuery({ ...tasksByMonthQuery(formatLocalDate(monthStart), formatLocalDate(monthEnd)), enabled })
 }
 
 // Best-effort: drain whatever migration 071's DB triggers just enqueued so a

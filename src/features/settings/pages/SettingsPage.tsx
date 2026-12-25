@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HERO_BAND_BLEED, PageContainer, PageHeader, cx } from '../../../shared/ui'
+import { HERO_BAND_BLEED, PageContainer, PageHeader } from '../../../shared/ui'
 import { ConnectionsTab } from '../../developer/components/ConnectionsTab'
 import { PlacesTab } from '../components/PlacesTab'
 import { AppearanceTab } from '../components/AppearanceTab'
@@ -12,6 +12,7 @@ import { SettingsHeroArt } from '../components/SettingsHeroArt'
 import { NotificationSettingsTab } from '../../notifications/components/NotificationSettings'
 import { useNoticeKind } from '../../notifications/hooks/useNotifications'
 import { movedNoticeTab, noticeIdFromSearch } from '../../notifications/noticeLanding'
+import { PageTabs } from '../../../shared/components/PageTabs'
 
 type Tab = 'places' | 'profile' | 'appearance' | 'notifications' | 'food' | 'calendar' | 'subscriptions' | 'apis'
 
@@ -65,13 +66,7 @@ export function SettingsPage() {
     <PageContainer>
       {/* The header band is the page's width, like every page's (THEME §6.3): it never resizes between tabs. */}
       <PageHeader title="Settings" art={<SettingsHeroArt />}>
-            <div role="tablist" aria-label="Settings sections" className={cx('scroll-x flex gap-1', HERO_BAND_BLEED)}>
-              {TABS.map(t => (
-                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => selectTab(t.id)} className="pill-tab">
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <PageTabs label="Settings sections" tabs={TABS} value={tab} onChange={selectTab} className={HERO_BAND_BLEED} />
       </PageHeader>
 
       {tab === 'places' && <PlacesTab />}

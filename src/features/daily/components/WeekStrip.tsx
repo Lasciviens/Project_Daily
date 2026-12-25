@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cx } from '../../../shared/ui'
-import { addDays, addWeeks, format, startOfWeek, isToday, isSameDay, getISOWeek } from 'date-fns'
-import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { addDays, addWeeks, startOfWeek, isToday, isSameDay, getISOWeek } from 'date-fns'
+import { formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { useTasksByWeek } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 
@@ -22,7 +23,7 @@ interface Props {
 export function WeekStrip({ viewDate, onDayClick }: Props) {
   // Browse offset relative to the viewed date's week; resets whenever the
   // viewed date changes (adjust-during-render — no setState-in-effect).
-  const viewKey = format(viewDate, 'yyyy-MM-dd')
+  const viewKey = formatLocalDate(viewDate)
   const [nav, setNav] = useState({ key: viewKey, offset: 0 })
   if (nav.key !== viewKey) setNav({ key: viewKey, offset: 0 })
   const offset = nav.key === viewKey ? nav.offset : 0
@@ -36,8 +37,8 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
   // The month's rule (owner, 07.12.2026: "Every task without a time" stays off the calendar, and the week strip
   // follows it): a day's number is its open tasks with a time that day plus the repeat days with a time still to
   // do (useCalendarTasks). Anytime tasks — dated, undated or overdue — are the Day plan's ANYTIME rows only.
-  const calendar = useCalendarTasks(format(weekStart, 'yyyy-MM-dd'), format(weekEnd, 'yyyy-MM-dd'), tasks)
-  const openCount = (d: Date) => (tasks && calendar.answered ? calendar.countsOn(format(d, 'yyyy-MM-dd')).open : 0)
+  const calendar = useCalendarTasks(formatLocalDate(weekStart), formatLocalDate(weekEnd), tasks)
+  const openCount = (d: Date) => (tasks && calendar.answered ? calendar.countsOn(formatLocalDate(d)).open : 0)
 
   const chevron = 'grid min-h-[44px] min-w-[32px] place-items-center rounded-control text-fg-faint transition-colors duration-150 hover:bg-surface-hover hover:text-fg'
 
@@ -47,7 +48,7 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
         <ChevronLeft className="h-4 w-4" aria-hidden />
       </button>
 
-      <div data-step-view={format(days[0], 'yyyy-MM-dd')} className="grid max-w-[25rem] flex-1 grid-cols-7 gap-1">
+      <div data-step-view={formatLocalDate(days[0])} className="grid max-w-[25rem] flex-1 grid-cols-7 gap-1">
         {days.map(d => {
           const viewed = isSameDay(d, viewDate)
           const today  = isToday(d)
@@ -67,10 +68,10 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
               )}
             >
               <span className={cx('text-micro font-semibold uppercase leading-none', viewed ? 'opacity-80' : 'text-fg-faint')}>
-                {format(d, 'EEE')}
+                {formatWeekday(d)}
               </span>
               <span className={cx('text-ui font-bold leading-tight tabular-nums', !viewed && 'text-fg')}>
-                {format(d, 'd')}
+                {d.getDate()}
               </span>
               <span className="flex h-3 items-center gap-0.5 leading-none">
                 {count > 0 && (

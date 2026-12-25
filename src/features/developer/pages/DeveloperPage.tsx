@@ -4,10 +4,11 @@ import { ErrorLogTab } from '../components/ErrorLogTab'
 import { ActivityLogTab } from '../components/ActivityLogTab'
 import { MemoryTab } from '../components/MemoryTab'
 import { DeveloperHeroArt } from '../components/DeveloperHeroArt'
-import { HERO_BAND_BLEED, PageContainer, PageHeader, SkeletonTab, cx } from '../../../shared/ui'
+import { HERO_BAND_BLEED, PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
+import { PageTabs } from '../../../shared/components/PageTabs'
 
 // The AI tab (the Claude layer's four views, Learn's three pages, with its chart) loads when opened, and in idle time once the page shows.
 const AiTab = lazyPart('developer-ai', () => import('../components/ai/AiTab').then(m => m.AiTab))
@@ -50,13 +51,7 @@ export function DeveloperPage() {
             title="Developer"
             art={<DeveloperHeroArt />}
           >
-            <div role="tablist" aria-label="Developer sections" className={cx('scroll-x flex gap-1', HERO_BAND_BLEED)}>
-              {TABS.map(t => (
-                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => selectTab(t.id)} className="pill-tab">
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <PageTabs label="Developer sections" tabs={TABS} value={tab} onChange={selectTab} className={HERO_BAND_BLEED} />
       </PageHeader>
 
       {tab === 'activity'    && <ActivityLogTab />}

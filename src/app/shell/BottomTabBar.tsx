@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { MoreHorizontal } from 'lucide-react'
 import { TAB_ENTRIES, MORE_ENTRIES, isActive } from '../navigation'
-import { useNavClick } from './useNavClick'
+import { useNavClick, useShownPath } from './useNavClick'
 import { MoreSheet } from './MoreSheet'
 import { cx } from '../../shared/ui'
 
@@ -14,6 +14,7 @@ import { cx } from '../../shared/ui'
  */
 export function BottomTabBar() {
   const { pathname } = useLocation()
+  const shown = useShownPath()
   const onNav = useNavClick()
   // Open state remembers the page it was opened on, so any navigation closes
   // the sheet without an effect (and without a Back of its own).
@@ -27,8 +28,8 @@ export function BottomTabBar() {
     if (openOn !== null) setOpenOn(null)
   }
   const moreOpen = openOn === pathname
-  const activeIndex = TAB_ENTRIES.findIndex(e => isActive(e, pathname))
-  const moreActive = MORE_ENTRIES.some(e => isActive(e, pathname))
+  const activeIndex = TAB_ENTRIES.findIndex(e => isActive(e, shown))
+  const moreActive = MORE_ENTRIES.some(e => isActive(e, shown))
 
   return (
     <>
