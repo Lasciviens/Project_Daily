@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Bookmark, X } from 'lucide-react'
-import { posterUrl } from '../../../integrations/tmdb/client'
+import { Poster } from '../../../integrations/tmdb/Poster'
 import { IconButton, RowList, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -54,7 +54,7 @@ function BookmarkRows({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
       {rows.map(r => (
         <li key={r.id} className="flex items-center gap-1">
           <button type="button" onClick={() => onOpenDetail(r.tmdb_id, 'movie', sequence)} className="row row-interactive min-w-0 flex-1 py-1.5 text-left">
-            <img data-popup-origin="" src={posterUrl(r.poster_path, 'w92')} alt="" loading="lazy" className="h-14 w-9 shrink-0 rounded-md bg-surface-2 object-cover" />
+            <Poster data-popup-origin="" path={r.poster_path} size="w92" className="h-14 w-9 shrink-0 rounded-md" />
             <span className="min-w-0 flex-1">
               <Truncate className="text-body font-medium text-fg">{r.title}</Truncate>
               <span className="block text-meta text-fg-muted tabular-nums">

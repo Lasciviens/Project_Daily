@@ -20,11 +20,9 @@ const labelCls = 'text-[11px] font-semibold uppercase tracking-wider text-ink-40
 interface Props {
   open: boolean
   onClose: () => void
-  /** Extra classes on the panel — the Games page passes its own theme scope. */
-  className?: string
 }
 
-export function AddGameModal({ open, onClose, className = '' }: Props) {
+export function AddGameModal({ open, onClose }: Props) {
   const [title, setTitle]           = useState('')
   const [year, setYear]             = useState('')
   const [publisher, setPublisher]   = useState('')
@@ -76,7 +74,6 @@ export function AddGameModal({ open, onClose, className = '' }: Props) {
       title="Add a game"
       size="md"
       dismissible={!create.isPending}
-      panelClassName={className}
       bodyClassName="px-4 py-4 sm:px-5"
       footer={(
         <div className="flex gap-3">

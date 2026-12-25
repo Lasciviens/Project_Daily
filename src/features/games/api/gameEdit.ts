@@ -1,4 +1,4 @@
-// Pure helpers for the game edit form (GameDetailModal's EditPanel). Import-free
+// Pure helpers for the game edit form (popup/GameEdit). Import-free
 // so scripts/verify-game-edit.cjs can require it without a Supabase client.
 
 /**

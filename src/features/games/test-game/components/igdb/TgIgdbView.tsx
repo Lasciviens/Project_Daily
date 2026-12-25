@@ -1,3 +1,4 @@
+import '../../testGame.css'
 import { useEffect, useMemo, useState } from 'react'
 import { CheckCheck, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
 import { platformInfo, type TgGame } from '../../testGameModel'
@@ -81,7 +82,7 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
         <TgDropdown value={library} options={scopes} onChange={v => { set({ library: v }); setShown(PAGE); resetStay() }}
           buttonLabel={scopes.find(l => l.value === library)?.label ?? 'All games'} ariaLabel="Library or system" align="end" />
       }>
-        <PagedStrip look="games" noun="filters" role="group" aria-label="Show" className="-mx-1 flex gap-1.5 px-1">
+        <PagedStrip noun="filters" role="group" aria-label="Show" className="-mx-1 flex gap-1.5 px-1">
           {FILTERS.map(f => (
             <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => { set({ filter: f.key, focusId: null }); setShown(PAGE); resetStay() }}
               className={`tg-tab min-h-[44px] shrink-0 !px-3 !text-[12.5px] ${filter === f.key ? 'is-active' : 'bg-[var(--tg-panel-2)]'}`}>

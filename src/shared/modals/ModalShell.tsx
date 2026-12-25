@@ -33,6 +33,8 @@ export interface ModalShellProps {
   headerActions?: ReactNode
   /** Replaces the header (artwork, a photo). The close button floats over it. */
   hero?: ReactNode
+  /** The hero's picture reaches the sheet's top edge on a phone: the drag handle and the × lie over it, white on the scrim, and the whole hero drags. */
+  heroToEdge?: boolean
   /** Sticky footer (actions); safe-area padded on phones. */
   footer?: ReactNode
   size?: ModalSize
@@ -61,7 +63,7 @@ export interface ModalShellProps {
  * a nested modal always stacks above the one that opened it.
  */
 export function ModalShell({
-  open: openProp, onClose, title, subtitle, wrapTitle, headerActions, hero, footer,
+  open: openProp, onClose, title, subtitle, wrapTitle, headerActions, hero, heroToEdge, footer,
   size = 'md', mobile = 'sheet', dismissible = true, layer = 'modal',
   bodyClassName, panelClassName, ariaLabel, compact = false, grouped = false, children,
 }: ModalShellProps) {
@@ -106,15 +108,15 @@ export function ModalShell({
           )}
         >
           {!full && (
-            <div {...handleProps} className="flex shrink-0 justify-center pb-1 pt-2 sm:hidden">
-              <span className="h-1 w-10 rounded-full bg-line-strong" />
+            <div {...handleProps} className={cx('flex shrink-0 justify-center pb-1 pt-2 sm:hidden', heroToEdge && 'pointer-events-none absolute inset-x-0 top-0 z-10')}>
+              <span className={cx('h-1 w-10 rounded-full', heroToEdge ? 'bg-white/70' : 'bg-line-strong')} />
             </div>
           )}
 
           {hero != null ? (
-            <div className="relative shrink-0">
+            <div {...(heroToEdge && !full ? handleProps : {})} className="relative shrink-0">
               {hero}
-              <div className="absolute right-3 top-2 rounded-control bg-surface/90">{closeBtn}</div>
+              <div className={cx('absolute right-3 top-2', heroToEdge ? 'rounded-full bg-scrim/55 [&>button]:mr-0 [&>button]:rounded-full [&>button]:!text-white [&>button]:hover:!bg-white/15' : 'rounded-control bg-surface/90')}>{closeBtn}</div>
             </div>
           ) : title != null && (
             <header

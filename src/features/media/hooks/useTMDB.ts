@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQueries, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import {
   searchMovies, searchTV,
@@ -11,6 +11,7 @@ import {
   getWatchProviders, discoverShort,
 } from '../api/tmdbApi'
 
+import { yearInWords } from '../searchYear'
 import type { TMDBSearchMovie, TMDBSearchTV } from '../types'
 
 const key = qk.media.tmdbQuery
@@ -18,21 +19,35 @@ const key = qk.media.tmdbQuery
 /**
  * TMDB search, 20 titles a page with Show more. Keeps the previous results on
  * screen while a refined query loads, so typing never flashes a skeleton.
+ * TMDB looks for a year among the words in the titles only ("Wonder Woman 1984"
+ * is one; "dune 2021" is not): when none of what it finds has it, it is asked
+ * once more with the year as the year, and that answer stands if it has any.
  */
 export function useSearchTitles(type: 'movie' | 'tv', query: string) {
   const q = query.trim()
   return useInfiniteQuery({
     queryKey: key('search', type, q),
-    queryFn: async ({ pageParam }) => {
-      const r = await (type === 'movie' ? searchMovies(q, pageParam) : searchTV(q, pageParam))
-      return { page: r.page ?? pageParam, totalPages: r.total_pages, total: r.total_results, results: r.results as (TMDBSearchMovie | TMDBSearchTV)[] }
+    queryFn: async ({ pageParam: { page, byYear } }) => {
+      const dated = yearInWords(q), ask = type === 'movie' ? searchMovies : searchTV
+      const answer = (r: Awaited<ReturnType<typeof ask>>, byYear: boolean) => ({ page: r.page ?? page, byYear, totalPages: r.total_pages, total: r.total_results, results: r.results as (TMDBSearchMovie | TMDBSearchTV)[] })
+      const inYear = async () => answer(await ask(dated!.words, page, dated!.year), true)
+      if (byYear) return inYear()
+      const words = answer(await ask(q, page), false)
+      if (page > 1 || !dated || words.results.some(r => ('title' in r ? r.title : r.name).includes(String(dated.year)))) return words
+      const found = await inYear()
+      return found.results.length > 0 ? found : words
     },
-    initialPageParam: 1,
-    getNextPageParam: last => (last.page < Math.min(last.totalPages, 25) ? last.page + 1 : undefined),
+    initialPageParam: { page: 1, byYear: false },
+    getNextPageParam: last => (last.page < Math.min(last.totalPages, 25) ? { page: last.page + 1, byYear: last.byYear } : undefined),
     enabled: q.length > 0,
     placeholderData: keepPreviousData,
     staleTime: STALE.short,
   })
+}
+
+/** How many titles TMDB found for these words, when that is known already: never a read of its own. */
+export function useKnownSearchTotal(type: 'movie' | 'tv', query: string): number | null {
+  return useQueryClient().getQueryData<InfiniteData<{ total: number }>>(key('search', type, query.trim()))?.pages[0]?.total ?? null
 }
 
 // Discovery lists are cached for a day — refreshed only by an explicit tap.

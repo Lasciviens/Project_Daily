@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { EmptyState, RowList, Skeleton } from '../../../shared/ui'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTmdbBasic } from '../hooks/useTMDB'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
@@ -14,21 +15,21 @@ function Tile({ row, onOpen, corner }: { row: ListRow; onOpen: () => void; corne
   const poster = row.posterPath ?? row.item?.posterPath ?? null
   const { data } = useTmdbBasic(row.type, row.tmdbId, !poster)
   const upcoming = row.release ? row.release > todayStr() : false
+  const release = row.release ?? row.item?.releaseDate
   return (
     <PosterTile
       posterPath={poster ?? data?.poster_path ?? null}
       title={row.title}
-      meta={[row.type === 'tv' ? 'TV' : null, row.year].filter(Boolean).join(' · ') || undefined}
+      meta={[row.type === 'tv' ? 'TV' : null, row.item?.bucket === 'coming' && release ? formatDate(release) : row.year].filter(Boolean).join(' · ') || undefined}
       bucket={row.item?.bucket}
       rt={row.item?.rt}
       favorite={row.item?.favorite}
       cinema={row.item?.cinema}
       language={row.item?.language}
-      releaseDate={row.release ?? row.item?.releaseDate}
       dimmed={upcoming && !row.item}
       onOpen={onOpen}
       corner={corner}
-      bookmark={row.type === 'movie' ? { tmdbId: row.tmdbId, title: row.title, posterPath: poster ?? data?.poster_path ?? null, releaseDate: row.release ?? row.item?.releaseDate } : null}
+      bookmark={row.type === 'movie' ? { tmdbId: row.tmdbId, title: row.title, posterPath: poster ?? data?.poster_path ?? null, releaseDate: release } : null}
     />
   )
 }
@@ -43,7 +44,7 @@ interface Props {
   empty?: ReactNode
 }
 
-/** A list's titles: watched / not watched / library filters with counts, a sort, and big covers with their status ribbons. */
+/** A list's titles: watched / not watched / library filters with counts, a sort, and big covers with their status marks. */
 export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Props) {
   const index = useLibraryIndex()
   const [filter, setFilter] = useState<ListFilter>('all')

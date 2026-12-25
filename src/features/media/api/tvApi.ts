@@ -3,13 +3,17 @@ import { requireUser } from '../../../shared/utils/requireUser'
 import type { UserTVEntry, TMDBTVSeries } from '../types'
 import { TV_ENTRY_COLUMNS, tvEntry } from './libraryColumns'
 
+/** The library's shows, paged past 1,000 rows as the films are. */
 export async function fetchUserTVEntries(): Promise<UserTVEntry[]> {
-  const { data, error } = await supabase
-    .from('user_tv_entries')
-    .select(TV_ENTRY_COLUMNS)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return ((data ?? []) as unknown[]).map(tvEntry<UserTVEntry>)
+  const out: UserTVEntry[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('user_tv_entries').select(TV_ENTRY_COLUMNS)
+      .order('created_at', { ascending: false }).order('id').range(from, from + 999)
+    if (error) throw error
+    const rows = (data ?? []) as unknown[]
+    out.push(...rows.map(tvEntry<UserTVEntry>))
+    if (rows.length < 1000) return out
+  }
 }
 
 /** Stores TMDB's whole answer; only the row's id comes back. */

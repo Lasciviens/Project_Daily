@@ -3,11 +3,11 @@ import { ExternalLink, FileText, Film, Play } from 'lucide-react'
 import type { SsCandidate, SsMediaEntry } from '../../../scraper/ssTypes'
 import type { MediaMode } from '../../../scraper/ssMediaCatalog'
 import { refOf, ssMediaUrl } from '../../../scraper/ssApi'
-import { TgLightbox } from '../TgLightbox'
-import { TgVideoPlayer } from '../TgVideoPlayer'
+import { PhotoViewer } from '../../../popup/PhotoViewer'
+import { VideoViewer } from '../../../popup/VideoViewer'
 import { MODE_HINT, MODE_LABEL, estimateStored, formatBytes, groupMediaRows, type MediaRow } from './tgScrapeModel'
 import { TgSegmented, TgSsMedia } from './TgScrapeParts'
-import { Truncate } from '../../../../../shared/ui/Truncate'
+import { Truncate, cx } from '../../../../../shared/ui'
 
 const MODES: MediaMode[] = ['store', 'on_demand', 'skip']
 const modeOptions = (canStore: boolean) => MODES.map(m => ({
@@ -43,7 +43,7 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
   const entryOf = (r: MediaRow) => r.entries.find(e => e.token === tokens[r.type]) ?? r.chosen
   const zoomUrls = imageRows.map(r => ssMediaUrl(ref, entryOf(r), { width: 1280 }) ?? '')
 
-  if (!rows.length) return <p className="text-[13px] tg-muted">ScreenScraper has no files for this entry.</p>
+  if (!rows.length) return <p className="text-body text-fg-muted">ScreenScraper has no files for this entry.</p>
 
   return (
     // A container: the grid follows the width it is given (a narrow review
@@ -51,24 +51,24 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
     // Copy/Online/Skip control.
     <div className="@container flex flex-col gap-5">
       {!readOnly && (
-        <p className="-mt-1 text-[12px] leading-snug tg-muted">
-          <b className="font-semibold text-[var(--tg-text-2)]">Copy</b> keeps a small copy in your storage ·{' '}
-          <b className="font-semibold text-[var(--tg-text-2)]">Online</b> shows it from ScreenScraper, using no storage ·{' '}
-          <b className="font-semibold text-[var(--tg-text-2)]">Skip</b> ignores it.
+        <p className="-mt-1 text-meta text-fg-muted">
+          <b className="font-semibold text-fg-2">Copy</b> keeps a small copy in your storage ·{' '}
+          <b className="font-semibold text-fg-2">Online</b> shows it from ScreenScraper, using no storage ·{' '}
+          <b className="font-semibold text-fg-2">Skip</b> ignores it.
         </p>
       )}
       {groupMediaRows(rows).map(g => (
         <div key={g.key}>
           <div className="mb-2 flex min-h-[32px] items-center justify-between gap-2">
-            <h3 className="text-[12px] font-semibold text-[var(--tg-text-2)]">{g.label}</h3>
+            <h3 className="text-meta font-semibold text-fg-2">{g.label}</h3>
             {!readOnly && g.rows.length > 1 && (
-              <span className="flex items-center gap-0.5 text-[11.5px]">
-                <span className="mr-1 tg-faint">All:</span>
+              <span className="flex items-center gap-0.5 text-meta">
+                <span className="mr-1 text-fg-muted">All:</span>
                 {MODES.map(m => (
                   <button
                     key={m} type="button"
                     onClick={() => g.rows.forEach(r => onMode(r.type, m === 'store' && !r.canStore ? 'on_demand' : m))}
-                    className="min-h-[32px] rounded-md px-2 font-semibold text-[var(--tg-accent)] [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(pointer:coarse)]:min-h-[44px]"
+                    className="min-h-[32px] rounded-control px-2 font-semibold text-accent-600 hover:bg-surface-hover [@media(pointer:coarse)]:min-h-[38px]"
                   >
                     {MODE_LABEL[m]}
                   </button>
@@ -83,11 +83,11 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
               const url = ssMediaUrl(ref, entry, r.info.kind === 'image' ? { width: 1280 } : {})
               const zoomIndex = r.info.kind === 'image' ? imageRows.findIndex(x => x.type === r.type) : -1
               return (
-                <li key={r.type} className={`flex min-w-0 gap-3 rounded-[14px] border border-[var(--tg-border)] p-2.5 ${mode === 'skip' ? 'opacity-60' : 'bg-[var(--tg-panel)]'}`}>
+                <li key={r.type} className={cx('flex min-w-0 gap-3 rounded-row border border-line p-2.5', mode === 'skip' && 'opacity-60')}>
                   {r.info.kind === 'image' ? (
                     <button
                       type="button" onClick={() => setZoom(zoomIndex)} aria-label={`Preview ${r.info.label}`}
-                      className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-lg bg-[var(--tg-panel-2)]"
+                      className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-md bg-surface-2"
                     >
                       <TgSsMedia candidate={candidate} entry={entry} width={200} className="h-full w-full" />
                     </button>
@@ -95,31 +95,31 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
                     <button
                       type="button" aria-label={`Play ${r.info.label}`}
                       onClick={() => { const u = ssMediaUrl(refOf(candidate), entry); if (u) setVideo({ src: u, label: r.info.label }) }}
-                      className="relative grid h-[72px] w-[72px] shrink-0 place-items-center rounded-lg bg-[var(--tg-panel-2)] text-[var(--tg-accent)]"
+                      className="relative grid h-[72px] w-[72px] shrink-0 place-items-center rounded-md bg-surface-2 text-accent-600"
                     >
                       <Film className="h-7 w-7" strokeWidth={1.6} aria-hidden />
-                      <span className="absolute bottom-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-[var(--tg-accent)] text-[var(--tg-on-accent)]"><Play className="h-3 w-3 fill-current" aria-hidden /></span>
+                      <span className="absolute bottom-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-accent-500 text-on-accent"><Play className="h-3 w-3 fill-current" aria-hidden /></span>
                     </button>
                   ) : (
-                    <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-lg bg-[var(--tg-panel-2)] text-[var(--tg-accent)]">
+                    <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-md bg-surface-2 text-accent-600">
                       {r.info.kind === 'pdf' ? <FileText className="h-7 w-7" strokeWidth={1.6} aria-hidden /> : <Film className="h-7 w-7" strokeWidth={1.6} aria-hidden />}
                     </span>
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="min-w-0">
-                        <Truncate className="text-[13px] font-semibold">{r.info.label}</Truncate>
+                        <Truncate className="text-body font-semibold text-fg">{r.info.label}</Truncate>
                         {/* What THIS choice costs, so a tap shows its effect right here. */}
-                        <Truncate className={`text-[11px] tabular-nums ${mode === 'store' && r.canStore ? 'font-semibold text-[var(--tg-text)]' : 'tg-muted'}`}>
+                        <Truncate className={cx('text-micro tabular-nums', mode === 'store' && r.canStore ? 'font-semibold text-fg' : 'text-fg-muted')}>
                           {mode === 'store' && r.canStore
                             ? `Uses ≈ ${formatBytes(estimateStored(entry, imageScale, measuredAvg))} of storage`
                             : mode === 'on_demand' ? 'Online · uses no storage'
                             : 'Skipped · not saved'}
-                          <span className="font-normal tg-faint">{entry.size ? ` · original ${formatBytes(entry.size)}` : ''}</span>
+                          <span className="font-normal text-fg-muted">{entry.size ? ` · original ${formatBytes(entry.size)}` : ''}</span>
                         </Truncate>
                       </span>
                       {r.info.kind !== 'image' && url && mode !== 'skip' && (
-                        <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-[var(--tg-accent)]">
+                        <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-control px-1.5 text-meta font-semibold text-accent-600">
                           Open <ExternalLink className="h-3 w-3" aria-hidden />
                         </a>
                       )}
@@ -130,9 +130,7 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
                           <button
                             key={e.token} type="button" role="radio" aria-checked={e.token === entry.token}
                             onClick={() => onToken(r.type, e.token)}
-                            className={`min-h-[32px] rounded-md px-2.5 text-[11.5px] font-semibold [@media(pointer:coarse)]:min-h-[44px] ${
-                              e.token === entry.token ? 'bg-[var(--tg-seg-active-bg,var(--tg-accent-soft))] text-[var(--tg-nav-active-text,var(--tg-accent))]' : 'bg-[var(--tg-panel-2)] text-[var(--tg-text-2)]'
-                            }`}
+                            className={cx('min-h-[32px] rounded-control border px-2.5 text-micro font-semibold [@media(pointer:coarse)]:min-h-[38px]', e.token === entry.token ? 'border-accent-500/50 bg-accent-50 text-accent-700' : 'border-line bg-surface-2 text-fg-2')}
                           >
                             {entryLabel(e)}
                           </button>
@@ -149,8 +147,8 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
           </ul>
         </div>
       ))}
-      <TgLightbox images={zoomUrls} index={zoom} onClose={() => setZoom(null)} onIndex={setZoom} />
-      <TgVideoPlayer src={video?.src ?? null} title={`${String(candidate.values.title ?? candidate.names[0]?.text ?? 'Game')} · ${video?.label ?? 'Video'}`} onClose={() => setVideo(null)} />
+      <PhotoViewer images={zoomUrls} index={zoom} onClose={() => setZoom(null)} onIndex={setZoom} />
+      <VideoViewer src={video?.src ?? null} title={`${String(candidate.values.title ?? candidate.names[0]?.text ?? 'Game')} · ${video?.label ?? 'Video'}`} onClose={() => setVideo(null)} />
     </div>
   )
 }

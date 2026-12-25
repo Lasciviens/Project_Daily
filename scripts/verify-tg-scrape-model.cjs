@@ -9,6 +9,7 @@
 require('sucrase/register')
 const M = require('../src/features/games/test-game/components/scrape/tgScrapeModel.ts')
 const P = require('../src/features/games/scraper/ssPlan.ts')
+const A = require('../src/features/games/scraper/ssAnswers.ts')
 
 let passed = 0
 const failures = []
@@ -34,6 +35,31 @@ eq([f.name, f.system, f.filename, f.jeuId], ['Sonic The Hedgehog', 'genesis', 'S
 eq(M.formForGame(game({ external_source: 'screenscraper', external_ref: '5' })).jeuId, '5', 'an old-scraper match prefills its id')
 eq(M.formForGame(game({ ss_jeu_id: '77' })).jeuId, '77', 'the ss_jeu_id marker prefills its id')
 ok(M.isScraped({ external_source: 'esde', ss_jeu_id: '77' }) && !M.isScraped({ external_source: 'esde' }), 'scraped = ss_jeu_id (never external_source, which ES-DE owns)')
+{
+  const hashes = { size: 524288, crc32: 'f9394e97', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), content_size: 9, content_crc32: '00000001' }
+  const h = M.formForGame(game(), hashes)
+  eq([h.size, h.crc, h.md5, h.sha1, h.filename, h.useRom], ['524288', 'f9394e97', 'a'.repeat(32), 'b'.repeat(40), 'Sonic The Hedgehog (USA, Europe).md', true], 'the Odin\'s size and hashes of the file fill the form')
+  eq([M.formProblem(h), M.fieldErrors(h)], [null, {}], '…and it can search at once')
+  eq(M.formToRequest(h).rom, { filename: 'Sonic The Hedgehog (USA, Europe).md', size: 524288, crc: 'f9394e97', md5: 'a'.repeat(32), sha1: 'b'.repeat(40), serial: null }, '…with all of them')
+  eq(M.formForGame(game(), null), M.formForGame(game()), 'none known: the form as it was')
+}
+
+// ── RetroAchievements ──
+{
+  const ra = (by, flags = ['retroachievement']) => ({ matched_by: by, rom: { flags } })
+  eq([M.playsRetroAchievements(ra(['hash', 'name'])), M.playsRetroAchievements(ra(['filename', 'name'])), M.playsRetroAchievements(ra(['filename_guess'])), M.playsRetroAchievements(ra(['name'])),
+    M.playsRetroAchievements(ra(['hash'], ['best'])), M.playsRetroAchievements({ matched_by: ['hash'], rom: null })], [true, false, false, false, false, false], 'the mark: only for a dump matched by the file\'s hash — a verified name may be another file')
+  eq([M.playsRetroAchievements(ra(['name']), true), M.playsRetroAchievements(ra(['hash']), false)], [true, false], 'a saved game goes by what its save proved')
+  const g = rom_status => ({ platforms: [{ id: 'p', is_primary_variant: true, rom_status }] })
+  eq([M.savedByHash({ verified_rom: true, matched_by: ['hash'] }, g(null)), M.savedByHash({ verified_rom: true, matched_by: ['name'] }, g('verified')), M.savedByHash({ verified_rom: true, matched_by: ['filename'] }, g(null)),
+    M.savedByHash({ verified_rom: false, matched_by: ['hash'] }, g('verified')), M.savedByHash({}, g('verified'))], [true, true, false, false, false], 'saved by hash: found so, or "ROM verified" — and never when the save did not prove the file')
+}
+
+// ── The line about ScreenScraper's servers ──
+eq([M.serversLine(null), M.serversLine({ state: 'ok', cpu: 40 })], [null, null], 'nothing when all is well or nothing is known')
+ok(/very busy/.test(M.serversLine({ state: 'busy', cpu: 87 }).text) && /87 %/.test(M.serversLine({ state: 'busy', cpu: 87 }).title), 'busy, with the figure in the tooltip')
+ok(/closed/.test(M.serversLine({ state: 'closed', cpu: null }).text) && !/null/.test(M.serversLine({ state: 'closed', cpu: null }).title), 'closed, without a figure')
+
 eq(M.formForGame(null), { ...M.EMPTY_FORM, useRom: false }, 'no game → empty form, name search only')
 eq(M.romFilled(f), 1, 'filename counts as ROM info')
 eq(M.formToRom({ ...f, crc: 'F9394E97', size: '524288' }), { filename: 'Sonic The Hedgehog (USA, Europe).md', size: 524288, crc: 'F9394E97', md5: null, sha1: null, serial: null }, 'form → ROM query')
@@ -127,6 +153,23 @@ eq(J.undoableApplies(legacy).has('g4'), false, 'an old undone row (no id) still 
 const runs = J.recentRuns(rows1)
 eq(runs.map(r => [r.run_id, r.undoable, r.games.length]), [['r2', 1, 2], ['r1', 0, 1]], 'recent runs: newest first, with what can still be undone')
 
+// ── A Fix all of the whole library is one run, longer than one answer of the database ──
+const journalChecks = (async () => {
+  const at = i => new Date(Date.UTC(2026, 11, 24, 12) - i * 1000).toISOString()
+  const long = [
+    ...Array.from({ length: 2300 }, (_, i) => jr(`l${i}`, 'long', `gl${i}`, 'applied', at(i))),
+    ...Array.from({ length: 40 }, (_, i) => jr(`o${i}`, `old${i}`, `go${i}`, 'applied', at(5000 + i))),
+    ...Array.from({ length: 1500 }, (_, i) => jr(`p${i}`, 'oldest', `gp${i}`, 'applied', at(9000 + i))),
+  ]
+  const asked = []
+  const page = (from, to) => { asked.push(from); return Promise.resolve({ data: long.slice(from, Math.min(to + 1, from + J.JOURNAL_PAGE)), error: null }) }
+  const read = await J.readJournalFor(12, page)
+  const shown = J.recentRuns(read.rows, 12)
+  eq([shown.length, shown[0].run_id, shown[0].games.length, shown[0].undoable], [12, 'long', 2300, 2300], 'Recent saves: a run of 2,300 games is listed, and undone, whole')
+  eq(asked, [0, 1000, 2000], 'and no more is read than the runs shown need')
+  eq((await J.readJournalFor(12, () => Promise.resolve({ data: null, error: { code: '42P01' } }))).error.code, '42P01', 'a failed read is said, never shown as "nothing saved"')
+})()
+
 // ── Field rows follow what the server writes ──
 const pr = (o = {}) => platform({ esde_assets: { a: { category: 'fanart', url: 'https://x/esde-fan.jpg', sha256: 'x', size: 1, mime: 'image/jpeg' } }, ...o })
 const cm = { ...cand, media: [...cand.media, { type: 'fanart', region: null, token: 'fanart', ep: 'img', size: 5000 }], matched_by: ['name'], values: { ...cand.values, region: 'eu', version_title: 'Rev A' } }
@@ -159,9 +202,28 @@ eq(M.estimateStored({ type: 'fanart', size: null }, 1, 30000), 60000, 'fan art s
 eq(M.estimateStored({ type: 'box-2D', size: 12000 }, 1, 30000), 12000, 'never more than their original')
 eq(M.estimateStored({ type: 'box-2D', size: null }, 1), 70000, 'no copies yet: the typical size')
 
-if (failures.length) {
-  console.error(`✗ ${failures.length} failed, ${passed} passed\n`)
-  for (const x of failures) console.error('  ✗ ' + x)
-  process.exit(1)
+// ── The function's answers, checked where they enter (ssAnswers.ts) ──
+const says = f => { try { return f() } catch (e) { return `error: ${e.message}` } }
+const found = { jeu_id: '12', values: { title: 'Kite Harbour' }, system: { id: 4, name: 'Super Nintendo' }, matched_by: ['name'], flags: [], media: [], names: [], synopses: [] }
+const NO_LIST = 'error: ScreenScraper’s function answered without a list of results. Nothing was saved — try again.'
+eq([{}, null, 'ok', { status: 'ok', candidates: null }].map(x => says(() => A.readSearchAnswer(x))), Array(4).fill(NO_LIST), 'a search answer without its list is said in plain words, never read as "nothing found"')
+eq(A.readSearchAnswer({ status: 'ok', candidates: [found, { jeu_id: '13' }, null] }), { status: 'ok', candidates: [found], outcomes: [], system: null, remaining_today: null }, '…a result the page could not draw is left out, and what is missing beside the list is filled in')
+eq(says(() => A.readSearchAnswer({ status: 'ok', candidates: [{ jeu_id: '13' }] })), 'error: ScreenScraper’s function answered in a form the app does not know. Nothing was saved — try again.', '…none it could draw is an error too')
+eq(A.readSearchAnswer({ status: 'ok', candidates: [], outcomes: [], stopped: { kind: 'closed', message: 'x' } }).candidates, [], 'nothing found, and a refusal, stay what they are')
+eq(says(() => A.readFindAnswer({})), NO_LIST, 'a lookup round without its list: an error, not ten games gone from the library')
+eq(A.readFindAnswer({ status: 'ok', results: [{ game_id: 'a', outcome: 'match', candidate: found }, { game_id: 'b', outcome: 'match', candidate: {} }, { game_id: 'c', outcome: 'no_match' }] }).results.map(r => r.outcome), ['match', 'error', 'no_match'], '…a match without a readable entry is that game\'s failure only')
+eq([A.readFindAnswer({ status: 'quota_exhausted', message: 'x' }).results, A.readApplyBatchAnswer({ status: 'quota_exhausted' }).results], [[], []], 'the allowance floor has no list and is no error')
+eq([says(() => A.readApplyBatchAnswer({})), says(() => A.readApplyAnswer({ status: 'ok' }))], Array(2).fill('error: ScreenScraper’s function did not say what was saved. Look at the game before you save it again.'), 'a save that does not say what it did is not called a failure to write')
+{
+  const api = require('fs').readFileSync(require('path').join(__dirname, '../src/features/games/scraper/ssApi.ts'), 'utf8')
+  eq([/return readSearchAnswer\(raw\)/, /readFindAnswer\(await invoke\(\{ action: 'find_batch'/, /readApplyBatchAnswer\(await invoke\(\{ action: 'apply_batch'/, /readApplyAnswer\(await invoke\(\{ action: 'apply'/].map(re => re.test(api)), [true, true, true, true], 'every lookup and save goes through these readers')
 }
-console.log(`✓ verify-tg-scrape-model: ${passed} assertions passed`)
+
+journalChecks.catch(e => failures.push(`the journal: ${e.message}`)).then(() => {
+  if (failures.length) {
+    console.error(`✗ ${failures.length} failed, ${passed} passed\n`)
+    for (const x of failures) console.error('  ✗ ' + x)
+    process.exit(1)
+  }
+  console.log(`✓ verify-tg-scrape-model: ${passed} assertions passed`)
+})

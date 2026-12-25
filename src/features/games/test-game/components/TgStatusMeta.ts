@@ -1,5 +1,5 @@
 import { Check, Clock3, EyeOff, Heart, X, type LucideIcon } from 'lucide-react'
-import { STATUS_TEXT, effectiveStatus, formatStars, starsFromRating, type TgGame, type TgStatusFilter } from '../testGameModel'
+import { STATUS_TEXT, effectiveStatus, formatStars, platformInfo, starsFromRating, type TgGame, type TgStatusFilter } from '../testGameModel'
 
 // Non-component helpers for TgStatusIcon and the game cards (a .tsx file may
 // export only components).
@@ -29,11 +29,8 @@ export function cardStatus(game: TgGame): { status: string; label: string } {
   return { status: s, label: statusLabel(s) }
 }
 
-/**
- * A card's accessible name: everything the card shows (title, status,
- * rating), not the title alone — the same wording on shelf, grid and phone.
- */
+/** A cover's accessible name: what the tile shows (title, platform, status, rating), not the title alone. */
 export function gameCardLabel(game: TgGame): string {
   const stars = starsFromRating(game.rating)
-  return `${game.title}, ${cardStatus(game).label}${stars != null ? `, rated ${formatStars(stars)} of 5` : ''}`
+  return `${game.title}, ${platformInfo(game.platformKey).name}, ${cardStatus(game).label}${stars != null ? `, rated ${formatStars(stars)} of 5` : ''}`
 }

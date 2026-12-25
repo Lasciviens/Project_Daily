@@ -149,6 +149,34 @@ eq(R.esdeFavorite('true'), 'invalid', 'the string "true" is refused — the devi
 eq(R.esdeFavorite(1), 'invalid', 'a 1 is refused')
 eq(R.esdeFavorite({}), 'invalid', 'an object is refused')
 
+// ── esdeRomHashes: exactly these values, or the batch is refused (247) ──────
+{
+  const file = { size: 749652, crc32: '50abc90a', md5: 'a'.repeat(32), sha1: 'b'.repeat(40) }
+  const zip = { ...file, content_size: 1048576, content_crc32: '7b905383' }
+  eq(R.esdeRomHashes(undefined), null, 'no hashes sent: null (the stored ones stay)')
+  eq(R.esdeRomHashes(null), null, 'null is not reported either')
+  eq(R.esdeRomHashes(file), file, 'the four facts of a file pass')
+  eq(R.esdeRomHashes(zip), zip, 'and the file inside a ZIP beside them')
+  eq(R.esdeRomHashes({ ...file, size: 0 }), { ...file, size: 0 }, 'a size of zero is a whole, non-negative size')
+  eq(R.esdeRomHashes('clear'), 'clear', 'the word "clear": the stored ones go')
+  const without = k => { const o = { ...zip }; delete o[k]; return o }
+  for (const [label, v] of [
+    ['text', 'crc'], ['"Clear"', 'Clear'], ['"clear "', 'clear '], ['an empty text', ''], ['false', false], ['"clear" in an object', { clear: true }], ['a list with "clear"', ['clear']], ['a list', [file]], ['a number', 5], ['nothing in it', {}], ['true', true],
+    ...['size', 'crc32', 'md5', 'sha1', 'content_size', 'content_crc32'].map(k => [`no ${k}`, without(k)]),
+    ['an unknown key', { ...file, note: 'x' }], ['a key every object has', JSON.parse(`{"size":1,"crc32":"50abc90a","md5":"${'a'.repeat(32)}","sha1":"${'b'.repeat(40)}","__proto__":{"x":1}}`)],
+    ['a user id', { ...file, user_id: 'someone-else' }],
+    ['a negative size', { ...file, size: -1 }], ['half a byte', { ...file, size: 1.5 }], ['a size as text', { ...file, size: '749652' }],
+    ['a size past what a number holds', { ...file, size: 2 ** 53 }], ['a size that is no number', { ...file, size: NaN }],
+    ['a CRC as a number', { ...file, crc32: 12345678 }], ['a CRC one short', { ...file, crc32: '50abc90' }], ['a CRC one long', { ...file, crc32: '50abc90a0' }],
+    ['a CRC in capitals', { ...file, crc32: '50ABC90A' }], ['a CRC that is not hex', { ...file, crc32: '50abc90g' }],
+    ['a CRC with a line break', { ...file, crc32: '50abc90\n' }], ['an MD5 of the wrong length', { ...file, md5: 'a'.repeat(31) }],
+    ['a SHA1 with a parameter in it', { ...file, sha1: `${'b'.repeat(33)}&ssid=x` }], ['a content CRC that is null', { ...zip, content_crc32: null }],
+  ]) eq(R.esdeRomHashes(v), 'invalid', `refused: ${label}`)
+  // What the door lets in is what screenscraper-sync reads back, and it refuses the rest by itself.
+  const P = require('../src/features/games/scraper/ssPlan.ts')
+  eq(P.storedHashes(R.esdeRomHashes(zip)), zip, 'what the import stores, the lookup reads')
+}
+
 // ── rollUpEsdeFavorite ──────────────────────────────────────────────────────
 eq(R.rollUpEsdeFavorite([true]), true, 'a new game\'s single favorite variant is its own roll-up')
 eq(R.rollUpEsdeFavorite([false]), false, 'a new game\'s single non-favorite variant rolls up to false')

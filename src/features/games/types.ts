@@ -17,10 +17,10 @@ export type EmulatorType = 'standalone' | 'retroarch_core'
 export type Performance = 'good' | 'warn' | 'bad'
 export type RomStatus = 'missing' | 'found' | 'verified' | 'installed' | 'sd_card'
 
+// Every key here is read by the list (api/gameColumns.ts names them, and a key missing there does not
+// compile). The stored ES-DE source and its hash (`esde_source`, `esde_source_hash`, migration 100) are not
+// here: nothing in the app reads them, so no read asks for them by name.
 export interface GamePlatform {
-  /** Original ES-DE source, separate from curated fields (migration 100). */
-  esde_source?: { game: string; context: Record<string, unknown> } | null
-  esde_source_hash?: string | null
   esde_assets?: Record<string, { category: string; sha256: string; size: number; mime: string; url: string }>
   id:                string
   game_id:           string
@@ -55,17 +55,44 @@ export interface GamePlatform {
   updated_at:        string
 }
 
-// The row shape as fetched for the Library grid/list — `games.*` plus its
-// platforms joined client-side (this app's own aggregation-module
-// convention, not a SQL view — see migration 089's header note).
+/**
+ * The long texts of a game that a list never downloads: scraped text, the bulk of a library. Their words are read
+ * when a game is opened. The owner's own words — notes, game log — are short and on few games: every list reads
+ * them whole (lead's decision, 24.12.2026), so they are also in the device's kept copy.
+ */
+export const LONG_TEXTS = ['description', 'storyline'] as const
+export type LongText = typeof LONG_TEXTS[number]
+
+/**
+ * A long text as a LIST row holds it: its first character (the database cuts it, `description::char`,
+ * api/gameColumns.ts) — enough to say whether there is one, which is all a list needs (Data health's coverage,
+ * the "No description" filter). After an edit made on this device the row holds the edited text until the list
+ * is read again; either way only its presence may be used. Typed so it can be tested (`hasText`, `.trim()`) but
+ * not shown or passed on as the text: the words come from `useGameTexts` (one small read per opened game).
+ */
+export type TextStart = { trim(): string }
+
+/** Whether a game has that long text (a list row's start, or the whole text). */
+export const hasText = (t: TextStart | null | undefined): boolean => !!t?.trim()
+
+/** The long texts, whole: what an opened game reads (fetchGameTexts, fetchGameDetail). */
+export type GameTexts = Record<LongText, string | null>
+
+/** A row with its long texts whole — an opened game. */
+export type WithTexts<T> = Omit<T, LongText> & GameTexts
+
+// The row shape as fetched for the Library grid/list — the columns
+// api/gameColumns.ts names plus its platforms joined client-side (this app's
+// own aggregation-module convention, not a SQL view — see migration 089's
+// header note). The description and the storyline are only their starts here (TextStart).
 export interface Game {
   id:                    string
   title:                 string
   release_year:          number | null
   publisher:             string | null
   developer:             string | null
-  description:           string | null
-  storyline:             string | null
+  description:           TextStart | null
+  storyline:             TextStart | null
   genres:                string[] | null
   series_name:           string | null
   play_status:           PlayStatus
@@ -135,6 +162,9 @@ export interface Game {
 }
 
 export type QueueGame = Game & { play_order: number }
+
+/** One game as its record popup reads it: every column, the long texts whole. */
+export type GameRecord = WithTexts<Game>
 
 // ─── Write inputs ────────────────────────────────────────────────────────────
 

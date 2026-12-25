@@ -4,13 +4,18 @@ import { Button, EmptyState } from '../../../shared/ui'
 import { useGenres } from '../hooks/useDiscover'
 import { NO_SEARCH_FILTERS, applySearchFilters, searchFilterCount, type SearchFilters, type SearchSort } from '../searchFilters'
 import { useSearchTitles } from '../hooks/useTMDB'
+import { useInYourLibrary } from '../hooks/useInYourLibrary'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { libraryKey } from '../listModel'
+import { quoted } from '../mediaSearchRules'
+import { InYourLibrary } from './InYourLibrary'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { SkeletonGrid } from './DiscoverFilters'
 import type { MediaType, OpenMediaDetail, TMDBSearchMovie, TMDBSearchTV } from '../types'
 
 interface Props {
+  /** The words in the box, ahead of the settled query while typing. */
+  words: string
   /** The settled (debounced) query. */
   query: string
   /** Typing has not settled yet (or the box is empty): show placeholders. */
@@ -18,6 +23,10 @@ interface Props {
   mediaType: MediaType
   onOpenDetail: OpenMediaDetail
   onClear: () => void
+  /** The other type, with the same words. */
+  onType: (type: MediaType) => void
+  /** The library, with the same words. */
+  onLibrary: () => void
 }
 
 const SELECT = 'input w-auto min-h-[36px] shrink-0 py-0 pl-2.5 pr-7 text-meta [@media(pointer:coarse)]:min-h-[44px]'
@@ -32,7 +41,7 @@ const isMovie = (r: TMDBSearchMovie | TMDBSearchTV): r is TMDBSearchMovie => 'ti
  * it (or Back) lands right here at the same scroll position. Both types are
  * searched, so the other type's count is one tap away.
  */
-export function MediaSearchResults({ query, pending, mediaType, onOpenDetail, onClear }: Props) {
+export function MediaSearchResults({ words, query, pending, mediaType, onOpenDetail, onClear, onType, onLibrary }: Props) {
   const q = query.trim()
   const movies = useSearchTitles('movie', q)
   const tv = useSearchTitles('tv', q)
@@ -48,7 +57,10 @@ export function MediaSearchResults({ query, pending, mediaType, onOpenDetail, on
       .filter(h => (seen.has(h.id) ? false : (seen.add(h.id), true)))
       .map(h => ({ ...h, date: (isMovie(h) ? h.release_date : h.first_air_date) || null, rating: h.vote_average, votes: h.vote_count ?? 0, genres: h.genre_ids ?? [] }))
   }, [active.data])
-  const unique = applySearchFilters(hits, filters, id => index.has(libraryKey(mediaType, id)))
+  const mine = useInYourLibrary(words, mediaType)
+  // A title stands once: in the row of your own, or in the grid.
+  const inRow = new Set(filters.notInLibrary ? [] : mine.strip.map(i => i.tmdbId))
+  const unique = applySearchFilters(hits, filters, id => index.has(libraryKey(mediaType, id))).filter(h => !inRow.has(h.id))
   const filterCount = searchFilterCount(filters)
   const narrowed = filterCount > 0
   const [showFilters, setShowFilters] = useState(false)
@@ -59,16 +71,21 @@ export function MediaSearchResults({ query, pending, mediaType, onOpenDetail, on
   // Filters run over loaded pages: when they leave too few, load a few more by themselves.
   const loaded = active.data?.pages.length ?? 0
   useEffect(() => {
-    if (narrowed && unique.length < 12 && active.hasNextPage && !active.isFetchingNextPage && loaded < 6) void active.fetchNextPage()
+    if (unique.length < (narrowed ? 12 : 1) && active.hasNextPage && !active.isFetchingNextPage && loaded < 6) void active.fetchNextPage()
   }, [narrowed, unique.length, active, loaded])
 
+  const yours = !filters.notInLibrary && <InYourLibrary {...mine} type={mediaType} onLibrary={onLibrary} onOpenDetail={onOpenDetail} />
+  const elsewhere = total(other) ?? 0, otherName = mediaType === 'movie' ? 'TV' : 'Movies'
+  const otherType = <Button variant="primary" tip={`${otherName} — ${elsewhere.toLocaleString('en-GB')} found there`} onClick={() => onType(mediaType === 'movie' ? 'tv' : 'movie')}>{otherName} · {elsewhere.toLocaleString('en-GB')}</Button>
+
   if (pending || !q) {
-    return <section aria-label="Search results" className="card p-3 sm:p-5"><SkeletonGrid count={9} /></section>
+    return <section aria-label="Search results" className="card @container p-3 sm:p-5">{yours}<SkeletonGrid count={9} /></section>
   }
 
   return (
     <section aria-label="Search results" className="card @container p-3 sm:p-5">
       <h2 className="sr-only">Results for {q}</h2>
+      {yours}
       {/* The type (with each type's count) is the switch beside the search box.
           Sort is always on screen; the filters open under it, like Discover's. */}
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
@@ -112,10 +129,19 @@ export function MediaSearchResults({ query, pending, mediaType, onOpenDetail, on
           Couldn't search. {(active.error as Error)?.message}{' '}
           <button type="button" className="font-semibold text-accent-600" onClick={() => { void active.refetch() }}>Try again</button>
         </p>
+      ) : unique.length === 0 && active.isFetchingNextPage ? (
+        <SkeletonGrid count={3} />
+      ) : unique.length === 0 && !narrowed && inRow.size > 0 ? (
+        <p className="flex min-h-[44px] flex-wrap items-center gap-x-3 text-body text-fg-muted">Nothing else found{elsewhere > 0 && otherType}</p>
       ) : unique.length === 0 ? (
         <EmptyState icon={<SearchX />} title={`No ${mediaType === 'movie' ? 'movies' : 'TV series'} found`}
-          description={narrowed ? 'Nothing matches these filters.' : (total(other) ?? 0) > 0 ? `${total(other)!.toLocaleString('en-GB')} found under ${mediaType === 'movie' ? 'TV' : 'Movies'} — tap it above.` : 'Try another spelling or fewer words.'}
-          action={<Button onClick={onClear}>Clear search</Button>} />
+          description={narrowed ? 'Nothing matches these filters.' : elsewhere > 0 ? `${quoted(q)} is found under ${otherName}.` : 'Try another spelling or fewer words.'}
+          action={(
+            <div className="flex flex-wrap justify-center gap-2">
+              {!narrowed && elsewhere > 0 && otherType}
+              <Button onClick={onClear}>Clear search</Button>
+            </div>
+          )} />
       ) : (
         <>
           <ul className={`${POSTER_GRID} transition-opacity ${active.isPlaceholderData ? 'opacity-60' : ''}`}>

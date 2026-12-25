@@ -1,4 +1,4 @@
-# Games — plan for the next round (written 23.12.2026, nothing built yet)
+# Games — plan for the next round (written 23.12.2026; parts 1, 2 and 3 and steps 1 and 2 of part 4 are built)
 
 A plan, not a description: `docs/features/games.md` says how the page works today. Delete this file when its last
 part has shipped.
@@ -23,13 +23,13 @@ The owner's answers to the lead's four questions, the same day (the option texts
 | Which copy a merge keeps, and Undo (24.12.2026)? | "If Odin has sent a file about that game and it exists then it wins the duplicate merge process. If there are no Odin file than the one that have more data wins. If they are identical just merge them." and "Undone yes" |
 
 Then: "Only easy jobs now. We will continue later" and "Just make a deep plan"; on 24.12.2026, on this plan: "Go".
-Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 is built after they have merged, because it
+Parts 1, 2 and 3 were started that day, each on its own branch; Part 4 was built after they had merged, because it
 rebuilds the screens they change.
 
 ## What the lead checked in the code (main b939ec76) — check again before building
 
 - **Scraping many games today** (`TgScrapeBatch`, `screenscraper-sync`): "Find matches for the next 10" (`find_batch`,
-  at most 10), tick, "Save N ticked" (`apply_batch`, at most 5 a call, 95 s deadline). A library is worked through ten
+  at most 10), tick, "Save N ticked" (`apply_batch`, at most 5 a call, 60 s deadline). A library is worked through ten
   at a time by hand. A lookup's order is previous id → file name (verified) → name; `EXACT_BASES` in `ssPlan.ts` are
   hash, file name, serial and id. Lookups stop below 300 requests or 50 misses left for the day (the account's
   allowance is shared with the handheld's own scraper). A game ScreenScraper does not know is remembered in the
@@ -80,6 +80,12 @@ own and the look needs the owner's pick first. Parts 1 and 2 share no files and 
 
 ### 1. Speed (the safest; the same kind of change as PR #701)
 
+**Built 24.12.2026** (`docs/features/games.md`, "What a list downloads"): a start of `#/games` on a made-up library of
+the real size downloads 4.6 MB instead of 6.5 MB (634 kB instead of 1,365 kB compressed), the first shelf comes 0.1–0.6 s
+sooner (by the line's speed), the kept copy is 4.6 MB instead of 6.5 MB; the words of the games on screen are read
+ahead, so a game opens with its description as fast as before (a game tapped at once after a fast scroll gets it a
+moment later). Left for part 4: the wide screen's shelf mounts every card at once.
+
 - Measure first with a made-up library of the real size (about 1,500 games with real-length texts and media lists), a
   phone-sized screen, the processor slowed four times: bytes downloaded, time to the first shelf, long tasks while
   scrolling, time to open a game, the size of the device's kept copy.
@@ -93,6 +99,8 @@ own and the look needs the owner's pick first. Parts 1 and 2 share no files and 
   identical before and after.
 
 ### 2. "Fix all" — the scrape queue
+
+**Built (24.12.2026)** — how it works is in `games.md` → "Fix all". It runs for the whole Games page, as the owner picked ("In the app (Recommended) — Runs while the Games page is open, and you see the progress. Simple and quick to build. It pauses when you leave and continues when you come back."): it goes on in every section, pauses by itself when Games is left, the app is hidden or the screen locks, and continues by itself on return; a reload waits for Resume (the lead's reading, 24.12.2026); the screen is kept awake while it runs where the browser can. Decided by the builder: a previous match waits for a tap, a match is never replaced without one, a game the owner saves by hand leaves the run, the run pauses while One game is open, one call at a time. `screenscraper-sync` did not change.
 
 - **One button** where unscraped games are counted: Scrape → Many games, and the hand-off from Analytics → Data
   health (every way in).
@@ -162,6 +170,16 @@ older one") was replaced by the owner's rule above. What was built, and where it
   - the phone header: one row, every control with a name;
   - Scrape opens on "Pick a game" and "Fix all"; the ROM and hash fields move under "More ways to search".
 - Split by screen if it is large (the owner merges one PR per request; a redesign may be offered in steps).
+- **Built 24.12.2026 — the owner picked C**, in three steps, one PR (`games.md` → "The page" describes the result):
+  - **the frame and the Library:** the app's header with Library · Queue · Fix · Stats, ⋯ More, Media's cover grid with
+    one bar of filters, only the rows around the screen in the page, the app's own scroller, the old addresses and saved
+    state carried over;
+  - **the opened game:** one popup like Media's on every screen size and from every way in, also a plan's Linked chip on
+    any page; the side panel, the phone sheet and the classic record popup are gone;
+  - **the Fix tab:** three cards with one button each and the running Fix all under them, as in `C-phone-fix.png`; the
+    screens behind them in the app's own cards and dialogs, the picks as your cover beside theirs, the by-hand Find and
+    Save in a closed fold, Scrape one opening on "Pick a game".
+  - Left in the older look: the inside of Stats and IGDB (`testGame.css`, loaded with those two only).
 - Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
   changes.
 

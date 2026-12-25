@@ -99,11 +99,41 @@ the sync has finished.
    sort order, so the queue order may not show in ES-DE.
 8. **Report** — sends the run's result and the library health counts to the server (the run log,
    below), and writes `last-run.json` and a line in `sync.log` on the device.
-9. **Notify** — the one line the program prints is the notification text (Tasker's notification
+9. **ROM hashes** — up to about a minute on the ROM files not worked out yet, then their hashes are sent (since
+   24.12.2026, [below](#the-rom-files-hashes-24122026)).
+10. **Notify** — the one line the program prints is the notification text (Tasker's notification
    category **Lascis Board**), e.g.
    `Synced · 3 updated · 1 new · queue 12` or `Sync failed: no network — kept for next time`.
    Progress goes to `sync.log`, not to the notification. Before the first request the sync waits
    up to 60 seconds for the network (Wi-Fi may still be reconnecting).
+
+### The ROM files' hashes (24.12.2026)
+
+A hash is a file's fingerprint: a short code worked out from its content, the same for every copy of that exact file and
+different for any other. ScreenScraper keeps the hashes of the ROMs it knows, so with it a game is found by the file
+itself, even under another name (`docs/games/screenscraper-integration.md` §16.8; the lead's reading of the owner's
+"Do all that will help", 24.12.2026).
+
+- **When:** last of all — after the play figures, the Play Queue and the run log are sent and the run is on record as
+  good (`last-run.json`, `sync.log`), so a run stopped in the middle of this loses nothing. It can't fail a sync:
+  whatever goes wrong here is one line in `sync.log`, and the next sync goes on. What it does delay is the
+  notification and the widget: while files remain, they come up to about a minute later.
+- **What is worked out:** the size, CRC32, MD5 and SHA1 of each game's file as it is; for a ZIP with exactly one file
+  inside, also that file's size and CRC32, read from the ZIP's own list (nothing is unpacked).
+- **Skipped:** files over **128 MB** (nearly every disc image and Switch package, most 3DS games and the biggest DS
+  ones; older cartridges are all smaller), empty files, folders, playlists and shortcuts (`.m3u`, `.cue`, `.desktop` …), and a file that
+  cannot be read this time.
+- **How long:** at most about **60 seconds** a sync: games that are new on the board first, then files that changed
+  since the board got their hashes, then the smallest ones. The
+  rest follows in the next syncs. A file is worked out once and remembered by path, size and date
+  (`~/.local/state/esde-sync/rom-hashes.json`); it is read again only when it changes.
+- **What is sent:** each game's hashes once, on their own — never with play figures, so numbers edited on the Games page
+  stay. A Full sync sends all known hashes again. The notification does not count them.
+- **A replaced file:** the board never keeps hashes that are no longer the file's. When a file changed and its new
+  hashes can't be worked out in this sync — it is over the limit now, empty, can't be read, or the minute was over —
+  the old ones are cleared on the board; the new ones follow when they are known.
+- **Preview** reads no ROM and writes nothing.
+- A board that does not take hashes yet (the function from before) gets none; they wait on the Odin.
 
 ### No second copy of a game that is already there (24.12.2026)
 
@@ -117,7 +147,7 @@ on the same system, among the retro games that are not hidden:
   its title, texts, pictures, status and rating; it gets the play figures, favorite and "Last
   synced" like any game the sync updates.
 - **none found** — a new game, as before.
-- **several found** — a new game, as before; they are listed in Games → Advanced → Duplicates.
+- **several found** — a new game, as before; they are listed in Games → Fix → Duplicates.
 - **never matched:** a hack, homebrew, prototype, beta, demo or the like (by the tags in its name),
   and a title in letters the rule cannot read as a–z (Japanese, for one). Those come in as their own
   game.
@@ -136,7 +166,7 @@ is gone from one that was not played.
 
 - Upload a picture or a ROM, or delete a game anywhere.
 - Change a title, description or anything else you edited on the Games page (only play figures,
-  favorite and broken change on an existing game; a new file of it is added as one more copy).
+  favorite, broken and the file's own hashes change on an existing game; a new file of it is added as one more copy).
 - Write to `gamelist.xml` or any ES-DE file other than `custom-Play Queue.cfg`.
 - Print, log or store the device secret anywhere but its private file.
 
@@ -144,6 +174,7 @@ is gone from one that was not played.
 
 - **Play figures** on `game_platforms` / `games` as before (and the Backlog → Playing move after
   30 minutes of recorded play, unchanged).
+- **File hashes** — `esde_rom_hashes` on the variant (migration 247): for ScreenScraper's lookups; no list shows it.
 - **Favorites** — `esde_favorite` on the variant and on the game (true when any variant is a
   favorite in ES-DE). One direction: ES-DE → the Games page.
 - **Play sessions** (`game_play_sessions`, migration 240) — when a sync raises a game's play time or
@@ -187,7 +218,9 @@ Files: `scripts/esde-sync/` in this repo. The device holds an installed copy, no
    custom collection" and don't add games to it in ES-DE — the next sync replaces its contents with
    the board's queue.
 
-To update: copy the new folder and run `install.sh` again. It keeps the secret and the sync state.
+To update: copy the new folder and run `install.sh` again. It keeps the secret and the sync state; Tasker and the
+widget need no change. The version of 24.12.2026 (2.1.0) adds the ROM hashes: press **Sync** a few times after it (or
+let the screen-off syncs do it) until `sync.log` no longer says "left for the next syncs".
 To replace the secret (after setting a new one in Supabase): `bash install.sh --new-secret`.
 
 ### The Tasker project (set up 21.12.2026, widget added the same day)
@@ -222,7 +255,7 @@ from the dozing device.
 | Program | `~/.local/share/esde-sync/` (Termux private) |
 | Server address | `~/.config/esde-sync/config.json` |
 | Device secret | `~/.config/esde-sync/secret` (mode 600) |
-| Sync state, waiting batch, failures, log | `~/.local/state/esde-sync/` |
+| Sync state, waiting batch, failures, ROM hashes, log | `~/.local/state/esde-sync/` |
 | Termux:Tasker script | `~/.termux/tasker/board-sync` |
 | Game list backups | `/storage/emulated/0/Saves/es-de-gamelists/` |
 | Copy of the program | `<card>/ES-DE/scripts/esde-sync/` |
@@ -240,7 +273,8 @@ from the dozing device.
 | `ES-DE folder changed — run with --use-card once to accept` | Another card or ES-DE folder was found. If it is the right one: `python ~/.local/share/esde-sync/board_sync.py sync --use-card`. |
 | `Synced, but the run log could not be saved` | The games went through; only "Last synced" missed this run. |
 | `Sync done, but the board refused the run log (too many runs today)` | More than 100 runs in a day reached the server; the cap protects the database. |
-| `Sync skipped: another sync is already running` | Nothing wrong; one sync at a time. |
+| `Sync skipped: another sync is already running` | Nothing wrong; one sync at a time (it may be working on ROM hashes for up to a minute). |
+| `ROM hashes stopped (…)` in `sync.log` | The sync itself went through; the next one goes on with the hashes. |
 | `SD card or ES-DE folder not found` | Card missing or Termux lost its storage access: Android Settings → Apps → Termux → Permissions → Files → Allow all. |
 | `device secret refused` | The secret on the Odin and in Supabase differ: set a new one in Supabase, then `bash ~/.local/share/esde-sync/install.sh --new-secret`. |
 | `ES-DE is still saving` | A game list changed while reading; the next run tries again. |
@@ -261,8 +295,8 @@ the queue changed).
 `node scripts/verify-esde-sync-device.cjs` (runs `scripts/esde-sync/test_board_sync.py`),
 `node scripts/verify-esde-import-rules.cjs`, `node scripts/verify-esde-sync-edge.cjs` (the server's
 handler, with the title matching), `node scripts/verify-esde-title-match.cjs` (the title rule, in
-the app's source and in the function's copy), `node scripts/verify-db-esde-sync-v2.mjs` (needs the
-test Postgres), `bash -n scripts/esde-sync/install.sh`.
+the app's source and in the function's copy), `node scripts/verify-db-esde-sync-v2.mjs` and
+`node scripts/verify-db-esde-rom-hashes.mjs` (both need the test Postgres), `bash -n scripts/esde-sync/install.sh`.
 
 ## Dated record
 
@@ -276,3 +310,5 @@ test Postgres), `bash -n scripts/esde-sync/install.sh`.
   category.
 - **24.12.2026** — the server stops making a second copy of a game that is already in the library
   (the same title on the same system); the device program is unchanged.
+- **24.12.2026** — program version 2.1.0: the size and hashes of the ROM files, worked out after everything else and
+  sent once per file. The Odin needs the update (above); the board takes both versions. Not yet run on the device.

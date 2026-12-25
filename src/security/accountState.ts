@@ -19,9 +19,10 @@ import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
 // Kept here as text so the shell doesn't load the Games code; the verify script
 // checks the stores still use these names.
 const IGDB_BATCH_KEY = 'lasci.igdbBatch'
-const AUTO_SYNC_PREFIX = 'lasci.games.autoSync.'
-// …and the Duplicates list's remembered Keep / Take out (tgDupChoices' DUP_CHOICES_KEY: it names the account's games).
-const DUP_CHOICES_KEY = 'lasci.games.dupChoices'
+// Everything Games keeps under this prefix is the account's: the daily auto-sync marks ('lasci.games.autoSync.<library>'),
+// Scrape → Fix all's run ('lasci.games.scrapeQueue': its place — this account's game ids — and the "None of these" answers)
+// and the Duplicates list's remembered Keep / Take out ('lasci.games.dupChoices': it names the account's games).
+const GAMES_PREFIX = 'lasci.games.'
 const SHOP_HANDOVER_TICKS_KEY = 'lasci.shop.handover'
 // Kept here as text too (useOwnedLayout's OWNED_LAYOUT_KEY): the shell never loads the Shop's code.
 const SHOP_OWNED_VIEW_KEY = 'lasci.shop.ownedView'
@@ -31,6 +32,9 @@ const MONTH_HIDDEN_KEY = 'lasci.daily.monthHidden'
 const IPHONE_FILTER_KEY = 'lasci.daily.iphoneFilter'
 // …and the Notifications page's collapsed types (useCollapsedNoticeGroups' COLLAPSED_NOTICE_GROUPS_KEY).
 const COLLAPSED_NOTICE_GROUPS_KEY = 'lasci.notifications.collapsed'
+
+// …and Media's last searches (recentSearches' RECENT_SEARCHES_KEY: titles this account looked for).
+const MEDIA_SEARCHES_KEY = 'lasci.media.searches'
 
 const PUSH_LOOKUP_MS = 3000
 
@@ -103,12 +107,13 @@ export async function clearAccountState(): Promise<void> {
   try { localStorage.removeItem(IPHONE_FILTER_KEY) } catch { /* */ }
   // Notifications: which types the page shows collapsed.
   try { localStorage.removeItem(COLLAPSED_NOTICE_GROUPS_KEY) } catch { /* */ }
-  // Games: the IGDB review list (this account's games) and the daily auto-sync marks.
+  // Media: the last searches.
+  try { localStorage.removeItem(MEDIA_SEARCHES_KEY) } catch { /* */ }
+  // Games: the IGDB review list (this account's games), the daily auto-sync marks, the Fix all run and the duplicates' choices.
   try { localStorage.removeItem(IGDB_BATCH_KEY) } catch { /* */ }
-  try { localStorage.removeItem(DUP_CHOICES_KEY) } catch { /* */ }
   try {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-    for (const k of keys) if (k?.startsWith(AUTO_SYNC_PREFIX)) localStorage.removeItem(k)
+    for (const k of keys) if (k?.startsWith(GAMES_PREFIX)) localStorage.removeItem(k)
   } catch { /* */ }
   // The device copy of the body goals stays: it can be the only copy until
   // they are saved to the account (DayTargetsEditor), and a session that just

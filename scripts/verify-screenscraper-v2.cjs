@@ -145,6 +145,28 @@ eq(R.classifyText(430, 'Votre quota de scrape est dépassé'), 'quota', '430')
 eq(R.classifyText(429, ''), 'busy', '429')
 eq(R.classifyText(431, ''), 'ko_quota', '431 is the failed-lookup allowance')
 eq(R.classifyText(423, ''), 'closed', '423')
+eq([R.classifyText(426, ''), R.classifyText(200, 'Le logiciel de scrape utilisé a été blacklisté (non conforme / version obsolète)')], ['blocked', 'blocked'], '426, or its words with any status: this app\'s software name is blocked')
+ok(/blocked this app's software name/.test(R.TEXT_MESSAGE.blocked), '…and said in plain words')
+eq(['quota', 'ko_quota', 'closed', 'login', 'blocked', 'busy', 'not_found', 'other', 'bad_request', null].filter(R.isStopKind), ['quota', 'ko_quota', 'closed', 'login', 'blocked'], 'the refusals that stop everything — busy keeps its retry')
+ok(R.STOP_KINDS.every(k => R.TEXT_MESSAGE[k].length > 20), 'each has its message')
+
+ok(R.classifyText(200, 'La ferme est fermée') === 'closed' && R.classifyText(200, '{"response":{"jeu":{"synopsis":"La ferme est fermée') === 'other', 'a refusal is read from plain text, never from the words inside a (broken) JSON answer')
+eq([R.classifyText(200, '\n [{"nom":"Blacklist"'), R.classifyText(200, 'Notice: x {"header":{"error":"quota"'), R.classifyText(430, '{"header":{}}'), R.classifyText(404, '{')], ['other', 'other', 'quota', 'not_found'], '…its status alone counts then')
+
+// ── RetroAchievements and netplay: facts about a dump, never warnings ──
+{
+  const withRa = R.toCandidate({ ...JEU, rom: { ...JEU.rom, retroachievement: '1' } }, ['hash'], { regions: ['eu'], languages: ['en'] })
+  eq([withRa.rom.flags, withRa.flags], [['best', 'retroachievement'], ['best dump']], 'the dump carries the flag, the entry\'s warning markers do not')
+  eq(R.romInfo({ id: '1', retroachievement: '0' }).flags, [], '"0" is no')
+  const net = R.toCandidate({ ...JEU, rom: { ...JEU.rom, best: '0', netplay: '1', beta: '1' } }, ['hash'], { regions: ['eu'], languages: ['en'] })
+  eq([net.rom.flags, net.flags], [['beta', 'netplay'], ['beta']], 'netplay stays in the dump\'s own list and warns of nothing; a beta still does')
+}
+
+// ── Their server status ──
+eq(R.serverStatus({ cpu1: '61', cpu2: '3' }), { state: 'busy', cpu: 61 }, 'over 60 % is busy (their own line for saturated)')
+eq(R.serverStatus({ cpu1: '60' }), { state: 'ok', cpu: 60 }, '60 % is not')
+eq(R.serverStatus({ closefornomember: '0' }), { state: 'ok', cpu: null }, 'one readable field is enough')
+eq([undefined, null, 'x', [], {}, { cpu1: 'n/a' }, { cpu1: -1 }, { closeforleecher: 'maybe' }].map(R.serverStatus), Array(8).fill(null), 'nothing readable: unknown')
 
 // ── Search planning ─────────────────────────────────────────────────────────
 const kinds = plan => plan.queries.map(q => q.kind)
@@ -177,13 +199,55 @@ ok(!P.verifyFilenameMatch({ filename: 'Sonic (USA).md', systemId: 1 }, { rom: nu
 ok(!P.verifyFilenameMatch({ filename: 'Sonic (USA).md', systemId: 1, crc: 'aaaaaaaa' }, fc('Sonic (USA).md', 1, { crc: 'bbbbbbbb' })), 'a different CRC does not verify')
 
 // ── Hash verification (an unknown hash is answered with a filename guess) ──
-const hc = (rom) => ({ rom: rom ? { filename: 'x', size: null, crc: null, md5: null, sha1: null, ...rom } : null })
-ok(P.verifyHashMatch({ crc: 'F9394E97' }, hc({ crc: 'f9394e97' })), 'the same CRC (any case) is exact')
-ok(P.verifyHashMatch({ crc: 'aaaaaaaa', md5: 'M'.repeat(32) }, hc({ crc: 'bbbbbbbb', md5: 'm'.repeat(32) })), 'any one matching hash is exact')
+// The dump and, unless said otherwise, the same dump in their list of the game's known ones.
+const hc = (rom, roms) => { const r = rom ? { filename: 'x', size: null, crc: null, md5: null, sha1: null, ...rom } : null; return { rom: r, roms: (roms ?? (r ? [r] : [])).map(x => ({ size: null, crc: null, md5: null, sha1: null, ...x })) } }
+const [M1, M2, S1, S2] = ['a'.repeat(32), 'b'.repeat(32), 'c'.repeat(40), 'd'.repeat(40)]
+ok(P.verifyHashMatch({ crc: 'F9394E97' }, hc({ crc: 'f9394e97' })), 'the same CRC (any case) is exact when neither side has more')
+ok(P.verifyHashMatch({ crc: 'aaaaaaaa', md5: M1 }, hc({ crc: 'bbbbbbbb', md5: M1.toUpperCase() })), 'the MD5 decides over the CRC')
+ok(!P.verifyHashMatch({ crc: 'aaaaaaaa', md5: M1 }, hc({ crc: 'aaaaaaaa', md5: M2 })), '…both ways: the same CRC with another MD5 is another file')
+ok(!P.verifyHashMatch({ crc: 'aaaaaaaa', md5: M1, sha1: S1 }, hc({ crc: 'aaaaaaaa', md5: M1, sha1: S2 })), 'the SHA1 decides over both')
+ok(P.verifyHashMatch({ crc: 'aaaaaaaa', md5: M1, sha1: S1 }, hc({ crc: 'aaaaaaaa', md5: '', sha1: 'n/a' })), 'what is no hash on their side is not there: the CRC is what is left')
+ok(P.verifyHashMatch({ crc: 'aaaaaaaa', size: 5 }, hc({ crc: 'aaaaaaaa', size: 5 })) && !P.verifyHashMatch({ crc: 'aaaaaaaa', size: 5 }, hc({ crc: 'aaaaaaaa', size: 6 })), 'a CRC alone needs the sizes to agree when both are known')
+ok(!P.verifyHashMatch({ crc: '00000000' }, hc({ crc: '00000000' })), 'all zeros is no CRC')
+ok(!P.verifyHashMatch({ sha1: S1 }, hc({ sha1: S1 }, [])) && !P.verifyHashMatch({ sha1: S1 }, hc({ sha1: S1 }, [{ sha1: S2 }])), 'a hash their `rom` carries and their list of dumps does not is no proof (it may only repeat the question)')
+ok(P.verifyHashMatch({ sha1: S1 }, hc({ sha1: S1 }, [{ sha1: S2 }, { sha1: S1 }])) && !P.verifyHashMatch({ sha1: S1 }, hc({ sha1: S2 }, [{ sha1: S1 }])), 'both have it: proof; only the list: the answer is about another dump')
 ok(!P.verifyHashMatch({ crc: 'aaaaaaaa' }, hc({ crc: 'bbbbbbbb' })), 'a different CRC is not exact (their filename guess)')
 ok(!P.verifyHashMatch({ crc: 'aaaaaaaa' }, hc({ crc: null })), 'no hash in the answer is not exact')
 ok(!P.verifyHashMatch({}, hc({ crc: 'bbbbbbbb' })), 'no hash asked is not exact')
 ok(!P.verifyHashMatch({ crc: 'aaaaaaaa' }, hc(null)), 'no rom block is not exact')
+
+// ── A ROM by what the Odin knows about its file ──
+{
+  const H = { size: 749652, crc32: '50abc90a', md5: 'a'.repeat(32), sha1: 'b'.repeat(40) }
+  const Z = { ...H, content_size: 1048576, content_crc32: '7b905383' }
+  eq(P.storedHashes({ ...Z, crc32: '50ABC90A', extra: 'x' }), Z, 'read back: known fields only, one letter case')
+  eq([null, [], 'x', {}, { ...H, crc32: '1' }, { ...H, size: 0 }, { ...H, size: 1.5 }, { ...H, sha1: 'z'.repeat(40) }].map(P.storedHashes), Array(8).fill(null), 'anything odd is no hash at all')
+  eq(P.storedHashes({ ...Z, content_size: 0 }), H, 'half a ZIP fact is dropped, the file\'s own stay')
+
+  const stored = { filename: 'Sonic (USA).zip', hashes: Z }
+  const asks = l => l.queries.map(x => [x.kind, x.params.crc ?? null, x.params.romtaille ?? null, x.params.romnom ?? null])
+  let look = P.planRomLookups({ filename: './Sonic (USA).zip' }, 1, stored)
+  eq(asks(look), [['hash', '50abc90a', '749652', 'Sonic (USA).zip'], ['hash', '7b905383', '1048576', 'Sonic (USA).zip'], ['filename', null, null, 'Sonic (USA).zip']],
+    'the file as it is, the file inside the ZIP, the name alone — one request each, in that order')
+  eq(asks(P.planRomLookups({ filename: 'Sonic (USA).md' }, 1, { filename: 'Sonic (USA).md', hashes: H })).map(x => x[0]), ['hash', 'filename'], 'no ZIP: two at most')
+  eq(asks(P.planRomLookups({ filename: 'Other.zip' }, 1, stored)), [['filename', null, null, 'Other.zip']], 'another file\'s hashes are not borrowed')
+  eq(asks(P.planRomLookups({ filename: 'Sonic (USA).md' }, 1, null)), [['filename', null, null, 'Sonic (USA).md']], 'no hashes: the one request it always was')
+  eq(P.planRomLookups(null, 1, stored), null, 'no ROM, no lookup')
+  eq(asks(P.planRomLookups({ filename: 'a.zip', crc: '50ABC90A' }, 1, stored)).length, 3, 'the form filled with the stored hash is the stored file')
+  eq(asks(P.planRomLookups({ filename: 'Sonic (USA).zip', crc: 'deadbeef', size: 5 }, 1, stored)), [['hash', 'deadbeef', '5', 'Sonic (USA).zip']], 'a hash typed by hand is asked as typed')
+  eq(asks(P.planRomLookups({ filename: 'Sonic (USA).zip' }, null, stored)), [['hash', '50abc90a', '749652', 'Sonic (USA).zip'], ['hash', '7b905383', '1048576', 'Sonic (USA).zip']], 'no known system: the CRC carries the name; a name alone cannot be asked')
+
+  const got = (filename, o = {}, sys = 1) => { const rom = { filename, size: null, crc: null, md5: null, sha1: null, flags: [], ...o }; return { rom, roms: [rom], system: { id: sys, name: null } } }
+  eq(P.romBasis(got('x.md', { md5: 'A'.repeat(32) }), look, 1), 'hash', 'any hash of the file proves it')
+  eq(P.romBasis(got('x.md', { crc: '7B905383' }), look, 1), 'hash', '…the inner file\'s too')
+  eq(P.romBasis(got('sonic (usa).md', { crc: 'ffffffff', size: 1 }), look, 1), 'filename', 'another size and CRC under the same name: still the verified name it was')
+  eq(P.romBasis(got('sonic (usa).md', {}, 4), look, 1), 'filename_guess', 'the same name on another system never was')
+  eq(P.romBasis(got('sonic (usa).md', {}, 4), look, null), 'filename_guess', '…and neither is one when the game\'s own system is not known')
+  look = P.planRomLookups({ filename: 'Sonic (USA).zip', crc: 'deadbeef' }, 1, stored)
+  eq(P.romBasis(got('sonic (usa).md', { crc: 'ffffffff' }), look, 1), 'filename_guess', 'a CRC typed by hand is compared, as before')
+  eq([P.romSettled('hash', got('x'), 1), P.romSettled('hash', got('x', {}, 4), 1), P.romSettled('hash', got('x'), null), P.romSettled('filename', got('x'), 1), P.romSettled('filename_guess', got('x'), 1)],
+    [true, false, false, true, false], 'a hash settles it on the game\'s own system only')
+}
 
 // ── Which copies to store ──
 const ch = [{ type: 'box-2D', mode: 'store' }, { type: 'ss', mode: 'store' }, { type: 'sstitle', mode: 'store' }, { type: 'box-3D', mode: 'on_demand' }]

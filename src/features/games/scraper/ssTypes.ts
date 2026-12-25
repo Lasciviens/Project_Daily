@@ -131,6 +131,30 @@ export interface SsRomQuery {
   serial?: string | null
 }
 
+/**
+ * What the Odin worked out about a variant's own file (`game_platforms.esde_rom_hashes`, migration 247): size and
+ * hashes of the file as it is, and for a ZIP that holds one file that file's size and CRC32, as the ZIP lists them.
+ */
+export interface SsFileHashes {
+  size: number
+  crc32: string
+  md5: string
+  sha1: string
+  content_size?: number
+  content_crc32?: string
+}
+
+/** ScreenScraper's own server status, as far as the last answer told it. */
+export interface SsServers {
+  state: 'closed' | 'busy' | 'ok'
+  /** The busiest of their servers, in percent (a 5-minute average). */
+  cpu: number | null
+}
+
+/** The answer after which nothing more is sent: every other request would meet the same. */
+export interface SsStopped { kind: SsStopKind; message: string }
+export type SsStopKind = 'quota' | 'ko_quota' | 'closed' | 'login' | 'blocked'
+
 export interface SsQueryOutcome {
   kind: MatchBasis
   status: 'ok' | 'no_match' | 'skipped' | 'error'

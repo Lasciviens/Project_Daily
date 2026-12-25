@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import type { TgGame } from '../testGameModel'
 import { fmtScore, worthNextSubline } from './tgAnalyticsCollection'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { TgCover } from './TgCover'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { Truncate } from '../../../../shared/ui/Truncate'
@@ -29,7 +29,7 @@ export function TgAnalyticsWorthNext({ items, windowed = false, className = '' }
               <li key={game.id}>
                 <button
                   type="button"
-                  onClick={() => openGameFromAnalytics(game.id)}
+                  onClick={() => openGame(game.id)}
                   aria-label={`${game.title}, community score ${fmtScore(score)} of 100. Open details`}
                   className={`${PRESS} -mx-2 grid min-h-[52px] w-[calc(100%+1rem)] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1`}
                 >

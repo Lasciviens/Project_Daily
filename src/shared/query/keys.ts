@@ -236,6 +236,8 @@ export const qk = {
   },
   /** The daily check's last look at titles (218's media_title_state, server-written). */
   mediaTitleState: (type: string, tmdbIds: readonly number[]) => ['media-title-state', type, [...tmdbIds].sort((a, b) => a - b).join(',')] as const,
+  /** …and what it knows of every title's streaming services: one read for the whole library. */
+  mediaTitleServices: () => ['media-title-state', 'services'] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
   books: {

@@ -3,7 +3,7 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import type { SsPrefs } from './ssTypes'
 import { defaultPrefs } from './ssPlan'
 import {
-  applyBatch, applyScrape, cleanupStorage, fetchGameScrapeData, fetchGameStorage, fetchKnownNoMatches, fetchRecentRuns, fetchScrapePrefs,
+  applyBatch, applyScrape, cleanupStorage, fetchGameScrapeData, fetchGameStorage, fetchKnownNoMatches, fetchRecentRuns, fetchRomHashes, fetchScrapePrefs,
   fetchScraperStatus, fetchSsSystems, fetchStorageUsage, findBatch, refreshSystems, saveScrapePrefs, undoScrape,
   type ApplyRequest, type BatchItem, type UndoResponse,
 } from './ssApi'
@@ -19,9 +19,12 @@ export const SS_KEYS = {
   storage: ['screenscraper', 'storage'] as const,
   systems: ['screenscraper', 'systems'] as const,
   game: (id: string) => ['screenscraper', 'game', id] as const,
+  romHashes: (variantId: string) => ['screenscraper', 'rom-hashes', variantId] as const,
   gameStorage: (id: string) => ['screenscraper', 'game-storage', id] as const,
   runs: ['screenscraper', 'runs'] as const,
   noMatches: ['screenscraper', 'no-matches'] as const,
+  applyByHand: ['screenscraper', 'apply-by-hand'] as const,
+  searchByHand: ['screenscraper', 'search-by-hand'] as const,
 }
 
 export function useScrapePrefs() {
@@ -79,6 +82,17 @@ export function useGameScrapeData(gameId: string | null) {
     queryFn: () => fetchGameScrapeData(gameId!),
     enabled: !!gameId,
     staleTime: 60_000,
+  })
+}
+
+/** The hashes the Odin sent for the picked game's file (null: none, or the read failed — the search goes by name). */
+export function useRomHashes(variantId: string | null) {
+  return useQuery({
+    queryKey: SS_KEYS.romHashes(variantId ?? ''),
+    queryFn: () => fetchRomHashes(variantId!),
+    enabled: !!variantId,
+    staleTime: 5 * 60_000,
+    retry: false,
   })
 }
 
@@ -148,6 +162,8 @@ function undoFeedback(r: UndoResponse) {
 export function useApplyScrape() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
+    // Named, so a Fix all run can tell a save made by hand (it waits for one in flight, and leaves that game alone).
+    mutationKey: SS_KEYS.applyByHand,
     action: 'screenscraper_apply',
     silent: 'the review shows the saved result screen',
     mutationFn: (req: ApplyRequest) => applyScrape(req),
@@ -161,7 +177,7 @@ export function useApplyBatch() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'screenscraper_apply_batch',
-    silent: 'Many games reports each save in its list',
+    silent: 'Not scraped reports each save in its list',
     mutationFn: ({ items, runId }: { items: BatchItem[]; runId?: string }) => applyBatch(items, runId),
     onSuccess: (_d, v) => { for (const i of v.items) qc.invalidateQueries({ queryKey: SS_KEYS.game(i.game_id) }) },
   })
@@ -173,22 +189,50 @@ export function useAfterScrapeWrite() {
   return (gameIds: string[]) => afterWrite(qc, gameIds)
 }
 
+/**
+ * Undoes a run — Fix all's, a by-hand batch, one under Recent saves — in parts (25 games a call), so a long run's undo
+ * never depends on one call finishing in time. One summary at the end; a part
+ * that fails stops it and says how far it got — what was undone stays undone.
+ */
+export function useUndoScrapeRun() {
+  const qc = useQueryClient()
+  return useMutationWithFeedback({
+    action: 'screenscraper_undo_run',
+    silent: 'undoFeedback reports what was really undone',
+    mutationFn: async ({ runId, gameIds, chunk }: { runId: string; gameIds: string[]; chunk: number }): Promise<UndoResponse & { stopped?: string }> => {
+      const out: UndoResponse & { stopped?: string } = { status: 'ok', reverted: 0, reverted_ids: [], skipped: [] }
+      for (let i = 0; i < gameIds.length; i += chunk) {
+        let r: UndoResponse
+        try { r = await undoScrape(runId, gameIds.slice(i, i + chunk)) } catch (e) {
+          if (!out.reverted) throw e
+          return { ...out, stopped: (e as Error).message }
+        }
+        if (r.status === 'no_journal') return out.reverted ? { ...out, stopped: r.message } : r
+        out.reverted! += r.reverted ?? 0
+        out.reverted_ids!.push(...(r.reverted_ids ?? []))
+        out.skipped!.push(...(r.skipped ?? []))
+      }
+      return out
+    },
+    onSuccess: (r, v) => {
+      undoFeedback(r)
+      if (r.stopped) toast.warning(`The undo stopped part-way: ${r.stopped}`)
+      afterWrite(qc, [...new Set([...v.gameIds, ...(r.reverted_ids ?? [])])])
+    },
+  })
+}
+
 export function useFindBatch() {
   return useMutationWithFeedback({ action: 'screenscraper_find_batch', silent: 'a lookup: the list shows what it found', mutationFn: (ids: string[]) => findBatch(ids) })
 }
 
-/**
- * `scope: 'game'` undoes only `gameIds` in the run (the detail, the Saved
- * screen); `'run'` undoes the whole run (Recent saves, the batch). Every game
- * the server actually reverted is refreshed.
- */
+/** Undoes these games' save in the run (the detail, the Saved screen) — never the rest of its batch: a whole run goes through useUndoScrapeRun. */
 export function useUndoScrape() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'screenscraper_undo',
     silent: 'undoFeedback reports what was really undone',
-    mutationFn: ({ runId, gameIds, scope }: { runId: string; gameIds: string[]; scope: 'game' | 'run' }) =>
-      undoScrape(runId, scope === 'game' ? gameIds : undefined),
+    mutationFn: ({ runId, gameIds }: { runId: string; gameIds: string[] }) => undoScrape(runId, gameIds),
     onSuccess: (r, v) => { undoFeedback(r); afterWrite(qc, [...new Set([...v.gameIds, ...(r.reverted_ids ?? [])])]) },
   })
 }

@@ -130,7 +130,7 @@ export function sourceTone(row: Pick<TgaFreshness, 'stale' | 'lastSync' | 'days'
 /** How a stale source catches up: the handheld pushes ES-DE; Steam and PlayStation sync from their shelf. */
 export function sourceFix(library: Lib): { kind: 'hint'; text: string } | { kind: 'shelf'; label: string; name: string } {
   if (library === 'retro') return { kind: 'hint', text: 'Run the ES-DE sync on the handheld.' }
-  return { kind: 'shelf', label: 'Sync from the shelf', name: `Open the ${SOURCE_META[library].name} shelf to sync it` }
+  return { kind: 'shelf', label: 'Sync', name: `Sync — open your ${SOURCE_META[library].name} games to sync them` }
 }
 
 // ─── Hidden titles ───────────────────────────────────────────────────────────

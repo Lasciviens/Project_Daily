@@ -311,9 +311,10 @@ ascending order the cap silently drops the **newest** rows. Loop
 `fetchHealthMetricSeries` — this was a real, invisible data-truncation bug).
 
 **Games — migration 089.** `games`/`game_platforms` live in this app's own
-database now (moved off the separate RP5 Supabase project). Plain
-`select('*')` + client-side join in `gamesApi.ts` (`attachPlatforms`) — no
-views. `genres`/`series_name` are plain columns on `games`, not a normalized
+database now (moved off the separate RP5 Supabase project). Named columns
+(`api/gameColumns.ts`; a list reads a long text's first character only, the
+opened game its words — `docs/features/games.md`, "What a list downloads") +
+client-side join (`attachPlatforms` in `api/gameRows.ts`) — no views. `genres`/`series_name` are plain columns on `games`, not a normalized
 lookup join.
 
 ---

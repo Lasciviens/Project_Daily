@@ -1,4 +1,4 @@
-// Pure model for the Test-Game page (/#/test-game).
+// Pure model for the Games page (/#/games).
 //
 // Every decision the page makes about WHICH games to show, in WHAT order, on
 // WHICH shelf and with WHICH picture lives here, so the components only
@@ -11,50 +11,18 @@ import { isRealSession, playStatsOf } from '../gameStats'
 import { psnKind } from '../providerEntries'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { formatLength } from '../igdb/igdbMatch'
+import { ALL_PLATFORMS } from './tgPlaces'
 
 // ─── Page state vocabulary ───────────────────────────────────────────────────
 
-/** The sidebar's top section. `wishlist`/`completed` are status
- *  views across EVERY platform; `library` is scoped by the platform list. */
-export type TgSection = 'library' | 'queue' | 'wishlist' | 'completed' | 'analytics' | 'scrape' | 'igdb' | 'advanced'
-export type TgView = 'shelf' | 'grid' | 'list'
+/** The Library as covers (Media's grid) or as one dense row per game. */
+export type TgView = 'grid' | 'list'
 export type TgSort =
   | 'title' | 'title-desc' | 'recent' | 'recent-asc' | 'playtime' | 'playtime-asc'
   | 'rating' | 'rating-asc' | 'year-desc' | 'year-asc' | 'added' | 'series' | 'length' | 'length-desc' | 'igdb-rating'
 export type TgStatusFilter = 'all' | PlayStatus
 
-export const ALL_PLATFORMS = 'all'
-
-/** Every section, in navigation order. */
-export const TG_SECTIONS: readonly TgSection[] = ['library', 'queue', 'wishlist', 'completed', 'analytics', 'scrape', 'igdb', 'advanced']
-
-export function parseTgSection(v: string | null | undefined): TgSection | null {
-  const k = (v ?? '').trim().toLowerCase()
-  return (TG_SECTIONS as readonly string[]).includes(k) ? k as TgSection : null
-}
-
-/**
- * Where the page is, as the address carries it: `?section=` (left out for the
- * Library) and `?platform=` — the Library's platform shelf, or a
- * Wishlist/Completed view's platform scope (left out for All).
- */
-export function tgUrlFromState(section: TgSection, platform: string, scopePlatform: string): { section: string | null; platform: string | null } {
-  const p = section === 'library' ? platform : STATUS_SECTIONS[section] ? scopePlatform : ALL_PLATFORMS
-  return { section: section === 'library' ? null : section, platform: p && p !== ALL_PLATFORMS ? p : null }
-}
-
-/**
- * The state an address asks for, or null when it names neither (a plain
- * /games link: the page stays where it was last). Once the address names
- * either one it is the whole state — a missing section is the Library, a
- * missing platform is All. An unknown section falls back to the Library; an
- * unknown platform is kept (the page falls back to All once the library has
- * loaded and shows it has no such shelf).
- */
-export function tgStateFromUrl(section: string | null, platform: string | null): { section: TgSection; platform: string } | null {
-  if (section == null && platform == null) return null
-  return { section: parseTgSection(section) ?? 'library', platform: (platform ?? '').trim().toLowerCase() || ALL_PLATFORMS }
-}
+export { ALL_PLATFORMS }
 
 /** The sort a fresh page starts on; a different one is a choice, not a filter. */
 export const DEFAULT_SORT: TgSort = 'recent'
@@ -77,16 +45,8 @@ export const SORT_LABEL: Record<TgSort, string> = {
   'igdb-rating': 'IGDB score',
 }
 
-export const STATUS_SECTIONS: Partial<Record<TgSection, PlayStatus>> = {
-  wishlist: 'wishlist',
-  completed: 'completed',
-}
-
-/** The status tabs under the platform header, in the design's order. */
-export const STATUS_TABS: TgStatusFilter[] = ['all', 'playing', 'completed', 'backlog']
-
-/** Every value the "All Status" dropdown offers. Hidden is last and is the
- *  only way to see hidden rows — they are excluded from every other view. */
+/** Every choice of the status filter. Hidden is last: hidden rows are left out of
+ *  every other choice (More → Show hidden puts them back among all). */
 export const STATUS_FILTERS: TgStatusFilter[] = ['all', 'playing', 'completed', 'backlog', 'wishlist', 'dropped', 'hidden']
 
 export const STATUS_TEXT: Record<TgStatusFilter, string> = {
@@ -513,11 +473,10 @@ export function matchesSearch(g: TgGame, query: string): boolean {
 }
 
 export interface FilterOptions {
-  section: TgSection
-  /** Library section only: a platform key, or ALL_PLATFORMS. */
+  /** The Play Queue: every queued game, whatever platform or hand-off list the Library is on. */
+  queue?: boolean
+  /** The Library only: a platform key, or ALL_PLATFORMS. */
   platform: string
-  /** Status sections only: narrow to one platform, or ALL_PLATFORMS. */
-  scopePlatform?: string
   /** Status filter: empty = every visible game (see applyStatus). */
   statuses: readonly PlayStatus[]
   /** Studio filter (developer OR publisher): ANY picked studio; empty = all. */
@@ -529,19 +488,15 @@ export interface FilterOptions {
   search: string
 }
 
-/** Everything in scope BEFORE the status filter — what the status tabs count. */
+/** Everything in scope BEFORE the status filter — what its choices count. */
 export function scopeGames(games: TgGame[], o: Omit<FilterOptions, 'statuses'>): TgGame[] {
   let gs = games
-  const fixed = STATUS_SECTIONS[o.section]
-  if (o.section === 'queue') {
+  if (o.queue) {
     gs = gs.filter(g => g.play_order != null)
-  } else if (fixed) {
-    gs = gs.filter(g => !g.hidden && effectiveStatus(g) === fixed)
-    if (o.scopePlatform && o.scopePlatform !== ALL_PLATFORMS) gs = gs.filter(g => g.platformKey === o.scopePlatform)
   } else if (o.platform && o.platform !== ALL_PLATFORMS) {
     gs = gs.filter(g => g.platformKey === o.platform)
   }
-  if (o.ids && o.section === 'library') {
+  if (o.ids && !o.queue) {
     const ids = o.ids
     gs = gs.filter(g => ids.has(g.id))
   }
@@ -572,7 +527,7 @@ export function applyStatus(games: TgGame[], status: TgStatusFilter | readonly T
   return games.filter(g => (g.hidden ? picked.has('hidden') : picked.has(effectiveStatus(g) as TgStatusFilter)))
 }
 
-/** A multi-select filter's button text: "All Genres" / "Action" / "3 genres". */
+/** A multi-select filter's button text: "All statuses" / "Playing" / "2 statuses". */
 export function multiLabel(values: readonly string[], all: string, noun: string, name: (v: string) => string = v => v): string {
   if (values.length === 0) return all
   if (values.length === 1) return name(values[0])
@@ -706,27 +661,6 @@ export function queueInsights(games: readonly TgGame[]): QueueInsights {
   }
   const forecastSeconds = toPlay > 0 && unknown === 0 && (enough || fromIgdb === toPlay) ? total : null
   return { finished, toPlay, forecastSeconds, fromIgdb, basis: done.length }
-}
-
-// ─── Shelf layout ────────────────────────────────────────────────────────────
-
-/**
- * Splits the list into `rows` shelves, each a horizontal carousel.
- *
- * Contiguous, like a real bookcase: the second shelf continues where the first
- * ended, so an A–Z list reads "A…M" then "N…Z" rather than zig-zagging. Each
- * shelf holds at least `cols` games — when everything fits on screen the rows
- * fill left to right and no carousel scrolls; only a library too big for one
- * screen spreads evenly across the shelves. Empty shelves are kept (a bookcase
- * with one short row still has its other planks).
- */
-export function chunkShelves<T>(items: T[], rows: number, cols: number): T[][] {
-  const r = Math.max(1, Math.floor(rows))
-  const c = Math.max(1, Math.floor(cols))
-  const per = Math.max(c, Math.ceil(items.length / r))
-  const out: T[][] = []
-  for (let i = 0; i < r; i++) out.push(items.slice(i * per, (i + 1) * per))
-  return out
 }
 
 // ─── Rating ──────────────────────────────────────────────────────────────────
@@ -997,6 +931,28 @@ export function cardMeta(g: TgGame, sort: TgSort, playtime: (minutes: number) =>
     case 'length-desc': { const l = formatLength(gameLengthSeconds(g)); return l ? `About ${l}` : 'Length unknown' }
     case 'igdb-rating': return g.igdb_total_rating != null ? `IGDB ${Math.round(g.igdb_total_rating)}` : 'No IGDB score'
     default: return [platform, g.release_year].filter(Boolean).join(' · ')
+  }
+}
+
+/**
+ * The sort's own number for a cover's line, where the stars stand otherwise: a list sorted by play time, year, length
+ * or IGDB score shows it. Null for the sorts a cover answers already (title, rating) or has no room for (a date, a
+ * series' name: those are in the cover's tooltip, cardMeta).
+ */
+export function sortFigure(g: TgGame, sort: TgSort): string | null {
+  switch (sort) {
+    case 'playtime':
+    case 'playtime-asc': {
+      // Its largest unit only: beside "Completed" on a phone's cover there is room for "9d", not "9d 12h 56m".
+      const m = Math.round((playSeconds(g) ?? 0) / 60)
+      return m <= 0 ? '—' : m >= 1440 ? `${Math.floor(m / 1440)}d` : m >= 60 ? `${Math.floor(m / 60)}h` : `${m}m`
+    }
+    case 'year-desc':
+    case 'year-asc': return g.release_year ? String(g.release_year) : '—'
+    case 'length':
+    case 'length-desc': return formatLength(gameLengthSeconds(g)) ?? '—'
+    case 'igdb-rating': return g.igdb_total_rating != null ? String(Math.round(g.igdb_total_rating)) : '—'
+    default: return null
   }
 }
 

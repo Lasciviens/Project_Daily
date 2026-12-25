@@ -195,10 +195,12 @@ export async function fetchSteamCurrentPlayers(appid: number): Promise<number | 
 export async function fetchSteamAppTypes(appids: number[]): Promise<Map<number, string | null>> {
   const out = new Map<number, string | null>()
   if (!appids.length) return out
-  // Chunked for the same measured URL-length reason gamesApi.ts uses 200.
-  for (let i = 0; i < appids.length; i += 200) {
-    const { data, error } = await supabase
-      .from('steam_apps').select('appid, type').in('appid', appids.slice(i, i + 200))
+  // Chunked for the same measured URL-length reason gamesApi.ts uses 200. The chunks go out together: one after
+  // the other, a library of 250 games held the first shelf back by one more round trip.
+  const chunks: number[][] = []
+  for (let i = 0; i < appids.length; i += 200) chunks.push(appids.slice(i, i + 200))
+  const answers = await Promise.all(chunks.map(chunk => supabase.from('steam_apps').select('appid, type').in('appid', chunk)))
+  for (const { data, error } of answers) {
     // A missing table (092 not applied) is not an error worth surfacing here:
     // no types simply means nothing is classified, and the filter hides
     // nothing. Same degradation as every other pre-migration read. Any OTHER
@@ -206,7 +208,7 @@ export async function fetchSteamAppTypes(appids: number[]): Promise<Map<number, 
     // for the query's whole stale time.
     if (error) {
       const e = error as { code?: string; message?: string }
-      if (e.code === '42P01' || e.code === 'PGRST205' || /Could not find the table/i.test(e.message ?? '')) return out
+      if (e.code === '42P01' || e.code === 'PGRST205' || /Could not find the table/i.test(e.message ?? '')) return new Map()
       throw error
     }
     for (const row of data ?? []) out.set(Number(row.appid), row.type ?? null)

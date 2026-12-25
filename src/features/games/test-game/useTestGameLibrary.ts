@@ -53,10 +53,11 @@ function idsKey(ids: number[]): string {
   return `${ids.length}-${(h >>> 0).toString(36)}`
 }
 
-export function useTestGameLibrary(): TestGameLibrary {
-  const retro = useAllGames()
-  const steam = useLibraryGames('steam')
-  const psn = useLibraryGames('playstation')
+/** `live` false: only what this device holds already (the open Games page, or a visit before) — nothing is asked for. */
+export function useTestGameLibrary(live = true): TestGameLibrary {
+  const retro = useAllGames(live)
+  const steam = useLibraryGames('steam', live)
+  const psn = useLibraryGames('playstation', live)
 
   const steamIds = useMemo(() => {
     const ids = new Set<number>()
@@ -76,7 +77,7 @@ export function useTestGameLibrary(): TestGameLibrary {
     // hidden app popped back onto the shelf for the length of the request.
     queryKey: ['steam', 'app-types', 'library', steamKey],
     queryFn: () => fetchSteamAppTypes(steamIds),
-    enabled: steamIds.length > 0,
+    enabled: live && steamIds.length > 0,
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
   })

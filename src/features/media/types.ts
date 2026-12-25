@@ -3,6 +3,7 @@ export interface Movie {
   id: string
   tmdb_id: number
   title: string
+  original_title?: string | null
   release_date: string | null
   runtime: number | null
   poster_path: string | null
@@ -25,6 +26,7 @@ export interface TVSeries {
   id: string
   tmdb_id: number
   title: string
+  original_title?: string | null
   first_air_date: string | null
   episode_run_time: number | null
   number_of_episodes: number | null

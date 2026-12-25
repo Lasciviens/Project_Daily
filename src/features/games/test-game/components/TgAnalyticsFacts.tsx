@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { CalendarClock, ChevronRight, Monitor, Rocket, Sparkles, Tags, Timer } from 'lucide-react'
 import type { TgaFact } from './tgAnalyticsMore'
 import { TgAnalyticsCard } from './TgAnalyticsCard'
-import { openGameFromAnalytics } from './tgAnalyticsOpen'
+import { openGame } from '../../openGame'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
 const ICONS: Record<string, LucideIcon> = { oldest: CalendarClock, launched: Rocket, session: Timer, platform: Monitor, genre: Tags }
@@ -38,7 +38,7 @@ export function TgAnalyticsFacts({ facts, className = '' }: { facts: TgaFact[]; 
             {fact.game ? (
               <button
                 type="button"
-                onClick={() => { if (fact.game) openGameFromAnalytics(fact.game.id) }}
+                onClick={() => { if (fact.game) openGame(fact.game.id) }}
                 aria-label={`${fact.label}: ${fact.value}. Open details`}
                 className={`${CHIP} transition-colors [@media(hover:hover)]:hover:bg-[var(--tg-hover)] [@media(hover:none)]:active:bg-[var(--tg-hover)]`}
               >

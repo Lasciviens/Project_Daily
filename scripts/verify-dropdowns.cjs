@@ -23,10 +23,10 @@ const filesWith = re => execSync(`grep -rlE '${re}' src --include=*.tsx || true`
 /** The shared field list itself. */
 const SHARED = ['src/shared/components/FieldOptions.tsx', 'src/shared/components/FieldSelect.tsx']
 
-/** Today's raw Headless UI choice lists (THEME §8's backlog; the Games page's Tg* look moves with Games). */
+/** Today's raw Headless UI choice lists (THEME §8's backlog; the Games page's Tg* look goes as its screens are rebuilt). */
 const RAW_LISTS = [
   'src/features/devRequests/components/PropertyPills.tsx', 'src/features/games/test-game/components/TgDropdown.tsx',
-  'src/features/games/test-game/components/TgMultiDropdown.tsx', 'src/features/home/components/CurrencyConverter.tsx',
+  'src/features/home/components/CurrencyConverter.tsx',
   'src/features/home/components/ruter/StopSearchInput.tsx', 'src/features/recipes/components/AssignMealModal.tsx',
   'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/RecipeModalFoodLink.tsx',
   'src/features/recipes/components/foodLogKit.tsx', 'src/features/supplements/components/WhatField.tsx',
@@ -55,14 +55,12 @@ const NATIVE_SELECTS = [
   'src/features/developer/components/ai/AiTestBench.tsx',
   'src/features/developer/components/ai/memory/SetAside.tsx',
   'src/features/games/components/AddGameModal.tsx',
-  'src/features/games/components/GameDetailModal.tsx',
   'src/features/games/components/PlayStationTab.tsx',
   'src/features/games/components/SteamTab.tsx',
   'src/features/games/test-game/components/scrape/TgScrapeSearchForm.tsx',
   'src/features/home/components/ruter/RoutesTab.tsx',
   'src/features/media/components/CinemaVisitSheet.tsx',
   'src/features/media/components/DiscoverFilters.tsx',
-  'src/features/media/components/LibraryView.tsx',
   'src/features/media/components/ListGrid.tsx',
   'src/features/media/components/ListsView.tsx',
   'src/features/media/components/MediaSearchResults.tsx',

@@ -155,44 +155,6 @@ ok(M.platformInfo('emulators').name, 'Emulators (ES-DE)', "ES-DE's launcher fold
 ok(M.platformInfo('sys-steam').family, 'steam', 'a reserved retro copy keeps its namesake icon family')
 ok(M.platformGroups([]), [], 'no platforms, no groups')
 
-// ── Section and platform in the address ─────────────────────────────────────
-ok(M.parseTgSection('queue'), 'queue', 'a section name parses')
-ok(M.parseTgSection(' Analytics '), 'analytics', 'case and spaces are forgiven')
-ok(M.parseTgSection('others'), null, 'an unknown section is not a section')
-ok(M.tgUrlFromState('library', 'all', 'all'), { section: null, platform: null }, 'the whole Library leaves the address clean')
-ok(M.tgUrlFromState('library', 'ps2', 'steam'), { section: null, platform: 'ps2' }, 'a Library shelf names its platform')
-ok(M.tgUrlFromState('completed', 'ps2', 'steam'), { section: 'completed', platform: 'steam' }, 'a status view names its own platform scope')
-ok(M.tgUrlFromState('queue', 'ps2', 'steam'), { section: 'queue', platform: null }, 'the queue has no platform')
-ok(M.tgStateFromUrl(null, null), null, 'a plain /games keeps the last place')
-ok(M.tgStateFromUrl('queue', null), { section: 'queue', platform: 'all' }, 'a section alone means All platforms')
-ok(M.tgStateFromUrl(null, 'PS2'), { section: 'library', platform: 'ps2' }, 'a platform alone opens its Library shelf')
-ok(M.tgStateFromUrl('bogus', 'gc'), { section: 'library', platform: 'gc' }, 'an unknown section falls back to the Library')
-ok(M.tgStateFromUrl('completed', ''), { section: 'completed', platform: 'all' }, 'an empty platform is All')
-ok(M.tgStateFromUrl('backlog', null), { section: 'library', platform: 'all' }, 'the removed Backlog section opens the Library')
-for (const [sec, pl, sp] of [['library', 'gc', 'all'], ['wishlist', 'all', 'steam'], ['analytics', 'all', 'all']]) {
-  const u = M.tgUrlFromState(sec, pl, sp)
-  const back = M.tgStateFromUrl(u.section, u.platform)
-  const want = sec === 'library' ? pl : M.STATUS_SECTIONS[sec] ? sp : 'all'
-  ok(back == null ? { section: 'library', platform: 'all' } : back, { section: sec, platform: want }, `the address round-trips (${sec})`)
-}
-
-// ── Saved page state upgrades ───────────────────────────────────────────────
-{
-  const S = require('../src/features/games/test-game/tgStoreMigrate.ts')
-  ok(S.TG_STORE_VERSION, 5, 'the store is on version 5')
-  ok(S.migrateTgPersisted({ platform: 'others', section: 'library' }, 3).platform, 'all', 'a saved Others shelf opens All Games')
-  ok(S.migrateTgPersisted({ platform: 'ps2' }, 3).platform, 'ps2', 'any other saved shelf stays')
-  ok(S.migrateTgPersisted({ sort: 'title' }, 0).sort, 'recent', 'v1: the old Title default moves to Last played')
-  ok(S.migrateTgPersisted({ section: 'backlog' }, 4).section, 'library', 'v5: a saved Backlog section opens the Library')
-  ok(S.migrateTgPersisted({ section: 'completed' }, 4).section, 'completed', 'v5: other sections stay')
-  ok(S.migrateTgPersisted({ sort: 'rating' }, 0).sort, 'rating', 'v1: a real sort choice stays')
-  ok(S.migrateTgPersisted({ advancedTab: 'scraper', section: 'advanced' }, 2), { advancedTab: 'review', section: 'scrape' },
-    'v3: a saved ScreenScraper tab opens the Scrape page')
-  ok(S.migrateTgPersisted({ advancedTab: 'tiers' }, 1).advancedTab, 'review', 'v2: a removed Advanced tab lands on Needs review')
-  ok(S.migrateTgPersisted({ advancedTab: 'steam', platform: 'others' }, 4), { advancedTab: 'steam', platform: 'others' }, 'a current state is left alone')
-  ok(S.migrateTgPersisted(undefined, 0), { sort: 'recent', advancedTab: 'review' }, 'nothing saved migrates cleanly')
-}
-
 // ── Platform labels ─────────────────────────────────────────────────────────
 const pc = key => ({ key, count: 1, info: M.platformInfo(key) })
 ok([...M.platformLabels([pc('snes'), pc('snesna'), pc('ps2')])], [['snes', 'Super Nintendo'], ['snesna', 'Super Nintendo (NA)'], ['ps2', 'PS2']],
@@ -212,16 +174,18 @@ ok(M.genreOptions(lib).map(g => [g.genre, g.count]), [['Action', 2], ['Adventure
   'genres counted once per game, whitespace-trimmed')
 
 // ── Scoping / filtering ─────────────────────────────────────────────────────
-const base = { section: 'library', platform: 'ps2', scopePlatform: 'all', genres: [], search: '' }
+const base = { platform: 'ps2', genres: [], search: '' }
 ok(M.scopeGames(lib, base).map(g => g.id).sort(), ['a', 'b', 'c', 'f'], 'a platform scope keeps its hidden row for the Hidden status')
 ok(M.applyStatus(M.scopeGames(lib, base), 'all').map(g => g.id).sort(), ['a', 'b', 'c'], '"All" never shows hidden rows')
 ok(M.applyStatus(M.scopeGames(lib, base), 'hidden').map(g => g.id), ['f'], 'only "Hidden" shows them')
 ok(M.scopeGames(lib, { ...base, platform: 'all' }).length, 7, 'All platforms')
 ok(M.scopeGames(lib, { ...base, platform: 'gc' }).map(g => g.id), ['d'], 'a small platform has its own shelf')
-ok(M.scopeGames(lib, { ...base, section: 'completed' }).map(g => g.id).sort(), ['b', 'g'],
-  'a status section spans every platform regardless of the sidebar platform')
-ok(M.scopeGames(lib, { ...base, section: 'completed', scopePlatform: 'steam' }).map(g => g.id), ['g'], 'and narrows by its own chip')
-ok(M.scopeGames(lib, { ...base, section: 'queue' }).map(g => g.id).sort(), ['d', 'g'], 'the queue is every queued game')
+ok(M.applyStatus(M.scopeGames(lib, { ...base, platform: 'all' }), ['completed']).map(g => g.id).sort(), ['b', 'g'],
+  'Completed (a section before 24.12.2026) is the status filter over every platform: the same games')
+ok(M.applyStatus(M.scopeGames(lib, { ...base, platform: 'steam' }), ['completed']).map(g => g.id), ['g'], 'and narrows by the platform filter')
+ok(M.scopeGames(lib, { ...base, queue: true }).map(g => g.id).sort(), ['d', 'g'], 'the queue is every queued game, whatever platform the Library is on')
+ok(M.scopeGames(lib, { ...base, queue: true, ids: new Set(['a']) }).map(g => g.id).sort(), ['d', 'g'], '…and whatever list Stats handed the Library')
+ok(M.scopeGames(lib, { ...base, platform: 'all', ids: new Set(['a', 'g']) }).map(g => g.id).sort(), ['a', 'g'], 'a list from Stats is exactly its games')
 ok(M.scopeGames(lib, { ...base, platform: 'all', genres: ['RPG'] }).map(g => g.id), ['c'], 'genre filter matches trimmed values')
 ok(M.scopeGames(lib, { ...base, platform: 'all', genres: ['RPG', 'Adventure'] }).map(g => g.id).sort(), ['b', 'c'],
   'several genres: a game matching ANY of them stays')
@@ -288,14 +252,6 @@ ok(M.queueOrder(lib).map(g => g.id), ['g', 'd'], 'queue in play_order')
   ok(M.queueOrder(q.filter(g => !g.hidden)).map(g => g.id), ['q1', 'q2', 'q4', 'q3'], 'queueOrder breaks the same ties the same way')
   ok(M.queueRanks([]).size, 0, 'an empty library has an empty queue')
 }
-
-// ── Shelves ─────────────────────────────────────────────────────────────────
-const twelve = Array.from({ length: 12 }, (_, i) => i)
-ok(M.chunkShelves(twelve, 2, 4).map(r => r.length), [6, 6], 'the design: 12 games on 2 shelves of 4 visible → 6 per carousel')
-ok(M.chunkShelves([1, 2, 3], 2, 4), [[1, 2, 3], []], 'few games fill the first shelf; the second stays a bare plank')
-ok(M.chunkShelves(twelve, 3, 4).map(r => r[0]), [0, 4, 8], 'contiguous: each shelf continues where the last ended')
-ok(M.chunkShelves(Array.from({ length: 101 }, (_, i) => i), 2, 4).map(r => r.length), [51, 50], 'a big library splits evenly')
-ok(M.chunkShelves([], 2, 4), [[], []], 'an empty list still draws the shelves')
 
 // ── Rating ──────────────────────────────────────────────────────────────────
 ok(M.starsFromRating(9), 4.5, '9/10 → 4.5 stars')
@@ -381,7 +337,7 @@ const gA = M.deriveGames([
 ])
 ok(M.genreOptions(gA), [{ genre: 'Action', count: 3 }, { genre: 'Platform', count: 1 }], 'one genre per spelling, counted once per game, most common spelling shown')
 ok(M.foldGenres(gA, true).some(x => x.genre === 'RPG'), true, 'hidden rows count when asked (the Hidden view)')
-ok(M.scopeGames(gA, { section: 'library', platform: M.ALL_PLATFORMS, genres: ['action'], search: '' }).map(g => g.id).sort(), ['ga1', 'ga2', 'ga3'],
+ok(M.scopeGames(gA, { platform: M.ALL_PLATFORMS, genres: ['action'], search: '' }).map(g => g.id).sort(), ['ga1', 'ga2', 'ga3'],
   'the genre filter matches every spelling')
 
 // ── Last played order: real sessions first (the 5-minute rule) ──
@@ -434,14 +390,19 @@ const pt = mins => `${mins}m`
 ok(M.cardMeta(sr[0], 'year-asc', pt), '1991', 'card meta follows the sort: year')
 ok(M.cardMeta(sr[2], 'recent', pt), 'No recorded play', 'card meta: no session is said plainly')
 ok(M.cardMeta(sr[0], 'series', pt), 'Zelda', 'card meta: the series under Series')
+ok([M.sortFigure(sr[0], 'year-desc'), M.sortFigure(sr[0], 'recent'), M.sortFigure(sr[0], 'rating'), M.sortFigure(sr[0], 'title')], ['1991', null, null, null],
+  'a cover shows the number the list is sorted by; under Last played, rating and title its stars stay')
+const played = s => M.sortFigure(M.deriveGames([game({ id: 'pf', library: 'steam', play_seconds: s })])[0], 'playtime')
+ok([played(9 * 86400 + 12 * 3600), played(5 * 3600 + 1800), played(1500)], ['9d', '5h', '25m'], 'play time on a cover: its largest unit')
+ok(M.sortFigure(sr[2], 'playtime'), '—', 'no play time is a dash, not a star')
 ok(M.extraVariants(game({ platforms: [plat('snes'), plat('gc')] })), 1, '+N counts the other copies')
 ok(M.studioOptions(sr).slice(0, 2), [{ studio: 'Nintendo', count: 2 }, { studio: 'Nintendo R&D1', count: 1 }], 'studios fold case-insensitively and count a game once (developer and publisher)')
-ok(M.scopeGames(sr, { section: 'library', platform: M.ALL_PLATFORMS, studios: ['nintendo'], search: '' }).map(g => g.id).sort(), ['m1', 'm2'], 'the studio filter matches developer OR publisher')
+ok(M.scopeGames(sr, { platform: M.ALL_PLATFORMS, studios: ['nintendo'], search: '' }).map(g => g.id).sort(), ['m1', 'm2'], 'the studio filter matches developer OR publisher')
 const sib = M.seriesSiblings(sr, sr.find(g => g.id === 's1'))
 ok([sib.series, sib.games.map(g => g.id), sib.completed], ['zelda', ['s1', 's3'], 1], 'series siblings: release order, completed count, case-insensitive series')
 ok(M.seriesSiblings(sr, sr.find(g => g.id === 'n1')), null, 'no series → no strip')
 
-// ── Arrow keys over rows of cards (bookcase, cover grid, list) ──
+// ── Arrow keys over rows of cards (the cover grid, the list) ──
 const N = require('../src/features/games/test-game/components/tgGridNav.ts')
 ok(N.gridStep('ArrowRight', 2, 9, 4), 3, 'Right walks the list')
 ok(N.gridStep('ArrowLeft', 0, 9, 4), 0, 'Left stops at the first card')
@@ -470,7 +431,7 @@ ok(M.queueInsights(M.deriveGames([game({ id: 'x', play_order: 1 }), game({ play_
 // ── No status files as Backlog everywhere (counts, the tab, the section) ──
 const ns = M.deriveGames([game({ id: 'n0', play_status: null }), game({ id: 'n1', play_status: 'backlog' }), game({ id: 'n2', play_status: 'playing' })])
 ok(M.statusCounts(ns).backlog, 2, 'a game with no status counts as Backlog')
-ok(M.applyStatus(ns, 'backlog').map(g => g.id), ['n0', 'n1'], 'the Backlog tab lists it')
+ok(M.applyStatus(ns, 'backlog').map(g => g.id), ['n0', 'n1'], 'the Backlog choice lists it')
 
 // ── Reverse sorts: least played / oldest session / lowest rating, empties last ──
 {
@@ -486,12 +447,7 @@ ok(M.applyStatus(ns, 'backlog').map(g => g.id), ['n0', 'n1'], 'the Backlog tab l
 }
 
 
-// ── A cut header note reveals its explanation too (TgHeader / TgMobileScope) ──
-const TT = require('../src/features/games/test-game/tgTypes.ts')
-ok(TT.headerNoteText('Roughly 12 hours to play through', 'Queued games still to play × the median'), 'Roughly 12 hours to play through. Queued games still to play × the median', 'note + its basis')
-ok(TT.headerNoteText('Under an hour to play through'), 'Under an hour to play through', 'a note without a basis stays as is')
-
-// Duplicates (Advanced → Duplicates)
+// Duplicates (Fix → Duplicates)
 const D = require('../src/features/games/test-game/tgDuplicates.ts')
 ok(D.normalizeTitle('The Legend of Zelda: Ocarina of Time (USA) [!]'), 'legend of zelda ocarina of time', 'title normalized: article, region tag, punctuation')
 ok(D.normalizeTitle('Pokémon Red & Blue'), 'pokemon red and blue', 'accents and & folded')

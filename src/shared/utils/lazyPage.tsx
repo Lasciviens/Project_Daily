@@ -18,13 +18,13 @@ export type LazyPage = LazyPart<object>
  * blank frame and a tab opens at once. Before that it is a lazyWithReload
  * component (a chunk lost in a deploy reloads once, then shows a reload card)
  * and suspends: a part needs a Suspense boundary of its own (pages have the
- * shell's).
+ * shell's). `Failed`: what stands there when the code can't be loaded.
  */
-export function lazyPart<P extends object>(name: string, load: () => Promise<ComponentType<P>>): LazyPart<P> {
+export function lazyPart<P extends object>(name: string, load: () => Promise<ComponentType<P>>, Failed?: ComponentType): LazyPart<P> {
   let Loaded: ComponentType<P> | null = null
   let pending: Promise<void> | null = null
   const loadAndKeep = () => load().then(c => { Loaded = c; return c })
-  const Lazy = lazyWithReload<P>(name, loadAndKeep) as ComponentType<P>
+  const Lazy = lazyWithReload<P>(name, loadAndKeep, Failed) as ComponentType<P>
 
   function Part(props: P) {
     // Chosen once per mount: switching from Lazy to Loaded later would remount it.

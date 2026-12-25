@@ -1,22 +1,19 @@
-import { useCallback, useReducer, useState, useSyncExternalStore, type CSSProperties, type SyntheticEvent } from 'react'
+import { useCallback, useReducer, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { coverCandidates, type TgGame } from '../testGameModel'
 import { firstLiveCover, isCoverLoaded, markCoverFailed, markCoverLoaded, reportCoverError, subscribeCoverUrls } from './coverCache'
 import { TgCaseArt } from './TgCaseArt'
 
-type CoverMode = 'natural' | 'contain' | 'cover'
+type CoverMode = 'natural' | 'contain' | 'cover' | 'tile' | 'box'
 
 interface Props {
   game: TgGame
   mode: CoverMode
   eager?: boolean
   className?: string
-  /**
-   * natural only: where art that doesn't fill the box sits. `center` (phone
-   * grid, cover wall) keeps every cover's middle on one line, so a wide or
-   * small cover never drops to the foot of its cell; `bottom` (the shelf) keeps
-   * a case standing on its plank.
-   */
+  /** natural only: where art that doesn't fill the box sits. */
   align?: 'center' | 'bottom'
+  /** What stands in the box while the game has no picture; without it, a drawn case (tile and box: nothing). */
+  empty?: ReactNode
 }
 
 // Each URL's width/height ratio, learned on load. A natural-mode image is then
@@ -24,6 +21,9 @@ interface Props {
 // sits there at its own tiny size), and an image seen before fits on its first
 // frame instead of growing once it loads again.
 const ratios = new Map<string, number>()
+
+/** A box of 3:4 is filled by art close to its shape (at most a fifth is cut off); a square or wide box stands whole in it. */
+const fillsTile = (ratio: number | undefined) => ratio != null && ratio >= 0.6 && ratio <= 0.95
 
 // Anything smaller is a tracking pixel or a "no image" placeholder, not box art.
 const MIN_EDGE = 16
@@ -44,8 +44,14 @@ const MIN_EDGE = 16
  *   contain  fills the box, no crop; the letterbox is left empty, so whatever
  *            surface the box sits on shows through (never a blurred copy)
  *   cover    fills the box, cropped (tiny thumbnails)
+ *   tile     the Library's grid (GameTile): fills its 3:4 box when the art is
+ *            about that shape, else stands whole in it on the box's own surface.
+ *            Shown at once when it lands: a fade makes each cover a layer of its
+ *            own, and dozens land while the list is scrolled
+ *   box      as wide as its parent and as tall as the art is (3:4 until it is
+ *            known), so nothing is cut and nothing stands around it (the popup)
  */
-export function TgCover({ game, mode, eager = false, className = '', align = 'bottom' }: Props) {
+export function TgCover({ game, mode, eager = false, className = '', align = 'bottom', empty }: Props) {
   const [attempt, bump] = useReducer((n: number) => n + 1, 0)
   const [, remeasured] = useReducer((n: number) => n + 1, 0)
   const [fadeSrc, setFadeSrc] = useState<string | null>(null)
@@ -92,7 +98,7 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     setFadeSrc(src)
   }
 
-  const reveal = !visible ? 'opacity-0' : fade ? 'tg-fade-in' : ''
+  const reveal = `transition-opacity duration-200 motion-reduce:transition-none ${visible ? '' : 'opacity-0'}`
   const imgProps = {
     src: src ?? undefined,
     alt: '',
@@ -101,6 +107,25 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     loading: eager ? ('eager' as const) : ('lazy' as const),
     onLoad,
     onError,
+  }
+
+  if (mode === 'box') {
+    if (!src) return <>{empty}</>
+    // Never much taller than a box is: a long strip of a scan is cut to 3:5.
+    return <img key={imgKey} {...imgProps} style={{ aspectRatio: String(Math.max(0.6, ratios.get(src) ?? 0.75)) }} className={`block w-full rounded-[inherit] bg-surface-2 object-cover ${visible ? '' : 'text-transparent'} ${className}`} />
+  }
+
+  if (mode === 'tile') {
+    if (!src) return <>{empty}</>
+    // Whole art stands above the platform's band (1.5rem), never under it.
+    const fit = fillsTile(ratios.get(src)) ? 'object-cover' : 'object-contain pb-6'
+    return (
+      <img
+        key={imgKey}
+        {...imgProps}
+        className={`absolute inset-0 h-full w-full ${fit} transition-[filter] duration-150 group-hover:brightness-90 ${visible ? '' : 'opacity-0'}`}
+      />
+    )
   }
 
   if (mode === 'natural') {
@@ -115,14 +140,13 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
     return (
       <div className={`relative flex h-full w-full justify-center [container-type:size] ${align === 'center' ? 'items-center' : 'items-end'} ${className}`}>
         {!src ? (
-          <TgCaseArt game={game} className="tg-cover-frame" />
+          empty ?? <TgCaseArt game={game} className="shadow-card" />
         ) : (
           <>
-            {!visible && <span aria-hidden className="tg-cover-ph aspect-[0.7] h-full max-w-full rounded-[4px]" />}
+            {!visible && <span aria-hidden className="aspect-[0.7] h-full max-w-full rounded bg-surface-2" />}
             {/* An absolutely placed replaced element sizes through max-width/
-                max-height with its aspect kept, in every engine. `!absolute`
-                beats the frame class's own `position: relative`. */}
-            <img key={imgKey} {...imgProps} style={fit} className={`tg-cover-frame tg-cover-img !absolute ${place} ${reveal}`} />
+                max-height with its aspect kept, in every engine. */}
+            <img key={imgKey} {...imgProps} style={fit} className={`absolute block h-auto max-h-full w-auto max-w-full rounded shadow-card ${place} ${reveal}`} />
           </>
         )}
       </div>
@@ -132,12 +156,11 @@ export function TgCover({ game, mode, eager = false, className = '', align = 'bo
   return (
     // The tint only holds the place while nothing is on screen; once the art
     // shows, a letterboxed cover sits on the caller's own surface.
-    <div className={`relative h-full w-full overflow-hidden ${visible && src ? '' : 'bg-[var(--tg-panel-2)]'} ${className}`}>
+    <div className={`relative h-full w-full overflow-hidden ${visible && src ? '' : 'bg-surface-2'} ${className}`}>
       {!src ? (
-        <TgCaseArt game={game} className="w-full" />
+        empty ?? <TgCaseArt game={game} className="w-full" />
       ) : (
         <>
-          {!visible && <span aria-hidden className="tg-cover-ph absolute inset-0" />}
           <img
             key={imgKey}
             {...imgProps}

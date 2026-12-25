@@ -6,9 +6,9 @@ import type { GameLibrary, GamePlatform } from '../../types'
 // the detail screen's "Details" block. Pure — no React — so the whole record
 // reads the same wherever it is shown.
 //
-// Left out on purpose: the fields the card already shows above this block
-// (title, status, stars and rating, playtime, last played, developer, publisher, the
-// description) and plumbing no reader needs (ids, cover/media URLs, hashes).
+// Left out on purpose: the fields the popup already shows above this block
+// (title, status, stars and rating, playtime, last played, the description)
+// and plumbing no reader needs (ids, cover/media URLs, hashes).
 
 export interface DetailRow {
   label: string
@@ -78,13 +78,15 @@ export function platformVariants(game: TgGame): PlatformVariant[] {
 }
 
 /** About · Your progress · Source. Platforms are separate (`platformVariants`),
- *  and the storyline is a text block of its own (TgDetailDescription). */
-export function detailSections(game: TgGame): DetailSection[] {
-  const finishedShown = game.play_status === 'completed' && !!game.finished_at // TgDetailInfo shows it
+ *  and the storyline is a text block of its own (GameText). `store`: the
+ *  studio names Steam's store page has, for a row imported without them. */
+export function detailSections(game: TgGame, store?: { developer?: string; publisher?: string }): DetailSection[] {
   const isSteam = game.library === 'steam'
   const flags = [game.is_iconic && 'Iconic', game.is_coop && 'Co-op'].filter((x): x is string => !!x)
 
   const about = rows([
+    { label: 'Developer', value: clean(game.developer) || clean(store?.developer) },
+    { label: 'Publisher', value: clean(game.publisher) || clean(store?.publisher) },
     { label: 'Released', value: game.release_year ? String(game.release_year) : '' },
     { label: 'Series', value: clean(game.series_name) },
     { label: 'Genres', value: '', chips: list(game.genres) },
@@ -101,7 +103,7 @@ export function detailSections(game: TgGame): DetailSection[] {
     { label: 'Started', value: day(game.started_at) },
     // A finish date on a game that is no longer Completed (a replay, or a
     // status changed back) is history, not the current state.
-    !finishedShown && { label: game.play_status === 'completed' ? 'Finished' : 'Previously finished', value: day(game.finished_at) },
+    { label: game.play_status === 'completed' ? 'Finished' : 'Previously finished', value: day(game.finished_at) },
     { label: 'Game log', value: clean(game.game_log), long: true },
   ])
   const origin = [LIBRARY_TEXT[game.library] ?? '', SOURCE_TEXT[game.external_source ?? ''] ?? clean(game.external_source)]

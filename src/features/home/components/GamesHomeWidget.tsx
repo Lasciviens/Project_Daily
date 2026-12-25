@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Gamepad2 } from 'lucide-react'
 import { Skeleton, ToneDot, Button, Truncate, type Tone, AnimatedNumber } from '../../../shared/ui'
-import { useGameStats, usePlayQueue } from '../../games/hooks/useGames'
+import { useGameStats, usePlayQueue } from '../../games/hooks/useGameLibrary'
 import { computeGameStats } from '../../games/gameStats'
 import { useGamesPrefs } from '../../games/prefs/useGamesPrefs'
 import { derivePlatformKey } from '../../games/test-game/testGameModel'

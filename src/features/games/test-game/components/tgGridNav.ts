@@ -25,13 +25,6 @@ export function gridStep(key: string, cur: number, last: number, cols: number): 
   }
 }
 
-/** How many columns a CSS grid is laying out right now. */
-export function gridColumnCount(el: HTMLElement | null): number {
-  if (!el) return 1
-  const cols = getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
-  return Math.max(1, cols)
-}
-
 /**
  * Where a key press starts from: the focused card (a Tab or a click can put
  * focus on a card other than the selected one), else the selection.

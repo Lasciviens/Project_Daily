@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Listbox, ListboxButton, ListboxLabel, ListboxOption, ListboxOptions } from '@headlessui/react'
 import { Check, ChevronDown } from 'lucide-react'
 import { Truncate } from '../../../../shared/ui/Truncate'
@@ -6,20 +5,11 @@ import { Truncate } from '../../../../shared/ui/Truncate'
 export interface TgOption<T extends string> { value: T; label: string; count?: number; status?: string }
 
 /**
- * The design's filter pill ("All Status ▾") as a Headless UI Listbox.
- *
- * `className` lands on the button itself: Listbox renders no wrapper and the
- * options are portaled, so the button IS the element that sits in the
- * caller's flex row. With `compact` and an `icon`, the icon replaces the
- * label (the toolbar decides this from its own width); the label stays
- * readable to screen readers. `active` (value differs from the default) then
- * tints the icon pill and adds a dot, because an icon alone can't show that a
- * filter is narrowing the shelf.
+ * A choice of the screens in the page's older look (Stats, IGDB): a Headless UI Listbox. The rest of the page's
+ * choices are the app's shared field list (FieldSelect). `className` lands on the button itself: Listbox renders no
+ * wrapper and the options are portaled, so the button IS the element that sits in the caller's flex row.
  */
-export function TgDropdown<T extends string>({
-  value, options, onChange, buttonLabel, ariaLabel, align = 'start', className = '', fullWidth = false, icon,
-  active = false, compact = false,
-}: {
+export function TgDropdown<T extends string>({ value, options, onChange, buttonLabel, ariaLabel, align = 'start', className = '', fullWidth = false }: {
   value: T
   options: TgOption<T>[]
   onChange: (v: T) => void
@@ -28,33 +18,14 @@ export function TgDropdown<T extends string>({
   align?: 'start' | 'end'
   className?: string
   fullWidth?: boolean
-  icon?: ReactNode
-  active?: boolean
-  compact?: boolean
 }) {
   // Rows without a status keep the dot's slot so every label lines up.
   const hasDots = options.some(o => o.status)
-  const iconOnly = !!icon && compact
-  const iconActive = iconOnly && active
   return (
     <Listbox value={value} onChange={onChange}>
       <ListboxLabel className="sr-only">{ariaLabel}</ListboxLabel>
-      <ListboxButton
-        title={iconOnly ? buttonLabel : undefined}
-        className={`tg-select relative min-w-0 ${fullWidth ? 'w-full justify-between' : ''} ${
-          iconActive ? '!border-[var(--tg-accent)]' : ''
-        } ${className}`}
-      >
-        {iconOnly && (
-          <span aria-hidden className={`inline-flex ${iconActive ? 'text-[var(--tg-accent)]' : ''}`}>{icon}</span>
-        )}
-        {iconActive && (
-          <span
-            aria-hidden
-            className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--tg-accent)] ring-2 ring-[var(--tg-panel)]"
-          />
-        )}
-        {iconOnly ? <span className="sr-only">{buttonLabel}</span> : <Truncate>{buttonLabel}</Truncate>}
+      <ListboxButton className={`tg-select relative min-w-0 ${fullWidth ? 'w-full justify-between' : ''} ${className}`}>
+        <Truncate>{buttonLabel}</Truncate>
         <ChevronDown aria-hidden className="tg-chev ml-auto shrink-0" strokeWidth={2} />
       </ListboxButton>
       <ListboxOptions

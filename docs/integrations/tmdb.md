@@ -36,7 +36,7 @@ Media's feature description: `docs/features/media.md`; the Trakt sync that also 
 
 | Endpoint | Called by | When |
 |---|---|---|
-| `GET /3/search/movie`, `/3/search/tv` | Media search, and the Trakt match picker (`TraktMatchSheet`) | typing a title (the picker: title + year, 400 ms after the last key) |
+| `GET /3/search/movie`, `/3/search/tv` | Media search, and the Trakt match picker (`TraktMatchSheet`) | typing a title (200 ms after the last key; the picker: title + year, 400 ms); once more with the year as a parameter when a typed year is in none of the titles found (below) |
 | `GET /3/movie/{id}`, `/3/tv/{id}` (+ `append_to_response`), `/3/tv/{id}/season/{n}`, `/3/collection/{id}`, `/3/trending/…`, `/3/discover/…`, `/3/watch/providers/…` | the Media pages (`tmdbApi.ts`) | opening a title, discovery lists |
 | the same `GET /3/movie/{id}` / `/3/tv/{id}` read (a film's now with `release_dates` too) | the notification center's film and TV panel and the title popup's cinema and where to watch (21.12.2026, below) | opening a film or TV notice's row, or a title |
 | `GET /3/movie/{id}`, `/3/tv/{id}` | `trakt-api` (`tmdb()`) | adding a title that came from Trakt; telling Completed from Watching |
@@ -62,6 +62,7 @@ film and TV panel) shows `JUSTWATCH_CREDIT`
 
 ## Traps
 
+- **A year in a search** (read 24.12.2026 in TMDB's own reference, `developer.themoviedb.org/openapi/tmdb-api.json`): `/search/movie` takes `primary_release_year` (and `year`, `region`), `/search/tv` takes `first_air_date_year` ("Search only the first air date. Valid values are: 1000..9999") and `year` ("Search the first air date and all episode air dates"). We send `primary_release_year` / `first_air_date_year`, and only for a year at the end of the words that no title found has in its name (`searchYear.ts`, `useSearchTitles`). Not checked on a live answer: what TMDB finds for "dune 2021" as plain words.
 - TMDB's search is by title and returns many titles of the same name: the picker lists the year Trakt gave first and shows the overview.
 - A TMDB id of the wrong kind (a show's id for a movie) is a different title, not an error: a saved pick shows the title TMDB reports for it.
 - A 401 means the token itself is refused: the run stops with that message instead of trying every title.
