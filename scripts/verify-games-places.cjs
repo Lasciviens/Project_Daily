@@ -163,16 +163,20 @@ const mine = fs.readdirSync(path.join(__dirname, '../src/features/games/test-gam
 for (const f of mine) {
   const src = code(`page/${f}`)
   yes(!/#[0-9a-fA-F]{3,8}\b(?![^'"`]*games)|var\(--tg-/.test(src.replace(/#\$\{|'#\/|`#\//g, '')), `page/${f}: tokens only, no colour of its own`)
-  yes((src.match(/\btg-[a-z-]+/g) ?? []).every(c => c === 'tg-root' && f === 'GameScreen.tsx'), `page/${f}: no class of the older look`)
+  yes(!/\btg-[a-z-]+/.test(src), `page/${f}: no class of the older look`)
 }
-// What still wears the older look: Stats and IGDB, and the two parts they share. Its stylesheet comes with their code.
+// Nothing on the page wears the older look any more (Stats and IGDB were the last, 25.12.2026): no class, no token, no stylesheet.
 {
   const dir = path.join(__dirname, '../src/features/games')
-  const all = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f))
+  const all = fs.readdirSync(dir, { recursive: true }).map(String)
   const text = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
-  const old = all.filter(f => /(['"`\s])tg-[a-z]|var\(--tg-/.test(text(f))).map(f => path.basename(f))
-  ok(old.filter(f => !/^(Tg|tg)Analytics|^TgIgdb|^(TgDropdown|TgMobileSheet|GameScreen|TgStatusIcon)\.tsx$/.test(f)), [], 'only Stats and IGDB still wear the older look')
-  ok(all.filter(f => /testGame\.css'/.test(text(f))).map(f => path.basename(f)).sort(), ['TgAnalyticsView.tsx', 'TgIgdbView.tsx'], 'its stylesheet is loaded with those two only')
+  const tsx = all.filter(f => /\.tsx?$/.test(f))
+  ok(tsx.filter(f => /(['"`\s])tg-[a-z]|var\(--(tg|st)\b|data-status=/.test(text(f))), [], 'no class, colour or status of the older look is left')
+  ok(all.filter(f => /\.css$/.test(f)), [], 'and the page has no stylesheet of its own')
+  const stats = tsx.filter(f => /components\/(igdb\/|(Tg|tg)Analytics|tgStats)/.test(f))
+  yes(stats.length > 40, 'Stats and IGDB are looked at')
+  ok(stats.filter(f => /text-\[[\d.]+px\]|rounded-\[\d+px\]|color-mix|rgba\(|#[0-9a-fA-F]{6}\b|<Dialog\b|<Listbox\b/.test(text(f))), [], 'they use the app\'s sizes, corners, colours, field list and drawer')
+  ok(stats.filter(f => /<(Bar|CartesianGrid|XAxis)\b/.test(text(f)) && !/useChartColors\(\)/.test(text(f))), [], 'their charts take the app\'s chart colours')
 }
 const more = code('page/GamesMore.tsx'), bar = code('page/LibraryBar.tsx')
 const shared = f => fs.readFileSync(path.join(__dirname, '..', 'src/shared', f), 'utf8')

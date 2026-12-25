@@ -1,15 +1,12 @@
-import '../testGame.css'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { formatDay } from '../testGameModel'
 import type { TgaLibrary, TgaTile } from './tgAnalyticsModel'
 import { useLibraryCounts, useTgAnalyticsBase } from './tgAnalyticsData'
 import { useToday } from './tgAnalyticsClock'
-import { useBreakpoint } from '../../../../shared/hooks/useBreakpoint'
 import { TGA_RANGE } from './tgAnalyticsFormat'
 import { TgAnalyticsControls } from './TgAnalyticsControls'
-import { TgAnalyticsTabs } from './TgAnalyticsTabs'
 import { TgAnalyticsDrill } from './TgAnalyticsDrill'
 import { TgAnalyticsOverviewTab } from './TgAnalyticsOverviewTab'
 import { TgAnalyticsPlayTab } from './TgAnalyticsPlayTab'
@@ -25,7 +22,7 @@ import { TgaBaseContext } from './tgAnalyticsHandoff'
 // open one derives its figures. A container: every card sizes to the column
 // it is given, not to the viewport.
 
-const ROOT = '@container flex flex-col gap-5'
+const ROOT = '@container flex flex-col gap-3 sm:gap-4'
 
 /** `lib` is the page's own library (never a second derivation of it). */
 export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
@@ -36,8 +33,6 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
   const setLibrary = useTestGameStore(s => s.setAnalyticsLibrary)
   const tab = useTestGameStore(s => s.analyticsTab)
   const setTab = useTestGameStore(s => s.setAnalyticsTab)
-  const panelId = useId()
-  const phone = useBreakpoint() === 'phone'
 
   const [drill, setDrill] = useState<TgaTile | null>(null)
 
@@ -56,25 +51,22 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
   const windowed = base.start != null
   const leftOut = lib.excludedPlatforms.length
   const baseCaption = tab === 'health'
-    ? 'Data health describes the whole library as it is today — the time window doesn’t apply here.'
+    ? '' // the control says it: "As it is today"
     : windowed
       ? `Games you played, started or finished since ${formatDay(new Date(base.start!).toISOString())}. Play time is each game’s lifetime total — the providers report totals, not individual sessions.`
       : 'Your whole library. Play time is each game’s lifetime total, as ES-DE, Steam and PlayStation report it.'
-  const caption = leftOut ? `${baseCaption} ${leftOut === 1 ? 'One platform is' : `${leftOut} platforms are`} left out (⋯ → Left-out platforms).` : baseCaption
+  const caption = [baseCaption, leftOut ? `${leftOut === 1 ? 'One platform is' : `${leftOut} platforms are`} left out (⋯ → Left-out platforms).` : ''].filter(Boolean).join(' ')
   // Data health reads the whole library, so an empty window doesn't blank it.
   const empty = tab === 'health' ? base.inLibrary.length === 0 : base.scoped.length === 0
 
   return (
     <div className={ROOT}>
       <TgAnalyticsControls
-        period={period} onPeriod={setPeriod} library={library} onLibrary={setLibrary} libraryCounts={counts}
-        caption={caption} providersLoading={lib.providersLoading} providerError={lib.providerError != null}
-        onRetryProviders={lib.retryProviders} compact={phone}
+        tab={tab} onTab={setTab} period={period} onPeriod={setPeriod} library={library} onLibrary={setLibrary} libraryCounts={counts}
+        providersLoading={lib.providersLoading} providerError={lib.providerError != null} onRetryProviders={lib.retryProviders}
       />
-      <TgAnalyticsTabs tab={tab} onTab={setTab} panelId={panelId} />
 
       <TgaBaseContext.Provider value={base}>
-      <div id={panelId} role="tabpanel" aria-labelledby={`tga-tab-${tab}`} className="flex flex-col gap-5">
         {empty ? (
           <TgAnalyticsScopeEmpty
             range={TGA_RANGE[period]} windowed={windowed} filtered={library !== 'all'}
@@ -83,9 +75,10 @@ export function TgAnalyticsView({ lib }: { lib: TestGameLibrary }) {
         ) : tab === 'play' ? <TgAnalyticsPlayTab base={base} />
           : tab === 'collection' ? <TgAnalyticsCollectionTab base={base} />
           : tab === 'health' ? <TgAnalyticsHealthTab base={base} />
-          : <TgAnalyticsOverviewTab base={base} onDrill={setDrill} />}
-      </div>
+          : <TgAnalyticsOverviewTab base={base} ready={!lib.providersLoading || library === 'retro'} onDrill={setDrill} />}
       </TgaBaseContext.Provider>
+      {/* What the numbers are, under them: the controls say the window and the library themselves. */}
+      {caption && <p className="text-meta text-fg-muted">{caption}</p>}
       <TgAnalyticsDrill kind={drill} scoped={base.scoped} start={base.start} end={base.end} library={library} onClose={() => setDrill(null)} />
     </div>
   )

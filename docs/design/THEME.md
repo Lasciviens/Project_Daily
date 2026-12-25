@@ -129,7 +129,7 @@ and import that map everywhere. No per-component colour maps.
 **Status stages — one meaning, one colour, on every page** (`src/shared/theme/stage.ts`, owner
 02.10.2026). A feature's status enum maps onto a `Stage` first (`stageTones({...})`), never straight
 to a tone, so the same meaning reads the same everywhere — media covers and the title popup, Games
-(`[data-status]` in `testGame.css` reads the same tokens), Work, Projects, tasks, Dev Requests:
+(`playStatusTones.ts`), Work, Projects, tasks, Dev Requests:
 
 | Stage | Tone | Statuses |
 |---|---|---|
@@ -269,7 +269,7 @@ badges, avatars, tabs). Thumbnails 6–8px.
 deeper, darker shadows automatically. Never stack border + heavy shadow + tinted background on one element.
 
 **Layers** (`z-*` classes / CSS vars): `chrome` 40 (phone header, tab bar, the phone's docked request
-composer) · `drawer` 50 (side drawers) · `sheet` 60 (the Games page's Stats drill;
+composer) · `drawer` 50 (side drawers) · `sheet` 60 (free since the Games page's Stats list became a `SideDrawer`;
 `ModalShell` sheets sit on the modal layer) · `popover` 70 (`.menu`, popovers) · `modal` 100 (+10 per
 stacked popup, from the host's depth) · `float` 150 (the floating request composer and its pick
 highlight: above popups so it stays usable while one is open) · `confirm` 200 · `toast` 300 (toasts,
@@ -462,8 +462,8 @@ PageBoard lays out in a second pass, so one `scrollTo` was clamped to the top), 
 the sidebar is drawn folded from its first frame (`selectSidebarCollapsed(routeFolds)`).
 
 Games is in the app's own look since 24.12.2026 (the owner's pick "C"): the frame, the Library, the Queue and the Fix tab
-are these primitives, and a game opens in a popup like Media's. Only the inside of Stats and IGDB still wears `testGame.css`
-(`.tg-root` / `.tg-portal`), with the app's tokens as its colours. See `docs/features/games.md`.
+are these primitives, and a game opens in a popup like Media's; Stats and IGDB followed on 25.12.2026 and the page's own
+stylesheet is gone. See `docs/features/games.md`.
 
 ### 6.2 Page anatomy
 
@@ -795,7 +795,7 @@ and a muscle's sets per week. Not a temperature, a rate, a time or money text: a
   first real value the tile keeps only the number's room; later it holds the last number
   (`AnimatedNumber`'s own `ready`). Books' Streak (the Kobo's last sync, the saved goal) and Finished
   (the library) do; every other tile is drawn only once its data is read. `verify-motion-effects` lists
-  the five `StatTile` callers — a new one is looked at and added there.
+  the `StatTile` callers — a new one is looked at and added there.
 - A number that ticks while the screen is open (a running timer) stays plain text. None of today's
   tiles does: Books' Today changes only when the reading events are read again.
 
@@ -980,7 +980,7 @@ row of empty pills, never a dashed box. Pickers: `choiceClass(active, …, 'sm')
 
 **Headless UI pieces** (`@headlessui/react` v2) — never hand-made open/close state for these. They
 handle click-outside, Escape, focus trap, portal rendering and ARIA; anything portalled uses token
-classes (and, in Games' Stats and IGDB, the `tg-portal` class).
+classes.
 
 | Use case | Component | Notes |
 |---|---|---|
@@ -1012,8 +1012,7 @@ and a file that moves comes off its list. **Migration backlog** — today's scre
 time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
-  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`; the
-  Games page's own `TgDropdown` (Stats, IGDB — the parts still in its older look);
+  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
 - native `<select>`: about 70 files (`grep -rl '<select' src`) — Books' Kobo settings, Developer's filters and AI
   settings, Games, Media's filters and sheets, Projects' modals, Recipes, Settings, Shop's forms and filters,
   Training's forms, Work's toolbar, and `plan-modal/fields.tsx`'s `ChipSelect` for the sheets outside the item

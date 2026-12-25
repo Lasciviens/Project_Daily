@@ -4,14 +4,14 @@ import { HIDDEN_AUTO_NOTE, HIDDEN_EMPTY_HINT } from './tgAnalyticsHealthCopy'
 import { useAnalyticsHandoff } from './tgAnalyticsHandoff'
 import { hiddenGames } from './tgAnalyticsLists'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
-import { Truncate } from '../../../../shared/ui/Truncate'
+import { Button, Truncate } from '../../../../shared/ui'
 
 function Tile({ label, value, sub }: { label: string; value: number; sub: string }) {
   return (
-    <div className="min-w-0 rounded-[12px] bg-[var(--tg-panel-2)] px-3 py-2.5">
-      <dt className="min-w-0 text-[12px] font-medium text-[var(--tg-text-2)]"><Truncate>{label}</Truncate></dt>
-      <dd className="mt-1.5 text-[22px] font-semibold leading-none tabular-nums text-[var(--tg-text)]">{fmtInt(value)}</dd>
-      <dd className="mt-1 min-w-0 text-[11.5px] text-[var(--tg-muted)]"><Truncate>{sub}</Truncate></dd>
+    <div className="min-w-0 rounded-row bg-surface-2 px-3 py-2.5">
+      <dt className="min-w-0 text-meta font-medium text-fg-2"><Truncate>{label}</Truncate></dt>
+      <dd className="mt-1.5 text-head font-semibold leading-none tabular-nums text-fg">{fmtInt(value)}</dd>
+      <dd className="mt-1 min-w-0 text-meta text-fg-muted"><Truncate>{sub}</Truncate></dd>
     </div>
   )
 }
@@ -42,18 +42,11 @@ export function TgAnalyticsHiddenTitles({ hidden, className = '' }: {
           <Tile label="Hidden automatically" value={hidden.auto} sub="apps and non-games" />
         </dl>
         <div className="flex flex-1 flex-col">
-          <p className="mt-3 text-[12px] leading-relaxed text-[var(--tg-muted)] @[40rem]:mt-0">
-            Hidden titles are left out of the counts, charts and play time in Analytics.{hidden.auto > 0 && ` ${HIDDEN_AUTO_NOTE}`}
+          <p className="mt-3 text-meta leading-relaxed text-fg-muted @[40rem]:mt-0">
+            Hidden titles are left out of the counts, charts and play time in Stats.{hidden.auto > 0 && ` ${HIDDEN_AUTO_NOTE}`}
           </p>
           <div className="mt-auto pt-4">
-            <button title="Hidden titles — show them"
-              type="button"
-              onClick={() => { const b = handoff.base; if (b) handoff.open('Hidden', hiddenGames(b.games, b.library), { status: 'hidden', wholeLibrary: true }) }}
-              className="tg-btn tg-btn-secondary min-h-[36px] w-full px-3 text-[13px] @[22rem]:w-auto [@media(pointer:coarse)]:min-h-[44px]"
-            >
-              Hidden titles
-              <ChevronRight size={14} strokeWidth={2.2} aria-hidden />
-            </button>
+            <Button size="sm" tip="Hidden titles — show them" onClick={() => { const b = handoff.base; if (b) handoff.open('Hidden', hiddenGames(b.games, b.library), { status: 'hidden', wholeLibrary: true }) }}>Hidden titles<ChevronRight aria-hidden className="h-4 w-4" /></Button>
           </div>
         </div>
       </div>

@@ -43,7 +43,6 @@ asked for it in this turn.
   Combobox/Popover/Menu in your own open state. Popups are `ModalShell`, never a raw `Dialog`.
 - A pointer captured on `pointerdown` retargets the click to the capturing row (`useSwipeToReveal`
   bug): capture only once a real swipe is confirmed.
-- Anything portalled to `<body>` on the Games page needs the `tg-portal` class or it loses its tokens.
 - `VITE_*` values are baked in at build time; undefined in production = missing in
   `.github/workflows/deploy.yml` or the GitHub settings, not a code bug.
 - A Google/Calendar error is classified by its HTTP status (`CalendarApiError`), never by matching

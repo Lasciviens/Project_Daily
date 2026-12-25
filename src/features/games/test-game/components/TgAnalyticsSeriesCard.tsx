@@ -1,5 +1,5 @@
 import type { seriesRows } from './tgAnalyticsMore'
-import { fmtInt, plural, TGA_TINT } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_TINT, fmtInt, plural } from './tgAnalyticsFormat'
 import { seriesLine, seriesShareNote } from './tgAnalyticsCollection'
 import { TgAnalyticsCard } from './TgAnalyticsCard'
 import { Truncate } from '../../../../shared/ui/Truncate'
@@ -18,20 +18,20 @@ export function TgAnalyticsSeriesCard({ series, className = '' }: { series: Retu
         {series.rows.map(row => (
           <li key={row.key} className="min-w-0">
             <p className="flex items-baseline justify-between gap-3">
-              <Truncate className="text-[13px] font-medium text-[var(--tg-text)]">{row.label}</Truncate>
-              <span className="shrink-0 text-[12px] tabular-nums text-[var(--tg-muted)]">{plural(row.games, 'game')}</span>
+              <Truncate className="text-body font-medium text-fg">{row.label}</Truncate>
+              <span className="shrink-0 text-meta tabular-nums text-fg-muted">{plural(row.games, 'game')}</span>
             </p>
-            <Truncate as="p" className="mt-0.5 text-[11.5px] text-[var(--tg-muted)]">{seriesLine(row)}</Truncate>
+            <Truncate as="p" className="mt-0.5 text-meta text-fg-muted">{seriesLine(row)}</Truncate>
             <span
               aria-hidden title={`${fmtInt(row.completed)} of ${fmtInt(row.games)} completed`}
               className={`mt-1.5 block h-1.5 overflow-hidden rounded-full ${TGA_TINT}`}
             >
-              <span className="block h-full rounded-full bg-[var(--tg-accent)]" style={{ width: `${(row.completed / row.games) * 100}%` }} />
+              <span className={`block h-full rounded-full ${TGA_BAR}`} style={{ width: `${(row.completed / row.games) * 100}%` }} />
             </span>
           </li>
         ))}
       </ul>
-      {note && <p className="mt-4 text-[11.5px] leading-relaxed text-[var(--tg-muted)]">{note}</p>}
+      {note && <p className="mt-4 text-meta leading-relaxed text-fg-muted">{note}</p>}
     </TgAnalyticsCard>
   )
 }

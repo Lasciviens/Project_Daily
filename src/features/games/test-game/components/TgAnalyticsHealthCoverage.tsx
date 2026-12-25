@@ -1,12 +1,12 @@
 import { FileSearch, Wand2 } from 'lucide-react'
 import type { TgaCoverageField } from './tgAnalyticsHealth'
-import { plural, TGA_TINT } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_TINT, plural } from './tgAnalyticsFormat'
 import { coverageFix, coverageFootnote, coverageMeta, coverageScopeNote } from './tgAnalyticsHealthCopy'
 import { TgAnalyticsCard, TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { TgAnalyticsHealthCoverageRow } from './TgAnalyticsHealthCoverageRow'
 
 // The same two tones the meter draws.
-const SWATCH = 'h-2.5 w-3.5 shrink-0 rounded-[3px]'
+const SWATCH = 'h-2.5 w-3.5 shrink-0 rounded-sm'
 
 /**
  * How complete the metadata is, one row per field, the biggest gap first.
@@ -33,14 +33,14 @@ export function TgAnalyticsHealthCoverage({ coverage, className = '' }: {
     <TgAnalyticsCard label="Metadata coverage" meta={meta || undefined} className={className}>
       {fields.length ? (
         <>
-          <ul aria-label="Legend" className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--tg-muted)]">
-            <li className="flex items-center gap-1.5"><span aria-hidden className={`${SWATCH} bg-[var(--tg-accent)]`} />Filled</li>
+          <ul aria-label="Legend" className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-fg-muted">
+            <li className="flex items-center gap-1.5"><span aria-hidden className={`${SWATCH} ${TGA_BAR}`} />Filled</li>
             <li className="flex items-center gap-1.5">
               <span aria-hidden className={`${SWATCH} ${TGA_TINT}`} />Missing
             </li>
             {fixable && (
               <li className="flex items-center gap-1.5">
-                <Wand2 size={12} strokeWidth={2.1} aria-hidden className="text-[var(--tg-accent)]" />Opens ScreenScraper on the gaps
+                <Wand2 size={12} strokeWidth={2.1} aria-hidden className="text-accent-600" />Opens ScreenScraper on the gaps
               </li>
             )}
           </ul>
@@ -48,7 +48,7 @@ export function TgAnalyticsHealthCoverage({ coverage, className = '' }: {
             {fields.map(f => <TgAnalyticsHealthCoverageRow key={f.key} field={f} retro={retro} />)}
           </ul>
           {(scope || foot) && (
-            <div className="mt-3 flex flex-col gap-1 text-[12px] leading-relaxed text-[var(--tg-muted)]">
+            <div className="mt-3 flex flex-col gap-1 text-meta leading-relaxed text-fg-muted">
               {scope && <p>{scope}</p>}
               {foot && <p>{foot}</p>}
             </div>

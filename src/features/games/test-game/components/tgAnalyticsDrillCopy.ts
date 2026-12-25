@@ -67,31 +67,26 @@ export const shownOf = (shown: number, total: number) => `Showing ${fmtInt(shown
 export function playingSub(k: TgaKpis, windowed = false): string {
   if (k.stalePlaying > 0) {
     return windowed
-      ? `${fmtInt(k.stalePlaying)} Playing in the library idle 60+ days`
-      : `${fmtInt(k.stalePlaying)} with no session in 60+ days`
+      ? `${fmtInt(k.stalePlaying)} idle 60+ days in all`
+      : `${fmtInt(k.stalePlaying)} idle for 60+ days`
   }
   return k.queued ? `${fmtInt(k.queued)} in your play queue` : 'Nothing queued next'
 }
 
-/**
- * The Completed ring's share. All time: of the games you've started — a
- * completion rate of owned games mostly measures how big the backlog is. In a
- * window: of the games played in it.
- */
-export function completedShare(k: TgaKpis, windowed: boolean): number | null {
-  const base = windowed ? k.completionBase : k.started
-  return base > 0 ? Math.min(1, k.completed / base) : null
-}
-
+/** Completed, of the games you've started: a share of owned games mostly measures how big the backlog is. In a window, of the games played in it. */
 export function completedSub(k: TgaKpis, windowed: boolean): string {
   if (windowed) return k.completionBase ? `${fmtPct(k.completed, k.completionBase)} of games played` : 'Nothing to complete yet'
   if (!k.started) return 'Nothing started yet'
-  return `${fmtPct(k.completed, k.started)} of games you’ve started · ${fmtPct(k.completed, k.completionBase)} of owned`
+  return `${fmtPct(k.completed, k.started)} of games started`
 }
+
+/** Beside the Completed number, all time: of the games you own (the wishlist left out, which Status mix counts). */
+export const ownedShare = (k: TgaKpis, windowed: boolean): string | undefined =>
+  windowed || !k.completionBase ? undefined : `${fmtPct(k.completed, k.completionBase)} of owned`
 
 /** Backlog: in a window these games were played in it, so "no play time" would always read 0. */
 export function backlogSub(k: TgaKpis, windowed: boolean): string {
-  if (windowed) return k.backlog ? 'played here, still marked Backlog' : 'Nothing in Backlog was played'
+  if (windowed) return k.backlog ? 'played, still in Backlog' : 'None of it was played'
   return k.backlog ? `${fmtInt(k.backlogUnplayed)} with no play time` : 'Backlog is clear'
 }
 
@@ -99,7 +94,7 @@ export function backlogSub(k: TgaKpis, windowed: boolean): string {
 export function playedSub(k: TgaKpis): string {
   const none = k.games - k.played
   if (!k.games) return 'Nothing in view'
-  return none ? `${fmtPct(none, k.games)} with no recorded play` : 'Every game has recorded play'
+  return none ? `${fmtPct(none, k.games)} with no recorded play` : 'All have recorded play'
 }
 
 // ─── Idle and hidden notes ───────────────────────────────────────────────────
@@ -116,12 +111,11 @@ export function idleSplit(b: { chosen: number; auto: number }): string {
   return `${fmtInt(b.chosen)} with a start date · ${fmtInt(b.auto)} with none (often an import)`
 }
 
-/** "3 hidden titles aren't counted here (2 hidden by you, 1 app or non-game)". */
+/** "3 hidden titles aren't counted (2 by you, 1 app or non-game)" — one kind alone names itself, so the line stays short. */
 export function hiddenNote(h: { total: number; explicit: number; auto: number }): string {
-  const why = [
-    h.explicit ? `${fmtInt(h.explicit)} hidden by you` : null,
-    h.auto ? `${fmtInt(h.auto)} ${h.auto === 1 ? 'app or non-game' : 'apps and non-games'}` : null,
-  ].filter(Boolean).join(', ')
-  const verb = h.total === 1 ? 'hidden title isn’t' : 'hidden titles aren’t'
-  return `${fmtInt(h.total)} ${verb} counted here${why ? ` (${why})` : ''}`
+  const verb = h.total === 1 ? 'isn’t counted' : 'aren’t counted'
+  const apps = `${fmtInt(h.auto)} ${h.auto === 1 ? 'app or non-game' : 'apps and non-games'}`
+  if (!h.auto) return `${plural(h.explicit, 'title')} you hid ${verb}`
+  if (!h.explicit) return `${apps} ${verb}`
+  return `${fmtInt(h.total)} hidden titles ${verb} (${fmtInt(h.explicit)} by you, ${apps})`
 }
