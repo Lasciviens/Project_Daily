@@ -180,7 +180,7 @@ older one") was replaced by the owner's rule above. What was built, and where it
   - **the Fix tab:** three cards with one button each and the running Fix all under them, as in `C-phone-fix.png`; the
     screens behind them in the app's own cards and dialogs, the picks as your cover beside theirs, the by-hand Find and
     Save in a closed fold, Scrape one opening on "Pick a game".
-  - Left in the older look: the inside of Stats and IGDB (`testGame.css`, loaded with those two only).
+  - Left in the older look then: the inside of Stats and IGDB. Done on 25.12.2026; `testGame.css` is gone.
 - Checks: every screen at 402×874, 874×402, 1469×680 and 2450×1130; the multi-size audit for the screens whose layout
   changes.
 

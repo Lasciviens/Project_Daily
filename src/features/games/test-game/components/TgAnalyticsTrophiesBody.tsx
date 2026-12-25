@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { Trophy } from 'lucide-react'
 import type { PsnTrophyTitle } from '../../api/psnApi'
-import { fmtInt, plural, TGA_TINT } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_TINT, fmtInt, plural } from './tgAnalyticsFormat'
 import { TGA_TROPHY_GRADES, titlePlatform, titleProgress, trophyStats } from './tgAnalyticsTrophiesModel'
 import { TgAnalyticsEmpty } from './TgAnalyticsCard'
 import { Truncate } from '../../../../shared/ui/Truncate'
 
 const TRACK = `relative block overflow-hidden rounded-full ${TGA_TINT}`
-const FILL = 'absolute inset-y-0 left-0 rounded-full bg-[var(--tg-accent)]'
-const BONE = 'tg-skeleton rounded-md'
+const FILL = `absolute inset-y-0 left-0 rounded-full ${TGA_BAR}`
+const BONE = 'skeleton'
 const pct = (p: number) => `${Math.round(p)}%`
 
 /** The trophy card's shape while the set list loads (or before the card is scrolled to). */
@@ -38,16 +38,16 @@ export function TgAnalyticsTrophiesBody({ titles }: { titles: PsnTrophyTitle[] }
       <div className="min-w-0">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <p className="flex items-baseline gap-2">
-            <span className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[var(--tg-text)]">{fmtInt(s.platinums)}</span>
-            <span className="text-[13px] font-medium text-[var(--tg-text-2)]">{s.platinums === 1 ? 'platinum' : 'platinums'}</span>
+            <span className="text-kpi font-semibold leading-none tracking-[-0.02em] tabular-nums text-fg">{fmtInt(s.platinums)}</span>
+            <span className="text-body font-medium text-fg-2">{s.platinums === 1 ? 'platinum' : 'platinums'}</span>
           </p>
           {s.averageProgress != null && (
-            <p className="text-[12px] text-[var(--tg-muted)]">
-              Average completion <span className="font-semibold tabular-nums text-[var(--tg-text)]">{pct(s.averageProgress)}</span>
+            <p className="text-meta text-fg-muted">
+              Average completion <span className="font-semibold tabular-nums text-fg">{pct(s.averageProgress)}</span>
             </p>
           )}
         </div>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--tg-muted)]">
+        <p className="mt-1.5 text-meta leading-relaxed text-fg-muted">
           Across {plural(s.titles, 'trophy set')} on your account — the time window doesn’t apply here.
         </p>
         <ul className="mt-4 flex flex-col gap-2.5">
@@ -56,22 +56,22 @@ export function TgAnalyticsTrophiesBody({ titles }: { titles: PsnTrophyTitle[] }
             const defined = s.defined[key]
             return (
               <li key={key} className="grid grid-cols-[4.25rem_minmax(0,1fr)_5.75rem] items-center gap-x-3">
-                <span className="text-[12.5px] text-[var(--tg-text-2)]">{label}</span>
+                <span className="text-body text-fg-2">{label}</span>
                 <span aria-hidden className={`${TRACK} h-2`}>
                   <span className={FILL} style={{ width: `${defined ? Math.min(100, (earned / defined) * 100) : 0}%` }} />
                 </span>
-                <span className="whitespace-nowrap text-right text-[12.5px] tabular-nums text-[var(--tg-muted)]">
-                  <span className="font-semibold text-[var(--tg-text)]">{fmtInt(earned)}</span> of {fmtInt(defined)}
+                <span className="whitespace-nowrap text-right text-body tabular-nums text-fg-muted">
+                  <span className="font-semibold text-fg">{fmtInt(earned)}</span> of {fmtInt(defined)}
                 </span>
               </li>
             )
           })}
         </ul>
-        <p className="mt-2 text-[11.5px] text-[var(--tg-muted)]">Filled = earned, of every trophy those sets hold.</p>
+        <p className="mt-2 text-meta text-fg-muted">Filled = earned, of every trophy those sets hold.</p>
       </div>
 
       <div className="min-w-0">
-        <p className="text-[12px] font-medium text-[var(--tg-text-2)]">Closest to platinum</p>
+        <p className="text-meta font-medium text-fg-2">Closest to platinum</p>
         {s.nearest.length ? (
           <ol className="mt-2 flex flex-col gap-3">
             {s.nearest.map(t => {
@@ -79,17 +79,17 @@ export function TgAnalyticsTrophiesBody({ titles }: { titles: PsnTrophyTitle[] }
               return (
                 <li key={t.npCommunicationId ?? t.trophyTitleName} className="min-w-0">
                   <div className="flex items-baseline justify-between gap-3">
-                    <Truncate className="text-[13px] font-medium text-[var(--tg-text)]">{t.trophyTitleName}</Truncate>
-                    <span className="shrink-0 text-[13px] font-semibold tabular-nums text-[var(--tg-text)]">{pct(p)}</span>
+                    <Truncate className="text-body font-medium text-fg">{t.trophyTitleName}</Truncate>
+                    <span className="shrink-0 text-body font-semibold tabular-nums text-fg">{pct(p)}</span>
                   </div>
-                  <Truncate className="mt-0.5 text-[11.5px] text-[var(--tg-muted)]">{titlePlatform(t) || 'PlayStation'}</Truncate>
-                  <span aria-hidden className={`${TRACK} mt-1.5 h-[5px]`}><span className={FILL} style={{ width: `${p}%` }} /></span>
+                  <Truncate className="mt-0.5 text-meta text-fg-muted">{titlePlatform(t) || 'PlayStation'}</Truncate>
+                  <span aria-hidden className={`${TRACK} mt-1.5 h-1.5`}><span className={FILL} style={{ width: `${p}%` }} /></span>
                 </li>
               )
             })}
           </ol>
         ) : (
-          <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--tg-muted)]">No platinum left to chase — you’ve earned every one your sets hold, or none of them has one.</p>
+          <p className="mt-2 text-body leading-relaxed text-fg-muted">No platinum left to chase — you’ve earned every one your sets hold, or none of them has one.</p>
         )}
       </div>
     </div>

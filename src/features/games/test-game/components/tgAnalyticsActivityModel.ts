@@ -2,12 +2,14 @@
 // words around the chart and how much room a completion marker gets.
 
 import type { TgaActivity, TgaActivityColumn, TgaLib } from './tgAnalyticsSeries'
-import { plural } from './tgAnalyticsFormat'
+import { TGA_LIB_COLOR, plural } from './tgAnalyticsFormat'
 
 export const TGA_LIB_LABEL: Record<TgaLib, string> = { retro: 'Retro', steam: 'Steam', playstation: 'PlayStation' }
 
-/** The library's own colour token, set once per theme in testGame.css. */
-export const libFill = (lib: TgaLib) => `var(--tg-lib-${lib})`
+/** The library's colour (a legend's swatch; the chart itself takes the same series from useChartColors). */
+export const libFill = (lib: TgaLib) => TGA_LIB_COLOR[lib]
+/** Which of the chart's series (useChartColors) a library is: the same order as TGA_LIB_COLOR. */
+export const LIB_SERIES: Record<TgaLib, number> = { retro: 0, steam: 1, playstation: 2 }
 
 /** A chart row: the column with each library flattened to its own key, plus which segment is on top. */
 export interface TgaActivityRow extends TgaActivityColumn {

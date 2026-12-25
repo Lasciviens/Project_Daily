@@ -110,7 +110,6 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
   const CHIP_STRIPS = {
     'src/features/games/components/PsnTrophyPanel.tsx': '<PagedStrip noun="trophy groups"',
     'src/features/daily/components/summary/FootballCard.tsx': '<PagedStrip noun="teams"',
-    'src/features/games/test-game/components/igdb/TgIgdbView.tsx': '<PagedStrip noun="filters"',
     'src/features/games/test-game/components/scrape/TgScrapeTarget.tsx': '<PagedStrip noun="filters"',
   }
   for (const [f, tag] of Object.entries(CHIP_STRIPS)) check(`${path.basename(f)}: a PagedStrip`, read(f).includes(tag))

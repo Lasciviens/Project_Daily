@@ -20,8 +20,7 @@ export function TgAnalyticsDecades({ decades, className = '' }: { decades: Retur
   return (
     <TgAnalyticsCard label="Release decades" meta={dated ? plural(dated, 'dated game') : undefined} className={className}>
       {rows.length ? (
-        // Capped: a wide card must not stretch a row past 40rem.
-        <div className="max-w-[40rem]">
+        <div>
           <TgAnalyticsPartLegend filled="Played" rest="No recorded play" />
           <TgAnalyticsBarList rows={rows} onOpen={noop} openLabel={row => row.label} />
         </div>
@@ -31,7 +30,7 @@ export function TgAnalyticsDecades({ decades, className = '' }: { decades: Retur
           hint="Release years come with ES-DE, ScreenScraper, Steam and PlayStation metadata, or from a game's Edit form."
         />
       )}
-      {decades.undated > 0 && <p className="mt-3 text-[11.5px] text-[var(--tg-muted)]">{undatedNote(decades.undated)}.</p>}
+      {decades.undated > 0 && <p className="mt-3 text-meta text-fg-muted">{undatedNote(decades.undated)}.</p>}
     </TgAnalyticsCard>
   )
 }

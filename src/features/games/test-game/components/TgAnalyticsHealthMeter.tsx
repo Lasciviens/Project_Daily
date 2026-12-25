@@ -1,8 +1,8 @@
-import { TGA_TINT } from './tgAnalyticsFormat'
+import { TGA_BAR, TGA_TINT } from './tgAnalyticsFormat'
 
 /**
  * A thin bar for the Data health cards. With `track`, the whole width is the
- * total in a soft accent tint and the filled share sits over it in the accent
+ * total in a soft tint and the filled share sits over it
  * (filled of total); without, the bar alone is `value`'s share of `max`.
  * Decorative: the numbers always stand beside it.
  */
@@ -15,7 +15,7 @@ export function TgAnalyticsHealthMeter({ value, max, track = false }: { value: n
     >
       {value > 0 && (
         <span
-          className="absolute inset-y-0 left-0 rounded-full bg-[var(--tg-accent)] transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110"
+          className={`absolute inset-y-0 left-0 rounded-full ${TGA_BAR} transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110`}
           style={{ width: `max(3px, ${share * 100}%)` }}
         />
       )}

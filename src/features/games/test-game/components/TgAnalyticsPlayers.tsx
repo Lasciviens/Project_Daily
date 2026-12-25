@@ -15,7 +15,7 @@ export function TgAnalyticsPlayers({ players, className = '' }: { players: Retur
       {known ? (
         <>
           <TgAnalyticsBarList rows={players.rows} onOpen={noop} openLabel={row => row.label} />
-          {players.unknown > 0 && <p className="mt-3 text-[11.5px] text-[var(--tg-muted)]">{unknownPlayersNote(players.unknown)}.</p>}
+          {players.unknown > 0 && <p className="mt-3 text-meta text-fg-muted">{unknownPlayersNote(players.unknown)}.</p>}
         </>
       ) : (
         <TgAnalyticsEmpty

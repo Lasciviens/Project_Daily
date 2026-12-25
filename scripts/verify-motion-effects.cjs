@@ -241,16 +241,18 @@ check('until its first real value a counted tile keeps only the room — never a
 const TILE_CALLERS = {
   'src/features/ai/components/WeeklyReportView.tsx': [/value=\{t\.value\}/, 'its values are text (ReportTile.value: string), never counted'],
   'src/features/books/components/stats/StatsKpis.tsx': [/label="Streak"[^\n]*ready=\{streakReady\}[\s\S]*label="Finished"[^\n]*ready=\{booksReady\}/, 'the two tiles that depend on a second read say `ready`'],
+  'src/features/games/test-game/components/TgAnalyticsKpis.tsx': [/value=\{value\} ready=\{ready\}/, 'they hold their place until Steam and PlayStation are read'],
   'src/features/media/components/stats/MediaStatsView.tsx': [/if \(loading\) return <Skeleton/, 'tiles only after the year review is read'],
   'src/features/shop/components/stats/StatsTiles.tsx': [/value=\{owned\.things\}/, 'rendered by ShopStatsView after its items are read'],
   'src/features/training/components/StravaTab.tsx': [/\{activities\.length > 0 && \(/, 'tiles only when there are activities'],
 }
 const tileCallers = using(/<StatTile\b/).filter(f => f !== 'src/shared/ui/StatTile.tsx')
-check('every StatTile caller is known (5 files)', tileCallers.length === Object.keys(TILE_CALLERS).length && tileCallers.every(f => f in TILE_CALLERS), tileCallers.join(', '))
+check('every StatTile caller is known (6 files)', tileCallers.length === Object.keys(TILE_CALLERS).length && tileCallers.every(f => f in TILE_CALLERS), tileCallers.join(', '))
 for (const [f, [re, why]] of Object.entries(TILE_CALLERS)) check(`${path.basename(f)}: no placeholder number while loading — ${why}`, re.test(code(f)))
 check('Books\' tiles show after the reading events are read; the streak waits for the Kobo\'s sync and the saved goal, Finished for the library',
   /if \(events\.isLoading\) return <SkeletonCard \/>/.test(code('src/features/books/components/StatsTab.tsx'))
     && /streakReady=\{!sync\.isLoading && !settings\.isPlaceholderData\} booksReady=\{!booksLoading\}/.test(code('src/features/books/components/StatsTab.tsx')))
+check('Games\' tiles wait for the libraries of the view: all of them, or the retro one alone', /ready=\{!lib\.providersLoading \|\| library === 'retro'\}/.test(code('src/features/games/test-game/components/TgAnalyticsView.tsx')))
 check('Shop\'s tiles show after the items are read', /if \(isLoading\) return <StatsSkeleton \/>/.test(code('src/features/shop/components/stats/ShopStatsView.tsx')))
 const counters = using(/<AnimatedNumber\b/).filter(f => f !== 'src/shared/ui/AnimatedNumber.tsx')
 check('the count-up is the one AnimatedNumber everywhere (no second counter)', counters.length >= 10 && using(/requestAnimationFrame\(step\)/).every(f => /AnimatedNumber|ProgressRing/.test(f)), `${counters.length} files`)

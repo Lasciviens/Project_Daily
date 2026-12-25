@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { axisTicks, type TgaActivity } from './tgAnalyticsSeries'
+import { useChartColors } from '../../../../shared/ui'
 import { useChartDrawIn } from '../../../../shared/components/charts/useChartDrawIn'
 import { fmtInt } from './tgAnalyticsFormat'
-import { TGA_LIB_LABEL, activityRows, libFill, markerFits, type TgaActivityRow } from './tgAnalyticsActivityModel'
+import { LIB_SERIES, TGA_LIB_LABEL, activityRows, markerFits, type TgaActivityRow } from './tgAnalyticsActivityModel'
 import { TgActivityAxisTick, TgActivityMarker, TgActivityTip } from './TgAnalyticsActivityParts'
 
-const AXIS_TICK = { fontSize: 11, fill: 'var(--tg-muted)' }
 /** The y-axis gutter, which the column width math leaves out. */
 const Y_AXIS = 32
 
@@ -24,32 +24,33 @@ export function TgAnalyticsActivityChart({ series, height, caption }: { series: 
   const rows = useMemo(() => activityRows(series), [series])
   const ticks = useMemo(() => axisTicks(series.columns, width - Y_AXIS - 8, false), [series.columns, width])
   const pill = markerFits(width - Y_AXIS - 8, rows.length)
-  const twoLines = series.columns.some(c => c.group)
+  const twoLines = series.columns.some(col => col.group)
   const { libraries } = series
+  const c = useChartColors()
 
   return (
     <>
       <div key={drawKey} ref={drawRef} style={{ height }} className="-ml-2 -mr-1">
         <ResponsiveContainer width="100%" height="100%" onResize={w => setWidth(w)}>
           <BarChart data={rows} margin={{ top: 24, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%" accessibilityLayer>
-            <CartesianGrid vertical={false} stroke="var(--tg-border)" />
+            <CartesianGrid vertical={false} stroke={c.grid} />
             <XAxis
               dataKey="key" ticks={[...ticks.keys()]} interval={0} tickLine={false}
-              tick={(p: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) => <TgActivityAxisTick {...p} label={ticks.get(String(p.payload?.value))} />}
-              axisLine={{ stroke: 'var(--tg-border-strong)' }} tickMargin={6} height={twoLines ? 40 : 26}
+              tick={(p: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) => <TgActivityAxisTick {...p} label={ticks.get(String(p.payload?.value))} fill={c.axis} />}
+              axisLine={{ stroke: c.grid }} tickMargin={6} height={twoLines ? 40 : 26}
             />
-            <YAxis allowDecimals={false} tick={AXIS_TICK} tickLine={false} axisLine={false} width={Y_AXIS} tickCount={4} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: c.axis }} tickLine={false} axisLine={false} width={Y_AXIS} tickCount={4} />
             <Tooltip
-              cursor={{ fill: 'var(--tg-hover)' }}
+              cursor={{ fill: c.grid, opacity: 0.45 }}
               isAnimationActive={false}
               content={p => <TgActivityTip libraries={libraries} row={p.active ? (p.payload?.[0]?.payload as TgaActivityRow | undefined) : undefined} />}
             />
             {libraries.map(lib => (
               <Bar
-                key={lib} dataKey={lib} name={TGA_LIB_LABEL[lib]} stackId="games" fill={libFill(lib)} maxBarSize={24}
+                key={lib} dataKey={lib} name={TGA_LIB_LABEL[lib]} stackId="games" fill={c.series[LIB_SERIES[lib]]} maxBarSize={24}
                 {...draw}
                 shape={(p: BarShapeProps) => (
-                  <Rectangle {...p} radius={(p.payload as TgaActivityRow | undefined)?.top === lib ? [4, 4, 0, 0] : 0} stroke="var(--tg-panel)" strokeWidth={1} />
+                  <Rectangle {...p} radius={(p.payload as TgaActivityRow | undefined)?.top === lib ? [4, 4, 0, 0] : 0} stroke={c.tooltipBg} strokeWidth={1} />
                 )}
               />
             ))}
@@ -57,7 +58,7 @@ export function TgAnalyticsActivityChart({ series, height, caption }: { series: 
             <Bar
               dataKey="cap" stackId="games" isAnimationActive={false} legendType="none" tooltipType="none"
               shape={(p: BarShapeProps) => (
-                <TgActivityMarker cx={p.x + p.width / 2} cy={p.y} n={(p.payload as TgaActivityRow | undefined)?.done ?? null} pill={pill} />
+                <TgActivityMarker cx={p.x + p.width / 2} cy={p.y} n={(p.payload as TgaActivityRow | undefined)?.done ?? null} pill={pill} fill={c.success} edge={c.tooltipBg} />
               )}
             />
           </BarChart>

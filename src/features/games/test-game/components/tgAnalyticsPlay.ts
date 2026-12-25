@@ -5,7 +5,7 @@
 import { formatDay, platformInfo, playCount, playSeconds, type TgGame } from '../testGameModel'
 import type { TgaLibrary } from './tgAnalyticsModel'
 import { avgSessionSeconds, type TgaLibraryRow, type TgaPlaytimeBucket } from './tgAnalyticsMore'
-import { fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
+import { TGA_LIB_COLOR, fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
 
 export type TgaLib = Exclude<TgaLibrary, 'all'>
 type Fmt = (seconds: number) => string
@@ -13,16 +13,10 @@ type Fmt = (seconds: number) => string
 export const TGA_LIB_ORDER: TgaLib[] = ['retro', 'steam', 'playstation']
 
 export const TGA_LIB_META: Record<TgaLib, { label: string; color: string }> = {
-  retro: { label: 'Retro', color: 'var(--tg-lib-retro)' },
-  steam: { label: 'Steam', color: 'var(--tg-lib-steam)' },
-  playstation: { label: 'PlayStation', color: 'var(--tg-lib-playstation)' },
+  retro: { label: 'Retro', color: TGA_LIB_COLOR.retro },
+  steam: { label: 'Steam', color: TGA_LIB_COLOR.steam },
+  playstation: { label: 'PlayStation', color: TGA_LIB_COLOR.playstation },
 }
-
-// Spans for the Play tab's grid (see TgAnalyticsPlayTab for the rows they make).
-/** Libraries compared: always a full row — a table reads best across the width. */
-export const TGA_SPAN_ROW = 'col-span-full'
-/** Play-time spread without a Trophies card: a full row at two columns (the grid then stops at three, see TgAnalyticsPlayTab). */
-export const TGA_SPAN_SPREAD_ALONE = '@2xl:col-span-2 @[62rem]:col-span-1'
 
 /** What "no recorded play" can and can't mean for the library in view. */
 export function coverageNote(library: TgaLibrary): string {
@@ -107,4 +101,4 @@ export function libraryCells(r: TgaLibraryRow, fmt: Fmt): TgaLibraryCell[] {
 
 // Header and rows share one template so the columns line up; the minimums
 // add up (with the gaps) to the 40rem the table switches on at.
-export const TGA_LIB_TABLE = '@[40rem]:grid-cols-[minmax(6.5rem,1.3fr)_minmax(2.75rem,0.7fr)_minmax(5rem,1fr)_minmax(4.75rem,1fr)_minmax(4.25rem,1fr)_minmax(3.5rem,0.8fr)_minmax(3.5rem,0.8fr)_minmax(5.5rem,1.1fr)]'
+export const TGA_LIB_TABLE = '@[40rem]:grid-cols-[minmax(5.5rem,1.1fr)_minmax(2.75rem,0.7fr)_minmax(5rem,1fr)_minmax(6rem,1.2fr)_minmax(4.25rem,1fr)_minmax(3.5rem,0.8fr)_minmax(3.5rem,0.8fr)_minmax(5.5rem,1.1fr)]'
