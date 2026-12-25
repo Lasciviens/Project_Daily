@@ -3,7 +3,8 @@ import { queryOptions, useMutationState, useQueries, useQuery, useQueryClient, t
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { qk, STALE, type InvalidationGroup } from '../../../shared/query'
-import { putRowsInCache, restoreCache, snapshotCache } from '../../../shared/query/cachePatch'
+import { putRowsInCache } from '../../../shared/query/cachePatch'
+import { shown } from '../../../shared/query/instantWrites'
 import { holdTick, releaseTick } from '../../../shared/hooks/useTickHold'
 import { toast } from '../../../app/store'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
@@ -179,12 +180,11 @@ export function useDosesSaving(): ReadonlySet<string> {
 export async function dropLines(qc: QueryClient, lines: readonly TakenDose[]): Promise<() => void> {
   await Promise.all([FACTS, DAYS_FOOD].map(queryKey => qc.cancelQueries({ queryKey })))
   const ids = new Set(lines.map(l => l.id))
-  const days = snapshotCache(qc, DAYS_FOOD)
   const show = (on: boolean) => lines.forEach(l =>
     patchFacts(qc, l.date, f => ({ ...f, taken: [...f.taken.filter(t => t.id !== l.id), ...(on ? [l] : [])] })))
   show(false)
-  dropFromDays(qc, ids)
-  return () => { show(true); restoreCache(qc, days) }
+  const food = shown(qc, DAYS_FOOD, () => dropFromDays(qc, ids))
+  return () => { show(true); food.undo() }
 }
 
 export function useSaveSupplementSchedule() {

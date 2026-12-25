@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from 'react'
-import { cx } from './cx'
 
 /** A tap that changed nothing (a question answered No, a refused write) leaves the switch as it was drawn after this. */
 const SETTLE_MS = 600
@@ -15,13 +14,12 @@ const SETTLE_MS = 600
  * Not React's own `checked`: React would turn the switch back in the same moment as the tap and on again once the value
  * has changed, which is not what was tried. The switch keeps the finger's answer and follows the value when it changes.
  */
-export function HapticInput({ checked, onChange, label, disabled, role, className }: {
+export function HapticInput({ checked, onChange, label, disabled, role }: {
   checked: boolean
   onChange: () => void
   label: string
   disabled?: boolean
   role: 'checkbox' | 'switch'
-  className?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const value = useRef(checked)
@@ -31,7 +29,11 @@ export function HapticInput({ checked, onChange, label, disabled, role, classNam
   return (
     <input ref={input} type="checkbox" switch="" role={role} aria-label={label} defaultChecked={checked} disabled={disabled}
       onChange={tapped}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onChange() } e.stopPropagation() }}
-      className={cx('haptic-input absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default', className)} />
+      // Its own keys only: a row around it opens on them, and a popup must still hear Escape.
+      onKeyDown={e => {
+        if (e.key === 'Enter') { e.preventDefault(); onChange() }
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+      }}
+      className="haptic-input absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" />
   )
 }

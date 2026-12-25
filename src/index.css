@@ -892,8 +892,7 @@ select:focus-visible,
 /* A row on its way out (shared/ui/listMotionEngine) is as it stood: nothing in it starts again. */
 [data-leaving], [data-leaving] * { animation: none !important; transition: none !important; }
 /* Shown at once, not stored yet: a shade lighter until it is. */
-.tick-saving, .is-saving { opacity: 0.6; }
-.tick-saving, .is-saving, .may-save { transition: opacity 200ms ease; }
+.is-saving { opacity: 0.6; }
 
 /* A toast leaving fades instead of vanishing (Toaster keeps it 150ms). */
 @keyframes motion-toast-out {

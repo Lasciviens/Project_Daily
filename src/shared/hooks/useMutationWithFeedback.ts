@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient, type QueryKey, type UseM
 import { toast } from '../../app/store'
 import { logError } from '../utils/logError'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
-import { endRun, inOrder, showTap, takeBack } from '../query/instantWrites'
+import { dueNow, inOrder, showTap, takeBack } from '../query/instantWrites'
 
 // THE mutation primitive (THEME.md §10). Every failure is GUARANTEED to be
 // toasted and logged to app_error_logs — forgetting an onError no longer means
@@ -34,8 +34,8 @@ import { endRun, inOrder, showTap, takeBack } from '../query/instantWrites'
 // - `instant`         the result shows on the tap (THEME §7 "Answer the tap at once"): `patch` writes it into the
 //                     cached answers under `root` before the request goes out. It fails → they go back and the
 //                     error toast says why. Taps in a row all count: while another of the same action is on its
-//                     way nothing is read again, one that fails takes only itself back, and the last one to land
-//                     reads the truth. Taps on one thing (`variables.id`; without one, the whole action) are sent
+//                     way (any that shows under the same root) nothing is read again, one that fails takes only
+//                     itself back, and the last one to land reads the truth. Taps on one thing (`variables.id`; without one, the whole action) are sent
 //                     in order: the last is what is stored. onSuccess gets the answers from before the tap. Not with
 //                     an onMutate of its own.
 // - `logPayload`      false: the input never reaches app_error_logs. Set it
@@ -86,13 +86,12 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
   ...rest
 }: FeedbackMutationOptions<TData, TVariables, TContext>): UseMutationResult<TData, Error, TVariables, TContext> {
   const qc = useQueryClient()
-  /** Whether this is the only one of its action on its way (it still counts itself while it settles). */
-  const alone = () => !instant || qc.isMutating({ mutationKey: [action] }) <= 1
   return useMutation<TData, Error, TVariables, TContext>({
     ...rest,
     ...(instant && {
       mutationKey: [action],
-      onMutate: async (variables: TVariables) => await showTap(qc, action, instant.root, () => instant.patch(qc, variables)) as TContext,
+      meta: { instant: instant.root[0] },
+      onMutate: async (variables: TVariables) => await showTap(qc, instant.root, () => instant.patch(qc, variables)) as TContext,
     }),
     mutationFn: mutationFn && (async (variables, ctx) => {
       const label = resolve(loadingMessage, variables)
@@ -112,15 +111,13 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
       const msg = (err as Error)?.message || errorFallback || 'Something went wrong'
       toast.error(msg)
       logError(`${action}: ${msg}`, logPayload ? { action, payload: variables } : { action })
-      // Signed out meanwhile: the answers are gone, and nothing is put back.
-      if (instant && qc.isMutating({ mutationKey: [action] }) > 0) takeBack(onMutateResult)
+      if (instant) takeBack(onMutateResult)
       return onError?.(err, variables, onMutateResult, context)
     },
     onSettled: async (data, error, variables, onMutateResult, context) => {
-      const last = alone()
-      if (instant && last) endRun(action)
-      const targets = resolve(invalidates, data, variables)
-      if (targets?.length && last) {
+      const changed = resolve(invalidates, data, variables) ?? []
+      const targets = instant ? dueNow(qc, instant.root, changed) : changed
+      if (targets.length) {
         const refreshed = invalidate(qc, ...targets)
         if (refresh === 'wait') await refreshed
         else void refreshed.catch(() => undefined)

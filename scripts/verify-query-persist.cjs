@@ -83,8 +83,8 @@ for (const state of [{ status: 'success', dataUpdatedAt: NOW - 1 }, { status: 'e
 }
 {
   const persist = src('src/shared/query/persist.ts')
-  check('a save is scheduled in one place, by the query cache\'s own events',
-    (persist.match(/scheduleSave\(\)/g) || []).length === 2 && (persist.match(/getQueryCache\(\)\.subscribe\(/g) || []).length === 1)
+  check('a save is scheduled in one place, by the query cache\'s own events — and put off by itself while a tap is on its way',
+    (persist.match(/scheduleSave\(\)/g) || []).length === 3 && /if \(qc\.isMutating\(\) > 0\) \{ scheduleSave\(\); return \}/.test(persist) && (persist.match(/getQueryCache\(\)\.subscribe\(/g) || []).length === 1)
   check('…for a successful read or a removed answer — and only of a kind the copy can hold (a kept answer that leaves the cache still saves)',
     /qc\.getQueryCache\(\)\.subscribe\(event => \{\s+if \(event\.type !== 'removed' && !\(event\.type === 'updated' && event\.action\.type === 'success'\)\) return\s+(\/\/[^\n]*\n\s+)*if \(mayKeep\(\{ queryKey: event\.query\.queryKey, gcTime: event\.query\.gcTime \}\)\) scheduleSave\(\)\s+\}\)/.test(persist))
   check('…while the app going to the background still writes what waits', /if \(document\.visibilityState === 'hidden'\) saveNow\(\)/.test(persist) && /window\.addEventListener\('pagehide', saveNow\)/.test(persist))
@@ -112,6 +112,8 @@ check('a start reads every kept answer again (they are marked out of date)',
   /qc\.invalidateQueries\(\{ refetchType: 'none', predicate: q => q\.state\.dataUpdatedAt <= savedAt \}\)/.test(persist))
 check('nothing is written while signed out or for another account',
   /if \(!qc \|\| !userId \|\| userId !== owner\) return/.test(persist))
+check('a tap still on its way is never kept as if it were stored: the copy waits until it has landed',
+  /if \(qc\.isMutating\(\) > 0\) \{ scheduleSave\(\); return \}/.test(persist))
 check('only answers go into the copy: no mutations, and each query through keepsQuery',
   /shouldDehydrateMutation: \(\) => false/.test(persist) && /shouldDehydrateQuery: q => !unclonable\.has\(q\.queryHash\) && keepsQuery\(/.test(persist))
 check('forgetting drops the owner, a waiting copy, the pending save and the memory, and hands back the device delete',

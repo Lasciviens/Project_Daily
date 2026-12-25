@@ -15,6 +15,7 @@ let passed = 0, failed = 0
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  ✓ ${name}`) } else { failed++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`) }
 }
+const eq2 = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 function sources(dir = 'src') {
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(e => {
     const p = `${dir}/${e.name}`
@@ -22,6 +23,8 @@ function sources(dir = 'src') {
   })
 }
 const wait = ms => new Promise(r => setTimeout(r, ms))
+/** Long enough for takeBack.ts to load the first time. */
+const backAgain = () => wait(150)
 
 ;(async () => {
   console.log('\n1. Answer the tap at once (instant)')
@@ -66,12 +69,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     said.length = 0; reads.length = 0
     one = tap(250, () => true)
     await wait(0)
-    pending.shift()(); await one; await wait(0)
+    pending.shift()(); await one; await backAgain()
     check('a failed one goes back, says why, and the truth is read', ml() === 1750 && said.join() === 'error No connection' && reads.length === 1, [ml(), said])
     reads.length = 0
     one = tap(250, () => true); two = tap(500)
     await wait(0)
-    pending.shift()(); await one; await wait(0)
+    pending.shift()(); await one; await backAgain()
     check('one of two fails: only its own goes, the other\'s stays, and nothing is read yet', ml() === 2250 && reads.length === 0, ml())
     pending.shift()(); await two; await wait(0)
     check('…the read after the last one puts it right', reads.length === 1)
@@ -79,11 +82,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     qc.setQueryData(KEY, { ml: 1000 })
     one = tap(250, () => true); two = tap(500, () => true)
     await wait(0)
-    pending.shift()(); await one; await wait(0); pending.shift()(); await two; await wait(0)
+    pending.shift()(); await one; await wait(0); pending.shift()(); await two; await backAgain()
     check('both fail: neither looks saved, before anything is read again', ml() === 1000, ml())
     one = tap(250, () => true)
     await wait(0)
-    qc.clear(); pending.shift()(); await one; await wait(0)
+    qc.clear(); pending.shift()(); await one; await backAgain()
     check('signed out while one is on its way: nothing is put back', qc.getQueryData(KEY) === undefined)
     {
       const { inOrder } = require('../src/shared/query/instantWrites.ts')
@@ -95,6 +98,31 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
       go.a1.no(new Error('x')); await a1; await wait(0)
       check('…the second goes also when the first failed', sent.join() === 'a1,b1,a2', sent)
       go.a2.ok(); go.b1.ok(); await Promise.all([a2, b1])
+    }
+    {
+      const { without } = require('../src/shared/query/takeBack.ts')
+      const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+      const a = { id: 'a', done: false }, b = { id: 'b', done: false }, c = { id: 'c', done: false }, A = { ...a, done: true }, B = { ...b, title: 'edited' }
+      check('a failed tick goes back; an edit of another row made meanwhile stays', eq(without([a, b], [A, b], [A, B]), [a, B]))
+      check('…and so does a row deleted or added meanwhile', eq(without([a, b], [A, b], [A, c]), [a, c]))
+      check('the same row changed again meanwhile keeps the later change', eq(without([{ id: 'a', n: 1 }], [{ id: 'a', n: 2 }], [{ id: 'a', n: 2, t: 'new' }]), [{ id: 'a', n: 1, t: 'new' }]))
+      check('a row the tap took away comes back in its place', eq(without([a, b, c], [a, c], [A, c]), [A, b, c]) && eq(without([a, b], [b], [b]), [a, b]))
+      check('a row the tap put there goes', eq(without([a], [b, a], [b, a, c]), [a, c]))
+      check('a count loses only its own step', without(11, 10, 7) === 8)
+      check('pages and named counts go through their parts', eq(without({ pages: [{ rows: [a, b], next: 1 }] }, { pages: [{ rows: [b], next: 1 }] }, { pages: [{ rows: [B], next: 1 }] }), { pages: [{ rows: [a, B], next: 1 }] })
+        && eq(without({ x: 3, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 0 }), { x: 2, y: 0 }))
+      check('a new read since: it decides', eq(without('old', 'tap', 'read'), 'read'))
+    }
+    {
+      // Another action under the same root (Archive beside Read all).
+      qc.setQueryData(KEY, { ml: 1000 }); reads.length = 0
+      const other = useMutationWithFeedback({ action: 'other', silent: 's', invalidates: [['water', 'other']], mutationFn: () => new Promise(ok => pending.push(ok)), instant: { root: ['water'], patch: c => c.setQueryData(KEY, d => ({ ml: d.ml * 1, by: 'other' })) } })
+      one = tap(250); two = new RQ.MutationObserver(qc, other).mutate('z')
+      await wait(0)
+      pending.shift()(); await one; await wait(0)
+      check('nothing is read while another action shows under the same root', reads.length === 0, reads)
+      pending.shift()(); await two; await wait(0)
+      check('…then what both changed is read, once each', reads.length === 1 && eq2(reads[0], [KEY, ['water', 'other']]), reads)
     }
     const plain = useMutationWithFeedback({ action: 'x', silent: 's', mutationFn: async () => 1 })
     check('a mutation without `instant` has no onMutate or key of its own', !('onMutate' in plain) && !('mutationKey' in plain))
@@ -153,6 +181,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     const h = code('src/shared/ui/HapticInput.tsx')
     check('Safari\'s own switch lies see-through over the control', /type="checkbox" switch=""/.test(h) && /absolute inset-0 m-0 h-full w-full/.test(h) && /opacity-0/.test(h))
     check('…and keeps the finger\'s answer: React never turns it back in the moment of the tap', !/\schecked=\{/.test(h) && /defaultChecked=\{checked\}/.test(h))
+    check('only Enter and Space stay with it: Escape still closes a popup around it', /if \(e\.key === 'Enter' \|\| e\.key === ' '\) e\.stopPropagation\(\)/.test(h) && (h.match(/stopPropagation\(\)/g) ?? []).length === 1)
     check('never hidden from a finger or a screen reader', !/display:\s*none|\bhidden\b|pointer-events-none/.test(h.replace(/\/\*[\s\S]*?\*\//g, '')) && /aria-label=\{label\}/.test(h))
     for (const f of ['Tick', 'Switch']) check(`${f} is tapped through it`, /<HapticInput /.test(code(`src/shared/ui/${f}.tsx`)))
     const clicked = sources().filter(f => /haptic-input/.test(code(f)) && !f.endsWith('HapticInput.tsx'))

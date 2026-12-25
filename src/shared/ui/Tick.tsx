@@ -35,7 +35,7 @@ export function Tick({ checked, onToggle, label, title, disabled, shape = 'round
         shape === 'round' ? 'rounded-full' : 'rounded-[6px]',
         checked ? 'border-accent-500 bg-accent-500 text-on-accent' : 'border-line-strong group-hover/tick:border-accent-500',
         checked && justDone && 'motion-check-pop',
-        saving && 'tick-saving',
+        saving && 'is-saving',
       )}>
         {checked ? <Check className="h-3 w-3" strokeWidth={3} /> : children}
       </span>

@@ -3,36 +3,38 @@ import { restoreCache, snapshotCache, type CacheSnapshot } from './cachePatch'
 
 // What stands behind a mutation's `instant` (useMutationWithFeedback): taps shown before they are stored.
 
-interface Tap { show: () => void; failed: boolean }
-/** An action's taps since none of it was on its way: the answers as they were before the first, and what each shows. */
-interface Run { before: CacheSnapshot; taps: Tap[] }
-const runs = new Map<string, Run>()
+/** Runs `show` on the cached answers under `root`. `undo` takes exactly that off again, whatever else has changed since:
+ *  its code (takeBack.ts) is only needed once something fails. */
+export function shown(qc: QueryClient, root: QueryKey, show: () => void): { before: CacheSnapshot; undo: () => void } {
+  const before = snapshotCache(qc, root)
+  show()
+  const after = snapshotCache(qc, root)
+  return { before, undo: () => { void import('./takeBack').then(m => m.takeBack(qc, before, after), () => restoreCache(qc, before)) } }
+}
 
-const waysBack = new WeakMap<object, () => void>()
+const undos = new WeakMap<object, () => void>()
 
 /** Shows one tap. Answers what was cached before it, which `takeBack` also knows it by. */
-export async function showTap(qc: QueryClient, action: string, root: QueryKey, show: () => void): Promise<CacheSnapshot> {
+export async function showTap(qc: QueryClient, root: QueryKey, show: () => void): Promise<CacheSnapshot> {
   await qc.cancelQueries({ queryKey: root })
-  const before = snapshotCache(qc, root)
-  let run = runs.get(action)
-  if (!run) runs.set(action, run = { before, taps: [] })
-  const tap: Tap = { show, failed: false }
-  run.taps.push(tap)
-  show()
-  const mine = run
-  waysBack.set(before, () => {
-    tap.failed = true
-    restoreCache(qc, mine.before)
-    for (const t of mine.taps) if (!t.failed) t.show()
-  })
+  const { before, undo } = shown(qc, root, show)
+  undos.set(before, undo)
   return before
 }
 
 /** Its write failed: that tap goes, never the ones around it. */
-export const takeBack = (before: unknown) => { waysBack.get(before as object)?.() }
+export const takeBack = (before: unknown) => { undos.get(before as object)?.() }
 
-/** None of the action is on its way any more. */
-export const endRun = (action: string) => { runs.delete(action) }
+const due = new Map<unknown, unknown[]>()
+
+/** What writes to one root changed is read again once the last of them has landed: a read from before that one would take
+ *  its tap off the screen. Answers what to read now (nothing while another is on its way). */
+export function dueNow<T>(qc: QueryClient, root: QueryKey, targets: readonly T[]): T[] {
+  const all = [...(due.get(root[0]) ?? []) as T[], ...targets]
+  if (qc.isMutating({ predicate: m => m.meta?.instant === root[0] }) > 1) { due.set(root[0], all); return [] }
+  due.delete(root[0])
+  return [...new Map(all.map(t => [JSON.stringify(t), t])).values()]
+}
 
 const lanes = new Map<string, Promise<unknown>>()
 
@@ -41,10 +43,9 @@ const lanes = new Map<string, Promise<unknown>>()
  * same time, so a list ticked off fast is on its way at once and not one row after another.
  */
 export function inOrder<T>(lane: string, write: () => Promise<T>): Promise<T> {
-  const earlier = lanes.get(lane)
-  const mine = earlier ? earlier.then(write, write) : write()
-  lanes.set(lane, mine)
+  const mine = lanes.get(lane)?.then(write, write) ?? write()
   const done = () => { if (lanes.get(lane) === mine) lanes.delete(lane) }
+  lanes.set(lane, mine)
   mine.then(done, done)
   return mine
 }

@@ -692,9 +692,10 @@ things, one shared piece each; what follows is the lead's design, not the owner'
 
 **1. Answer the tap at once.** What a tap asked for shows on the tap, never after the server's answer.
 - The value is a cached row or list: the hook's `useMutationWithFeedback({ instant: { root, patch } })`. `patch` writes the
-  result into the cached answers; a write that fails takes only its own tap back and its toast says why. Taps in a row
-  all count: nothing is read again while another of the same action is on its way, and two taps on one thing are sent in
-  order, so the last is what is stored (`shared/query/instantWrites.ts`).
+  result into the cached answers; a write that fails takes only its own tap back (`takeBack.ts`: whatever else changed
+  meanwhile stays) and its toast says why. Taps in a row all count: nothing is read again while another write that shows
+  under the same root is on its way, and two taps on one thing are sent in order, so the last is what is stored
+  (`shared/query/instantWrites.ts`). The device copy waits for them (`persist.ts`), so a tap never sent is not kept as done.
 - The value is worked out from several reads (a repeat's day, a dose, a session): `useAsked(real)` in the row.
 - Not stored yet is a shade lighter where a mark or a bar shows it (`Tick saving`, `.is-saving`); a control is never greyed
   out or disabled because its own last tap is on its way, unless a second tap would do harm.
