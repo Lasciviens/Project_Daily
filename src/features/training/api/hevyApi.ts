@@ -21,6 +21,7 @@ import type {
 import { workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
 import type { SentTargets, TargetExercise } from '../plan/hevyTargets'
+import type { RoutineChange, RoutineChangeAnswer } from '../plan/reviewChange'
 import type { WorkoutTime } from '../plan/sessionRows'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
@@ -494,6 +495,11 @@ export async function callHevyApi(action: string, payload: unknown): Promise<unk
 /** The next session's weights into its routine in Hevy: the server reads the routine there first and changes nothing else. */
 export async function sendHevyTargets(input: { id: string; exercises: TargetExercise[] }): Promise<SentTargets> {
   return await callHevyApi('send_targets', input) as SentTargets
+}
+
+/** One change in one routine in Hevy (its rest, an exercise's place, one set more): read there first, the rest left as it is. */
+export async function changeHevyRoutine(id: string, change: RoutineChange): Promise<RoutineChangeAnswer> {
+  return await callHevyApi('change_routine', { id, change }) as RoutineChangeAnswer
 }
 
 // ─── Routines ─────────────────────────────────────────────────────────────────

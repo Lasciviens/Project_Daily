@@ -141,14 +141,14 @@ check('Training Program: routines stack in the main column, never a band under t
   return l.bottom.length === 0 && l.columns[0].stack.includes('routines') && l.columns[0].stack[0] === 'current'
 }))
 check('Training Program: main stops at 42rem (its cards are capped there)', [2, 3, 4].every(s => B.resolveBoardLayout(T.PROGRAM_BOARD, s).main === '42rem'))
-check('Training Results: the three cards first on a phone, then the list, the details last', eq(T.RESULTS_BOARD[1], ['watch', 'lifts', 'sets', 'consistency', 'exercises', 'more']))
+check('Training Results on a phone: the review (only when due) first, the three cards, the list, then the next review\'s day and the details', eq(T.RESULTS_BOARD[1], ['review', 'watch', 'lifts', 'sets', 'consistency', 'exercises', 'nextReview', 'more']))
 check('Training Results (1280–1920): Main lifts over the list in main, Consistency first in the rail, the details band last', [2, 3].every(s => {
   const l = B.resolveBoardLayout(T.RESULTS_BOARD, s)
-  return eq(l.columns[0].stack, ['lifts', 'exercises']) && l.columns[1].stack[0] === 'consistency' && l.columns.some(c => c.stack.includes('sets')) && eq(l.bottom, ['more'])
+  return eq(l.columns[0].stack, ['lifts', 'exercises']) && l.columns[1].stack[0] === 'consistency' && l.columns.some(c => c.stack.includes('sets')) && eq(l.top, ['review', 'watch']) && eq(l.bottom, ['nextReview', 'more'])
 }))
 check('Training Results at 2450: the list in main, each card its own track beside it', (() => {
   const l = B.resolveBoardLayout(T.RESULTS_BOARD, 4)
-  return eq(l.columns.map(c => c.stack), [['exercises'], ['lifts'], ['consistency'], ['sets']]) && eq(l.bottom, ['more'])
+  return eq(l.columns.map(c => c.stack), [['exercises'], ['lifts'], ['consistency'], ['sets']]) && eq(l.bottom, ['nextReview', 'more'])
 })())
 
 // A section that can be empty (no data yet, nothing missed) must never sit

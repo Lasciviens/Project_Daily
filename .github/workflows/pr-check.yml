@@ -790,6 +790,13 @@ jobs:
         run: node scripts/verify-db-esde-rom-hashes.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 250 (the training review every 8 weeks): a review's weeks, sessions, decision, change and check day keep
+      # to each other, its outcome is written later, audited with Activity's Undo, row level security, the owner lock,
+      # nothing for anon; the lists equal reviewChange.ts's and blockReview.ts's. 250 runs twice.
+      - name: Training reviews database scenarios
+        run: node scripts/verify-db-training-reviews.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

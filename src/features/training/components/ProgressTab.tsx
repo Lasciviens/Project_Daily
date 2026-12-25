@@ -20,6 +20,7 @@ import { MuscleWatchLine } from '../../health/goal/MuscleWatchCard'
 import { MainLiftsCard } from './results/MainLiftsCard'
 import { WeeklySetsCard } from './results/WeeklySetsCard'
 import { ConsistencyCard } from './results/ConsistencyCard'
+import { BlockReviewLine, BlockReviewTop } from './results/BlockReviewCard'
 
 // The Results tab (was Progress; owner, 27.11.2026: "make this page more understandable … Scientific results but not
 // confusing!" and "My results, what they are how they are"): three plain cards — main lifts, weekly sets per muscle,
@@ -49,15 +50,18 @@ function Disclosure({ label, openLabel, tip, children }: { label: string; openLa
 
 export function ResultsTab() {
   const { needsCurrentProgram } = useProgressDataContext()
-  // Placed by PageBoard (trainingBoards.ts → RESULTS_BOARD): the three cards and the exercise list, then the details.
+  // Placed by PageBoard (trainingBoards.ts → RESULTS_BOARD): the review of the last 8 weeks on the day it is due, the
+  // three cards and the exercise list, then when the next review is and the details.
   return (
     <PageBoard layout={RESULTS_BOARD} stackGap="gap-3 sm:gap-4" sections={{
+      review: <BlockReviewTop />,
       // Without a current program the verdict card asks for one first (its gating card).
       watch: <><MuscleWatchLine />{needsCurrentProgram && <ProgressOverview />}</>,
       lifts: <MainLiftsCard />,
       sets: <WeeklySetsCard />,
       consistency: <ConsistencyCard />,
       exercises: <ExerciseList />,
+      nextReview: <BlockReviewLine />,
       more: (
         <div className="flex flex-col gap-3 sm:gap-4">
           <Disclosure label="More details" openLabel="Hide details" tip="More details: the program verdict, all lifts, days since each muscle and the supporting charts">
