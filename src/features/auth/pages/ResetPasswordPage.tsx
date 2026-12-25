@@ -88,7 +88,7 @@ export function ResetPasswordPage() {
           </div>
           {error && <AuthNotice tone="danger">{error}</AuthNotice>}
           <Button type="submit" variant="primary" block loading={saving}>
-            {saving ? 'Saving…' : 'Set password'}
+            Set password
           </Button>
         </form>
       )}

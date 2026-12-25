@@ -309,6 +309,8 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Chips / tags | `.chip`; counts `.count-badge`. `.chip` / `.tone-pill` never grow past their box (put the label in `<Truncate>`) |
 | Text that may not fit | `<Truncate lines as reveal fullText>` (`lines` 1–3, `reveal` auto\|popover\|more\|none) — cuts only when needed; adds a `title` and a mouse tooltip after 400ms. Outside a tappable element a tap, click or Enter opens a bubble (one line) or an in-place More / Less (2–3 lines); inside a tappable row only the hover tooltip. Text that fits costs one render and no listeners. The bubble (`TruncateBubble`) exists only while open and renders through Headless UI's `Portal`, so inside a popup it counts as part of the dialog; Esc and a press elsewhere close only the bubble. On `h2`–`h4` the button role goes on an inner span. `useIsTruncated` / `useTruncatedElement(ref, lines, textKey, nodeKey)` share one ResizeObserver; `node scripts/audit-text-overflow.mjs --static` lists bare `truncate` / `line-clamp` sites |
 | "a · b · c" meta lines | `<MetaLine items={[…]} />` — each fact (and its dot) is unbreakable, so a phone wraps between facts ("518 kcal · 50g protein ·" / "4g fiber"), never inside one ("4g" / "fiber"). Falsy items are skipped; items are short facts, never free user text. Prefer it over `.join(' · ')` for any macro / stats / "last done" line |
+| A number a tap changes | `<Rolling of={date}>{text}</Rolling>`: only the digits that changed roll (§7 "Shared controls") |
+| A progress bar's filled part | `.bar-fill` + `style={{ width }}`: it eases to its new length |
 | Counting number | `<AnimatedNumber value decimals format ready>` (tabular; counts on first appearance and on a real change) |
 | Progress ring | `<ProgressRing value size stroke color ready ghost ghostColor>` (sweeps with "More"); `ghost` is a lighter arc (40 %) behind the value for what is still to come — Food's planned meals |
 | Menus | Headless UI `Menu` with `.menu` / `.menu-item` / `.menu-sep` / `.menu-label` |
@@ -716,6 +718,29 @@ Motion (the tick is still held, so it is still seen).
 **The small tap in the hand.** Safari gives it for its own `<input type="checkbox" switch>` and nothing else (no Vibration
 API on the iPhone), so `HapticInput` lies see-through over `Tick` and `Switch`: the finger is on the real switch. The owner
 tried eight ways of building it on an iPhone (25.12.2026: "All of them works"). Never click it from code: that gives nothing.
+
+### Shared controls (25.12.2026)
+
+The owner, 25.12.2026, on round 2 of the motion review: "Go for 2". What follows is the lead's design, not the owner's
+words. One engine moves the shared controls everywhere (`controlMotionEngine.ts`, rules in `controlMotionRules.ts`). It is
+loaded once the page has drawn and goes by what a control already says about itself, so **no screen calls it**. Until it is
+there, offline and under Reduce Motion, everything changes at once, as before (`verify-shared-controls`).
+
+- **Tabs slide.** The highlight of a `.seg-btn` or `.pill-tab` is its `::before`, behind the words of the whole row, and it
+  travels to the tab that was tapped (0.3 s). A tab row with a look of its own (the week strip, the meal plan's days) takes
+  the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
+  (`aria-selected`, `aria-pressed`, `aria-checked`), so filters that switch by themselves never slide. Under the tabs in a
+  page's header the new section fades in.
+- **Buttons hold still.** `Button loading` keeps the button's size: the words go see-through and a spinner stands in the
+  middle, only after 150 ms, so a quick save shows none. Never change the words too ("Saving…").
+- **Sections open.** A heading with `aria-expanded` (no menu, no search field) or a `<details>`: what the tap adds unfolds,
+  what it takes away folds up (0.28 s).
+- **Menus unfold from their button** (0.2 s) and are gone in 0.11 s: every Headless UI panel with an `anchor`. Give a menu no
+  `transition` and no `data-[closed]:` classes of its own.
+- **Numbers roll.** `<Rolling of={date}>{text}</Rolling>` for a number a tap changes while it is on screen: only the digits
+  that changed roll over. `of` is what it is the number of, so another day's number just stands there (`null` while the
+  read has not answered: the 0 shown until then never rolls). A headline number
+  that counts up stays `AnimatedNumber`. A bar takes the class `bar-fill` and eases to its new length.
 
 ### Four effects, one mechanism each (22.12.2026)
 

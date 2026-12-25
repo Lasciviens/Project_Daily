@@ -136,7 +136,7 @@ export function TraktPreviewSheet({ open, onClose }: { open: boolean; onClose: (
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={copy} disabled={!q.data || imp.isPending}>Copy report</Button>
           <Button onClick={() => q.refetch()} disabled={q.isFetching || imp.isPending}>Read again</Button>
-          <Button variant="primary" onClick={runImport} disabled={!q.data || imp.isPending}>{imp.isPending ? 'Importing…' : 'Import now'}</Button>
+          <Button variant="primary" onClick={runImport} loading={imp.isPending} disabled={!q.data}>Import now</Button>
         </div>
       }
     >

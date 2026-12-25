@@ -47,7 +47,7 @@ export function ReorderControls({ name, index: n, count, onMove, children, wide 
           <MenuButton className="icon-btn" aria-label={`More for ${name}`} title={`More for ${name}`}>
             <MoreHorizontal className="h-4 w-4" aria-hidden />
           </MenuButton>
-          <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+          <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             {!disabled && top && n > 1 && (
               <MenuItem>
                 <button type="button" title="Top — move it to the top" className="menu-item" onClick={() => onMove(0)}><ChevronsUp aria-hidden className="h-4 w-4" /> Top</button>

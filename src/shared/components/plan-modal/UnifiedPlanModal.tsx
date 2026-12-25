@@ -1347,7 +1347,7 @@ export function UnifiedPlanModal({
       {!editMode && !blocked && (
         <Button variant="primary" size="sm" onClick={() => { void handleSave() }} loading={saving}
           disabled={!!problem} className="min-w-[4.5rem]">
-          {saving ? 'Adding…' : 'Add'}
+          Add
         </Button>
       )}
     </>

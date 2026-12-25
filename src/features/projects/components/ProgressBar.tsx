@@ -6,7 +6,7 @@ export function ProgressBar({ value, label, className }: { value: number; label:
   return (
     <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}
       className={cx('h-1.5 overflow-hidden rounded-full bg-surface-2', className)}>
-      <div className="h-full rounded-full bg-accent-500 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+      <div className="h-full rounded-full bg-accent-500 bar-fill" style={{ width: `${pct}%` }} />
     </div>
   )
 }

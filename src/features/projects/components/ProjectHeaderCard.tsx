@@ -74,7 +74,7 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
             <MenuButton data-tone={PROJECT_STATUS_TONE[project.status]} className="tone-pill gap-1" aria-label={`Status: ${STATUS_LABEL[project.status]} — change`}>
               {STATUS_LABEL[project.status]}<ChevronDown aria-hidden className="h-3 w-3" />
             </MenuButton>
-            <MenuItems anchor="bottom start" transition className="menu w-40 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+            <MenuItems anchor="bottom start" className="menu w-40 [--anchor-gap:4px]">
               {STATUS_ORDER.map(s => (
                 <MenuItem key={s}>
                   <button type="button" className="menu-item" aria-current={s === project.status || undefined}
@@ -96,7 +96,7 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
           <MenuButton className="icon-btn" aria-label="More for this project" title="More for this project">
             <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
           </MenuButton>
-          <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+          <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
               <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project', id: project.id })}>
                 <Settings2 aria-hidden className="h-4 w-4" /> Project details

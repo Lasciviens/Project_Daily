@@ -2,7 +2,7 @@ import { Disclosure, DisclosureButton, DisclosurePanel, Menu, MenuButton, MenuIt
 import { ArrowDown, ArrowUp, Check, ChevronDown, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { RowList, cx } from '../../../shared/ui'
+import { Rolling, RowList, cx } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -58,14 +58,14 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                   <span className="text-fg-muted tabular-nums">{row.place + 1} · </span>{phase.name}
                 </span>
               </span>
-              {counted.length > 0 && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{doneCount}/{counted.length}</span>}
+              {counted.length > 0 && <span className="shrink-0 text-meta tabular-nums text-fg-muted"><Rolling>{doneCount}</Rolling>/{counted.length}</span>}
               <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform motion-reduce:transition-none', open ? '' : '-rotate-90')} />
             </DisclosureButton>
             <Menu as="div" data-no-drag="" className="shrink-0 cursor-auto">
               <MenuButton className="icon-btn h-9 w-9" aria-label={`More for ${phase.name}`}>
                 <MoreHorizontal className="h-4 w-4" aria-hidden />
               </MenuButton>
-              <MenuItems anchor="bottom end" transition className="menu w-48 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+              <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
                   <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-phase', projectId: phase.project_id, id: phase.id })}>
                     <Pencil aria-hidden className="h-4 w-4" /> Edit phase

@@ -122,7 +122,7 @@ export function DealDaysList() {
                 <MenuButton className="icon-btn h-8 w-8 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Deal day actions: ${name}`} title="Edit, turn off or reset">
                   <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
                 </MenuButton>
-                <MenuItems anchor="bottom end" transition className="menu z-toast w-56 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+                <MenuItems anchor="bottom end" className="menu z-toast w-56 [--anchor-gap:4px]">
                   <MenuItem><button type="button" onClick={() => setEditing(r)} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button></MenuItem>
                   <MenuItem>
                     <button type="button" className="menu-item"

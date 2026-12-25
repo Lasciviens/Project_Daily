@@ -16,7 +16,7 @@ export function BookTile({ book, showStatus = true }: { book: Book; showStatus?:
         <BookCover book={book} className="w-full transition-shadow group-hover:shadow-md" />
         {book.read_status === 'reading' && pct > 0 && (
           <div className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-surface/80">
-            <div className="h-full rounded-full bg-accent-500" style={{ width: `${Math.min(pct, 100)}%` }} />
+            <div className="bar-fill h-full rounded-full bg-accent-500" style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
         )}
       </div>

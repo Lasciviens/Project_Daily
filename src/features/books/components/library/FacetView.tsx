@@ -54,7 +54,7 @@ function FacetCard({ facet, kind, onOpen }: { facet: Facet; kind: FacetKind; onO
         </p>
         {kind === 'collection' && p.total > 1 && (
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-            <div className="h-full rounded-full bg-success" style={{ width: `${(p.finished / p.total) * 100}%` }} />
+            <div className="bar-fill h-full rounded-full bg-success" style={{ width: `${(p.finished / p.total) * 100}%` }} />
           </div>
         )}
       </div>

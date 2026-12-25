@@ -40,7 +40,7 @@ export function FollowMenu({ detail, isMovie }: { detail: TMDBMovieFull | TMDBTV
       <MenuButton className="btn-ghost btn-sm">
         {any ? <BellRing aria-hidden className="h-4 w-4 text-accent-600" /> : <Bell aria-hidden className="h-4 w-4" />} Follow
       </MenuButton>
-      <MenuItems anchor={{ to: 'bottom start', gap: 6, padding: 12 }} transition className="menu z-[70] w-[min(18rem,calc(100vw-24px))] transition duration-150 ease-out data-[closed]:opacity-0">
+      <MenuItems anchor={{ to: 'bottom start', gap: 6, padding: 12 }} className="menu z-[70] w-[min(18rem,calc(100vw-24px))]">
         <p className="px-2.5 pb-1 pt-1.5 text-micro text-fg-muted">Becomes a list on Trakt with all their films; new ones are added.</p>
         {options.map(o => {
           const f = followed(o)

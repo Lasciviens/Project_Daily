@@ -60,8 +60,8 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
               aria-pressed={viewed}
               aria-label={formatWeekdayDate(d, 'long')}
               className={cx(
-                'flex min-h-[48px] flex-col items-center justify-center rounded-control px-1 py-1 transition-colors duration-150',
-                viewed ? 'bg-accent-500 text-on-accent'
+                'slide-tab flex min-h-[48px] flex-col items-center justify-center rounded-control px-1 py-1 transition-colors duration-150',
+                viewed ? 'text-on-accent'
                   : today ? 'ring-1 ring-inset ring-accent-500/60 hover:bg-surface-hover'
                   : 'hover:bg-surface-hover',
               )}

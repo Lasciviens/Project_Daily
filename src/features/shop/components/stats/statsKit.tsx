@@ -28,7 +28,7 @@ export function HBar({ value, max, color, className }: { value: number; max: num
   const pct = max > 0 && value > 0 ? Math.max(1.5, Math.min(100, (value / max) * 100)) : 0
   return (
     <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-      {pct > 0 && <span className={cx('block h-full rounded-full', className)} style={{ width: `${pct}%`, ...(color ? { background: color } : {}) }} />}
+      {pct > 0 && <span className={cx('bar-fill block h-full rounded-full', className)} style={{ width: `${pct}%`, ...(color ? { background: color } : {}) }} />}
     </span>
   )
 }

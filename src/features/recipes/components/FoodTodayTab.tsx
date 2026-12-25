@@ -20,7 +20,7 @@ import { MacroLine } from './MacroLine'
 import { MacroFigure } from './MacroTotalPeek'
 import { eatenTotals, plannedTotals, splitTitleQty, withPlannedTotals } from '../foodIngredients'
 import { WaterTracker } from '../../daily/components/summary/WaterTracker'
-import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, Rolling, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { MACRO_COLOR } from '../macroColors'
 import type { MealSlot } from '../types'
@@ -165,7 +165,7 @@ export function FoodTodayTab({ date }: { date: string }) {
   // them on one line beside the name, and "Log" becomes its + (still read out).
   function slotHeader(slot: MealSlot, label: string, icon: string, totals: ReturnType<typeof eatenTotals>, extra?: ReactNode) {
     const kcal = totals.calories
-    const head = (v: number) => (kcal > 0 ? grams(v) : '')
+    const head = (v: number) => kcal > 0 && <Rolling of={date}>{grams(v)}</Rolling>
     return (
       <header className={cx('flex items-center gap-2 border-b border-line py-1 pl-4 pr-2 @[40rem]:grid @[40rem]:gap-x-2', MACRO_COLS)}>
         <div className="flex min-w-0 flex-auto shrink-0 items-center gap-1">
@@ -177,12 +177,12 @@ export function FoodTodayTab({ date }: { date: string }) {
         </div>
         {kcal > 0 && (
           <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 text-meta tabular-nums text-fg-muted @[40rem]:hidden">
-            <span>{kcal} kcal</span>
-            <MacroLine protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} className="flex-nowrap" />
+            <span><Rolling of={date}>{kcal}</Rolling> kcal</span>
+            <MacroLine protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} of={date} className="flex-nowrap" />
           </span>
         )}
         <span aria-hidden className="hidden @[40rem]:block" />
-        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 ? kcal : ''}</span>
+        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 && <Rolling of={date}>{kcal}</Rolling>}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.protein_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.carbs_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.fat_g)}</span>
@@ -405,7 +405,7 @@ export function FoodTodayTab({ date }: { date: string }) {
                 <p className="mt-0.5 text-meta tabular-nums">
                   {proteinHit
                     ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check aria-hidden className="h-3.5 w-3.5" />Protein hit{proteinLeft < 0 ? ` (+${-proteinLeft} g)` : ''}</span>
-                    : <span className="text-fg-muted"><strong className="font-semibold text-fg-2">{protein} g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}
+                    : <span className="text-fg-muted"><strong className="font-semibold text-fg-2"><Rolling of={nut ? date : null}>{protein}</Rolling> g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}
                 </p>
                 {hasPlanned && <PlannedLine kcal={withPlanned.calories} target={targets.calories} />}
               </div>
@@ -428,11 +428,11 @@ export function FoodTodayTab({ date }: { date: string }) {
               {/* Each total opens a peek: the exact amount and the foods it came from. */}
               {nut.calories > 0 && (
                 <div className="mt-2 grid grid-cols-3 justify-items-start gap-x-3 gap-y-1 text-meta tabular-nums text-fg-2">
-                  <MacroFigure macro="protein_g" label="protein" value={nut.protein_g} color={MACRO_COLOR.protein} meals={nut.meals} />
-                  <MacroFigure macro="carbs_g" label="carbs" value={nut.carbs_g} color={MACRO_COLOR.carbs} meals={nut.meals} />
-                  <MacroFigure macro="fat_g" label="fat" value={nut.fat_g} color={MACRO_COLOR.fat} meals={nut.meals} />
-                  <MacroFigure macro="fiber_g" label="fiber" value={nut.fiber_g} color={MACRO_COLOR.fiber} meals={nut.meals} />
-                  {nut.sugar_g > 0 && <MacroFigure macro="sugar_g" label="sugar" value={nut.sugar_g} color={MACRO_COLOR.sugar} meals={nut.meals} />}
+                  <MacroFigure macro="protein_g" label="protein" value={nut.protein_g} color={MACRO_COLOR.protein} meals={nut.meals} of={date} />
+                  <MacroFigure macro="carbs_g" label="carbs" value={nut.carbs_g} color={MACRO_COLOR.carbs} meals={nut.meals} of={date} />
+                  <MacroFigure macro="fat_g" label="fat" value={nut.fat_g} color={MACRO_COLOR.fat} meals={nut.meals} of={date} />
+                  <MacroFigure macro="fiber_g" label="fiber" value={nut.fiber_g} color={MACRO_COLOR.fiber} meals={nut.meals} of={date} />
+                  {nut.sugar_g > 0 && <MacroFigure macro="sugar_g" label="sugar" value={nut.sugar_g} color={MACRO_COLOR.sugar} meals={nut.meals} of={date} />}
                 </div>
               )}
             </div>

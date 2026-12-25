@@ -142,8 +142,7 @@ export default function WorkTaskCard({
           </MenuButton>
           <MenuItems
             anchor="bottom end"
-            transition
-            className="menu min-w-[10rem] [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0"
+            className="menu min-w-[10rem] [--anchor-gap:4px]"
           >
             <MenuItem>
               <button type="button" onClick={() => onEdit(task)} className="menu-item">

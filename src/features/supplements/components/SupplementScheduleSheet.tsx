@@ -110,7 +110,7 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
       )}
       <Button variant="ghost" size="sm" onClick={onClose} disabled={saving} className="ml-auto">Cancel</Button>
       <Button variant="primary" size="sm" onClick={() => { void onSave() }} loading={saving} className="min-w-[5.5rem]">
-        {saving ? 'Saving…' : schedule ? 'Save' : 'Schedule'}
+        {schedule ? 'Save' : 'Schedule'}
       </Button>
     </div>
   )

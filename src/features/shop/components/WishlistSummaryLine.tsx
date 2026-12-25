@@ -1,4 +1,4 @@
-import { MetaLine } from '../../../shared/ui'
+import { Rolling, MetaLine } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { totalsLabel, type Totals } from '../shopModel'
@@ -13,7 +13,7 @@ const things = (n: number) => `${n} thing${n === 1 ? '' : 's'}`
  * A general wish counts as its range; a price without a rate stays in its own
  * currency, never dropped.
  */
-export function WishlistSummaryLine({ totals, shown, all, filtered, rates, ratesDate, failed }: {
+export function WishlistSummaryLine({ totals, shown, all, filtered, rates, ratesDate, failed, of }: {
   totals: Totals
   shown: number
   all: number
@@ -21,6 +21,8 @@ export function WishlistSummaryLine({ totals, shown, all, filtered, rates, rates
   rates: UsdRates | null
   ratesDate: string | null
   failed: boolean
+  /** What the total is of (`Rolling`): the filters, and the prices and rates read so far. */
+  of: string
 }) {
   const priced = totals.amount !== 0 || totals.max !== 0 || totals.unconverted.length > 0
   return (
@@ -28,7 +30,7 @@ export function WishlistSummaryLine({ totals, shown, all, filtered, rates, rates
       <MetaLine as="span" items={[
         <span key="h" className="font-semibold text-fg">{filtered ? 'Shown' : 'To buy'}</span>,
         filtered ? `${shown} of ${things(all)}` : things(all),
-        priced && <span key="t" className="text-fg-2">{totalsLabel(totals)}</span>,
+        priced && <span key="t" className="text-fg-2"><Rolling of={of}>{totalsLabel(totals)}</Rolling></span>,
         totals.unpriced > 0 && `${totals.unpriced} without a price`,
       ]} />
       {' '}

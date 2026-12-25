@@ -127,8 +127,8 @@ export function MealPlanWeek() {
             return (
               <button key={day.toISOString()} type="button" role="tab" aria-selected={active} onClick={() => setDayIdx(i)}
                 className={cx(
-                  'press-feedback min-h-[48px] min-w-[46px] shrink-0 rounded-row border px-2 py-1 text-center transition-colors',
-                  active ? 'border-accent-500 bg-accent-500 text-on-accent'
+                  'slide-tab press-feedback min-h-[48px] min-w-[46px] shrink-0 rounded-row border px-2 py-1 text-center transition-colors',
+                  active ? 'border-accent-500 text-on-accent'
                     : cx('bg-surface text-fg-2', isToday(day) ? 'border-accent-500/50' : 'border-line'),
                 )}>
                 <div className="text-micro font-semibold uppercase opacity-80">{format(day, 'EEE')}</div>
