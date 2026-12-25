@@ -1,4 +1,4 @@
-import { supabase } from '../../../integrations/supabase/client'
+import { requireSession } from '../../../shared/utils/requireUser'
 import { newStravaState } from '../stravaMeta'
 
 const EDGE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`
@@ -13,8 +13,8 @@ const STRAVA_CLIENT_ID = import.meta.env.VITE_STRAVA_CLIENT_ID
 const REDIRECT_URI = `${window.location.origin}${window.location.pathname}#/settings?tab=subscriptions&from=strava`
 
 async function authHeader(): Promise<Record<string, string>> {
-  const { data: { session } } = await supabase.auth.getSession()
-  return { Authorization: `Bearer ${session!.access_token}` }
+  const session = await requireSession()
+  return { Authorization: `Bearer ${session.access_token}` }
 }
 
 /** Built when Connect is pressed: each call starts a new state for this tab. */

@@ -14,7 +14,7 @@ import { ModalHost, useModalStore } from '../../shared/modals'
 import { cx } from '../../shared/ui'
 import { selectSidebarCollapsed, useSidebarStore, useUIStore } from '../store'
 import { collapsesSidebar, isFullHeightRoute } from '../navigation'
-import { useAppBootstrap } from './useAppBootstrap'
+import { AppBootstrap } from './AppBootstrap'
 import { preloadPages } from '../pages'
 import { AIPanel, DevRequestsDrawer, OfflineBanner, ReadTrouble, SHELL_PARTS } from './shellParts'
 import { AppSidebar } from './AppSidebar'
@@ -78,7 +78,6 @@ function readSince(qc: QueryClient): number | null {
  * behind it.
  */
 export function AppShell() {
-  useAppBootstrap()
   const bp = useBreakpoint()
   const phone = bp === 'phone'
 
@@ -193,6 +192,7 @@ export function AppShell() {
   // page inside it survive a rotation or a window resize.
   return (
     <div className="flex h-full overflow-hidden bg-canvas">
+      <AppBootstrap />
       {!phone && <AppSidebar rail={rail} collapsible={bp === 'desktop'} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {phone ? <MobileHeader /> : <AppTopBar />}

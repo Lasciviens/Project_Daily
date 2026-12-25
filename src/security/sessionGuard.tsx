@@ -3,20 +3,15 @@ import { useAuth } from '../shared/hooks/useAuth'
 
 interface Props {
   children: React.ReactNode
-  /** Stands while a stored sign-in is renewed. It must hold nothing of the account: the server has not answered yet. */
-  frame: React.ReactNode
 }
 
-export function SessionGuard({ children, frame }: Props) {
-  const { session, loading, likelySignedIn, renewing } = useAuth()
+export function SessionGuard({ children }: Props) {
+  const { session, loading, likelySignedIn } = useAuth()
 
-  // A browser that holds a sign-in gets the app at once; the session read (a moment, or a token refresh
-  // over the network after an hour away) no longer holds the first screen. Nothing private shows on the
-  // hint alone: the database answers only a real session, and the kept answers are this account's own.
+  // A browser that holds a sign-in gets the app at once, with the answers this device kept, however long ago it was used
+  // and also without a connection (owner, 25.12.2026). The session read, or its renewal, no longer holds the first screen:
+  // the database answers only a real session, and a sign-in the server has ended goes to the login page with its answer.
   if (loading && likelySignedIn) return <>{children}</>
-
-  // Its hour is over (the app opened hours later): the frame at once, the page with the server's answer.
-  if (renewing) return <>{frame}</>
 
   if (loading) {
     return (

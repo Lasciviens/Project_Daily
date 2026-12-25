@@ -107,7 +107,7 @@ const persist = src('src/shared/query/persist.ts')
 check('a copy is shown only through mayShowCopy, and deleted otherwise',
   /if \(!mayShowCopy\(copy, \{ userId: forUser, at: Date\.now\(\) \}\)\) \{ await deleteCopy\(\); return \}/.test(persist))
 check('the account is checked again after the read, before anything is put back',
-  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+hydrate\(qc, copy\.state\)\s+const packed = withBytes\(copy, bytes\)\s+if \(stamp && bytes\?\.userId === copy\.userId\) bytesOnDevice = [^\n]+\s+holdPacked\(/.test(persist))
+  /if \(owner !== forUser \|\| storedSessionUserId\(\) !== forUser\) return\s+try \{\s+(?:\/\/[^\n]*\s+)?const now = Date\.now\(\)\s+hydrate\(qc, \{ \.\.\.copy\.state, queries: copy\.state\.queries\.filter\(q => now - q\.state\.dataUpdatedAt <= KEEP_MS\) \}\)\s+const packed = withBytes\(copy, bytes\)\s+if \(stamp && bytes\?\.userId === copy\.userId\) bytesOnDevice = [^\n]+\s+holdPacked\(/.test(persist))
 check('a start reads every kept answer again (they are marked out of date)',
   /qc\.invalidateQueries\(\{ refetchType: 'none', predicate: q => q\.state\.dataUpdatedAt <= savedAt \}\)/.test(persist))
 check('nothing is written while signed out or for another account',
@@ -116,12 +116,12 @@ check('a tap still on its way is never kept as if it were stored: the copy waits
   /if \(qc\.isMutating\(\) > 0\) \{ scheduleSave\(\); return \}/.test(persist))
 check('only answers go into the copy: no mutations, and each query through keepsQuery',
   /shouldDehydrateMutation: \(\) => false/.test(persist) && /shouldDehydrateQuery: q => !unclonable\.has\(q\.queryHash\) && keepsQuery\(/.test(persist))
-check('forgetting drops the owner, a waiting copy, the pending save and the memory, and hands back the device delete',
-  /export function forgetKeptAnswers\(\): Promise<void> \{\s+owner = null\s+restoreWaits = false\s+firstUnsavedAt = 0\s+if \(saveTimer\) \{ clearTimeout\(saveTimer\); saveTimer = null \}\s+dropPacked\(\)\s+try \{ client\?\.clear\(\) \} catch \{[^}]*\}\s+openReads\(\)\s+return typeof indexedDB !== 'undefined' \? deleteCopy\(\) : Promise\.resolve\(\)/.test(persist))
+check('forgetting drops the owner, the pending save and the memory, and hands back the device delete',
+  /export function forgetKeptAnswers\(\): Promise<void> \{\s+owner = null\s+firstUnsavedAt = 0\s+if \(saveTimer\) \{ clearTimeout\(saveTimer\); saveTimer = null \}\s+dropPacked\(\)\s+try \{ client\?\.clear\(\) \} catch \{[^}]*\}\s+openReads\(\)\s+return typeof indexedDB !== 'undefined' \? deleteCopy\(\) : Promise\.resolve\(\)/.test(persist))
 check('anyone but the owner signing in drops what is in memory and on the device first (also after a sign-out elsewhere left no owner)',
-  /export function confirmAnswersOwner\(userId: string\): void \{\s+if \(owner !== userId\) void forgetKeptAnswers\(\)\s+owner = userId\s+if \(restoreWaits && client\) restoreNow\(client, userId\)/.test(persist))
-check('the copy goes in at the start only while the stored session\'s access is still running; an expired one waits for the real session',
-  /\} else if \(storedSessionIsLive\(\)\) \{\s+restoreNow\(qc, owner\)\s+\} else \{\s+restoreWaits = true/.test(persist))
+  /export function confirmAnswersOwner\(userId: string\): void \{\s+if \(owner !== userId\) void forgetKeptAnswers\(\)\s+owner = userId\s+\}/.test(persist))
+check('the copy goes in at the start for the account whose sign-in is stored, whatever the hour (owner, 25.12.2026: "Remove that security thing that don\'t show any data after an hour"); with none it is deleted',
+  /if \(!owner\) \{\s+void deleteCopy\(\)\s+openReads\(\)\s+\} else \{\s+restoreNow\(qc, owner\)\s+\}/.test(persist) && !/expires_at|IsLive/.test(persist))
 check('the owner is known before the no-IndexedDB return (a browser without it must not clear memory at every start)',
   persist.indexOf('owner = storedSessionUserId()') < persist.indexOf("if (typeof indexedDB === 'undefined') return Promise.resolve()") && persist.indexOf('owner = storedSessionUserId()') > 0)
 check('the copy holds no session: persist.ts never reads the session\'s tokens', !/access_token|refresh_token|getSession/.test(persist))
@@ -141,12 +141,11 @@ check('the shell draws on the stored sign-in only while the session is read; no 
   /if \(loading && likelySignedIn\) return <>\{children\}<\/>/.test(guard) && /if \(!session\) return <Navigate to="\/login" replace \/>/.test(guard))
 const stored = src('src/security/storedSession.ts')
 check('the stored sign-in hint needs a user id and a refresh token, and hands out neither token',
-  /if \(typeof id !== 'string' \|\| !id \|\| typeof session\?\.refresh_token !== 'string'\) return null/.test(stored) && !/access_token/.test(stored) && /return \{ userId: id, live: /.test(stored))
+  /if \(typeof id !== 'string' \|\| !id \|\| typeof session\?\.refresh_token !== 'string'\) return null/.test(stored) && !/access_token/.test(stored) && /\n    return id\n/.test(stored))
 check('…reads this project\'s exact key, never a look-alike (the site\'s origin is shared)',
   /localStorage\.getItem\(supabaseSessionKey\)/.test(stored) && !/localStorage\.key\(/.test(stored)
   && /export const supabaseSessionKey = `sb-\$\{new URL\(supabaseUrl\)\.hostname\.split\('\.'\)\[0\]\}-auth-token`/.test(src('src/integrations/supabase/client.ts')))
-check('…and is "live" only while the access token\'s own hour runs', /live: typeof until === 'number' && until \* 1000 > Date\.now\(\)/.test(stored))
-check('the shell draws on the hint only while it is live', /useState\(\(\) => storedSessionIsLive\(\)\)/.test(auth))
+check('the shell draws on the stored sign-in, whatever its hour', /useState\(\(\) => storedSessionUserId\(\) !== null\)/.test(auth) && !/expires_at/.test(stored))
 // Signed links to private files have their own key root, so they are never kept.
 const signedSites = require('child_process').execSync("grep -rl 'createSignedUrl' src --include=*.ts --include=*.tsx || true", { cwd: path.join(__dirname, '..') }).toString().trim().split('\n').filter(Boolean)
 check('signed links are made in one known place', signedSites.length === 1 && signedSites[0] === 'src/features/books/api/koboControlApi.ts', signedSites.join(', '))
