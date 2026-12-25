@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
-import { useAskAgain } from '../../shared/hooks/useAskAgain'
 import { useOnline } from '../../shared/hooks/useOnline'
-import { renewalTrouble, watchRenewal } from '../../shared/net/renewal'
+import { askNow, renewalTrouble, watchRenewal } from '../../shared/net/renewal'
 import { readsInTrouble } from '../../shared/query/readTrouble'
 import { Button } from '../../shared/ui'
 
@@ -22,8 +21,10 @@ export function ReadTrouble() {
   const [there, setThere] = useState(false)
   const [asking, setAsking] = useState(false)
   const online = useOnline()
-  const waits = useSyncExternalStore(watchRenewal, renewalTrouble) && online
+  const trouble = useSyncExternalStore(watchRenewal, renewalTrouble)
+  const waits = trouble && online
   const [renewing, renewAgain] = useAskAgain()
+  useCatchUp(trouble)
 
   useEffect(() => {
     const cache = qc.getQueryCache()
@@ -63,4 +64,29 @@ function Line({ says, more, asking = false, onAgain }: { says: ReactNode; more: 
       </div>
     </div>
   )
+}
+
+/** "Try again" for the sign-in's renewal: asks at once, and is busy for a moment, so the tap is seen also when nothing changes. */
+function useAskAgain(): [asking: boolean, askAgain: () => void] {
+  const [asking, setAsking] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const askAgain = () => {
+    askNow()
+    setAsking(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setAsking(false), 1500)
+  }
+  return [asking, askAgain]
+}
+
+/** The sign-in is renewed after all: what the screen could not read meanwhile, or still shows from the kept copy, is read
+ *  now, without a tap. */
+function useCatchUp(trouble: boolean): void {
+  const qc = useQueryClient()
+  const before = useRef(trouble)
+  useEffect(() => {
+    if (before.current && !trouble) void qc.refetchQueries({ type: 'active', predicate: q => q.state.status === 'error' || q.state.isInvalidated })
+    before.current = trouble
+  }, [trouble, qc])
 }

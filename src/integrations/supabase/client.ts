@@ -101,7 +101,7 @@ export const supabaseSessionKey = `sb-${new URL(supabaseUrl).hostname.split('.')
 
 export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: appFetch } })
 
-/** The session once the server has answered, however long that takes. Only the start asks this way (useAuth). */
+/** The session once the server has answered, however long that takes. Only the app's own "who is signed in" asks this way (useAuth). */
 export const renewedSession = supabase.auth.getSession.bind(supabase.auth)
 
 /** How long a read or a save waits for the renewal. Then it goes without a session and fails (`asNobody`), so a button never

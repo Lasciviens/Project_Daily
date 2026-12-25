@@ -2,7 +2,7 @@ import { loadOpenedPageReads } from './pages'
 import { answersRestored, queryClient } from './queryClient'
 import { mayStartReads } from './startReadsRules'
 import { answersOwner } from '../shared/query/persist'
-import { storedSessionIsLive, storedSessionUserId } from '../security/storedSession'
+import { storedSessionUserId } from '../security/storedSession'
 
 /**
  * The opened page's first reads start the moment the app may read — not after the page's code has arrived and
@@ -20,7 +20,7 @@ export function startOpenedPageReads(hash: string): void {
   void Promise.all([loading, answersRestored]).then(([startReads]) => {
     const may = mayStartReads({
       startedFor, startedAt: hash,
-      storedUser: storedSessionUserId(), storedLive: storedSessionIsLive(), answersOwner: answersOwner(),
+      storedUser: storedSessionUserId(), answersOwner: answersOwner(),
       hashNow: window.location.hash,
     })
     if (may) startReads(queryClient)

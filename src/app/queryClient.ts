@@ -22,8 +22,8 @@ let answersIn = false
 
 /**
  * The gate every read waits behind: it opens when the kept answers are in (or there are none, or it took too
- * long) — with an expired stored session only once the real session is known. It also opens on a sign-out
- * and at the wait's cap, so a caller outside React asks who is signed in before it reads (startReadsRules.ts).
+ * long). It also opens on a sign-out, so a caller outside React asks who is signed in before it reads
+ * (startReadsRules.ts).
  */
 export const answersRestored: Promise<void> = startQueryPersistence(queryClient).then(() => { answersIn = true })
 

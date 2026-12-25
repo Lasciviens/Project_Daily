@@ -22,7 +22,6 @@ export interface ReadsGateFacts {
   startedAt: string
   /** When the gate opened: the stored session (security/storedSession.ts) … */
   storedUser: string | null
-  storedLive: boolean
   /** … whose answers may be in memory (persist.ts → answersOwner: null after a sign-out) … */
   answersOwner: string | null
   /** … and the address. */
@@ -30,15 +29,13 @@ export interface ReadsGateFacts {
 }
 
 /**
- * Whether the first reads may go, asked when the gate opens. The gate also opens on a sign-out and, with an
- * expired stored session, at the wait's cap — neither may read: the same account must still be signed in on
- * this device with its access running (an expired session has been renewed by then, or nothing is read on its
- * hint — guardian review, 16.11.2026), and the app must still be on the page the reads are for.
+ * Whether the first reads may go, asked when the gate opens. The gate also opens on a sign-out, which may not read:
+ * the same account must still be signed in on this device, and the app must still be on the page the reads are for.
+ * A sign-in whose hour is over is renewed first by the client itself; a read never goes out as nobody (client.ts).
  */
 export function mayStartReads(f: ReadsGateFacts): boolean {
   if (!f.startedFor) return false
   if (f.storedUser !== f.startedFor || f.answersOwner !== f.startedFor) return false
-  if (!f.storedLive) return false
   const page = readsPageOf(f.startedAt)
   return page !== null && readsPageOf(f.hashNow) === page
 }

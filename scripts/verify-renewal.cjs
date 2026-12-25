@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /* Verification — the sign-in's renewal (src/shared/net/renewal.ts, the real module; integrations/supabase/client.ts,
- * security/sessionGuard.tsx, app/shell/WaitingFrame.tsx). Without a connection the app waits and stays signed in; only the
- * server or the owner ends a sign-in; at a start nothing of the account shows meanwhile, and nothing is ever asked as nobody
- * while a sign-in is stored. Run: node scripts/verify-renewal.cjs */
+ * security/sessionGuard.tsx). Without a connection the app stays signed in and shows what this device kept; only the server
+ * or the owner ends a sign-in, and nothing is ever asked as nobody while one is stored. Run: node scripts/verify-renewal.cjs */
 require('sucrase/register')
 const fs = require('fs'), path = require('path')
 const code = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
@@ -101,18 +100,14 @@ async function main() {
   const net = code('src/integrations/supabase/client.ts')
   { const { isDatabaseFailure } = require('../src/shared/query/readTrouble'), { PostgrestError } = require('@supabase/postgrest-js'); check('…and counts as a read that failed: the line over the page says so', isDatabaseFailure(new PostgrestError({ message: 'x', code: 'not_renewed', details: null, hint: null })) && /code: 'not_renewed'/.test(net)) }
   check('a sign-out ends the waiting first', /export async function signOut\(\) \{\n  \/\/[^\n]*\n  stopWaiting\(\)\n  await forgetThisDevicePush\(\)/.test(code('src/security/supabaseClient.ts')))
-  check('while the app runs, the line over the page says that the server can\'t be reached', /useSyncExternalStore\(watchRenewal, renewalTrouble\) && online\n/.test(code('src/app/shell/ReadTrouble.tsx')))
+  check('while the app runs, the line over the page says that the server can\'t be reached', /useSyncExternalStore\(watchRenewal, renewalTrouble\)\n  const waits = trouble && online\n/.test(code('src/app/shell/ReadTrouble.tsx')))
+  check('…and once it is reached, what failed or is only the kept copy is read by itself', /if \(before\.current && !trouble\) void qc\.refetchQueries\(\{ type: 'active', predicate: q => q\.state\.status === 'error' \|\| q\.state\.isInvalidated \}\)/.test(code('src/app/shell/ReadTrouble.tsx')))
 
-  console.log('What stands meanwhile')
-  const guard = code('src/security/sessionGuard.tsx'), auth = code('src/shared/hooks/useAuth.ts'), frame = code('src/app/shell/WaitingFrame.tsx'), client = code('src/integrations/supabase/client.ts')
-  check('the frame stands only while a stored sign-in whose hour is over is renewed; the page waits for the answer', /if \(renewing\) return <>\{frame\}<\/>/.test(guard) && guard.indexOf('if (loading && likelySignedIn)') < guard.indexOf('if (renewing)') && /renewing: loading && holdsSignIn && !likelySignedIn/.test(auth))
-  check('nobody signed in still goes to the login page', /if \(!session\) return <Navigate to="\/login" replace \/>/.test(guard))
-  check('the frame reads nothing and names nobody: no query, no sign-in, no bell, no menu', !/useQuery|useAuth|supabase|queryClient|NotificationBell|SettingsMenu|AppShell\b.*from/.test(frame.replace(/\/\*\*[\s\S]*?\*\//g, '')) && /<MobileHeader waiting \/> : <AppTopBar waiting \/>/.test(frame) && /<BottomTabBar waiting \/>/.test(frame))
-  check('the More sheet offers no notifications switch meanwhile', /\{!waiting && \(\s+<div className="flex flex-col">\s+<NotificationsControl/.test(code('src/app/shell/MoreSheet.tsx')) && /<MoreSheet waiting=\{waiting\}/.test(code('src/app/shell/BottomTabBar.tsx')))
+  console.log('What shows meanwhile')
+  const guard = code('src/security/sessionGuard.tsx'), auth = code('src/shared/hooks/useAuth.ts'), client = code('src/integrations/supabase/client.ts')
+  check('a stored sign-in opens the app with its kept answers at once, also hours later (owner, 25.12.2026); without one the login page', /if \(loading && likelySignedIn\) return <>\{children\}<\/>/.test(guard) && /storedSessionUserId\(\) !== null/.test(auth) && /if \(!session\) return <Navigate to="\/login" replace \/>/.test(guard))
   check('no session while one is stored is no answer: it is asked again, and only an empty store leads to the login page', /if \(!session && storedSessionUserId\(\)\) \{ again = setTimeout\(ask, 500\); return \}/.test(auth) && /if \(event === 'SIGNED_OUT'\) \{ setLoading\(false\); void clearAccountState\(\) \}/.test(auth))
-  for (const f of ['MobileHeader', 'AppTopBar']) { const s = code(`src/app/shell/${f}.tsx`), i = s.indexOf('{!waiting && ('); check(`${f}: waiting, it is the page's name alone`, i > 0 && i < s.indexOf('<NotificationBell') && i < s.indexOf('<SettingsMenu') && [/label="Ask AI"/, /[lL]abel="Search|aria-label="Search/].every(x => i < s.search(x)) && s.indexOf('routeTitle(pathname)') < i) }
   check('only the renewal is patient: a sign-in with a password is not', /isCallTo\('\/auth\/v1\/token', input\) && \/\[\?&\]grant_type=refresh_token\\b\//.test(client))
-  check('the kept answers still wait for the real session', /\} else if \(storedSessionIsLive\(\)\) \{\s+restoreNow\(qc, owner\)\s+\} else \{\s+restoreWaits = true/.test(code('src/shared/query/persist.ts')))
   check('the logo is in the app\'s offline copy', /includeAssets: \['favicon\.svg', 'logo\.svg'\]/.test(code('vite.config.ts')))
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

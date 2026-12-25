@@ -46,7 +46,7 @@ globalThis.window = { addEventListener() {}, location: { reload() {} } }
 globalThis.document = { visibilityState: 'hidden', addEventListener: (_n, fn) => { hide = fn } }
 globalThis.__BUILD_ID__ = 'test'
 const load = Module._load
-Module._load = function (name, ...rest) { return /security\/storedSession$/.test(name) ? { storedSessionUserId: () => signedIn, storedSessionIsLive: () => signedIn !== null } : load.call(this, name, ...rest) }
+Module._load = function (name, ...rest) { return /security\/storedSession$/.test(name) ? { storedSessionUserId: () => signedIn } : load.call(this, name, ...rest) }
 
 /** A start of the app (or one more window of it): the module and its memory anew, the device as it was left. */
 async function start() {

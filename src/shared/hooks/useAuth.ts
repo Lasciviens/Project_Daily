@@ -2,19 +2,15 @@ import { useEffect, useState } from 'react'
 import { type Session } from '@supabase/supabase-js'
 import { renewedSession, supabase } from '../../security/supabaseClient'
 import { clearAccountState } from '../../security/accountState'
-import { storedSessionIsLive, storedSessionUserId } from '../../security/storedSession'
+import { storedSessionUserId } from '../../security/storedSession'
 import { confirmAnswersOwner } from '../query/persist'
 
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  // While the session is being read: whether this browser holds a sign-in whose access is still running (a
-  // hint, read at once — security/storedSession.ts). The shell draws on it instead of a spinner; `session`
-  // then decides. An expired one waits for the server, as before.
-  const [likelySignedIn] = useState(() => storedSessionIsLive())
-  // A sign-in is stored and its hour is over: it is being renewed. The frame stands meanwhile, with nothing of the
-  // account in it (SessionGuard), also for as long as there is no connection (net/renewal.ts).
-  const [holdsSignIn] = useState(() => storedSessionUserId() !== null)
+  // While the session is being read, or renewed: whether this browser holds a sign-in (a hint, read at once —
+  // security/storedSession.ts). The app draws on it; `session` then decides.
+  const [likelySignedIn] = useState(() => storedSessionUserId() !== null)
 
   useEffect(() => {
     let again: ReturnType<typeof setTimeout> | undefined
@@ -37,5 +33,5 @@ export function useAuth() {
     return () => { clearTimeout(again); subscription.unsubscribe() }
   }, [])
 
-  return { session, loading, likelySignedIn, renewing: loading && holdsSignIn && !likelySignedIn, user: session?.user ?? null }
+  return { session, loading, likelySignedIn, user: session?.user ?? null }
 }
