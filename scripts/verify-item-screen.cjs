@@ -677,7 +677,7 @@ console.log('\n== 14. A picked show\'s next episode by default (owner, 28.11.202
     && /useNextEpisodeOfNewShow\(picked && !hasEpisode \? pending\.tmdbId : null\)/.test(det)
     && /p\.kind === 'tv' && p\.season != null && p\.episode != null \? \{ kind: 'tv', id, season: p\.season, episode: p\.episode \}/.test(src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')))
   check('…from the app\'s one rule (useNextEpisode; for a show not in the library yet the same rule with nothing watched), once per pick, never over an episode the owner set or cleared',
-    /useNextEpisode\(eligible && !hasEpisode && !asked \? link\.id : null/.test(det) && /queryFn: {2}\(\) => computeNextEpisode\(null, tmdbId!, null\)/.test(src('src/features/media/hooks/useNextEpisode.ts'))
+    /useNextEpisode\(eligible && !hasEpisode && !asked \? link\.id : null/.test(det) && /queryFn: {2}\(\) => computeNextEpisode\(qc, null, tmdbId!, null\)/.test(src('src/features/media/hooks/useNextEpisode.ts'))
     && /const fill = eligible && !decided \? episodeDefault\(next\) : null/.test(det) && /const \[decided, setDecided\] = useState\(hasEpisode\)/.test(det))
   check('…filled, it is saved as a picked episode (the link\'s season and episode: the plan becomes that episode\'s)',
     /usePickedEpisode\(eligible, hasEpisode, nextQ\.data, ep => onChange\(\{ kind: 'tv', id: link\.id, \.\.\.ep \}\)\)/.test(det))
