@@ -42,7 +42,7 @@ function LeftFigure({ m, ready, judgedOver }: { m: MacroLeft; ready: boolean; ju
         <span className="text-meta text-fg-muted"> {over ? 'over' : 'left'}</span>
       </p>
       <div aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full" style={{ width: `${Math.round(m.share * 100)}%`, backgroundColor: toned ? OVER_BAR[m.key] : COLOR[m.key] }} />
+        <div className="bar-fill h-full rounded-full" style={{ width: `${Math.round(m.share * 100)}%`, backgroundColor: toned ? OVER_BAR[m.key] : COLOR[m.key] }} />
       </div>
     </div>
   )

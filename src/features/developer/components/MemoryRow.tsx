@@ -58,7 +58,7 @@ export function MemoryRow({ memory, onEdit, onDelete, onSelect, selected = false
 
       <Menu as="div" className="shrink-0 lg:hidden">
         <MenuButton as={IconButton} label="More actions"><MoreHorizontal /></MenuButton>
-        <MenuItems anchor="bottom end" transition className="menu w-40 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+        <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
           <MenuItem>
             <button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button>
           </MenuItem>

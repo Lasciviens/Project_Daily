@@ -103,8 +103,8 @@ export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: 
         <MenuButton className="icon-btn text-fg-muted" aria-label={`More for ${item.title}`} title="More">
           <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
         </MenuButton>
-        <MenuItems anchor="bottom end" transition
-          className="menu w-52 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+        <MenuItems anchor="bottom end"
+          className="menu w-52 [--anchor-gap:4px]">
           <MenuItem>
             <button type="button" className="menu-item" onClick={() => update.mutate({ id: item.id, patch: { priority: noRush ? 'medium' : 'low' }, quiet: true })}>
               {noRush ? <><Zap aria-hidden className={MENU_ICON} /> Needed soon</> : <><Hourglass aria-hidden className={MENU_ICON} /> No rush</>}

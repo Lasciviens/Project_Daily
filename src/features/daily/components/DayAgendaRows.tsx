@@ -159,7 +159,7 @@ function RowMenu({ entries, label = 'More actions' }: { entries: readonly MenuEn
       <MenuButton className="icon-btn text-fg-faint" title={label} aria-label={label}>
         <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
       </MenuButton>
-      <MenuItems anchor="bottom end" transition className="menu w-56 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+      <MenuItems anchor="bottom end" className="menu w-56 [--anchor-gap:4px]">
         {entries.map((e, n) => (
           <div key={e.key} className="contents">
             {e.danger && n > 0 && <div className="menu-sep" role="separator" />}

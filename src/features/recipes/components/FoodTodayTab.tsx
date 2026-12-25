@@ -20,7 +20,7 @@ import { MacroLine } from './MacroLine'
 import { MacroFigure } from './MacroTotalPeek'
 import { eatenTotals, plannedTotals, splitTitleQty, withPlannedTotals } from '../foodIngredients'
 import { WaterTracker } from '../../daily/components/summary/WaterTracker'
-import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, Rolling, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { MACRO_COLOR } from '../macroColors'
 import type { MealSlot } from '../types'
@@ -177,12 +177,12 @@ export function FoodTodayTab({ date }: { date: string }) {
         </div>
         {kcal > 0 && (
           <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 text-meta tabular-nums text-fg-muted @[40rem]:hidden">
-            <span>{kcal} kcal</span>
+            <span><Rolling of={date}>{kcal}</Rolling> kcal</span>
             <MacroLine protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} className="flex-nowrap" />
           </span>
         )}
         <span aria-hidden className="hidden @[40rem]:block" />
-        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 ? kcal : ''}</span>
+        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 && <Rolling of={date}>{kcal}</Rolling>}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.protein_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.carbs_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.fat_g)}</span>
@@ -405,7 +405,7 @@ export function FoodTodayTab({ date }: { date: string }) {
                 <p className="mt-0.5 text-meta tabular-nums">
                   {proteinHit
                     ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check aria-hidden className="h-3.5 w-3.5" />Protein hit{proteinLeft < 0 ? ` (+${-proteinLeft} g)` : ''}</span>
-                    : <span className="text-fg-muted"><strong className="font-semibold text-fg-2">{protein} g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}
+                    : <span className="text-fg-muted"><strong className="font-semibold text-fg-2"><Rolling of={date}>{protein}</Rolling> g</strong> / {targets.protein} g protein · {proteinLeft} g left</span>}
                 </p>
                 {hasPlanned && <PlannedLine kcal={withPlanned.calories} target={targets.calories} />}
               </div>

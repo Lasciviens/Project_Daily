@@ -14,7 +14,7 @@ export function SessionMenu({ items, label = 'Session actions', busy = false }: 
   return (
     <Menu as="div" className="shrink-0" onClick={e => e.stopPropagation()}>
       <MenuButton as={IconButton} label={label}><MoreHorizontal /></MenuButton>
-      <MenuItems anchor="bottom end" transition className="menu w-60 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+      <MenuItems anchor="bottom end" className="menu w-60 [--anchor-gap:4px]">
         {items.map((i, n) => (
           <div key={i.key} className="contents">
             {n === firstDanger && n > 0 && <div className="menu-sep" role="separator" />}

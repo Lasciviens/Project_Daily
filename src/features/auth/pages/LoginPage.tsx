@@ -77,7 +77,7 @@ export function LoginPage() {
           {error && <AuthNotice tone="danger">{error}</AuthNotice>}
           {notice && <AuthNotice tone="success">{notice}</AuthNotice>}
           <Button type="submit" variant="primary" block loading={loading} tip="Send the reset link">
-            {loading ? 'Sending…' : 'Send link'}
+            Send link
           </Button>
           <Button variant="ghost" icon={<ArrowLeft />} onClick={() => switchMode('signin')} tip="Back to sign in">
             Back
@@ -115,7 +115,7 @@ export function LoginPage() {
         </div>
         {error && <AuthNotice tone="danger">{error}</AuthNotice>}
         <Button type="submit" variant="primary" block loading={loading}>
-          {loading ? 'Signing in…' : 'Sign in'}
+          Sign in
         </Button>
       </form>
     </AuthFrame>

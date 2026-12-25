@@ -57,7 +57,7 @@ function GoalRow({ g }: { g: GoalProgress }) {
       {g.progress != null && (
         <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={`${m.label} goal progress`}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(g.progress * 100)}>
-          <div className={cx('h-full rounded-full', BAR[tone] ?? 'bg-neutral')} style={{ width: `${Math.round(g.progress * 100)}%` }} />
+          <div className={cx('bar-fill h-full rounded-full', BAR[tone] ?? 'bg-neutral')} style={{ width: `${Math.round(g.progress * 100)}%` }} />
         </div>
       )}
       <p className="text-meta text-fg-2">

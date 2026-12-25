@@ -5,6 +5,7 @@ import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
+import { Rolling } from '../../../../shared/ui'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
 // taps + undo-last. Logs to water_log_entries (own table, never in the calorie
@@ -12,7 +13,7 @@ import { litres } from '../../foodGlance'
 // left the Personal page, 16.10.2026); Home's brief reads the same
 // ['water', date] query key, so a tap shows there at once.
 
-const BAR = 'h-full rounded-full bg-info transition-[width] duration-300'
+const BAR = 'h-full rounded-full bg-info bar-fill'
 
 export function WaterTracker({ date }: { date: string }) {
   const { data: ml = 0 } = useWaterDay(date)
@@ -52,7 +53,7 @@ export function WaterTracker({ date }: { date: string }) {
         <span className="flex items-center gap-1.5 text-fg-muted"><Droplet className="h-3.5 w-3.5" aria-hidden /> Water</span>
         <span className="flex items-center gap-1 tabular-nums">
           {reached && <Check data-tone="success" className="tone-text h-3.5 w-3.5" aria-label="Goal reached" />}
-          <strong className="text-fg">{litres(ml)}</strong>
+          <strong className="text-fg"><Rolling of={date}>{litres(ml)}</Rolling></strong>
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>
       </div>

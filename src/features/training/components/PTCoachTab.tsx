@@ -120,7 +120,7 @@ export function PTCoachTab() {
               icon={current ? <RefreshCw /> : <Play />}
               onClick={run}
             >
-              {generate.isPending ? 'Assessing…' : current ? 'Re-assess' : 'Assess'}
+              {current ? 'Re-assess' : 'Assess'}
             </Button>
             {/* Ask AI in coach mode: the same chat, with the coach's own instructions and tools (it changes nothing). */}
             <Button variant="secondary" icon={<MessageCircle />} onClick={openCoachChat} tip="Chat with the coach">Chat</Button>

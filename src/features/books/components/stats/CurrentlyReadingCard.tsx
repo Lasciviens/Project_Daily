@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { BookOpenText } from 'lucide-react'
-import { Card, CardHeader, EmptyState, Truncate } from '../../../../shared/ui'
+import { Rolling, Card, CardHeader, EmptyState, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { currentlyReading, formatDuration, localDay, relativeDay, type CurrentBook } from '../../readingAggregate'
@@ -51,9 +51,9 @@ function CurrentRow({ row: r, book: b, today, events, lastSeenDay }: { row: Curr
           {b.author && <Truncate as="span" className="text-meta text-fg-muted">{b.author}</Truncate>}
           <span className="mt-1 flex items-center gap-2">
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-full rounded-full bg-accent-500" style={{ width: `${Math.min(100, Math.max(0, pct ?? 0))}%` }} />
+              <span className="bar-fill block h-full rounded-full bg-accent-500" style={{ width: `${Math.min(100, Math.max(0, pct ?? 0))}%` }} />
             </span>
-            <span className="w-11 text-right text-meta font-semibold tabular-nums text-fg">{pct != null ? `${Math.round(pct)}%` : '—'}</span>
+            <span className="w-11 text-right text-meta font-semibold tabular-nums text-fg"><Rolling>{pct != null ? `${Math.round(pct)}%` : '—'}</Rolling></span>
           </span>
           {r.page != null && (
             <span className="text-meta tabular-nums text-fg-muted">Page {r.page}{r.pageTotal ? ` of ${r.pageTotal}` : ''}</span>

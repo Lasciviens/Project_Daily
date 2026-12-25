@@ -137,8 +137,8 @@ export function WishTile({ item, topId, icon, task, today, rates, watch, facts, 
           <MenuButton className="icon-btn h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`More for ${item.title}`} title="More">
             <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
           </MenuButton>
-          <MenuItems anchor="bottom end" transition
-            className="menu w-56 [--anchor-gap:4px] transition duration-150 data-[closed]:scale-95 data-[closed]:opacity-0">
+          <MenuItems anchor="bottom end"
+            className="menu w-56 [--anchor-gap:4px]">
             <MenuItem><button type="button" onClick={onOpen} title="Open and edit" className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Open</button></MenuItem>
             <MenuItem>
               {item.task_id

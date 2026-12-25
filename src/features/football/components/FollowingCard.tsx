@@ -40,7 +40,7 @@ export function FollowingCard({ follows, onPick }: { follows: readonly FootballF
               <MenuButton className="icon-btn shrink-0" aria-label={`More for ${f.name}`}>
                 <MoreHorizontal aria-hidden className="h-4 w-4" />
               </MenuButton>
-              <MenuItems anchor="bottom end" transition className="menu w-40 [--anchor-gap:4px] transition duration-150 data-[closed]:opacity-0">
+              <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
                 <MenuItem>
                   <button type="button" className="menu-item text-danger" disabled={stop.busy} onClick={() => { void stop.unfollow(f) }}>Unfollow</button>
                 </MenuItem>

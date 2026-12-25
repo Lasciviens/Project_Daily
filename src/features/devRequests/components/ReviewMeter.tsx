@@ -16,7 +16,7 @@ export function ReviewMeter({ points, className }: { points: readonly Point[]; c
   return (
     <div aria-hidden className={cx('flex h-1.5 w-full overflow-hidden rounded-full bg-line', className)}>
       {parts.map(p => p.n > 0 && (
-        <span key={p.tone} data-tone={p.tone} style={{ width: `${(p.n / c.total) * 100}%` }} className="h-full bg-[rgb(var(--tone))]" />
+        <span key={p.tone} data-tone={p.tone} style={{ width: `${(p.n / c.total) * 100}%` }} className="bar-fill h-full bg-[rgb(var(--tone))]" />
       ))}
     </div>
   )

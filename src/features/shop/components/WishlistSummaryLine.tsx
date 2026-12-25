@@ -1,4 +1,4 @@
-import { MetaLine } from '../../../shared/ui'
+import { Rolling, MetaLine } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { totalsLabel, type Totals } from '../shopModel'
@@ -28,7 +28,7 @@ export function WishlistSummaryLine({ totals, shown, all, filtered, rates, rates
       <MetaLine as="span" items={[
         <span key="h" className="font-semibold text-fg">{filtered ? 'Shown' : 'To buy'}</span>,
         filtered ? `${shown} of ${things(all)}` : things(all),
-        priced && <span key="t" className="text-fg-2">{totalsLabel(totals)}</span>,
+        priced && <span key="t" className="text-fg-2"><Rolling of={filtered ? 'shown' : 'all'}>{totalsLabel(totals)}</Rolling></span>,
         totals.unpriced > 0 && `${totals.unpriced} without a price`,
       ]} />
       {' '}

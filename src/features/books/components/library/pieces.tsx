@@ -28,7 +28,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
                 <Truncate as="p" className="text-body font-semibold text-fg">{b.title}</Truncate>
                 {b.author && <Truncate as="p" className="text-meta text-fg-muted">{b.author}</Truncate>}
                 <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                  <div className="h-full rounded-full bg-accent-500" style={{ width: `${Math.min(b.progress_pct ?? 0, 100)}%` }} />
+                  <div className="bar-fill h-full rounded-full bg-accent-500" style={{ width: `${Math.min(b.progress_pct ?? 0, 100)}%` }} />
                 </div>
                 <p className="text-micro tabular-nums text-fg-muted">
                   {Math.round(b.progress_pct ?? 0)}%

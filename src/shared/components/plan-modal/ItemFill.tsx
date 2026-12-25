@@ -73,7 +73,7 @@ function FillField({ fill, className }: { fill: ItemFillState; className?: strin
         {...typingHints('describe', 'sentence', 'go')}
         className="input-bare min-w-0 flex-1 resize-none overflow-hidden border-b-0 py-1.5 text-lead"
       />
-      <Button size="sm" onClick={send} loading={fill.busy} disabled={!text.trim()}>{fill.busy ? 'Filling…' : 'Fill'}</Button>
+      <Button size="sm" onClick={send} loading={fill.busy} disabled={!text.trim()}>Fill</Button>
       <IconButton label="Close the sentence field" onClick={fill.close} disabled={fill.busy} className="shrink-0"><X aria-hidden /></IconButton>
     </div>
   )
