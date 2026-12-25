@@ -76,10 +76,15 @@ export function useNextPlan(): NextPlan {
       progress.program ? { workload: progress.program.workload, corroboratingSignal: progress.program.corroboratingSignal, affectedCount: progress.program.affectedExerciseIds.length } : null,
     )
     const { byExercise, program: alerts } = splitTodayAlerts(all, rows.map(r => r.templateId))
-    const done = history.sets.find(s => s.date === today && s.routine_id && routines.some(r => r.id === s.routine_id))
-    const doneRoutine = done ? routines.find(r => r.id === done.routine_id) : undefined
-    const doneToday = done && doneRoutine
-      ? { workoutId: done.workout_id, title: doneRoutine.title, changes: groupRows(routinePlanRows(doneRoutine, progress, history)).changes.length }
+    // Today's newest workout of a current-program routine; only what was done in it can change by it.
+    const programIds = new Set((program ?? []).map(p => p.routine_id))
+    const setsToday = history.sets.filter(s => s.date === today && s.routine_id && programIds.has(s.routine_id))
+    const newest = (history.workouts ?? []).filter(w => setsToday.some(s => s.workout_id === w.id))
+      .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
+    const doneRoutine = newest ? routines.find(r => r.id === newest.routine_id) : undefined
+    const doneIds = new Set(setsToday.filter(s => s.workout_id === newest?.id).map(s => s.exercise_template_id))
+    const doneToday = newest && doneRoutine
+      ? { workoutId: newest.id, title: doneRoutine.title, changes: groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
       : null
     return {
       ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny, doneToday,

@@ -575,7 +575,11 @@ const U = '00000000-0000-0000-0000-000000000001'
     check('…its chips wait for the template only, never for the notes (they show at once from the device copy, offline too)', /\{template\.isPending \? \(\s*<SkeletonText lines=\{1\} \/>/.test(exercise) && !/template\.isPending \|\| notes\.isPending/.test(exercise))
     check('…and the notes draw when they arrive, in room kept by KeepRoom (none for an exercise without notes)', /<KeepRoom ids=\{`exNotes:\$\{templateId\}`\} loading=\{notes\.isPending\} remember=\{!notes\.isError\} first="none"/.test(exercise))
     check('…as text only (no HTML is made from a note), cut with <Truncate>, nothing drawn when there are none', !/dangerouslySetInnerHTML/.test(notes) && /<Truncate as="p" lines=\{3\}/.test(notes) && /if \(notes\.length === 0\) return null/.test(notes))
-    check('…read-only: the app has no call that creates, changes or deletes a pinned note', !/pinned_note/.test(src['hevy-api'].slice(src['hevy-api'].indexOf(END)))
+    // Send to Hevy (25.12.2026) writes a routine back whole, its exercises' own notes with it, word for word as read.
+    const writes = src['hevy-api'].slice(src['hevy-api'].indexOf(END)), from = writes.indexOf('// --- targets into a routine: start'), to = writes.indexOf('// --- targets into a routine: end ---')
+    check('…a routine written back carries its exercises\' notes exactly as they were read', from > 0 && to > from && (writes.slice(from, to).match(/pinned_notes/g) || []).length === 4
+      && /ex\.pinned_notes\.flatMap\(\(n\) => \(n\?\.content \? \[\{ content: n\.content \}\] : \[\]\)\)/.test(writes.slice(from, to)))
+    check('…read-only: the app has no call that creates, changes or deletes a pinned note', !/pinned_note/.test(writes.slice(0, from) + writes.slice(to))
       && !/from\('hevy_pinned_notes'\)[\s\S]{0,80}\.(insert|update|upsert|delete)\(/.test(appFilesText()))
   }
 

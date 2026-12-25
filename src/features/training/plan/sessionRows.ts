@@ -38,6 +38,9 @@ const STAY_NOTE: Partial<Record<CurrentAction, string>> = {
   CONFIRM_AT_CURRENT_LOAD: 'Do every planned set, so the next step is clear.',
   LOG_COMPARABLE_SESSION: 'Last time could not be compared: use one weight for all sets.',
 }
+/** Said on the row whatever its group: the one target the engine has may be the other routine's. */
+export const otherPlanNote = (row: PlanRow): string | null => (row.otherPlan ? `Planned differently in ${row.otherPlan}: check the target.` : null)
+
 export function stayNote(row: PlanRow): string | null {
   return (row.decision && STAY_NOTE[row.decision.currentAction]) ?? null
 }

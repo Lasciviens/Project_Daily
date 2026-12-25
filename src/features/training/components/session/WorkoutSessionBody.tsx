@@ -15,8 +15,8 @@ import { SessionHealthSection } from './SessionHealthSection'
 
 /** What the workout means for the next time: the weights that move, why, and one tap to have them in Hevy. */
 function NextTime({ view }: { view: AfterWorkoutView }) {
-  const { changes, staying } = view
-  const words = stayingWords(changes.length, staying)
+  const { changes, staying, done } = view
+  const words = stayingWords(changes.length, staying, done)
   if (changes.length === 0 && !words) return null
   return (
     <section className="flex flex-col gap-2 rounded-card border border-accent-200 bg-accent-50 p-3">
@@ -55,7 +55,7 @@ function Exercises({ workout, stats, view }: { workout: HevyWorkout; stats: Retu
       <ErrorBoundary label="Exercises" action="training_session_exercises">
         <SessionExerciseRows exercises={exercises} topSets={stats.topSets} against={view?.byExercise} />
       </ErrorBoundary>
-      {view && view.leftOut.length > 0 && <p className="border-t border-line pt-2 text-meta text-fg-muted">Left out: {view.leftOut.join(', ')}</p>}
+      {view && view.leftOut.length > 0 && <p className="border-t border-line pt-2 text-meta text-fg-muted">In the routine, not logged: {view.leftOut.join(', ')}</p>}
     </section>
   )
 }

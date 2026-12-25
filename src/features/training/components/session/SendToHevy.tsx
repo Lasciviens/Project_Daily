@@ -12,7 +12,7 @@ import type { HevyRoutine } from '../../types.hevy'
  */
 export function SendToHevy({ routine, rows, main = true }: { routine: HevyRoutine; rows: readonly PlanRow[]; /** False beside a main button of its own (Mark done). */ main?: boolean }) {
   const send = useSendTargets()
-  const { exercises, differs } = hevyTargets(routine, rows)
+  const { exercises, differs, notSent } = hevyTargets(routine, rows)
   if (exercises.length === 0) return null
   const titles = new Map(rows.map(r => [r.templateId, r.title]))
   return (
@@ -20,8 +20,8 @@ export function SendToHevy({ routine, rows, main = true }: { routine: HevyRoutin
       variant={differs === 0 ? 'ghost' : main ? 'primary' : 'secondary'}
       icon={differs > 0 ? <Send /> : <Check />}
       loading={send.isPending}
-      tip={differs > 0 ? `Put the next weights into “${routine.title}” in Hevy (the reps stay as planned)` : `“${routine.title}” has these weights in Hevy. Tap to check again`}
-      onClick={() => send.mutate({ id: routine.id, exercises, titleOf: id => titles.get(id) ?? 'An exercise' })}
+      tip={differs > 0 ? `Send the next weights to “${routine.title}” in Hevy (the reps stay as planned)` : `In Hevy: “${routine.title}” has these weights. Tap to check again`}
+      onClick={() => send.mutate({ id: routine.id, exercises, notSent, titleOf: id => titles.get(id) ?? 'An exercise' })}
     >
       {differs > 0 ? 'Send to Hevy' : 'In Hevy'}
     </Button>

@@ -19,9 +19,11 @@ export interface AfterWorkout {
   byExercise: ReadonlyMap<string, DidRow>
   /** The exercises whose weight moves next time. */
   changes: PlanRow[]
-  /** How many of the session's other exercises stay as they are. */
+  /** How many of the routine's exercises were done. */
+  done: number
+  /** How many of the session's other exercises stay as they are (one the engine has no target for is not among them). */
   staying: number
-  /** Planned, not logged. */
+  /** In the routine as it is now, not in the workout. */
   leftOut: string[]
 }
 
@@ -35,7 +37,7 @@ function pillOf(session: CanonicalExerciseSession, targets: readonly SetTarget[]
   if (after?.decision?.currentAction === 'REPEAT_AT_TOP') return { text: 'Top of range', tone: 'success' }
   if (before.decision?.currentAction === 'READY_TO_INCREASE' && !lighter) return { text: 'New weight', tone: 'info' }
   if (sets.length < targets.length) return { text: `${sets.length} of ${targets.length} sets`, tone: 'neutral' }
-  if (top !== aimed) return { text: lighter ? 'Lighter' : 'Heavier', tone: lighter ? 'neutral' : 'success' }
+  if (top !== aimed) return { text: lighter ? 'Lighter' : 'Heavier', tone: 'neutral' }
   // Timed and distance moves are counted in their own unit: only reps are put into words here.
   if (before.metricKind === 'duration' || before.metricKind === 'distance') return null
   const more = total(sets.slice(0, targets.length).map(s => s.reps)) - total(targets.map(t => t.quantity))
@@ -62,7 +64,9 @@ export function afterWorkout(workoutId: string, before: readonly PlanRow[], afte
     const now = after[i]?.templateId === row.templateId ? after[i] : after.find(r => r.templateId === row.templateId)
     // Done again since, in another routine: then "next time" is no longer this workout's.
     const newest = sessions[sessions.length - 1]?.workoutId === workoutId
-    if (newest && now) { if (isChange(now)) changes.push(now); else staying++ }
+    if (newest && now) { if (isChange(now)) changes.push(now); else if (now.target) staying++ }
+    // In the routine twice: Hevy's two entries read as one session here, so neither can be held against its own plan.
+    if (before.filter(r => r.templateId === row.templateId).length > 1) return
     const did = formatSessionSets(session.allSets, row.metricKind)
     const targets = row.decision?.nextTargets?.nextSession.setTargets ?? null
     byExercise.set(row.templateId, {
@@ -70,7 +74,7 @@ export function afterWorkout(workoutId: string, before: readonly PlanRow[], afte
       pill: targets && session.comparableWorkingSets.length > 0 ? pillOf(session, targets, row, newest ? now : undefined) : null,
     })
   })
-  return { byExercise, changes, staying, leftOut }
+  return { byExercise, changes, staying, leftOut, done: seen.size - leftOut.length }
 }
 
 /** Whether this is the routine's newest workout: only then is there a "next time" to speak of, and only then is the plan
@@ -82,8 +86,8 @@ export function isNewestOf(workouts: readonly WorkoutTime[], workout: { id: stri
   return newest?.id === workout.id
 }
 
-/** The line under the changes: what the others do. */
-export function stayingWords(changes: number, staying: number): string {
-  if (changes === 0) return staying === 0 ? '' : 'Same weights next time. One more rep anywhere is progress.'
+/** The line under the changes: what the others do. `of`: how many exercises were done. */
+export function stayingWords(changes: number, staying: number, of: number): string {
+  if (changes === 0) return staying === 0 ? '' : staying === of ? 'Same weights next time. One more rep anywhere is progress.' : `${staying} ${staying === 1 ? 'exercise stays' : 'exercises stay'} the same next time.`
   return staying === 0 ? '' : staying === 1 ? 'The other one stays.' : `The other ${staying} stay.`
 }
