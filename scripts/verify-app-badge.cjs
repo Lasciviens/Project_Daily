@@ -216,7 +216,7 @@ function onDevice(nav, fn, store) {
   const accountFn = (accountSrc.match(/export async function clearAccountState\(\)[\s\S]*?\n\}\n/) || [''])[0]
   check('…from the one place every sign-out passes (the menu\'s and the More sheet\'s signOut, and a session that ended: SIGNED_OUT), awaited before the page reloads',
     [/import \{ clearAppIconBadge, forbidPushBadge \} from '..\/shared\/push\/appBadge'/.test(accountSrc), /await forbidPushBadge\(\)\n\s+try \{ clearAppIconBadge\(\) \} catch/.test(accountFn),
-      /await clearAccountState\(\)[\s\S]*window\.location\.reload\(\)/.test(read('src/security/supabaseClient.ts')), /if \(event === 'SIGNED_OUT'\) void clearAccountState\(\)/.test(read('src/shared/hooks/useAuth.ts'))],
+      /await clearAccountState\(\)[\s\S]*window\.location\.reload\(\)/.test(read('src/security/supabaseClient.ts')), /if \(event === 'SIGNED_OUT'\) \{ setLoading\(false\); void clearAccountState\(\) \}/.test(read('src/shared/hooks/useAuth.ts'))],
     [true, true, true, true])
   // Nothing else deletes the mark by accident: no sweep of Cache Storage anywhere, and every other delete names its cache.
   const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

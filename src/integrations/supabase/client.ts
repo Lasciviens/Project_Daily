@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type Session } from '@supabase/supabase-js'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
+import { renewPatiently } from '../../shared/net/renewal'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
 // The publishable key (sb_publishable_…) replaces the legacy anon key; the anon
@@ -29,7 +30,41 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
   }
 }
 
+/** Said when a call needs the sign-in and it could not be renewed. */
+const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
+
+interface StoredSession { refresh_token?: unknown; expires_at?: unknown }
+/** The sign-in this browser holds, as supabase-js stored it. */
+function storedSession(): StoredSession | null {
+  try { return JSON.parse(localStorage.getItem(supabaseSessionKey) ?? 'null') as StoredSession | null } catch { return null }
+}
+const stillLasts = (s: StoredSession | null): boolean => typeof s?.expires_at === 'number' && s.expires_at * 1000 > Date.now()
+
+/**
+ * A call to the data, a file or a function that carries nobody's sign-in although this browser holds one: supabase-js
+ * sends the app's own key when it has no session to give. The database answers nobody with empty lists, and the app would
+ * show and keep them as if everything were gone. Such a call fails instead. (A public picture needs no sign-in.)
+ */
+function asNobody(input: RequestInfo | URL, init?: RequestInit): boolean {
+  if (!['/rest/v1/', '/functions/v1/', '/storage/v1/'].some(p => isCallTo(p, input)) || isCallTo('/storage/v1/object/public/', input)) return false
+  const sent = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization')
+  return (!sent || sent === `Bearer ${supabaseKey}`) && storedSession() !== null
+}
+
+/** For a renewal under way: null while this browser still holds the sign-in it is for. Another window's newer one that
+ *  lasts is the answer itself (supabase-js sees that it was replaced and uses what is stored); else "no answer", after
+ *  which it looks again. Never "refused": supabase-js would remove what is stored now. */
+function replacedSignIn(body: BodyInit | null | undefined): Response | null {
+  let sent: unknown
+  try { sent = (JSON.parse(String(body)) as StoredSession).refresh_token } catch { return null }
+  const now = storedSession()
+  if (now?.refresh_token === sent) return null
+  const lasts = stillLasts(now)
+  return new Response(JSON.stringify(lasts ? now : {}), { status: lasts ? 200 : 503, headers: { 'Content-Type': 'application/json' } })
+}
+
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (asNobody(input, init)) return new Response(JSON.stringify({ message: NOT_RENEWED, code: 'not_renewed' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
   // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers. That is
   // answered as a function's own failure: supabase-js would put its "Failed to send a request…" over an error thrown here.
   if (isCallTo('/functions/v1/', input)) {
@@ -37,6 +72,10 @@ async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
       if (!(e instanceof ServiceTrouble) || !/too long/.test(e.message)) throw e
       return new Response(JSON.stringify({ error: e.message }), { status: 504, headers: { 'Content-Type': 'application/json' } })
     })
+  }
+  // The sign-in's renewal waits for the server; it never ends in "nobody is signed in" without its answer.
+  if (isCallTo('/auth/v1/token', input) && /[?&]grant_type=refresh_token\b/.test(String(input instanceof Request ? input.url : input))) {
+    return renewPatiently(signal => fetch(input, { ...init, signal }), () => replacedSignIn(init?.body))
   }
   const zone = zoneHeader === 'refused' ? null : phoneTimeZone()
   if (!zone || !isCallTo('/rest/v1/', input)) return fetch(input, init)
@@ -61,3 +100,22 @@ async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 export const supabaseSessionKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
 
 export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: appFetch } })
+
+/** The session once the server has answered, however long that takes. Only the start asks this way (useAuth). */
+export const renewedSession = supabase.auth.getSession.bind(supabase.auth)
+
+/** How long a read or a save waits for the renewal. Then it goes without a session and fails (`asNobody`), so a button never
+ *  spins for ever and nothing is saved hours after the tap. */
+const SIGN_IN_WAIT_MS = 15_000
+
+// Every call to the data asks the client for the session first, through this.
+supabase.auth.getSession = async () => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), SIGN_IN_WAIT_MS) })
+  const answer = await Promise.race([renewedSession(), late])
+  clearTimeout(timer)
+  if (answer) return answer
+  // The renewal starts a little before the hour is over: until then the sign-in is as good as ever.
+  const now = storedSession()
+  return stillLasts(now) ? { data: { session: now as Session }, error: null } : { data: { session: null }, error: null }
+}

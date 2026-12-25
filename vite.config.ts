@@ -48,7 +48,7 @@ export default defineConfig({
       injectRegister: false,
       base: '/Project_Daily/',
       scope: '/Project_Daily/',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'logo.svg'],
       manifest: {
         name: "Lasci's Board",
         short_name: 'Board',

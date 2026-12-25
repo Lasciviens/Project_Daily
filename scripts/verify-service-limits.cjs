@@ -40,7 +40,7 @@ const ALLOWED = {
   'supabase/functions/psn-api/index.ts': [2, 'wraps the global fetch, the only door the PlayStation package has: Sony\'s hosts go through the helper, the rest is our own database'],
   'supabase/functions/screenscraper-sync/index.ts': [2, 'its one door (fetchSafely) puts the signal in `opts`'],
   'supabase/functions/claude/index.ts': [2, 'hands fetch to the AI SDK and to its tools, which set their own limits (supabase/claude-src)'],
-  'src/integrations/supabase/client.ts': [4, 'our own database; its /functions/v1/ calls go through fetchWithin (checked below)'],
+  'src/integrations/supabase/client.ts': [5, 'our own database; its /functions/v1/ calls go through fetchWithin, and the sign-in\'s renewal has renewal.ts\'s limit for each try (checked below)'],
   'src/features/home/api/metExtras.ts': [1, 'the default of an argument for its check; the one call has a signal'],
 }
 
@@ -92,6 +92,8 @@ function noWayAround() {
   check('no limit is stopped when the headers are in, unless the body then has its own (endWhenSilent: no byte for 30 s; only the pictures and manuals)',
     early.map(([f]) => f).join() === 'supabase/functions/screenscraper-media/index.ts' && early.every(([, text]) => /new Response\(endWhenSilent\(res\.body, SILENCE_MS\)/.test(text)), early.map(([f]) => f))
   const client = fs.readFileSync(path.join(root, 'src/integrations/supabase/client.ts'), 'utf8')
+  const renewal = fs.readFileSync(path.join(root, 'src/shared/net/renewal.ts'), 'utf8')
+  check('the sign-in\'s renewal: each try has a limit', /return renewPatiently\(signal => fetch\(input, \{ \.\.\.init, signal \}\)/.test(client) && /setTimeout\(\(\) => stop\.abort\(\), patient \? TRY_MS : GRACE_MS\)/.test(renewal) && /const TRY_MS = 15_000/.test(renewal))
   check('every functions.invoke in the app ends: the client sends /functions/v1/ through fetchWithin', /if \(isCallTo\('\/functions\/v1\/', input\)\) \{\s*return fetchWithin\(EDGE_LIMIT_MS, 'The server', input, init\)/.test(client) && /createClient\(supabaseUrl, supabaseKey, \{ global: \{ fetch: appFetch \} \}\)/.test(client))
   const B = require('../src/shared/net/fetchWithin')
   check('its limit is past the 150 s the platform gives a function', B.EDGE_LIMIT_MS > 150_000 && B.EDGE_LIMIT_MS <= 180_000)
