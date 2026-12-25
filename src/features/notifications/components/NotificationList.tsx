@@ -4,10 +4,11 @@ import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
   CalendarRange, CalendarX2, ListFilter, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
-import { Button, Card, IconButton, KeepRoom, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, IconButton, KeepRoom, RowList, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
 import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
+import { useListMotion } from '../../../shared/hooks/useListMotion'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
@@ -20,10 +21,11 @@ import { groupNoticesByDay } from '../noticeDays'
 import { DOSE_KIND, collapseDoses, dosesDetail, dosesTitle } from '../noticeCollapse'
 import { NOTICE_POSTER, feedRows, type Notice, type NoticeTab } from '../api/notificationsApi'
 import {
-  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useMarkAllNoticesRead, useMarkNotice, useNoticeDelivery, useNoticeFeed, useReadOpenedNotice, useShopNotices,
+  DROPDOWN_LIMIT, PAGE_SIZE, useActOnNotice, useCarriedNotices, useNoticeDelivery, useNoticeFeed, useReadOpenedNotice, useShopNotices,
   useUnreadOfKind,
   useUnreadNotices,
 } from '../hooks/useNotifications'
+import { useMarkAllNoticesRead, useMarkNotice } from '../hooks/useNoticeMoves'
 import { useOpenNoticeTitle } from '../hooks/useNoticeLanding'
 import { GROUP_PAGE_SIZE, useNoticeFeedsAnswered, useNoticeGroupCounts } from '../hooks/useNoticeTypes'
 import { useNoticeFocusLanding } from '../hooks/useNoticeFocusLanding'
@@ -128,8 +130,9 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
   // list is left — also when it is past the type's first page or was archived elsewhere (NoticeTypes).
   const focus = useNoticeFocusLanding(page)
 
-  // Shop's list sits among Needs a look's rows: no header, and nothing at all while it has none.
-  if (shop && !q.isError && (q.isLoading || rows.length === 0)) return null
+  // Shop's list sits among Needs a look's rows: no header, and nothing at all while it has none (its list stays, empty,
+  // so the last row can leave it).
+  if (shop && !q.isError) return q.isLoading ? null : <NoticeDays rows={rows} tab="unread" mode={mode} onDone={onDone} />
 
   const settings = (
     <Link to="/settings?tab=notifications" onClick={onDone} aria-label="Settings: where each notification goes" title="Settings: where each notification goes"
@@ -176,7 +179,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
           <Button size="sm" variant="ghost" icon={<CheckCheck />} className={cx('ml-auto shrink-0', tab === 'archive' && 'invisible')}
             aria-hidden={tab === 'archive' || undefined} tabIndex={tab === 'archive' ? -1 : undefined}
             tip={`Read all: archive every unread ${group === 'all' ? '' : `${groupLabel(group)} `}notification`}
-            disabled={tab === 'archive' || unread === 0} loading={readAll.isPending}
+            disabled={tab === 'archive' || unread === 0}
             onClick={() => readAll.mutate(group === 'all' ? undefined : kindsOfGroup(group))}>
             <span className="hidden @[20rem]:inline">Read all</span>
           </Button>
@@ -190,10 +193,11 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
         <ReadFailed onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
         <NoticeSkeleton rows={3} />
-      ) : rows.length === 0 ? (
-        <EmptyCenter tab={tab} group={group} compact />
       ) : (
-        <NoticeDays rows={rows} tab={shop ? 'unread' : tab} mode={mode} onDone={onDone} />
+        <>
+          <NoticeDays rows={rows} tab={tab} mode={mode} onDone={onDone} scope={group} />
+          {rows.length === 0 && <EmptyCenter tab={tab} group={group} compact />}
+        </>
       )}
 
       {mode === 'dropdown' && feed.hasNextPage && <MoreNotices page={false} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
@@ -206,8 +210,10 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
 
 /** A list's rows as lines, the missed doses as one row (noticeCollapse.ts): the drop-down's and each type's on the page
  *  grouped by day (Today, Yesterday, DD.MM.YYYY), newest first; Shop's one flat list (Needs a look's rows). */
-function NoticeDays({ rows, tab, mode, onDone, focusId = null }: {
+function NoticeDays({ rows, tab, mode, onDone, focusId = null, scope = '' }: {
   rows: Notice[]; tab: NoticeTab; mode: NotificationListMode; onDone?: () => void
+  /** What the list shows besides its tab (the drop-down's type filter): another one is no row leaving. */
+  scope?: string
   /** The notice a push landed on: its row opens (the page only). */
   focusId?: string | null
 }) {
@@ -221,23 +227,23 @@ function NoticeDays({ rows, tab, mode, onDone, focusId = null }: {
   const dosesOf = (d: Notice[] | null) => (d ? { rows: d, total: Math.max(doseCount, d.length) } : null)
   if (mode === 'shop') {
     return (
-      <ul className="scroll-rise -mx-2 flex flex-col">
+      <RowList as="ul" className="scroll-rise -mx-2 flex flex-col">
         {lines.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone} />)}
-      </ul>
+      </RowList>
     )
   }
   return (
-    <div className="flex flex-col gap-1">
+    <RowList scope={`${tab}:${scope}`} className="flex flex-col gap-1 empty:hidden">
       {groupNoticesByDay(lines, l => localDayOf(l.n.created_at) ?? today, today).map(g => (
         <section key={g.day} aria-label={g.label}>
           <h3 className={cx('pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-fg-muted', mode === 'page' ? 'px-2' : 'px-2.5')}>{g.label}</h3>
-          <ul className="scroll-rise flex flex-col">
+          <RowList as="ul" scope={`${tab}:${scope}`} className="scroll-rise flex flex-col">
             {g.rows.map(l => <NoticeRow key={l.doses ? 'doses' : l.n.id} n={l.n} doses={dosesOf(l.doses)} today={today} mode={mode} onDone={onDone}
               focused={!!focusId && !l.doses && l.n.id === focusId} />)}
-          </ul>
+          </RowList>
         </section>
       ))}
-    </div>
+    </RowList>
   )
 }
 
@@ -277,15 +283,18 @@ function NoticeTypes({ tab, only, mode, onDone, focus }: {
     <>
       <KeepRoom ids={`notices:types:${tab}`} loading={!counts.isError && !together} remember={!counts.isError} skeleton={<NoticeSkeleton rows={4} />}>
         {counts.isError ? <ReadFailed onRetry={() => void counts.refetch()} />
-          : shown.length === 0 ? <EmptyCenter tab={tab} group={only} compact={false} />
           : (
-            <div className="flex flex-col">
-              {shown.map(g => (
-                <NoticeType key={g.group} group={g.group} label={g.label} count={counts.data?.[g.group] ?? 0} tab={tab} single={single}
-                  open={isOpen(g.group)} onToggle={() => toggle(g.group)} onSettings={() => setSettingsOf(g.group)} mode={mode} onDone={onDone}
-                  focusId={focus.focusId} landed={g.group === landedIn ? focus.focused : null} />
-              ))}
-            </div>
+            <>
+              {/* A type whose last notice goes leaves with its heading. */}
+              <RowList scope={`${tab}:${only}`} className="flex flex-col empty:hidden">
+                {shown.map(g => (
+                  <NoticeType key={g.group} group={g.group} label={g.label} count={counts.data?.[g.group] ?? 0} tab={tab} single={single}
+                    open={isOpen(g.group)} onToggle={() => toggle(g.group)} onSettings={() => setSettingsOf(g.group)} mode={mode} onDone={onDone}
+                    focusId={focus.focusId} landed={g.group === landedIn ? focus.focused : null} />
+                ))}
+              </RowList>
+              {shown.length === 0 && <EmptyCenter tab={tab} group={only} compact={false} />}
+            </>
           )}
       </KeepRoom>
       {sheetUsed && <Suspense fallback={null}><NoticeGroupSettingsSheet group={settingsOf} onClose={() => setSettingsOf(null)} /></Suspense>}
@@ -430,6 +439,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
   const [posterGone, setPosterGone] = useState(false)
   const clearFocus = useNoticeFocus(s => s.clear)
   const rowRef = useRef<HTMLLIElement>(null)
+  const dosesRef = useListMotion<HTMLUListElement>()
   // Archived or put back by its own button or swipe: leaving then reads nothing more (Undo stays exact).
   const settled = useRef(false)
   // A push landing on a row already shown opens it too (state follows the prop during render, not in an effect).
@@ -461,6 +471,8 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
     // The collapsed doses: every unread dose, loaded or not, with "N archived · Undo" (Undo brings back exactly those).
     if (doses) archiveAll.mutate([DOSE_KIND], { onError: () => swipe.reset() })
     else mark.mutate({ id: n.id, read: unread }, { onError: () => swipe.reset() })
+    // The notice a push landed on stays in its place, now as archived.
+    if (focused) swipe.reset()
   }
   const poster = !posterGone && n.subject_poster && NOTICE_POSTER.test(n.subject_poster) ? posterUrl(n.subject_poster, 'w92') : null
 
@@ -496,6 +508,8 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
       {swipe.dx < 0 && (
         <span aria-hidden data-tone={swipe.armed ? (unread ? 'success' : 'info') : undefined}
           className={cx('absolute inset-0 flex items-center justify-end gap-1.5 rounded-row pr-4 text-meta font-semibold [&_svg]:h-4 [&_svg]:w-4',
+            // The row slid out by itself: nothing is left to see, so its list only closes the gap.
+            swipe.gone && 'opacity-0 transition-opacity duration-150',
             swipe.armed ? 'tone-soft tone-text' : 'bg-surface-2 text-fg-muted')}>
           {unread ? <Archive /> : <Inbox />}{doses ? 'Archive all' : unread ? 'Archive' : 'Unread'}
         </span>
@@ -542,7 +556,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
       )}
       {delivery && open && <DeliveryText noticeId={n.id} home={n.kind === 'morning_summary'} today={today} mode={mode} onDone={onDone} />}
       {doses && open && (
-        <ul aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
+        <ul ref={dosesRef} aria-label="The missed doses" className="ml-4 flex flex-col border-l-2 border-line pl-1">
           {doses.rows.map(d => <NoticeRow key={d.id} n={d} today={today} mode={mode} onDone={onDone} inGroup={!readOnly} />)}
           {doses.total > doses.rows.length && (
             // A count, not a second More: the list's own More, right below, loads the rest (critic, 09.12.2026).

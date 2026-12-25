@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Check, ShoppingBag } from 'lucide-react'
+import { ShoppingBag } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, RowList, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
+import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { formatMoney } from '../../settings/subscriptionRules'
 import { useProjects, useUpdateEntry } from '../hooks/useProjects'
 import { useToBuyToShop } from '../hooks/useToBuy'
@@ -73,7 +74,7 @@ export function TableBlockBody({ block, rows, onAdd }: { block: ProjectBlock; ro
       ) : (
         <>
           <WideTable settings={settings} groups={groups} onOpen={open} />
-          <NarrowRows settings={settings} status={status} groups={groups} onOpen={open} />
+          <NarrowRows settings={settings} status={status} groups={groups} scope={filter ?? ''} onOpen={open} />
         </>
       )}
 
@@ -99,23 +100,20 @@ const visibleColumns = (s: TableSettings) => s.columns.filter(c => c.key !== s.g
 function CheckToggle({ row, column, title, labelled }: { row: ProjectEntry; column: TableColumn; title: string; labelled?: boolean }) {
   const update = useUpdateEntry()
   const on = row.data[column.key] === true
+  const box = `${row.id}:${column.key}`
+  const ticked = useTickedNow(box)
   function toggle() {
+    if (on) releaseTick(box)
+    else holdTick(box)
     const data = { ...row.data }
     if (on) delete data[column.key]
     else data[column.key] = true
     const word = column.label.toLowerCase()
     update.mutate({ id: row.id, fields: { data }, message: `${title}: ${on ? `not ${word}` : word}` })
   }
-  return (
-    <button type="button" role="checkbox" aria-checked={on} aria-label={`${column.label}: ${title}`} onClick={toggle}
-      className={cx('flex shrink-0 items-center gap-1.5 rounded-row text-meta text-fg-muted', labelled ? 'px-1.5 py-1' : 'icon-btn h-8 w-8')}>
-      <span aria-hidden className={cx('grid h-[18px] w-[18px] place-items-center rounded-md border-2 transition-colors',
-        on ? 'border-success bg-success text-white' : 'border-line-strong')}>
-        {on && <Check className="h-3 w-3" strokeWidth={3} />}
-      </span>
-      {labelled && column.label}
-    </button>
-  )
+  const tick = <Tick shape="box" checked={on} onToggle={toggle} justDone={ticked} label={`${column.label}: ${title}`} className="h-8 w-8" />
+  if (!labelled) return tick
+  return <label className="flex shrink-0 cursor-pointer items-center pr-1.5 text-meta text-fg-muted">{tick}{column.label}</label>
 }
 
 function Cell({ column, value, currency }: { column: TableColumn; value: unknown; currency?: string }) {
@@ -165,16 +163,16 @@ function WideTable({ settings, groups, onOpen }: { settings: TableSettings; grou
   )
 }
 
-function NarrowRows({ settings, status, groups, onOpen }: {
-  settings: TableSettings; status: TableColumn | null; groups: Groups; onOpen: (r: ProjectEntry) => void
+function NarrowRows({ settings, status, groups, scope, onOpen }: {
+  settings: TableSettings; status: TableColumn | null; groups: Groups; scope: string; onOpen: (r: ProjectEntry) => void
 }) {
   const checks = settings.columns.filter(c => c.type === 'check')
   return (
-    <div className="flex flex-col gap-2 @[32rem]:hidden">
+    <RowList scope={scope} className="flex flex-col gap-2 @[32rem]:hidden">
       {groups.map(g => (
         <div key={g.group ?? '∅'}>
           {settings.groupBy && <h4 className="section-label px-1.5 pb-1">{g.group ?? 'No group'}</h4>}
-          <ul className="flex flex-col">
+          <RowList as="ul" scope={scope} className="flex flex-col">
             {g.rows.map(r => {
               const state = status ? r.data[status.key] : null
               const name = rowTitle(settings, r.data)
@@ -188,9 +186,9 @@ function NarrowRows({ settings, status, groups, onOpen }: {
                 </li>
               )
             })}
-          </ul>
+          </RowList>
         </div>
       ))}
-    </div>
+    </RowList>
   )
 }

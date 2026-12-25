@@ -5,7 +5,7 @@ import { useTransitRoutes } from '../../hooks/useTransitRoutes'
 import { useNearbyStops } from '../../hooks/useTransitQueries'
 import type { StopResult } from '../../api/ruterApi'
 import { useEntityModal } from '../../../../shared/modals'
-import { IconButton, SectionLabel, Truncate } from '../../../../shared/ui'
+import { IconButton, RowList, SectionLabel, Truncate } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
 import { TravelProfileFields } from './TravelProfileFields'
@@ -105,7 +105,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
 
       <Section title="Favourite stops">
         {stops.length === 0 && <p className="text-meta text-fg-muted">No stops saved yet — add one above.</p>}
-        <ul className="space-y-0.5">
+        <RowList as="ul" className="space-y-0.5">
           {stops.map(s => (
             <li key={s.id} className="flex items-center gap-1">
               <button
@@ -130,12 +130,12 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
               </IconButton>
             </li>
           ))}
-        </ul>
+        </RowList>
       </Section>
 
       <Section title="Favourite routes">
         {routes.length === 0 && <p className="text-meta text-fg-muted">No routes saved yet. Plan one in the Routes tab and save it.</p>}
-        <ul className="space-y-0.5">
+        <RowList as="ul" className="space-y-0.5">
           {routes.map(r => (
             <li key={r.id} className="flex items-center gap-1">
               <button type="button" onClick={() => onSelectRoute?.(r.id)} className="row row-interactive min-w-0 flex-1 text-left" title="Open in Routes">
@@ -149,7 +149,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
               </IconButton>
             </li>
           ))}
-        </ul>
+        </RowList>
       </Section>
 
       {/* Applied to every route search, so these never need re-entering. */}
