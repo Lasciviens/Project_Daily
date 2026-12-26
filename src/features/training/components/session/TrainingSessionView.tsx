@@ -263,7 +263,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
 
   return (
     <ModalShell onClose={close} size="md" title={title} subtitle={subtitle} headerActions={<>{tabs}{actions}</>}
-      grouped={editing} bodyClassName={editing ? 'px-3 pb-4 pt-1.5 sm:px-4' : undefined}>
+      bodyClassName={editing ? 'px-3 pb-4 pt-1.5 sm:px-4' : undefined}>
       {editing && editRequest ? (
         <ItemScreenEmbedContext.Provider value={editHandle}>
           <Suspense fallback={<SkeletonText lines={6} />}>
