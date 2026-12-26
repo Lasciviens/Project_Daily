@@ -11,6 +11,7 @@ import {
   useDosesSaving, usePauseSupplement, useSkipDose, useSnoozeDose, useSupplementDoses, useSupplementStock, useTakeDoses, useUnskipDose,
 } from '../hooks/useSupplements'
 import { useUntakeDose } from '../hooks/useUntakeDose'
+import { isAsked } from '../doseCache'
 import { doseLabel, dueDoses, isPaused, resumePause } from '../supplementDoses'
 import { DoseLine, type DoseActions } from './DoseLine'
 
@@ -103,7 +104,7 @@ export function SupplementDosesCard({ date, meals, mealsReady, renderRows, rende
       <RowList scope={isLoading || !mealsReady ? 'loading' : date}>
         <RowList as="ul" key="rows" scope={isLoading || !mealsReady ? 'loading' : date} className="divide-y divide-line">
           {doses.map(d => (
-            <DoseLine key={d.key} dose={d} now={now} actions={actions} saving={saving.has(d.key)} kcal={d.entryId ? kcalOf.get(d.entryId) : null} />
+            <DoseLine key={d.key} dose={d} now={now} actions={actions} saving={saving.has(d.key) || isAsked(d)} kcal={d.entryId ? kcalOf.get(d.entryId) : null} />
           ))}
           {others.length > 0 && renderRows(others)}
         </RowList>

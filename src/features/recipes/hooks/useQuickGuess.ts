@@ -5,27 +5,15 @@ import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { useOrderSave } from '../../../shared/hooks/useOrderSave'
 import { qk, STALE } from '../../../shared/query'
 import { putRowsInCache } from '../../../shared/query/cachePatch'
-import { toast } from '../../../app/store'
-import { addFoodLogEntries } from '../api/foodLogApi'
 import { createQuickGuessItem, fetchQuickGuessItems, reorderQuickGuessItems, updateQuickGuessItem } from '../api/quickGuessApi'
 import { describeGuess, suggestGuessOptions, type GuessOptionsBrief } from '../../ai/claude/recipeJobs'
 import { useReportAiSave } from '../../ai/claude/hooks/useReportAiSave'
 import { optionGroupsLine, takeLearnCall } from '../../ai/claude/learnCalls'
 import {
   DEFAULT_GUESSES, guessOrderWrites, itemToPreset, matchKnownGuess, parseGuessOptions, readGuessEstimate, recentGuesses,
-  type GuessEstimate, type GuessMacros, type GuessOptionGroup, type GuessPreset, type QuickGuessInput, type QuickGuessItem, type RecentGuess,
+  type GuessEstimate, type GuessOptionGroup, type GuessPreset, type QuickGuessInput, type QuickGuessItem, type RecentGuess,
 } from '../quickGuess'
-import { SLOT_OPTIONS } from '../components/foodLogUtils'
-import type { MealSlot } from '../types'
-import { useRecentFoods, useRemoveFoodLogEntries } from './useFoodLog'
-import { num } from '../../../shared/utils/number'
-
-export interface GuessLog extends GuessMacros {
-  date: string
-  slot: MealSlot
-  /** The diary line's title ("Beer ×2"). */
-  title: string
-}
+import { useRecentFoods } from './useFoodLog'
 
 const byOrder = (items: QuickGuessItem[] | null) => items && [...items].sort((a, b) => a.sort_order - b.sort_order)
 
@@ -48,30 +36,6 @@ export function useQuickGuessPresets(): { presets: readonly GuessPreset[]; isLoa
 export function useRecentGuesses(presets: readonly GuessPreset[], limit = 4): RecentGuess[] {
   const { data = [] } = useRecentFoods()
   return useMemo(() => recentGuesses(data, presets.map(p => p.title), limit), [data, presets, limit])
-}
-
-/**
- * Logs a guess as a one-off diary line and says so with Undo: "Logged Beer ×2
- * · 430 kcal to snack · Undo". Undo removes that line through the delete flow
- * without asking (it was just added), and that toast can put it back.
- */
-export function useLogGuess() {
-  const remove = useRemoveFoodLogEntries()
-  return useMutationWithFeedback({
-    action: 'log_quick_guess',
-    silent: 'its own toast with Undo reports the result',
-    mutationFn: (g: GuessLog) => addFoodLogEntries([{
-      date: g.date, meal_slot: g.slot, custom_title: g.title,
-      calories: g.kcal, protein_g: g.protein, carbs_g: g.carbs, fat_g: g.fat, sugar_g: g.sugar,
-    }]),
-    invalidates: ['nutrition'],
-    onSuccess: (ids, g) => {
-      const slot = SLOT_OPTIONS.find(o => o.id === g.slot)?.label.toLowerCase() ?? g.slot
-      toast.undo(`Logged ${g.title} · ${num(g.kcal)} kcal to ${slot}`, () => {
-        void remove.run(ids, { ask: false, title: `Remove “${g.title}”?`, done: `${g.title} removed` })
-      })
-    },
-  })
 }
 
 /** Adds a preset (no id) or saves one; the stored row goes straight into the list. */

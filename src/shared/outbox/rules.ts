@@ -23,7 +23,11 @@ export function tapIds(tap: Tap, n: number): string[] {
   return Array.from({ length: n }, (_, i) => head + ((tail + i) % 2 ** 48).toString(16).padStart(12, '0'))
 }
 /** YYYY-MM-DD, a real day. */
-export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`))
+export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && (d => !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v))(new Date(`${v}T12:00:00Z`))
+/** HH:MM. */
+export const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+/** A text no longer than a person types. */
+export const isText = (v: unknown, max = 1000): v is string => typeof v === 'string' && v.length <= max
 
 /** An object with none but these fields. */
 export function fieldsOf(raw: unknown, allowed: readonly string[]): Record<string, unknown> | null {

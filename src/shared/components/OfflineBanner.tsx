@@ -15,7 +15,7 @@ const LEAVE_MS = 200
  * so itself.
  */
 export function OfflineBanner() {
-  const [state, setState] = useState<'online' | 'offline' | 'back' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
+  const [state, setState] = useState<'online' | 'offline' | 'back' | 'waiting' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
   const box = useSyncExternalStore(watchOutbox, outboxState)
   const paused = useMutationState({ filters: { status: 'pending', predicate: m => m.state.isPaused }, select: m => m.mutationId })
   // What waited in memory when the connection came back: only these are counted, never a tap made since.
@@ -24,8 +24,8 @@ export function OfflineBanner() {
   const ends = useMutationState({ filters: { predicate: m => held.includes(m.mutationId) }, select: m => m.state.status })
   const sending = state === 'offline' ? 0 : ends.filter(e => e === 'pending').length + box.sending
   const stored = ends.length > 0 && ends.every(e => e === 'success') ? ends.length : 0
-  // Something left from before the start: the line comes by itself.
-  if (state === 'online' && (box.sending > 0 || box.unreached)) setState('back')
+  // Something left from before the start, or a dead line the browser calls online: the line comes by itself.
+  if (state === 'online' && box.kept + box.loose > 0 && (box.sending > 0 || box.unreached)) setState('waiting')
 
   useEffect(() => {
     const goOnline = () => setState(s => (s === 'offline' ? 'back' : s))
@@ -35,7 +35,7 @@ export function OfflineBanner() {
     return () => { window.removeEventListener('online', goOnline); window.removeEventListener('offline', goOffline) }
   }, [])
   // It stays while something is still being sent.
-  const settled = state === 'back' && sending === 0 && !(box.unreached && box.kept > 0)
+  const settled = (state === 'back' || state === 'waiting') && sending === 0 && !(box.unreached && box.kept > 0)
   useEffect(() => {
     if (!settled) return
     const id = window.setTimeout(() => setState('leaving'), BACK_MS)
@@ -47,7 +47,7 @@ export function OfflineBanner() {
     return () => window.clearTimeout(id)
   }, [state])
 
-  const now = lineOf({ online: state !== 'offline', back: state !== 'online', kept: box.kept, paused: paused.length + box.loose, sending, saved: stored + box.saved, unreached: box.unreached })
+  const now = lineOf({ online: state !== 'offline', back: state === 'back', kept: box.kept, paused: paused.length + box.loose, sending, saved: stored + box.saved, unreached: box.unreached })
   // While it leaves it says what it said.
   const [last, setLast] = useState<Line | null>(null)
   if (state !== 'leaving' && now?.text !== last?.text) setLast(now)

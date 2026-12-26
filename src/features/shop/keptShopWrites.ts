@@ -48,6 +48,7 @@ function showAdded(qc: QueryClient, row: ShopItem): void {
 /** A thing typed into the quick list. The row carries the tap's id from the start, so it can be ticked before it is stored. */
 export const keptQuickAdd: KeptWrite<{ title: string; store: string; noRush: boolean }, ShopItem> = {
   name: 'shop_quick_add',
+  alone: true,
   read: raw => {
     const v = fieldsOf(raw, ['title', 'store', 'noRush'])
     if (!v || typeof v.title !== 'string' || !v.title.trim() || typeof v.store !== 'string' || typeof v.noRush !== 'boolean') return null

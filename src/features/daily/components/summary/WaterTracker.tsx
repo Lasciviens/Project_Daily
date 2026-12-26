@@ -3,6 +3,7 @@ import { Droplet, Undo2 } from 'lucide-react'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
+import { WATER_MAX_ML } from '../../hooks/keptWater'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
 import { num } from '../../../../shared/utils/number'
@@ -31,7 +32,7 @@ export function WaterTracker({ date }: { date: string }) {
   const [other, setOther] = useState('')
   // Add was tapped on an amount that can't be: the line under it says which can.
   const [asked, setAsked] = useState(false)
-  const wrong = !(Number(other) > 0 && Number(other) <= 3000)
+  const wrong = !(Number(other) > 0 && Number(other) <= WATER_MAX_ML)
   const closeOther = () => { setOtherOpen(false); setAsked(false) }
   const addOther = () => {
     if (wrong) { setAsked(true); return }
@@ -81,7 +82,7 @@ export function WaterTracker({ date }: { date: string }) {
         <button type="button" onClick={() => undo.mutate()} disabled={ml <= 0}
           className={`${chip} ml-auto`} aria-label="Undo last water"><Undo2 className="h-3.5 w-3.5" aria-hidden /><span className={otherOpen ? 'hidden @[30rem]:inline' : 'hidden @[20rem]:inline'}>Undo</span></button>
       </div>
-      {otherOpen && asked && wrong && <p role="alert" className="text-meta font-medium text-danger">Type 1 to {num(3000)} ml</p>}
+      {otherOpen && asked && wrong && <p role="alert" className="text-meta font-medium text-danger">Type 1 to {num(WATER_MAX_ML)} ml</p>}
       {behindBy >= 250 && (
         <p className="text-meta text-fg-muted tabular-nums">About {behindBy} ml behind pace for this time of day</p>
       )}

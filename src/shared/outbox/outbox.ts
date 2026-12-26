@@ -31,8 +31,9 @@ const loose = new Set<string>()
 /** The server answers, but these can't go yet (rules.notYet): nothing waits behind them. */
 let held: ReadonlySet<string> = new Set()
 const queued = () => list.some(w => !held.has(w.id))
-/** On their way now, with what to write down should the app be closed first. */
-const under = new Map<string, () => void>()
+interface Expected { w: Waiting; note: () => void; done: (how?: { kept?: boolean }) => void }
+/** Made and not answered yet, with what to write down should the app be closed first. */
+const under = new Map<string, Expected>()
 
 const tell = (next: Partial<OutboxState>) => say({ ...next, kept: list.length - loose.size, loose: loose.size })
 
@@ -66,36 +67,53 @@ async function forget(w: Waiting): Promise<void> {
   await dropTap(w.id).catch(() => undefined)
 }
 
-/** After this long on its way a tap is written down, should the app be closed before the answer. */
+/** After this long without an answer a tap is written down, should the app be closed first. */
 const NOTE_MS = 1500
+
+/**
+ * A tap the moment it is made. It may first wait behind another one that nobody answers, and the app may be closed
+ * meanwhile: from here on it is written down when that takes long, or when the app leaves the screen. Answers how to end
+ * that: `done` once it is answered, refused or kept.
+ */
+export function expect<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Expected | null {
+  const have = under.get(tap.id)
+  if (have) return have
+  const userId = storedSessionUserId()
+  if (!userId) return null
+  loaded.set(write.name, write as unknown as AnyWrite)
+  const w: Waiting = { ...tap, name: write.name, userId, input }
+  const noted: { put?: Promise<void> } = {}
+  const note = () => { noted.put ??= putTap(w).catch(() => undefined) }
+  const timer = setTimeout(note, NOTE_MS)
+  const mine: Expected = {
+    w, note,
+    done: ({ kept = false } = {}) => {
+      clearTimeout(timer)
+      under.delete(w.id)
+      if (!kept) void noted.put?.then(() => dropTap(w.id)).catch(() => undefined)
+    },
+  }
+  under.set(w.id, mine)
+  return mine
+}
 
 /**
  * One tap of a kept write: sent now, or written down when nobody answers (`WAITING`). A refusal of the server is thrown,
  * as from any mutation. Behind taps that wait it waits its turn, so what was tapped last is what is stored.
  */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
-  loaded.set(write.name, write as unknown as AnyWrite)
-  const userId = storedSessionUserId()
-  if (!userId) return write.send(input, tap)
-  const w: Waiting = { ...tap, name: write.name, userId, input }
+  const mine = expect(write, input, tap)
+  if (!mine) return write.send(input, tap)
+  const wait = async (): Promise<typeof WAITING> => { await keep(mine.w); mine.done({ kept: true }); retryLater(); return WAITING }
   if (!isOffline() && queued()) await sendWaiting()
-  if (isOffline() || queued()) { await keep(w); retryLater(); return WAITING }
-
-  const noted: { put?: Promise<void> } = {}
-  const note = () => { noted.put ??= putTap(w).catch(() => undefined) }
-  const unnote = () => { void noted.put?.then(() => dropTap(w.id)).catch(() => undefined) }
-  const timer = setTimeout(note, NOTE_MS)
-  under.set(w.id, note)
-  const done = () => { clearTimeout(timer); under.delete(w.id) }
+  if (isOffline() || queued()) return wait()
   try {
     const answer = await within(write.send(input, tap))
-    done()
-    unnote()
+    mine.done()
     return answer
   } catch (err) {
-    done()
-    if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); await keep(w); retryLater(); return WAITING }
-    unnote()
+    if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); return wait() }
+    mine.done()
     throw err
   }
 }
@@ -197,7 +215,7 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') again()
     // The last sure moment on a phone: what is on its way is written down.
-    else under.forEach(note => note())
+    else under.forEach(x => x.note())
   })
   let asked = false
   qc.getQueryCache().subscribe(e => {
@@ -214,6 +232,7 @@ export async function takeTapBack(id: string): Promise<boolean> {
   const w = list.find(x => x.id === id)
   if (!w || running) return false
   await forget(w)
+  if (list.length === 0) tell({ unreached: false })
   return true
 }
 
@@ -226,9 +245,9 @@ export async function settleOutbox(): Promise<number> {
 /** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. */
 export async function forgetOutbox(): Promise<void> {
   list = []
+  under.forEach(x => x.done())
   held = new Set()
   loose.clear()
-  under.clear()
   clearTimeout(retry)
   tell({ sending: 0, saved: 0, unreached: false })
   await dropAllTaps()

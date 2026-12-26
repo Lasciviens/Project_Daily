@@ -66,7 +66,10 @@ const stand = {
   },
 }
 const load = Module._load
-Module._load = function (req, parent, ...rest) { return /outbox[\\/](outbox|door)\.ts$/.test(parent?.filename ?? '') && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
+let engineGone = false
+Module._load = function (req, parent, ...rest) {
+  if (engineGone && req === './outbox' && /outbox[\\/]door\.ts$/.test(parent?.filename ?? '')) throw new TypeError('Failed to fetch dynamically imported module')
+  return /outbox[\\/](outbox|door)\.ts$/.test(parent?.filename ?? '') && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
 const engineFile = require.resolve('../src/shared/outbox/outbox.ts')
 /** The app closed and opened again: everything in memory is gone, the device and the server stay. */
 const doorFile = require.resolve('../src/shared/outbox/door.ts')
@@ -77,6 +80,7 @@ const write = {
   label: v => v.thing, show: (_qc, v) => { shown.push(v.thing) },
   send: async (v, tap) => {
     if (!server.up) throw new TypeError('Failed to fetch')
+    if (server.hang) await new Promise(r => { server.release = r })
     if (server.notYet.has(v.thing)) throw R.notYet('needs a database update')
     if (server.refuse.has(v.thing)) throw new Error('not there any more')
     if (!server.stored.some(s => s.tap === tap.id)) server.stored.push({ tap: tap.id, thing: v.thing, on: v.on, at: tap.at })
@@ -125,6 +129,15 @@ const tap = n => ({ id: id(n), at: at(n) })
   online = false; await E.sendOrKeep(write, { thing: 'gone', on: true }, tap(8)); await E.sendOrKeep(write, { thing: 'e', on: true }, tap(9)); said.length = 0; online = true; await fire('online')
   check('a later refusal is said with its thing, and the ones behind it still go', said.length === 1 && said[0].includes('gone') && things().endsWith('e+') && device.size === 0)
 
+  // Two gaps found while food was built (26.12.2026): a tap behind another one that nobody answers, and what is written next.
+  server.hang = true
+  const slow = E.sendOrKeep(write, { thing: 's1', on: true }, tap(21)); E.expect(write, { thing: 's2', on: true }, tap(22)); await rest()
+  check('a tap that still waits behind another one is not on the device yet', device.size === 0)
+  document.visibilityState = 'hidden'; await fire('visibilitychange'); document.visibilityState = 'visible'
+  check('…but both are written down when the app leaves the screen', device.has(id(21)) && device.has(id(22)))
+  server.hang = false; server.release?.(); await slow; await E.sendOrKeep(write, { thing: 's2', on: true }, tap(22)); await rest()
+  check('…and answered after all they go from the device', device.size === 0 && things().endsWith('s1+ s2+'))
+
   online = false; server.notYet.add('later'); await E.sendOrKeep(write, { thing: 'later', on: true }, tap(18)); await E.sendOrKeep(write, { thing: 'l', on: true }, tap(19)); online = true; await fire('online')
   check('one that can\'t go yet goes on waiting, and the ones behind it don\'t wait for it', things().endsWith('l+') && device.size === 1 && !E.outboxState().unreached
     && await E.sendOrKeep(write, { thing: 'm', on: true }, tap(20)) === 'm')
@@ -152,17 +165,25 @@ const tap = n => ({ id: id(n), at: at(n) })
   online = true; user = null
   check('signed out, nothing is written down', await E.sendOrKeep(write, { thing: 'k', on: true }, tap(17)) === 'k' && device.size === 0)
 
+  user = ME; server.up = false; engineGone = true; E = fresh()
+  const door = require('../src/shared/outbox/door.ts'); await door.startOutbox(qc, writes, () => user)
+  check('the engine could not be downloaded: the tap is written down all the same', await door.sendOrKeep(write, { thing: 'z', on: true }, tap(30)) === door.WAITING && device.has(id(30)) && door.outboxState().kept === 1)
+  engineGone = false; server.up = true; await fire('online'); await rest(20)
+  check('…and sent once the engine is there', things().endsWith('z+') && device.size === 0 && door.outboxState().kept === 0)
+
   console.log('5. How the app uses it')
   const list = src('src/app/keptWrites.ts'), entries = [...list.matchAll(/^ {2}(\w+): \(\) => (?:import\('([^']+)'\)\.then\(m => m\.(\w+)\)|Promise\.resolve\((\w+)\))/gm)]
     .map(([all, name, file, what, here]) => (here ? [all, name, new RegExp(`import \\{ ${here} \\} from '([^']+)'`).exec(list)?.[1] ?? '', here] : [all, name, file, what]))
   check(`every line of the list is a kept write (${entries.length})`, entries.length > 3 && entries.length === [...list.matchAll(/^ {2}\w+: /gm)].length)
   for (const [, name, file, what] of entries) {
     const text = src(`src/${file.replace('../', '')}.ts`), from = text.indexOf(`export const ${what}: KeptWrite<`), body = text.slice(from, text.indexOf('\n}\n', from))
-    check(`${name}: its own name, and it reads its input field by field`, from > 0 && body.includes(`name: '${name}'`) && /read: raw =>|read\(raw/.test(body) && /fieldsOf\(/.test(text) && !/return raw\b|\.\.\.raw|\.\.\.\(raw/.test(body))
+    check(`${name}: its own name, and it reads its input field by field`, from > 0 && body.includes(`name: '${name}'`) && (/read: raw =>|read\(raw/.test(body) || new RegExp(`(?:function|const) ${/read: (\w+),/.exec(body)?.[1]}\\b`).test(text)) && /fieldsOf\(/.test(text) && !/return raw\b|\.\.\.raw|\.\.\.\(raw/.test(body))
   }
   check('sign-out clears it, and the button asks first when something is left', /forgetOutbox\(\)/.test(src('src/security/accountState.ts')) && /settleOutbox\(\)/.test(src('src/app/askSignOut.ts'))
     && ['src/shared/components/SettingsMenu.tsx', 'src/app/shell/MoreSheet.tsx'].every(f => /askSignOut\(\)/.test(src(f)) && !/[^k]SignOut\(\)|\bsignOut\(/.test(src(f))))
-  check('it starts after the kept answers and before the reads', /startQueryPersistence\(queryClient\)[\s\S]{0,200}startOutbox\(queryClient, KEPT_WRITES\)[\s\S]{0,60}answersIn = true/.test(src('src/app/queryClient.ts')))
+  check('a write that isn\'t kept waits for the taps before it: it may be about one of them', /if \(rest\.networkMode !== 'always'\) await sendWaiting\(\)/.test(src('src/shared/hooks/useMutationWithFeedback.ts')))
+  check('every tap is known to the outbox from the tap on, before anything waits', /expect\(write, copy, tapOf\(copy\)\); return copy/.test(src('src/shared/outbox/useKeptWrite.ts')))
+  check('it starts after the kept answers and before the reads', /startQueryPersistence\(queryClient\)[\s\S]{0,200}startOutbox\(queryClient, KEPT_WRITES, storedSessionUserId\)[\s\S]{0,60}answersIn = true/.test(src('src/app/queryClient.ts')))
   check('its engine is not in the first download: only its door imports it, and only when it is needed', !['src/shared/outbox/index.ts', 'src/shared/outbox/useKeptWrite.ts', 'src/shared/components/OfflineBanner.tsx', 'src/security/accountState.ts', 'src/app/askSignOut.ts', 'src/app/queryClient.ts'].some(f => /from '[^']*outbox\/outbox'|from '\.\/outbox'/.test(src(f))) && !/^import (?!type).*'\.\/outbox'/m.test(src('src/shared/outbox/door.ts')))
   check('nothing of it is stored outside its own database but a mark that says "maybe something"', !/localStorage\.setItem\((?!MARK, '1')/.test(src('src/shared/outbox/store.ts')))
 

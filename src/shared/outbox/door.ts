@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { InvalidationGroup } from '../query/invalidate'
-import type { Tap } from './rules'
-import { mayHoldTaps } from './store'
+import { notReached, type Tap } from './rules'
+import { mayHoldTaps, putTap } from './store'
 
 // The way into the outbox (outbox.ts says what it is). Only this small part is in the app's first download; the engine comes
 // when something waits on the device, with the first tap, or once the page is quiet — the installed app has it on the device.
@@ -20,6 +20,8 @@ export interface KeptWrite<V extends object, A = unknown> {
   /** What follows a stored write whoever sent it: Google Tasks, Apple Calendar, Trakt. */
   after?(qc: QueryClient, answer: A, v: V): void
   invalidates: readonly (InvalidationGroup | QueryKey)[]
+  /** Each tap makes a thing of its own, so two may go side by side. Without it, taps on one thing (`id`; else all of them) go in order. */
+  alone?: true
 }
 export type AnyWrite = KeptWrite<object>
 /** Every kept write by its name, loaded when one is needed: a start with nothing waiting loads none of them. */
@@ -43,6 +45,8 @@ export function say(next: Partial<OutboxState>): void {
 }
 
 type Engine = typeof import('./outbox')
+/** Whose taps they are (security/storedSession.ts). */
+let signedIn: () => string | null = () => null
 let begin: () => Promise<Engine> = () => import('./outbox')
 let engine: Promise<Engine> | null = null
 /** One engine, started before it is used; a failed download is asked for again. */
@@ -55,16 +59,33 @@ const TAKE_IN_MS = 500
  * Starts the outbox: called once, after the kept answers are in and before the app's reads open, so a page draws with what
  * waits already done.
  */
-export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<void> {
+export async function startOutbox(qc: QueryClient, writes: KeptWrites, signedInAs: () => string | null): Promise<void> {
+  signedIn = signedInAs
   begin = () => import('./outbox').then(async e => { await e.startOutbox(qc, writes); return e })
   if (mayHoldTaps()) await Promise.race([ready().catch(() => undefined), new Promise(resolve => { setTimeout(resolve, TAKE_IN_MS) })])
-  else setTimeout(() => { void ready().catch(() => undefined) }, 4000)
+  else setTimeout(() => { void ready().catch(() => undefined) }, 1500)
 }
 
-/** One tap of a kept write (outbox.ts → sendOrKeep). Without the engine — its download failed — it goes out as any save. */
+/** A tap, the moment it is made (outbox.ts → expect): what it waits behind may take a while, and the app may be closed first. */
+export const expect = <V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): void => { void ready().then(e => e.expect(write, input, tap), () => undefined) }
+/** Everything that waits, sent now: what is written next may be about one of them (useMutationWithFeedback). */
+export const sendWaiting = (): Promise<void> => (state.kept + state.loose > 0 ? ready().then(e => e.sendWaiting(), () => undefined) : Promise.resolve())
+
+/**
+ * One tap of a kept write (outbox.ts → sendOrKeep). The engine may be missing: a first visit whose connection went before it
+ * came. Then the tap goes out by itself, and is written down here when nobody answers — the engine takes it in once it is there.
+ */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
   const e = await ready().catch(() => null)
-  return e ? e.sendOrKeep(write, input, tap) : write.send(input, tap)
+  if (e) return e.sendOrKeep(write, input, tap)
+  const userId = signedIn()
+  try { return await write.send(input, tap) } catch (err) {
+    if (!userId || !notReached(err)) throw err
+    await putTap({ ...tap, name: write.name, userId, input })
+    say({ kept: state.kept + 1 })
+    window.addEventListener('online', () => { void ready().catch(() => undefined) }, { once: true })
+    return WAITING
+  }
 }
 
 /** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */

@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { STALE } from '../shared/query'
+import { storedSessionUserId } from '../security/storedSession'
 import { startOutbox } from '../shared/outbox/door'
 import { startQueryPersistence } from '../shared/query/persist'
 import { KEPT_WRITES } from './keptWrites'
@@ -29,7 +30,7 @@ let answersIn = false
  */
 export const answersRestored: Promise<void> = startQueryPersistence(queryClient)
   // What was tapped without a connection is shown on the kept answers before anything is read, and sent (shared/outbox).
-  .then(() => startOutbox(queryClient, KEPT_WRITES))
+  .then(() => startOutbox(queryClient, KEPT_WRITES, storedSessionUserId))
   .then(() => { answersIn = true })
 
 /** Whether the gate has opened (the providers' first render). */
