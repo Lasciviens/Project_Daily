@@ -12,6 +12,7 @@ import { AREA_LABEL, KIND_LABEL, STATUS_LABEL, STATUS_ORDER, TEMPLATES, nextSort
 import { KIND_ICON } from '../projectIcons'
 import type { PhaseStatus, Project, ProjectArea, ProjectKind, ProjectPhase, ProjectStatus } from '../types'
 import { Select } from '../../../shared/components/Select'
+import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
 
 const AREA_OPTIONS = (['personal', 'work'] as const).map(value => ({ value, label: AREA_LABEL[value] }))
 
@@ -113,10 +114,10 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
   const [startedOn, setStartedOn] = useState(project.started_on ?? '')
   const [targetOn, setTargetOn] = useState(project.target_on ?? '')
   const [link, setLink] = useState(project.link_url ?? '')
-  const linkBad = !!link.trim() && !/^https?:\/\/\S+$/i.test(link.trim())
+  const linkBad = linkIsBad(link, project.link_url)
   const dirty = useDirty([name, description, notes, status, kind, area, startedOn, targetOn, link])
   const close = useGuardedClose(dirty && !update.isPending, onClose)
-  const problem = useFormProblem(!name.trim() ? 'Give it a name' : linkBad ? 'Use a link that starts with https://' : null)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : linkBad ? LINK_PROBLEM : null)
 
   async function save() {
     if (update.isPending) return

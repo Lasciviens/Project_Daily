@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Pencil, Play } from 'lucide-react'
 import { ModalShell, useEntityModal, useFormProblem, useGuardedClose } from '../../shared/modals'
 import { Button, Truncate } from '../../shared/ui'
+import { LINK_PROBLEM, linkIsBad } from '../../shared/utils/linkProblem'
 import { useExerciseGifOverrides, useUpsertExerciseGifOverride, useDeleteExerciseGifOverride } from './hooks/useExerciseGifOverrides'
 import type { ExerciseMediaChoice, ExercisePopupPictures } from './exerciseGifResolver'
 import { useExerciseImageDb } from './hooks/useExerciseImageDb'
@@ -178,8 +179,8 @@ function GifSheet({ templateId, title, existing, onClose }: {
 
   const saving = upsert.isPending
   const link = customUrl.trim()
-  const linkOk = /^https?:\/\/\S+$/i.test(link)
-  const problem = useFormProblem(linkOk ? null : 'Use a link that starts with https://')
+  const linkOk = link !== '' && !linkIsBad(link, null)
+  const problem = useFormProblem(linkOk ? null : LINK_PROBLEM)
   const close = useGuardedClose(link !== '' && !saving, onClose)
   const saveLink = () => { if (!saving && problem.check()) pick(link, 'manual') }
 

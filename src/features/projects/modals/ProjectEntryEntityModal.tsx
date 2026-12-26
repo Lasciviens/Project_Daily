@@ -12,6 +12,7 @@ import { decide, nextSortOrder, parseCell, rowTitle, tableSettings } from '../pr
 import { ProseText } from '../components/ProseText'
 import type { EntryFields, EntryState, ProjectBlock, ProjectEntry, TableColumn } from '../types'
 import { Select } from '../../../shared/components/Select'
+import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
 
 /** `project-entry`: add an entry to a block, or open one by id (a page opens to read; Edit turns it into the form). */
 export function ProjectEntryEntityModal({ request, onClose }: EntityModalProps<'project-entry'>) {
@@ -55,12 +56,12 @@ function EntrySheet({ block, entry, siblings, onClose }: {
 
   const parsed = settings.columns.map(c => ({ column: c, result: parseCell(c, cells[c.key] ?? '') }))
   const cellErrors = parsed.flatMap(p => (p.result.ok ? [] : [p.result.error]))
-  const urlBad = block.kind === 'links' && !/^https?:\/\/\S+$/i.test(url.trim())
+  const urlBad = block.kind === 'links' && (!url.trim() || linkIsBad(url, entry?.url))
   const needsTitle = block.kind !== 'table' && block.kind !== 'log'
   const noTitle = !title.trim() && (needsTitle || (block.kind === 'log' && !body.trim()))
   const problem = useFormProblem(block.kind === 'table' ? cellErrors[0] ?? null
     : noTitle ? (needsTitle ? 'Give it a name' : 'Write what happened')
-    : urlBad ? 'Use a link that starts with https://'
+    : urlBad ? LINK_PROBLEM
     : null)
 
   function fields(): EntryFields {
