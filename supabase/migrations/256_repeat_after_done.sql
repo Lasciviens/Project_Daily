@@ -99,7 +99,7 @@ create trigger trg_tasks_after_done_owner
 -- ── B. The next one ──────────────────────────────────────────────────────────
 
 -- The day it comes back: the day it was done plus the interval; a month that is too short ends on its last day
--- (31.01 + 1 month = 28.02). Its browser copy: todo/afterDone.backOnDay (verify-db-after-done compares them).
+-- (31.01 + 1 month = 28.02). Its browser copy: todo/afterDoneDay.backOnDay (verify-db-after-done compares them).
 create or replace function public.after_done_day(p_done date, p_every integer, p_unit text)
 returns date
 language sql

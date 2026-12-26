@@ -4,7 +4,7 @@
 // End move in the text — a line is taken only by a tap, or by Enter once ↓ has chosen it.
 import { useEffect, useState, type ComponentProps, type KeyboardEvent, type RefObject } from 'react'
 import { Combobox, ComboboxInput, ComboboxOption } from '@headlessui/react'
-import { CircleDashed, History, Repeat } from 'lucide-react'
+import { Circle, History, Repeat } from 'lucide-react'
 import { FieldOptions } from '../../../shared/components/FieldOptions'
 import { cx, Truncate } from '../../../shared/ui'
 import { afterDoneSpan } from '../../todo/afterDone'
@@ -61,7 +61,7 @@ export function EarlierField({ value, title, onChange, onPick, field, below, off
         // A new gap is a new list: an open one keeps the place it was given (Floating UI doesn't see the change).
         <FieldOptions key={gap} field={field} align="start" gap={gap} className="w-[var(--input-width)] min-w-[16rem] max-w-[calc(100vw-1.5rem)]">
           {found.map(e => {
-            const Mark = e.open ? CircleDashed : History
+            const Mark = e.open ? Circle : History
             return (
               <ComboboxOption key={e.taskId} value={e} className={cx('menu-item cursor-pointer', !chosen && '[&:not(:hover)]:!bg-transparent')}>
                 <Mark aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />

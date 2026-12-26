@@ -34,7 +34,7 @@ import {
   RECURRENCE_OPTIONS, RECURRING_EDIT_OPTIONS, type RepeatAnchor,
 } from './planModal.config'
 import { afterWords, withAfterDone, withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
-import { AFTER_DONE_FIRST } from '../../../features/todo/afterDone'
+import { AFTER_DONE_FIRST } from '../../../features/todo/afterDoneDay'
 import type { FieldChoice } from '../FieldSelect'
 import { afterDoneOffer, END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
 import type { TaskSection } from '../../../features/todo/types'

@@ -7,7 +7,8 @@ import { LINE, Row } from './ItemRows'
 import { SelectChip } from './SelectChip'
 import { REPEAT_UNIT_OPTIONS } from './planModal.config'
 import { afterProblem, afterWords, ruleOfForm, type AfterForm } from './planForm'
-import { AFTER_DONE_MAX, backOnDay } from '../../../features/todo/afterDone'
+import { AFTER_DONE_MAX } from '../../../features/todo/afterDone'
+import { backOnDay } from '../../../features/todo/afterDoneDay'
 import { useAfterDonePair } from '../../../features/todo/hooks/useAfterDonePair'
 
 export function AfterDoneRows({ after, today, taskId, onChange }: {

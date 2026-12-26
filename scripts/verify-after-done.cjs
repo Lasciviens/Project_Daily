@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Checks repeat after done (migration 256) and the earlier items offered while a title is typed, outside the database:
- *   1. the rule and the day it comes back (src/features/todo/afterDone.ts; the day math against the database is
+ *   1. the rule and the day it comes back (src/features/todo/afterDone.ts, afterDoneDay.ts; the day math against the database is
  *      verify-db-after-done's), and what a tick, a reopen and Done on say (items/tickMessage.ts)
  *   2. quick add reads "every 4 weeks after done" (items/quickAdd.ts), and the item it makes (items/sheetRules.ts)
  *   3. the item screen's form: After done beside set days, a length, an edit, a kept quick add (plan-modal/planForm.ts …)
@@ -19,7 +19,7 @@ stand('src/integrations/supabase/client.ts', { supabase: {} })
 stand('src/app/store.ts', { toast: {} })
 stand('src/features/items/useItems.ts', { itemSaved: () => {} })
 
-const A = require('../src/features/todo/afterDone.ts')
+const A = { ...require('../src/features/todo/afterDone.ts'), ...require('../src/features/todo/afterDoneDay.ts') }
 const M = require('../src/features/items/tickMessage.ts')
 const Q = require('../src/features/items/quickAdd.ts')
 const S = require('../src/features/items/sheetRules.ts')

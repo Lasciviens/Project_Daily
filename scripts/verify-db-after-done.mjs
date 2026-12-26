@@ -2,7 +2,7 @@
 // on a throwaway Postgres built from EVERY migration (scripts/db-tests/every-migration.mjs on definer-path/base.sql): its
 // trigger stands on the table every page, Google Tasks and Apple Calendar write, so it is tested on the real rules. 256 runs
 // twice, then after-done/scenarios.sql (each statement its own transaction, as the app's writes are), then the day it comes
-// back compared with the browser's copy (src/features/todo/afterDone.ts) and the same tick twice at the same moment.
+// back compared with the browser's copy (src/features/todo/afterDoneDay.ts) and the same tick twice at the same moment.
 // Static first: one transaction, nothing dropped, the save is 220's word for word but for the lines that say 256.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-after-done.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
@@ -55,7 +55,7 @@ if (!url) {
 }
 
 createRequire(import.meta.url)('sucrase/register')
-const { backOnDay } = createRequire(import.meta.url)('../src/features/todo/afterDone.ts')
+const { backOnDay } = createRequire(import.meta.url)('../src/features/todo/afterDoneDay.ts')
 
 const withDb = (u, name) => { const x = new URL(u); x.pathname = `/${name}`; return x.toString() }
 const psql = (u, args) => execFileSync('psql', [u, '-v', 'ON_ERROR_STOP=1', '-q', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 })

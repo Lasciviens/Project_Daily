@@ -32,7 +32,7 @@ export function doneMessage(outcomes: readonly TickOutcome[], back?: string | nu
     : effect.effect === 'movie_watched' ? `${now.title ?? 'movie'} marked watched`
     : effect.effect === 'episode_watched' ? episodeDone(effect)
     : effect.effect === 'wish_done' ? 'wish fulfilled' : 'phase done')
-  return [back && !parts.length ? 'Done' : 'Task done', ...parts, ...(back ? [backText(back)] : [])].join(' · ')
+  return [back && !parts.length ? 'Done' : 'Task done', ...parts, back && backText(back)].filter(Boolean).join(' · ')
 }
 
 /** "back on 24.01.2027" — the day a task that repeats after done comes back (256). */
