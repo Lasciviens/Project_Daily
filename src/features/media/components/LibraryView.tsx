@@ -16,7 +16,7 @@ import { FILTER_KINDS, NO_LIBRARY_FILTERS, sortOf, type FilterKind, type Library
 import { findTitles, searchLibrary, searchWords } from '../librarySearch'
 import { libraryKey } from '../listModel'
 import { quoted } from '../mediaSearchRules'
-import { TYPE_NAME, TYPE_NOUN, foundCounts } from '../typePick'
+import { TYPE_NAME, TYPE_NOUN } from '../typePick'
 import type { MediaType, OpenMediaDetail, TypePick } from '../types'
 import { withServices } from '../watchServices'
 import { LibraryBar } from './LibraryBar'
@@ -107,10 +107,14 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   const shown = useMemo(() => inBucket(left, now.status), [left, now.status])
   /** What the filters choose from: this status, these words. */
   const offered = useMemo(() => inBucket(found.titles, now.status), [found, now.status])
+  /** While searching: how many titles each choice of the switch would show. */
+  const hits = useMemo(() => {
+    const of = (t: TypePick) => findTitles(itemsOf(t), now.words).titles.length
+    return searching ? { all: n(of('all')), tv: n(of('tv')), movie: n(of('movie')) } : undefined
+  }, [searching, itemsOf, now.words])
   // On one type, the other one: how many of it have the words.
   const other = type === 'all' ? null : type === 'movie' ? 'tv' : 'movie'
   const others = useMemo(() => (searching && other ? searchLibrary(itemsOf(other), now.words).length : 0), [searching, itemsOf, other, now.words])
-  const ofType = (t: MediaType) => (t === other ? others : found.closest ? 0 : found.titles.filter(i => i.mediaType === t).length)
   const inStatus = useMemo(() => inBucket(items, status), [items, status])
   const listKey = ['library', now.type, now.status, now.sort, ...FILTER_KINDS.map(k => now.filters[k].join(',')), now.words.trim()].join('|')
   useScreenScroll(root, listKey)
@@ -150,7 +154,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   return (
     <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-3 sm:p-5">
       <LibraryBar
-        type={type} onType={onType} found={searching ? { ...foundCounts({ movie: ofType('movie'), tv: ofType('tv') }), [type]: n(found.titles.length) } : undefined} total={titles.length} words={words} onWords={onWords} onClearWords={onClearWords}
+        type={type} onType={onType} found={hits} total={titles.length} words={words} onWords={onWords} onClearWords={onClearWords}
         status={status} counts={counts} onStatus={s => onPlace(p => ({ ...p, status: s }))}
         sort={sort} onSort={by => onPlace(p => ({ ...p, sort: { by, status: p.status } }))}
         picked={picked} onFilters={() => setOpen(true)} onRandom={onRandom}

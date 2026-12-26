@@ -8,8 +8,7 @@ import { todayStr, formatLocalDate } from '../utils/dateUtils'
 import { formatDate } from '../utils/dateFormat'
 
 // One-tap capture of a *reminder period* (never a deadline) as CONCRETE dates.
-// This is the whole capture story on a phone: DateInput has no calendar popup,
-// so typing a range costs 16 digit taps — a season chip costs one.
+// A range by hand is two date pickers; a season chip is one tap.
 //
 // Windows are Northern-hemisphere / Oslo. "This <season>" means the season we
 // are currently inside, otherwise the UPCOMING one — so tapping "This winter"

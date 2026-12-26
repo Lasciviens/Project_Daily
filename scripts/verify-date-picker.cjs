@@ -15,7 +15,8 @@ check('no native date or time field', using(/type=(["'{]+)(date|time|datetime-lo
 check('the month is drawn by the panel, and by a repeat\'s own dates (several at once)', same(using(/<DateCalendar\b/), [`${C}DatePanel.tsx`, `${C}plan-modal/fields.tsx`]), using(/<DateCalendar\b/))
 check('the wheel only by the panel', same(using(/<TimeWheel\b/), [`${C}DatePanel.tsx`]), using(/<TimeWheel\b/))
 check('the panel by its pop-up, and by the sheet that asks for nothing else', same(using(/<DatePanel\b/), ['src/features/media/components/WatchedWhenSheet.tsx', `${C}DatePopover.tsx`]), using(/<DatePanel\b/))
-check('no lists of hours and minutes beside each other', using(/label="Minute"|aria-label="Minute"/).length === 0, using(/label="Minute"|aria-label="Minute"/))
+const lists = /label=("Minutes?"|\{`[^`]*minutes?`\})/i
+check('no lists of hours and minutes beside each other but the Kobo\'s own (KOReader counts −1 to 24 and every minute)', same(using(lists), ['src/features/books/components/kobo/ListEditors.tsx', `${C}plan-modal/TimeWheel.tsx`]), using(lists))
 check('one bar to step through days: nobody pairs "Previous day" and "Next day" with a calendar of its own', using(/aria-label="Previous day"[\s\S]*DateCalendar/).length === 0)
 
 console.log('\nThe picture\'s parts')
@@ -29,7 +30,7 @@ check('what is shown is DD.MM.YYYY and HH:MM', /formatDate\(date\)/.test(input) 
 
 console.log('\nWhat a pick does')
 check('it is the value when the panel closes, never when its field goes away with the sheet', /useEffect\(\(\) => \{\s*if \(open\) return[\s\S]*?if \(d && !live && !same\(d, v\)\) change\(d\)/.test(pop) && !/return \(\) => \{[^}]*change\(/.test(pop))
-check('Esc takes it back, also where every pick is the value at once', /e\.key === 'Escape'\) \{ if \(live && draft\) onChange\(opened\); setDraft\(null\) \}/.test(pop))
+check('Esc takes it back, also where every pick is the value at once', /e\.key === 'Escape'\) \{ if \(live && draft\) onChange\(opened\); setDraft\(null\) \}/.test(pop) && (pop.match(/onKeyDown=\{onEsc\}/g) ?? []).length === 2)
 check('the month and the wheel load after the page, before a tap', /lazyPart\('date-panel', \(\) => import\('\.\/DatePanel'\)/.test(pop) && /useIdlePreload\(PANEL\)/.test(pop))
 check('Reset empties only a field that may be empty', /const back = optional \? empty : opened/.test(pop))
 console.log(`\n${passed} passed, ${failed} failed`)

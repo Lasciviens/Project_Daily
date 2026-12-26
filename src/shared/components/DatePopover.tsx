@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { cx } from '../ui'
 import { useIdlePreload } from '../hooks/useIdlePreload'
@@ -76,15 +76,17 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
 
   useIdlePreload(PANEL)
 
+  /** Esc takes the pick back, from the panel and from its field (a click in the panel doesn't take the focus there in Safari). */
+  const onEsc = (e: KeyboardEvent) => { if (open && e.key === 'Escape') { if (live && draft) onChange(opened); setDraft(null) } }
   const button = useRef<HTMLButtonElement>(null)
   const empty: Moment = { date: '', time: parts === 'both' ? shown.time : '' }
   const back = optional ? empty : opened
   return (
     <>
-      <PopoverButton ref={button} disabled={disabled} aria-label={label} title={title} className={buttonClassName}>{children(shown, open)}</PopoverButton>
+      <PopoverButton ref={button} onKeyDown={onEsc} disabled={disabled} aria-label={label} title={title} className={buttonClassName}>{children(shown, open)}</PopoverButton>
       {after}
       <PopoverPanel anchor="bottom" modal={false} className="z-toast w-[min(20rem,calc(100vw-1rem))] [@media(max-height:500px)]:w-[min(30rem,calc(100vw-1rem))] !overflow-visible outline-none [--anchor-padding:8px]"
-        onKeyDown={e => { if (e.key === 'Escape') { if (live && draft) onChange(opened); setDraft(null) } }}>
+        onKeyDown={onEsc}>
         <Bubble field={button} className={parts === 'time' ? 'mx-auto w-[15rem]' : undefined}>
           <Suspense fallback={<div className="h-[21rem]" />}><DatePanel value={shown} parts={parts} first={first} extra={extra?.(() => { setDraft(null); close() })} min={min} max={max} onPick={pick} onDone={() => close()} onReset={same(shown, back) ? undefined : () => pick(back)} /></Suspense>
         </Bubble>

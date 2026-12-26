@@ -223,7 +223,9 @@ timeline follows it. What to use:
 | a sheet that asks for nothing else | `DatePanel` in the sheet itself ("When did you watch it?") |
 | several days at once | `DateCalendar selected` (a repeat's own dates) |
 
-Never a calendar, a pair of hour and minute lists or a native date field of a screen's own (`verify-date-picker`). With a
+Never a calendar, a pair of hour and minute lists or a native date field of a screen's own (`verify-date-picker`). One exception:
+the Kobo's AutoWarmth times (`kobo/ListEditors.tsx`), because KOReader counts them from −1 (the day before) to 24 and to the minute,
+which the wheel (00–23, five minutes) can't say. With a
 mouse a `DateInput` is still typed, in a fixed `__.__.____` mask (a key writes or clears one digit and nothing shifts;
 `07122026`, `071226`, `7.12.26`, `7-12-2026`, `7/12/26` and pasted dates are taken; a two-digit year is 20yy; an impossible
 or out-of-range date shows red and isn't saved — `dateMask.ts`, `verify-date-mask`); on touch the whole field opens the
@@ -1072,8 +1074,7 @@ in a calendar. It is drawn as iOS Calendar draws its event screen and renders `M
 **Compact sheet pieces** (`plan-modal/fieldStyles.ts`, `fields.tsx`, `ItemFacts.tsx`), for a short form
 that isn't the item screen (the supplements' schedule sheet, Food's amount and meal rows): every chip,
 choice and text button from `fieldStyles.ts` has one height (32px on every pointer), `rounded-full` and
-14px icons. `chipClass('set')` holds a value (a soft fill) and opens its editor in a Headless UI `Popover`
-(`CHIP_PANEL_CLASS`: above the sheet on `z-toast`); `chipClass('add')` offers one (a hairline outline);
+14px icons. `chipClass('set')` holds a value (a soft fill) and opens its editor (a time: the date picker, `TimeInput`); `chipClass('add')` offers one (a hairline outline);
 `chipClass('value' | 'quiet' | 'remove')` are text buttons (a value with a `Menu`, "+ Notes", "No time").
 A choice that must stay a native select (Repeat, `.claude/rules/planning.md`) is drawn as a chip
 (`ChipSelect`): the select lies invisible over it, so a phone opens its own picker and the chip keeps the
