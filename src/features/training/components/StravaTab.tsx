@@ -11,6 +11,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { TabTrack } from '../../../shared/components/TabTrack'
 import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { periodWord } from '../../../shared/utils/periodWord'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 type ActivityType = 'all' | 'run' | 'cycling' | 'walk' | 'swim' | 'other'
 type Window = '30' | '90' | '365'
@@ -69,12 +70,12 @@ export function StravaTab() {
   // The totals cover a named window — they used to sum whatever the latest
   // 50 rows happened to be and read like a lifetime total.
   const [period, setPeriod] = useState<Window>('30')
+  const today = useTodayStr()
   const from = useMemo(() => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
+    const d = new Date(`${today}T00:00:00`)
     d.setDate(d.getDate() - Number(period) + 1)
     return d.toISOString()
-  }, [period])
+  }, [period, today])
 
   const { data: status } = useStravaStatus()
   const { data: activities = [], isLoading } = useStravaActivities({

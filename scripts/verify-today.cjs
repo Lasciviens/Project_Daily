@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Verification — an app left open over midnight wakes up on the new day (26.12.2026: Home's day card, Food's plan and Books'
- * "Today" stayed on yesterday). React Compiler keeps the first answer of a call without inputs for as long as the component
- * stands, so a component or hook that draws with today reads `useTodayStr()`. Run: node scripts/verify-today.cjs */
+ * "Today" stayed on yesterday). Nothing draws a page again at midnight by itself, so a component or hook that draws with today
+ * reads `useTodayStr()`, and a `useMemo` names the day among its inputs. Run: node scripts/verify-today.cjs */
 require('sucrase/register')
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process')
 const root = path.join(__dirname, '..')
@@ -17,13 +17,23 @@ function bodyLines(file, re) {
     let j = i
     while (j >= 0 && !/^(export )?(default )?(async )?(function|const) /.test(lines[j])) j--
     const name = /^(?:export )?(?:default )?(?:function|const) (\w+)/.exec(lines[j] ?? '')?.[1] ?? ''
-    return /^([A-Z][a-z]|use[A-Z])/.test(name) ? [`${file}:${i + 1}`] : []
+    return /^([A-Z]\w*[a-z]|use[A-Z])/.test(name) ? [`${file}:${i + 1}`] : []
   })
 }
 const todays = files.flatMap(f => bodyLines(f, /^  const \w+ = (todayStr\(\)|localDay\(new Date\(\)\)|formatLocalDate\(new Date\(\)\)|new Date\(\)$)/))
-// Its cards count days from now; its own clock is not today's date.
-const CLOCK = ['src/features/media/components/ReleaseCalendar.tsx', 'src/features/home/components/ruter/RoutesTab.tsx']
-check('no component or hook reads today once in its body', todays.every(x => CLOCK.some(c => x.startsWith(c))), todays.filter(x => !CLOCK.some(c => x.startsWith(c))).join(', '))
+check('no component or hook reads today once in its body', todays.length === 0, todays.join(', '))
+const memos = files.flatMap(f => {
+  const s = fs.readFileSync(path.join(root, f), 'utf8')
+  return [...s.matchAll(/\buseMemo(?:<[^(]*>)?\(/g)].flatMap(m => {
+    let i = m.index + m[0].length
+    for (let depth = 1; i < s.length && depth; i++) depth += (s[i] === '(') - (s[i] === ')')
+    return /(?<![\w.])todayStr\(\)/.test(s.slice(m.index, i)) ? [`${f}:${s.slice(0, m.index).split('\n').length}`] : []
+  })
+})
+// Its inputs hold the minute (nowMs), so it is worked out again as the clock goes on.
+const MINUTE = ['src/features/home/hooks/useTodayOverview.ts']
+check('…nor inside a useMemo, which would keep yesterday\'s answer', memos.every(x => MINUTE.some(m => x.startsWith(m))), memos.join(', '))
+check('the names it looks at: PTCoachTab and useDayTasks yes, a constant no', ['PTCoachTab', 'EODSummaryWidget', 'HomePage', 'useDayTasks'].every(n => /^([A-Z]\w*[a-z]|use[A-Z])/.test(n)) && !/^([A-Z]\w*[a-z]|use[A-Z])/.test('MAX_DAYS'))
 const isToday = files.filter(f => /import \{[^}]*\bisToday\b[^}]*\} from 'date-fns'/.test(fs.readFileSync(path.join(root, f), 'utf8')))
 check('…nor asks date-fns whether a day is today (its answer is kept too)', isToday.every(f => ['src/shared/utils/relativeTime.ts', 'src/app/shell/PullToRefreshIndicator.tsx'].includes(f)), isToday.join(', '))
 

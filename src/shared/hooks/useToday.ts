@@ -29,8 +29,8 @@ function subscribe(tell: () => void): () => void {
 }
 
 /** Today's local date (YYYY-MM-DD), kept current while the app stays open: an installed app left open overnight wakes up on
- *  the next day. A component or hook that draws with today reads it here, never `todayStr()` in its body: React Compiler
- *  keeps that first answer for as long as the component stands. */
+ *  the next day. A component or hook that draws with today reads it here, never `todayStr()` in its body or in a `useMemo`:
+ *  nothing draws a page again at midnight, and a memo without the day in its list keeps the old answer even then. */
 export function useTodayStr(): string {
   return useSyncExternalStore(subscribe, todayStr)
 }

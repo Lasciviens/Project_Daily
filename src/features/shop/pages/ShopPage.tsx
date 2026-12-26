@@ -10,7 +10,6 @@ import { lazyPart } from '../../../shared/utils/lazyPage'
 import { useShopCategories, useShopItems } from '../hooks/useShop'
 import { useAutoFillRates, useShopCosts } from '../hooks/useShopMoney'
 import { listOf, quickGroups } from '../shopModel'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { WishlistView } from '../components/WishlistView'
 import { ShopNeedsALook } from '../components/ShopNeedsALook'
 import type { RecordFact } from '../shopSuggestions'
@@ -18,6 +17,7 @@ import { ShopHeroArt } from '../components/ShopHeroArt'
 import { useAddSuggestedCategories } from '../hooks/useAddSuggestedCategories'
 import type { StatsScope } from '../statsModel'
 import { MoreButton } from '../../../shared/ui/RowMenu'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // The Quick list (its grocery prices, Buy again and the scanner), Owned's Things
 // (its rows) and Stats (the only charts on the page)
@@ -67,7 +67,7 @@ export function ShopPage() {
   const openThing = (id: string, fact?: RecordFact) => modal.open(fact ? { kind: 'shop-item', id, fact } : { kind: 'shop-item', id })
 
   const wishCount = items.filter(i => listOf(i) === 'wishlist' && i.status === 'wishlist' && !i.option_for).length
-  const quickCount = quickGroups(items, todayStr()).reduce((n, g) => n + g.items.length, 0)
+  const quickCount = quickGroups(items, useTodayStr()).reduce((n, g) => n + g.items.length, 0)
   // Counts only where there is room for them (a phone's three segments are tight).
   const count = (n: number) => !isPhone && n > 0 && <span className="ml-1 tabular-nums text-fg-muted">{n}</span>
 

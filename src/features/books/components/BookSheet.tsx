@@ -14,12 +14,12 @@ import { SuggestInput, TagInput } from './SuggestInput'
 import { useAiNotes, useDeleteAiNote, useUploadBookCover } from '../hooks/useKoboControl'
 import { formatDuration, localDay, sessions } from '../readingAggregate'
 import { finishBy, finishByShort } from '../finishBy'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import type { Book, BookPatch, ReadStatus } from '../types'
 import { BookCoverEditor } from './BookCoverEditor'
 import { BookDetailsFields } from './BookDetailsFields'
 import { coverLinkBad, detailsBad, detailsDraft, detailsPatch, DETAILS_PROBLEM, type DetailsDraft, type NewCover, followBook } from './bookDetails'
 import { AskedList } from './kobo/AskedCard'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const STATUS_STAGE = { want: 'planned', reading: 'active', finished: 'done', paused: 'paused', dropped: 'dropped' } as const
 
@@ -61,10 +61,11 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
   const total = useMemo(() => (events.data ?? []).reduce((t, e) => t + e.duration_seconds, 0), [events.data])
   const sync = useKoboFeedState()
   const seenAt = sync.data?.last_seen_at ?? null
+  const today = useTodayStr()
   const finish = useMemo(
     () => (book.read_status === 'reading' && book.kind !== 'news' && events.data
-      ? finishByShort(finishBy(book, events.data, todayStr(), seenAt ? localDay(new Date(seenAt)) : null)) : null),
-    [book, events.data, seenAt],
+      ? finishByShort(finishBy(book, events.data, today, seenAt ? localDay(new Date(seenAt)) : null)) : null),
+    [book, events.data, seenAt, today],
   )
   const set = (p: Partial<Draft>) => setD(x => ({ ...x, ...p }))
   const news = d.kind === 'news'

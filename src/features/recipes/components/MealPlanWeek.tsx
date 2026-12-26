@@ -6,7 +6,7 @@ import { useMealPlan, useEatPlannedEntry } from '../hooks/useMealPlan'
 import { useRecipes } from '../hooks/useRecipes'
 import { useAddWeekGroceriesToShop } from '../hooks/useShopIntegration'
 import { stillToShopFor, weekGroceries } from '../weekGroceries'
-import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useFoodLogRange } from '../hooks/useFoodLog'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { DateNav } from '../../../shared/components/DateNav'
@@ -66,7 +66,7 @@ export function MealPlanWeek() {
   const { data: logged = [] }  = useFoodLogRange(fromStr, toStr) // the DIARY (eaten)
   // The week's groceries: every planned meal's ingredients added up, one tap to the quick list.
   const { data: recipes = [] } = useRecipes()
-  const groceries = useMemo(() => weekGroceries(stillToShopFor(entries, logged, todayStr()), recipes), [entries, logged, recipes])
+  const groceries = useMemo(() => weekGroceries(stillToShopFor(entries, logged, today), recipes), [entries, logged, recipes, today])
   const addGroceries = useAddWeekGroceriesToShop()
 
   // Every planned row for a slot — several are legal since migration 061.
