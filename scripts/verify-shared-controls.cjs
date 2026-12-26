@@ -67,9 +67,10 @@ console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
   const line = code('src/shared/ui/SwitchLine.tsx')
   check('a tap on a switch line\'s words reaches the switch, not a help bubble among them', /<label htmlFor=\{id\}/.test(line) && /<Switch id=\{id\}/.test(line) && /<input ref=\{input\} id=\{id\}/.test(code('src/shared/ui/HapticInput.tsx')))
   check('a box in a card or a popup is a tint, not a line (.group-box)', /\.group-box \{ @apply rounded-row border border-transparent; background-color: rgb\(var\(--pane-in\)\); \}/.test(css))
-  const pane = css.slice(css.indexOf('.card, .card-interactive {'), css.indexOf('.bg-pane-solid'))
+  const pane = css.slice(css.indexOf("[class~='card'], [class~='card-interactive'] {"), css.indexOf('.bg-pane-solid'))
   check('a card is a pane: lit, without a grey outline, and never blurred (a blur per card makes scrolling heavy)', /--pane-top/.test(pane) && /border border-transparent/.test(pane) && !/backdrop-filter/.test(pane) && !/border-line/.test(pane.slice(0, 700)))
-  check('what sticks, floats or is lifted inside a pane is solid', /\[class~='sticky'\], \[class~='absolute'\], \[class~='fixed'\], \[class~='shadow-menu'\]/.test(pane))
+  check('what sticks, floats or is lifted inside a pane is solid', /\[class~='sticky'\], \[class~='absolute'\], \[class~='fixed'\], \[class~='shadow-menu'\]/.test(pane) && /--box: rgb\(var\(--pane-solid\)\)/.test(pane))
+  check('…by a value, never by a background rule: a hover, a tone or a chosen colour must win inside a card', !/\[class~='bg-surface(-2)?'\][^{]*\{[^}]*background-color/.test(pane))
   check('popups and drawers are the same pane, the coloured ground stands still on the shell', /'panel-pane relative/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/shared/modals/ModalShell.tsx'), 'utf8')) && /'panel-pane fixed/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/shared/modals/SideDrawer.tsx'), 'utf8')) && /className="page-ground flex h-full overflow-hidden"/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/app/shell/AppShell.tsx'), 'utf8')))
 }
 

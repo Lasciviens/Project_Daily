@@ -5,6 +5,7 @@
 // only maps Tailwind names onto them, so a colour change never touches a
 // component. The system is documented in docs/design/THEME.md.
 const rgb = (name) => `rgb(var(--${name}) / <alpha-value>)`
+const box = (ground, plain) => ({ opacityVariable, opacityValue }) => (opacityVariable !== undefined || opacityValue === undefined ? `var(${ground})` : `rgb(var(--${plain}) / ${opacityValue})`)
 const scale = (name, shades) => Object.fromEntries(shades.map(s => [s, rgb(`${name}-${s}`)]))
 const tone = (name) => ({ DEFAULT: rgb(name), soft: rgb(`${name}-soft`) })
 
@@ -50,6 +51,12 @@ export default {
         // themes; 50–900 invert per theme (900 = the strongest ink).
         ink:    { ...scale('ink', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]), 950: rgb('scrim') },
         accent: scale('accent', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]),
+      },
+      // A box takes its ground from where it stands (index.css `--box*`: white or dark on the page, see-through on a pane, solid
+      // where it floats), so `bg-surface` needs no rule that beats a hover, a tone or a chosen colour. With an opacity
+      // (`bg-surface/90`) it stays the plain colour.
+      backgroundColor: {
+        surface: { DEFAULT: box('--box', 'cream-50'), 2: box('--box-2', 'cream-100'), hover: box('--box-hover', 'cream-200') },
       },
       fontFamily: {
         // "Inter Fallback" (index.css) is Arial sized to Inter, so the swap to Inter moves nothing.

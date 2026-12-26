@@ -80,18 +80,19 @@
     --ink-100: 241 244 248;
     --ink-50:  248 250 252;
 
-    /* Always-dark surface: modal scrims and text/shade over photos. */
     /* The frame of a card and of a popup (owner, 26.12.2026: "Make framrs more modern" → "B · Glass"): a pane lit from above
        (top, low), a line of light along its top edge (shine), a hair of an edge around it (rim). Nothing is blurred behind a
        card: a blur per card makes a phone's scrolling heavy. `--pane-in` tints a box inside a pane, `--pane-solid` is the
        pane's colour where something slides or sticks over other content. The glows light the page behind the panes. */
     --pane-top: 255 255 255 / 0.94; --pane-low: 255 255 255 / 0.72; --pane-shine: 255 255 255 / 1; --pane-rim: 15 23 42 / 0.055;
-    --panel-top: 255 255 255; --panel-low: 244 247 252; --pane-in: 15 23 42 / 0.045; --pane-solid: 255 255 255; --pane-group: 240 243 249; --panel-stick: 253 254 255;
+    --panel-top: 255 255 255; --panel-low: 244 247 252; --pane-in: 15 23 42 / 0.045; --pane-hover: 15 23 42 / 0.06; --pane-solid: 255 255 255; --pane-group: 240 243 249; --panel-stick: 253 254 255;
+    --box: rgb(var(--cream-50)); --box-2: rgb(var(--cream-100)); --box-hover: rgb(var(--cream-200));
     --glow-a: var(--accent-500) / 0.17; --glow-b: 139 92 246 / 0.12; --glow-c: 20 184 166 / 0.11;
     /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
     --glass: 255 255 255 / 0.7; --glass-menu: 255 255 255 / 0.86; --glass-text: 255 255 255 / 0.95; --glass-shine: 255 255 255 / 0.95; --glass-rim: 255 255 255 / 0.6;
     --seg-well: 0.14; --seg-pill: 255 255 255; --seg-rim: 255 255 255 / 0.9;
     --seg-clear: 255 255 255 / 0.3; --seg-shine: 255 255 255 / 0.95; --seg-shine-low: 255 255 255 / 0.55;
+    /* Always-dark surface: modal scrims and text/shade over photos. */
     --scrim: 2 6 23;
 
     /* The picture well behind a product photo (THEME.md §2.1). The photo is
@@ -156,7 +157,8 @@
   :root.dark {
     color-scheme: dark;
     --pane-top: 255 255 255 / 0.092; --pane-low: 255 255 255 / 0.05; --pane-shine: 255 255 255 / 0.2; --pane-rim: 255 255 255 / 0.055;
-    --panel-top: 38 46 65; --panel-low: 21 26 39; --pane-in: 255 255 255 / 0.06; --pane-solid: 25 31 45; --pane-group: 45 53 73; --panel-stick: 34 41 58;
+    --panel-top: 38 46 65; --panel-low: 21 26 39; --pane-in: 255 255 255 / 0.06; --pane-hover: 255 255 255 / 0.085; --pane-solid: 25 31 45; --pane-group: 45 53 73; --panel-stick: 34 41 58;
+    --box: rgb(var(--cream-50)); --box-2: rgb(var(--cream-100)); --box-hover: rgb(var(--cream-200));
     --glow-a: var(--accent-500) / 0.24; --glow-b: 139 92 246 / 0.18; --glow-c: 20 184 166 / 0.15;
     --glass: 34 43 60 / 0.62; --glass-menu: 32 40 56 / 0.86; --glass-text: 28 36 51 / 0.95; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
     --seg-well: 0.24; --seg-pill: 255 255 255 / 0.17; --seg-rim: 255 255 255 / 0.1;
@@ -353,11 +355,17 @@
   }
 
   /* Panels and cards. */
-  .card, .card-interactive {
-    @apply border border-transparent rounded-card; --drop: var(--shadow-card);
-    background-image: linear-gradient(180deg, rgb(var(--pane-top)), rgb(var(--pane-low)));
+  /* `[class~=…]`, not `.card`, wherever a rule names more than the card: a `!card` in the code (a "not") reads as a class to
+     Tailwind, which then adds a copy of the whole rule with !important — and no chosen or hovered box could show its colour. */
+  [class~='card'], [class~='card-interactive'] {
+    @apply border border-transparent rounded-card; --drop: var(--shadow-card); --fill: linear-gradient(180deg, rgb(var(--pane-top)), rgb(var(--pane-low)));
+    background-image: var(--fill);
     box-shadow: inset 0 1px 0 rgb(var(--pane-shine)), inset 0 0 0 1px rgb(var(--pane-rim)), var(--drop);
   }
+  /* A card with a colour of its own (chosen, overdue, under the mouse) shows that colour, not the pane's light over it. */
+  :is([class~='card'], [class~='card-interactive']):is([class*=' bg-'], [class*=' !bg-']), :is([class~='card'], [class~='card-interactive'])[class*=' hover:bg-']:hover { --fill: none; }
+  /* A card that is lifted over others. */
+  :is([class~='card'], [class~='card-interactive'], [class~='group-box'])[class~='shadow-menu'], [class~='shadow-menu'] > [class~='card'] { background-color: rgb(var(--pane-solid)); }
   .card-interactive { transition: box-shadow 150ms, transform 150ms; }
   @media (hover: hover) {
     .card-interactive:hover { --drop: var(--shadow-card-hover); }
@@ -373,14 +381,17 @@
     background: radial-gradient(60rem 34rem at 12% -8%, rgb(var(--glow-a)), transparent 62%), radial-gradient(46rem 32rem at 108% 42%, rgb(var(--glow-b)), transparent 60%),
       radial-gradient(44rem 30rem at -10% 96%, rgb(var(--glow-c)), transparent 60%), rgb(var(--canvas));
   }
-  /* What was "the card's own colour" inside a card or a popup is the pane itself; with a line around it, a light tint. What
-     sticks, floats or is lifted keeps a solid ground, or the content under it shows through. */
-  :is([class~='card'], [class~='card-interactive'], .panel-pane) [class~='bg-surface'] { background-color: transparent; }
-  :is([class~='card'], [class~='card-interactive'], .panel-pane) :is([class~='bg-surface-2'], [class~='bg-surface'][class*='border-line']) { background-color: rgb(var(--pane-in)); }
-  :is([class~='card'], [class~='card-interactive'], .panel-pane) [class~='bg-surface']:is([class~='sticky'], [class~='absolute'], [class~='fixed'], [class~='shadow-menu'], [class~='shadow-float']) { background-color: rgb(var(--pane-solid)); }
+  /* The ground of a box (`bg-surface`, `bg-surface-2`, `bg-surface-hover`; tailwind.config.js) follows where it stands. On a pane
+     the card's own colour is the pane itself and a box in it is a light tint; what sticks, floats or is lifted is solid, or the
+     content under it shows through. Values only, never a background here: a hover, a tone or a chosen colour must win. */
+  [class~='card'], [class~='card-interactive'], [class~='panel-pane'] { --box: transparent; --box-2: rgb(var(--pane-in)); --box-hover: rgb(var(--pane-hover)); }
+  :where([class~='card'], [class~='card-interactive'], [class~='panel-pane']) :where([class~='bg-surface'][class~='border-line']) { --box: rgb(var(--pane-in)); }
+  :where([class~='card'], [class~='card-interactive'], [class~='panel-pane']) :where([class~='bg-surface'], [class~='bg-surface-2']):where([class~='sticky'], [class~='absolute'], [class~='fixed'], [class~='shadow-menu'], [class~='shadow-float']) {
+    --box: rgb(var(--pane-solid)); --box-2: rgb(var(--pane-group)); --box-hover: rgb(var(--pane-group));
+  }
   .bg-pane-solid { background-color: rgb(var(--pane-solid)); }
   /* Under a popup's title the pane is still at its lightest. */
-  .panel-pane [class~='bg-surface'][class~='sticky'] { background-color: rgb(var(--panel-stick)); }
+  .panel-pane [class~='bg-surface'][class~='sticky'] { --box: rgb(var(--panel-stick)); }
   /* "More" at the end of a cut text: the words fade out under it. */
   .fade-pane { background-image: linear-gradient(90deg, rgb(var(--pane-solid) / 0), rgb(var(--pane-solid)) 40%); }
   /* A group of rows in the item screen: it hides the mark that stands behind it, so it is solid. */
@@ -399,8 +410,6 @@
   /* A box inside a card or a popup: a soft tint instead of a line around it, as the iPhone's grouped lists; on the page
      itself, or in another box, it tints once more. No line in either theme. */
   .group-box { @apply rounded-row border border-transparent; background-color: rgb(var(--pane-in)); }
-  /* `[class~=…]`, not `.card`: a `!card` in the code (a "not") reads as a class to Tailwind, which then adds a copy of the
-     rule with !important — and no chosen or hovered box could show its colour. */
   /* A glance tile holds a sideways scroller: on iOS a transform applied to its
      card at touch-start cancels the swipe, so on touch it presses by tint. */
   @media (hover: none) {
@@ -1024,6 +1033,7 @@ select:focus-visible,
   :root.dark { --pane-top: 20 26 38; --pane-low: 20 26 38; --pane-rim: 255 255 255 / 0.2; --panel-top: 24 31 45; --panel-low: 24 31 45; --glow-a: 0 0 0 / 0; --glow-b: 0 0 0 / 0; --glow-c: 0 0 0 / 0; }
   :root { --glass: 255 255 255 / 0.98; --glass-menu: 255 255 255 / 0.98; --glass-text: 255 255 255 / 0.98; }
   :root.dark { --glass: 30 38 54 / 0.98; --glass-menu: 30 38 54 / 0.98; --glass-text: 30 38 54 / 0.98; }
+  .sticky-ground::before { background: rgb(var(--canvas)); backdrop-filter: none; }
 }
 
 /* ── Motion set (THEME.md §7) — always on, never under reduced motion ───────

@@ -83,8 +83,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           aria-hidden={!swipe.isOpen}
           tabIndex={swipe.isOpen ? undefined : -1}
           className={cx(
-            'absolute inset-y-0 right-0 flex w-[76px] items-center justify-center rounded-r-row bg-danger text-ui font-semibold text-white press-feedback transition-opacity duration-150 lg:hidden',
-            swipe.isOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+            'absolute inset-y-0 right-0 flex w-[76px] items-center justify-center rounded-r-row bg-danger text-ui font-semibold text-white press-feedback lg:hidden',
+            swipe.isOpen ? 'opacity-100 transition-opacity duration-150' : 'pointer-events-none opacity-0',
           )}
         >
           Delete
@@ -97,7 +97,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           onClick={() => { if (!swipe.isOpen) act.open(task) }}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act.open(task) } }}
           className={cx(
-            'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-row bg-surface px-3 py-2 transition-colors duration-150 press-feedback',
+            'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-row px-3 py-2 transition-colors duration-150 press-feedback',
+            swipe.isOpen ? 'bg-pane-solid' : 'bg-surface',
             hovered && 'bg-surface-hover',
             carried && 'opacity-60',
           )}

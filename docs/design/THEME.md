@@ -299,9 +299,10 @@ the app"; what follows is the lead's design, shown to the owner in pictures firs
   - A card is see-through but **never blurred**: a blur per card makes a phone's scrolling heavy. The colour behind it is the
     page's (`.page-ground` on the shell: the accent, violet and teal glowing softly over the canvas); it stands still, so
     never put it on what scrolls. A popup lets nothing through.
-  - Inside a pane `bg-surface` is see-through, `bg-surface-2` and a box with a line are a light tint. What sticks, floats or is
-    lifted over other content gets a solid ground by itself (`sticky`, `absolute`, `fixed`, `shadow-menu` beside `bg-surface`);
-    where the code can't say so, use `.bg-pane-solid` (a row that slides over its action).
+  - `bg-surface`, `bg-surface-2` and `bg-surface-hover` take their ground from where they stand (`--box*`): on the page as
+    before, inside a pane see-through and a light tint. What sticks, floats or is lifted over other content is solid by itself
+    (`sticky`, `absolute`, `fixed`, `shadow-menu` beside `bg-surface`); where the code can't say so, use `.bg-pane-solid` (a
+    row that slides over its action). These are values, never background rules: a hover, a tone or a chosen colour must win.
   - Text on a pane keeps 4.5 : 1. After a change to the panes or the glows measure it on real screens, top left most of all.
 - **No thin borders** on a button, a field, a chip or a box with a colour of its own: it is told apart by its colour.
 - **A box inside a card or a popup is `.group-box`**, as the iPhone's grouped lists: a soft tint instead of a line around it;
@@ -728,7 +729,7 @@ app's own colours, never a photo. One shared way, so every page behaves the same
 Cards keep their own width caps; a page uses a wide screen by ADDING columns, never by stretching
 cards. Pages use `PageBoard` (`src/shared/ui/PageBoard.tsx`, rules in `pageBoardRules.ts`).
 
-- Page wrapper: `PageContainer` (`px-4 sm:px-6 lg:px-8`, left-aligned, `@container/page`). Default cap `max-w-[135rem]` = the widest board; beyond it the page stays left-aligned. `narrow` for forms, `full` only for a page with its own full-width layout. Page background `bg-canvas`, cards `bg-surface`.
+- Page wrapper: `PageContainer` (`px-4 sm:px-6 lg:px-8`, left-aligned, `@container/page`). Default cap `max-w-[135rem]` = the widest board; beyond it the page stays left-aligned. `narrow` for forms, `full` only for a page with its own full-width layout. Page background `bg-canvas`, cards `.card`.
 - **W1 · Container-relative, not viewport.** Anything placed by PageBoard sizes its inner grids and rings on its own width (`@container` + `@[..rem]:`) or the page's (`@[61rem]/page:`), never viewport `sm:/lg:` — a 24rem side track at 2450 is narrower than a phone-landscape viewport.
 - **W2 · Column flow.** Collections flow into content-width columns: `grid-cols-[repeat(auto-fill,minmax(MIN,MAX))]` + `justify-start`; caps: picture tiles `10rem` and up (`1fr`, §6.3 — under 2 × 10rem a tile, never a card's width), dense rows `15–18rem`, cards `19–22rem`, large cards `24–28rem`; a single content row never exceeds **40rem**. In a wide track use `minmax(MIN,1fr)` (a fixed maximum makes auto-fill count columns by the maximum and leaves a column's worth empty). A grid that gains columns by steps declares its base track (`grid-cols-1`) — an implicit `auto` track grows to a long title's min-content and a card's `overflow-hidden` hides it from the audit. Items of varying height (phases, library groups) never use a row grid: deal them into column stacks by index (`dealByIndex` in `projectBoard.ts`, `PhaseColumns`) or wrap content-sized blocks. Alphabetical multi-column lists use CSS `columns-*` with `break-inside-avoid` rows so the order reads down each column. (Exception: `TodaySummary` uses explicit column steps — positional stability outranks column flow there.)
 - **W3 · Controls are content-sized.** Text/search inputs `≤ max-w-md`; info banners `w-fit`; a one-line control is never full-width.
