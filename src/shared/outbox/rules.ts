@@ -62,6 +62,11 @@ export function notReached(err: unknown): boolean {
   return said === NOT_RENEWED || NO_LINE.test(said)
 }
 
+/** For a `send` that can't go yet although the server answers (a database update still missing): the tap goes on waiting, and
+ *  the ones behind it don't wait for it. */
+export const notYet = (why: string): Error => Object.assign(new Error(why), { name: 'NotYet' })
+export const isNotYet = (err: unknown): boolean => err instanceof Error && err.name === 'NotYet'
+
 export const changes = (n: number): string => `${n} change${n === 1 ? '' : 's'}`
 
 export interface Line { tone: 'danger' | 'success'; text: string }

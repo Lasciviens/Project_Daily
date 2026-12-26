@@ -24,7 +24,7 @@ import { liveSection, sectionForDay } from '../todo/taskRules'
 import { lateTickStep, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
 import { CALENDAR_FIELDS_NOT_MIGRATED, sendsCalendarFields } from './itemCalendarFields'
 import {
-  convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem,
+  convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem, savedItemOf,
   undoConversion,
   type RepeatDayAnswer, type SaveItemAnswer, type SaveItemContext,
 } from './itemApi'
@@ -57,6 +57,20 @@ async function resolveTaskList(input: ItemInput): Promise<string | null> {
   }
 }
 
+/** What follows a stored item, whoever sent it (a quick add kept on this device too — keptQuickAdd): what an older database
+ *  left out is said, then Apple Calendar and Google Tasks, in the background. */
+export function itemSaved(qc: QueryClient, input: ItemInput, answer: SaveItemAnswer): void {
+  // Labels need migration 180: a database before it answers without them and keeps none — said, never silent.
+  if (answer.taskId && input.labels?.length && answer.labels === null) {
+    toast.warning('Saved without its labels — they need the latest database update (migration 180)')
+  }
+  // The calendar fields need migration 193: a database before it drops them without a word — said here instead.
+  // (Remove with saveAnswerOf's calendarFields once 193 has been live a while.)
+  if (sendsCalendarFields(input) && !answer.calendarFields) toast.warning(CALENDAR_FIELDS_NOT_MIGRATED)
+  // The slot the screen opened with: a one-off turned into a repeat names its old event first (appleRowsOf).
+  void settleItemGoogle(answer, input.google, input.blockId ?? null).then(() => invalidate(qc, 'taskGraph'))
+}
+
 /**
  * The item save's steps around its one RPC: the checks, the section and the
  * Google Tasks list before, Google after (in the background). `send` is
@@ -74,15 +88,7 @@ export async function saveItemVia<A extends SaveItemAnswer>(
   const section = input.section ?? (input.date ? sectionForDay(input.date, today) : input.taskId ? null : 'inbox')
   const googleTaskList = await resolveTaskList(input)
   const answer = await send({ ...input, googleTaskList }, { section, today, googleConnected: googleConnected() })
-  // Labels need migration 180: a database before it answers without them and keeps none — said, never silent.
-  if (answer?.taskId && input.labels?.length && answer.labels === null) {
-    toast.warning('Saved without its labels — they need the latest database update (migration 180)')
-  }
-  // The calendar fields need migration 193: a database before it drops them without a word — said here instead.
-  // (Remove with saveAnswerOf's calendarFields once 193 has been live a while.)
-  if (answer && sendsCalendarFields(input) && !answer.calendarFields) toast.warning(CALENDAR_FIELDS_NOT_MIGRATED)
-  // The slot the screen opened with: a one-off turned into a repeat names its old event first (appleRowsOf).
-  if (answer) void settleItemGoogle(answer, input.google, input.blockId ?? null).then(() => invalidate(qc, 'taskGraph'))
+  if (answer) itemSaved(qc, input, answer)
   return answer
 }
 
@@ -107,11 +113,7 @@ export function useSaveItem(own?: {
     // A day's details may hold the On leave reason — the owner's words — so a failed save logs its action only.
     logPayload: false,
     mutationFn: async input => {
-      const answer = (await saveItemVia(qc, input, saveItem))!
-      const saved: SavedItem = {
-        taskId: answer.taskId, blockId: answer.blockId, scheduleBlockId: answer.scheduleBlockId,
-        created: answer.created, occurrenceDate: answer.occurrence ? answer.occurrenceDate : null,
-      }
+      const saved = savedItemOf((await saveItemVia(qc, input, saveItem))!)
       return own?.after ? { ...saved, after: await own.after(input, saved).catch(() => null) } : saved
     },
     successMessage: (saved, input) => own?.describe?.(input, saved.after) ?? describeSaved(input, saved, own?.calendarApp),

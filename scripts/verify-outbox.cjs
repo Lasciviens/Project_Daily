@@ -44,7 +44,7 @@ check('back: saving, then saved, then gone', line({ back: true, sending: 2 }).te
 
 console.log('4. The engine')
 const device = new Map(); let deviceWorks = true
-const server = { up: true, refuse: new Set(), stored: [] }
+const server = { up: true, refuse: new Set(), notYet: new Set(), stored: [] }
 let user = ME, online = true
 const said = [], refreshed = [], timers = []
 const listeners = {}
@@ -76,6 +76,7 @@ const write = {
   label: v => v.thing, show: (_qc, v) => { shown.push(v.thing) },
   send: async (v, tap) => {
     if (!server.up) throw new TypeError('Failed to fetch')
+    if (server.notYet.has(v.thing)) throw R.notYet('needs a database update')
     if (server.refuse.has(v.thing)) throw new Error('not there any more')
     if (!server.stored.some(s => s.tap === tap.id)) server.stored.push({ tap: tap.id, thing: v.thing, on: v.on, at: tap.at })
     return v.thing
@@ -122,6 +123,12 @@ const tap = n => ({ id: id(n), at: at(n) })
 
   online = false; await E.sendOrKeep(write, { thing: 'gone', on: true }, tap(8)); await E.sendOrKeep(write, { thing: 'e', on: true }, tap(9)); said.length = 0; online = true; await fire('online')
   check('a later refusal is said with its thing, and the ones behind it still go', said.length === 1 && said[0].includes('gone') && things().endsWith('e+') && device.size === 0)
+
+  online = false; server.notYet.add('later'); await E.sendOrKeep(write, { thing: 'later', on: true }, tap(18)); await E.sendOrKeep(write, { thing: 'l', on: true }, tap(19)); online = true; await fire('online')
+  check('one that can\'t go yet goes on waiting, and the ones behind it don\'t wait for it', things().endsWith('l+') && device.size === 1 && !E.outboxState().unreached
+    && await E.sendOrKeep(write, { thing: 'm', on: true }, tap(20)) === 'm')
+  server.notYet.clear(); await fire('online')
+  check('…and it is sent once it can', things().endsWith('later+') && device.size === 0)
 
   device.set(id(10), { id: id(10), at: at(0), name: 'tick', userId: ME, input: { thing: 'f', on: 'yes', role: 'admin' } })
   device.set(id(11), { id: id(11), at: at(0), name: 'other', userId: ME, input: {} })

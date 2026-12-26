@@ -3,7 +3,7 @@ import { toast } from '../../app/store'
 import { storedSessionUserId } from '../../security/storedSession'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
 import { logError } from '../utils/logError'
-import { inTapOrder, notReached, readWaiting, RETRY_MS, SEND_MS, tooOld, type Tap, type Waiting } from './rules'
+import { inTapOrder, isNotYet, notReached, readWaiting, RETRY_MS, SEND_MS, tooOld, type Tap, type Waiting } from './rules'
 import { dropAllTaps, dropTap, holdsTap, mayHoldTaps, putTap, readTaps } from './store'
 
 // The outbox (owner, 26.12.2026: "Go 1", the lead's "Changes you make without a connection should never get lost"). A tap
@@ -49,6 +49,9 @@ const loaded = new Map<string, AnyWrite>()
 let list: Waiting[] = []
 /** Waiting in memory alone: this browser would not store them. */
 const loose = new Set<string>()
+/** The server answers, but these can't go yet (rules.notYet): nothing waits behind them. */
+let held: ReadonlySet<string> = new Set()
+const queued = () => list.some(w => !held.has(w.id))
 /** On their way now, with what to write down should the app be closed first. */
 const under = new Map<string, () => void>()
 
@@ -105,8 +108,8 @@ export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, in
   const userId = storedSessionUserId()
   if (!userId) return write.send(input, tap)
   const w: Waiting = { ...tap, name: write.name, userId, input }
-  if (!isOffline() && list.length > 0) await sendWaiting()
-  if (isOffline() || list.length > 0) { await keep(w); retryLater(); return WAITING }
+  if (!isOffline() && queued()) await sendWaiting()
+  if (isOffline() || queued()) { await keep(w); retryLater(); return WAITING }
 
   const noted: { put?: Promise<void> } = {}
   const note = () => { noted.put ??= putTap(w).catch(() => undefined) }
@@ -121,7 +124,7 @@ export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, in
     return answer
   } catch (err) {
     done()
-    if (notReached(err)) { tell({ unreached: !isOffline() }); await keep(w); retryLater(); return WAITING }
+    if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); await keep(w); retryLater(); return WAITING }
     unnote()
     throw err
   }
@@ -156,12 +159,11 @@ async function oneWindow(work: () => Promise<void>): Promise<void> {
 async function run(): Promise<void> {
   if (isOffline()) return
   const touched: (InvalidationGroup | QueryKey)[] = []
-  const first = list.length
+  const first = list.length, later = new Set<string>()
   let saved = 0
   if (first) tell({ sending: first, saved: 0 })
   try {
-    while (list.length > 0) {
-      const w = list[0]
+    for (let w = list[0]; w; w = list.find(x => !later.has(x.id))!) {
       if (storedSessionUserId() !== w.userId) return
       // Another window sent it.
       if (!loose.has(w.id) && !await holdsTap(w.id).catch(() => true)) { list = list.filter(x => x !== w); tell({}); continue }
@@ -175,16 +177,18 @@ async function run(): Promise<void> {
         await forget(w)
         saved++
         tries = 0
-        tell({ unreached: false, sending: list.length, saved })
+        tell({ unreached: false, sending: list.length - later.size, saved })
         if (client) write.after?.(client, answer, input)
       } catch (err) {
         if (notReached(err)) { tell({ unreached: !isOffline() }); return }
+        if (isNotYet(err)) { later.add(w.id); tell({ unreached: false }); continue }
         await forget(w)
         refuse(w.name, write.label(input), err instanceof Error ? err.message : String((err as { message?: unknown })?.message ?? 'the server said no'))
       }
       touched.push(...write.invalidates)
     }
   } finally {
+    held = later
     if (client && touched.length) void invalidate(client, ...new Map(touched.map(t => [JSON.stringify(t), t])).values()).catch(() => undefined)
   }
 }
@@ -260,6 +264,7 @@ export async function settleOutbox(): Promise<number> {
 /** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. */
 export async function forgetOutbox(): Promise<void> {
   list = []
+  held = new Set()
   loose.clear()
   under.clear()
   clearTimeout(retry)

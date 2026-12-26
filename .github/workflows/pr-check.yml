@@ -806,6 +806,14 @@ jobs:
         run: node scripts/verify-db-training-reviews.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 251 (a quick add kept without a connection may be sent twice): the same key makes one item and answers
+      # the same, also at the same moment, after a delete and after Activity's Undo; only a new item; a refused save keeps
+      # no key; the key never shows in Activity; keys older than 60 days go; row level security, the owner lock, nothing
+      # for anon. On the newest item save (220). 251 runs twice.
+      - name: Save an item once database scenarios
+        run: node scripts/verify-db-save-item-once.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
