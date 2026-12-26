@@ -180,11 +180,19 @@ console.log('The server: one change to a routine')
   check('what it was made from, and when, is kept for the database', (s => s.length === 1 && s[0].user_id === 'owner' && s[0].short_routine_id === 's1' && s[0].source_routine_id === 'r1' && Date.parse(s[0].sent_at) > 0)(f.tables.training_short_sends))
   f.routines.set('r2', { ...inHevy(), id: 'r2', title: 'Upper A' })
   f.calls.length = 0; r = await send(f, 'r2')
-  check('after that the same one is written over, without a folder', f.said() === 'GET /r2 PUT /s1' && f.routines.get('s1').title === 'Upper A · short' && !('folder_id' in JSON.parse(f.calls[1].body).routine) && f.tables.training_short_sends.map(s => s.source_routine_id).join() === 'r1,r2', f.said())
+  check('after that the same one is written over, without a folder', f.said() === 'GET /r2 GET /s1 PUT /s1' && f.routines.get('s1').title === 'Upper A · short' && !('folder_id' in JSON.parse(f.calls[2].body).routine) && f.tables.training_short_sends.map(s => s.source_routine_id).join() === 'r1,r2', f.said())
   f.routines.delete('s1'); f.calls.length = 0; r = await send(f)
-  check('deleted in Hevy: made again, and from then on the new one', r.status === 200 && f.said() === 'GET /r1 PUT /s1 POST /' && f.tables.training_short_sends.at(-1).short_routine_id === 's2' && (f.calls.length = 0, await send(f), f.said() === 'GET /r1 PUT /s2'), f.said())
+  check('deleted in Hevy: made again, and from then on the new one', r.status === 200 && f.said() === 'GET /r1 GET /s1 POST /' && f.tables.training_short_sends.at(-1).short_routine_id === 's2' && (f.calls.length = 0, await send(f), f.said() === 'GET /r1 GET /s2 PUT /s2'), f.said())
   f.calls.length = 0; r = await send(f, 's2')
   check('the short version of a short version: refused before Hevy is asked', r.status >= 400 && f.calls.length === 0 && r.json.error === 'This is the short version already', r.json)
+
+  // An id kept from an earlier send is looked at before it is written over (guardian, 26.12.2026).
+  f = hevy(); await send(f); f.routines.set('s1', { ...f.routines.get('s1'), title: 'Full Body C', exercises: inHevy().exercises }); f.calls.length = 0
+  { const own = structuredClone(f.routines.get('s1')); r = await send(f)
+    check('the short one renamed in Hevy is the owner’s own by now: named, and nothing is written', r.status >= 400 && /called “Full Body C” now, so nothing was written over\. Name it “Lower B · short” again/.test(r.json.error) && f.said() === 'GET /r1 GET /s1' && same(f.routines.get('s1'), own) && f.tables.training_short_sends.length === 1, [r.json, f.said()]) }
+  f = hevy(); await send(f); f.calls.length = 0
+  { const real = f.routines, f3 = hevy({ training_short_sends: f.tables.training_short_sends }, q => (q.method === 'GET' && q.path.endsWith('/s1') ? { body: { routine: { id: 's1' } } } : null)); f3.routines.set('s1', real.get('s1')); r = await send(f3)
+    check('…and one Hevy sends only in part is not written over either', r.status >= 400 && /only in part: nothing was changed/.test(r.json.error) && f3.said() === 'GET /r1 GET /s1', [r.json, f3.said()]) }
 
   const nothing = async (name, f2, want, body) => { const x = body ? await f2.call(body) : await send(f2); check(name, x.status >= 400 && want(x.json.error) && f2.tables.training_short_sends.length === 0 && !/hevy-key|https?:/.test(x.json.error), [x.json, f2.said()]) }
   for (const [what, a] of [['a set list missing', { body: { routine: { ...inHevy(), exercises: [{ exercise_template_id: 'PRESS' }] } } }], ['no exercises', { body: { routine: { id: 'r1', title: 'x' } } }], ['another routine', { body: { routine: { ...inHevy(), id: 'r9' } } }]]) await nothing(`Hevy sends the routine only in part (${what}): nothing is written`, hevy({}, q => (q.method === 'GET' ? a : null)), e => /only in part: nothing was changed/.test(e))
@@ -192,10 +200,11 @@ console.log('The server: one change to a routine')
   for (const [what, a] of [['too slow', NEVER], ['a 500', { status: 500 }]]) await nothing(`the new routine's answer is lost (${what}): it says that it may be there, once, and doesn't ask again`, hevy({}, q => (q.method === 'POST' ? a : null)), e => /“Lower B · short” may be in Hevy already: if you see it there, delete it, then send again\.$/.test(e) && !/press Sync/.test(e))
   await nothing('Hevy refuses it (400): its reason, and no "may be there"', hevy({}, q => (q.method === 'POST' ? { status: 400, body: { error: 'x is not allowed' } } : null)), e => /x is not allowed/.test(e) && !/may be/.test(e))
   await nothing('Hevy makes it and sends no id: said', hevy({}, q => (q.method === 'POST' ? { status: 201, body: {} } : null)), e => /sent no id back/.test(e))
-  const known = { training_short_sends: [{ id: 'a', user_id: 'owner', short_routine_id: 's0', source_routine_id: 'r1', sent_at: '2026-12-01T00:00:00Z' }] }
-  f = hevy(structuredClone(known), q => (q.method === 'PUT' ? DOWN : null)); r = await send(f)
+  for (const [what, routine] of [['another routine', { id: 'r2', title: 'Upper A' }], ['the real one', { id: 'r1', title: 'Lower B · short' }]]) await nothing(`Hevy answers a new one with ${what}: that id is never kept, so it is never written over`, hevy({}, q => (q.method === 'POST' ? { status: 201, body: { routine: [routine] } } : null)), e => /sent no id back/.test(e))
+  const known = { training_short_sends: [{ id: 'a', user_id: 'owner', short_routine_id: 's0', source_routine_id: 'r1', sent_at: '2026-12-01T00:00:00Z' }] }, stands = x => { x.routines.set('s0', { ...inHevy(), id: 's0', title: 'Lower B · short' }); return x }
+  f = stands(hevy(structuredClone(known), q => (q.method === 'PUT' ? DOWN : null))); r = await send(f)
   check('writing over it, the answer lost: nothing is noted, and it says to send it again first', r.status === 502 && f.tables.training_short_sends.length === 1 && /send it again before you start it/.test(r.json.error), r.json)
-  f = hevy(structuredClone(known), q => (q.method === 'PUT' ? { status: 200, body: '' } : null)); r = await send(f)
+  f = stands(hevy(structuredClone(known), q => (q.method === 'PUT' ? { status: 200, body: '' } : null))); r = await send(f)
   check('an empty answer to that write is a success (Hevy does that)', r.status === 200 && f.tables.training_short_sends.length === 2 && f.tables.training_short_sends[1].short_routine_id === 's0', r.json)
   let tries = 0; f = hevy({}, undefined, q => (q.table === 'training_short_sends' && q.op === 'insert' && ++tries < 3 ? { message: 'down' } : null)); r = await send(f)
   check('the note that must land is tried again', r.status === 200 && tries === 3 && f.tables.training_short_sends.length === 1)

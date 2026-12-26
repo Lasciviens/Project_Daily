@@ -19,7 +19,8 @@
 --     so the browser must never write it.
 --   · hevy_workouts.is_short — the browser may INSERT its own rows (182: Check workouts with Hevy's Undo puts back what it
 --     deleted), never UPDATE. The trigger keeps an inserted "short" only where that routine was sent as a short one.
---     Every lookup is of the row's own user_id.
+--     Every lookup is of the row's own user_id. What is left: a workout the browser deletes and puts back as "short" for
+--     such a routine stays one through the next syncs. It changes the owner's own history here, nothing in Hevy.
 --   · hevy_routines.is_short — the browser may write its own hevy_routines (024). The trigger works the value out again
 --     on every write, so what a caller puts there is never kept.
 --   · Both trigger functions run as the caller (SECURITY INVOKER): the service role and 213's look-again read every

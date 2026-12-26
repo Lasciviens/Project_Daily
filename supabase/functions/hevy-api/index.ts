@@ -1334,6 +1334,9 @@ function firstSets<S extends { type: string }>(sets: readonly S[], n: number): S
   return sets.slice(0, end)
 }
 
+/** How a short version's routine in Hevy is known, besides its id (isStillShort). */
+const SHORT_NAME = ' · short'
+
 /**
  * The short version of a routine as Hevy has it now: the kept exercises in its own order, each with its first sets and
  * those weights; rest, rep ranges and notes as in the routine. A superset partner left alone is no superset. An exercise
@@ -1355,7 +1358,7 @@ function shortVersion(routine: FreshRoutine, kept: readonly KeptExercise[]) {
   const partners = new Map<number, number>()
   for (const ex of exercises) if (ex.superset_id !== null) partners.set(ex.superset_id, (partners.get(ex.superset_id) ?? 0) + 1)
   for (const ex of exercises) if (ex.superset_id !== null && partners.get(ex.superset_id) === 1) ex.superset_id = null
-  return { body: { title: `${routine.title} · short`, exercises }, skipped }
+  return { body: { title: `${routine.title}${SHORT_NAME}`, exercises }, skipped }
 }
 
 /** One change to a routine, on a tap: an exercise's rest, its place, one working set more, or (its Undo) that set gone again. */
@@ -1472,6 +1475,21 @@ async function handleChangeRoutine(supabase: SupabaseClient, userId: string, hev
   return answer
 }
 
+/** Whether the routine an earlier short version went into may be written over: false when it was deleted in the Hevy app.
+ *  One that no longer has a short version's name is somebody's own by now, so it stops here and nothing is written. */
+async function isStillShort(hevy: HevyAccess, id: string, title: string): Promise<boolean> {
+  let there: { id?: unknown; title?: unknown } | null
+  try {
+    there = unwrapEntity(await hevyRequest('GET', `/v1/routines/${id}`, hevy), 'routine')
+  } catch (err) {
+    if (err instanceof HevyApiError && err.status === 404) return false
+    throw err
+  }
+  if (there?.id !== id || typeof there.title !== 'string') throw new Error('Hevy sent the short version only in part: nothing was changed')
+  if (there.title.trim().endsWith(SHORT_NAME)) return true
+  throw new Error(`In Hevy the short version is called “${there.title}” now, so nothing was written over. Name it “${title}” again, or make a copy and delete it, then send again.`)
+}
+
 /**
  * A short version of a session (owner, 26.12.2026: "Do rest as well"), on a tap: its own routine in Hevy, made the first
  * time and written over after that, so the real routine is never touched. Which routine it was made from, and since when, is
@@ -1490,6 +1508,7 @@ async function handleSendShort(supabase: SupabaseClient, userId: string, hevy: H
 
   const sentAt = new Date().toISOString()
   let id = pathIdOrNull((last.data as { short_routine_id: string }[] | null)?.[0]?.short_routine_id)
+  if (id && !(await isStillShort(hevy, id, body.title))) id = null
   if (id) {
     try {
       await hevyRequest('PUT', `/v1/routines/${id}`, hevy, { routine: body }, ` “${body.title}” may be in Hevy already: send it again before you start it.`)
@@ -1501,9 +1520,10 @@ async function handleSendShort(supabase: SupabaseClient, userId: string, hevy: H
   }
   const made = !id
   if (!id) {
-    const saved = unwrapEntity<{ id?: unknown } | null>(await hevyRequest('POST', '/v1/routines', hevy, { routine: { ...body, folder_id: null } },
+    const saved = unwrapEntity<{ id?: unknown; title?: unknown } | null>(await hevyRequest('POST', '/v1/routines', hevy, { routine: { ...body, folder_id: null } },
       ` “${body.title}” may be in Hevy already: if you see it there, delete it, then send again.`), 'routine')
-    id = pathIdOrNull(saved?.id)
+    // Kept only when the answer is the routine just sent: this id is written over next time.
+    id = typeof saved?.title === 'string' && saved.title.trim() === body.title.trim() && saved.id !== sourceId ? pathIdOrNull(saved.id) : null
   }
   const again = made ? 'delete it there, then send again' : 'send it again before you start it'
   if (!id) throw new Error(`Hevy took “${body.title}” but sent no id back: ${again}`)
