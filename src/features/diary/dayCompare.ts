@@ -18,7 +18,7 @@ export interface DiaryHistory {
   /** Health's daily steps of `day`'s month and week (useHealthDaily('step_count')). */
   steps?: readonly { date: string; value: number }[] | null
   /** Hevy's workouts of the weeks before `day` (useHevyWorkoutsRange): their routine and minutes. */
-  workouts?: readonly { id: string; title: string; routine_id?: string | null; start_time: string | null; minutes: number | null }[] | null
+  workouts?: readonly { id: string; title: string; routine_id?: string | null; start_time: string | null; minutes: number | null; is_short?: boolean }[] | null
   /** Repeat days' tasks of the weeks before `day` (Tasks' month reads): the job's are its logged days. */
   workDays?: readonly { schedule_block_id?: string | null; occurrence_date?: string | null; status?: string | null; details?: unknown }[] | null
 }
@@ -104,12 +104,13 @@ export function workVsUsual(usual: ReturnType<typeof usualWorkDay>, log: { in?: 
 }
 
 /** A Hevy workout's length against its routine's usual (the same routine, else the same title with no routine):
- *  "12 min longer than usual"; null when near it (under 10 min or 20 %) or with too few sessions. */
-export function workoutVsUsual(history: DiaryHistory['workouts'], w: { id: string; title: string; routine_id?: string | null; minutes: number | null }, day: string): string | null {
-  if (!history || !w.minutes) return null
+ *  "12 min longer than usual"; null when near it (under 10 min or 20 %) or with too few sessions. A short version (249) is
+ *  short on purpose: it is never compared, and never part of what is usual. */
+export function workoutVsUsual(history: DiaryHistory['workouts'], w: { id: string; title: string; routine_id?: string | null; minutes: number | null; is_short?: boolean }, day: string): string | null {
+  if (!history || !w.minutes || w.is_short) return null
   const from = addDaysIso(day, -COMPARE.workoutDays)
   const same = (o: NonNullable<DiaryHistory['workouts']>[number]) => (w.routine_id ? o.routine_id === w.routine_id : !o.routine_id && o.title.trim() === w.title.trim())
-  const before = history.filter(o => o.id !== w.id && o.minutes && o.start_time && same(o) && localDay(o.start_time) >= from && localDay(o.start_time) < day).map(o => o.minutes!)
+  const before = history.filter(o => o.id !== w.id && !o.is_short && o.minutes && o.start_time && same(o) && localDay(o.start_time) >= from && localDay(o.start_time) < day).map(o => o.minutes!)
   if (before.length < COMPARE.workoutMinSessions) return null
   const usual = median(before)!
   const diff = Math.round(w.minutes - usual)

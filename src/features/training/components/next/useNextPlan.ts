@@ -78,8 +78,9 @@ export function useNextPlan(): NextPlan {
       .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
     const doneRoutine = newest ? routines.find(r => r.id === newest.routine_id) : undefined
     const doneIds = new Set(setsToday.filter(s => s.workout_id === newest?.id).map(s => s.exercise_template_id))
+    // A short version changes no weight (249).
     const doneToday = newest && doneRoutine
-      ? { workoutId: newest.id, title: doneRoutine.title, changes: groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
+      ? { workoutId: newest.id, title: doneRoutine.title, changes: newest.is_short ? 0 : groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
       : null
     return {
       ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny, doneToday,

@@ -1,5 +1,5 @@
 import {
-  metricKindForExerciseType, sessionsThisWeek, sessionsFromSets, lastCompleteWeek, bodyweightChange,
+  metricKindForExerciseType, sessionsThisWeek, sessionsFromSets, lastCompleteWeek, bodyweightChange, judgedSets,
   type BodyweightAnchor, type BodyweightChange, type ProgressSetRow,
 } from './progressAggregate'
 import {
@@ -159,7 +159,8 @@ export function computeProgressModel(input: ProgressModelInput): ProgressData {
   // In scope = at least one current routine: one lists it, or it was trained
   // in one lately.
   const inScope = (id: string) => routineIdsByTemplateId.has(id)
-  const templateIds = [...new Set(filteredSets.map(s => s.exercise_template_id))].filter(inScope)
+  // An exercise only ever done in a short session has nothing to be judged by yet.
+  const templateIds = [...new Set(judgedSets(filteredSets).map(s => s.exercise_template_id))].filter(inScope)
   const titleById = new Map(history.templates.map(t => [t.id, t.title]))
   const typeById = new Map(history.templates.map(t => [t.id, t.type]))
   const primaryGroupById = new Map(history.templates.map(t => [t.id, t.primary_muscle_group]))

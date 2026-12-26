@@ -179,9 +179,9 @@ export function RecoveryLoadPanel() {
 
       <ChartNote className="mt-1 flex flex-col gap-1">
         <p>
-          Three separate measurements on one timeline — not combined into a score, and nothing here predicts anything. Sleep loss impairs physical
-          performance on average (−7.6% across 69 studies, Craven 2022), but maximal strength is one of the more robust qualities, so a single bad night
-          usually isn&apos;t visible in a lift. Resting heart rate and HRV track training status in <em>endurance</em> athletes — there&apos;s no comparable
+          Three separate measurements on one timeline — not combined into a score, and nothing here predicts anything. A short night lowers
+          performance by 7.6 % on average over all kinds of tasks, but one all-out strength effort only by about 2.9 % (Craven 2022), so a single bad
+          night usually isn&apos;t visible in a lift. Resting heart rate and HRV track training status in <em>endurance</em> athletes — there&apos;s no comparable
           evidence for lifting.
         </p>
         <p>Weeks with fewer than 4 nights/days of data are left blank rather than estimated. Use this to spot patterns worth investigating yourself — not as a readiness signal.</p>

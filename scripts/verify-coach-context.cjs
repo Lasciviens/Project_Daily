@@ -259,13 +259,14 @@ console.log('\n9 · The PT assessment\'s verdicts (coachFacts.ts: code decides, 
   const gate = (sleep, feeling = 'normal') => ptVerdicts(mk({ sleep }), feeling).recovery
   check('no sleep data: the gate says so, no hours', gate([]).gate === 'no_sleep_data' && gate([]).lastNightHours === null)
   check('7.2 h: normal', gate([night('2026-09-22', 7), night('2026-09-23', 7.2)]).gate === 'normal')
-  check('5.5 h: technique day, with its reason', gate([night('2026-09-22', 7), night('2026-09-23', 5.5)]).gate === 'technique_day' && /under 6 h/.test(gate([night('2026-09-23', 5.5)]).reason))
-  check('under 5 h two nights running: rest day', gate([night('2026-09-22', 4.5), night('2026-09-23', 4.8)]).gate === 'rest_day')
-  check('under 5 h after a good night: technique day, not rest', gate([night('2026-09-22', 7), night('2026-09-23', 4.8)]).gate === 'technique_day')
-  check('"very tired" with a night below the average: technique day; "normal" with the same night: normal', gate([night('2026-09-20', 8), night('2026-09-22', 8), night('2026-09-23', 6.5)], 'very tired').gate === 'technique_day' && gate([night('2026-09-20', 8), night('2026-09-22', 8), night('2026-09-23', 6.5)]).gate === 'normal')
+  check('5.5 h: do the session, a rep less is normal (sleep alone never cancels one)', gate([night('2026-09-22', 7), night('2026-09-23', 5.5)]).gate === 'expect_less' && /under 6 h/.test(gate([night('2026-09-23', 5.5)]).reason))
+  check('under 5 h two nights running: the short session is offered, never a rest day', gate([night('2026-09-22', 4.5), night('2026-09-23', 4.8)]).gate === 'short_session')
+  check('under 5 h after a good night: expect a rep less, no more', gate([night('2026-09-22', 7), night('2026-09-23', 4.8)]).gate === 'expect_less')
+  check('"very tired" offers the short session whatever the night was, or with no sleep data; "tired" and "normal" do not', [[night('2026-09-23', 8)], []].every(n => gate(n, 'very tired').gate === 'short_session' && gate(n, 'very tired').reason === 'very tired') && ['tired', 'normal'].every(f => gate([night('2026-09-23', 8)], f).gate === 'normal'))
+  check('no gate tells anyone to rest', !/rest_day|technique_day/.test(require('fs').readFileSync(require('path').join(__dirname, '../src/features/training/coach/coachFacts.ts'), 'utf8')) && /Never tell them to rest because of sleep/.test(PT_SYSTEM_PROMPT))
   { const { feelingOf, PT_FEELINGS } = require('../src/features/training/coach/coachFacts')
     check('the stored feelings are English; rows saved in Turkish before 22.11.2026 still read (mapped), anything else is not a feeling', PT_FEELINGS.join() === 'undertrained,normal,tired,very tired' && feelingOf('az çalıştım') === 'undertrained' && feelingOf('yorgunum') === 'tired' && feelingOf('çok yorgunum') === 'very tired' && feelingOf('normal') === 'normal' && feelingOf('very tired') === 'very tired' && feelingOf('constructor') === null && feelingOf(5) === null && feelingOf('') === null)
-    check('a legacy "çok yorgunum" is the same gate input as "very tired"', gate([night('2026-09-20', 8), night('2026-09-22', 8), night('2026-09-23', 6.5)], feelingOf('çok yorgunum')).gate === 'technique_day') }
+    check('a legacy "çok yorgunum" is the same gate input as "very tired"', gate([night('2026-09-20', 8), night('2026-09-22', 8), night('2026-09-23', 6.5)], feelingOf('çok yorgunum')).gate === 'short_session') }
   check('last night from another day is named', gate([night('2026-09-21', 7)]).lastNightDate === '2026-09-21')
   const heavy = ptVerdicts(mk({ weeklyMuscleSets: [
     { slug: 'chest', sets: 24, restriction: null },
@@ -281,24 +282,30 @@ console.log('\n9 · The PT assessment\'s verdicts (coachFacts.ts: code decides, 
   check('OVERREACH says none for high volume alone; BELOW MINIMUM names the gap', /OVERREACH: none/.test(text) && /BELOW MINIMUM VOLUME: Hamstrings 2\/4$/m.test(text) && !/MEV|MAV|MRV/.test(text), text)
 
   // S31 triggers (offer, never force).
-  { const { weeksSinceEasyWeek, DELOAD_AFTER_WEEKS } = require('../src/features/training/coach/coachFacts')
+  { const { weeksSinceEasyWeek, DELOAD_AFTER_WEEKS, plannedWeeklySets, sessionLoads } = require('../src/features/training/coach/coachFacts')
+    const load = (dates, sets = 15) => dates.map(date => ({ date, sets }))
     // Weekly sessions, Mondays, before Monday 23.11.2026 (today Wednesday 25.11.2026).
     const weeksBack = (n, perWeek) => Array.from({ length: n }, (_, w) => Array.from({ length: perWeek }, (_, k) => shiftDays('2026-11-16', -7 * w + k))).flat()
     function shiftDays(date, days) { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-    check('S31(a): 7 full weeks of 3 sessions (target 3) → 7 weeks without an easy week', weeksSinceEasyWeek(weeksBack(7, 3), '2026-11-25', 3) === 7)
+    check('S31(a): 7 full weeks of 3 sessions (target 3) → 7 weeks without an easy week', weeksSinceEasyWeek(load(weeksBack(7, 3)), '2026-11-25', 3) === 7)
     const withEasy = weeksBack(7, 3).filter(d => !(d >= '2026-10-26' && d < '2026-11-02')).concat(['2026-10-27'])
-    check('S32: a week with half or fewer of the planned sessions (1 of 3, week of 26.10) is easy and ends the run', weeksSinceEasyWeek(withEasy, '2026-11-25', 3) === 3, weeksSinceEasyWeek(withEasy, '2026-11-25', 3))
-    check('S31(a): no weekly target → not judged (null)', weeksSinceEasyWeek(weeksBack(7, 3), '2026-11-25', null) === null)
-    const sessions = weeksBack(DELOAD_AFTER_WEEKS, 3).map((date, i) => ({ workoutId: `w${i}`, date, title: 'Push', routineId: 'r1', exercises: [] }))
+    check('S32: a week with half or fewer of the planned sessions (1 of 3, week of 26.10) is easy and ends the run', weeksSinceEasyWeek(load(withEasy), '2026-11-25', 3) === 3, weeksSinceEasyWeek(load(withEasy), '2026-11-25', 3))
+    check('S31(a): no weekly target → not judged (null)', weeksSinceEasyWeek(load(weeksBack(7, 3)), '2026-11-25', null) === null)
+    { const lighter = load(weeksBack(7, 3)).map(s => (s.date >= '2026-11-02' && s.date < '2026-11-09' ? { ...s, sets: 7 } : s))
+      check('S32: every session done with half the planned sets (three short ones, week of 02.11) is an easy week too', weeksSinceEasyWeek(lighter, '2026-11-25', 3, 45) === 2 && weeksSinceEasyWeek(lighter, '2026-11-25', 3) === 7, weeksSinceEasyWeek(lighter, '2026-11-25', 3, 45)) }
+    { const r = n => ({ exercises: [{ sets: [{ type: 'warmup' }, ...Array.from({ length: n }, () => ({ type: 'normal' }))] }] }); check('the planned sets of a week: the routines\' average, once a session, warm-ups left out', plannedWeeklySets([r(14), r(16)], 4) === 60 && plannedWeeklySets([], 4) === null && plannedWeeklySets([r(14)], null) === null) }
+    check('a workout\'s working sets', JSON.stringify(sessionLoads([['a', 'warmup'], ['a', 'normal'], ['a', 'failure'], ['b', 'normal']].map(([workout_id, set_type]) => ({ workout_id, date: '2026-11-16', set_type })))) === '[{"date":"2026-11-16","sets":2},{"date":"2026-11-16","sets":1}]')
+    const sessions = weeksBack(DELOAD_AFTER_WEEKS, 3).map((date, i) => ({ workoutId: `w${i}`, date, title: 'Push', routineId: 'r1', workingSets: 15, exercises: [] }))
     const long = ptVerdicts(mk({ today: '2026-11-25', sessions, profile: { training_days_per_week: 3 } }), 'normal')
-    check('S31(a): 6 weeks without an easy week → deload cue, with its reason', long.deloadCue && long.deloadReasons[0] === '6 weeks without an easy week', long.deloadReasons)
-    check('...and the verdict line names it', /OVERREACH: deload cue \(6 weeks without an easy week\)/.test(formatPtVerdicts(long)), formatPtVerdicts(long))
+    check('S31(a): 8 weeks without an easy week and no sign → no cue, one quiet line', !long.deloadCue && long.deloadReasons.length === 0 && long.easyWeekNote === '8 weeks without an easy week. Optional while your lifts are moving.', [long.deloadReasons, long.easyWeekNote])
+    check('...and the verdict line says none, with it', /OVERREACH: none \(8 weeks without an easy week\. Optional while your lifts are moving\)$/m.test(formatPtVerdicts(long)), formatPtVerdicts(long))
     const short = ptVerdicts(mk({ today: '2026-11-25', sessions: sessions.slice(0, 9), profile: { training_days_per_week: 3 } }), 'normal')
     check('3 weeks in → no cue', !short.deloadCue && short.weeksSinceEasy === 3, short)
     const flat = (id) => ({ ...progress.decisions[0], exerciseTemplateId: id, currentAction: 'WATCH_FOR_PLATEAU' })
     const stalledProgress = { ...progress, decisions: [flat('a'), flat('b')], titleById: new Map([['a', 'Bench'], ['b', 'Row']]) }
     const stalled = ptVerdicts(mk({ progress: stalledProgress }), 'normal')
     check('S31(b): two lifts not rising at their load → deload cue', stalled.deloadCue && stalled.stalledLifts.join() === 'Bench,Row' && /2 lifts not rising/.test(stalled.deloadReasons.join()), stalled.deloadReasons)
+    { const both = ptVerdicts(mk({ today: '2026-11-25', sessions, profile: { training_days_per_week: 3 }, progress: stalledProgress }), 'normal'); check('a sign and the weeks: the cue names both, the quiet line goes', both.deloadReasons.join('; ') === '2 lifts not rising at their load; 8 weeks without an easy week' && both.easyWeekNote === null, both.deloadReasons) }
     const oneFlat = { ...progress, decisions: [flat('a')], titleById: new Map([['a', 'Bench']]) }
     check('S31: one stalled lift alone → no cue; with "very tired" → cue', !ptVerdicts(mk({ progress: oneFlat }), 'normal').deloadCue && ptVerdicts(mk({ progress: oneFlat }), 'very tired').deloadCue)
   }

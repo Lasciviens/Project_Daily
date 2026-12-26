@@ -299,7 +299,7 @@ const bench = {
   // ─── 5. Dispatch ─────────────────────────────────────────────────────────
   console.log('\n== hevy-api actions ==')
   for (const a of ['exercise_history', 'create_exercise_template', 'create_routine_folder', 'sync_missing_workouts',
-    'create_workout', 'update_workout', 'create_routine', 'update_routine', 'send_targets', 'upsert_body_measurement']) {
+    'create_workout', 'update_workout', 'create_routine', 'update_routine', 'send_targets', 'change_routine', 'send_short', 'upsert_body_measurement']) {
     check(`hevy-api dispatches ${a}`, src['hevy-api'].includes(`case '${a}':`))
   }
   check('hevy-api still checks the caller against HEVY_USER_ID', /user\.id !== ownerId/.test(src['hevy-api']))

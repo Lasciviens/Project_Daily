@@ -86,7 +86,7 @@ console.log('\nMain lifts (plan/results.ts)')
   // Exactly 21 days apart: the arrow shows.
   const three = [set('w1', '2026-11-06', 'bench', 100, 5), set('w2', '2026-11-13', 'bench', 100, 5), set('w3', '2026-11-20', 'bench', 100, 5), set('w4', '2026-11-27', 'bench', 101, 5)]
   const t3 = R.mainLiftTrend(three, bench, TODAY)
-  check('3 weeks of data: the arrow shows; within ±3 % it is flat (S16)', t3.arrow === 'flat', J(t3))
+  check('3 weeks of data: the arrow shows; within ±5 % it is "no clear change" (S16)', t3.arrow === 'flat', J(t3))
   // Older than 8 weeks is outside the window.
   const old = [set('w0', '2026-09-01', 'bench', 80, 5), ...two]
   check('a session older than 8 weeks is not in the trend', R.mainLiftTrend(old, bench, TODAY).arrow === null)
@@ -186,9 +186,9 @@ console.log('\nConsistency (plan/results.ts, sessionState.weekCount)')
 
   const none = CF.easyWeekReasons({ weeksSinceEasy: 3, stalled: 1, regression: 0, feeling: null, workloadReview: false })
   check('easy week: not offered without an S31 reason', none.length === 0)
-  check('…offered after 6 weeks without an easy week (S31(a); S32\'s half-weeks reset it)', CF.easyWeekReasons({ weeksSinceEasy: 6, stalled: 0, regression: 0, feeling: null, workloadReview: false }).length === 1)
+  check('…never by the calendar alone (S31(a)): from 8 weeks one quiet line, before that nothing', CF.easyWeekReasons({ weeksSinceEasy: 12, stalled: 0, regression: 0, feeling: null, workloadReview: false }).length === 0 && /^12 weeks without an easy week\. Optional while/.test(CF.easyWeekNote(12, [])) && CF.easyWeekNote(7, []) === null && CF.easyWeekNote(12, ['2 lifts']) === null)
   check('…offered with 2 lifts stalled (S31(b))', CF.easyWeekReasons({ weeksSinceEasy: null, stalled: 2, regression: 0, feeling: null, workloadReview: false })[0] === '2 lifts not rising at their load')
-  check('S32: a week at half the planned sessions resets the clock', CF.weeksSinceEasyWeek(['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-11', '2026-11-03', '2026-11-05', '2026-11-07'], TODAY, 3) === 1)
+  check('S32: a week at half the planned sessions resets the clock', CF.weeksSinceEasyWeek(['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-11', '2026-11-03', '2026-11-05', '2026-11-07'].map(date => ({ date, sets: 15 })), TODAY, 3) === 1)
 }
 
 // ─── The exercise list ──────────────────────────────────────────────────────

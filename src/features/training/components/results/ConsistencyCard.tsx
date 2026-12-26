@@ -13,7 +13,7 @@ import { sessionsFromSets } from '../../progressAggregate'
 import { weekCount } from '../../plan/sessionState'
 import { breakNote, longestBreak, previousMondays, showBreakNote, tallyWeeks } from '../../plan/results'
 import { FailedRead } from './FailedRead'
-import { easyWeekReasons, stalledAndDown, weeksSinceEasyWeek } from '../../coach/coachFacts'
+import { easyWeekNote, easyWeekReasons, plannedWeeklySets, sessionLoads, stalledAndDown, weeksSinceEasyWeek } from '../../coach/coachFacts'
 
 function Fact({ label, info, value, children }: { label: string; info: ReactNode; value: ReactNode; children?: ReactNode }) {
   return (
@@ -39,14 +39,15 @@ export function ConsistencyCard() {
   const now = weekCount(thisWeek.week)
   const tally = useMemo(() => tallyWeeks(past.weeks), [past.weeks])
   const days = useMemo(() => sessionsFromSets(history?.sets ?? []).map(s => s.date), [history])
+  const loads = useMemo(() => sessionLoads(history?.sets ?? []), [history])
   const gap = useMemo(() => longestBreak(days, today), [days, today])
-  const easy = useMemo(() => {
+  const target = profile?.training_days_per_week
+  const { easy, quiet } = useMemo(() => {
     const { stalled, regression } = stalledAndDown(progress.decisions)
-    return easyWeekReasons({
-      weeksSinceEasy: weeksSinceEasyWeek(days, today, profile?.training_days_per_week),
-      stalled, regression, feeling: null, workloadReview: progress.program?.workload === 'review_workload',
-    })
-  }, [progress.decisions, progress.program, days, today, profile?.training_days_per_week])
+    const weeksSinceEasy = weeksSinceEasyWeek(loads, today, target, plannedWeeklySets(progress.activeRoutines, target))
+    const easy = easyWeekReasons({ weeksSinceEasy, stalled, regression, feeling: null, workloadReview: progress.program?.workload === 'review_workload' })
+    return { easy, quiet: easyWeekNote(weeksSinceEasy, easy) }
+  }, [progress.decisions, progress.program, progress.activeRoutines, loads, today, target])
 
   const failed = thisWeek.isError || past.isError || historyError
   if (!failed && (thisWeek.isLoading || past.isLoading)) return <Skeleton rounded="rounded-card" className="h-56" />
@@ -96,13 +97,14 @@ export function ConsistencyCard() {
             <b className="font-semibold text-fg">An easy week is an option, not a must</b> — {easy.join('; ')}. One week, the same
             sessions, about half the sets, stopping 2–3 reps earlier.
             <InfoBubble label="When an easy week is offered">
-              Offered (never forced) after 6 weeks without an easy week, when 2 or more lifts have stopped rising at their load,
-              or when several lifts are declining. A week with half or fewer of your weekly sessions counts as an easy week. High
-              weekly volume alone is never a reason. The coach reads the same rule.
+              Offered (never forced) when 2 or more lifts have stopped rising at their load, or when several lifts are declining.
+              Many weeks without an easy week, or high weekly volume, are no reason by themselves. A week with half or fewer of
+              your planned sessions or sets counts as an easy week. The coach reads the same rule.
             </InfoBubble>
           </span>
         </p>
       )}
+      {quiet && <p className="text-meta text-fg-muted">{quiet}</p>}
     </Card>
   )
 }

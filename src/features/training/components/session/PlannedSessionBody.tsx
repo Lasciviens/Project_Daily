@@ -11,6 +11,7 @@ import type { HevyRoutine } from '../../types.hevy'
 import { usualMinutes } from '../../plan/sessionRows'
 import { PlannedExerciseRows } from './PlannedExerciseRows'
 import { SendToHevy } from './SendToHevy'
+import { ShortVersion } from './ShortVersion'
 
 function lastDoneText(last: string | null, today: string): string {
   if (!last) return 'Not trained in the last 6 months'
@@ -28,6 +29,7 @@ function RoutineExercises({ routine, todayStr }: { routine: HevyRoutine; todaySt
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {!targetsLoading && <SendToHevy routine={routine} rows={rows} main={false} />}
+        {!targetsLoading && <ShortVersion routine={routine} rows={rows} />}
         {last !== undefined && <span className="text-meta text-fg-muted">{lastDoneText(last, todayStr)}{minutes ? ` · about ${minutes} min` : ''}</span>}
       </div>
       <PlannedExerciseRows rows={rows} targetsLoading={targetsLoading} alertOf={alertOf} />
