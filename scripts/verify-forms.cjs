@@ -36,5 +36,22 @@ eq(isSubmitKey(press({ key: 'a' }), input()) || isSubmitKey(press({ shiftKey: tr
   eq(/data-autofocus/.test(src('src/features/recipes/components/FoodSearchField.tsx')), false, '…the food logger does not: a keyboard would cover its pictures')
 }
 
+// One tap, one save (26.12.2026: two quick taps on a slow phone made two games).
+{
+  const fs = require('fs'), path = require('path'), src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+  const { countsAsTap, ONE_TAP_MS } = require('../src/shared/ui/oneTap.ts')
+  eq([countsAsTap(null, 5), countsAsTap(1000, 1040), countsAsTap(1000, 1000 + ONE_TAP_MS - 1), countsAsTap(1000, 1000 + ONE_TAP_MS)].join(), 'true,false,false,true', 'the second of two hurried taps doesn\'t count, one after a moment does')
+  const button = src('src/shared/ui/Button.tsx')
+  eq(/const click = loading === undefined \? onClick : [\s\S]{0,80}if \(counts\(\)\) onClick\?\.\(e\); else e\.preventDefault\(\)/.test(button) && /onClick=\{click\}/.test(button), true, 'every button with work to show takes one tap at a time; any other counts each')
+  eq(/if \(counts\(\)\) onSubmit\(\)/.test(src('src/shared/modals/ModalShell.tsx')), true, '…and so does Enter in a popup')
+}
+// A tap whose answer stands elsewhere brings it into sight; a button that can't work says why.
+{
+  const fs = require('fs'), path = require('path'), src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+  const stats = src('src/features/media/components/stats/MediaStatsView.tsx'), google = src('src/features/developer/components/ConnectionsTab.tsx')
+  eq((stats.match(/setDrill\(/g) ?? []).length === 2 && /titles\.current\?\.scrollIntoView/.test(stats), true, 'Media → Stats: every tile and bar goes through show(), which brings the titles into sight')
+  eq(/onClick=\{connect\}/.test(google) && /setError\(loaded \? null : /.test(google), true, 'Connect Google says so when Google\'s sign-in didn\'t load')
+}
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

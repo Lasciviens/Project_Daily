@@ -8,6 +8,7 @@ import { usePopupTrail } from './popupTrail'
 import { isSubmitKey, pressedIn } from './submitKey'
 import { usePopupGrow } from './popupGrow'
 import { cx } from '../ui/cx'
+import { useOneTap } from '../ui/oneTap'
 import { Truncate } from '../ui/Truncate'
 
 export type ModalSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
@@ -92,6 +93,7 @@ export function ModalShell({
     }, 0)
     return () => window.clearTimeout(id)
   }, [open])
+  const counts = useOneTap()
   const setPanel = useCallback((el: HTMLElement | null) => { panelEl.current = el; setPanelEl(el) }, [setPanelEl])
   const z: CSSProperties = { zIndex: layer === 'confirm' ? 'var(--z-confirm)' as unknown as number : `calc(var(--z-modal) + ${depth * 10})` as unknown as number }
   const full = mobile === 'fullscreen'
@@ -117,7 +119,8 @@ export function ModalShell({
             const el = e.target as Element
             // React bubbles a key from a popup opened over this one: only what is drawn in this panel counts.
             if (!e.currentTarget.contains(el) || !isSubmitKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing }, pressedIn(el))) return
-            e.preventDefault(); onSubmit()
+            e.preventDefault()
+            if (counts()) onSubmit()
           } : undefined}
           className={cx(
             'panel-pane relative flex w-full flex-col overflow-hidden',
