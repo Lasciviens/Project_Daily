@@ -15,6 +15,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | AI rebuild on Claude — the plan: every use of Gemini today, the new design, the AI page, the phases | — | [ai-plan.md](ai-plan.md) | `ai.md` |
 | One delete, with Undo | — | [delete-undo.md](delete-undo.md) | `database.md`, `ui.md` |
 | Wishes | `/#/wishes` | [wishes.md](wishes.md) | `wishes.md` |
+| Goals (a year's targets that count themselves; Home's card) | `/#/goals` | [goals.md](goals.md) | `goals.md` |
 | Food (diary, plan, recipes, foods, insights) | `/#/recipes` | [food.md](food.md) | `food.md` |
 | Supplements (schedules, doses, reminders) | `/#/recipes` (Today) | [supplements.md](supplements.md) | `food.md` |
 | Shop (wishlist, quick list, owned, money chains) | `/#/shop` | [shop.md](shop.md) | `shop.md` |

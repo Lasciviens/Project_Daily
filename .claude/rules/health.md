@@ -11,6 +11,7 @@ Background: `docs/features/health.md`.
 - Raw points are read whole through `health_metric_points` (245; `healthApi.ts` only), by pages when it can't answer. It returns the table's rows as they are: never add counting or duplicate rules to it — `healthAggregate.ts` is their one place. A column the app starts reading joins the function, `metricPoints.ts` and `METRIC_COLUMNS` together (`verify-db-health-points`).
 - Summed metrics (steps, energy, exercise time) collapse to one reading per hour before summing — the export re-reports the same hour. Any new consumer of `health_metrics` sums needs the same collapse (the client's `healthAggregate.ts` and the `claude` function's `week-facts.ts` each have one).
 - The three sleep merges (client, `claude`'s `week-facts`, `phone-gateway`) follow one contract — change them together.
+- Goals' year figures are SQL copies of this page's rules (255: `goal_day_sums`, `goal_sleep_nights`, `goal_weights`): a change to the hourly collapse, the sleep contract or the bodyweight order takes a new migration in the same PR (`verify-db-goals` compares them row by row).
 - "Last night" is only the night filed under the selected day; never show an older night as last night.
 - A night the owner confirmed complete (`sleep_night_confirmations`, 164) is never flagged as incomplete and counts in the baseline — pass the confirmations to every `findIncompleteNights` caller.
 - One bodyweight series, scale first (`bodyweight.ts`); body fat and lean mass come only from the scale in use.

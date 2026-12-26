@@ -814,6 +814,15 @@ jobs:
         run: node scripts/verify-db-save-item-once.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 255 (Goals: a year's targets that count themselves), on a database built from every migration: the
+      # same made-up rows read by the app's own modules (Books, Media, Games, Training, Health) and by goals_progress,
+      # for the running year and the one before, figure by figure; every platform spelling filed as Games files it; one
+      # goal per kind and year, at most 20 own goals, + and One less, the order, Undo; row level security, the owner
+      # lock, nothing for anon. 255 runs twice.
+      - name: Goals database scenarios
+        run: node scripts/verify-db-goals.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the

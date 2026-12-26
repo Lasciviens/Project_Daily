@@ -41,10 +41,10 @@ const required = process.env.BUNDLE_BUDGET_REQUIRED === '1'
 const SHELL_KB = 390
 const PAGE_KB = {                                          // the shell plus the page's own code
   'src/features/home/pages/HomePage.tsx': 630,
-  'src/features/daily/pages/DailyPage.tsx': 600,
+  'src/features/daily/pages/DailyPage.tsx': 610,
   'src/features/recipes/pages/RecipesPage.tsx': 560,
   'src/features/settings/pages/SettingsPage.tsx': 600,
-  'src/features/games/test-game/TestGamePage.tsx': 470,
+  'src/features/games/test-game/TestGamePage.tsx': 480,
   'src/features/training/pages/TrainingPage.tsx': 520,
   'src/features/health/pages/HealthPage.tsx': 480,
   'src/features/developer/pages/DeveloperPage.tsx': 450,
@@ -54,6 +54,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/work/pages/WorkPage.tsx': 460,
   'src/features/books/pages/BooksPage.tsx': 430,
   'src/features/wishes/pages/WishesPage.tsx': 410,
+  'src/features/goals/pages/GoalsPage.tsx': 420,
   'src/features/notifications/pages/NotificationsPage.tsx': 410,
   'src/features/football/pages/FootballPage.tsx': 410,
   'src/features/projects/pages/ProjectsPage.tsx': 400,

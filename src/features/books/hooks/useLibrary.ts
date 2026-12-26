@@ -96,7 +96,7 @@ export function useUpdateBook() {
     action: 'book_update',
     successMessage: (_r, { patch }) => (patch.kind ? (patch.kind === 'news' ? 'Moved to News' : 'Moved to Books') : 'Book saved'),
     mutationFn: ({ id, patch }: { id: string; patch: BookPatch }) => updateBook(id, patch),
-    invalidates: [qk.books.library()],
+    invalidates: [qk.books.library(), qk.goals.all],
   })
 }
 
@@ -121,7 +121,7 @@ export function useCreateBook() {
 /** Deletes a book with its reading history, with Undo (questions about it are re-linked). */
 export function useDeleteBook() {
   return useRowsDelete({
-    table: 'books', action: 'book_delete', invalidates: [qk.books.all], cache: qk.books.all,
+    table: 'books', action: 'book_delete', invalidates: [qk.books.all, qk.goals.all], cache: qk.books.all,
     names: { book_deliveries: 'the link to its Kobo deliveries' },
   })
 }

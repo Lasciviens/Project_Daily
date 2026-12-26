@@ -62,6 +62,40 @@ const RPCS = {
     }
     return out
   },
+  // 255: a year's goals with their figures, worked out from the made-up rows in one line each (goals_progress counts as
+  // each page does; scripts/verify-db-goals.mjs proves that on the real function).
+  goals_progress: (a, store) => {
+    const year = Number(a.p_year), today = osloDay(new Date())
+    const dayOf = iso => (iso ? osloDay(new Date(iso)) : '')
+    const inYear = day => day.startsWith(`${year}-`) && day <= today
+    const mean = xs => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null)
+    const metric = name => store.rows('health_metrics').filter(m => m.metric_name === name && inYear(m.date)).sort((x, y) => x.recorded_at.localeCompare(y.recorded_at))
+    const days = name => { const d = new Map(); for (const m of metric(name)) d.set(m.date, (d.get(m.date) ?? 0) + m.value.qty); return d }
+    const watched = kind => new Set(store.rows('media_watches').filter(w => w.kind === kind && inYear(dayOf(w.watched_at))).map(w => w.movie_entry_id ?? w.episode_id)).size
+    const COUNT = {
+      own: g => g.tally,
+      books: () => store.rows('books').filter(b => b.kind !== 'news' && inYear(dayOf(b.finished_at))).length,
+      reading: () => store.rows('reading_page_events').filter(e => inYear(dayOf(e.started_at))).reduce((n, e) => n + e.duration_seconds, 0) / 3600,
+      workouts: () => store.rows('hevy_workouts').filter(w => inYear(dayOf(w.start_time ?? w.hevy_created_at))).length,
+      films: () => watched('movie'),
+      episodes: () => watched('episode'),
+      games: () => store.rows('games').filter(g => g.play_status === 'completed' && inYear(dayOf(g.finished_at))).length,
+      steps: () => mean([...days('step_count')].filter(([d]) => d !== today).map(([, n]) => n)),
+      sleep: () => mean(metric('sleep_analysis').map(m => m.value.totalSleep)),
+      distance: () => { const d = days('walking_running_distance'); return d.size ? [...d.values()].reduce((x, y) => x + y, 0) : null },
+      weight: () => metric('weight_body_mass').at(-1)?.value.qty ?? null,
+    }
+    return store.rows('goals').filter(g => g.year === year).sort((x, y) => x.sort_order - y.sort_order || x.created_at.localeCompare(y.created_at)).map(g => {
+      const weights = g.kind === 'weight' ? metric('weight_body_mass') : []
+      return {
+        id: g.id, year, kind: g.kind, title: g.title ?? null, tally: g.tally ?? 0, sort_order: g.sort_order, created_at: g.created_at,
+        target: g.kind === 'weight' ? store.rows('day_targets')[0]?.goal_weight_kg ?? null : g.target, value: COUNT[g.kind]({ ...g, tally: g.tally ?? 0 }), days: null,
+        start_value: weights[0]?.value.qty ?? null, start_day: weights[0]?.date ?? null, latest_day: weights.at(-1)?.date ?? null,
+      }
+    })
+  },
+  goal_count: (a, store) => { const g = store.rows('goals').find(r => r.id === a.p_goal && r.kind === 'own'); if (!g) return null; g.tally = Math.max(0, (g.tally ?? 0) + a.p_by); return g.tally },
+  goals_save_order: (a, store) => { a.p_ids.forEach((id, i) => { const g = store.rows('goals').find(r => r.id === id); if (g) g.sort_order = i + 1 }); return null },
   // 190: Needs a look's price figures from the clean reads (condition new or unknown), as shop_price_stats answers.
   shop_price_stats: (args, store) => {
     const ids = new Set(args.p_item_ids || [])

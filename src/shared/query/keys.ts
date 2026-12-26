@@ -242,6 +242,8 @@ export const qk = {
   mediaTitleServices: () => ['media-title-state', 'services'] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
+  /** A year's goals with their figures (goals_progress, migration 255). */
+  goals: { all: ['goals'] as const, year: (year: number) => ['goals', year] as const },
   books: {
     all: ['books'] as const,
     deliveries: () => ['books', 'deliveries'] as const,

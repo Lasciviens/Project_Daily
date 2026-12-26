@@ -30,7 +30,7 @@ if (!harness || !fs.existsSync(path.join(harness, 'mock-server.cjs'))) {
   process.exit(2)
 }
 const BASE = opt('base', 'http://127.0.0.1:5371')
-const ROUTES = opt('routes', 'home,daily,daily:month,daily:tasks,recipes,shop,media,work,projects,training,health,wishes,developer').split(',')
+const ROUTES = opt('routes', 'home,daily,daily:month,daily:tasks,recipes,shop,media,work,projects,training,health,wishes,goals,developer').split(',')
 const WIDTHS = opt('widths', '402,1469,2450').split(',').map(Number)
 const HEIGHT = { 402: 874, 1469: 680, 2450: 1130 }
 const THEME = opt('theme', 'light')

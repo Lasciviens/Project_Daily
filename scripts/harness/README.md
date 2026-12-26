@@ -137,6 +137,7 @@ valid UUIDs, the same on every run.
 | Shop | wishlist (a general wish with two models, a price watch and its clean reads), quick list with past ticks (bananas, coffee and dish soap due for Buy again, bread and a birthday card bought before), owned things (an accessory, a sold one, a cost); 190's deal days, and its functions answered from these rows (`shop_price_stats`, the three Needs-a-look writes) and the sale and delete calls with their Undo (`shop_record_sale` / `shop_undo_sale`, `shop_delete_items` / `shop_restore_items`) |
 | Work, Projects | work tasks, notes, weekly goals, pinned links; 4 projects with phases, tasks, parts table, log, links and decisions |
 | Wishes, Developer, Games, Books, Football, Settings | wishes with seasons; activity, errors, memory, dev requests; 8 games; 6 books with reading sessions; followed teams; subscriptions and a home stop |
+| Goals | seven goals of the running year (books, workouts, films, steps, sleep, the goal weight, an own one); `goals_progress` works out where each stands from the rows above |
 | Developer → AI | ten days of ✨ calls in the ledger (`ai_calls`: mostly answered, every other outcome once, two on the stronger model; the newest with their text, the oldest without), the AI settings and one job's own budget; `ai_usage` is answered from those rows, and the `claude` function (`claude.cjs`) describes itself, answers ✨ with a fixed fill and writes each run to the ledger |
 
 Nothing is real: names are placeholders (Ola and Kari Nordmann), places public

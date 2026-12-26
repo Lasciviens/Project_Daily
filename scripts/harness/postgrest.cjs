@@ -651,7 +651,10 @@ function handleRest(store, req, rpcs = {}) {
     if (Array.isArray(result) && result.every(x => x && typeof x === 'object' && !Array.isArray(x))) {
       // A set-returning function: filters, order and limit apply to its rows.
       const tmp = new Store({ tables: { __rpc: result }, relations: store.relations, log: store.log })
-      const { rows, total, offset } = tmp.select('__rpc', url)
+      // Asked with GET, the arguments stand in the address beside the filters: they are none.
+      const asked = new URL(url)
+      if (method === 'GET' || method === 'HEAD') for (const k of Object.keys(args)) asked.searchParams.delete(k)
+      const { rows, total, offset } = tmp.select('__rpc', asked)
       return answerRows(method, headers, rows, { total, offset })
     }
     if (wantsObject(headers) && result && typeof result === 'object' && !Array.isArray(result)) return json(200, result)
